@@ -76,9 +76,10 @@ data-migration gaps in that PR closed rather than copied.
   through Save and Close unchanged, since the reader had no way to un-check it.
 - `requireAttachable(loggedInInfo, demographicNo, ids)` runs the same rights and ownership
   checks without writing, for flows that create the tickler and attach in one step: the lab
-  macro (`ReportMacroController`) checks before any side effect and refuses the whole macro,
+  macro (`LabMacroService`) checks before any side effect and refuses the whole macro,
   acknowledgement included, when the lab may not be attached to that patient; otherwise it
-  acknowledges, persists the tickler and attaches through `syncAttachments`.
+  acknowledges, then stores the tickler and its attachment in one transaction
+  (`createWithAttachments`).
 - Restricted types on edit: a reader who lacks read on an attachment's type (or, for documents,
   the document's program or queue access) still sees that something is attached, but the page
   carries no identifier for it. The panel echoes only the rows it rendered as
@@ -109,9 +110,9 @@ data-migration gaps in that PR closed rather than copied.
 - Controllers: `DbTicklerAddController` folds the legacy forward-from-document `docType`/`docId` pair
   into the picker selection and records the session provider as creator; `EditTicklerController`
   is POST-only (405 otherwise, registered in `MutatorActionGetRejectionContractUnitTest`) and
-  syncs attachments only with the marker; `ReportMacroController` attaches the lab through the
+  syncs attachments only with the marker; `LabMacroService` attaches the lab through the
   service (`requireAttachable` before the acknowledgement and the tickler, then
-  `syncAttachments`), so the request's `segmentID`/`labType`/`demographicNo` are checked
+  `createWithAttachments`), so the request's `segmentID`/`labType`/`demographicNo` are checked
   against the patient's routing and the caller's `_tickler` write right before anything is
   written or acknowledged.
 - Readers reached from other modules' pages apply the patient-scoped `_tickler` read too:

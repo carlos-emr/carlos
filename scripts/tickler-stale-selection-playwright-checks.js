@@ -10,7 +10,7 @@ const {withTicklerConfirmations}=require('./lib/tickler-confirmation');
 const {waitForTicklerTable}=require('./tickler-forward-filters-playwright-checks');
 const q=h.sqlString;
 const listRequest=request=>request.method()==='GET'&&new URL(request.url()).pathname.endsWith('/tickler/ListTicklers');
-const bulkRequest=request=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/tickler/DbTicklerMain');
+const bulkRequest=(request,name)=>request.method()==='POST'&&new URL(request.url()).pathname.endsWith(`/tickler/${name}Ticklers`);
 
 /** One held real response, with an explicit release even when an assertion fails. */
 function responseBarrier(match) {
@@ -204,12 +204,12 @@ async function workflow(s) {
       'Refuse bulk mutation: selection is not exactly one currently visible, active, owned task');
     let response;
     await withTicklerConfirmations(list,name==='Delete'?1:0,async()=>{
-      [response]=await Promise.all([list.waitForResponse(r=>bulkRequest(r.request())),list.waitForNavigation({waitUntil:'domcontentloaded'}),action(name).click()]);
+      [response]=await Promise.all([list.waitForResponse(r=>bulkRequest(r.request(),name)),list.waitForNavigation({waitUntil:'domcontentloaded'}),action(name).click()]);
     });
     h.assert(response.status()<400,'Native '+name+' failed');
     const data=new URLSearchParams(response.request().postData());
     assert.deepEqual(data.getAll('checkbox').sort(),[...selected].sort(),'Bulk POST includes stale/hidden/out-of-page IDs');
-    h.assert(data.get('CSRF-TOKEN')&&data.get('submit_form')===name,'Bulk POST omitted the chosen action or CSRF protection');
+    h.assert(data.get('CSRF-TOKEN'),'Bulk POST omitted CSRF protection');
     changed.set(selected[0],name==='Complete'?'C':'D');
     for(const task of tasks) {
       const desired=changed.get(task.id)||task.status;

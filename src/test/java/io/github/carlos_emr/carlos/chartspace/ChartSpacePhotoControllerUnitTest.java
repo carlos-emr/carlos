@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
@@ -36,30 +35,31 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersister.SavedPhotoDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.io.File;
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.Optional;
+import jakarta.servlet.http.HttpSession;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.Optional;
+
 
 /**
  * Unit tests for {@link ChartSpacePhotoController}: POST only, the patient checks plus {@code _edoc w},
- * the answers for a missing or unusable upload, and that the upload's temporary file is deleted.
+ * and the answers for a missing or unusable upload.
  */
 @Tag("unit")
 @DisplayName("ChartSpacePhotoController")
@@ -67,28 +67,19 @@ class ChartSpacePhotoControllerUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String ADDRESS = "/encounter/chartspace/photo";
 
-    @TempDir
-    Path temp;
-
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo info;
     private SecurityInfoManager security;
     private ChartSpacePhotoPersister persister;
     private ChartSpacePhotoController action;
-    private File upload;
 
     @BeforeEach
     void setUp() throws Exception {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        MockHttpSession session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("POST");
-        request.setParameter("demographicNo", "2");
         info = mock(LoggedInInfo.class);
-        session.setAttribute(SESSION_KEY, info);
         security = mock(SecurityInfoManager.class);
         CaseManagementManager caseManagement = mock(CaseManagementManager.class);
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -101,18 +92,48 @@ class ChartSpacePhotoControllerUnitTest {
         persister = mock(ChartSpacePhotoPersister.class);
         when(persister.patientExists(any(), anyInt())).thenReturn(true);
         action = new ChartSpacePhotoController(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
-        upload = temp.resolve("upload_FAKE.tmp").toFile();
-        Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
-        action.setPhoto(upload);
+        pages = PageServletFixture.with(security, ChartSpacePhotoController.class, () -> action);
+        request = pages.signedIn("POST", ADDRESS);
+        request.getSession().setAttribute(SESSION_KEY, info);
+        choose(ChartSpacePhotoPersisterUnitTest.JPEG);
+    }
+
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
+
+    /** The form of the widget, as a browser sends it: the patient and the photo. */
+    private void choose(byte[] photo) throws IOException {
+        var body = new ByteArrayOutputStream();
+        body.write(part("demographicNo\"", "2\r\n"));
+        body.write(part("photo\"; filename=\"FAKE.jpg\"\r\nContent-Type: image/jpeg", ""));
+        body.write(photo);
+        body.write("\r\n--FAKE--\r\n".getBytes(StandardCharsets.US_ASCII));
+        fill(body.toByteArray());
+    }
+
+    private static byte[] part(String name, String value) {
+        return ("--FAKE\r\nContent-Disposition: form-data; name=\"" + name + "\r\n\r\n" + value)
+                .getBytes(StandardCharsets.US_ASCII);
+    }
+
+    private void fill(byte[] body) {
+        request.setContentType("multipart/form-data; boundary=FAKE");
+        request.setContent(body);
+    }
+
+    private void send() throws Exception {
+        response = pages.send(request);
     }
 
     @Test
-    @DisplayName("should file the photo and answer its document id as JSON, deleting the upload")
+    @DisplayName("should file the photo and answer its document id as JSON")
     void shouldFilePhoto_whenAuthorized() throws Exception {
         var document = new SavedPhotoDto(77, "Photo 2026-12-07 10:00");
         when(persister.save(info, 2, ChartSpacePhotoPersisterUnitTest.JPEG)).thenReturn(Optional.of(document));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         JsonNode body = JSON.readTree(response.getContentAsString());
@@ -120,17 +141,16 @@ class ChartSpacePhotoControllerUnitTest {
         assertThat(body.get("id").isInt()).isTrue();
         assertThat(body.get("id").intValue()).isEqualTo(77);
         assertThat(body.get("description").asText()).isEqualTo("Photo 2026-12-07 10:00");
-        assertThat(upload).doesNotExist();
     }
 
+    /** Sends the photo in a new request of the same browser: the content of a request can be read only once. */
     private void submit(String uploadId) throws Exception {
-        request.removeHeader("X-ChartSpace-Upload");
+        HttpSession session = request.getSession();
+        request = pages.request("POST", ADDRESS);
+        request.setSession(session);
+        choose(ChartSpacePhotoPersisterUnitTest.JPEG);
         request.addHeader("X-ChartSpace-Upload", uploadId);
-        response = new MockHttpServletResponse();
-        Files.write(upload.toPath(), ChartSpacePhotoPersisterUnitTest.JPEG);
-        action.setPhoto(upload);
-        action.execute(request, response);
-        assertThat(upload).doesNotExist();
+        send();
     }
 
     @Test
@@ -158,8 +178,8 @@ class ChartSpacePhotoControllerUnitTest {
         when(persister.save(any(), anyInt(), any())).thenThrow(new IOException("FAKE"));
         String id = "c".repeat(32);
 
-        assertThatThrownBy(() -> submit(id)).isInstanceOf(IOException.class);
-        assertThat(upload).doesNotExist();
+        submit(id);
+        assertThat(response.getStatus()).isEqualTo(500);
         submit(id);
 
         assertThat(response.getStatus()).isEqualTo(409);
@@ -191,15 +211,14 @@ class ChartSpacePhotoControllerUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT"})
-    @DisplayName("should refuse anything but POST before any other work, and still delete the upload")
+    @DisplayName("should refuse anything but POST")
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(405);
         verifyNoInteractions(persister);
-        assertThat(upload).doesNotExist();
     }
 
     @Test
@@ -207,27 +226,39 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldRefuse_whenDocumentWriteMissing() throws Exception {
         when(security.hasPrivilege(any(), eq("_edoc"), eq("w"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_edoc)");
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(persister);
-        assertThat(upload).doesNotExist();
     }
 
     @Test
     @DisplayName("should refuse a provider without access to the patient's chart")
-    void shouldRefuse_whenChartAccessMissing() {
+    void shouldRefuse_whenChartAccessMissing() throws Exception {
         when(security.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(persister);
     }
 
     @Test
     @DisplayName("should answer 400 when no photo was uploaded")
     void shouldAnswerBadRequest_whenNoPhoto() throws Exception {
-        action.setPhoto(null);
+        fill((new String(part("demographicNo\"", "2\r\n"), StandardCharsets.US_ASCII) + "--FAKE--\r\n")
+                .getBytes(StandardCharsets.US_ASCII));
 
-        action.execute(request, response);
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(persister);
+    }
+
+    @Test
+    @DisplayName("should answer 400 when the photo is an empty file")
+    void shouldAnswerBadRequest_whenPhotoIsEmpty() throws Exception {
+        choose(new byte[0]);
+
+        send();
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(persister);
@@ -238,11 +269,10 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldAnswerUnsupported_whenNotAnImage() throws Exception {
         when(persister.save(any(), anyInt(), any())).thenReturn(Optional.empty());
 
-        action.execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(415);
         assertThat(response.getContentAsString()).isEmpty();
-        assertThat(upload).doesNotExist();
     }
 
     @Test
@@ -251,22 +281,21 @@ class ChartSpacePhotoControllerUnitTest {
         when(persister.save(any(), anyInt(), any())).thenThrow(new ChartSpacePhotoPersister.MetadataNotRemovedException(
                 ChartSpacePhotoPersister.ImageKind.JPEG, new IllegalStateException("FAKE")));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(422);
         assertThat(response.getContentAsString()).isEmpty();
-        assertThat(upload).doesNotExist();
     }
 
     @Test
     @DisplayName("should refuse an unauthorized caller the same way whether or not the patient exists")
-    void shouldRefuseUnauthorized_beforeCheckingThePatientExists() {
+    void shouldRefuseUnauthorized_beforeCheckingThePatientExists() throws Exception {
         when(security.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(false);
         when(persister.patientExists(any(), anyInt())).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(persister);
-        assertThat(upload).doesNotExist();
     }
 
     @Test
@@ -274,22 +303,20 @@ class ChartSpacePhotoControllerUnitTest {
     void shouldAnswerNotFound_whenThePatientDoesNotExist() throws Exception {
         when(persister.patientExists(info, 2)).thenReturn(false);
 
-        action.execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(404);
         verify(persister, never()).save(any(), anyInt(), any());
-        assertThat(upload).doesNotExist();
     }
 
     @Test
     @DisplayName("should answer 413 for a photo over the size limit, filing nothing")
     void shouldAnswerTooLarge_whenThePhotoIsOverTheLimit() throws Exception {
-        Files.write(upload.toPath(), new byte[ChartSpacePhotoPersister.MAX_BYTES + 1]);
+        choose(new byte[ChartSpacePhotoPersister.MAX_BYTES + 1]);
 
-        action.execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(413);
         verifyNoInteractions(persister);
-        assertThat(upload).doesNotExist();
     }
 }

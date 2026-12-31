@@ -22,32 +22,29 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
-
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.NoSuchElementException;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.NoSuchElementException;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * The detach gate: a caller without global {@code _con} read is refused before the
@@ -59,19 +56,28 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("consultation")
 @Tag("security")
 @DisplayName("ConsultationHrmDetachController access gate")
-class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
+class ConsultationHrmDetachControllerUnitTest {
 
-    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarEncounter/detachConsultationHrm");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private SecurityInfoManager security;
-    private ConsultationHrmAttachmentPersister persister;
+    private static final String ADDRESS = "/encounter/DetachConsultationHrm";
+
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final ConsultationHrmAttachmentPersister persister = mock(ConsultationHrmAttachmentPersister.class);
+    private PageServletFixture pages;
+    private MockHttpServletRequest request;
 
     @BeforeEach
     void setUp() {
-        security = createAndRegisterMock(SecurityInfoManager.class);
-        persister = createAndRegisterMock(ConsultationHrmAttachmentPersister.class);
+        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+        pages = PageServletFixture.with(security, ConsultationHrmDetachController.class,
+                () -> new ConsultationHrmDetachController(persister));
+        request = pages.signedIn("POST", ADDRESS);
         request.setParameter("requestId", "77");
         request.setParameter("associationId", "5");
+    }
+
+    @AfterEach
+    void tearDown() {
+        pages.close();
     }
 
     @ParameterizedTest(name = "requestId {0}")
@@ -79,18 +85,17 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer 403 without looking the consultation up when the caller lacks global _con read")
     void shouldRefuseBeforeLookup_whenGlobalConsultationReadMissing(String requestId) throws Exception {
         request.setParameter("requestId", requestId);
-        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(ConsultationHrmDetachController.class), "execute", security, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_con)");
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
         verifyNoInteractions(persister);
     }
 
     @Test
     void shouldRequirePost_beforeCheckingPrivileges() throws Exception {
         request.setMethod("GET");
-        DeclaredMethods.refuse(newController(ConsultationHrmDetachController.class), "execute", request, response);
+
+        MockHttpServletResponse response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -99,20 +104,20 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldDelegatePatientScopedWriteCheck_whenCallerHasConsultationRead() throws Exception {
-        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
-
-        newController(ConsultationHrmDetachController.class).execute(request, response);
+        MockHttpServletResponse response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(204);
-        verify(persister).detach(any(), eq(77), eq(5));
+        assertThat(response.containsHeader("X-Consultation-Version")).isFalse();
+        verify(persister).detach(any(), eq(77), eq(5), isNull());
     }
 
     @Test
-    void returnsTheUpdatedEditVersionForTheDisplayedForm() throws Exception {
-        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
+    void shouldAnswerWithTheNewEditVersion_forTheDisplayedForm() throws Exception {
         request.setParameter(ConsultationEditVersion.PARAMETER, "opened");
         when(persister.detach(any(), eq(77), eq(5), eq("opened"))).thenReturn("current");
-        newController(ConsultationHrmDetachController.class).execute(request, response);
+
+        MockHttpServletResponse response = pages.send(request);
+
         assertThat(response.getStatus()).isEqualTo(204);
         assertThat(response.getHeader("X-Consultation-Version")).isEqualTo("current");
     }
@@ -120,24 +125,19 @@ class ConsultationHrmDetachControllerUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldGiveSameResponse_whenConsultationIsMissingOrInaccessible(boolean missing) throws Exception {
-        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
         doThrow(missing ? new NoSuchElementException() : new SecurityException())
-                .when(persister).detach(any(), eq(77), eq(5));
+                .when(persister).detach(any(), eq(77), eq(5), isNull());
 
-        newController(ConsultationHrmDetachController.class).execute(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(pages.send(request).getStatus()).isEqualTo(404);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "2147483648", "missing"})
-    void shouldRejectInvalidAssociation_beforeDetaching(String id) throws Exception {
-        when(security.hasPrivilege(any(), eq("_con"), eq(SecurityInfoManager.READ), (String) isNull())).thenReturn(true);
-        request.setParameter("associationId", id);
+    @CsvSource({"associationId,0", "associationId,2147483648", "associationId,missing", "associationId,''",
+            "requestId,0", "requestId,-1", "requestId,2147483648", "requestId,77x"})
+    void shouldRejectAnInvalidNumber_beforeDetaching(String field, String number) throws Exception {
+        request.setParameter(field, number);
 
-        newController(ConsultationHrmDetachController.class).execute(request, response);
-
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
         verifyNoInteractions(persister);
     }
 }

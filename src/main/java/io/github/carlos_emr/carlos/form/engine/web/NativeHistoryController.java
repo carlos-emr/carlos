@@ -19,29 +19,23 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.Locale;
-
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /** {@code form/nativeHistory}: the saved records of one form of one patient, whether or not the form is installed. */
-@PageController
-public class NativeHistoryController extends PageSupport {
-    static final String ATTRIBUTE = "formHistory";
-    private final transient HistoryPageAssembler pages;
-    private final transient SecurityInfoManager security;
-    private final transient FormAudit audit;
+@Controller
+public class NativeHistoryController {
+    private final HistoryPageAssembler pages;
+    private final SecurityInfoManager security;
+    private final FormAudit audit;
 
     public NativeHistoryController(HistoryPageAssembler pages, SecurityInfoManager security, FormAudit audit) {
         this.pages = pages;
@@ -49,14 +43,10 @@ public class NativeHistoryController extends PageSupport {
         this.audit = audit;
     }
 
-    @GetMapping("/form/nativeHistory")
-    @RequiresSignIn("checks _demographic for the patient")
-    @Outcome(view = "/WEB-INF/jsp/form/engine/history.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws IOException, ServletException {
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, NativeFormController.POLICY);
-        JsonReply.noStore(response);
+    @GetMapping(FormUrls.HISTORY)
+    @RequiresSignIn("checks _demographic and the right of the form for the patient")
+    public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
+        PageHeaders.send(response);
         Locale locale = PageTexts.locale(user, request);
         FormAddress address = FormAddress.NONE;
         try {
@@ -67,14 +57,12 @@ public class NativeHistoryController extends PageSupport {
             PatientRecordAccess.require(security, user, patient, "_demographic", SecurityInfoManager.READ);
             PatientRecordAccess.require(security, user, patient, right, SecurityInfoManager.READ);
             Integer page = FormAddress.positive(request, "page");
-            request.setAttribute(ATTRIBUTE, pages.page(user, locale, address.patient(), address.form(), page == null ? 1 : page));
-            request.setAttribute(PageTexts.CONFIDENTIALITY, PageTexts.confidentiality());
+            model.addAttribute("page", pages.page(user, locale, address.patient(), address.form(), page == null ? 1 : page));
             audit.write(user, FormAudit.Event.OPENED, address.form(), null, null, address.patient(), "history");
-            return SUCCESS;
-        } catch (RequestRefused refusal) {
+            return "form/engine/history";
+        } catch (RequestRefused _) {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");
-            FormExplanation.of(FormExplanation.Reason.INVALID, locale, null, null, null, 0).show(request, response);
-            return NONE;
+            return FormExplanation.of(FormExplanation.Reason.INVALID, locale, null, null, null, 0).show(model, response);
         } catch (SecurityException denied) {
             audit.write(user, FormAudit.Event.REFUSED, address, "denied");
             throw denied;

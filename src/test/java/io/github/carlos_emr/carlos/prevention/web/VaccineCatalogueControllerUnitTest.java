@@ -1,69 +1,73 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.prevention.web;
 
+import java.sql.Date;
+import java.util.List;
+import java.util.Set;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.CVCImmunization;
 import io.github.carlos_emr.carlos.commn.model.CVCMedication;
 import io.github.carlos_emr.carlos.commn.model.CVCMedicationLotNumber;
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-
-import java.sql.Date;
-import java.util.List;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.*;
-import static org.mockito.Mockito.*;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 @Tag("unit")
 @Tag("fast")
 @ExtendWith(MockInvocationReleaseExtension.class)
-class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
+class VaccineCatalogueControllerUnitTest {
+    private static final String VACCINES = "/prevention/FindVaccines";
+    private static final String LOTS = "/prevention/FindVaccineLots";
+
     private final CanadianVaccineCatalogueManager catalogue = mock(CanadianVaccineCatalogueManager.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
-    private final LoggedInInfo user = mock(LoggedInInfo.class);
-    private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/cvc");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockedStatic<LoggedInInfo> session;
-    private VaccineCatalogueController action;
+    private final VaccineCatalogueController controller = new VaccineCatalogueController(catalogue);
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        registerMock(CanadianVaccineCatalogueManager.class, catalogue);
-        registerMock(SecurityInfoManager.class, security);
-        session = mockStatic(LoggedInInfo.class);
-        session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-        when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(true);
-        action = newController(VaccineCatalogueController.class);
+        when(security.hasPrivilege(any(), eq("_prevention"), eq(SecurityInfoManager.READ), any())).thenReturn(true);
+        pages = PageServletFixture.with(security, VaccineCatalogueController.class, () -> controller);
     }
 
     @AfterEach
     void tearDown() {
-        session.close();
+        pages.close();
+    }
+
+    private MockHttpServletResponse send(String method, String address, String field, String value) throws Exception {
+        MockHttpServletRequest request = pages.signedIn(method, address);
+        if (value != null) {
+            request.setParameter(field, value);
+        }
+        return pages.send(request);
     }
 
     @Test
     void shouldReturnLotSearchContract_whenCatalogueMatches() throws Exception {
-        request.setParameter("method", "query");
-        request.setParameter("query", "DEMO");
         CVCImmunization vaccine = new CVCImmunization();
         vaccine.setGeneric(false);
         vaccine.setDisplayName("Synthetic vaccine");
@@ -73,12 +77,12 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
         CVCMedicationLotNumber lot = mock(CVCMedicationLotNumber.class);
         when(lot.getMedication()).thenReturn(medication);
         when(medication.getSnomedCode()).thenReturn("123456");
-        when(catalogue.findByLotNumber(user, "DEMO123")).thenReturn(lot);
+        when(catalogue.findByLotNumber(any(), eq("DEMO123"))).thenReturn(lot);
         when(catalogue.query(eq("DEMO"), eq(true), eq(true), eq(true), eq(false), any())).thenAnswer(call -> {
             ((StringBuilder) call.getArgument(5)).append("DEMO123");
             return List.of(vaccine);
         });
-        action.execute(request, response);
+        MockHttpServletResponse response = send("POST", VACCINES, "query", "DEMO");
         JsonNode result = new ObjectMapper().readTree(response.getContentAsString()).get("results").get(0);
         assertThat(result.get("name").asText()).isEqualTo("Synthetic vaccine");
         assertThat(result.get("lotNumber").asText()).isEqualTo("DEMO123");
@@ -91,8 +95,6 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldKeepLotBoundToItsVaccine_whenBrandAndLotSearchesOverlap() throws Exception {
-        request.setParameter("method", "query");
-        request.setParameter("query", "DEMO");
         CVCImmunization brand = new CVCImmunization();
         brand.setGeneric(false);
         brand.setSnomedConceptId("111111");
@@ -105,12 +107,12 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
         CVCMedicationLotNumber lot = mock(CVCMedicationLotNumber.class);
         when(lot.getMedication()).thenReturn(medication);
         when(medication.getSnomedCode()).thenReturn("222222");
-        when(catalogue.findByLotNumber(user, "DEMO123")).thenReturn(lot);
+        when(catalogue.findByLotNumber(any(), eq("DEMO123"))).thenReturn(lot);
         when(catalogue.query(eq("DEMO"), eq(true), eq(true), eq(true), eq(false), any())).thenAnswer(call -> {
             ((StringBuilder) call.getArgument(5)).append("DEMO123");
             return List.of(brand, generic);
         });
-        action.execute(request, response);
+        MockHttpServletResponse response = send("POST", VACCINES, "query", "DEMO");
         JsonNode results = new ObjectMapper().readTree(response.getContentAsString()).get("results");
         assertThat(results.size()).isEqualTo(2);
         assertThat(results.get(0).get("name").asText()).isEqualTo("DEMO brand");
@@ -121,15 +123,13 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldPreserveMissingExpiry_whenReturningVaccineLots() throws Exception {
-        request.setParameter("method", "getLotNumberAndExpiryDates");
-        request.setParameter("snomedConceptId", "123456");
         CVCMedication medication = mock(CVCMedication.class);
         Date expiry = Date.valueOf("2027-01-01");
         CVCMedicationLotNumber dated = new CVCMedicationLotNumber(null, "A-DATED", expiry);
         CVCMedicationLotNumber undated = new CVCMedicationLotNumber(null, "B-UNDATED", null);
         when(medication.getLotNumberList()).thenReturn(Set.of(undated, dated));
         when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);
-        action.execute(request, response);
+        MockHttpServletResponse response = send("POST", LOTS, "snomedConceptId", "123456");
         JsonNode lots = new ObjectMapper().readTree(response.getContentAsString());
         assertThat(lots.size()).isEqualTo(2);
         assertThat(lots.get(0).get("expiryDate").get("time").asLong()).isEqualTo(expiry.getTime());
@@ -139,51 +139,49 @@ class VaccineCatalogueControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnEmptyLots_whenVaccineIsNotInCatalogue() throws Exception {
-        request.setParameter("method", "getLotNumberAndExpiryDates");
-        request.setParameter("snomedConceptId", "123456");
-        action.execute(request, response);
+        MockHttpServletResponse response = send("POST", LOTS, "snomedConceptId", "123456");
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).isEqualTo("[]");
     }
 
     @Test
-    void shouldRejectLookup_whenSessionIsMissing() throws Exception {
-        session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(catalogue);
+    void shouldNeedTheRightToReadPreventions_always() {
+        DeclaredRights.assertNeeds(controller, "findVaccines", SecurityInfoManager.READ, "_prevention");
+        DeclaredRights.assertNeeds(controller, "findVaccineLots", SecurityInfoManager.READ, "_prevention");
     }
 
-    @Test
-    void shouldRejectLookup_whenPreventionAccessIsMissing() {
-        when(security.hasPrivilege(user, "_prevention", SecurityInfoManager.READ, null)).thenReturn(false);
-        assertThatThrownBy(() -> PageRequests.answer(action, "execute", security, request, response))
-                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_prevention)");
-        verifyNoInteractions(catalogue);
-    }
-
-    @Test
-    void shouldRejectLookup_whenRequestUsesGet() throws Exception {
-        request.setMethod("GET");
-        DeclaredMethods.refuse(action, "execute", request, response);
+    @ParameterizedTest
+    @ValueSource(strings = {VACCINES, LOTS})
+    void shouldRejectLookup_whenRequestUsesGet(String address) throws Exception {
+        MockHttpServletResponse response = send("GET", address, "query", "DEMO");
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(catalogue);
     }
 
-    @Test
-    void shouldRejectUnknownOperation_whenUpdateRequested() throws Exception {
-        request.setParameter("method", "update");
-        action.execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(catalogue);
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"a", "  a  "})
+    void shouldRejectUnboundedSearch_whenQueryIsTooShort(String query) throws Exception {
+        assertRefused(send("POST", VACCINES, "query", query));
     }
 
     @Test
-    void shouldRejectUnboundedSearch_whenQueryIsTooShort() throws Exception {
-        request.setParameter("method", "query");
-        request.setParameter("query", "a");
-        action.execute(request, response);
+    void shouldRejectSearch_whenQueryIsTooLong() throws Exception {
+        assertRefused(send("POST", VACCINES, "query", "a".repeat(101)));
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"abc", "1 or 1", "1234567890123456789"})
+    void shouldRejectLookup_whenTheConceptIsNoNumber(String concept) throws Exception {
+        assertRefused(send("POST", LOTS, "snomedConceptId", concept));
+    }
+
+    private void assertRefused(MockHttpServletResponse response) throws Exception {
         assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentType()).contains("application/json");
+        assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("error").asText()).isNotBlank();
         verifyNoInteractions(catalogue);
     }
 }

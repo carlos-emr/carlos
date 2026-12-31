@@ -36,11 +36,11 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -69,6 +69,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -83,6 +85,10 @@ import org.springframework.mock.web.MockHttpSession;
 @DisplayName("ConsultationFaxSubmitController clean-room unit tests")
 class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
 
+    private static final String QUEUE = "/encounter/oscarConsultationRequest/ConsultationFormFaxQueue";
+    private static final String CANCEL = "/encounter/oscarConsultationRequest/ConsultationFormFaxCancel";
+    private static final String FAILED = "forward:/encounter/ViewRequest?error=true";
+
     private SecurityInfoManager securityInfoManager;
     private ConsultationRequestDao consultationRequestDao;
     private FaxConfigDao faxConfigDao;
@@ -91,7 +97,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
     private DocumentAttachmentManager documentAttachmentManager;
     private NioFileManager nioFileManager;
     private ConsultationManager consultationManager;
-    private ConsultationFaxSubmitController action;
+    private ConsultationFaxSubmitController controller;
 
     @BeforeEach
     void setUpDependencies() {
@@ -113,24 +119,41 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
                 documentAttachmentManager,
                 nioFileManager,
                 new ConsultationFaxCoverAttachmentsLoader(mock(AttachmentOwnershipService.class), consultationManager));
-        action = new ConsultationFaxSubmitController(securityInfoManager, service);
+        controller = new ConsultationFaxSubmitController(service);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {QUEUE, CANCEL})
+    void shouldNeedThePrivilegeAndPost_forEachAddress(String address) throws Exception {
+        assertThat(answer("POST", address).getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
+
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
+                .thenReturn(true);
+        MockHttpServletResponse get = answer("GET", address);
+        assertThat(get.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(get.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(consultationRequestDao, faxManager);
     }
 
     @Test
-    void shouldAcceptNoFormField_toPreventPropertyBinding() {
-        // The service reads and checks the posted values itself.
-        assertThat(FormShape.of(ConsultationFaxSubmitController.class).names()).isEmpty();
-    }
-
-    @Test
-    void shouldReturnCancelWithoutRequiringPostOrFaxPrivilege_whenMethodIsCancel() {
-        MockHttpServletRequest req = authenticatedRequest("GET");
-        req.setParameter("method", "cancel");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
+    void shouldReturnToTheRequestWithoutTheRightToFax_whenCancelled() throws Exception {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(action.execute(req, resp)).isEqualTo("cancel");
+        assertThat(answer("POST", CANCEL).getForwardedUrl()).isEqualTo("/encounter/ViewRequest");
+        verifyNoInteractions(consultationRequestDao, faxManager);
+    }
+
+    private MockHttpServletResponse answer(String method, String address) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(
+                securityInfoManager, ConsultationFaxSubmitController.class, () -> controller)) {
+            return pages.send(pages.signedIn(method, address));
+        }
+    }
+
+    /** Presses the Send button of the cover page. */
+    private String queue(MockHttpServletRequest request, MockHttpServletResponse response) {
+        return controller.queue(request, response, LoggedInInfo.getLoggedInInfoFromSession(request));
     }
 
     @Test
@@ -144,7 +167,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         String prevFax = setConsultFaxEnabled("yes");
         try {
-            assertThatThrownBy(() -> action.execute(req, resp)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> queue(req, resp)).isInstanceOf(SecurityException.class);
         } finally {
             restoreProperty("consultation_fax_enabled", prevFax);
         }
@@ -167,7 +190,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         String prevFax = setConsultFaxEnabled("yes");
         try {
-            assertThat(action.execute(req, resp)).isEqualTo(PageSupport.ERROR);
+            assertThat(queue(req, resp)).isEqualTo(FAILED);
             assertThat(req.getAttribute("errorMessage")).isNotNull();
             verify(faxManager, never()).persistAndLogConsultationFaxJobs(any(), anyList(), anyInt());
             verify(consultationRequestDao, times(1)).find(Integer.valueOf(10));
@@ -192,7 +215,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         String prevFax = setConsultFaxEnabled("yes");
         try {
-            assertThat(action.execute(req, resp)).isEqualTo(PageSupport.ERROR);
+            assertThat(queue(req, resp)).isEqualTo(FAILED);
             String msg = String.valueOf(req.getAttribute("errorMessage")).toLowerCase();
             assertThat(msg).contains("could not be sent").contains("not configured");
         } finally {
@@ -219,7 +242,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         String prevFax = setConsultFaxEnabled("yes");
         try {
-            assertThat(action.execute(req, resp)).isEqualTo(PageSupport.ERROR);
+            assertThat(queue(req, resp)).isEqualTo(FAILED);
             assertThat(req.getAttribute("errorMessage")).asString()
                     .contains("\"FAKE old scan\"", "JPEG 2000")
                     .doesNotContain("PRIVATE_RENDER_MESSAGE");
@@ -263,7 +286,8 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edocMock = mockStatic(EDocUtil.class)) {
             edocMock.when(() -> EDocUtil.getPDFPageCount(promotedPdf.toString())).thenReturn(2);
 
-            assertThat(action.execute(req, resp)).isEqualTo("faxUncertain");
+            assertThat(queue(req, resp))
+                    .isEqualTo("encounter/oscarConsultationRequest/FaxSubmissionUncertain");
             assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             // Promoted file MUST NOT be deleted on uncertain commit!
             assertThat(Files.exists(promotedPdf)).isTrue();
@@ -311,7 +335,8 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
         try (MockedStatic<EDocUtil> edocMock = mockStatic(EDocUtil.class)) {
             edocMock.when(() -> EDocUtil.getPDFPageCount(promotedPdf.toString())).thenReturn(1);
 
-            assertThat(action.execute(req, resp)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(queue(req, resp))
+                    .isEqualTo("encounter/oscarConsultationRequest/ConfirmConsultationRequest");
             assertThat(req.getAttribute("faxSuccessful")).isEqualTo(Boolean.TRUE);
             assertThat(Files.exists(promotedPdf)).isTrue();
         } finally {
@@ -338,7 +363,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         String prevFax = setConsultFaxEnabled("yes");
         try {
-            assertThat(action.execute(req, resp)).isEqualTo("preview");
+            assertThat(queue(req, resp)).isEqualTo("fax/CoverPage");
             assertThat(String.valueOf(req.getAttribute("faxCorrection"))).contains("cover page");
             assertThat(req.getAttribute("fax")).isEqualTo("4165550199");
             verify(documentAttachmentManager, never()).renderConsultationFormWithAttachments(any(), any());
@@ -393,7 +418,7 @@ class ConsultationFaxSubmitControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private static MockHttpServletRequest authenticatedRequest(String method) {
-        MockHttpServletRequest request = new MockHttpServletRequest(method, "/encounter/oscarConsultationRequest/ConsultationFormFax");
+        MockHttpServletRequest request = new MockHttpServletRequest(method, QUEUE);
         MockHttpSession session = new MockHttpSession();
         LoggedInInfo loggedInInfo = new LoggedInInfo();
         Provider provider = mock(Provider.class);

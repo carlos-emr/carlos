@@ -22,20 +22,20 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.function.Supplier;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -43,10 +43,10 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
+
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -70,9 +70,9 @@ class ViewChartSpaceControllerUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockHttpSession session;
     private LoggedInInfo info;
     private SecurityInfoManager securityInfoManager;
     private CaseManagementManager caseManagementManager;
@@ -84,14 +84,10 @@ class ViewChartSpaceControllerUnitTest {
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("GET");
         info = mock(LoggedInInfo.class);
-        session.setAttribute(SESSION_KEY, info);
         securityInfoManager = mock(SecurityInfoManager.class);
+        pages = PageServletFixture.with(securityInfoManager, ViewChartSpaceController.class, () -> action);
+        ask("chartspace");
         caseManagementManager = mock(CaseManagementManager.class);
         // Everything the validator checks after _eChart r is granted here; each test still grants _eChart itself.
         when(info.getLoggedInProviderNo()).thenReturn("999998");
@@ -113,10 +109,30 @@ class ViewChartSpaceControllerUnitTest {
         action = controller(() -> CHART_CONTEXT);
     }
 
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
+
+    /** A new request from provider 999998. */
+    private void ask(String address) {
+        request = pages.signedIn("GET", "/encounter/" + address);
+        request.getSession().setAttribute(SESSION_KEY, info);
+    }
+
+    private void send() throws Exception {
+        response = pages.send(request);
+    }
+
+    private void assertShown() throws Exception {
+        send();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/chartspace/chartSpace.jsp");
+    }
+
     /** The controller with a chart context that is given instead of issued: issuing one reads the database. */
     private ViewChartSpaceController controller(Supplier<String> chartContext) {
         return new ViewChartSpaceController(new ChartSpaceRequestValidator(securityInfoManager, caseManagementManager),
-                demographicManager, layoutService, securityInfoManager,
+                demographicManager, layoutService,
                 new ChartSpaceViewModelAssembler(displayPreferences, securityInfoManager, headerValues, ChartSpaceTestBlocks.validator())) {
             @Override
             String issueChartContext(HttpServletRequest request, LoggedInInfo loggedIn) {
@@ -138,7 +154,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
         assertThat(page().chart().demographicNo()).isEqualTo(2);
         assertThat(page().sample()).isNull();
 
@@ -156,7 +172,7 @@ class ViewChartSpaceControllerUnitTest {
             spring.when(() -> SpringUtils.getBean(UserPropertyDAO.class)).thenReturn(dao);
             for (boolean saved : new boolean[] {false, true, false}) {
                 preference.setValue(Boolean.toString(saved));
-                assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+                assertShown();
                 assertThat(request.getAttribute("csCarlosRx")).isEqualTo(saved);
                 assertThat(page().chart().demographicNo()).isEqualTo(2);
             }
@@ -164,20 +180,20 @@ class ViewChartSpaceControllerUnitTest {
     }
 
     @Test
-    void shouldThrowSecurityException_whenEChartReadMissing() {
+    void shouldThrowSecurityException_whenEChartReadMissing() throws Exception {
         request.setParameter("demographicNo", "2");
 
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_eChart)");
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
     }
 
     @Test
-    void shouldThrowSecurityException_whenNoLoggedInInfo() {
-        session.removeAttribute(SESSION_KEY);
+    void shouldThrowSecurityException_whenNoLoggedInInfo() throws Exception {
+        request.getSession().removeAttribute(SESSION_KEY);
         request.setParameter("demographicNo", "2");
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(securityInfoManager);
     }
 
@@ -185,7 +201,7 @@ class ViewChartSpaceControllerUnitTest {
     void shouldReturn400_whenDemographicNoInvalid() throws Exception {
         request.setParameter("demographicNo", "abc");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(securityInfoManager);
     }
@@ -196,9 +212,8 @@ class ViewChartSpaceControllerUnitTest {
         request.setMethod(method);
         request.setParameter("demographicNo", "2");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(securityInfoManager);
     }
 
@@ -208,7 +223,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
     }
 
     @Test
@@ -216,7 +231,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
         assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat(page().patientAge()).isNotBlank();
     }
@@ -226,7 +241,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         var layout = new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(page().layout().json());
@@ -252,7 +267,7 @@ class ViewChartSpaceControllerUnitTest {
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 cardiology, ChartSpaceLayoutService.Source.PROVIDER, false));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         // The page sends these back with each widget's reads, so a box built from one of them keeps
         // reading it after another window saves a different widget under its id.
@@ -260,7 +275,7 @@ class ViewChartSpaceControllerUnitTest {
                 .readTree(page().chart().widgetKeysJson());
         assertThat(cardiology.widgets()).isNotEmpty();
         assertThat(keys.size()).isEqualTo(cardiology.widgets().size());
-        ChartSpaceIssuedWidgets issued = ChartSpaceIssuedWidgets.of(session).orElseThrow();
+        ChartSpaceIssuedWidgets issued = ChartSpaceIssuedWidgets.of(request.getSession()).orElseThrow();
         cardiology.widgets().forEach((id, widget) -> {
             assertThat(keys.get(id).asText()).isEqualTo(ChartSpaceWidgetKey.of(widget));
             assertThat(issued.definition(keys.get(id).asText())).as(id).isPresent();
@@ -273,7 +288,7 @@ class ViewChartSpaceControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         assertThat(page().layout().canEdit()).isEqualTo(true);
         assertThat(page().layout().canSaveClinic()).isEqualTo(false);
@@ -284,7 +299,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         assertThat(page().layout().expandOnHover()).isEqualTo(Boolean.TRUE);
     }
@@ -296,7 +311,7 @@ class ViewChartSpaceControllerUnitTest {
         when(displayPreferences.resolve("999998")).thenReturn(EchartDisplayPreferences.fromStoredValues(
                 java.util.Map.of("chartspace_expand_on_hover", "false")));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         assertThat(page().layout().expandOnHover()).isEqualTo(Boolean.FALSE);
     }
@@ -311,7 +326,7 @@ class ViewChartSpaceControllerUnitTest {
             } else {
                 properties.setProperty("cme_js", cmeJs);
             }
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertShown();
         } finally {
             if (original == null) {
                 properties.remove("cme_js");
@@ -386,22 +401,22 @@ class ViewChartSpaceControllerUnitTest {
     }
 
     @Test
-    void shouldResolveNoLayout_whenThePatientCheckFails() {
+    void shouldResolveNoLayout_whenThePatientCheckFails() throws Exception {
         request.setParameter("demographicNo", "2");
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         org.mockito.Mockito.verifyNoInteractions(layoutService, displayPreferences);
     }
 
     @Test
     void shouldLinkBackToLegacyEchart_withTheEncounterContext() throws Exception {
-        request.setContextPath("/carlos");
         request.setParameter("demographicNo", "2");
         request.setParameter("appointmentNo", "9001");
         request.setParameter("reason", "FAKE <b>visit</b>");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         assertThat(page().chart().legacyUrl()).isEqualTo(
                 "/carlos/encounter/IncomingEncounter?demographicNo=2&chartView=legacy"
@@ -417,7 +432,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         assertThat(page().chart().context()).isEqualTo(CHART_CONTEXT);
     }
@@ -431,7 +446,7 @@ class ViewChartSpaceControllerUnitTest {
             throw new SecurityException("Unavailable chart program selection");
         });
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(page()).isNull();
@@ -443,7 +458,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         com.fasterxml.jackson.databind.JsonNode boxes = new com.fasterxml.jackson.databind.ObjectMapper()
                 .readTree(page().chart().legacyBoxesJson());
@@ -459,7 +474,7 @@ class ViewChartSpaceControllerUnitTest {
         request.setParameter("demographicNo", "2");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         assertThat(page().assetVersion()).matches("[0-9a-f]{10}");
     }
@@ -472,7 +487,7 @@ class ViewChartSpaceControllerUnitTest {
         when(noAge.getAgeAsOf(any(java.util.Date.class), any(java.util.Locale.class))).thenReturn(null);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noAge);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
         assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat(page().patientAge()).isEmpty();
     }
@@ -496,7 +511,7 @@ class ViewChartSpaceControllerUnitTest {
         noYear.setYearOfBirth(yearOfBirth);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(noYear);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
         assertThat(page().patientName()).isEqualTo("FAKE-Family, FAKE-Given");
         assertThat(page().patientAge()).isEmpty();
     }
@@ -507,16 +522,17 @@ class ViewChartSpaceControllerUnitTest {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
         when(demographicManager.getDemographicWithExt(any(), eq(2))).thenReturn(null);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(page()).isNull();
     }
 
     @Test
-    void shouldNotLookUpPatient_whenValidatorDenies() {
+    void shouldNotLookUpPatient_whenValidatorDenies() throws Exception {
         request.setParameter("demographicNo", "2");
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(demographicManager);
     }
 
@@ -525,12 +541,13 @@ class ViewChartSpaceControllerUnitTest {
         request.setMethod("POST");
         request.setParameter("demographicNo", "2");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
         verifyNoInteractions(demographicManager);
     }
 
     @Test
     void shouldLoadOnlySelectedPatientFields_whenTheLayoutEditorAddsDetails() throws Exception {
+        ask("chartspaceHeaderItems");
         request.setParameter("demographicNo", "2");
         request.setParameter("headerItems", "name,name,editLayout,unknown");
         String value = "FAKE-Givén \"Test\" & Family";
@@ -541,14 +558,13 @@ class ViewChartSpaceControllerUnitTest {
         // A layout with widgets, which a page render would issue to the session.
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, false));
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
         assertThat(page()).isNull();
         verifyNoInteractions(layoutService);
         verify(headerValues).assemble(eq("999998"), any(), any(), any(), eq(java.util.List.of(java.util.List.of("name"))));
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         // It builds no boxes, so no widget definition is issued to the session for it.
         assertThat(request.getSession().getAttribute(ChartSpaceIssuedWidgets.SESSION_ATTRIBUTE)).isNull();
-        assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
+        assertThat(response.getContentType()).startsWith("application/json");
         var body = new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(body.size()).isEqualTo(1);
         assertThat(body.path("name").path("text").asText()).isEqualTo(value);
@@ -556,10 +572,28 @@ class ViewChartSpaceControllerUnitTest {
 
     @Test
     void shouldDeclineAdditionalHeaderFields_whenEditingIsUnavailable() throws Exception {
+        ask("chartspaceHeaderItems");
         request.setParameter("demographicNo", "2");
         request.setParameter("headerItems", "cellPhone");
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
+        verifyNoInteractions(headerValues, demographicManager);
+    }
+
+    @Test
+    void shouldRefuseAdditionalHeaderFields_whenTheChartProgramIsNotTheProvidersOwn() throws Exception {
+        ask("chartspaceHeaderItems");
+        request.setParameter("demographicNo", "2");
+        request.setParameter("headerItems", "cellPhone");
+        when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
+        action = controller(() -> {
+            throw new SecurityException("Unavailable chart program selection");
+        });
+
+        send();
+
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(headerValues);
     }

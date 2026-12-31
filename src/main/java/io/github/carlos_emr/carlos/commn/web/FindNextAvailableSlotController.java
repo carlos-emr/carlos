@@ -91,6 +91,12 @@ public class FindNextAvailableSlotController extends PageSupport {
      */
     private static final int DEFAULT_TARGET_SLOT_ORDINAL = 3;
 
+    private final NextAppointmentSearchHelper schedules;
+
+    public FindNextAvailableSlotController(NextAppointmentSearchHelper schedules) {
+        this.schedules = schedules;
+    }
+
     /**
      * Reads {@code TARGET_SLOT_ORDINAL} from carlos.properties with validation.
      * Falls back to {@value #DEFAULT_TARGET_SLOT_ORDINAL} if the property is absent, non-numeric, or &lt;= 0.
@@ -141,7 +147,7 @@ public class FindNextAvailableSlotController extends PageSupport {
             searchBean.setCode("");
             searchBean.setNumResults(targetSlotOrdinal);
 
-            allResults.addAll(NextAppointmentSearchHelper.search(searchBean));
+            allResults.addAll(schedules.search(searchBean));
         }
 
         if (allResults.isEmpty()) {

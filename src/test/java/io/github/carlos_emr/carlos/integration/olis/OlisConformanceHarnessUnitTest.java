@@ -363,7 +363,7 @@ class OlisConformanceHarnessUnitTest {
         target.setLastPollTimestamp(FIXED_CLOCK.instant().minusSeconds(86_400));
         OlisProviderPollStateDao stateDao = mock(OlisProviderPollStateDao.class);
         when(stateDao.findEnabledTargets()).thenReturn(List.of(target));
-        when(stateDao.find(1L)).thenReturn(target);
+        when(stateDao.findForUpdate(1L)).thenReturn(target);
 
         OlisPollLockDao lockDao = mock(OlisPollLockDao.class);
         when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);

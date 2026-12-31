@@ -1913,10 +1913,10 @@ each entry citing the check, the issue or the findings-log row behind it:
 
 - errors the suite provokes on purpose (the malformed lab uploads, the refusal and rollback probes, the tokenless CSRF
   replays);
-- the validation environment (no internet, a page closed mid-download, a fixture
-  patient deleted while the chart is still loading, a service restart);
-- recorded defects (findings 137, 138, 139, 141, 142 and 144), so that a new
-  error stands out from the ones already recorded.
+- the validation environment (no internet, a fixture patient deleted while the
+  chart is still loading, a service restart);
+- recorded defects that are still open (finding 137), so that a new error stands
+  out from the ones already recorded. When a defect is fixed, its entry goes.
 
 The initial inbound fax outage ERROR from `FaxImporter.recordPollFailure` is deliberately
 absent from the baseline: it signals a real provider or client-setup failure. The
@@ -1933,6 +1933,8 @@ fixture account was restored. Finding 180 records the original missing-backoff d
 
 An entry that names neither a stack frame nor an exception is pinned to its exact
 source line, because one class can log many different failures by name alone.
+Whoever moves such a log call corrects the line, here and in the signatures below.
+Otherwise the audit reports the error as unexplained.
 Catalina's own SEVERE lines are never explained wholesale: a JSP include failure the
 page swallows is recorded only there.
 
@@ -1940,9 +1942,8 @@ CSRFGuard logs no request path and sees every CARLOS user as anonymous, so the
 audit cannot tell a deliberate CSRF probe from a page that lost its token; that
 shows up as the check that drives the page failing. Every baseline entry must
 match a signature in `scripts/fixtures/server-log-signatures-2026.08.txt` (the
-signatures the 2026.08.0~alpha19 run printed, plus any added later and marked "Added with"
-in the file: one, for the path-in-name Delete Selected refusal that `mcedt-mailbox-outbox`
-provokes on the same alpha19 install), and the test also pins that the defects still
+signatures the 2026.08.0~alpha19 run printed, and later ones with a note where they
+come from), and the test also pins that the defects still
 unexplained on that run stay unexplained. Never add a baseline entry to make an
 audit pass: an unexplained ERROR is a finding first.
 

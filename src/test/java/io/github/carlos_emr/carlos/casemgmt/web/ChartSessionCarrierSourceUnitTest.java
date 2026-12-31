@@ -172,9 +172,8 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
                 writers.add(ROOT.relativize(source).toString().replace('\\', '/'));
             }
         }
-        assertThat(writers).containsExactlyInAnyOrder(
-                "src/main/webapp/WEB-INF/jsp/rx/setDefaultAddr.jsp",
-                "src/main/webapp/WEB-INF/jsp/carlosrx/setDefaultAddr.jsp");
+        assertThat(writers).containsExactly(
+                "src/main/java/io/github/carlos_emr/carlos/prescript/web/PrescriberSettingController.java");
     }
 
     @Test
@@ -184,7 +183,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             assertThat(jsp).as(page).contains("requestScope.readonly");
         }
         String controller = read(ROOT.resolve("src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementViewController.java"));
-        assertThat(controller).contains("request.setAttribute(\"readonly\"");
+        assertThat(controller).contains("model.addAttribute(\"readonly\"");
     }
 
     @Test

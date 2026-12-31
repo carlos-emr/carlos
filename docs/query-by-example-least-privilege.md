@@ -214,7 +214,7 @@ The `rowCount` the audit row records is the number of rows shown.
 ### The audit row
 
 Every submitted run leaves exactly one row in the `log` audit table, whatever its outcome. Opening
-the page is not a run and leaves none. The row is written by `RptByExampleController` through
+the page is not a run and leaves none. The row is written by `QueryByExampleService` through
 `RptByExampleData.auditRow`, after the run's outcome is final:
 
 | Column | Value |
@@ -462,7 +462,7 @@ any `import_archived_` field before restoring access.
 
 | Layer | What |
 |---|---|
-| Unit | `ReportingConnectionServiceUnitTest` (settings, login refusal, `SHOW GRANTS` audit against the grant list, no password hash in logs), `ReportingGrantListUnitTest` (the reader the audit and the build checks share), `RptByExampleDataUnitTest` (`denied` and `unavailable` outcomes, no fallback), `RptByExampleControllerAuditUnitTest` (one audit row per run for every outcome, no SQL text, an audit failure leaves the results), `ReportActionSecurityMigrationUnitTest` (messages), `QueryByExampleSqlValidatorUnitTest`, `QueryByExampleReportingClassificationUnitTest` |
+| Unit | `ReportingConnectionServiceUnitTest` (settings, login refusal, `SHOW GRANTS` audit against the grant list, no password hash in logs), `ReportingGrantListUnitTest` (the reader the audit and the build checks share), `RptByExampleDataUnitTest` (`denied` and `unavailable` outcomes, no fallback), `QueryByExampleServiceUnitTest` (one audit row per run for every outcome, no SQL text, an audit failure leaves the results), `QueryByExampleControllerUnitTest` and `QueryByExamplePagesJspIntegrationTest` (messages), `QueryByExampleSqlValidatorUnitTest`, `QueryByExampleReportingClassificationUnitTest` |
 | Integration (H2) | `RptByExampleDataReportingAccountIntegrationTest` |
 | Live MariaDB | carlos-ctl `tests/test_reporting.py` with `CARLOS_TEST_MARIADB_SOCKET` and `CARLOS_SRC`: the shipped list against a real server, including column grants, re-sync revoking hand-made and `PROXY` grants, and the `PUBLIC` refusal leaving no stale grant |
 | Browser, packaged install | `scripts/report-query-by-example-least-privilege-playwright-checks.js` through the front door; `scripts/report-query-by-example-budgets-playwright-checks.js` reads each run's audit row from the `log` table |

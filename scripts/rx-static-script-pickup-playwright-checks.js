@@ -42,20 +42,20 @@ async function workflow(s) {
   async function saveWithPickup(name, time) {
     const card = await stageCustomDrug(rx, name);
     await rx.locator(`#instructions_${card}`).fill('1 tab PO OD x 30 days');
-    // Leaving the instructions box (here for the indication label) posts rx/UpdateScript to parse them.
+    // Leaving the instructions box (here for the indication label) posts rx/writeScriptParseInstructions to parse them.
     const [parsed] = await Promise.all([
-      answered(rx, isPost('/rx/UpdateScript'), 'rx/UpdateScript (parsing the instructions)'),
+      answered(rx, isPost('/rx/writeScriptParseInstructions'), 'rx/writeScriptParseInstructions (parsing the instructions)'),
       rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
     ]);
-    h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+    h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
     // The pick-up fields sit in the card's extra options, shown by its "more" link.
     await rx.locator(`#moreLessWord_${card}`).click();
     await rx.locator(`#rx_more_${card}`).waitFor({ state: 'visible' });
     await rx.locator(`#pickupDate_${card}`).fill(PICKUP_DATE);
     await rx.locator(`#pickupTime_${card}`).fill(time);
     const [saved] = await Promise.all([
-      answered(rx, r => isPost('/rx/WriteScript')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs',
-        'Save Only (rx/WriteScript updateSaveAllDrugs)'),
+      answered(rx, r => isPost('/rx/writeScriptSaveAllDrugs')(r),
+        'Save Only (rx/writeScriptSaveAllDrugs)'),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status() === 200, `Save Only answered HTTP ${saved.status()}`);

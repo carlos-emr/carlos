@@ -22,9 +22,12 @@
  */
 package io.github.carlos_emr.carlos.login;
 
-import io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndexController;
+import io.github.carlos_emr.carlos.admin.web.AdministrationController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController;
+import io.github.carlos_emr.carlos.login.gate.ViewPublicPageController;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
@@ -47,6 +50,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
 
 /**
  * Locks the migrated root login/error pages onto their addresses and
@@ -78,8 +82,6 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/QuatroShelter.properties");
     private static final Path PROVIDER_MAIN_MENU =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp");
-    private static final Path PROVIDER_CONTROL =
-            Path.of("src/main/webapp/WEB-INF/jsp/provider/providercontrol.jsp");
     private static final Path APPOINTMENT_PROVIDER_ADMIN_DAY =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp");
     private static final Path PROVIDER_SCHEDULE_PAGE_JS =
@@ -251,11 +253,15 @@ class LoginJspMigrationRegressionTest {
 
     @ParameterizedTest
     @CsvSource({"index, login/index", "logoutPage, login/logout", "loginfailed, login/loginfailed",
-            "forcepasswordreset, login/forcepasswordreset", "securityError, error/securityError",
-            "errorpage, error/errorpage", "failure, error/failure", "closenreload, common/closenreload"})
+            "securityError, error/securityError",
+            "errorpage, error/errorpage", "failure, error/failure"})
     @DisplayName("should show the migrated pages at their addresses")
-    void shouldShowMigratedPage_atItsAddress(String address, String page) {
-        assertThat(PageRoutes.of("/" + address).page("success")).isEqualTo("/WEB-INF/jsp/" + page + ".jsp");
+    void shouldShowMigratedPage_atItsAddress(String address, String page) throws Exception {
+        IntegrationPages pages = IntegrationPages.around(new ViewPublicPageController(), mock(SecurityInfoManager.class));
+
+        pages.get("/" + address);
+
+        assertThat(pages.page()).isEqualTo(page);
         assertThat(Path.of("src/main/webapp/WEB-INF/jsp", page + ".jsp")).isRegularFile();
     }
 
@@ -322,8 +328,8 @@ class LoginJspMigrationRegressionTest {
         String administrationLeftNav = Files.readString(ADMINISTRATION_LEFT_NAV, StandardCharsets.UTF_8);
 
         for (String address : List.of("/administration", "/administration/", "/administration/index")) {
-            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(ViewAdministrationIndexController.class);
-            assertThat(PageRoutes.of(address).page("success")).as(address)
+            assertThat(PageRoutes.of(address).controllerType()).as(address).isEqualTo(AdministrationController.class);
+            assertThat(PageRoutes.of(address).page()).as(address)
                     .isEqualTo("/WEB-INF/jsp/administration/index.jsp");
         }
         assertThat(MENU_CONFIG).doesNotExist();
@@ -377,21 +383,6 @@ class LoginJspMigrationRegressionTest {
                 .contains("/provider/ViewProviderChangePassword")
                 .doesNotContain("window.location.href")
                 .doesNotContain("window.open(");
-    }
-
-    @Test
-    @DisplayName("provider control should include schedule JSPs directly")
-    void providerControlShouldIncludeScheduleJspsDirectly() throws IOException {
-        String providerControl = Files.readString(PROVIDER_CONTROL, StandardCharsets.UTF_8);
-
-        assertThat(providerControl)
-                .contains("{\"day\", \"/WEB-INF/jsp/provider/appointmentprovideradminday.jsp\"}")
-                .contains("{\"month\", \"/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp\"}")
-                .contains("ProviderAppointmentReadGate.hasAccess")
-                .contains("keep the shared appointment gate above")
-                .doesNotContain("out.clearBuffer()")
-                .doesNotContain("{\"day\", \"/provider/ViewAppointmentAdminDay\"}")
-                .doesNotContain("{\"month\", \"/provider/ViewAppointmentAdminMonth\"}");
     }
 
     @Test
@@ -516,17 +507,14 @@ class LoginJspMigrationRegressionTest {
 
         assertThat(forcePasswordResetGate)
                 .contains("@GetMapping(\"/forcepasswordreset\")")
-                .contains("if (session == null)")
-                .contains("Login2Action.hasValidLoginCredentialsToken(request)")
-                .contains("LoginMessages.loginFailedRedirectUrl(request,")
-                .contains("\"provider.providerchangepassword.errorSessionExpired\"")
+                .contains("session == null || !LoginCredentialCache.getInstance().remembers(session)")
+                .contains("LoginMessages.loginFailedAddress(\"provider.providerchangepassword.errorSessionExpired\")")
+                .contains("return \"login/forcepasswordreset\"")
                 .doesNotContain("getAttribute(\"userName\")")
                 .doesNotContain("setAttribute(\"userName\"")
-                .doesNotContain("Session expired. Please log in again.")
-                .doesNotContain("String result = super.execute()");
+                .doesNotContain("Session expired. Please log in again.");
         PageRoutes.Route form = PageRoutes.of("/forcepasswordreset");
         assertThat(form.controllerType()).isEqualTo(ViewForcePasswordResetController.class);
-        assertThat(form.page("success")).isEqualTo("/WEB-INF/jsp/login/forcepasswordreset.jsp");
         assertThat(loginFilter).contains("\"/forcepasswordresetSubmit\"");
         assertThat(loginAction)
                 .contains("LOGIN_CREDENTIALS_TOKEN_ATTR")
@@ -535,7 +523,6 @@ class LoginJspMigrationRegressionTest {
                 .contains("LoginCredentialCache.getInstance().store")
                 .contains("session.setAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR, token)")
                 .contains("response.sendRedirect(ContainerRequestPath.localPath(request, \"/forcepasswordreset\"))")
-                .contains("hasValidLoginCredentialsToken")
                 .contains("loginFailedRedirectUrl")
                 .contains("removeAttributesFromSession(request);")
                 .doesNotContain("FORCE_PASSWORD_RESET_PENDING_ATTR")

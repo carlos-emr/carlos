@@ -32,7 +32,6 @@
 package io.github.carlos_emr.carlos.workflow;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 
@@ -107,11 +106,6 @@ public class RHWorkFlow implements WorkFlow {
 
     public List<WFState> getStates() {
         return stateList;
-    }
-
-    public int addToWorkFlow(String providerNo, String demographicNo, Date endDate) {
-        WorkFlowState wfs = new WorkFlowState();
-        return wfs.addToWorkFlow(WorkFlowState.RHWORKFLOW, providerNo, demographicNo, endDate, WorkFlowState.INIT_STATE);
     }
 
     public WorkFlowInfo executeRules(Hashtable hashtable) {

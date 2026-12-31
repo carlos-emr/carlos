@@ -21,20 +21,24 @@
  */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
-import java.io.IOException;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionOperations;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.Dashboard;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -43,200 +47,153 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-/**
- * Native administration of indicator dashboards at {@code /web/dashboard/admin/DashboardManager}.
- * GET/HEAD list dashboards or load an edit form. A POST with {@code operation=save} creates or edits
- * metadata; {@code operation=status} explicitly activates or inactivates an unlocked dashboard.
- * Viewing requires {@code _dashboardManager} read, and every POST also requires write access.
- * The application CSRF filter protects both POST forms.
- *
- * @since 2026-11-03
- */
-@PageController
-public class DashboardManagerController extends PageSupport {
-    private static final String MANAGER_PATH = "/web/dashboard/admin/DashboardManager";
-    private final transient DashboardManager dashboardManager;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient TransactionOperations dashboardWrites;
+/** The Dashboard Manager: makes indicator dashboards, renames them and says which of them are in use. */
+@Controller
+@RequiresSignIn("asks for _dashboardManager itself and records the refusal")
+public class DashboardManagerController {
+
+    private static final String PAGE = "web/dashboard/admin/DashboardManager";
+    private static final String LIST = "/web/dashboard/admin/DashboardManager";
+
+    private final DashboardManager dashboardManager;
+    private final SecurityInfoManager securityInfoManager;
+    private final TransactionOperations transactions;
 
     public DashboardManagerController(DashboardManager dashboardManager, SecurityInfoManager securityInfoManager,
             PlatformTransactionManager transactionManager) {
         this.dashboardManager = dashboardManager;
         this.securityInfoManager = securityInfoManager;
-        this.dashboardWrites = new TransactionTemplate(transactionManager);
+        this.transactions = new TransactionTemplate(transactionManager);
     }
 
-    /**
-     * Authorize the request, validate its intent, and render or save the dashboard form.
-     *
-     * @return {@link #SUCCESS} to render the page, the shared submission-refusal result, or
-     *         {@link #NONE} after a redirect or HTTP refusal
-     * @throws SecurityException when the caller lacks the required dashboard privilege
-     * @throws IOException when an HTTP refusal or redirect cannot be written
-     */
-    @GetOrPostMapping("/web/dashboard/admin/DashboardManager")
-    @RequiresSignIn("records a refused request itself: _dashboardManager")
-    @Outcome(view = "/WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp")
-    @Outcome(name = "submissionRefused", view = "/WEB-INF/jsp/common/formSubmissionRefused.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        requireDashboardPrivilege(loggedInInfo, SecurityInfoManager.READ, "Dashboard read access denied");
-
-        String method = request.getMethod();
-        boolean post = "POST".equals(method);
-        if (post) {
-            requireDashboardPrivilege(loggedInInfo, SecurityInfoManager.WRITE, "Dashboard write access denied");
-        }
-
-        String operation = request.getParameter("operation");
-        if (!post && operation != null) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        List<Dashboard> dashboards = dashboardManager.getDashboards(loggedInInfo);
-        if (dashboards == null) {
-            throw new SecurityException("missing required sec object (_dashboardManager)");
-        }
-        request.setAttribute("dashboards", dashboards);
-        request.setAttribute("dashboardCanWrite", securityInfoManager.hasPrivilege(
-                loggedInInfo, "_dashboardManager", SecurityInfoManager.WRITE, null));
-
-        Dashboard selected = null;
-        String rawId = request.getParameter("dashboardId");
-        if (rawId != null && !rawId.isEmpty()) {
-            Integer id = positiveId(rawId);
-            if (id == null) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            selected = dashboards.stream().filter(d -> id.equals(d.getId())).findFirst().orElse(null);
-            if (selected == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-        }
-        request.setAttribute("editedDashboard", selected);
-        if (!post) {
-            return SUCCESS;
-        }
-        if (!"save".equals(operation) && !"status".equals(operation)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (selected != null && selected.isLocked()) {
-            response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
-        }
-        String revision = request.getParameter("dashboardRevision");
-        if (selected != null && (revision == null || revision.isEmpty())) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if ("status".equals(operation)) {
-            String active = request.getParameter("active");
-            if (selected == null || (!"true".equals(active) && !"false".equals(active))) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            if (!dashboardManager.toggleDashboardActive(loggedInInfo, selected.getId(), Boolean.valueOf(active), revision)) {
-                response.sendError(HttpServletResponse.SC_CONFLICT);
-                return NONE;
-            }
-            return redirectToDashboardList(request, response);
-        }
-        if (selected == null) {
-            return createDashboard(request, response, loggedInInfo);
-        }
-        return saveDashboard(request, response, loggedInInfo, selected.getId(), revision, null);
+    /** Lists the dashboards. The form below the list is for a new one or, with {@code dashboardId}, for that one. */
+    @GetMapping(path = "/web/dashboard/admin/DashboardManager", params = "!operation")
+    public String show(@RequestParam(required = false) Integer dashboardId, LoggedInInfo user, Model model) {
+        requireRight(user, SecurityInfoManager.READ, "Dashboard read access denied");
+        return page(user, dashboardId, model);
     }
 
-    private String createDashboard(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo)
-            throws IOException {
+    @PostMapping("/web/dashboard/admin/DashboardManagerSave")
+    public String save(@ModelAttribute DashboardForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
+        requireRightToChange(user);
+        return form.dashboardId() == null
+                ? create(form, user, request, response, model) : change(form, user, response, model);
+    }
+
+    /** Sets the state the form names instead of turning it round, so that a second click does not undo the first. */
+    @PostMapping("/web/dashboard/admin/DashboardManagerSetActive")
+    public String setActive(@RequestParam Integer dashboardId, @RequestParam String active,
+            @RequestParam String dashboardRevision, LoggedInInfo user) {
+        requireRightToChange(user);
+        requireChangeable(user, dashboardId, dashboardRevision);
+        // A boolean argument would take every other word for false.
+        if (!"true".equals(active) && !"false".equals(active)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if (!dashboardManager.toggleDashboardActive(user, dashboardId, Boolean.valueOf(active), dashboardRevision)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        return "redirect:" + LIST;
+    }
+
+    private String create(DashboardForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) {
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.DASHBOARD_CREATE,
                 null, FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
         if (attempt.verdict() == FormSubmissionGuard.Verdict.ALREADY_SAVED) {
-            return redirectToDashboardList(request, response);
+            return "redirect:" + LIST;
         }
         if (attempt.verdict() != FormSubmissionGuard.Verdict.PROCEED) {
-            return FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            FormSubmissionGuard.refuse(request, response, attempt.verdict());
+            return "common/formSubmissionRefused";
         }
         try (FormSubmissionGuard.Claim claim = attempt.claim()) {
-            return saveDashboard(request, response, loggedInInfo, null, null, claim);
-        }
-    }
-
-    private String saveDashboard(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
-            Integer dashboardId, String revision, FormSubmissionGuard.Claim claim) throws IOException {
-        // Redisplayed fields still belong to the submitted snapshot, even when the list loaded
-        // a newer row. Giving them that row's revision would let a retry overwrite its changes.
-        request.setAttribute("dashboardRevision", revision);
-        String name = request.getParameter("name");
-        String description = request.getParameter("description");
-        name = name == null ? "" : name.trim();
-        // Browsers submit textarea line breaks as CRLF even though maxlength counts them as one character.
-        description = description == null ? ""
-                : description.replace("\r\n", "\n").replace('\r', '\n').trim();
-        request.setAttribute("dashboardName", name);
-        request.setAttribute("dashboardDescription", description);
-        if (name.isEmpty() || name.codePointCount(0, name.length()) > 255
-                || description.codePointCount(0, description.length()) > 255) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            request.setAttribute("dashboardManagerError", "dashboard.dashboardmanager.invalid");
-            return SUCCESS;
-        }
-
-        // Pass only editable fields to the manager; never mutate a loaded entity in the action.
-        Dashboard dashboard = new Dashboard();
-        dashboard.setId(dashboardId);
-        dashboard.setName(name);
-        dashboard.setDescription(description);
-        if (claim != null) {
-            boolean created = Boolean.TRUE.equals(dashboardWrites.execute(status -> {
+            if (!form.isValid()) {
+                return refused(HttpStatus.BAD_REQUEST, "dashboard.dashboardmanager.invalid", form, user, response, model);
+            }
+            boolean created = Boolean.TRUE.equals(transactions.execute(status -> {
                 claim.storageStarted();
-                boolean saved = dashboardManager.addDashboard(loggedInInfo, dashboard);
-                if (!saved) status.setRollbackOnly();
+                boolean saved = dashboardManager.addDashboard(user, form.toDashboard());
+                if (!saved) {
+                    status.setRollbackOnly();
+                }
                 return saved;
             }));
-            if (created) {
-                claim.saved(MANAGER_PATH);
-                return redirectToDashboardList(request, response);
+            if (!created) {
+                return refused(HttpStatus.INTERNAL_SERVER_ERROR, "dashboard.dashboardmanager.saveFailed",
+                        form, user, response, model);
             }
-            response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        } else {
-            if (dashboardManager.addDashboard(loggedInInfo, dashboard, revision)) {
-                return redirectToDashboardList(request, response);
-            }
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            claim.saved(LIST);
+            return "redirect:" + LIST;
         }
-        request.setAttribute("dashboardManagerError", claim == null
-                ? "dashboard.dashboardmanager.conflict" : "dashboard.dashboardmanager.saveFailed");
-        return SUCCESS;
     }
 
-    // Redirects use only the container context path and the constant dashboard route.
-    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "Container context path plus a constant application route; no request parameter determines the destination")
-    private static String redirectToDashboardList(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        response.sendRedirect(request.getContextPath() + MANAGER_PATH);
-        return NONE;
+    private String change(DashboardForm form, LoggedInInfo user, HttpServletResponse response, Model model) {
+        requireChangeable(user, form.dashboardId(), form.dashboardRevision());
+        if (!form.isValid()) {
+            return refused(HttpStatus.BAD_REQUEST, "dashboard.dashboardmanager.invalid", form, user, response, model);
+        }
+        if (!dashboardManager.addDashboard(user, form.toDashboard(), form.dashboardRevision())) {
+            return refused(HttpStatus.CONFLICT, "dashboard.dashboardmanager.conflict", form, user, response, model);
+        }
+        return "redirect:" + LIST;
     }
 
-    private void requireDashboardPrivilege(LoggedInInfo loggedInInfo, String privilege, String auditMessage) {
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_dashboardManager", privilege, null)) {
-            LogAction.addLog(loggedInInfo, "DashboardManager2Action", "Dashboard", null, null, auditMessage);
+    private String refused(HttpStatus status, String reason, DashboardForm form, LoggedInInfo user,
+            HttpServletResponse response, Model model) {
+        response.setStatus(status.value());
+        model.addAttribute("dashboardManagerError", reason);
+        return page(user, form.dashboardId(), model);
+    }
+
+    private String page(LoggedInInfo user, Integer dashboardId, Model model) {
+        List<Dashboard> dashboards = dashboards(user);
+        model.addAttribute("dashboards", dashboards);
+        model.addAttribute("dashboardCanWrite", mayChange(user));
+        if (dashboardId != null) {
+            model.addAttribute("editedDashboard", find(dashboards, dashboardId));
+        }
+        return PAGE;
+    }
+
+    private void requireChangeable(LoggedInInfo user, Integer dashboardId, String revision) {
+        if (find(dashboards(user), dashboardId).isLocked()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        // Without one the change would overwrite what somebody else has saved in the meantime.
+        if (StringUtils.isEmpty(revision)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+    }
+
+    private static Dashboard find(List<Dashboard> dashboards, Integer dashboardId) {
+        return dashboards.stream().filter(dashboard -> dashboardId.equals(dashboard.getId())).findFirst()
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private List<Dashboard> dashboards(LoggedInInfo user) {
+        List<Dashboard> dashboards = dashboardManager.getDashboards(user);
+        if (dashboards == null) {
+            throw new SecurityException("missing required sec object (_dashboardManager)");
+        }
+        return dashboards;
+    }
+
+    private void requireRightToChange(LoggedInInfo user) {
+        requireRight(user, SecurityInfoManager.READ, "Dashboard read access denied");
+        requireRight(user, SecurityInfoManager.WRITE, "Dashboard write access denied");
+    }
+
+    private void requireRight(LoggedInInfo user, String level, String refusal) {
+        if (!securityInfoManager.hasPrivilege(user, "_dashboardManager", level, null)) {
+            LogAction.addLog(user, "DashboardManager2Action", "Dashboard", null, null, refusal);
             throw new SecurityException("missing required sec object (_dashboardManager)");
         }
     }
 
-    private static Integer positiveId(String raw) {
-        try {
-            int id = Integer.parseInt(raw);
-            return id > 0 ? id : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
+    private boolean mayChange(LoggedInInfo user) {
+        return securityInfoManager.hasPrivilege(user, "_dashboardManager", SecurityInfoManager.WRITE, null);
     }
 }

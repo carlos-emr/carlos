@@ -101,7 +101,7 @@ async function workflow(s) {
     await popup.getByLabel('Patient Search', { exact: true }).fill(marker);
     await Promise.all([popup.waitForNavigation(), popup.locator('input[type=submit]').click()]);
     const post = admin.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/lab/CA/BC/ViewIndex'));
+      && new URL(r.url()).pathname.endsWith('/lab/CA/BC/LinkPathnetPatients'));
     await popup.getByRole('link', { name: patient, exact: true }).click();
     h.assert((await post).status() === 200, 'Patient picker did not submit a successful POST');
   };
@@ -163,7 +163,7 @@ async function workflow(s) {
       frame = await openFrame(linkingLink, 'lab/CA/BC/ViewIndex');
       const failure = failureMark(s.recorder);
       const rejectedPost = admin.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/lab/CA/BC/ViewIndex'));
+        && new URL(r.url()).pathname.endsWith('/lab/CA/BC/LinkPathnetPatients'));
       await frame.locator('#patientLinkForm').evaluate((form, selection) => {
         form.elements.pid.value = selection.pid;
         form.elements.demo_id.value = selection.patient;
@@ -174,7 +174,7 @@ async function workflow(s) {
       }, { pid: unlinked, patient, invalid });
       h.assert((await rejectedPost).status() === 400, 'Invalid later selection was accepted');
       await frame.waitForLoadState('networkidle');
-      consumeExpectedFailure(s.recorder, failure, { status: 400, path: /\/lab\/CA\/BC\/ViewIndex$/ });
+      consumeExpectedFailure(s.recorder, failure, { status: 400, path: /\/lab\/CA\/BC\/LinkPathnetPatients$/ });
       h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
         JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
         WHERE l.pid_id=${unlinked} AND l.demographic_no=0 AND l.status='P' AND r.demographic_no=0`) === '1',
@@ -187,7 +187,7 @@ async function workflow(s) {
       JOIN patientLabRouting r ON r.lab_no=p.message_id AND r.lab_type='BCP'
       WHERE l.pid_id=${unlinked} AND l.demographic_no=r.demographic_no AND l.status='N'`) === patient,
     'Manual match did not synchronize legacy and inbox/chart links');
-    const rejected = await admin.request.get(h.appUrl(s.config.baseUrl, `/lab/CA/BC/ViewIndex?pid=${unlinked}&demo_id=${duplicate}`));
+    const rejected = await admin.request.get(h.appUrl(s.config.baseUrl, `/lab/CA/BC/LinkPathnetPatients?pid=${unlinked}&demo_id=${duplicate}`));
     h.assert(rejected.status() === 405, 'GET patient-link mutation was accepted');
     h.assert(sql.value(`SELECT COUNT(*) FROM hl7_link l JOIN hl7_pid p ON p.pid_id=l.pid_id
       WHERE p.patient_name IN (${h.sqlString(`${marker}^malformed`)},${h.sqlString(`${marker}^ambiguous`)})

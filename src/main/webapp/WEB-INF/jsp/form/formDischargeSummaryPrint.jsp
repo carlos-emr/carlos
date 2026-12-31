@@ -71,8 +71,7 @@
     int programNo = 0;
     if (currentProgramId != null && !currentProgramId.isBlank()) {
         try {
-            // providercontrol.jsp copies this session value from a request parameter, so a
-            // non-blank but non-numeric value can reach here; fall back to 0 rather than 500.
+            // The session value need not be a number; fall back to 0 rather than 500.
             programNo = Integer.parseInt(currentProgramId.trim());
         } catch (NumberFormatException programIdNotNumeric) {
             programNo = 0;

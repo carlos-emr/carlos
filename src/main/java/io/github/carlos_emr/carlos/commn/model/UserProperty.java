@@ -80,22 +80,6 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
     public static final String CONSULT_SIGNATURE_PREFIX = "consult_sig_";
     public static final String COLOUR = "colour";
     public static final String SEX = "sex";
-    public static final String SCHEDULE_START_HOUR = "schedule.start_hour";
-    public static final String SCHEDULE_END_HOUR = "schedule.end_hour";
-    public static final String SCHEDULE_PERIOD = "schedule.period";
-    public static final String MYGROUP_NO = "mygroup_no";
-    public static final String NEW_CME = "new_cme";
-    public static final String ENCOUNTER_FORM_LENGTH = "encounter.form_length";
-    public static final String ENCOUNTER_FORM_NAME = "encounter.form_name";
-    public static final String EFORM_NAME = "encounter.eform_name";
-    public static final String RX_SHOW_QR_CODE = "rx_show_qr_code";
-    public static final String NEW_TICKLER_WARNING_WINDOW = "new_tickler_warning_window";
-    public static final String CAISI_DEFAULT_PMM = "caisi.default_pmm";
-    public static final String CAISI_PREV_BILLING = "caisi.prev_billing";
-    public static final String DEFAULT_BILLING_FORM = "default_billing_form";
-    public static final String DEFAULT_REFERRAL_TYPE = "default_referral_type";
-    public static final String DEFAULT_PAYEE = "default_payee";
-    public static final String DEFAULT_DX_CODE = "default_dx_code";
     public static final String CPP_SINGLE_LINE = "cpp_single_line";
     public static final String LAB_ACK_COMMENT = "lab_ack_comment";
 

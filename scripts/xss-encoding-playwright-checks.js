@@ -114,8 +114,8 @@ async function workflow(session) {
     });
 
     await session.step('the notes view renders a missing translation as literal text', async () => {
-        const markup = await fetchFragment(session, '/CaseManagementView', {
-            method: 'listNotes', demographicNo: patient, providerNo: provider,
+        const markup = await fetchFragment(session, '/CaseManagementViewListNotes', {
+            demographicNo: patient, providerNo: provider,
             issue_code: 'SocHistory', title: punctuation, cmd: 'divR1I1', hc: '996633',
         });
         const labels = await readFragment(schedule, markup, { selector: 'a', property: 'textContent' });
@@ -138,8 +138,8 @@ async function workflow(session) {
             sql.execute('DELETE FROM eform_groups WHERE id = ? AND group_name = ?', [groupId, group]);
             assert.equal(sql.value('SELECT COUNT(*) FROM eform_groups WHERE id = ?', [groupId]), '0');
         });
-        const markup = await fetchFragment(session, '/provider/UserPreference');
-        const selector = 'select[name="pref.favourite_eform_group"] option';
+        const markup = await fetchFragment(session, '/provider/ViewProviderPreference');
+        const selector = 'select[name="favourite_eform_group"] option';
         const labels = await readFragment(schedule, markup, { selector, property: 'textContent' });
         const values = await readFragment(schedule, markup, { selector, property: 'value' });
         assert.equal(labels.filter(label => label === group).length, 1);

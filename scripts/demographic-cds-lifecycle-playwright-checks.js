@@ -24,9 +24,9 @@ const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 async function contractApi(frame,route,params = {},method = 'GET',call = sharedImportApi) {
   const binary = route === 'cdsImportReport';
-  const response = await call(frame,route,binary ? params : {...params,apiVersion:2},method);
-  if (!binary) h.assert(response.apiVersion === '2' && response.body?.apiVersion === 2,
-    'JSON status/receipt does not implement the exact deployed CDS API contract2');
+  const response = await call(frame,route,binary ? params : {...params,apiVersion:3},method);
+  if (!binary) h.assert(response.apiVersion === '3' && response.body?.apiVersion === 3,
+    'JSON status/receipt does not implement the exact deployed CDS API contract3');
   return response;
 }
 const importApi = (...args) => contractApi(...args);
@@ -298,7 +298,7 @@ function assertCompletion(value, expected) {
 function assertAcceptance(response,expected,durableOwner) {
   // CdsWebService.job deliberately omits operator/provider fields. Ownership is proven by
   // the actual owner-only endpoint plus an independent exact durable scalar query.
-  h.assert(response.status===200 && response.body?.apiVersion===2 && response.body.job?.id===expected.runId
+  h.assert(response.status===200 && response.body?.apiVersion===3 && response.body.job?.id===expected.runId
     && response.body.job.sourceNamespace===expected.options.sourceNamespace
     && response.body.job.profile===expected.options.sourceProfile
     && response.body.job.optionsDigest===expected.optionsDigest && durableOwner===expected.owner,
@@ -345,8 +345,8 @@ function createLifecyclePageCloser(page,recorder,{baseUrl,auxiliaryLogin=false,r
         || request.frame()!==page.mainFrame() || request.frame().page()!==page || url.origin!==base.origin
         || url.username || url.password || url.hash)return false;
       if(auxiliaryLogin)return url.pathname===base.pathname.replace(/\/$/,'')+'/status/SessionHeartbeat' && !url.search;
-      return [form+'/cdsImportStatus',form+'/cdsImportInspect'].includes(url.pathname)
-        && url.searchParams.getAll('apiVersion').length===1 && url.searchParams.get('apiVersion')==='2'
+      return ['Status','ListPatients','ListDiagnostics','Inspect'].some(name=>url.pathname===form+'/cdsImport'+name)
+        && url.searchParams.getAll('apiVersion').length===1 && url.searchParams.get('apiVersion')==='3'
         && url.searchParams.getAll('runId').length===1 && url.searchParams.get('runId')===selectedRun;
     } catch(_){return false;}
   };
@@ -819,8 +819,8 @@ async function run(env = process.env) {
       return response.body;
     };
     if (state.uploadId && !state.runId) {
-      const recovered = await importApi(current.page,'cdsImportStatus',{section:'upload',uploadId:state.uploadId});
-      h.assert(recovered.status === 200 && recovered.body?.apiVersion === 2 && UUID.test(recovered.body.upload?.runId || ''),
+      const recovered = await importApi(current.page,'cdsUploadStatus',{uploadId:state.uploadId});
+      h.assert(recovered.status === 200 && recovered.body?.apiVersion === 3 && UUID.test(recovered.body.upload?.runId || ''),
         'Submission outcome is not yet known: retain the upload handle and do not resubmit');
       await bindAccepted(recovered.body.upload.runId);
     }
@@ -833,7 +833,7 @@ async function run(env = process.env) {
           try {
             const request = route.request();
             const params = new URLSearchParams(request.postData());
-            h.assert(!state.submitRequested && params.get('apiVersion') === '2' && UUID.test(params.get('uploadId') || ''),
+            h.assert(!state.submitRequested && params.get('apiVersion') === '3' && UUID.test(params.get('uploadId') || ''),
               'Synthetic UI attempted an unversioned or duplicate acceptance');
             state.submitRequested = true; state.uploadId = params.get('uploadId'); save();
             await route.continue();
@@ -849,7 +849,7 @@ async function run(env = process.env) {
               h.assert(!state.submitRequested, 'The UI attempted another submission after an unknown acceptance');
               const request = route.request();
               const params = new URLSearchParams(request.postData());
-              h.assert(params.get('apiVersion') === '2', 'Actual UI submission did not use contract2');
+              h.assert(params.get('apiVersion') === '3', 'Actual UI submission did not use contract3');
               const uploadId = params.get('uploadId'); h.assert(UUID.test(uploadId || ''), 'Submission has no owned upload');
               state.submitRequested = true; state.uploadId = uploadId; save();
               selectedRequest=request;
@@ -879,8 +879,8 @@ async function run(env = process.env) {
           relayAttempt:state.attempt,proxyTimeoutSeconds:15,clientStatus:504};save();
         await current.page.waitForFunction(() => !document.getElementById('cdsOptions').disabled);
         await current.page.unroute('**/form/cdsImportSubmit');
-        const ownership = await importApi(current.page,'cdsImportStatus',{section:'upload',uploadId:state.uploadId});
-        h.assert(ownership.body?.apiVersion === 2 && ownership.body.upload?.runId === state.runId,
+        const ownership = await importApi(current.page,'cdsUploadStatus',{uploadId:state.uploadId});
+        h.assert(ownership.body?.apiVersion === 3 && ownership.body.upload?.runId === state.runId,
           'The owner-scoped acceptance lookup did not recover the lost ACK');
         await current.qualify(fault);
         state.completed.push('nginx-accepted-ack-timeout'); save();
@@ -914,7 +914,7 @@ async function run(env = process.env) {
       h.assert(sessions.length === 1, 'The synthetic browser has no unique selected native session');
       state.nativeSessionProcess=expireSession(expiry,sessions[0].value,nativeProcess);save();
       state.expiryAfter = progress(sql,state.runId); requirePending(state.expiryAfter); save();
-      const refused = await context.request.get(h.appUrl(config.baseUrl,'/form/cdsImportStatus?apiVersion=2&runId=' + state.runId),
+      const refused = await context.request.get(h.appUrl(config.baseUrl,'/form/cdsImportStatus?apiVersion=3&runId=' + state.runId),
         {headers:{'CSRF-TOKEN':csrf,'X-Requested-With':'XMLHttpRequest'},maxRedirects:0,failOnStatusCode:false});
       state.expiryDenial=await assertExpiredSessionDenial(refused,config.baseUrl);save();
       await boundedLifecycleAction(()=>context.close(),30000,

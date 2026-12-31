@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,6 +45,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData.ReportChainUpdate;
+import io.github.carlos_emr.carlos.lab.service.LabMacroService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -53,14 +55,23 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * The review of a report in the inbox: a provider acknowledges it, gives it another status or comments on it. Both are signed by the
- * provider who is signed in. The page can have been opened from the inbox of somebody else, for whom the report stays new.
+ * The review of a report in the inbox: a provider acknowledges it, gives it another status, comments on it or runs a macro of the
+ * preferences on it. All of it is signed by the provider who is signed in. The page can have been opened from the inbox of somebody
+ * else, for whom the report stays new.
  */
 @Controller
 @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
 public class ReportStatusUpdateController {
 
     private static final Logger logger = MiscUtils.getLogger();
+    /** Always empty. A script from the cache of a browser may still read it. */
+    private static final String RETAINED_VERSIONS = "retainedVersionIds";
+
+    private final LabMacroService macros;
+
+    public ReportStatusUpdateController(LabMacroService macros) {
+        this.macros = macros;
+    }
 
     /**
      * Stores the status and files the older versions of the report with it. A script, which sends {@code ajaxcall=yes}, is told what has
@@ -84,7 +95,7 @@ public class ReportStatusUpdateController {
         // The inbox counts the rows that were new, which only the server knows.
         JsonResponseWriter.write(response, Map.of("clearedCount", stored.clearedCount(),
                 "affectedVersionIds", stored.affectedVersionIds(),
-                "retainedVersionIds", List.of())); // a script from the cache of a browser may still read it
+                RETAINED_VERSIONS, List.of()));
         return null;
     }
 
@@ -99,6 +110,26 @@ public class ReportStatusUpdateController {
             throw new IllegalStateException("The comment was not stored");
         }
         JsonResponseWriter.write(response, Map.of("date", ConversionUtils.toDateString(new Date(), "dd-MMM-yy HH mm")));
+    }
+
+    /** The script on the page asks {@code acknowledged}, not {@code success}, whether the report has left the inbox. */
+    @PostMapping("/oscarMDS/RunMacro")
+    public void runMacro(@ModelAttribute LabMacroForm form, LoggedInInfo user, HttpServletResponse response) throws IOException {
+        if (form.name() == null) {
+            JsonResponseWriter.write(response, notRun("No macro name provided"));
+            return;
+        }
+        Optional<LabMacroService.Outcome> outcome = macros.run(user, form.name(), form.report());
+        JsonResponseWriter.write(response, outcome.map(done -> Map.<String, Object>of(
+                "success", done.success(),
+                "acknowledged", done.acknowledged(),
+                "clearedCount", done.clearedCount(),
+                "affectedVersionIds", done.affectedVersionIds(),
+                RETAINED_VERSIONS, List.of())).orElseGet(() -> notRun("No macros defined in provider preferences")));
+    }
+
+    private static Map<String, Object> notRun(String reason) {
+        return Map.of("success", false, "error", reason);
     }
 
     /** The report is reviewed already. A failure here must not make the provider do it again. */

@@ -379,9 +379,9 @@ async function workflow(s) {
       DELETE FROM messagelisttbl WHERE message=${messageId};
       DELETE FROM messagetbl WHERE messageid=${messageId} AND thesubject=${h.sqlString(marker)}`));
     const page = await open(s, `/messenger/ViewMessage?messageID=${messageId}&demographic_no=${patient}`);
-    const linked = page.waitForResponse(r => r.request().method() === 'POST' && /\/messenger\/ViewMessage(\?|$)/.test(r.url()));
+    const linked = page.waitForResponse(r => r.request().method() === 'POST' && /\/messenger\/LinkMessageToDemographic(\?|$)/.test(r.url()));
     await page.locator('input[name="linkDemo"]').click();
-    h.assert((await linked).status() === 200, 'the link-to-patient POST was not accepted');
+    h.assert([302, 303].includes((await linked).status()), 'the link-to-patient POST was not accepted');
     await expectValue(sql, `SELECT COUNT(*) FROM msgDemoMap WHERE messageID=${messageId} AND demographic_no=${patient}`, '1',
       'the message was not linked to the patient');
     await page.close();

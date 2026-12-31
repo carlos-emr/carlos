@@ -5,22 +5,14 @@
  */
 package io.github.carlos_emr.carlos.providers.gate;
 
-import java.util.Collections;
-import java.util.List;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.model.security.Secuserrole;
-import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
-import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -43,7 +35,7 @@ import static org.mockito.Mockito.when;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
- * Verifies the shared provider gate used by schedule landing pages.
+ * Verifies the shared provider gate of the schedule's own pages.
  *
  * <p>The important regression here is unauthenticated direct access: provider routes can reach
  * Struts before the session filter redirects, so the action gate must redirect cleanly instead of
@@ -60,7 +52,6 @@ class ProviderLandingViewGateUnitTest {
 
     @Mock private SecurityInfoManager securityInfoManager;
     @Mock private LoggedInInfo loggedInInfo;
-    @Mock private ScheduleWorkspacePreferenceResolver workspacePreferences;
 
     @BeforeEach
     void setUp() {
@@ -77,7 +68,6 @@ class ProviderLandingViewGateUnitTest {
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null))
                 .thenReturn(true);
-        when(workspacePreferences.resolve(any())).thenReturn(new ScheduleWorkspacePreferences(false, true, false));
     }
 
     @AfterEach
@@ -88,15 +78,6 @@ class ProviderLandingViewGateUnitTest {
         if (mockitoCloseable != null) {
             mockitoCloseable.close();
         }
-    }
-
-    @Test
-    @DisplayName("should allow provider control rendering after privilege check")
-    void shouldAllowProviderControlRendering_afterPrivilegeCheck() throws Exception {
-        String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).providercontrol(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(response.getForwardedUrl()).isNull();
     }
 
     @Test
@@ -114,62 +95,31 @@ class ProviderLandingViewGateUnitTest {
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_appointment"), eq("r"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, response))
+        ViewAppointmentAdminDayController day = new ViewAppointmentAdminDayController(securityInfoManager);
+
+        assertThatThrownBy(() -> PageRequests.answer(day, securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment");
         assertThat(response.getForwardedUrl()).isNull();
     }
 
     @Test
-    @DisplayName("should render the no-role refusal at the schedule landing for an account without a role")
-    void shouldRenderNoRoleRefusal_whenLandingCallerHasNoRole() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(false);
-        when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(Collections.emptyList());
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("700001");
-
-        try (LogCapture capture = LogCapture.forLogger(ViewProviderControlController.class)) {
-            String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).providercontrol(request, response);
-
-            assertThat(result).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-            assertThat(request.getAttribute(ViewProviderControlController.NO_ROLE_ATTRIBUTE)).isEqualTo(true);
-            assertThat(capture.events()).anySatisfy(event -> {
-                assertThat(event.getLevel()).isEqualTo(Level.WARN);
-                assertThat(event.getMessage().getFormattedMessage())
-                        .contains("missing required sec object (_appointment)")
-                        .contains("no active role assigned");
-            });
-        }
-    }
-
-    @Test
-    @DisplayName("should render the schedule-privilege refusal when the account's roles lack schedule access")
-    void shouldRenderSchedulePrivilegeRefusal_whenRolesLackScheduleAccess() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", "r", null)).thenReturn(false);
-        when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(new Secuserrole()));
-
-        String result = new ViewProviderControlController(securityInfoManager, workspacePreferences).providercontrol(request, response);
-
-        assertThat(result).isEqualTo(ViewProviderControlController.NO_SCHEDULE_ACCESS);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
-        assertThat(request.getAttribute(ViewProviderControlController.NO_ROLE_ATTRIBUTE)).isEqualTo(false);
-    }
-
-    @Test
     @DisplayName("should refuse provider view requests when nobody is signed in")
-    void shouldRefuseProviderViewRequests_whenNobodyIsSignedIn() throws Exception {
+    void shouldRefuseProviderViewRequests_whenNobodyIsSignedIn() {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(null);
+        ViewAppointmentAdminDayController day = new ViewAppointmentAdminDayController(securityInfoManager);
 
-        assertThatThrownBy(() -> PageRequests.answer(new ViewAppointmentAdminDayController(securityInfoManager), securityInfoManager, request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.answer(day, securityInfoManager, request, response))
+                .isInstanceOf(SecurityException.class);
     }
 
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
     void shouldAuthorizeOnlyTheStoredEncounterPatient_beforeRendering(boolean print) throws Exception {
         var records = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.EncounterDao.class);
-        var record = new io.github.carlos_emr.carlos.commn.model.Encounter();
-        record.setDemographicNo(101);
-        when(records.find(41)).thenReturn(record);
+        var encounter = new io.github.carlos_emr.carlos.commn.model.Encounter();
+        encounter.setDemographicNo(101);
+        when(records.find(41)).thenReturn(encounter);
         request.setParameter("encounter_no", "41");
         request.setParameter("demographic_no", "202");
         try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
@@ -184,7 +134,7 @@ class ProviderLandingViewGateUnitTest {
             assertThat(request.getAttribute("authorizedEncounter")).isNull();
             when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
             assertThat(gate.execute(request, response)).isEqualTo("success");
-            assertThat(request.getAttribute("authorizedEncounter")).isSameAs(record);
+            assertThat(request.getAttribute("authorizedEncounter")).isSameAs(encounter);
         }
     }
 }

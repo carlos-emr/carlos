@@ -35,7 +35,6 @@ import java.util.List;
 
 import jakarta.persistence.Query;
 
-import io.github.carlos_emr.carlos.commn.model.AbstractCodeSystemModel;
 import io.github.carlos_emr.carlos.commn.model.SnomedCore;
 import org.springframework.stereotype.Repository;
 
@@ -80,13 +79,5 @@ public class SnomedCoreDaoImpl extends AbstractCodeSystemDaoImpl<SnomedCore> imp
         if (results.isEmpty())
             return null;
         return results.get(0);
-    }
-
-    @Override
-    public AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem) {
-        Query query = entityManager.createQuery("FROM SnomedCore s WHERE s.snomedCore like ?1");
-        query.setParameter(1, codingSystem);
-        query.setMaxResults(1);
-        return getSingleResultOrNull(query);
     }
 }

@@ -64,7 +64,7 @@
                 Activity &amp; Waitlist Report
             </a>
             <c:if test="${canWriteProgramAdmin}">
-                <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/programs/ProgramAdmin?method=edit">
+                <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/programs/ProgramAdminEdit">
                     Add Program
                 </a>
             </c:if>
@@ -175,20 +175,18 @@
                                 <c:if test="${canWriteProgramAdmin}">
                                     <td class="text-end text-nowrap">
                                         <a class="btn btn-outline-primary btn-sm"
-                                           href="${pageContext.request.contextPath}/programs/ProgramAdmin?method=edit&amp;id=${carlos:forHtmlAttribute(prog.id)}">
+                                           href="${pageContext.request.contextPath}/programs/ProgramAdminEdit?id=${carlos:forHtmlAttribute(prog.id)}">
                                             Edit &amp; Staff
                                         </a>
                                         <c:choose>
                                             <c:when test="${prog.active}">
-                                                <form action="${pageContext.request.contextPath}/programs/ProgramAdmin" method="post" class="d-inline">
-                                                    <input type="hidden" name="method" value="deactivate"/>
+                                                <form action="${pageContext.request.contextPath}/programs/ProgramAdminDeactivate" method="post" class="d-inline">
                                                     <input type="hidden" name="id" value="${carlos:forHtmlAttribute(prog.id)}"/>
                                                     <button type="submit" class="btn btn-outline-warning btn-sm">Deactivate</button>
                                                 </form>
                                             </c:when>
                                             <c:otherwise>
-                                                <form action="${pageContext.request.contextPath}/programs/ProgramAdmin" method="post" class="d-inline">
-                                                    <input type="hidden" name="method" value="activate"/>
+                                                <form action="${pageContext.request.contextPath}/programs/ProgramAdminActivate" method="post" class="d-inline">
                                                     <input type="hidden" name="id" value="${carlos:forHtmlAttribute(prog.id)}"/>
                                                     <button type="submit" class="btn btn-outline-success btn-sm">Activate</button>
                                                 </form>

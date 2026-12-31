@@ -39,7 +39,7 @@ test('rollback without a private artifact directory skips before any SQL or brow
 });
 
 for (const [family, guard, field, prefix, path] of [
-  [allergyAdd, 'saveToken', 'reactionDescription', 'AL', '/carlos/rx/addAllergy2'],
+  [allergyAdd, 'saveToken', 'reactionDescription', 'AL', '/carlos/rx/addAllergy'],
   [preventionAdd, 'carlosPreventionSubmission', 'comments', 'PV', '/carlos/prevention/AddPrevention'],
 ]) for (const token of [null, 'replaying-session-token']) {
   test(`${guard}: independent replay with CSRF ${token ? 'present' : 'absent'} keeps its ownership marker`, () => {

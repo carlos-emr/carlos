@@ -61,7 +61,8 @@
                 <span class="caution"><fmt:message key="carlosrx.nkdaConflict"/></span>
                 <% } else { %>
                 <button type="button" class="deleteAllergyLink"
-                        data-params="ID=<%= allergy.getAllergyId() %>&amp;demographicNo=<%= demoNo %>&amp;action=<%= archived ? "activate" : "delete" %>"><%= archived ? "Reactivate" : "Inactivate" %></button>
+                        data-url="<%= request.getContextPath() %>/carlosrx/<%= archived ? "reactivateAllergy" : "inactivateAllergy" %>"
+                        data-params="ID=<%= allergy.getAllergyId() %>&amp;demographicNo=<%= demoNo %>"><%= archived ? "Reactivate" : "Inactivate" %></button>
                 <% } %>
             </div>
             <% } %>
@@ -97,16 +98,16 @@
     <div id="allergyRequestStatus" role="alert" aria-live="assertive" style="display:none"></div>
     <% if (canAddAllergy) { %>
     <h2><fmt:message key="carlosrx.allergies.add"/></h2>
-    <form action="<%= request.getContextPath() %>/carlosrx/searchAllergy2" id="searchAllergy2" name="searchAllergy2" onsubmit="return submitSearchForm()">
+    <form action="<%= request.getContextPath() %>/carlosrx/searchAllergy" id="searchAllergy2" name="searchAllergy2" onsubmit="return submitSearchForm()">
         <input type="button" class="ControlPushButton" onclick="addCustomNKDA()" value="NKDA" <%= !allergyStatus.canRecordNkda(null) ? "disabled" : "" %>>
         <input type="button" class="ControlPushButton" onclick="addPenicillinAllergy()" value="Penicillin">
         <input type="button" class="ControlPushButton" onclick="addSulfonamideAllergy()" value="Sulfa">
         <label for="searchString"><fmt:message key="carlosrx.allergies.find"/></label>
         <div id="allergySearchSelectors">
-            <label><input type="checkbox" name="type4" id="type4" checked>Drug classes</label>
-            <label><input type="checkbox" name="type3" id="type3">Ingredients</label>
-            <label><input type="checkbox" name="type2" id="type2">Generic names</label>
-            <label><input type="checkbox" name="type1" id="type1">Brand names</label>
+            <label><input type="checkbox" name="type4" value="true" id="type4" checked>Drug classes</label>
+            <label><input type="checkbox" name="type3" value="true" id="type3">Ingredients</label>
+            <label><input type="checkbox" name="type2" value="true" id="type2">Generic names</label>
+            <label><input type="checkbox" name="type1" value="true" id="type1">Brand names</label>
             <label><input type="checkbox" id="typeSelectAll">All</label>
         </div>
         <div class="find">

@@ -21,85 +21,38 @@
 
 --%>
 <%--
-    eChart Display Settings
+    Clinic-wide settings of the chart.
 
-    System-wide (not per-provider) toggles affecting what renders in the eChart.
-    Currently: "Display OCEAN UI" (SystemPreferences key echart_show_ocean, matching
-    OSCAR19's naming and default-on-when-unset behavior) — shows/hides the
-    #ocean_placeholder div in newCaseManagementView.jsp (a static sibling right after
-    #notCPP, at the bottom of the encounter, matching OSCAR19's own layout) that the
-    Ocean Toolbar (CognisantMD eForms/eReferral integration) attaches itself to. This
-    is independent of cme_js=ocean in carlos.properties, which controls whether the
-    CME script tag loads at all (see newEncounterLayout.jsp / CustomInterfaceTag);
-    this toggle only controls the placeholder the loaded script looks for, letting an
-    admin turn the toolbar off at runtime without touching server config or
-    restarting Tomcat. ocean_host ships preconfigured in carlos.properties, matching
-    OSCAR19's own default oscar_mcmaster.properties.
-
-    Calculators: one clinic-wide switch per entry of the chart's Calculators menu
-    (encounter/ViewCalculators), from the EchartCalculator list. Every provider sees the
-    same menu; a calculator with no saved value is on. Each ticked box posts its
-    EchartCalculator name as a "calculator" value; unticked ones are saved as off.
-    The hidden "calculatorSwitches" field tells the server that this form showed the switches:
-    an unticked box posts nothing, so a form without them must not read as "all off".
-
-    Also the ChartSpace default layout (#4349, SystemPreferences key chartspace_default_layout):
-    the layout of providers who have not chosen their own in Preferences > eChart. The controller
-    checks it against ChartSpacePreset and saves it with the Ocean switch in one transaction; an
-    unknown value saves nothing (Ocean and calculator switches included) and shows csLayoutInvalid.
-
-    Gated on the general "_admin" privilege (see EchartDisplaySettingsController for why
-    "_admin.encounter" is not used).
+    The Ocean switch decides whether newCaseManagementView.jsp has the element that the Ocean Toolbar (CognisantMD eForms
+    and eReferral) attaches itself to. It is independent of cme_js=ocean in carlos.properties, which loads the script of
+    the toolbar: the switch turns the toolbar off without a change on the server and without a restart.
 
     @since 2026-09-18
 --%>
-<!DOCTYPE HTML>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib prefix="c" uri="jakarta.tags.core" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%@ page import="io.github.carlos_emr.carlos.commn.model.SystemPreferences" %>
 <fmt:setBundle basename="oscarResources"/>
-
+<!DOCTYPE HTML>
 <html lang="${pageContext.response.locale.language}">
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="admin.echartDisplaySettings.title"/></title>
-        <link href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-        <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js" integrity="sha384-UF6B4k1UGlk8lsiB98KivljFOtNXVgFk6TeGm+gid9FgfLrOANorfovo4HENmXoX"></script>
-        <script type="text/javascript" src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js" integrity="sha384-S6UozSaJNgQ3D6xkw7/BaHA8K8HtFnBVZZTHl7/szX4B0hR+NL+oxT2aUWIHRvWY"></script>
+        <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet" type="text/css">
     </head>
 
     <body class="BodyStyle">
 
     <h4><fmt:message key="admin.echartDisplaySettings.heading"/></h4>
 
-    <form name="echartDisplaySettingsForm" method="post" action="${pageContext.request.contextPath}/admin/EchartDisplaySettings">
-        <input type="hidden" name="dboperation" value="Save">
+    <form name="echartDisplaySettingsForm" method="post" action="${pageContext.request.contextPath}/admin/EchartDisplaySettingsSave">
 
         <div class="card" style="max-width: 640px;">
             <div class="card-body">
                 <div class="form-check form-switch mb-2">
-                    <input class="form-check-input" type="checkbox" id="echart_show_ocean"
-                           name="<%=SystemPreferences.ECHART_PREFERENCE_KEYS.echart_show_ocean.name()%>"
-                           value="true" ${displayOceanUI ? "checked" : ""} />
+                    <input class="form-check-input" type="checkbox" id="echart_show_ocean" name="echart_show_ocean"
+                           value="true" <c:if test="${displayOcean}">checked</c:if>/>
                     <label class="form-check-label" for="echart_show_ocean">
                         <fmt:message key="admin.echartDisplaySettings.displayOceanUI"/>
                     </label>
@@ -115,21 +68,20 @@
                 <label class="form-label" for="chartspace_default_layout">
                     <fmt:message key="admin.echartDisplaySettings.chartSpaceLayout"/>
                 </label>
-                <select class="form-select form-select-sm" id="chartspace_default_layout"
-                        name="<%=SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout.name()%>"
-                        aria-describedby="chartspace_default_layout_help"${csLayoutInvalid ? ' aria-invalid="true"' : ''}>
-                    <c:forEach var="preset" items="${csLayoutPresets}">
-                        <fmt:message key="${preset.labelKey()}" var="presetLabel"/>
-                        <option value="<carlos:encode value="${preset.id()}" context="htmlAttribute"/>"${preset.id() == csDefaultLayout ? ' selected' : ''}><carlos:encode value="${presetLabel}"/></option>
+                <select class="form-select form-select-sm" id="chartspace_default_layout" name="chartspace_default_layout"
+                        aria-describedby="chartspace_default_layout_help" <c:if test="${chosenLayoutUnknown}">aria-invalid="true"</c:if>>
+                    <c:forEach var="layout" items="${layouts}">
+                        <fmt:message key="${layout.labelKey()}" var="layoutLabel"/>
+                        <option value="${carlos:forHtmlAttribute(layout.id())}" <c:if test="${layout == defaultLayout}">selected</c:if>><carlos:encode value="${layoutLabel}"/></option>
                     </c:forEach>
                 </select>
                 <div class="form-text text-muted" id="chartspace_default_layout_help">
                     <fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutHelp"/>
                 </div>
-                <c:if test="${csLayoutInvalid}">
+                <c:if test="${chosenLayoutUnknown}">
                     <div class="text-danger" role="alert"><fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutInvalid"/></div>
                 </c:if>
-                <c:if test="${csDefaultLayoutStoredInvalid}">
+                <c:if test="${storedLayoutUnknown}">
                     <div class="text-warning-emphasis"><fmt:message key="admin.echartDisplaySettings.chartSpaceLayoutStoredInvalid"/></div>
                 </c:if>
             </div>
@@ -141,15 +93,14 @@
                 <p class="form-text text-muted">
                     <fmt:message key="admin.echartDisplaySettings.calculatorsHelp"/>
                 </p>
-                <input type="hidden" name="calculatorSwitches" value="shown">
-                <c:forEach var="entry" items="${calculatorAvailability}">
+                <c:forEach var="entry" items="${calculators}">
+                    <c:set var="calculator" value="${entry.key}"/>
                     <div class="form-check mb-1">
-                        <input class="form-check-input" type="checkbox"
-                               id="calculator_${entry.key.name()}" name="calculator"
-                               value="${entry.key.name()}" ${entry.value ? "checked" : ""} />
-                        <label class="form-check-label" for="calculator_${entry.key.name()}">
-                            <fmt:message key="${entry.key.labelKey}"/>
-                            <c:if test="${entry.key.external}">
+                        <input class="form-check-input" type="checkbox" id="calculator_${calculator.name()}" name="calculator"
+                               value="${calculator.name()}" <c:if test="${entry.value}">checked</c:if>/>
+                        <label class="form-check-label" for="calculator_${calculator.name()}">
+                            <fmt:message key="${calculator.labelKey}"/>
+                            <c:if test="${calculator.external}">
                                 <span class="text-muted small">(<fmt:message key="admin.echartDisplaySettings.calculatorExternal"/>)</span>
                             </c:if>
                         </label>
@@ -159,8 +110,7 @@
         </div>
 
         <p></p>
-        <input type="submit"
-               name="saveEchartDisplaySettings" value="<fmt:message key='global.save'/>"/>
+        <input type="submit" value="<fmt:message key='global.save'/>"/>
         <c:if test="${saved}">
             <span style="color:green;"><fmt:message key="admin.echartDisplaySettings.saved"/></span>
         </c:if>

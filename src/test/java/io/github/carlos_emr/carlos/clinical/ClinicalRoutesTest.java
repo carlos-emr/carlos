@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
 import io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController;
 import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
 import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,8 +45,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("clinical")
 class ClinicalRoutesTest {
 
-    private static final String SUBMISSION_PAGE =
-            "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp";
     private static final String FLOWSHEET_EDITOR =
             "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
 
@@ -99,24 +96,6 @@ class ClinicalRoutesTest {
     @DisplayName("should keep the addresses that other pages link to")
     void shouldKeepAddress_forLinkedViewGate(String address) {
         assertThat(isViewGate(PageRoutes.of(address))).isTrue();
-    }
-
-    @Test
-    @DisplayName("should show the disease registry again after a code that does not exist")
-    void shouldShowRegistryAgain_afterInvalidCode() {
-        assertThat(PageRoutes.of("/oscarResearch/oscarDxResearch/dxResearch").page())
-                .as("a redirect to setupDxResearch would lose the message")
-                .isEqualTo("/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp");
-    }
-
-    @Test
-    @DisplayName("should show the measurement submission page only after a POST-only save")
-    void shouldShowMeasurementSubmission_onlyAfterPostOnlySaves() {
-        assertThat(PageRoutes.all()).filteredOn(route -> route.pages().contains(SUBMISSION_PAGE))
-                .isNotEmpty().noneMatch(ClinicalRoutesTest::isViewGate);
-
-        assertThat(PageRoutes.of("/encounter/Measurements").controllerType()).isEqualTo(EctMeasurementsController.class);
-        assertThat(PageRoutes.of("/encounter/Measurements2").controllerType()).isEqualTo(EctMeasurementsController.class);
     }
 
     @ParameterizedTest

@@ -101,7 +101,7 @@
     RxPatientData.Patient patient = RxSessionBeanResolver.resolvePatient(request);
     request.setAttribute("patient", patient);
     LoggedInInfo allergyLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    // Inactivate, Reactivate and Modify post to RxDeleteAllergyController, which requires _allergy
+    // Inactivate, Reactivate and Modify post to RxAllergyController, which requires _allergy
     // update for this patient; the buttons follow that rule. The legacy _allergies object can
     // still withhold them: only when a row names this login's role or provider number does it
     // need delete, as the former SecurityManager.hasDeleteAccess check required.
@@ -171,24 +171,18 @@
 
                     //--> delete allergy.
                     $(".deleteAllergyLink").on("click", function (event) {
-                        var ids = this.id.split("_");
-                        var action = ids[0].split(":")[1];
-                        var param = ids[1].trim();
-                        var allergyId = param.split("&")[0];
-                        allergyId = allergyId.split("=")[1].trim()
-                        $("#allergy_" + allergyId).addClass("highLightRow");
+                        event.preventDefault();
+                        $("#allergy_" + new URLSearchParams(this.dataset.params).get("ID")).addClass("highLightRow");
 
-                        var path = "${ pageContext.servletContext.contextPath }/rx/deleteAllergy2";
-
-                        if (confirm(action + " this Allergy?")) {
-                            sendSearchRequest(path, param, ".Step1Text");
+                        if (confirm(this.textContent.trim() + " this Allergy?")) {
+                            sendSearchRequest(this.dataset.url, this.dataset.params, ".Step1Text");
                         }
                     });
 
                     //--> modify allergy.
                     $(".modifyAllergyLink").on("click", function (event) {
                         event.preventDefault();
-                        sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction2",
+                        sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction",
                             this.dataset.params, "#addAllergyDialogue");
                     });
 
@@ -225,52 +219,10 @@
                     if (isEmpty()) {
                         $(".highLightButton").removeClass("highLightButton");
                         var form = $("#searchAllergy2");
-                        var url = form.attr('action');
-                        var json = {};
-
-                        // Build JSON with boolean values for checkboxes (Jackson expects boolean, not "on"/"off")
-                        form.find('input:enabled[name]:not([type=submit]):not([type=button]), select:enabled[name], textare:enabled[name]')
-                            .each(function () {
-                                const $elem = $(this);
-                                const name = $elem.attr('name');
-                                const rawType = ($elem.attr('type') || '').toLowerCase();
-                                const isCheckbox = rawType === 'checkbox' || $elem.is(':checkbox');
-                                const isRadio = rawType === 'radio' || $elem.is(':radio');
-
-                                // Skip unchecked radios/checkboxes (serializeArray behavior)
-                                if ((isCheckbox || isRadio) && !$elem.is(':checked')) {
-                                    return;
-                                }
-
-                                // Checkbox → boolean true
-                                if (isCheckbox) {
-                                    // Skip typeSelectAll - UI-only field
-                                    if (name !== 'typeSelectAll') {
-                                        json[name] = true;
-                                    }
-                                    return;
-                                }
-
-                                // Radio → actual value
-                                if (isRadio) {
-                                    json[name] = $elem.val() || '';
-                                    return;
-                                }
-
-                                // Other input/select/textarea → value
-                                json[name] = $elem.val() || '';
-                            });
-
-                        json.submit = 'Search';
-                        // servlet looks for "jsonData" request parameter. The typed search text is
-                        // inside it, so it is encoded: a bare "%", "&" or "+" would otherwise change
-                        // or break the request (#6991).
-                        param = "jsonData=" + encodeURIComponent(JSON.stringify(json));
-
                         // thinking action
                         $('#searchString').addClass('ajax-loader');
 
-                        sendSearchRequest(url, param, "#searchResultsContainer");
+                        sendSearchRequest(form.attr("action"), form.serialize(), "#searchResultsContainer");
                     }
                 });
 
@@ -321,17 +273,11 @@
             --%>
             function submitAddReaction(actionUrl, id, type, name) {
                 $(".highLightButton").removeClass("highLightButton");
-                // The fragment's anchors still point at the legacy /rx/addReaction route; this page
-                // has always driven the addReaction2 dialogue, so normalize onto it.
-                var path = (actionUrl || "").replace(/\/rx\/addReaction$/, "/rx/addReaction2");
-                if (path.indexOf("/rx/addReaction2") < 0) {
-                    path = "${ pageContext.servletContext.contextPath }/rx/addReaction2";
-                }
                 var param = "ID=" + encodeURIComponent(id)
                     + "&type=" + encodeURIComponent(type)
                     + "&name=" + encodeURIComponent(name);
 
-                sendSearchRequest(path, param, "#addAllergyDialogue");
+                sendSearchRequest(actionUrl, param, "#addAllergyDialogue");
                 $("#searchResultsContainer").html("");
             }
 
@@ -378,8 +324,6 @@
                             return;
                         }
                     }
-                } else if (param.indexOf("ID=0") < 0 && iNKDA > 0) {
-                    param += "&nkdaId=" + iNKDA;
                 }
                 const isSearch = target === "#searchResultsContainer";
                 const searchId = isSearch ? ++latestAllergySearch : null;
@@ -396,7 +340,7 @@
                             }
                             return;
                         }
-                        if (path.indexOf("deleteAllergy") >= 0) location.reload();
+                        if (target === ".Step1Text") location.reload();
                     },
                     <%-- A refused request (#3355: a 403 from CSRFGuard) used to leave the spinner
                          turning with nothing said. Say which step failed instead. --%>
@@ -450,15 +394,14 @@
             }
 
             <%-- The Penicillin and Sulfa shortcuts record an ATC class allergen (#4576): type 8 (ATC
-                 Class), no DrugRef id, and the class code, which RxAddReactionController carries onto the
+                 Class), no DrugRef id, and the class code, which RxAllergyController carries onto the
                  dialogue form. They used to post fixed DrugRef ids, which name other products in
-                 current DrugRef data. ID is sent empty, never 0: sendSearchRequest() reads ID=0 as a
-                 free-text allergen and would not archive an active NKDA entry for it. --%>
+                 current DrugRef data. --%>
             function addAtcClassAllergy(name, atc, buttonValue) {
                 $(".highLightButton").removeClass("highLightButton");
                 var param = "ID=&type=8&name=" + encodeURIComponent(name) + "&atc=" + encodeURIComponent(atc);
 
-                sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction2",
+                sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction",
                     param, "#addAllergyDialogue");
                 $("input[value='" + buttonValue + "']").addClass("highLightButton");
             }
@@ -509,7 +452,7 @@
                 if (isEmpty() == true) {
                     name = name.toUpperCase();
                     if (confirm("Adding custom allergy: " + name)) {
-                        sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction2",
+                        sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction",
                             "ID=0&type=0&name=" + encodeURIComponent(name), "#addAllergyDialogue");
                         $("input[value='Custom Allergy']").addClass("highLightButton");
                     }
@@ -530,7 +473,7 @@
 
             function addCustomNKDA() {
                 $(".highLightButton").removeClass("highLightButton");
-                sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction2",
+                sendSearchRequest("${ pageContext.servletContext.contextPath }/rx/addReaction",
                     "ID=0&type=0&" + paramNKDA, "#addAllergyDialogue");
                 $("input[value='NKDA']").addClass("highLightButton");
             }
@@ -665,7 +608,7 @@
                                                 int intArchived = 0;
                                                 String labelStatus;
                                                 String labelAction;
-                                                String actionPath;
+                                                String statusAddress;
                                                 String trColour;
                                                 String strSOR;
                                                 int intSOR;
@@ -709,14 +652,14 @@
                                                         //if allergy is set as archived
                                                         labelStatus = "Inactive";
                                                         labelAction = "Reactivate";
-                                                        actionPath = "activate";
+                                                        statusAddress = "reactivateAllergy";
                                                         trColour = "#C0C0C0";
 
                                                         sevColour = "#C0C0C0"; //clearing severity bgcolor
                                                     } else {
                                                         labelStatus = "Active";
                                                         labelAction = "Inactivate";
-                                                        actionPath = "delete";
+                                                        statusAddress = "inactivateAllergy";
 
                                                         trColour = "#E0E0E0";
                                                         sevColour = ColourCodesArray[intSOR];
@@ -759,11 +702,11 @@
                                                         <a target="_blank" rel="noopener" href="${pageContext.request.contextPath}/rx/showAllergy?demographicNo=<carlos:encode value='<%= String.valueOf(allergy.getDemographicNo()) %>' context="uriComponent"/>&amp;view=All"><fmt:message key="carlosrx.reviewOwner"/></a>
                                                     <% } else if (canChangeAllergyStatus) {
                                                     %>
-                                                    <%-- Inactivate for an active row, Reactivate (action=activate) for an inactive
-                                                         one. Reactivate must not be the amendment dialogue: an amendment of an
+                                                    <%-- Inactivate for an active row, Reactivate for an inactive one. Reactivate must not be the amendment dialogue: an amendment of an
                                                          archived allergy is refused as stale (#4410). --%>
                                                     <a href="#" class="deleteAllergyLink"
-                                                       id="deleteAllergy:<%= labelAction %>_ID=<%=allergy.getAllergyId() %>&demographicNo=<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>&action=<%=actionPath %>">
+                                                       data-url="${pageContext.request.contextPath}/rx/<%=statusAddress %>"
+                                                       data-params="ID=<%=allergy.getAllergyId() %>&amp;demographicNo=<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
                                                         <%=labelAction%>
                                                     </a>
                                                     <% if (intArchived == 0) { %>
@@ -794,7 +737,7 @@
 
                     <tr id="addAllergyInterface">
                         <td>
-                            <form action="<%=request.getContextPath()%>/rx/searchAllergy2" focus="searchString" id="searchAllergy2"
+                            <form action="<%=request.getContextPath()%>/rx/searchAllergy" focus="searchString" id="searchAllergy2"
                                   onSubmit="return submitSearchForm()">
 
                                 <input type="hidden" name="iNKDA" value="<%=iNKDA%>"/>
@@ -814,7 +757,7 @@
                                                    onclick="addSulfonamideAllergy();" value="Sulfa"/>
                                         </td>
                                     </tr>
-                                    <%-- Set by RxAddAllergyController when a brand allergen was saved without its DrugRef
+                                    <%-- Set by RxAllergyController when a brand allergen was saved without its DrugRef
                                          identifiers (#4435). Only the literal "true" shows it; no request text is echoed. --%>
                                     <c:if test="${param.identifiersUnresolved eq 'true'}">
                                     <tr>
@@ -834,22 +777,22 @@
                                     <tr id="allergySearchCriteraRow">
                                         <td>
                                             <div id="allergySearchSelectors">
-                                                <input type="checkbox" name="type4"
-                                                       id="type4" ${ type4 ? 'checked' : '' } />
+                                                <input type="checkbox" name="type4" value="true"
+                                                       id="type4" checked/>
                                                 <label for="type4">Drug Classes</label>
-                                                <input type="checkbox" name="type3"
-                                                       id="type3" ${ type3 ? 'checked' : '' } />
+                                                <input type="checkbox" name="type3" value="true"
+                                                       id="type3"/>
                                                 <label for="type3">Ingredients</label>
-                                                <input type="checkbox" name="type2"
-                                                       id="type2" ${ type2 ? 'checked' : '' } />
+                                                <input type="checkbox" name="type2" value="true"
+                                                       id="type2"/>
                                                 <label for="type2">Generic Names</label>
-                                                <input type="checkbox" name="type1"
-                                                       id="type1" ${ type1 ? 'checked' : '' } />
+                                                <input type="checkbox" name="type1" value="true"
+                                                       id="type1"/>
                                                 <label for="type1">Brand Names</label>
                                                 <input type="checkbox" name="typeSelectAll" id="typeSelectAll"/>
                                                 <label for="typeSelectAll">All</label>
                                             </div>
-                                            <input type="text" name="searchString" value="${ searchString }" size="16"
+                                            <input type="text" name="searchString" size="16"
                                                    id="searchString" maxlength="16"/>
                                             <input type="button" value="Search" id="searchStringButton"
                                                    class="ControlPushButton"/>

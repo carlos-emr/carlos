@@ -30,14 +30,11 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowsheetDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
@@ -47,8 +44,8 @@ import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroupStyle;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
@@ -69,12 +66,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Vector;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayMeasurementsController extends EctDisplayController {
     private static final String cmd = "measurements";
     private final transient FlowsheetDao flowsheetDao;
-    private static final Logger logger = MiscUtils.getLogger();
     private final AdmissionDao admissionDao;
     private final MeasurementGroupStyleDao measurementGroupStyleDao;
     private final MeasurementDao measurementDao;
@@ -187,7 +184,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
                 MeasurementGroupStyle group = groups.get(j);
                 winName = group.getGroupName() + bean.demographicNo;
                 hash = NavBarDisplayDAO.popupWindowHash(winName);
-                Dao.addPopUpMenu(500, 1000, String.valueOf(hash), request.getContextPath() + "/encounter/oscarMeasurements/SetupMeasurements?demographicNo=" + bean.demographicNo + "&groupName=" + group.getGroupName());
+                Dao.addPopUpMenu(500, 1000, String.valueOf(hash), request.getContextPath() + entryPage(bean.demographicNo, group.getGroupName()));
                 Dao.addPopUpText(group.getGroupName());
             }
 
@@ -252,6 +249,12 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
     static final int PREVIEW_MAX_LEN = 12;
     static final int PREVIEW_CROP_LEN = 10;
 
+    /** The address of the form for the readings of a group. An older group can have any character in its name. */
+    static String entryPage(String patient, String group) {
+        return LocalAddress.of("/encounter/oscarMeasurements/SetupMeasurements").with("demographicNo", patient)
+                .with("groupName", group).toString();
+    }
+
     /**
      * The value as the Measurements box previews it: line breaks and runs of spaces become one
      * space, and a value longer than {@link #PREVIEW_MAX_LEN} is cut with an ellipsis. The full
@@ -306,10 +309,8 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayMeasurements")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayMeasurements(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

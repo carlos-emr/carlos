@@ -75,13 +75,11 @@
             }
 
             function onSearch() {
-                //document.forms[0].submit.value="Search";
                 var ret = checkreferral_no();
                 return ret;
             }
 
             function onSave() {
-                //document.forms[0].submit.value="Save";
                 var ret = checkreferral_no();
                 if (ret == true) {
                     //ret = checkAllFields();
@@ -142,7 +140,7 @@
 
             $(document).ready(function () {
                 var currentRoles = [
-                    <c:forEach items="${requestScope.roleNames}" var="role">
+                    <c:forEach items="${rolePage.names}" var="role">
                     "<carlos:encode value="${role}" context="javaScriptBlock"/>",
                     </c:forEach>
                     ""
@@ -161,30 +159,30 @@
     <h4><fmt:message key="admin.admin.addRole"/></h4>
 
     <span style="display: inline-block; width:100%; margin:auto; text-align:center;" class="alert">
-        <c:if test="${requestScope.roleSaved}"><c:out value="${requestScope.roleName}"/> </c:if>
-        <fmt:message key="${requestScope.roleMessage}"/>
-        <c:if test="${requestScope.roleSaved}"><br><fmt:message key="admin.provideraddrole.title2"/></c:if>
+        <c:if test="${rolePage.saved}"><carlos:encode value="${rolePage.name}"/> </c:if>
+        <fmt:message key="${rolePage.message}"/>
+        <c:if test="${rolePage.saved}"><br><fmt:message key="admin.provideraddrole.title2"/></c:if>
     </span>
     <br><br>
     <div class="card card-body bg-body-tertiary">
-        <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/ProviderAddRole" class="">
+        <form method="post" name="baseurl" action="${pageContext.request.contextPath}/admin/ProviderAddRoleSearch" class="">
             <div class="mb-3">
                 <label class="form-label" for="role_name"><fmt:message key="admin.provideraddrole.rolename"/></label>
                 <div>
                     <input type="text" name="role_name" id="role_name"
-                           value="<carlos:encode value="${requestScope.roleName}" context="htmlAttribute"/>"
+                           value="<carlos:encode value="${rolePage.name}" context="htmlAttribute"/>"
                            maxlength='30'>
-                    <%-- The posted value stays "Search" in every language: the action compares it.
-                         Only the label is translated (issue #5140). --%>
-                    <button type="submit" name="submit" value="Search" class="btn btn-secondary"
+                    <%-- The first button of the form: Enter in the field searches. --%>
+                    <button type="submit" class="btn btn-secondary search-role"
                             onclick="javascript:return onSearch();"><fmt:message key="admin.provideraddrole.search"/></button>
                 </div>
             </div>
             <div class="mb-3">
                 <div>
-                    <input type="hidden" name="action" value='<carlos:encode value="${requestScope.roleOperation}" context="htmlAttribute"/>'/>
-                    <c:if test="${requestScope.roleOperation ne 'search' and requestScope.canSaveRole}">
-                    <button type="submit" name="submit" value="Save" class="btn btn-primary"
+                    <c:if test="${rolePage.addable or rolePage.renamable}">
+                    <input type="hidden" name="searchedName" value="<carlos:encode value="${rolePage.name}" context="htmlAttribute"/>"/>
+                    <button type="submit" class="btn btn-primary save-role"
+                            formaction="${pageContext.request.contextPath}/admin/${rolePage.addable ? 'ProviderAddRoleAdd' : 'ProviderAddRoleSave'}"
                             onclick="javascript:return onSave();"><fmt:message key="admin.resourcebaseurl.btnSave"/></button>
                     </c:if>
                 </div>

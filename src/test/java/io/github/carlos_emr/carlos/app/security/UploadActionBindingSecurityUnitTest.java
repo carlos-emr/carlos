@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.app.security;
 
 import io.github.carlos_emr.carlos.app.mvc.PageControllers;
+import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import org.junit.jupiter.api.DisplayName;
@@ -57,7 +58,16 @@ class UploadActionBindingSecurityUnitTest {
             SOURCES + "billings/ca/on/web/RaUploadController.java",
             SOURCES + "billings/ca/on/service/RaUploadImportService.java",
             SOURCES + "integration/mcedt/mailbox/UploadController.java",
-            SOURCES + "integration/mcedt/mailbox/OutboxFile.java");
+            SOURCES + "integration/mcedt/mailbox/OutboxFile.java",
+            SOURCES + "lab/ca/all/pageUtil/SignedLabUploadController.java",
+            SOURCES + "lab/service/SignedLabImportService.java",
+            SOURCES + "lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+            SOURCES + "lab/service/PathNetLabImportService.java",
+            SOURCES + "lab/ca/on/CML/Upload/CmlLabUploadController.java",
+            SOURCES + "lab/service/CmlLabImportService.java");
+
+    /** Fewer than there are. A check that found nothing to look at would pass as well. */
+    private static final int CONTROLLERS = 600;
 
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
@@ -76,6 +86,8 @@ class UploadActionBindingSecurityUnitTest {
     @Test
     @DisplayName("should never accept a file as the value of a field")
     void shouldFillNoFile_fromAnyRequest() {
+        assertThat(PageControllers.all()).extracting(Class::getName).as("the controller of every address")
+                .containsAll(PageRoutes.all().stream().map(PageRoutes.Route::controller).toList());
         assertThat(PageControllers.all()).allSatisfy(type ->
                 assertThat(FormFields.of(type).values()).as(type.getName())
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
@@ -117,7 +129,6 @@ class UploadActionBindingSecurityUnitTest {
 
     private static Stream<String> multipartUploadActionSources() {
         return Stream.of(
-                "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RaUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
@@ -127,9 +138,9 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/LabUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java"
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/SignedLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/PathNetLabUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/CmlLabUploadController.java"
         );
     }
 
@@ -145,46 +156,22 @@ class UploadActionBindingSecurityUnitTest {
                 // Sends the files of the outbox to the Ministry; it receives none.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/AutomaticUploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java",
-                // Form XML import page gate; the sibling FrmXmlUploadController receives multipart data.
-                "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewFormXmlUploadController.java"
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java"
         );
     }
 
     private static Stream<BindingMethod> uploadBindingMethods() {
         return Stream.of(
-                binding("io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUploadController", "withUploadedFiles", List.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtml", File.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlContentType", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlFileName", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImage", File.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileName", String.class),
-                binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController", "setFile", File.class),
-                binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController", "setFileFileName", String.class),
-                // Letter template upload (issue #3963): set through withUploadedFiles only.
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFile", File.class),
-                binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1", File.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1ContentType", String.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1FileName", String.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFiles", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesContentType", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesFileName", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.login.UploadLoginTextController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImage", File.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileName", String.class),
-                binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController", "setTemplateFile", File.class),
                 // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setDocFile", File.class),
-                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setFiledata", File.class),
-                binding("io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController", "setImageFile", File.class)
+                binding("io.github.carlos_emr.carlos.documentManager.actions.AddEditHtmlController", "setFiledata", File.class)
         );
     }
 

@@ -10,7 +10,7 @@ content-type policy. The exception requires all of these selectors:
   `Content-Type: application/octet-stream` header, without MIME parameters.
 - The ordinary CRS checks on headers, query fields and other inspected targets.
 
-The client additionally sends `apiVersion=2`, its upload ID, offset, byte count,
+The client additionally sends `apiVersion=3`, its upload ID, offset, byte count,
 SHA-256, session and native CSRF token. Application authorization, protocol-version
 checks and exact upload receipts remain authoritative. The policy does not remove
 CRS rules or make the binary MIME type available to other transactions. The Java

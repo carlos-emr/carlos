@@ -37,7 +37,7 @@
     session.invalidate() and cookie deletion are side effects that must
     not fire on a plain link click or browser pre-fetch (GET). A form
     POST keeps the HTTP method semantics correct and matches the
-    POST-only guard in LogoutController.execute().
+    POST-only guard in LogoutController.logout().
 
     There is no fallback for no-JS environments: without JavaScript neither
     the BroadcastChannel broadcast nor the form POST occurs. The session

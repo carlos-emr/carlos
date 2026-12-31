@@ -54,4 +54,7 @@ public interface FlowSheetUserCreatedDao extends AbstractDao<FlowSheetUserCreate
     FlowSheetUserCreated findByProviderScopeName(String name, String providerNo);
 
     FlowSheetUserCreated findByClinicScopeName(String name);
+
+    /** Reads a flowsheet and keeps its row locked until the transaction of the caller ends. */
+    FlowSheetUserCreated findForUpdate(int id);
 }

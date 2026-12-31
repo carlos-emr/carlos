@@ -26,13 +26,11 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdProfileStatus;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -53,10 +51,6 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdAssuranceCooki
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeForm;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController;
-import io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController;
 import io.github.carlos_emr.carlos.login.NativeLocalAuthBridge;
 import io.github.carlos_emr.carlos.managers.MfaManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -67,7 +61,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.www.admin.SecurityEditVersion;
 import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.commons.codec.binary.Base32;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,8 +92,6 @@ import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -111,7 +102,6 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Tier 2 native-vs-ONE-ID parity tests for Direct ONE ID Login, post-login Step-Up dual-proof
@@ -406,31 +396,6 @@ class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
             assertThat(stagedGrant[0].getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
             verify(cleanupQueueDao).transitionHeldToPendingByGrantId(601L, NOW);
         }
-    }
-
-    @Test
-    @DisplayName("should reject GET with mutation-intent parameters on conditional Slice D actions")
-    void shouldRejectGetWithMutationIntentParams_onConditionalSliceDActions() throws Exception {
-        MockHttpServletRequest linkReq = new MockHttpServletRequest("GET", "/carlos/oneId/linkConfirm");
-        linkReq.setParameter("decision", "confirm");
-        MockHttpServletResponse linkResp = new MockHttpServletResponse();
-
-        MockHttpServletRequest challengeReq = new MockHttpServletRequest("GET", "/carlos/oneId/directChallenge");
-        challengeReq.setParameter("mfaCode", "123456");
-        MockHttpServletResponse challengeResp = new MockHttpServletResponse();
-
-        MockHttpServletRequest uaoReq = new MockHttpServletRequest("GET", "/carlos/oneId/uaoSelect");
-        uaoReq.setParameter("selectedUaoUpi", "2.16.840.1:CLINIC-A");
-        MockHttpServletResponse uaoResp = new MockHttpServletResponse();
-
-        newController(OneIdLinkConfirmController.class).execute(linkReq, linkResp, null);
-        assertThat(linkResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-        newController(OneIdDirectChallengeController.class).execute(challengeReq, challengeResp, Forms.of(OneIdDirectChallengeForm.class, Map.of()));
-        assertThat(challengeResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-
-        newController(OneIdUaoSelectController.class).execute(uaoReq, uaoResp, null);
-        assertThat(uaoResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
     @Test

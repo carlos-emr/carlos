@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrAuditFilterVal
 import io.github.carlos_emr.carlos.integration.dhdr.validator.DhdrAuditFilterValidator.FilterError;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrConsentReportViewModel;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrNotice;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.time.ZoneId;
@@ -54,7 +53,6 @@ import java.util.ResourceBundle;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrConsentReportViewModelAssembler {
 
     /** What stopped the report from being shown, when something did. */

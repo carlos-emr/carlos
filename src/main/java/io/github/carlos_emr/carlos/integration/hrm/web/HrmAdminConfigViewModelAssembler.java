@@ -28,15 +28,16 @@ import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultServ
 import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmVaultStatus;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
 import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao;
-import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent;
-import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
-import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel.AlertSummary;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel.Outcome;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmAdminConfigViewModel.PollRunSummary;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.OptionalBean;
-import java.util.ArrayList;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
@@ -44,8 +45,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /**
- * The strictly non-secret model of the HRM settings page: vault key-presence flags, recent poll runs and
- * open operational alerts. Used by the page itself and by the save that comes back with errors.
+ * What the page with the HRM settings shows: the settings without their secrets, the last polls and the open alerts.
  *
  * <p>Created on first use, because the HRM transport beans it asks are not created at start-up either.</p>
  *
@@ -56,129 +56,61 @@ import org.springframework.stereotype.Service;
 class HrmAdminConfigViewModelAssembler {
 
     private static final Logger logger = MiscUtils.getLogger();
-
     private static final int RECENT_RUNS_LIMIT = 20;
+    private static final DateTimeFormatter UTC =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss 'UTC'").withZone(ZoneOffset.UTC);
 
-    private final ObjectProvider<HrmCredentialVaultService> credentialVaultService;
+    private final SecurityInfoManager securityInfoManager;
+    private final ObjectProvider<HrmCredentialVaultService> vault;
     private final HrmPollRunDao pollRunDao;
     private final HrmAlertEventDao alertEventDao;
 
     HrmAdminConfigViewModelAssembler(
-            ObjectProvider<HrmCredentialVaultService> credentialVaultService,
+            SecurityInfoManager securityInfoManager,
+            ObjectProvider<HrmCredentialVaultService> vault,
             HrmPollRunDao pollRunDao,
             HrmAlertEventDao alertEventDao) {
-        this.credentialVaultService = credentialVaultService;
+        this.securityInfoManager = securityInfoManager;
+        this.vault = vault;
         this.pollRunDao = pollRunDao;
         this.alertEventDao = alertEventDao;
     }
 
-    HrmAdminConfigViewModel assemble(
-            LoggedInInfo loggedInInfo,
-            boolean canWrite,
-            String outcomeCode,
-            String pollStatusCode,
-            List<String> errors,
-            Long requestedAlertsPage) {
-        boolean schemaReadable = true;
-        long openAlertCount = 0;
-        int alertsPage = 1;
-        HrmVaultStatus status;
-        List<PollRunSummary> runSummaries = new ArrayList<>();
-        List<AlertSummary> alertSummaries = new ArrayList<>();
-
+    /**
+     * @param outcome             what the user has just done, or {@code null}
+     * @param pollStatus          how the poll ended that he has just started, or {@code null}
+     * @param requestedAlertsPage the page of the list of alerts, from 1, or {@code null} for the first
+     */
+    HrmAdminConfigViewModel assemble(LoggedInInfo user, Outcome outcome, RunStatus pollStatus, List<String> errors,
+                                     Long requestedAlertsPage) {
+        boolean canWrite = HrmAdminRight.has(securityInfoManager, user, SecurityInfoManager.WRITE);
         try {
-            HrmCredentialVaultService vault = OptionalBean.orNull(credentialVaultService);
-            status = vault != null
-                    ? vault.getStatus(loggedInInfo)
-                    : defaultEmptyStatus();
-            if (pollRunDao != null) {
-                List<HrmPollRun> runs = pollRunDao.findRecent(RECENT_RUNS_LIMIT);
-                if (runs != null) {
-                    for (HrmPollRun run : runs) {
-                        if (run == null) {
-                            continue;
-                        }
-                        runSummaries.add(new PollRunSummary(
-                                run.getId() == null ? 0L : run.getId().longValue(),
-                                HrmAdminSupport.trimToEmpty(run.getTriggerType()),
-                                HrmAdminSupport.trimToEmpty(run.getTriggeredByProvider()),
-                                HrmAdminSupport.formatInstantUtc(run.getStartedAt()),
-                                HrmAdminSupport.formatInstantUtc(run.getCompletedAt()),
-                                HrmAdminSupport.trimToEmpty(run.getStatus()),
-                                run.getFilesDiscovered(),
-                                run.getFilesIngested(),
-                                run.getFilesDuplicate(),
-                                run.getFilesFailed(),
-                                HrmAdminSupport.trimToEmpty(run.getErrorCategory())));
-                    }
-                }
-            }
-            if (alertEventDao != null) {
-                openAlertCount = alertEventDao.countUnacknowledged();
-                // Acknowledging the last alert of the last page leaves that page empty.
-                long lastPage = Math.max(1, (openAlertCount + ALERTS_PER_PAGE - 1) / ALERTS_PER_PAGE);
-                alertsPage = (int) Math.min(lastPage, requestedAlertsPage == null ? 1 : requestedAlertsPage);
-                List<HrmAlertEvent> alerts = alertEventDao.findUnacknowledged(
-                        (alertsPage - 1) * ALERTS_PER_PAGE, ALERTS_PER_PAGE);
-                if (alerts != null) {
-                    for (HrmAlertEvent alert : alerts) {
-                        if (alert == null) {
-                            continue;
-                        }
-                        alertSummaries.add(new AlertSummary(
-                                alert.getId() == null ? 0L : alert.getId().longValue(),
-                                HrmAdminSupport.trimToEmpty(alert.getAlertType()),
-                                HrmAdminSupport.trimToEmpty(alert.getSeverity()),
-                                HrmAdminSupport.trimToEmpty(alert.getMessage()),
-                                HrmAdminSupport.formatInstantUtc(alert.getCreatedAt())));
-                    }
-                }
-            }
+            HrmVaultStatus status = vault.getObject().getStatus(user);
+            long openAlerts = alertEventDao.countUnacknowledged();
+            // Acknowledging the last alert of the last page leaves that page empty.
+            long lastPage = Math.max(1, Math.ceilDiv(openAlerts, ALERTS_PER_PAGE));
+            int page = (int) Math.clamp(requestedAlertsPage == null ? 1 : requestedAlertsPage, 1, lastPage);
+            return new HrmAdminConfigViewModel(canWrite, true, outcome, pollStatus, errors, status,
+                    recentRuns(), alerts(page), openAlerts, page);
         } catch (RuntimeException e) {
-            logger.warn("Unable to load HRM SFTP transport configuration tables: {}", e.getClass().getSimpleName());
-            schemaReadable = false;
-            status = defaultEmptyStatus();
+            logger.warn("Unable to load HRM SFTP transport configuration tables{}", LogSafe.exceptionTrace(e));
+            return new HrmAdminConfigViewModel(canWrite, false, outcome, pollStatus, errors, null,
+                    List.of(), List.of(), 0, 1);
         }
-
-        return new HrmAdminConfigViewModel(
-                canWrite,
-                schemaReadable,
-                outcomeCode,
-                pollStatusCode,
-                errors,
-                status,
-                runSummaries,
-                alertSummaries,
-                openAlertCount,
-                alertsPage);
     }
 
-    private static HrmVaultStatus defaultEmptyStatus() {
-        return new HrmVaultStatus(
-                false,
-                null,
-                HrmSftpConfig.DEFAULT_SFTP_PORT,
-                null,
-                HrmSftpConfig.DEFAULT_REMOTE_DIRECTORY,
-                HrmSftpConfig.DEFAULT_POLL_INTERVAL_MINUTES,
-                HrmSftpConfig.DEFAULT_MAX_FILE_SIZE_BYTES,
-                true,
-                HrmSftpConfig.DEFAULT_OUTAGE_ALERT_THRESHOLD,
-                0,
-                null,
-                null,
-                null,
-                HrmSftpConfig.DEFAULT_DEMO_MATCHING_MODE,
-                null,
-                false,
-                false,
-                null,
-                false,
-                false,
-                null,
-                0,
-                false,
-                false,
-                false);
+    private List<PollRunSummary> recentRuns() {
+        return pollRunDao.findRecent(RECENT_RUNS_LIMIT).stream()
+                .map(run -> new PollRunSummary(run.getId(), run.getTriggerType(), UTC.format(run.getStartedAt()),
+                        run.getStatus(), run.getFilesDiscovered(), run.getFilesIngested(), run.getFilesDuplicate(),
+                        run.getFilesFailed(), run.getErrorCategory()))
+                .toList();
+    }
+
+    private List<AlertSummary> alerts(int page) {
+        return alertEventDao.findUnacknowledged((page - 1) * ALERTS_PER_PAGE, ALERTS_PER_PAGE).stream()
+                .map(alert -> new AlertSummary(alert.getId(), alert.getAlertType(), alert.getSeverity(),
+                        alert.getMessage(), UTC.format(alert.getCreatedAt())))
+                .toList();
     }
 }

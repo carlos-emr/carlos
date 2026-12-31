@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * translated-button-values: buttons whose posted value the server compares still work when the browser
- * asks for French (issue #5140). Add A Role compared the posted value with "Search" and "Save", and
- * Manage Private Billing Code with "Save", while both pages posted the translated label, so in French,
- * Spanish, Polish and Portuguese the buttons silently did nothing. admin-role-management and
+ * translated-button-values: buttons still work when the browser asks for French (issue #5140). Add A
+ * Role once compared the posted value with "Search" and "Save", and Manage Private Billing Code with
+ * "Save", while both pages posted the translated label, so in French, Spanish, Polish and Portuguese
+ * the buttons silently did nothing. The buttons of Add A Role have an address each now. admin-role-management and
  * billing-on-admin-config drive the same pages in English only.
  *
  * User path, as a THROWAWAY login (lib/throwaway-login-fixture.js) in a browser whose language is
@@ -97,7 +97,8 @@ async function workflow(s) {
     const frame = await adminFrame(admin, ROLE_ROUTE, 'input#role_name');
     await frame.locator('#role_name').fill(role);
     await navigates(admin, frame, await frenchButton(frame, LABELS.search, 'Add A Role'));
-    h.assert(await frame.locator('input[name="action"]').inputValue() === `add${role}`,
+    h.assert(await frame.locator('input[name="searchedName"]').inputValue() === role
+      && /ProviderAddRoleAdd$/.test(await frame.locator('button.save-role').getAttribute('formaction')),
       `${LABELS.search.fr} did not offer the unused role name as new`);
     const save = await frenchButton(frame, LABELS.save, 'Add A Role, after the search,');
     const dialogs = await h.withExpectedDialogs(admin, () => navigates(admin, frame, save));

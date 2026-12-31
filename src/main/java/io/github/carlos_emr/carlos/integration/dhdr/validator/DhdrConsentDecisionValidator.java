@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.dhdr.validator;
 
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrConsentDecisionCommand;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrConsentCodes;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -38,7 +37,6 @@ import java.util.Optional;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrConsentDecisionValidator {
 
     /** The decision is not one of CONTINUE, REFUSE or CANCEL. */

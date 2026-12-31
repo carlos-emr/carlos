@@ -186,20 +186,9 @@
     if (!MsgAttachmentStaging.isKey(attachmentKey)) attachmentKey = MsgAttachmentStaging.newKey();
     MsgAttachmentStaging.Staged stagedAttachments = MsgAttachmentStaging.peek(session, attachmentKey);
 
-    // Reply/forward first arrive by POST. Reload must name the source and read-only
-    // operation as well as the compose key, so the controller can reconstruct the quote.
-    String reloadMessageNo = request.getParameter("messageNo");
-    String reloadOperation = null;
-    int reloadMessageId = io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(reloadMessageNo);
-    if (reloadMessageId > 0) {
-        reloadMessageNo = Integer.toString(reloadMessageId);
-        for (String operation : new String[]{"reply", "replyAll", "forward"}) {
-            if (request.getParameter(operation) != null) {
-                reloadOperation = operation;
-                break;
-            }
-        }
-    }
+    // Reply and forward first arrive by POST. A reload asks the same address with GET, so the address has to name the
+    // message as well as the compose key.
+    int answeredMessageId = io.github.carlos_emr.carlos.util.ConversionUtils.fromIntString(request.getParameter("messageNo"));
 
     // Handle patient demographic association if message is patient-related
     String demographic_no = (String) request.getAttribute("demographic_no");
@@ -233,12 +222,11 @@
         // A reload belongs to this compose window and must keep its staged attachments.
         var composeUrl = new URL(window.location.href);
         composeUrl.searchParams.set('attachmentKey', '<%= SafeEncode.forJavaScript(attachmentKey) %>');
-        <% if (reloadOperation != null) { %>
-        composeUrl.searchParams.set('messageNo', '<%= SafeEncode.forJavaScript(reloadMessageNo) %>');
+        <% if (answeredMessageId > 0) { %>
+        composeUrl.searchParams.set('messageNo', '<%= SafeEncode.forJavaScript(Integer.toString(answeredMessageId)) %>');
         <% if (request.getAttribute("chartPatientNo") != null) { %>
         composeUrl.searchParams.set('chartPatientNo', '<%= SafeEncode.forJavaScript((String) request.getAttribute("chartPatientNo")) %>');
         <% } %>
-        composeUrl.searchParams.set('<%= SafeEncode.forJavaScript(reloadOperation) %>', '1');
         <% } %>
         window.history.replaceState(window.history.state, '', composeUrl);
     </script>

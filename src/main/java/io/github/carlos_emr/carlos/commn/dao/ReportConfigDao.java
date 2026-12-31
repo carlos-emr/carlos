@@ -56,6 +56,4 @@ public interface ReportConfigDao extends AbstractDao<ReportConfig> {
     int nextOrder(int reportId);
 
     List<ReportConfig> findByReportIdAndNameAndCaptionAndTableNameAndSave(int reportId, String name, String caption, String tableName, String save);
-
-    List<ReportConfig> findByReportIdAndSaveAndGtOrderNo(int reportId, String save, int orderNo);
 }

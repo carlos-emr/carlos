@@ -390,7 +390,7 @@ async function workflow(s) {
     const { page: admin } = await clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel,#admin2').first(),
       {context: s.context, recorder: s.recorder, label: 'administration', timeout: 20000});
     await admin.waitForLoadState('load');
-    const entry = admin.locator('a.xlink[rel$="/admin/phoneReview?method=view"]').first();
+    const entry = admin.locator('a.xlink[rel$="/admin/phoneReview"]').first();
     await revealAuditLink(admin, entry, 20000);
     const start = performance.now();
     const [page] = await Promise.all([

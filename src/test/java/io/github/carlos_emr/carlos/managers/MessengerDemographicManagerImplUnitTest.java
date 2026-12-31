@@ -13,13 +13,19 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
@@ -99,6 +105,53 @@ class MessengerDemographicManagerImplUnitTest {
             verify(links, never()).persist(any());
             assertThat(id).isEqualTo(300L);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void shouldUnlinkAllMessagesOrNone_whenOneCannotBeUnlinked(boolean failing) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        MsgDemoMapDao links = mock(MsgDemoMapDao.class);
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+        TransactionStatus transaction = mock(TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(transaction);
+        var login = new LoggedInInfo();
+        when(security.hasPrivilege(login, "_msg", SecurityInfoManager.WRITE, null)).thenReturn(true);
+        var manager = new MessengerDemographicManagerImpl();
+        ReflectionTestUtils.setField(manager, "securityInfoManager", security);
+        ReflectionTestUtils.setField(manager, "msgDemoMapDao", links);
+        var factory = new ProxyFactory(manager);
+        factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        var proxy = (MessengerDemographicManager) factory.getProxy();
+        if (failing) {
+            doThrow(new IllegalStateException("FAKE")).when(links).remove(43, 7);
+
+            assertThatThrownBy(() -> proxy.detachDemographicFromMessages(login, List.of(42, 43), 7))
+                    .isInstanceOf(IllegalStateException.class);
+
+            verify(transactions).rollback(transaction);
+            verify(transactions, never()).commit(any());
+        } else {
+            proxy.detachDemographicFromMessages(login, List.of(42, 43), 7);
+
+            verify(transactions).commit(transaction);
+        }
+        verify(transactions).getTransaction(any());
+        verify(links).remove(42, 7);
+        verify(links).remove(43, 7);
+    }
+
+    @Test
+    void shouldUnlinkNothing_withoutTheRightToWrite() {
+        MsgDemoMapDao links = mock(MsgDemoMapDao.class);
+        var manager = new MessengerDemographicManagerImpl();
+        ReflectionTestUtils.setField(manager, "securityInfoManager", mock(SecurityInfoManager.class));
+        ReflectionTestUtils.setField(manager, "msgDemoMapDao", links);
+
+        assertThatThrownBy(() -> manager.detachDemographicFromMessages(new LoggedInInfo(), List.of(42), 7))
+                .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_msg)");
+
+        verifyNoInteractions(links);
     }
 
     private static Demographic patient(String lastName, String firstName, String age) {

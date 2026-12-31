@@ -249,8 +249,15 @@ public interface OscarAppointmentDao extends AbstractDao<Appointment>, CdsExport
 
     public List<Object[]> export_appt(Integer demographicNo);
 
-    public List<Appointment> search_otherappt(Date appointmentDate, Date startTime1, Date endTime1, Date startTime2,
-                                              Date startTime3);
+    /**
+     * Finds what is stored for any provider in a stretch of a day, whatever its status is.
+     *
+     * @param firstMinute the first minute of the stretch
+     * @param lastMinute the last minute that belongs to it, as the end of an appointment is stored: 09:14 for a quarter of
+     *     an hour at nine. An appointment that ends after midnight has an end before its start; it takes the rest of its day.
+     * @return the appointments that take at least one of these minutes, by provider and start
+     */
+    List<Appointment> findOverlapping(Date day, Date firstMinute, Date lastMinute);
 
     public List<Appointment> search_group_day_appt(String myGroup, Integer demographicNo, Date appointmentDate);
 

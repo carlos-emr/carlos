@@ -23,37 +23,25 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import org.junit.jupiter.api.BeforeEach;
-import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Pins that the CDM reports keep offering a measurement type's legacy measuring instructions,
- * so readings saved before an instruction change (AACP Yes/No, issue #3893) stay reportable, and
- * that the stored instructions are read in one query per report rather than one per type.
+ * so readings saved before an instruction change (AACP Yes/No, issue #3893) stay reportable.
  *
  * <p>The list is shown clinic-wide to every {@code _report} reader while readings store whatever
  * the entry form posted, so only controlled instructions (type definitions and the retired seed
@@ -66,17 +54,6 @@ import static org.mockito.Mockito.when;
 @Tag("measurement")
 @Tag("security")
 class RptMeasuringInstructionBeanHandlerUnitTest extends CarlosUnitTestBase {
-
-    private final MeasurementGroupDao measurementGroupDao = mock(MeasurementGroupDao.class);
-    private final MeasurementTypeDao measurementTypeDao = mock(MeasurementTypeDao.class);
-    private final MeasurementDao measurementDao = mock(MeasurementDao.class);
-
-    @BeforeEach
-    void registerDaos() {
-        registerMock(MeasurementGroupDao.class, measurementGroupDao);
-        registerMock(MeasurementTypeDao.class, measurementTypeDao);
-        registerMock(MeasurementDao.class, measurementDao);
-    }
 
     @Test
     @DisplayName("should list the current AACP instruction first and the legacy Yes/No instruction after it")
@@ -103,38 +80,6 @@ class RptMeasuringInstructionBeanHandlerUnitTest extends CarlosUnitTestBase {
                 List.of(type("WT", "Weight", "kg")), Map.of("WT", List.of("Yes/No", "Yes/No/NA")));
 
         assertThat(instructions(handler)).containsExactly("kg");
-    }
-
-    @Test
-    @DisplayName("should read the stored instructions of every listed type in a single query")
-    void shouldQueryStoredInstructionsOnce_forManyTypes() {
-        List<MeasurementGroup> groups = new ArrayList<>();
-        String[][] rows = {{"AACP", "Asthma Action Plan ", "Provided/Revised/Reviewed"},
-                {"BP", "Blood Pressure", "sitting position"}, {"WT", "Weight", "in kg"}};
-        for (String[] row : rows) {
-            MeasurementGroup group = new MeasurementGroup();
-            group.setName("FAKE-CDM");
-            group.setTypeDisplayName(row[1]);
-            groups.add(group);
-            List<MeasurementType> types = List.of(type(row[0], row[1], row[2]));
-            when(measurementTypeDao.findByTypeDisplayName(row[1])).thenReturn(types);
-        }
-        when(measurementGroupDao.findByName("FAKE-CDM")).thenReturn(groups);
-        when(measurementDao.findDistinctMeasuringInstructionsByTypes(any()))
-                .thenReturn(Map.of("AACP", List.of("Yes/No")));
-
-        RptMeasurementTypesBeanHandler report = new RptMeasurementTypesBeanHandler("FAKE-CDM");
-
-        verify(measurementDao, times(1)).findDistinctMeasuringInstructionsByTypes(any());
-        @SuppressWarnings("unchecked")
-        ArgumentCaptor<Collection<String>> queried = ArgumentCaptor.forClass(Collection.class);
-        verify(measurementDao).findDistinctMeasuringInstructionsByTypes(queried.capture());
-        assertThat(queried.getValue()).containsExactlyInAnyOrder("AACP", "BP", "WT");
-        assertThat(report.getMeasurementTypeVector()).hasSize(3);
-        assertThat(report.getMeasuringInstrcBeanVector()).hasSize(3);
-        assertThat(instructions(report.getMeasuringInstrcBeanVector().get(0)))
-                .containsExactly("Provided/Revised/Reviewed", "Yes/No");
-        assertThat(instructions(report.getMeasuringInstrcBeanVector().get(1))).containsExactly("sitting position");
     }
 
     @Test

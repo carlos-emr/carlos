@@ -1303,41 +1303,37 @@ input[id^='acklabel_']{
         if (btn) {
             btn.addEventListener('click', function () {
                 var labelInput = document.getElementById('label_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
-                changeLabel('label', labelInput ? labelInput.value : '');
+                changeLabel('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', labelInput ? labelInput.value : '');
             });
         }
         if (removeBtn) {
             removeBtn.addEventListener('click', function () {
-                if (confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) changeLabel('removeLabel', 'true');
+                if (confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) changeLabel('<%=request.getContextPath()%>/lab/CA/ALL/RemoveLabLabel', '');
             });
         }
 
         // The page shows the change only once the server has stored it.
-        function changeLabel(parameter, value) {
+        function changeLabel(address, label) {
             var labNo = document.getElementById('labNum_<carlos:encode value='<%= segmentID %>' context="javaScript"/>');
-            var accNum = document.getElementById('accNum');
             var params = new URLSearchParams();
             if (labNo) params.append('lab_no', labNo.value);
-            if (accNum) params.append('accessionNum', accNum.value);
-            params.append(parameter, value);
-            params.append('ajaxcall', 'true');
+            params.append('label', label);
             var csrfToken = getCsrfToken();
             if (csrfToken) params.append('CSRF-TOKEN', csrfToken);
-            fetch('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', {
+            fetch(address, {
                 method: 'POST',
                 headers: {'Content-Type': 'application/x-www-form-urlencoded'},
                 body: params.toString()
             })
             .then(function(response) {
                 if (!response.ok) {
-                    alert(response.status === 400 && parameter === 'label'
+                    alert(response.status === 400
                         ? '${carlos:forJavaScript(msgLabelRequired)}' : '${carlos:forJavaScript(msgLabelNotSaved)}');
                     return;
                 }
-                var stored = parameter === 'label' ? value : '';
                 var spanI = document.querySelector('#labelspan_<carlos:encode value='<%= segmentID %>' context="javaScript"/> i');
-                if (spanI) spanI.textContent = stored || '(not set)';
-                if (removeBtn) removeBtn.hidden = !stored;
+                if (spanI) spanI.textContent = label || '(not set)';
+                if (removeBtn) removeBtn.hidden = !label;
                 var ackForm = document.forms['acknowledgeForm_<carlos:encode value='<%= segmentID %>' context="javaScript"/>'];
                 if (ackForm && ackForm.label) ackForm.label.value = '';
             })
@@ -1626,26 +1622,6 @@ input[id^='acklabel_']{
         <c:set var="showModal" value="${hasDuplicateInfo or hasMissingTests}" />
 
 
-
-    <form name="reassignForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method="post" action="<%= request.getContextPath() %>/lab/CA/ALL/Forward">
-        <input type="hidden" name="flaggedLabs" value="<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>">
-        <input type="hidden" name="selectedProviders" value="">
-        <input type="hidden" name="favorites" value="">
-        <input type="hidden" name="labType" value="HL7">
-        <%
-            String safeSegmentId = null;
-            String rawSegmentId = StringUtils.trimToEmpty(segmentID);
-
-            if (rawSegmentId.matches("\\d+")) {
-                safeSegmentId = rawSegmentId;
-            }
-        %>
-        <% if (safeSegmentId != null) { %>
-        <input type="hidden" name="labType<%= safeSegmentId %>HL7" value="imNotNull"> <%-- segmentID must remain digits-only here so the generated parameter name stays valid and matches server-side lookup --%>
-        <% } %>
-        <input type="hidden" id="providerNo_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" name="providerNo"
-               value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>">
-    </form>
 
     <form name="labLabelForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>" method='POST'
           action="<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel">

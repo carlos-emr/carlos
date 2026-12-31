@@ -84,7 +84,7 @@
             popupStart(300, 1000, '<%= request.getContextPath() %>/encounter/oscarMeasurements/ViewRemapMeasurementMap?id=' + encodeURIComponent(id) + '&identifier=' + encodeURIComponent(identifier) + '&name=' + encodeURIComponent(name) + '&type=' + encodeURIComponent(type), 'Remap Measurement')
         }
 
-        <%String outcome = request.getParameter("outcome");
+        <%String outcome = (String) request.getAttribute("outcome");
         if (outcome != null){
             if (outcome.equals("success")){
                 %>
@@ -103,13 +103,7 @@
 
 <body>
 <form method="post" name="CONFIG" action="RemoveMeasurementMap">
-    <input type="hidden" name="id" value=""> <input type="hidden"
-                                                    name="identifier" value=""> <input type="hidden" name="name"
-                                                                                       value=""> <input type="hidden"
-                                                                                                        name="type"
-                                                                                                        value=""> <input
-        type="hidden" name="provider_no"
-        value="<%= session.getAttribute("user") %>">
+    <input type="hidden" name="id" value="">
     <table width="100%" height="100%" border="0">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRow" colspan="9" align="left">

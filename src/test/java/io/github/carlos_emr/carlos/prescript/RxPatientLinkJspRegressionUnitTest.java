@@ -73,11 +73,13 @@ class RxPatientLinkJspRegressionUnitTest {
     void shouldRouteEveryFormerEditorResult_toThePrescribingPage() throws IOException {
         assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::pages)
                 .doesNotContain("/WEB-INF/jsp/rx/WriteScript.jsp");
-        for (String route : new String[]{"chooseDrug", "WriteScript", "writeScript", "stash", "useFavorite",
-                "addFavoriteWriteScript", "rePrescribe"}) {
-            String result = route.equalsIgnoreCase("writeScript") ? "refresh" : "success";
-            assertThat(PageRoutes.of("/rx/" + route).page(result)).as(route)
+        for (String route : new String[]{"chooseDrug", "useFavorite", "addFavoriteWriteScript", "rePrescribe"}) {
+            assertThat(PageRoutes.of("/rx/" + route).page("success")).as(route)
                     .isEqualTo("/WEB-INF/jsp/rx/SearchDrug3.jsp");
+        }
+        for (String route : new String[]{"writeScript", "writeScriptSaveAllDrugs", "deleteStashCard"}) {
+            assertThat(PageRoutes.all()).filteredOn(row -> row.address().equals("/rx/" + route)).as(route)
+                    .flatExtracting(PageRoutes.Route::pages).contains("/WEB-INF/jsp/rx/SearchDrug3.jsp");
         }
     }
 

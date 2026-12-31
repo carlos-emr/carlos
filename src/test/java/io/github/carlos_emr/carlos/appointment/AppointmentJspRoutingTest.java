@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -62,7 +63,6 @@ class AppointmentJspRoutingTest {
         String editAppointment = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/editappointment.jsp");
         String addAppointment = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp");
         String editRepeat = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp");
-        String repeat = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentrepeatbooking.jsp");
         String groupRecords = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp");
         String addRecord = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentaddarecord.jsp");
         String updateRecord = readJspContent("src/main/webapp/WEB-INF/jsp/appointment/appointmentupdatearecord.jsp");
@@ -112,14 +112,11 @@ class AppointmentJspRoutingTest {
         assertThat(addAppointment).contains("formaction=\"<%=request.getContextPath()%>/appointment/AddRecord\"");
         assertThat(addAppointment).doesNotContain("appointmentrepeatbooking.jsp");
 
-        assertThat(editRepeat).contains("action=\"<%=request.getContextPath() %>/appointment/appointmenteditrepeatbooking\"");
-        assertThat(editRepeat).doesNotContain("action=\"appointmenteditrepeatbooking.jsp\"");
-
-        assertThat(repeat).contains("<jsp:forward page=\"/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp\"/>");
-        assertThat(repeat).doesNotContain("action=\"appointmentrepeatbooking.jsp\"");
-
-        assertThat(groupRecords).contains("action=\"<%=request.getContextPath() %>/appointment/appointmentgrouprecords\"");
-        assertThat(groupRecords).doesNotContain("action=\"appointmentgrouprecords.jsp\"");
+        for (String operation : List.of("Add", "Update", "Cancel", "Delete")) {
+            assertThat(editRepeat).contains("action=\"${ctx}/appointment/appointmenteditrepeatbooking" + operation + "\"");
+            assertThat(groupRecords).contains(
+                    "action=\"<%=request.getContextPath() %>/appointment/appointmentgrouprecords" + operation + "\"");
+        }
 
         assertThat(addRecord).contains("/appointment/printappointment?appointment_no=");
         assertThat(addRecord).contains("pageContext.request.contextPath");

@@ -80,6 +80,7 @@ import java.util.Properties;
 import java.util.regex.Pattern;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
+import static io.github.carlos_emr.carlos.login.LoginCredentialCache.FORCE_PASSWORD_RESET_ERROR_ATTR;
 import static io.github.carlos_emr.carlos.login.LoginCredentialCache.LOGIN_CREDENTIALS_TOKEN_ATTR;
 import static io.github.carlos_emr.carlos.login.LoginMessages.loginFailedRedirectUrl;
 import static io.github.carlos_emr.carlos.login.LoginMessages.message;
@@ -155,23 +156,6 @@ public final class Login2Action extends PageSupport {
     private static final String LOG_PRE = "Login!@#$: ";
     private static final Pattern OAUTH_TOKEN_ID_PATTERN =
             Pattern.compile("[A-Za-z0-9._~\\-]{1,200}");
-
-    /**
-     * A PIN that login passes on to the credential check: digits only, four to six of them.
-     *
-     * <p>The administration screens let a PIN be up to six digits long, and OSCAR 19 accounts
-     * arrive with five and six digit PINs. Login used to pass on a PIN of exactly four digits
-     * and blank every other one, so those accounts could never match their stored PIN (#6993).</p>
-     */
-
-    /**
-     * Session-scoped, one-request error message used by the forced-reset retry redirect.
-     *
-     * <p>Validation failures intentionally redirect back to the GET-only reset page instead of
-     * forwarding after POST. That keeps browser refresh/back behavior safe while preserving the
-     * still-valid credential-cache token for retryable mistakes such as a bad old password.</p>
-     */
-    public static final String FORCE_PASSWORD_RESET_ERROR_ATTR = "forcePasswordResetError";
 
     private static final String FORCE_PASSWORD_RESET_OLD_PASSWORD_ATTEMPTS_ATTR =
             "forcePasswordResetOldPasswordAttempts";
@@ -1563,23 +1547,6 @@ public final class Login2Action extends PageSupport {
         }
         response.sendRedirect(ContainerRequestPath.localPath(request, "/forcepasswordreset"));
         return NONE;
-    }
-
-    /**
-     * Checks whether the request session holds a live credential-cache token for
-     * a pending multi-step login flow.
-     *
-     * @param request HttpServletRequest carrying the candidate session
-     * @return true when the session contains a token that still maps to cached credentials
-     */
-    public static boolean hasValidLoginCredentialsToken(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return false;
-        }
-        Object tokenAttr = session.getAttribute(LOGIN_CREDENTIALS_TOKEN_ATTR);
-        return tokenAttr instanceof String token
-                && LoginCredentialCache.getInstance().peek(token) != null;
     }
 
     /**

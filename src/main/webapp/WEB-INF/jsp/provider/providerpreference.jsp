@@ -31,10 +31,8 @@
     themed to match the CARLOS EMR schedule page (navy blue #486ebd header, clean
     clinical styling). Uses FontAwesome icons for visual clarity.
 
-    Previously, most settings required navigating to many separate sub-pages via
-    setProviderStaleDate. Now they are all inlined with a single Save button.
-    Only items that truly require a separate page (password change, signature edit,
-    printer setup, etc.) remain as external links.
+    One Save button stores all of them. Only what needs a page of its own (password, signature,
+    printers, lab windows) is a link.
 
     Data flow:
       - Reads: ProviderPreference entity + UserProperty map (bulk-loaded)
@@ -59,12 +57,14 @@
 <%@ page import="java.io.File" %>
 
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.EForm" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.EncounterForm" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
+<%@ page import="io.github.carlos_emr.carlos.demographic.cds.contract.CdsHealthCardAuthority" %>
 <%@ page import="io.github.carlos_emr.carlos.eform.EFormUtil" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
@@ -161,27 +161,40 @@
     // Prescription preferences
     String rxPageSize = props.getOrDefault(UserProperty.RX_PAGE_SIZE, "");
     boolean rxShowDOB = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.RX_SHOW_PATIENT_DOB, "no"));
-    String rxDefaultQty = props.getOrDefault(UserProperty.RX_DEFAULT_QUANTITY, "");
-    if (rxDefaultQty.isEmpty()) {
-        // Fallback: the action historically stored under an alternate key
-        rxDefaultQty = props.getOrDefault("rxDefaultQuantityProperty", "");
-    }
+    // Earlier versions stored the quantity under the second name. One cleared since is stored empty and stays so.
+    String rxDefaultQty = props.getOrDefault(UserProperty.RX_DEFAULT_QUANTITY,
+            props.getOrDefault("rxDefaultQuantityProperty", ""));
     boolean qrChecked = PrescriptionQrCodeUIBean.isPrescriptionQrCodeEnabledForProvider(providerNo);
     String warningLevel = props.getOrDefault("rxInteractionWarningLevel", "0");
 
     // Clinical preferences
     String defaultSex = props.getOrDefault(UserProperty.DEFAULT_SEX, "");
     String hcType = props.getOrDefault(UserProperty.HC_TYPE, "");
+    pageContext.setAttribute("healthCardType", hcType);
+    pageContext.setAttribute("healthCardProvinces", CdsHealthCardAuthority.CANADIAN);
+    pageContext.setAttribute("healthCardStates", new TreeSet<>(CdsHealthCardAuthority.PINNED_US));
     boolean cppSingleLine = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.CPP_SINGLE_LINE, "no"));
-    String staleNoteDate = props.getOrDefault(UserProperty.STALE_NOTEDATE, "A");
+    // Without a stored value the chart shows the notes of one year in full.
+    // A stored setting can be without a value. The chart then takes twelve months as well.
+    String staleNoteDate = props.get(UserProperty.STALE_NOTEDATE);
+    if (staleNoteDate == null || staleNoteDate.isBlank()) {
+        staleNoteDate = "-12";
+    }
     String staleFormat = props.getOrDefault(UserProperty.STALE_FORMAT, "No");
 
     // Consultation preferences
     String consultCutoff = props.getOrDefault(UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "");
-    String consultTeam = props.getOrDefault(UserProperty.CONSULTATION_TEAM_WARNING, "");
-    String workloadMgmt = props.getOrDefault(UserProperty.WORKLOAD_MANAGEMENT, "");
+    pageContext.setAttribute("consultationTeam", props.get(UserProperty.CONSULTATION_TEAM_WARNING));
+    pageContext.setAttribute("teams", SpringUtils.getBean(ProviderDao.class).getActiveTeams());
+    pageContext.setAttribute("workloadBillingForm", props.get(UserProperty.WORKLOAD_MANAGEMENT));
+    pageContext.setAttribute("defaultBillingForm", providerPreference.getDefaultServiceType());
+    List<UniqueServiceTypeRow> billingForms = ctlBillingServiceDao.getUniqueServiceTypes("A");
+    pageContext.setAttribute("billingForms", billingForms);
+    pageContext.setAttribute("billingFormCodes", billingForms.stream().map(UniqueServiceTypeRow::serviceType).toList());
     String consultPasteFmt = props.getOrDefault(UserProperty.CONSULTATION_REQ_PASTE_FMT, "");
-    String eformGroup = props.getOrDefault(UserProperty.EFORM_FAVOURITE_GROUP, "");
+    pageContext.setAttribute("favouriteEformGroup", props.get(UserProperty.EFORM_FAVOURITE_GROUP));
+    pageContext.setAttribute("eformGroups",
+            EFormUtil.getEFormGroups().stream().map(group -> group.get("groupName")).toList());
 
     // Lab & messaging preferences
     boolean labAckComment = "yes".equalsIgnoreCase(props.getOrDefault(UserProperty.LAB_ACK_COMMENT, "no"));
@@ -261,7 +274,7 @@
             : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
     pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
     pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
-    // The schedule's routing asks the same (ViewProviderControlController): without the right to either
+    // The schedule's routing asks the same (ProviderScheduleController): without the right to either
     // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
     io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
             SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
@@ -272,9 +285,6 @@
                     scheduleRights, LoggedInInfo.getLoggedInInfoFromSession(request), "_month"));
     pageContext.setAttribute("canEditProviderColour",
             scheduleRights.hasPrivilege(loggedInInfo, "_pref", "w", null));
-
-    // eForm groups for the favourite group dropdown
-    ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
 
 %>
 <!DOCTYPE html>
@@ -982,6 +992,14 @@
                         <option value="SK" <%="SK".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.sk"/></option>
                         <option value="YT" <%="YT".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.yt"/></option>
                         <option value="US" <%="US".equals(hcType)?"selected":""%>><fmt:message key="provider.providerpreference.hcType.us"/></option>
+                        <c:forEach var="state" items="${healthCardStates}">
+                            <option value="${carlos:forHtmlAttribute(state)}"<c:if test="${state == healthCardType}"> selected</c:if>>${carlos:forHtmlContent(state)}</option>
+                        </c:forEach>
+                        <%-- A stored value without an entry gets one of its own, here and in the lists below: the browser
+                             would send the first entry instead, and saving something else would lose the value. --%>
+                        <c:if test="${not empty healthCardType and healthCardType != 'US' and not healthCardProvinces.contains(healthCardType) and not healthCardStates.contains(healthCardType)}">
+                            <option value="${carlos:forHtmlAttribute(healthCardType)}" selected>${carlos:forHtmlContent(healthCardType)}</option>
+                        </c:if>
                     </select>
                 </div>
             </div>
@@ -1059,19 +1077,32 @@
                 </div>
             </div>
             <div class="pref-row">
-                <div class="pref-label"><fmt:message key="provider.providerpreference.label.consultTeamWarning"/></div>
+                <div class="pref-label"><label for="consultation_team_warning"><fmt:message key="provider.providerpreference.label.consultTeamWarning"/></label></div>
                 <div class="pref-value">
-                    <input type="text" name="consultation_team_warning"
-                           value="<carlos:encode value='<%= consultTeam %>' context="htmlAttribute"/>"
-                           class="pref-input input-md">
+                    <select name="consultation_team_warning" id="consultation_team_warning" class="pref-input input-md">
+                        <option value=""><fmt:message key="provider.providerpreference.option.none"/></option>
+                        <option value="-1"<c:if test="${consultationTeam == '-1'}"> selected</c:if>><fmt:message key="provider.providerpreference.option.allTeams"/></option>
+                        <c:forEach var="team" items="${teams}">
+                            <option value="${carlos:forHtmlAttribute(team)}"<c:if test="${team == consultationTeam}"> selected</c:if>>${carlos:forHtmlContent(team)}</option>
+                        </c:forEach>
+                        <c:if test="${not empty consultationTeam and consultationTeam != '-1' and not teams.contains(consultationTeam)}">
+                            <option value="${carlos:forHtmlAttribute(consultationTeam)}" selected>${carlos:forHtmlContent(consultationTeam)}</option>
+                        </c:if>
+                    </select>
                 </div>
             </div>
             <div class="pref-row">
-                <div class="pref-label"><fmt:message key="provider.providerpreference.label.workloadMgmt"/></div>
+                <div class="pref-label"><label for="workload_management"><fmt:message key="provider.providerpreference.label.workloadMgmt"/></label></div>
                 <div class="pref-value">
-                    <input type="text" name="workload_management"
-                           value="<carlos:encode value='<%= workloadMgmt %>' context="htmlAttribute"/>"
-                           class="pref-input input-md">
+                    <select name="workload_management" id="workload_management" class="pref-input input-md">
+                        <option value=""><fmt:message key="provider.providerpreference.option.none"/></option>
+                        <c:forEach var="form" items="${billingForms}">
+                            <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == workloadBillingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
+                        </c:forEach>
+                        <c:if test="${not empty workloadBillingForm and not billingFormCodes.contains(workloadBillingForm)}">
+                            <option value="${carlos:forHtmlAttribute(workloadBillingForm)}" selected>${carlos:forHtmlContent(workloadBillingForm)}</option>
+                        </c:if>
+                    </select>
                 </div>
             </div>
             <div class="pref-row">
@@ -1346,7 +1377,7 @@
         <div class="accordion-body">
 
             <div class="pref-row">
-                <a href="${pageContext.request.contextPath}/setProviderStaleDate?method=viewHl7LabResultPrefs"
+                <a href="${pageContext.request.contextPath}/viewHl7LabResultPreferences"
                    target="_blank" rel="noopener"><fmt:message key="provider.setHl7LabResultPrefs.title"/></a>
             </div>
             <%-- Lab acknowledgement --%>
@@ -1395,13 +1426,14 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.favEformGroup"/></div>
                 <div class="pref-value">
                     <select name="favourite_eform_group" class="pref-input input-md">
-                        <option value=""><fmt:message key="provider.providerpreference.option.none"/></option><%
-                        for (HashMap<String, String> grp : eformGroups) {
-                            String gName = grp.get("groupName") != null ? grp.get("groupName") : "";
-                            String sel = gName.equals(eformGroup) ? "selected" : "";
-                    %><option value="<carlos:encode value='<%= gName %>' context="htmlAttribute"/>" <%=sel%>><carlos:encode value='<%= gName %>' context="html"/></option><%
-                        }
-                    %></select>
+                        <option value=""><fmt:message key="provider.providerpreference.option.none"/></option>
+                        <c:forEach var="group" items="${eformGroups}">
+                            <option value="${carlos:forHtmlAttribute(group)}"<c:if test="${group == favouriteEformGroup}"> selected</c:if>>${carlos:forHtmlContent(group)}</option>
+                        </c:forEach>
+                        <c:if test="${not empty favouriteEformGroup and not eformGroups.contains(favouriteEformGroup)}">
+                            <option value="${carlos:forHtmlAttribute(favouriteEformGroup)}" selected>${carlos:forHtmlContent(favouriteEformGroup)}</option>
+                        </c:if>
+                    </select>
                 </div>
             </div>
 
@@ -1409,11 +1441,11 @@
             <div class="pref-row">
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.labRecallMacros"/></div>
                 <div class="pref-value pref-links">
-                    <a href="<%=request.getContextPath()%>/setProviderStaleDate?method=viewLabRecall"
+                    <a href="<%=request.getContextPath()%>/viewLabRecallPreferences"
                        class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-redo"></i> <fmt:message key="provider.providerpreference.link.labRecallSettings"/>
                     </a>
-                    <a href="<%=request.getContextPath()%>/setProviderStaleDate?method=viewLabMacroPrefs"
+                    <a href="<%=request.getContextPath()%>/viewLabMacroPreferences"
                        class="pref-link" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-code"></i> <fmt:message key="provider.providerpreference.link.labMacros"/>
                     </a>
@@ -1487,13 +1519,14 @@
                 <div class="pref-label"><fmt:message key="provider.providerpreference.label.defaultBillingForm"/></div>
                 <div class="pref-value">
                     <select name="default_servicetype" class="pref-input input-md">
-                        <option value="no"><fmt:message key="provider.providerpreference.billing.noneOption"/></option><%
-                        String def = providerPreference.getDefaultServiceType();
-                        for (UniqueServiceTypeRow result : ctlBillingServiceDao.getUniqueServiceTypes("A")) {
-                    %><option value="<carlos:encode value='<%= result.serviceType() %>' context="htmlAttribute"/>"
-                              <%=result.serviceType().equals(def)?"selected":""%>><carlos:encode value='<%= result.serviceTypeName() %>' context="html"/></option><%
-                        }
-                    %></select>
+                        <option value="no"><fmt:message key="provider.providerpreference.billing.noneOption"/></option>
+                        <c:forEach var="form" items="${billingForms}">
+                            <option value="${carlos:forHtmlAttribute(form.serviceType())}"<c:if test="${form.serviceType() == defaultBillingForm}"> selected</c:if>>${carlos:forHtmlContent(form.serviceTypeName())}</option>
+                        </c:forEach>
+                        <c:if test="${not empty defaultBillingForm and defaultBillingForm != 'no' and not billingFormCodes.contains(defaultBillingForm)}">
+                            <option value="${carlos:forHtmlAttribute(defaultBillingForm)}" selected>${carlos:forHtmlContent(defaultBillingForm)}</option>
+                        </c:if>
+                    </select>
                 </div>
             </div>
             <%-- BC-specific billing preferences link --%>
@@ -1628,7 +1661,7 @@
                    class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-file-alt"></i> <fmt:message key="provider.providerpreference.link.docDescTemplate"/>
                 </a>
-                <a href="<%=request.getContextPath()%>/setTicklerPreferences?method=viewTicklerTaskAssignee"
+                <a href="<%=request.getContextPath()%>/viewTicklerTaskAssignee"
                    class="pref-link" target="_blank" rel="noopener noreferrer">
                     <i class="fas fa-tasks"></i> <fmt:message key="provider.providerpreference.link.ticklerPrefs"/>
                 </a>
@@ -1654,12 +1687,14 @@
 
 </form>
 
-<%-- Keep this POST form in the initial DOM so CSRFGuard injects its token before
-     either quick-link action submits. Do not nest it in UPDATEPRE. --%>
-<form id="quickLinkActionForm" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderPreferenceQuickLinks">
-    <input type="hidden" name="action" value="">
+<%-- Keep these POST forms in the initial DOM so CSRFGuard injects its token before
+     either of them submits. Do not nest them in UPDATEPRE. --%>
+<form id="quickLinkAddForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/ProviderPreferenceQuickLinkAdd">
     <input type="hidden" name="name" value="">
     <input type="hidden" name="url" value="">
+</form>
+<form id="quickLinkRemoveForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/ProviderPreferenceQuickLinkRemove">
+    <input type="hidden" name="name" value="">
 </form>
 
 <oscar:oscarPropertiesCheck property="billregion" value="ON">
@@ -1712,7 +1747,7 @@
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-pgeZ52mJqg50HcBi+5u0I6kvRq8yLLcZ+jS3r23XmXoeH1e0uWQQYfa7iy5vLovy"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-d1j4niaXzgZys25pIpIramewWzqEHMREE0qT0pLrfUtuke6DVHrRULX8/w2G73GJ"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
@@ -1744,7 +1779,7 @@
 <fmt:message key="provider.providerpreference.signatureStamp.msgDeleteError" var="_sigDeleteError"/>
 <fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded" var="_sigNoSigUploaded"/>
 <fmt:message key="provider.providerpreference.signatureStamp.btnDelete" var="_sigBtnDelete"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-VVrg88lm/MExnUeRanV1V79k6N7mKDMV/74F573LKqlFeQWrsaWSov4g5nPN6Ihd"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-fAyEuAWBS/W1Kjq649PWEFR7BBr8xNlcS8e5MaGy470KQxKif5jUxj1M5A71sSkM"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-select-first="${carlos:forHtmlAttribute(_sigSelectFirst)}"
         data-upload-success="${carlos:forHtmlAttribute(_sigUploadSuccess)}"

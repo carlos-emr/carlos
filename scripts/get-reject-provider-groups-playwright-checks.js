@@ -88,8 +88,8 @@ async function workflow(s) {
     const forMember = (p, extra = {}) => replayParams(deleted.params, { [`${groupName}${d1}`]: null, [`${groupName}${p}`]: groupName, ...extra });
     await ledger.probe(s, { label: 'provider/DeleteMyGroupMembers',
       path: deleted.path, params: forMember(d2), snapshot: () => sql.value(member(d2)) });
-    // The routes the Delete used before #4515. They now render the new-group form (HTTP 200),
-    // so the probe asserts only that nothing is deleted.
+    // The routes the Delete used before #4515. The schedule has no such page (404) and the other one
+    // renders the new-group form (HTTP 200), so the probe asserts only that nothing is deleted.
     const retired = { displaymode: 'newgroup', submit_form: 'Delete' };
     await ledger.probe(s, { label: 'provider/providercontrol displaymode=newgroup submit_form=Delete (retired)',
       path: deleted.path.replace(/DeleteMyGroupMembers$/, 'providercontrol'), params: forMember(d3, retired),

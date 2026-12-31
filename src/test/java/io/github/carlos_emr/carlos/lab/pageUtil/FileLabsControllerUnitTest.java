@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
+import io.github.carlos_emr.carlos.lab.service.LabFilingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -32,7 +33,7 @@ class FileLabsControllerUnitTest extends CarlosUnitTestBase {
     final MockHttpServletResponse response = new MockHttpServletResponse();
     final LoggedInInfo info = mock(LoggedInInfo.class);
     MockedStatic<CommonLabResultData> filing;
-    final FileLabsController action = new FileLabsController();
+    final FileLabsController action = new FileLabsController(mock(LabFilingService.class));
 
     @BeforeEach void fixture() {
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
@@ -118,7 +119,7 @@ class FileLabsControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest @ValueSource(strings = {"/oscarMDS/FileLabs", "/oscarMDS/FileReport"})
     void bothAddressesTakeOnlyAPost(String address) throws Exception {
-        try (PageServletFixture pages = PageServletFixture.with(FileLabsController.class, FileLabsController::new)) {
+        try (PageServletFixture pages = PageServletFixture.with(FileLabsController.class, () -> action)) {
             for (String method : List.of("GET", "PUT", "DELETE")) {
                 MockHttpServletResponse refused = pages.send(pages.signedIn(method, address));
                 assertThat(refused.getStatus()).isEqualTo(405); assertThat(refused.getHeader("Allow")).isEqualTo("POST");
@@ -128,7 +129,7 @@ class FileLabsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test void theAddressForManyReportsRefusesTheOldParameterForOneReport() throws Exception {
-        try (PageServletFixture pages = PageServletFixture.with(FileLabsController.class, FileLabsController::new)) {
+        try (PageServletFixture pages = PageServletFixture.with(FileLabsController.class, () -> action)) {
             var old = pages.signedIn("POST", "/oscarMDS/FileLabs");
             old.setParameter("method", "fileLabAjax"); old.setParameter("flaggedLabId", "42"); old.setParameter("labType", "DOC");
             assertThat(pages.send(old).getStatus()).isEqualTo(400);

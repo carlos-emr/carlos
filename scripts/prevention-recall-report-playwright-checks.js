@@ -167,11 +167,9 @@ function seedFixture() {
     + ' report has nothing it must report as due; seed one before running this check');
   fixtureDemographicNo = demo;
 
-  // `selects` is not optional decoration: RptDemographicQueryBuilder returns an empty
+  // `selects` is not optional decoration: DemographicReportLoader returns an empty
   // result when the saved query names no columns, so the report would run and list
-  // nobody. The shape is the one RptDemographicQuery2Saver writes, with no whitespace
-  // between the elements because RptDemographicQueryLoader casts every child node to
-  // an Element.
+  // nobody. The shape is the one DemographicReportFavouriteService writes.
   const selectsXml = '<root><item value="demographic_no"/></root>';
   // Armed BEFORE the insert, not after the id lookup: the row can exist while the
   // lookup that assigns fixtureQueryId throws, and keying cleanup on that id alone

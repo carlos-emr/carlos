@@ -86,6 +86,7 @@ test('only the exact synthetic renderer probe is baselined at the AP lookup log 
   const probe = audit(t, [prefix + message + 'renderer_missing_ap_1793762614845 fid=1'], {baseline});
   assert.equal(probe.status, 0, probe.out);
   assert.match(probe.out, /apcache-key=renderer_missing_ap_\{n\}/);
+  assert.equal(audit(t, [numbered(prefix + message + 'renderer_missing_ap_1793762614845 fid=1')], {baseline}).status, 0);
   for (const key of ['letterhead', '_ClosingSalutation', '_age', 'gender', 'ageGender', 'unknown',
     'renderer_missing_ap_1', 'renderer_missing_ap_123456', 'renderer_missing_ap_179376261484',
     'renderer_missing_ap_17937626148450', 'renderer_missing_ap_1793762614845suffix']) {
@@ -214,7 +215,12 @@ test('should match each shipped baseline entry against the event it was written 
   // that silently stopped matching (a typo, an escaped space) fails here.
   const lines = [
     '2026-10-08 04:41:40,319 ERROR action.Log (Log.java:73) - CSRF violation: (user:<anonymous>, ip:127.0.0.1, method:POST, error:Required Token is missing from the Request)',
-    '2026-10-08 04:37:51,825 ERROR pageUtil.PrintAppointmentReceiptController (PrintAppointmentReceiptController.java:173) - user home: /var/lib/carlos-emr',
+    '2026-12-31 10:15:02,118 ERROR mvc.IncidentLog (IncidentLog.java:97) - Unhandled org.hibernate.exception.JDBCConnectionException [incident 1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed] in action io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController (POST) provider=999998 [request 1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed]',
+    'org.hibernate.exception.JDBCConnectionException',
+    '  at org.hibernate.exception.internal.SQLStateConversionDelegate.convert:79',
+    '  at io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAOImpl.saveNote:512',
+    'Caused by: java.sql.SQLTransientConnectionException',
+    '  at org.mariadb.jdbc.export.ExceptionFactory.createException:281',
   ];
   const r = audit(t, lines, { baseline: fs.readFileSync(BASELINE, 'utf8') });
   assert.equal(r.status, 0, r.out);
@@ -286,6 +292,26 @@ test('should exit 2, not 1, when an option is missing its value', (t) => {
     const r = spawnSync('bash', [SCRIPT, option], { encoding: 'utf8' });
     assert.equal(r.status, 2, `${option} without a value: ${r.stderr}`);
   }
+});
+
+test('should name only CARLOS classes that still log errors, and frames that exist', () => {
+  // Not in src/main/java: classes of libraries, one that Jasper generates and the servlet of a check.
+  const others = new Set(['Log', 'AbstractFaultChainInitiatorObserver', 'efmformapconfig_005flookup_jsp', 'carlostest5794']);
+  const root = path.join(ROOT, 'src', 'main', 'java');
+  const sources = fs.readdirSync(root, { recursive: true }).filter((file) => file.endsWith('.java'));
+  const has = (name, pattern) => others.has(name) || sources.some((file) => path.basename(file) === `${name}.java`
+    && pattern.test(fs.readFileSync(path.join(root, file), 'utf8')));
+  const entries = fs.readFileSync(BASELINE, 'utf8').split('\n').filter((line) => line.trim() && !line.startsWith('#'));
+  const useless = [];
+  for (const [regex] of entries.map((entry) => entry.split('\t'))) {
+    for (const [, name] of regex.matchAll(/(\w+)\\\.java:/g)) {
+      if (!has(name, /\.(?:error|fatal)\(/)) useless.push(name);
+    }
+    for (const [, name, method] of regex.matchAll(/@(\w+)\\\.(?!lambda)(\w+)/g)) {
+      if (!has(name, baselinePattern(`\\b${method}\\(`))) useless.push(`${name}.${method}`);
+    }
+  }
+  assert.deepEqual(useless, [], 'baseline entries that can explain nothing any more');
 });
 
 test('should pin every shipped baseline entry that names no frame and no exception to one source line', () => {
@@ -406,6 +432,9 @@ test('only exact disposable fault routes and their fixture stack are explained',
   }
 });
 
+// What the server appends to the first line of each event of a request.
+const numbered = (text) => text.replace(/^\d{4}-\d\d-\d\d .*$/gm, '$& [request 00000000-0000-4000-8000-0000000000aa]');
+
 const ownUpload = '00000000-0000-4000-8000-000000000001';
 const anotherUpload = '00000000-0000-4000-8000-000000000002';
 
@@ -432,7 +461,7 @@ const invalidLabPair = [
   'ca.uhn.hl7v2.HL7Exception',
   '  at ca.uhn.hl7v2.parser.XMLParser.parse:181',
   'Caused by: org.xml.sax.SAXParseException',
-  `2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:205) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
+  `2026-12-05 18:00:01,101 ERROR service.LabFileImportService (LabFileImportService.java:122) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
   'java.lang.RuntimeException',
   'Caused by: ca.uhn.hl7v2.HL7Exception',
   'Caused by: org.xml.sax.SAXParseException',
@@ -598,6 +627,18 @@ test('qualifies only the two parser errors observed during one rejected lab uplo
   assert.equal(fixture.inspect([elsewhere]).status, 2);
   const receipt = fs.readFileSync(path.join(fixture.receipts, fs.readdirSync(fixture.receipts)[0]), 'utf8');
   assert.doesNotMatch(receipt, /HL7|SAX|18:00:01|Unexpected|processing/);
+});
+
+test('qualifies the errors of a rejected lab upload whose lines name their request', async t => {
+  for (const block of [invalidLabPair, invalidCmlJournal()].map(numbered)) {
+    const fixture = observedFault(t);
+    const confirm = fixture.mark('invalid-lab');
+    fixture.append(block);
+    await confirm(invalidLab);
+    const owned = fixture.inspect([block], fs.readFileSync(BASELINE, 'utf8'));
+    assert.equal(owned.status, 0, owned.out + owned.err);
+    assert.match(owned.out, /owned request invalid-/);
+  }
 });
 
 test('requires a unique owned response and keeps unrelated errors surfaced', async t => {

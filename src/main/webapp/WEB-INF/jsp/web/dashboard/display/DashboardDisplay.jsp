@@ -34,8 +34,6 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
-<%-- DisplayDashboardController checks the right (_dashboardDisplay read) before it shows this page. --%>
-
 <!DOCTYPE html >
 <html lang="">
 <head>
@@ -89,7 +87,7 @@
                 </c:if>
                 <c:if test="${fn:length(providers) gt 0}">
                     <div class="dropdown">
-                        <form action="<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=${ dashboard.id }"
+                        <form action="<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?dashboardId=${ dashboard.id }"
                               method="post">
                             <select id="providerNo" name="providerNo">
                                 <option value="${ preferredProvider.providerNo }">${carlos:forHtml(preferredProvider.fullName)}</option>
@@ -115,8 +113,8 @@
                     </a>
                 </div>
                 <div class="col-md-6">
-                    <a href="javascript:void(0)" title="Dashboard Manager" class="float-end dashboardManagerBtn"
-                       id="${ dashboard.id }">
+                    <a href="${pageContext.request.contextPath}/web/dashboard/admin/DashboardManager?dashboardId=${ dashboard.id }"
+                       title="Dashboard Manager" class="float-end">
                         <span class="fa-solid fa-gear"></span>
                     </a>
                 </div>

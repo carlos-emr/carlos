@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.app.mvc.form.FormClass;
+import io.github.carlos_emr.carlos.app.mvc.form.FormRules;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -58,14 +59,14 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 final class PageDeclaration {
 
     /** Spring's own words for a page controller and what goes with them. */
-    private static final Set<Class<?>> ON_CONTROLLER = Set.of(Controller.class, ChangesProvider.class, OnlyInProvince.class,
+    private static final Set<Class<?>> ON_CONTROLLER = Set.of(Controller.class, OnlyInProvince.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
-    private static final Set<Class<?>> ON_HANDLER = Set.of(BarePage.class, ChangesProvider.class, NoHead.class,
+    private static final Set<Class<?>> ON_HANDLER = Set.of(BarePage.class, NoHead.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
     /** The older form, with declared outcomes; the rest may be written as in the standard one already. */
-    private static final Set<Class<?>> ON_OUTCOME_CONTROLLER = Set.of(PageController.class, ChangesProvider.class,
+    private static final Set<Class<?>> ON_OUTCOME_CONTROLLER = Set.of(PageController.class,
             OnlyInProvince.class, RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
-    private static final Set<Class<?>> ON_OUTCOME_HANDLER = Set.of(BarePage.class, ChangesProvider.class,
+    private static final Set<Class<?>> ON_OUTCOME_HANDLER = Set.of(BarePage.class,
             Outcome.class, Outcomes.class,
             RequiresPrivilege.class, RequiresSignIn.class, PublicPage.class, Deprecated.class);
 
@@ -95,14 +96,18 @@ final class PageDeclaration {
         this.standard = standard;
     }
 
-    /** @throws InvalidPageException with every mistake that was found */
-    static void check(Method method, Class<?> controller, RequestMapping declared) {
+    /**
+     * @param rules looks at the form objects
+     * @throws InvalidPageException with every mistake that was found
+     */
+    static void check(Method method, Class<?> controller, RequestMapping declared, FormRules rules) {
         PageDeclaration declaration =
                 new PageDeclaration(method, controller, controller.isAnnotationPresent(Controller.class));
         declaration.checkAddress(declared);
         declaration.checkMethod();
         declaration.checkAnnotations();
-        declaration.checkArguments();
+        declaration.checkAnnotationsOfController();
+        declaration.checkArguments(rules);
         declaration.checkAccess();
         declaration.report();
     }
@@ -220,6 +225,9 @@ final class PageDeclaration {
         if (addresses > 1) {
             mistakes.add("only the first of its " + addresses + " mappings would count");
         }
+    }
+
+    private void checkAnnotationsOfController() {
         for (Annotation annotation : controller.getAnnotations()) {
             Class<? extends Annotation> type = annotation.annotationType();
             if (!(standard ? ON_CONTROLLER : ON_OUTCOME_CONTROLLER).contains(type)) {
@@ -228,7 +236,9 @@ final class PageDeclaration {
         }
     }
 
-    private void checkArguments() {
+    private void checkArguments(FormRules rules) {
+        // Without both of them the user gets the general page for a 400, which has no place for a message.
+        boolean showsMessages = takes(BindingResult.class::equals) && takes(PageMessages.class::equals);
         boolean afterForm = false;
         for (Parameter argument : method.getParameters()) {
             Class<?> type = argument.getType();
@@ -237,19 +247,16 @@ final class PageDeclaration {
                 mistakes.add("a BindingResult belongs directly after the form object it is about");
             }
             afterForm = argument.isAnnotationPresent(ModelAttribute.class);
-            if (argument.isAnnotationPresent(ModelAttribute.class)) {
+            if (afterForm) {
                 try {
                     FormClass.fields(type);
+                    mistakes.addAll(rules.mistakes(argument, showsMessages));
                 } catch (IllegalArgumentException noForm) {
                     mistakes.add(noForm.getMessage());
                 }
-            } else if (argument.isAnnotationPresent(PathVariable.class)) {
-                checkPlaceInAddress(argument);
-            } else if (argument.isAnnotationPresent(RequestParam.class)) {
-                checkParameter(argument, type);
-            } else if (!PLAIN_ARGUMENTS.contains(type)) {
-                mistakes.add("nothing says where the argument " + type.getSimpleName() + " " + argument.getName()
-                        + " comes from");
+            } else {
+                mistakes.addAll(FormRules.mistakes(argument));
+                checkSingleArgument(argument, type);
             }
         }
     }
@@ -273,26 +280,42 @@ final class PageDeclaration {
                 mistakes.add("a method for exceptions cannot take " + type.getSimpleName() + " " + argument.getName()
                         + ": from the request it gets only a String that may be missing");
             }
+            mistakes.addAll(FormRules.mistakes(argument));
+        }
+    }
+
+    private void checkSingleArgument(Parameter argument, Class<?> type) {
+        if (argument.isAnnotationPresent(PathVariable.class)) {
+            checkPlaceInAddress(argument);
+        } else if (argument.isAnnotationPresent(RequestParam.class)) {
+            checkParameter(argument, type);
+        } else if (!PLAIN_ARGUMENTS.contains(type)) {
+            mistakes.add("nothing says where the argument " + type.getSimpleName() + " " + argument.getName()
+                    + " comes from");
         }
     }
 
     private void checkPlaceInAddress(Parameter argument) {
         if (!FormClass.isSingleValue(argument.getType())) {
-            mistakes.add("the argument " + argument.getName() + " cannot be read from an address as "
+            refuse(argument, "cannot be read from an address as "
                     + FormClass.nameOf(ResolvableType.forType(argument.getParameterizedType())));
         }
+    }
+
+    private void refuse(Parameter argument, String reason) {
+        mistakes.add("the argument " + argument.getName() + " " + reason);
     }
 
     private void checkParameter(Parameter argument, Class<?> type) {
         ResolvableType declaredType = ResolvableType.forType(argument.getParameterizedType());
         if (!FormClass.isReadable(declaredType)) {
-            mistakes.add("the argument " + argument.getName() + " cannot be read from a request as "
+            refuse(argument, "cannot be read from a request as "
                     + FormClass.nameOf(declaredType));
         }
         RequestParam parameter = argument.getAnnotation(RequestParam.class);
         if (!parameter.required() && type.isPrimitive() && type != boolean.class
                 && parameter.defaultValue().equals(ValueConstants.DEFAULT_NONE)) {
-            mistakes.add("the argument " + argument.getName() + " can be missing, and there is no "
+            refuse(argument, "can be missing, and there is no "
                     + type.getSimpleName() + " for that");
         }
     }

@@ -595,11 +595,44 @@ public class OneIdUaoService {
             String providerNo,
             boolean midSession,
             String remoteIp) {
-        Objects.requireNonNull(grant, "grant");
-        Objects.requireNonNull(profile, "profile");
-        String expectedStatus = midSession
+        String status = midSession
                 ? PrimarySessionCompletionService.GRANT_STATUS_ACTIVE
                 : OneIdStepUpService.GRANT_STATUS_PENDING_UAO;
+        return bind(grant, profile, config, selectedUaoUpi, providerNo, status, status, remoteIp);
+    }
+
+    /**
+     * Binds the chosen organisation onto a step-up grant that waits at the picker, and puts the grant into use:
+     * both or neither.
+     *
+     * @return the organisation, as {@link #bindSelectedUao} answers it
+     * @throws IllegalStateException    if the grant has ended or no longer waits for an organisation
+     * @throws IllegalArgumentException as {@link #bindSelectedUao}
+     */
+    @Transactional
+    public UaoOption bindAndActivate(
+            OneIdBrowserGrant grant,
+            OneIdRegistrationProfile profile,
+            OneIdProfileConfig config,
+            String selectedUaoUpi,
+            String providerNo,
+            String remoteIp) {
+        return bind(grant, profile, config, selectedUaoUpi, providerNo, OneIdStepUpService.GRANT_STATUS_PENDING_UAO,
+                PrimarySessionCompletionService.GRANT_STATUS_ACTIVE, remoteIp);
+    }
+
+    private UaoOption bind(
+            OneIdBrowserGrant grant,
+            OneIdRegistrationProfile profile,
+            OneIdProfileConfig config,
+            String selectedUaoUpi,
+            String providerNo,
+            String expectedStatus,
+            String newStatus,
+            String remoteIp) {
+        Objects.requireNonNull(grant, "grant");
+        Objects.requireNonNull(profile, "profile");
+        boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(expectedStatus);
         if (!expectedStatus.equals(grant.getStatus())) {
             throw new IllegalStateException("Grant is not in a bindable state for UAO selection");
         }
@@ -641,10 +674,11 @@ public class OneIdUaoService {
         // grant ended meanwhile is neither revived nor reported as given an organisation.
         Instant now = clock.instant();
         if (browserGrantDao.transitionStatusConditionally(
-                grant.getId(), expectedStatus, expectedStatus, now) != 1) {
+                grant.getId(), expectedStatus, newStatus, now) != 1) {
             throw new IllegalStateException("The ONE ID grant no longer waits for an organisation");
         }
 
+        grant.setStatus(newStatus);
         grant.setSelectedUaoUpi(verifiedOption.uaoUpi());
         grant.setSelectedUaoName(verifiedOption.friendlyName());
         grant.setUpdatedAt(now);

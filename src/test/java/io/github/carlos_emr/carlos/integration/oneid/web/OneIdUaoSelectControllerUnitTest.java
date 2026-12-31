@@ -22,10 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import org.mockito.stubbing.Answer;
+import org.mockito.InOrder;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditService;
@@ -74,12 +75,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.inOrder;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
@@ -109,6 +111,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
 @DisplayName("ONE ID organisation picker: final destination and the announcement to other windows")
 class OneIdUaoSelectControllerUnitTest {
 
+    private static final String PAGE = "/WEB-INF/jsp/provider/oneIdUaoSelect.jsp";
     private static final String DEPLOYMENT = "fake-deployment";
     private static final String STEP_UP_HANDLE = "fake-step-up-handle";
     private static final String DIRECT_HANDLE = "fake-pending-direct-handle";
@@ -125,8 +128,7 @@ class OneIdUaoSelectControllerUnitTest {
 
     private OneIdProfileConfig config;
     private OneIdRegistrationProfile profile;
-    /** The form of the controller that was made last. */
-    private String selectedUaoUpi;
+    private String chosen = ORG_A;
 
     @BeforeEach
     void setUp() {
@@ -138,21 +140,24 @@ class OneIdUaoSelectControllerUnitTest {
                 .thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(config, profile)));
         // No already-active grant passes the dual-proof check unless a test says so.
         when(stepUpService.verifyDualProofGrant(any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
-        when(grantDao.transitionStatusConditionally(anyLong(), anyString(), anyString(), any())).thenReturn(1);
         when(uaoService.eligibleOptions(any(), any()))
                 .thenReturn(List.of(new OneIdUaoService.UaoOption(ORG_A, "Fake Clinic A", "LOCAL", false)));
     }
 
-    private OneIdUaoSelectController action(OneIdActionScenario scenario) {
-        return action(scenario, directLoginService);
+    /** @return the page that is shown, or {@code null} */
+    private String send(OneIdActionScenario scenario) throws Exception {
+        return send(scenario, directLoginService);
     }
 
-    private OneIdUaoSelectController action(OneIdActionScenario scenario, OneIdDirectLoginService directLoginService) {
-        OneIdUaoSelectController action = new OneIdUaoSelectController(
-                scenario.securityInfoManager, OneIdActionScenario.ontario(), providerOf(profileLoader), providerOf(grantDao),
-                providerOf(uaoService), providerOf(directLoginService), providerOf(stepUpService), providerOf(flowService), providerOf(completionService));
-        selectedUaoUpi = ORG_A;
-        return action;
+    private String send(OneIdActionScenario scenario, OneIdDirectLoginService signIns) throws Exception {
+        if ("POST".equals(scenario.request.getMethod())) {
+            scenario.request.setParameter("selectedUaoUpi", chosen);
+        }
+        return scenario.send(OneIdUaoSelectController.class, () -> new OneIdUaoSelectController(
+                scenario.securityInfoManager, OneIdActionScenario.ontario(),
+                new OneIdPickerGrantResolver(providerOf(signIns), providerOf(stepUpService)), Clock.systemUTC(),
+                providerOf(profileLoader), providerOf(uaoService), providerOf(signIns), providerOf(flowService),
+                providerOf(completionService)), "/oneId/uaoSelect");
     }
 
     /** A step-up grant waiting at the picker, found through the session's step-up handle. */
@@ -160,7 +165,7 @@ class OneIdUaoSelectControllerUnitTest {
         OneIdBrowserGrant grant = grant(STEP_UP_HANDLE, OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
         scenario.request.getSession(true).setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
         when(grantDao.findByGrantHandleSha256(grant.getGrantHandleSha256())).thenReturn(Optional.of(grant));
-        when(stepUpService.verifyPendingUaoGrant(scenario.request, config, profile)).thenAnswer(inv -> {
+        when(stepUpService.verifyPendingUaoGrant(any(), eq(config), eq(profile))).thenAnswer(_ -> {
             Instant now = Instant.now();
             boolean insideLimits = (grant.getIdleExpiresAt() == null || now.isBefore(grant.getIdleExpiresAt()))
                     && (grant.getAbsoluteExpiresAt() == null || now.isBefore(grant.getAbsoluteExpiresAt()))
@@ -192,6 +197,20 @@ class OneIdUaoSelectControllerUnitTest {
         return session.getAttribute("oneIdPickerReturn");
     }
 
+    @Test
+    @DisplayName("should show the picker and choose nothing when a link names the organisation")
+    void shouldChooseNothing_forALink() throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
+            scenario.grantOnly(OneIdPrivileges.USE, "r");
+            OneIdBrowserGrant waiting = pendingStepUpGrant(scenario);
+            scenario.request.setParameter("selectedUaoUpi", ORG_A);
+
+            assertThat(send(scenario)).isEqualTo(PAGE);
+
+            verify(uaoService, only()).eligibleOptions(profile, waiting);
+        }
+    }
+
     // ---- the final redirect ----
 
     @Test
@@ -203,16 +222,13 @@ class OneIdUaoSelectControllerUnitTest {
             HttpSession session = scenario.request.getSession(false);
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(shown).isNull();
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location")).isEqualTo("/carlos/dhdr/resume");
-            verify(uaoService).bindSelectedUao(eq(grant), eq(profile), eq(config), eq(ORG_A),
-                    eq(OneIdActionScenario.PROVIDER_NO), eq(false), anyString());
-            verify(grantDao).transitionStatusConditionally(eq(77L),
-                    eq(OneIdStepUpService.GRANT_STATUS_PENDING_UAO),
-                    eq(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE), any());
+            verify(uaoService).bindAndActivate(grant, profile, config, ORG_A, OneIdActionScenario.PROVIDER_NO,
+                    OneIdActionScenario.REMOTE_ADDR);
             // Used once.
             assertThat(kept(session)).isNull();
         }
@@ -225,7 +241,7 @@ class OneIdUaoSelectControllerUnitTest {
             scenario.grantOnly(OneIdPrivileges.USE, "r");
             pendingStepUpGrant(scenario);
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location")).isEqualTo(ACCOUNT_PAGE);
@@ -242,7 +258,7 @@ class OneIdUaoSelectControllerUnitTest {
             // Left by a reconnect that was abandoned at the picker; this is a later, unrelated grant.
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha("an-earlier-handle"), Instant.now());
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location")).isEqualTo(ACCOUNT_PAGE);
             assertThat(kept(session)).isNull();
@@ -259,7 +275,7 @@ class OneIdUaoSelectControllerUnitTest {
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE),
                     Instant.now().minusSeconds(16 * 60));
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location")).isEqualTo(ACCOUNT_PAGE);
             assertThat(kept(session)).isNull();
@@ -276,15 +292,15 @@ class OneIdUaoSelectControllerUnitTest {
             pendingStepUpGrant(scenario);
             HttpSession session = scenario.request.getSession(false);
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
-            when(uaoService.bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any()))
+            when(uaoService.bindAndActivate(any(), any(), any(), any(), any(), any()))
                     .thenThrow(new IllegalArgumentException("not authorised"));
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
             assertThat(kept(session)).isNull();
-            verify(grantDao, never()).transitionStatusConditionally(anyLong(), anyString(), anyString(), any());
+            verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
         }
     }
 
@@ -296,30 +312,31 @@ class OneIdUaoSelectControllerUnitTest {
             pendingStepUpGrant(scenario);
             HttpSession session = scenario.request.getSession(false);
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
-            when(grantDao.transitionStatusConditionally(anyLong(), anyString(), anyString(), any())).thenReturn(0);
+            when(uaoService.bindAndActivate(any(), any(), any(), any(), any(), any()))
+                    .thenThrow(new IllegalStateException("Concurrent UAO grant binding modification"));
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
-                    .isEqualTo("/carlos/oneId/status?reason=CONCURRENT_GRANT_TRANSITION");
+                    .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
             assertThat(kept(session)).isNull();
         }
     }
 
     @Test
     @DisplayName("should discard the kept destination when the user lacks the ONE ID privilege")
-    void shouldDiscardKeptDestination_whenThePrivilegeIsMissing() {
+    void shouldDiscardKeptDestination_whenThePrivilegeIsMissing() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantEverythingBut(OneIdPrivileges.USE, "r");
             pendingStepUpGrant(scenario);
             HttpSession session = scenario.request.getSession(false);
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_oneid.use)");
+            send(scenario);
+
+            assertThat(scenario.response.getStatus()).isEqualTo(403);
             assertThat(kept(session)).isNull();
-            verify(uaoService, never()).bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any());
+            verifyNoInteractions(uaoService);
         }
     }
 
@@ -331,7 +348,7 @@ class OneIdUaoSelectControllerUnitTest {
             HttpSession session = scenario.request.getSession(true);
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
@@ -353,7 +370,7 @@ class OneIdUaoSelectControllerUnitTest {
                     new OneIdAuthorizationFlowService.LaunchOutcome(true, "https://fake-oneid.example/authorize?x=1", null, null));
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getStatus()).isEqualTo(200);
             assertThat(scenario.response.getContentAsString())
@@ -376,9 +393,9 @@ class OneIdUaoSelectControllerUnitTest {
             HttpSession session = scenario.request.getSession(false);
             OneIdPickerReturn.keep(session, OneIdReturnDestination.DHDR_RESUME, sha(STEP_UP_HANDLE), Instant.now());
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(shown).isEqualTo(PAGE);
             // Showing the picker, or reloading it, uses nothing up.
             assertThat(OneIdPickerReturn.resolve(session, sha(STEP_UP_HANDLE), Instant.now()))
                     .isEqualTo(OneIdReturnDestination.DHDR_RESUME);
@@ -389,13 +406,18 @@ class OneIdUaoSelectControllerUnitTest {
 
     /** Makes the mocked bind do what the real one does to the grant. */
     private void bindRecordsTheChoice() {
-        when(uaoService.bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any()))
-                .thenAnswer(call -> {
-                    OneIdBrowserGrant bound = call.getArgument(0);
-                    String chosen = call.getArgument(3);
-                    bound.setSelectedUaoUpi(chosen);
-                    return new OneIdUaoService.UaoOption(chosen, "Fake Clinic A", "LOCAL", false);
-                });
+        Answer<OneIdUaoService.UaoOption> bind = call -> {
+            OneIdBrowserGrant bound = call.getArgument(0);
+            String organisation = call.getArgument(3);
+            bound.setSelectedUaoUpi(organisation);
+            return new OneIdUaoService.UaoOption(organisation, "Fake Clinic A", "LOCAL", false);
+        };
+        when(uaoService.bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any())).thenAnswer(bind);
+        when(uaoService.bindAndActivate(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            OneIdBrowserGrant bound = call.getArgument(0);
+            bound.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            return bind.answer(call);
+        });
     }
 
     @Test
@@ -412,19 +434,18 @@ class OneIdUaoSelectControllerUnitTest {
                     new OneIdAuthorizationFlowService.LaunchOutcome(
                             true, "https://fake-oneid.example/authorize?uao=x", null, null));
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(shown).isNull();
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
             assertThat(scenario.response.getContentAsString())
                     .contains("http-equiv=\"refresh\"")
                     .contains("https://fake-oneid.example/authorize?uao=x");
             // The grant is settled first; the request names its organisation and ends where the
             // connect asked to end.
-            verify(grantDao).transitionStatusConditionally(eq(77L),
-                    eq(OneIdStepUpService.GRANT_STATUS_PENDING_UAO),
-                    eq(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE), any());
-            verify(flowService).launchGatewayTokenRequest(any(), any(), eq(OneIdActionScenario.SECURITY_NO),
+            InOrder order = inOrder(uaoService, flowService);
+            order.verify(uaoService).bindAndActivate(any(), any(), any(), eq(ORG_A), any(), any());
+            order.verify(flowService).launchGatewayTokenRequest(any(), any(), eq(OneIdActionScenario.SECURITY_NO),
                     eq(OneIdActionScenario.PROVIDER_NO), eq(OneIdReturnDestination.DHDR_RESUME), eq(ORG_A),
                     eq(OneIdActionScenario.REMOTE_ADDR));
             assertThat(kept(session)).isNull();
@@ -443,7 +464,7 @@ class OneIdUaoSelectControllerUnitTest {
                     new OneIdAuthorizationFlowService.LaunchOutcome(
                             true, "https://fake-oneid.example/authorize?uao=x", null, null));
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             verify(flowService).launchGatewayTokenRequest(any(), any(), eq(OneIdActionScenario.SECURITY_NO),
                     eq(OneIdActionScenario.PROVIDER_NO), eq(OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT),
@@ -462,7 +483,7 @@ class OneIdUaoSelectControllerUnitTest {
             when(flowService.launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any())).thenReturn(
                     new OneIdAuthorizationFlowService.LaunchOutcome(false, null, "RATE_LIMITED", "ONEID-FAKE0001"));
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=RATE_LIMITED&ref=ONEID-FAKE0001");
@@ -480,7 +501,7 @@ class OneIdUaoSelectControllerUnitTest {
             pendingStepUpGrant(scenario);
             bindRecordsTheChoice();
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location")).isEqualTo(ACCOUNT_PAGE);
             verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
@@ -496,19 +517,19 @@ class OneIdUaoSelectControllerUnitTest {
             OneIdBrowserGrant pendingDirect = grant(DIRECT_HANDLE, "PENDING_UAO");
             scenario.request.getSession(true)
                     .setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
-            when(directLoginService.findGrantAwaitingOrganisation(scenario.request, config))
+            when(directLoginService.findGrantAwaitingOrganisation(any(), eq(config)))
                     .thenReturn(Optional.of(pendingDirect));
             bindRecordsTheChoice();
             when(directLoginService.completeAfterUaoSelection(any(), any(), any(), anyBoolean(), any(), any()))
                     .thenReturn(new OneIdDirectLoginService.DirectLoginOutcome(
-                            OneIdDirectLoginService.OutcomeStatus.PENDING_FACILITY, null, null, null));
+                            OneIdDirectLoginService.OutcomeStatus.COMPLETED, null, null, null));
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
             // The sign-in finishes; the gateway's token is asked for by the first connect that needs it.
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(shown).isNull();
             verify(completionService).deliverPostCommitRedirect(
-                    any(), eq("/carlos/select_facility?nextPage=provider"), any());
+                    any(), startsWith("/carlos/provider/providercontrol?"), any());
             verify(flowService, never()).launchGatewayTokenRequest(any(), any(), any(), any(), any(), any(), any());
             verify(flowService, never()).launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any());
         }
@@ -524,7 +545,7 @@ class OneIdUaoSelectControllerUnitTest {
             HttpSession session = scenario.request.getSession(true);
             session.setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
             session.setAttribute(UserRoleUtils.USER_ROLE_SESSION_KEY, roles);
-            when(directLoginService.findGrantAwaitingOrganisation(scenario.request, config))
+            when(directLoginService.findGrantAwaitingOrganisation(any(), eq(config)))
                     .thenReturn(Optional.of(grant(DIRECT_HANDLE, "PENDING_UAO")));
             bindRecordsTheChoice();
             when(directLoginService.completeAfterUaoSelection(any(), any(), any(), anyBoolean(), any(), any()))
@@ -533,9 +554,9 @@ class OneIdUaoSelectControllerUnitTest {
                             PrimarySessionCompletionOutcome.completed(session, new Provider(), null, "provider", "", null),
                             null, null));
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(shown).isNull();
             verify(completionService).deliverPostCommitRedirect(
                     any(), startsWith("/carlos/provider/providercontrol?"), any());
         }
@@ -568,15 +589,15 @@ class OneIdUaoSelectControllerUnitTest {
                 scenario.withNoSignedInUser();
                 state.change.accept(pendingDirectGrant(scenario));
 
-                String result = action(scenario, realDirectLoginService()).execute(scenario.request, scenario.response, selectedUaoUpi);
+                send(scenario, realDirectLoginService());
 
-                assertThat(result).as(method).isEqualTo(PageSupport.NONE);
-                assertThat(scenario.response.getHeader("Location"))
+                assertThat(scenario.response.getHeader("Location")).as(method)
                         .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
                 assertThat(scenario.request.getAttribute("oneIdUaoOptions")).isNull();
             }
         }
         verify(uaoService, never()).bindSelectedUao(any(), any(), any(), any(), any(), anyBoolean(), any());
+        verify(uaoService, never()).bindAndActivate(any(), any(), any(), any(), any(), any());
     }
 
     @Test
@@ -586,7 +607,7 @@ class OneIdUaoSelectControllerUnitTest {
             scenario.withNoSignedInUser();
             pendingDirectGrant(scenario);
 
-            assertThat(action(scenario, realDirectLoginService()).execute(scenario.request, scenario.response, selectedUaoUpi)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(send(scenario, realDirectLoginService())).isEqualTo(PAGE);
             assertThat(scenario.request.getAttribute("oneIdUaoOptions")).asInstanceOf(LIST).hasSize(1);
         }
     }
@@ -636,10 +657,9 @@ class OneIdUaoSelectControllerUnitTest {
             when(stepUpService.verifyDualProofGrant(any(), any(), any(), anyBoolean()))
                     .thenReturn(Optional.of(new OneIdStepUpService.VerifiedStepUpGrant(active, false)));
             when(uaoService.requiresReauthForMidSessionUaoSwitch(profile, config)).thenReturn(true);
-            OneIdUaoSelectController action = action(scenario);
-            selectedUaoUpi = "  ";
+            chosen = "  ";
 
-            action.execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED");
@@ -667,9 +687,9 @@ class OneIdUaoSelectControllerUnitTest {
             when(stepUpService.verifyPrimaryGrant(any(), any(), any(), anyBoolean()))
                     .thenReturn(Optional.of(new OneIdStepUpService.VerifiedStepUpGrant(direct, false)));
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(shown).isEqualTo(PAGE);
             verify(uaoService).eligibleOptions(profile, direct);
             assertThat(scenario.request.getAttribute("oneIdCurrentUaoUpi")).isEqualTo(ORG_A);
         }
@@ -687,9 +707,9 @@ class OneIdUaoSelectControllerUnitTest {
             when(stepUpService.verifyPrimaryGrant(any(), any(), any(), anyBoolean()))
                     .thenReturn(Optional.of(new OneIdStepUpService.VerifiedStepUpGrant(direct, false)));
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(shown).isEqualTo(PAGE);
             verify(uaoService).eligibleOptions(profile, direct);
             verify(uaoService, never()).eligibleOptions(profile, abandoned);
         }
@@ -706,7 +726,7 @@ class OneIdUaoSelectControllerUnitTest {
             when(grantDao.findByGrantHandleSha256(ended.getGrantHandleSha256())).thenReturn(Optional.of(ended));
             when(stepUpService.verifyPrimaryGrant(any(), any(), any(), anyBoolean())).thenReturn(Optional.empty());
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=NO_ACTIVE_ONEID_GRANT");
@@ -720,9 +740,9 @@ class OneIdUaoSelectControllerUnitTest {
             scenario.grantOnly(OneIdPrivileges.USE, "r");
             OneIdBrowserGrant waiting = pendingStepUpGrant(scenario);
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(shown).isEqualTo(PAGE);
             verify(uaoService).eligibleOptions(profile, waiting);
             verify(stepUpService, never()).verifyPrimaryGrant(any(), any(), any(), anyBoolean());
         }
@@ -737,7 +757,7 @@ class OneIdUaoSelectControllerUnitTest {
             scenario.grantOnly(OneIdPrivileges.USE, "r");
             pendingStepUpGrant(scenario);
 
-            action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            send(scenario);
 
             assertThat(scenario.request.getAttribute("oneIdAnnounceSwitch")).isEqualTo(Boolean.TRUE);
         }
@@ -751,12 +771,12 @@ class OneIdUaoSelectControllerUnitTest {
             OneIdBrowserGrant pendingDirect = grant(DIRECT_HANDLE, "PENDING_UAO");
             scenario.request.getSession(true)
                     .setAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE, DIRECT_HANDLE);
-            when(directLoginService.findGrantAwaitingOrganisation(scenario.request, config))
+            when(directLoginService.findGrantAwaitingOrganisation(any(), eq(config)))
                     .thenReturn(Optional.of(pendingDirect));
 
-            String result = action(scenario).execute(scenario.request, scenario.response, selectedUaoUpi);
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(shown).isEqualTo(PAGE);
             assertThat(scenario.request.getAttribute("oneIdAnnounceSwitch")).isEqualTo(Boolean.FALSE);
             // The privilege is not asked of a user who is not signed in yet.
             verify(scenario.securityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), any());

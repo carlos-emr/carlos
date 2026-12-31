@@ -12,13 +12,17 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.beans.factory.config.BeanDefinitionVisitor;
 import org.springframework.beans.factory.config.DependencyDescriptor;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
@@ -27,6 +31,7 @@ import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
+import org.springframework.util.ClassUtils;
 
 /**
  * The beans that the start-up configuration of CARLOS declares, which web.xml names. It is read as at a real start,
@@ -62,6 +67,27 @@ public final class ApplicationBeans {
 
     public DefaultListableBeanFactory definitions() {
         return definitions;
+    }
+
+    /** The classes of all beans, also of those that stand inside another bean, as the REST services do. */
+    public Set<Class<?>> types() {
+        Set<Class<?>> types = new LinkedHashSet<>();
+        var inside = new BeanDefinitionVisitor(text -> text) {
+            @Override
+            protected void visitBeanClassName(BeanDefinition definition) {
+                if (definition.getBeanClassName() != null) {
+                    types.add(ClassUtils.resolveClassName(definition.getBeanClassName(), null));
+                }
+            }
+        };
+        for (String name : definitions.getBeanDefinitionNames()) {
+            Class<?> type = definitions.getType(name, false);
+            if (type != null) {
+                types.add(type);
+            }
+            inside.visitBeanDefinition(definitions.getBeanDefinition(name));
+        }
+        return types;
     }
 
     /** Says why Spring cannot build an object of this class; empty if it can. */

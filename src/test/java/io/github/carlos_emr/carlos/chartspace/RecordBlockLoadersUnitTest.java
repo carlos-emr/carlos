@@ -451,8 +451,8 @@ class RecordBlockLoadersUnitTest {
             assertThat(titles(dto)).containsExactly("Diabetes follow-up");
             assertThat(dto.items().get(0).hint()).isEqualTo("A1C overdue");
             assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.HIGH_PRIORITY);
-            assertThat(dto.items().get(0).path()).isEqualTo("/encounter/decisionSupport/guidelineAction?method=detail"
-                    + "&guidelineId=7&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
+            assertThat(dto.items().get(0).path()).isEqualTo("/encounter/decisionSupport/guidelineDetail"
+                    + "?guidelineId=7&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
         }
 
         @Test

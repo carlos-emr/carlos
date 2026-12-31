@@ -113,13 +113,13 @@ Prescriptions
         </tr>
     </c:forEach>
 </table>
-<c:if test="${sessionScope.caseManagementViewForm.prescipt_view!='all'}">
+<c:if test="${not expiredPrescriptionsShown}">
     <span style="text-decoration: underline;cursor:pointer;color: blue"
-          onclick="document.caseManagementViewForm.prescipt_view.value='all';document.caseManagementViewForm.method.value='setPrescriptViewType';document.caseManagementViewForm.submit(); return false;">show all</span>
+          onclick="document.caseManagementViewForm.prescipt_view.value='all';document.caseManagementViewForm.submit(); return false;">show all</span>
 </c:if>
-<c:if test="${sessionScope.caseManagementViewForm.prescipt_view=='all'}">
+<c:if test="${expiredPrescriptionsShown}">
     <span style="text-decoration: underline;cursor:pointer;color: blue"
-          onclick="document.caseManagementViewForm.prescipt_view.value='current';document.caseManagementViewForm.method.value='setPrescriptViewType';document.caseManagementViewForm.submit(); return false;">show current</span>
+          onclick="document.caseManagementViewForm.prescipt_view.value='current';document.caseManagementViewForm.submit(); return false;">show current</span>
 </c:if>
 <br>
 <span> *expired medications in blue,</span><span style="color:red">current medications in red </span>

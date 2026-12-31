@@ -29,44 +29,41 @@
 
 --%>
 
-<%
+<%--
+    The checklist of the annual review for the printer, with what was ticked in the plan that was saved last.
 
-    String demographic_no = request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : ("null");
-    String form_no = request.getParameter("formId") != null ? request.getParameter("formId") : ("0");
-    String curUser_no = (String) session.getAttribute("user");
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*, io.github.carlos_emr.carlos.util.*, java.lang.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-
-<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
+    demographicNo, formId  the patient, checked by AnnualReviewController, and the annual form (0: not saved yet)
+--%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
+         import="java.io.StringReader,
+                 java.util.ArrayList,
+                 java.util.List,
+                 java.util.Properties,
+                 javax.xml.parsers.DocumentBuilder,
+                 javax.xml.parsers.DocumentBuilderFactory,
+                 org.w3c.dom.Document,
+                 org.w3c.dom.Node,
+                 org.w3c.dom.NodeList,
+                 org.xml.sax.InputSource,
+                 io.github.carlos_emr.carlos.commn.dao.DemographicDao,
+                 io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao,
+                 io.github.carlos_emr.carlos.commn.model.Demographic,
+                 io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan,
+                 io.github.carlos_emr.carlos.decision.AnnualReviewConfig,
+                 io.github.carlos_emr.carlos.decision.PlannerSelections,
+                 io.github.carlos_emr.carlos.util.UtilDateUtilities,
+                 io.github.carlos_emr.carlos.utility.SafeEncode,
+                 io.github.carlos_emr.carlos.utility.SpringUtils,
+                 io.github.carlos_emr.carlos.utility.XmlUtils" %>
 <jsp:useBean id="risks"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerRisk" scope="page"/>
 <jsp:useBean id="checklist"
              class="io.github.carlos_emr.carlos.decision.DesAnnualReviewPlannerChecklist" scope="page"/>
-<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AnnualReviewConfig" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao" %>
 <%
-    DesAnnualReviewPlanDao desAnnualReviewPlanDao = SpringUtils.getBean(DesAnnualReviewPlanDao.class);
-%>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DemographicDao" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.XmlUtils" %>
-<%@ page import="java.io.StringReader" %>
-<%@ page import="org.xml.sax.InputSource" %>
-<%@ page import="javax.xml.parsers.DocumentBuilder" %>
-<%@ page import="javax.xml.parsers.DocumentBuilderFactory" %>
-<%@ page import="org.w3c.dom.Document" %>
-<%@ page import="org.w3c.dom.Node" %>
-<%@ page import="org.w3c.dom.NodeList" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
+    int patient = (Integer) request.getAttribute("demographicNo");
+    int formId = (Integer) request.getAttribute("formId");
     DemographicDao demographicDao = SpringUtils.getBean(DemographicDao.class);
+    DesAnnualReviewPlanDao desAnnualReviewPlanDao = SpringUtils.getBean(DesAnnualReviewPlanDao.class);
     String riskLocation = AnnualReviewConfig.RISK.location(application);
     String checklistLocation = AnnualReviewConfig.CHECKLIST.location(application);
 %>
@@ -111,14 +108,11 @@
             }
         }
     </style>
-    <script type="text/javascript" language="Javascript">
-
-    </script>
 </head>
 <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
 <%
 
-    DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+    DesAnnualReviewPlan darp = desAnnualReviewPlanDao.search(formId, patient);
 
     if (darp != null) {
         String checklist_content = darp.getChecklistContent();
@@ -158,7 +152,7 @@
     }
 
     //find the age and sex of the patient from demographic table
-    Demographic d = demographicDao.getDemographic(demographic_no);
+    Demographic d = demographicDao.getDemographic(String.valueOf(patient));
     int age = 0;
     String sex = null, patientName = null;
     if (d != null) {
@@ -173,10 +167,9 @@
 <table bgcolor='silver' width='100%' cellspacing=0 cellpadding=0>
     <tr>
         <td style="color: blue"><%= SafeEncode.forHtmlContent(patientName) %> <%= SafeEncode.forHtmlContent(sex) %> <%= SafeEncode.forHtmlContent(Integer.toString(age)) %></td>
-        <td align="right"><input type="button" name="submit"
-                                 value="Print" onclick="window.print();"/> <input type="button"
-                                                                                  value="  Exit  "
-                                                                                  onclick="javascript:window.close();"/>
+        <td align="right">
+            <input type="button" value="Print" onclick="window.print();"/>
+            <input type="button" value="  Exit  " onclick="window.close();"/>
         </td>
     </tr>
 </table>

@@ -199,7 +199,7 @@
         "CARLOS_LOG_JOURNAL_UNIT",
         "ALLERGY_PIN"
       ],
-      "notes": "Adds a Penicillins allergy through the allergy page's Penicillin shortcut, checks the chart and amends it (archive plus replacement). The shortcut records an ATC class allergen (#4576): the reaction form carries TYPECODE 8, the class code J01C and no DrugRef id, and both rows are stored that way. Last, for app-findings-log.md finding 178 (fixed): both the added allergy and its amendment carry the ATC class code J01C and no regional_identifier (a class has no DIN), and RxAddAllergyController logs no ERROR in the run's window of the server journal (CARLOS_LOG_JOURNAL_UNIT; without it the check ends SKIP after its row assertions). Until #4576 the shortcut posted DrugRef id 44452, which the packaged DrugRef holds as a multivitamin brand, so both identifiers were empty. The script is a runCheck script whose stages before step 6 are unlabelled; the stored rows and the run's window of the server journal are READ in a labelled step of their own (\"the added allergy and its amendment are stored, and this run's window of the server journal is read\"), so a journal it cannot read is a failure elsewhere.",
+      "notes": "Adds a Penicillins allergy through the allergy page's Penicillin shortcut, checks the chart and amends it (archive plus replacement). The shortcut records an ATC class allergen (#4576): the reaction form carries TYPECODE 8, the class code J01C and no DrugRef id, and both rows are stored that way. Last, for app-findings-log.md finding 178 (fixed): both the added allergy and its amendment carry the ATC class code J01C and no regional_identifier (a class has no DIN), and RxAllergyController logs no ERROR in the run's window of the server journal (CARLOS_LOG_JOURNAL_UNIT; without it the check ends SKIP after its row assertions). Until #4576 the shortcut posted DrugRef id 44452, which the packaged DrugRef holds as a multivitamin brand, so both identifiers were empty. The script is a runCheck script whose stages before step 6 are unlabelled; the stored rows and the run's window of the server journal are READ in a labelled step of their own (\"the added allergy and its amendment are stored, and this run's window of the server journal is read\"), so a journal it cannot read is a failure elsewhere.",
       "fixtures": "Owned FAKE-PW patient (lib/owned-patient.js, created through the harness mysql client): the added allergy, its archived original and the amendment, and the chart rows opening the eChart writes (eChart, note lock) are removed by the patient's key and asserted gone, then the patient. It no longer runs on demo patient 1, whose \"No Known Drug Allergies\" row the application archives when an allergy is added. No clinic-wide state is changed."
     },
     {
@@ -4166,7 +4166,7 @@
         "file:mcedt-outbox",
         "file:obec-report-file"
       ],
-      "notes": "Administration \u25b8 Reports \u25b8 Overnight Batch (oscarReport/obec) \u25b8 Begin Date + Days \u25b8 Create Report creates the Overnight Batch Eligibility Checking file and links it (servlet/OscarDownload, homepath=obecdownload); the download is that file. It holds one record per Ontario patient with a health number who has an appointment from the Begin Date through Begin Date + Days: OBEC01, the health number padded to 10 and the version code padded to 2 (blank when there is none), with CR LF between records; a patient with two appointments in the window is listed once, and appointments the day before and after, a card from another province and a patient without a health number are left out. The file is written to DOCUMENT_DIR and staged in ONEDT_OUTBOX, each byte for byte the download, and a window with no appointments creates no file and says so. admin-report-validation covers the form's required fields and direct-response-contract the download servlet's access rules (with a seeded file, not a generated one). Ontario only (billregion=ON); SKIPs when DOCUMENT_DIR or ONEDT_OUTBOX is not usable, or when its windows already hold appointments. Last step: a patient whose version code was never set (NULL, as an HL7 feed or the REST API stores it) must be listed with a blank version; it checks #4967 (ObecData.space() padded the version without a null check and Create Report answered 500; finding 456); its release fix #4970 merged on 18 Oct.",
+      "notes": "Administration \u25b8 Reports \u25b8 Overnight Batch (oscarReport/obec) \u25b8 Begin Date + Days \u25b8 Create Report creates the Overnight Batch Eligibility Checking file and links it (oscarReport/ObecDownload); the download is that file. It holds one record per Ontario patient with a health number who has an appointment from the Begin Date through Begin Date + Days: OBEC01, the health number padded to 10 and the version code padded to 2 (blank when there is none), with CR LF between records; a patient with two appointments in the window is listed once, and appointments the day before and after, a card from another province and a patient without a health number are left out. The file is written to DOCUMENT_DIR and staged in ONEDT_OUTBOX, each byte for byte the download, and a window with no appointments creates no file and says so. admin-report-validation covers the form's required fields and direct-response-contract the download servlet's access rules (with a seeded file, not a generated one). Ontario only (billregion=ON); SKIPs when DOCUMENT_DIR or ONEDT_OUTBOX is not usable, or when its windows already hold appointments. Last step: a patient whose version code was never set (NULL, as an HL7 feed or the REST API stores it) must be listed with a blank version; it checks #4967 (ObecData.space() padded the version without a null check and Create Report answered 500; finding 456); its release fix #4970 merged on 18 Oct.",
       "fixtures": "Six FAKE patients (lib/owned-patient.js createOwnedPatient: last name = the run marker) given FAKE health numbers the database does not hold (one with a BC card, one without a number, one whose version code is NULL), and eight appointments for them on the test login's schedule (notes = the marker) in random windows decades ahead that the run first proves empty, plus an empty window. The report reads every appointment in the clinic and the file is staged in the shared EDT outbox, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Cleanup deletes the appointments and the patients, the generated OBECE file from DOCUMENT_DIR (only while it holds the bytes downloaded) and its copy from ONEDT_OUTBOX (lib/mcedt-local-state.js createOutboxLedger, which also proves the outbox is as found), and asserts each is gone."
     },
     {
@@ -5062,9 +5062,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Creates one SystemMessage through the administration UI and deletes it by id/marker; asserts the day-sheet banner shows and then drops it. SKIPs when the CAISI module (caisi=on) is off, because the menu entry is CAISI-gated.",
-      "notes": "CAISI profile live validation on 2026-11-01: empty-message refusal passed; the literal script-text save was blocked by WAF XSS rules, finding 330. Later banner/expiry steps remain unverified.",
-      "profile": "caisi-admin",
+      "fixtures": "Creates two SystemMessage rows through Administration > Clinic Messages, one after the other, and deletes them by id/marker; asserts the day-sheet banner shows and then drops the first. SKIPs when the login is offered no Clinic Messages.",
+      "notes": "The packaged front door refuses a message with a literal script text (WAF XSS rules, finding 330), so that save and its banner come last; every other step has to pass.",
       "expectedFailure": {
         "finding": 330,
         "step": "a punctuated message with a script literal is listed and stored with a future expiry"
@@ -5225,13 +5224,9 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "Owns one PW<hex>-coded issue (plus a GET-probe code) and the synthetic patient's notes/casemgmt_issue/CPP/eChart rows; adds the issue through Administration > CAISI > Issue Editor and assigns it from the chart's CPP item editor.",
-      "notes": "The #6078 CSRF repair restores native issue creation, chart lookup/assignment and duplicate/GET refusal controls. The remaining silent duplicate-code message is finding 362 (#5479 item 6); the separate admin-issue-editor-save check requires Save/Cancel tokens and continued token-less POST refusal.",
-      "profile": "caisi-admin",
-      "expectedFailure": {
-        "finding": 362,
-        "step": "the refused duplicate shows \"Issue code already exists.\" on the form"
-      }
+      "fixtures": "Owns one PW<hex>-coded issue (plus a GET-probe code) and the synthetic patient's notes/casemgmt_issue/CPP/eChart rows; adds the issue through Administration > Issue Editor and assigns it from the chart's CPP item editor.",
+      "notes": "The #6078 CSRF repair restores native issue creation, chart lookup/assignment and duplicate/GET refusal controls. The last step holds the message of a refused duplicate code (finding 362, #5479 item 6); the separate admin-issue-editor-save check requires a token with Save and continued token-less POST refusal.",
+      "profile": "caisi-admin"
     },
     {
       "name": "admin-issue-editor-save",
@@ -5249,9 +5244,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "profile": "caisi-admin",
-      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit (opened by URL) updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
-      "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save and Cancel, and still refuses a token-less POST. Kept separate from the broader chart/duplicate-message workflow."
+      "fixtures": "Three marker-owned issue codes; native Save creates one row, Edit updates that row in place, Cancel and the token-less POST create none. Cleanup requires the owned code and marker description.",
+      "notes": "Release repair for #6078, adapted from #6116: the real add form loads the CSRFGuard client, sends its token for Save, and still refuses a token-less POST; Cancel sends no form. Kept separate from the broader chart/duplicate-message workflow."
     },
     {
       "name": "security-password-length",
@@ -5572,7 +5566,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owned patient plus a second marker patient; demographicQueryFavourites rows named with the marker; cleanup deletes only marker rows and asserts they are gone.",
-      "notes": "Fails at its last step on 2026.08: a GET of report/DemographicReport with query=Save Query writes a saved query (no GET rejection, no CSRF on GET)."
+      "notes": "Its last steps send both report writes as GET, HEAD and POST without a token; each is refused and stores nothing."
     },
     {
       "name": "admin-jobs",
@@ -5610,7 +5604,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Owns one synthetic patient and one marker-labelled LookupListItem on consultApptInst, added and removed through the UI and then deleted. A run that fails before the UI removal first removes the item through Manage Lookup Lists (best effort, evicting the lookup-list cache) before the SQL teardown.",
-      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAction."
+      "notes": "Verifies lookup list add/remove propagation to consultation instructions, tokenless POST refusal, and HTTP 405 GET refusal on lookupListManagerAddItem."
     },
     {
       "name": "reference-data-cache",
@@ -6261,7 +6255,7 @@
       ],
       "timeoutSec": 600,
       "env": [],
-      "notes": "Fails at its last step on 2026.08: the schedule date popup preselects the wrong template and Template Code Setting edit truncates apostrophes. #6920/#7346: Template Code Setting adds the upper case of a letter beside its lower case (the save overwrote the lower case before), and its Edit, Save and Delete reach only the case named.",
+      "notes": "#6920/#7346: Template Code Setting adds the upper case of a letter beside its lower case (the save overwrote the lower case before), and its Edit, Save and Delete reach only the case named.",
       "fixtures": "Snapshots and restores one clinic-wide appointment_status label/colour/active flag, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Throwaway login with an owned role granting _admin.schedule and a seeded day template; owned template code, far-future holiday and appointment type; all deleted."
     },
     {
@@ -6443,7 +6437,7 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "New consultation request \u25b8 Additional Fax Recipients \u25b8 Add Recipient refuses a number that isn't a fax number (alert, no row) and lists a valid one; Submit And Fax saves exactly one request with the chosen service, consultant and reason and opens the fax cover page (posting to ConsultationFormFax) addressed to the consultant's fax with the added recipient among its copy recipients and no fax job. With no active fax sender account, Send is refused with an alert and queues nothing; where an active sender exists that last step SKIPs before pressing Send (nothing ever leaves the host).",
+      "notes": "New consultation request \u25b8 Additional Fax Recipients \u25b8 Add Recipient refuses a number that isn't a fax number (alert, no row) and lists a valid one; Submit And Fax saves exactly one request with the chosen service, consultant and reason and opens the fax cover page (posting to ConsultationFormFaxQueue) addressed to the consultant's fax with the added recipient among its copy recipients and no fax job. With no active fax sender account, Send is refused with an alert and queues nothing; where an active sender exists that last step SKIPs before pressing Send (nothing ever leaves the host).",
       "fixtures": "The owned service, consultant and their link are in the clinic-wide service and consultant pickers while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). FAKE- patient, service, consultant (with a fax number) and service link seeded by SQL. Cleanup deletes the request with its archive / ext rows, the consultation signature the save records for the owned patient, and every owned row, and asserts them gone.",
       "mutates": [
         "consultationServices",
@@ -8309,7 +8303,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "Throwaway login with its own ProviderPreference; two marker groups (PW/PX + marker hex) holding only the throwaway provider; groups and throwaway rows deleted and asserted gone. The shared test login's preferences are not touched.",
-      "notes": "Fails at its second step ('choosing the other group posts with a CSRF token...') on 2026.08: appointmentprovideradminmonth.jsp postViaFormPopup() builds the updatepreference form at runtime without a CSRF-TOKEN, so providercontrol answers 403 and My Group is not saved."
+      "notes": "The second group's name holds a space and an ampersand: the month sheet must send it whole and once."
     },
     {
       "name": "get-reject-consult-directory",
@@ -8333,7 +8327,7 @@
         "Institution"
       ],
       "fixtures": "The owned consultant, department and institution are in the clinic-wide consultation directory while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Seeds two marker-named Institution, Department and professionalSpecialists rows each; deletes row A of each through the consultation directory and probes row B; cleanup deletes only the marker rows and asserts it.",
-      "notes": "Expected to FAIL at the last step 'every consultation-directory delete refused GET/HEAD and left the owned rows in place' until encounter/EditInstitutions, EditDepartments and EditSpecialists reject GET/HEAD (today each GET deletes the owned row)."
+      "notes": "encounter/DeleteInstitutions, DeleteDepartments and DeleteSpecialists answer POST only; the last step reports every GET or HEAD that was not refused."
     },
     {
       "name": "get-reject-provider-groups",
@@ -8371,7 +8365,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two secObjPrivilege rows of a marker role, a throwaway provider and login holding doctor (lib/throwaway-login-fixture.js), two messages to the test provider and one ICD-9 row with a marker code; each write is performed once by the real page's POST and replayed as GET/HEAD against the second owned row. Cleanup deletes those rows and the recyclebin copies the privilege and role pages write, and asserts it.",
-      "notes": "Issue #3394: writes named by a parameter other than method (admin/ProviderPrivilege buttonUpdate and submit, admin/ProviderRole submit/buttonUpdate/buttonSetPrimaryRole, messenger/HandleMessages delete, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
+      "notes": "Issue #3394: writes that the name of the route does not show (admin/ProviderPrivilegeUpdate and ProviderPrivilegeDelete, admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete and ProviderRoleSetPrimary, messenger/DeleteMessage, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
     },
     {
       "name": "get-reject-chart-notes",
@@ -8513,7 +8507,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two FAKEPW measurement types and three marker-named measurement groups with style rows; cleanup deletes only those and asserts it.",
-      "notes": "EditMeasurementGroup forward=add/delete and SelectMeasurementGroup forward=delete refuse GET/HEAD (#3335). The last step also reports the /styles.css MIME errors of finding L87 if the group pages still raise them."
+      "notes": "EditMeasurementGroupAddTypes, EditMeasurementGroupRemoveTypes and DeleteMeasurementGroup refuse GET/HEAD (#3335). The last step also reports the /styles.css MIME errors of finding L87 if the group pages still raise them."
     },
     {
       "name": "document-queue-identity",
@@ -9495,7 +9489,7 @@
       "timeoutSec": 360,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its marker consultationRequests rows and the CONSULTATION DigitalSignature rows the form files, asserts none remain. Save-only button: nothing is faxed or e-mailed.",
-      "notes": "A repeated click sends one RequestConsultation POST, because checkForm in ConsultationFormRequest.jsp covers the page. Enter twice on the focused Submit button sends two; the submission token of the form stores one request."
+      "notes": "A repeated click sends one RequestConsultationCreate POST, because checkForm in ConsultationFormRequest.jsp covers the page. Enter twice on the focused Submit button sends two; the submission token of the form stores one request."
     },
     {
       "name": "double-submit-rx",
@@ -9510,7 +9504,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "Owns the synthetic patient; deletes its drugs, prescription, drugReason, partial_date, DigitalSignature and chart-note rows between modes and in cleanup and asserts none remain. Needs DrugRef (RX_EDIT_DRUG_TERM/RX_EDIT_DRUG_NAME).",
-      "notes": "Passes on 2026.08: Rx Save yields one drugs row and one prescription row (RxWriteScriptController consumes each staged card once)."
+      "notes": "Passes on 2026.08: Rx Save yields one drugs row and one prescription row (RxSavePrescriptionController consumes each staged card once)."
     },
     {
       "name": "double-submit-eform",
@@ -9561,7 +9555,7 @@
       "timeoutSec": 600,
       "env": [],
       "fixtures": "Owns the synthetic patient and the labs filed (unique DS<hex> accessions); cleanup removes every owned lab's routing, measurement, message and checksum rows and archived file (removeOwnedHl7Labs) and asserts it.",
-      "notes": "Checks dblclick, two clicks, Enter, delayed response and result-page reload. Completed submissions use HTTP 303 to the GET form; each accession retains one lab/message/checksum, reloading sends no POST, and the submission notice appears only once. The delayed-response route includes SubmitLab's query string."
+      "notes": "Checks dblclick, two clicks, Enter, delayed response and result-page reload. Completed submissions use HTTP 303 to the GET form; each accession retains one lab/message/checksum, reloading sends no POST, and the submission notice appears only once. The delayed response is that of SaveManualLab, with or without a query string."
     },
     {
       "name": "double-submit-admin-adds",
@@ -9576,7 +9570,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "Marker-named consultation services (FAKE-PW<hex>-<tag>); cleanup deletes the service rows (+serviceSpecialists) and asserts them gone. Touches no clinic-wide flag.",
-      "notes": "Every rapid activation and a reload of the confirmation add exactly one consultation service (#4225): the Add Service page carries a one-time FormSubmissionGuard token and EctConAddServiceController refuses GET/HEAD. Before the fix a slow-response re-click and a reload each added the service twice. double-submit-intentional-adds pins that a later, intentional add still works."
+      "notes": "Every rapid activation and a reload of the confirmation add exactly one consultation service (#4225): the Add Service page carries a one-time FormSubmissionGuard token and ConsultationServiceController refuses GET/HEAD. Before the fix a slow-response re-click and a reload each added the service twice. double-submit-intentional-adds pins that a later, intentional add still works."
     },
     {
       "name": "double-submit-intentional-adds",
@@ -12051,7 +12045,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "One owned allergy seeded by SQL for the owned FAKE- patient; cleanup deletes every allergies row of that patient and asserts none remain. Session B takes the chart lock over with the explicit same-login confirm (accepted and counted). Two sessions of the shared test login.",
-      "notes": "Session B's stale amendment is refused with HTTP 409 and the chart keeps exactly one active version (issue #4410: RxAddAllergyController refuses an amendment of an allergy that is no longer active, and archives the original with a conditional update in the same transaction as the replacement). Before the fix it added a second active allergy with the same description and a different severity."
+      "notes": "Session B's stale amendment is refused with HTTP 409 and the chart keeps exactly one active version (issue #4410: RxAllergyController refuses an amendment of an allergy that is no longer active, and archives the original with a conditional update in the same transaction as the replacement). Before the fix it added a second active allergy with the same description and a different severity."
     },
     {
       "name": "allergy-stale-amend-refused",
@@ -12938,7 +12932,7 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "notes": "Issue #4673: two patients' charts in one login keep their own chart working state. A chart note list (viewNotesOpt, listNotes) or note search (CaseManagementView) that names no patient, a malformed one or two different ones is refused with 400; it fell back to the chart opened last in any window. A Disease Registry add (method=addToDx) by GET is refused with 405, naming a patient or not, and writes nothing: it fell back the same way and wrote with no privilege check; it now takes a POST with _dxresearch write for the patient; by POST, with the other chart entered last, it is refused (400) without one valid patient and files the code for the patient it names. An issue filter applied in A's chart is not applied to B's note list when B's list loads before A's own (the editor's filter handoff was login-wide, so B's list consumed it and showed none of B's notes; the overlap is held open by delaying A's note-list request). A new note from the notes service (POST ws/rs/notes/{patient}/getCurrentNote with note_edit=new, a REST client of this login) for A's chart, entered as a face-to-face visit as the day sheet's E link enters it, and for B's, entered after it as a telephone visit as its Master Record's E-Chart link enters it, carries each chart's own visit type; on release/2026.08 both took the visit type of the chart entered last, and a new note answered HTTP 500 (#4784, fixed here). A notes service save without a note body saves nothing. B's message opened from B's message list offers Write to Encounter for B, which opens B's chart with the message (on release/2026.08 the button never showed, and posted no message id). Write to Encounter from it, with B's new chart holding its note list back: A's note list, loaded meanwhile, does not carry the message (the login-wide bean held it for whichever note list rendered next), and B's new note does. The per-patient eChart text and draft-restore signal are not driven (the current chart clears the first after every save and the old-style view that shows the second is unreachable and fails on a missing JSP); unit tests cover both.",
+      "notes": "Issue #4673: two patients' charts in one login keep their own chart working state. A chart note list (CaseManagementViewNotesPage, CaseManagementViewListNotes) or note search (CaseManagementViewSearch) that names no patient, a malformed one or two different ones is refused with 400; it fell back to the chart opened last in any window. A Disease Registry add (CaseManagementViewAddToDiseaseRegistry) by GET is refused with 405, naming a patient or not, and writes nothing: it fell back the same way and wrote with no privilege check; it now takes a POST with _dxresearch write for the patient; by POST, with the other chart entered last, it is refused (400) without one valid patient and files the code for the patient it names. An issue filter applied in A's chart is not applied to B's note list when B's list loads before A's own (the editor's filter handoff was login-wide, so B's list consumed it and showed none of B's notes; the overlap is held open by delaying A's note-list request). A new note from the notes service (POST ws/rs/notes/{patient}/getCurrentNote with note_edit=new, a REST client of this login) for A's chart, entered as a face-to-face visit as the day sheet's E link enters it, and for B's, entered after it as a telephone visit as its Master Record's E-Chart link enters it, carries each chart's own visit type; on release/2026.08 both took the visit type of the chart entered last, and a new note answered HTTP 500 (#4784, fixed here). A notes service save without a note body saves nothing. B's message opened from B's message list offers Write to Encounter for B, which opens B's chart with the message (on release/2026.08 the button never showed, and posted no message id). Write to Encounter from it, with B's new chart holding its note list back: A's note list, loaded meanwhile, does not carry the message (the login-wide bean held it for whichever note list rendered next), and B's new note does. The per-patient eChart text and draft-restore signal are not driven (the current chart clears the first after every save and the old-style view that shows the second is unreachable and fails on a missing JSP); unit tests cover both.",
       "fixtures": "Owned FAKE patients A/B (B removed by the check, A by the harness); the notes saved in their charts and a copy of A's note as A's second note, their legacy eChart rows and one casemgmt_issue linked to A's note; the registry code A's add files (a refused request's is asserted absent); one message linked to B, delivered to the test provider. Every owned row is removed by key and asserted gone. No clinic-wide state is changed."
     },
     {
@@ -13589,7 +13583,7 @@
         "DOCUMENT_DIR"
       ],
       "fixtures": "No file or patient fixtures. Uses the authenticated workflow session and requires configured directories to exist; the random missing basename must not exist.",
-      "notes": "Issue #4569 and #6604. Opens the MOH files page and ViewBillingONMRI and requires of BackupDownload and OhipFileDownload HTTP 404 for a missing basename, and verifies OscarDownload OBEC refuses an unissued missing basename with HTTP 403."
+      "notes": "Issue #4569 and #6604. Opens the MOH files page and ViewBillingONMRI and requires of BackupDownload and OhipFileDownload HTTP 404 for a missing basename, and verifies ObecDownload refuses an unissued missing basename with HTTP 403."
     },
     {
       "name": "direct-response-contract",
@@ -13614,7 +13608,7 @@
       "mutates": [
         "file:download-marker-files"
       ],
-      "notes": "Direct-response contract for /servlet/BackupDownload, /servlet/OscarDownload, billing/CA/ON/OhipFileDownload, billing/CA/ON/MOHFilesDownload?download=, admin/ViewAdminBackupDownload and admin/ViewOscarLogging. Since #7271 the MOH listing downloads through moveMOHFiles?download= and BackupDownload serves only the configured backup_path. Verifies exact bytes on authorized backup_path, MOH and OHIP downloads, 401/403 role enforcement, 400 traversal rejection, and finding 202 (#6604) resolution where OscarDownload OBEC refuses unissued OBEC markers and stored DOCUMENT_DIR files with 403 (session-issued OBEC downloads from DOCUMENT_DIR/obec are verified end-to-end by report-obec-file).",
+      "notes": "Direct-response contract for /servlet/BackupDownload, /servlet/OscarDownload, billing/CA/ON/OhipFileDownload, billing/CA/ON/MOHFilesDownload?download=, admin/ViewAdminBackupDownload and admin/ViewOscarLogging. The MOH listing downloads through MOHFilesDownload, and BackupDownload serves only the configured backup_path. Verifies exact bytes on authorized backup_path, MOH and OHIP downloads, 401/403 role enforcement, 400 traversal rejection, and finding 202 (#6604) resolution where OscarDownload OBEC refuses unissued OBEC markers and stored DOCUMENT_DIR files with 403 (session-issued OBEC downloads from DOCUMENT_DIR/obec are verified end-to-end by report-obec-file).",
       "fixtures": "Five throwaway logins (doctor, nurse, receptionist, and two holding a custom secRole the check creates, FAKEPW<hex>R1 with exactly _report r and FAKEPW<hex>R2 with exactly _admin.reporting r; own provider rows, lib/authz-read-fixture.js) and FAKE marker files written into server directories the application serves from: the EDT inbox (ONEDT_INBOX), DOCUMENT_DIR (an OBEC-shaped file, a stored-document-named file and a nested file in a marker sub-directory), the OHIP claim disk (OHIP_DISK_DIR / HOME_DIR, an OHIP-shaped file and a nested file) and, where the installed properties give the service a readable one, backup_path and LOGGING_PATH (never overwriting: a file that already exists fails the seed, and a file is removed only while it still holds the bytes the run wrote). Cleanup removes every file and sub-directory it created and asserts them gone, then the logins and the two roles with their privilege rows; the residue audit does not diff files, so list the directories after a run. A crash between the seed and the cleanup leaves marker files in those directories. It writes into directories every document and billing check shares, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). It never changes a property and never restarts the service."
     },
     {
@@ -13835,7 +13829,7 @@
         "WAF_CORPUS_SKIP",
         "WAF_AUDIT_LOG"
       ],
-      "notes": "Stages a custom drug and types each length-bounded corpus chunk into its name box. Requires the uppercase WriteScript saveCustomName key-up request to succeed; regression for #4572 (finding 210). The plain-text control is separate and must pass. EXPECT_FRONT_DOOR=true verifies the real nginx response header; WAF refusals include correlated audit-rule diagnostics."
+      "notes": "Stages a custom drug and types each length-bounded corpus chunk into its name box. Requires the key-up request to rx/writeScriptSaveCustomName to succeed; regression for #4572 (finding 210). The plain-text control is separate and must pass. EXPECT_FRONT_DOOR=true verifies the real nginx response header; WAF refusals include correlated audit-rule diagnostics."
     },
     {
       "name": "waf-clinical-text-corpus-rx-custom-drug-save",
@@ -14187,9 +14181,8 @@
         "TEST_PIN",
         "MYSQL_PASSWORD"
       ],
-      "fixtures": "None: the editors are opened and their calendars used, but nothing is saved, so no message rows are written. SKIPs when the CAISI module (caisi=on) is off, because both editors' menu entries are CAISI-gated.",
-      "notes": "The System Message and Facility Message editors' Expiry Day calendar (calendar/oscarCalendarPopup?type=caisi). Steps: the System Messages calendar opens on the current month for the editor's form and field; Next and Last move one month each way; the Facility Messages calendar opens for its own form and field; LAST, picking a day closes the popup and writes the date into the editor's Expiry Day box, in both editors. Fails at the last step on develop: the editors' forms lost the names the popup looks them up by when the Struts 1 tags went, so the pick writes nothing (#4916). Its release fix #4923 merged on 18 Oct; on develop the check waits for it in the forward merge; drop this note then. Skips on the packaged default (caisi=off).",
-      "profile": "caisi-admin"
+      "fixtures": "None: the editor is opened and its fields used, but nothing is saved, so no message rows are written. SKIPs when the login is offered no Clinic Messages.",
+      "notes": "The expiry fields of the clinic message editor. Steps: a new message is offered a week until 23:59; the browser's date and time fields take a day and a time and no impossible ones; without a date or a time the browser asks for it and sends nothing."
     },
     {
       "name": "calendar-keyboard",
@@ -14420,7 +14413,7 @@
       "timeoutSec": 600,
       "env": [],
       "fixtures": "Throwaway login (a doctor plus an owned role holding _admin.schedule), its ProviderPreference and one owned day template; two far-future periods on that provider only, made through the week setting. Cleanup deletes every row keyed by the throwaway provider and asserts it. The first step can wait about five and a half minutes for the provider list cache.",
-      "notes": "Schedule Setting \u25b8 week setting \u25b8 period menu \u25b8 Delete (schedule/TemplateApplying delete=1&deldate=all): a cancelled confirm changes nothing; OK marks that period and its dates deleted and leaves the other period; GET and tokenless POST of the delete are refused."
+      "notes": "Schedule Setting \u25b8 week setting \u25b8 period menu \u25b8 Delete (schedule/TemplatePeriodDelete): a cancelled confirm changes nothing; OK marks that period and its dates deleted and leaves the other period; GET and tokenless POST of the delete are refused."
     },
     {
       "name": "document-description-templates",
@@ -14483,7 +14476,7 @@
         "RX_FAX_DOCUMENT_DIR"
       ],
       "fixtures": "Owned synthetic patient with three active ticklers due today, a comment, legacy link, active and detached attachment associations, and one PDF document (row, ctl_document link and file) so the document viewer offers the patient tickler list; all removed and asserted gone. SKIPs without DOCUMENT_DIR.",
-      "notes": "Patient tickler list (tickler/ViewTicklerDemoMain) Delete and Complete through tickler/DbTicklerDemoMain, the Active/Completed/Deleted views and the buttons each offers, and GET and tokenless POST refusals. Deleted has no erase action. Delete and a legacy Erase Completely submission retain the task, comments, links, attachments and tickler_update history (#4993)."
+      "notes": "Patient tickler list (tickler/ViewTicklerDemoMain) Delete and Complete through tickler/DeletePatientTicklers and tickler/CompletePatientTicklers, the Active/Completed/Deleted views and the buttons each offers, and GET and tokenless POST refusals. Deleted has no erase action. Delete retains the task, comments, links, attachments and tickler_update history, and the erase form of old pages finds no address (#4993)."
     },
     {
       "name": "tickler-main-list-lifecycle",
@@ -14498,7 +14491,7 @@
       "timeoutSec": 240,
       "env": [],
       "fixtures": "Owned synthetic patient with four ticklers carrying the run marker; every tickler, comment, link, attachment and tickler_update row is removed and asserted gone.",
-      "notes": "Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993: the footer follows the status filter in place (Deleted has no Complete, Delete or erase action, and Active gets Complete and Delete back); a popup edit that reactivates a Completed task refreshes the opener through the carlos_tickler_refresh_all channel without Create Report; a legacy Erase Completely submission retains the task and tickler_update history and leaves an unticked deleted task alone."
+      "notes": "Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993: Enter on a ticked task sends no POST and changes nothing; the footer follows the status filter in place (Deleted has no Complete, Delete or erase action, and Active gets Complete and Delete back); a popup edit that reactivates a Completed task refreshes the opener through the carlos_tickler_refresh_all channel without Create Report; the erase form of old pages finds no address, and the deleted tasks and their tickler_update history stay."
     },
     {
       "name": "admin-login-agreement-upload",
@@ -14514,7 +14507,7 @@
       "env": [
         "BASE_DOCUMENT_DIR"
       ],
-      "notes": "Administration > Upload Agreement (admin/uploadEntryText): the upload stores the validity as a new aua_valid_duration property and writes the uploaded bytes to BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt, the file the login page reads; the preview keeps the agreement's formatting and drops its script, image and event handler, none of which runs; the page shows the saved validity again; a GET carrying the fields is refused with 405. SKIP without BASE_DOCUMENT_DIR, or when the menu has no entry (shown only with LOGINTEST=yes).",
+      "notes": "Administration > Upload Agreement (admin/uploadEntryText): the upload stores the validity as a new aua_valid_duration property and writes the uploaded bytes to BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt, the file the login page reads; the preview keeps the agreement's formatting and drops its script, image and event handler, none of which runs; the page shows the saved validity again; a GET carrying the fields shows the page and changes neither a property nor the file. SKIP without BASE_DOCUMENT_DIR, or when the menu has no entry (shown only with LOGINTEST=yes).",
       "fixtures": "No rows created by the check itself; the aua_* property rows are snapshotted and restored and the agreement file is put back as it was, with its owner and mode (or removed, with a login/ directory the upload created). The agreement settings are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "property:aua_valid_duration",
@@ -14533,7 +14526,7 @@
       ],
       "timeoutSec": 240,
       "env": [],
-      "notes": "Administration > Manage Clinic NBR Codes (admin/ViewClinicNbrManage, posting to admin/clinicNbrManage): Add New Code stores an active clinic_nbr row and lists it; after the page is opened again, Remove Selected marks exactly that row deleted; a GET with method=add is refused with 405. SKIP when the menu has no entry (shown only with rma_enabled=true).",
+      "notes": "Administration > Manage Clinic NBR Codes (admin/ViewClinicNbrManage, posting to admin/clinicNbrManageAdd and admin/clinicNbrManageRemove): Add New Code stores an active clinic_nbr row and lists it; after the page is opened again, Remove Selected marks exactly that row deleted; a GET with an add is refused with 405. SKIP when the menu has no entry (shown only with rma_enabled=true).",
       "fixtures": "The code the run adds carries the run marker. clinic_nbr is snapshotted byte-exact; cleanup deletes the added rows and restores every other row. The codes are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "clinic_nbr"
@@ -15424,7 +15417,7 @@
       ],
       "timeoutSec": 600,
       "env": [],
-      "notes": "Expected to FAIL at its last section's first step, '\"1 months\" is stored and the chart shortens the old note to one line, keeping the recent one in full', until the fix for issue #4818 (held finding 324), release fix PR #4820, reaches develop in the forward merge. The step then turns green; drop this note then. The eChart loads its notes through CaseManagementView method=viewNotesOpt, which never passes cme_note_date to ChartNotesAjax.jsp, so the chart always applies the one-year default. The schedule navigation steps run before it.",
+      "notes": "Expected to FAIL at its last section's first step, '\"1 months\" is stored and the chart shortens the old note to one line, keeping the recent one in full', until the fix for issue #4818 (held finding 324), release fix PR #4820, reaches develop in the forward merge. The step then turns green; drop this note then. The eChart loads its notes through CaseManagementViewNotesPage, which never passes cme_note_date to ChartNotesAjax.jsp, so the chart always applies the one-year default. The schedule navigation steps run before it.",
       "fixtures": "Throwaway login (lib/throwaway-login-fixture.js) with the test provider's program rows, plus an owned FAKE- patient with two signed notes (7 days and 3 months old); the shared test provider's preferences are never touched. Cleanup removes the notes and eChart row, the throwaway's default-program row, then the throwaway with its property rows."
     },
     {
@@ -15633,7 +15626,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient only; the note is written through the Rx page (Note \u25b8 Save Only). Cleanup removes the patient's drugs, prescriptions, drugReason and DigitalSignature rows, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's Note button (rx/WriteScript parameterValue=newCustomNote) stages a free-text card with no drug; Save Only stores it as a drugs row with custom_note=1 under its own prescription. Steps: Note warns, then stages one card with quantity and repeats disabled at 0; Save Only stores exactly one current, not long-term note row with no drug code or brand, carrying the typed text, under one prescription holding only that row; the profile lists the note's text; LAST, the note is stored and listed without a stray \"null\" before its text. Fails at the last step before the fix: a note whose Name box is left empty is stored as \"null\" + newline + its text, pending #4873 (fixed on release/2026.08 by #4874). The check turns green on develop when that release fix reaches it in the forward merge; drop this note then."
+      "notes": "The Rx page's Note button (rx/writeScriptNewCustomNote) stages a free-text card with no drug; Save Only stores it as a drugs row with custom_note=1 under its own prescription. Steps: Note warns, then stages one card with quantity and repeats disabled at 0; Save Only stores exactly one current, not long-term note row with no drug code or brand, carrying the typed text, under one prescription holding only that row; the profile lists the note's text; LAST, the note is stored and listed without a stray \"null\" before its text. Fails at the last step before the fix: a note whose Name box is left empty is stored as \"null\" + newline + its text, pending #4873 (fixed on release/2026.08 by #4874). The check turns green on develop when that release fix reaches it in the forward merge; drop this note then."
     },
     {
       "name": "rx-profile-reorder",
@@ -15663,7 +15656,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient and three marker-named current custom drugs inserted for it (A, B, C). Cleanup removes the patient's drugs, prescriptions, drugReason and DigitalSignature rows, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's ReRx confirmation box: Cancel takes every ticked drug off the session's ReRx list (rx/WriteScript updateReRxDrug removeFromReRxDrugIdList), and Save Only does the same, after a warning, for ticks left unstaged. Steps: ticking A and B adds each to the list and shows the box with 2 selected; Cancel takes both off the list, unticks them, hides the box and stages nothing, and the reloaded profile ticks neither; ticking only C, Stage medication and Save Only re-prescribe C alone; with A staged and B ticked but unstaged, Save Only warns, saves A's copy and leaves B current and off the list."
+      "notes": "The Rx page's ReRx confirmation box: Cancel takes every ticked drug off the session's ReRx list (rx/writeScriptRemoveFromReRxList), and Save Only does the same, after a warning, for ticks left unstaged. Steps: ticking A and B adds each to the list and shows the box with 2 selected; Cancel takes both off the list, unticks them, hides the box and stages nothing, and the reloaded profile ticks neither; ticking only C, Stage medication and Save Only re-prescribe C alone; with A staged and B ticked but unstaged, Save Only warns, saves A's copy and leaves B current and off the list."
     },
     {
       "name": "rx-search-keyboard",
@@ -15678,7 +15671,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "The owned FAKE- patient only. Staging is session-only; cleanup removes the patient's drugs and prescriptions by key in case a regression saved one, and asserts none remain. No clinic-wide state is changed.",
-      "notes": "The Rx page's drug search box from the keyboard (SearchDrug3.jsp, jQuery UI autocomplete). Steps: typing a product name lists its products, and Enter with nothing highlighted picks nothing and submits nothing; ArrowDown highlights the first row without filling the box, and Enter stages it (one rx/WriteScript createNewRx naming that row's drug id and name, one new card); ArrowDown twice then Enter stages the second row; Escape closes the list and Enter then picks nothing; staging wrote no drugs row; LAST, a search with no match offers no row that can be picked. Optional RX_SEARCH_TERM (default LIPITOR) must list two or more DrugRef products; needs carlos-emr-drugref. The last step pins the fix for DrugRef's \"None found\" row (id 0): with no match, ArrowDown and Enter stage nothing, add no card and show no notice."
+      "notes": "The Rx page's drug search box from the keyboard (SearchDrug3.jsp, jQuery UI autocomplete). Steps: typing a product name lists its products, and Enter with nothing highlighted picks nothing and submits nothing; ArrowDown highlights the first row without filling the box, and Enter stages it (one rx/writeScriptNewDrug naming that row's drug id and name, one new card); ArrowDown twice then Enter stages the second row; Escape closes the list and Enter then picks nothing; staging wrote no drugs row; LAST, a search with no match offers no row that can be picked. Optional RX_SEARCH_TERM (default LIPITOR) must list two or more DrugRef products; needs carlos-emr-drugref. The last step pins the fix for DrugRef's \"None found\" row (id 0): with no match, ArrowDown and Enter stage nothing, add no card and show no notice."
     },
     {
       "name": "rx-favourite-card-handoff",
@@ -16094,7 +16087,7 @@
         "RX_FAX_DOCUMENT_DIR"
       ],
       "fixtures": "Owned synthetic patient, three tasks and one PDF document/file; cleanup removes and verifies tasks, their history/links, the document and chart support rows.",
-      "notes": "E-Chart > document > open ticklers > Deleted: no erase control; legacy Erase Completely submissions with empty or selected tasks retain every task and its existing history, preserving deleted and active controls (#4993). Packaged validation remains pending for this revision."
+      "notes": "E-Chart > document > open ticklers > Deleted: no erase control; the erase form of old pages finds no address, with or without selected tasks, and every task and its history stay (#4993). Packaged validation remains pending for this revision."
     },
     {
       "name": "patient-letter-template-delete",
@@ -17639,7 +17632,7 @@
         "BASE_DOCUMENT_DIR",
         "PLAYWRIGHT_ALLOW_LOGIN_TEXT_WRITE"
       ],
-      "notes": "Administration > Upload Agreement, opt-in (PLAYWRIGHT_ALLOW_LOGIN_TEXT_WRITE=true): an empty upload and an invalid agreement date are refused visibly without changing the agreement or its validity; a GET carrying the fields is refused with 405 and Allow: POST; a valid upload stores the exact bytes in BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt and reopens with its text and the 17-days validity. SKIP when the menu has no entry (shown only with LOGINTEST=yes).",
+      "notes": "Administration > Upload Agreement, opt-in (PLAYWRIGHT_ALLOW_LOGIN_TEXT_WRITE=true): an empty upload and an invalid agreement date are refused visibly without changing the agreement or its validity; a GET carrying the fields shows the page and changes neither the text nor the validity; a valid upload stores the exact bytes in BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt and reopens with its text and the 17-days validity. SKIP when the menu has no entry (shown only with LOGINTEST=yes).",
       "fixtures": "No rows created beyond its own aua_valid_duration '17 days' rows, which it deletes; the original agreement bytes, owner and mode are restored (or the file removed), and a change made by someone else during the run is left in place and fails the cleanup. The agreement settings are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "property:aua_valid_duration",
@@ -19220,8 +19213,8 @@
       ],
       "timeoutSec": 300,
       "env": [],
-      "fixtures": "Owns the runWorkflow patient, a second marker-named cohort patient and their current extension values, a marker-named report with generated configuration/filter rows, a marker-named legacy billing header/detail and a synthetic provider/role; cleanup verifies ownership, recovers identifiers by marker and asserts owned rows are gone. Must not run concurrently with other checks (EXCLUSIVE=1).",
-      "notes": "Verifies typed report field metadata and add/delete commits; #5926 Move here preserves all fields and metadata through downward/upward/no-op moves and reload; provider role and PHCP counts; authenticated CSV dispatch; and current extension values for every selected patient with NULL timestamps and physical bound-key collation controls."
+      "fixtures": "Owns the runWorkflow patient, its synthetic form rows, a marker-named report with generated configuration/filter rows, a marker-named legacy billing header/detail and a synthetic provider/role; cleanup verifies ownership, recovers identifiers by marker and asserts owned rows are gone. Must not run concurrently with other checks (EXCLUSIVE=1).",
+      "notes": "Verifies typed report field metadata and add/delete commits; #5926 Move here preserves all fields and metadata through downward/upward/no-op moves and reload; provider role and PHCP counts; and the file of a configured report from the button of the filter page: stored filter instead of a posted condition, formula guard, 400 for an unknown filter and 500 for a failed query."
     },
     {
       "name": "allergy-partial-start-date",
@@ -20332,7 +20325,7 @@
       ],
       "timeoutSec": 180,
       "fixtures": "Owned FAKE- patient with one owned drug row and one owned measurement row, plus two custom authzReadFixture roles/logins (lab-only without _rx; lab+rx with _rx); cleanup deletes drug, measurement, logins, roles, and owned patient.",
-      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on ChartMeds, rxincl, and actualLab-with-drug endpoints while non-med actualLab succeeds; user with _rx sees picker and medication graph PNG."
+      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on the medication graph and on the lab graph with drugs while the lab graph without drugs succeeds; user with _rx sees picker and medication graph PNG."
     },
     {
       "name": "lab-unlink-archive-measurements",
@@ -20602,7 +20595,7 @@
       "env": [
         "DELEGATED_ADMIN_SCREENSHOT_DIR"
       ],
-      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (encoded setGenProperty options, ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
+      "notes": "Standalone #6860 (#6602, #6603, #6612, #6649, #6726, #6546, #6811, #6570): source-contract checks of the shipped JSP and Java boundaries (ProviderPrivilegeService delegation, validator scoping, flat DTO binding, ClinicManage POST guard, UnLock write privilege) plus a loopback fixture that models the expected responses. It cannot detect a server regression; delegated-admin-installed proves the refusals on a real deployment."
     },
     {
       "name": "delegated-admin-installed",

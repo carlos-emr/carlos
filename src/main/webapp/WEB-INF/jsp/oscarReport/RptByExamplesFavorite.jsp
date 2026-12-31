@@ -40,9 +40,8 @@
     - Localized favorite-name and SQL editing form
     - POST-only submission to RptByExamplesFavorite
 
-    Parameters (set by the controller):
-    - favoriteName — Display name for the favorite
-    - newQuery     — SQL text being edited
+    Data (from QueryByExampleFavouriteController):
+    - favorite — the favorite (id, name, query); a new one has no id
 
     @since 2001-2002
 --%>
@@ -115,7 +114,7 @@
 
     <body vlink="#0000FF" class="BodyStyle">
     <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarReport/RptByExamplesFavorite" method="post">
-        <input type="hidden" name="id" value="${carlos:forHtmlAttribute(id)}"/>
+        <input type="hidden" name="id" value="${favorite.id}"/>
         <div class="MainTable report-favorite-layout" id="scrollNumber1">
             <div class="MainTableTopRowLeftColumn report-favorite-title">
                 <fmt:message key="oscarReport.CDMReport.msgReport"/>
@@ -132,11 +131,11 @@
                     <div class="report-favorite-field">
                         <label for="favoriteName"><fmt:message key="oscarReport.RptByExample.MsgMyFavorites"/></label>
                         <input id="favoriteName" type="text" name="favoriteName" size="40"
-                               value="${carlos:forHtmlAttribute(favoriteName)}"/>
+                               value="${carlos:forHtmlAttribute(favorite.name)}"/>
                     </div>
                     <div class="report-favorite-field report-favorite-query-field">
                         <label for="query"><fmt:message key="oscarReport.RptByExample.MsgQuery"/></label>
-                        <textarea id="query" name="query" cols="80" rows="3">${carlos:forHtmlContent(query)}</textarea>
+                        <textarea id="query" name="query" cols="80" rows="3">${carlos:forHtmlContent(favorite.query)}</textarea>
                     </div>
                     <div class="report-favorite-field report-favorite-actions">
                         <input type="submit" value="<fmt:message key='global.btnAdd'/>"/>

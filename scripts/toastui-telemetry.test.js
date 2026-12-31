@@ -30,7 +30,7 @@ const vm = require('node:vm');
 // Execute the actual JSP constructor calls. The live browser regression separately
 // uses the bundled Toast UI implementation and intercepts every off-host request.
 for (const [page, mount] of [
-  ['admin/resourcebaseurl.jsp', 'resource_helpHtml_editor'],
+  ['admin/helpLink.jsp', 'resource_helpHtml_editor'],
   ['messenger/CreateMessage.jsp', 'messagediv'],
   ['messenger/ViewMessage.jsp', 'viewer'],
 ]) {

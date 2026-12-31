@@ -3,6 +3,7 @@
 package io.github.carlos_emr.carlos.documentManager.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -12,8 +13,10 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.QueueDocumentLink;
+import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.mds.gate.ViewSplitController;
+import io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController;
+import io.github.carlos_emr.carlos.mds.web.SplitViewerViewModelAssembler;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.assertj.core.api.AbstractThrowableAssert;
@@ -58,13 +61,19 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
     }
     String open(String view) throws Exception {
-        return "split".equals(view) ? newController(ViewSplitController.class).execute(request, response) : newController(ViewStoredDocumentReadController.class).viewShowDocument(request, response);
+        if ("split".equals(view)) {
+            var windows = new InboxReportController(security, new SplitViewerViewModelAssembler(documents),
+                    mock(MrpDeliveryService.class));
+            return PageRequests.call(windows, "showSplit", request, response);
+        }
+        return newController(ViewStoredDocumentReadController.class).viewShowDocument(request, response);
     }
-    /** The page for one document sets the status itself as well. */
+    void assertOpened(String view) throws Exception {
+        assertThat(open(view)).isEqualTo("split".equals(view) ? "oscarMDS/Split" : PageSupport.SUCCESS);
+    }
+    /** The page servlet makes the 403 of it. */
     AbstractThrowableAssert<?, ?> assertRefused(String view) {
-        var refusal = assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
-        if ("split".equals(view)) assertThat(response.getStatus()).isEqualTo(403);
-        return refusal;
+        return assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
     }
     QueueDocumentLink queue(int number, String status) {
         QueueDocumentLink link = new QueueDocumentLink(); link.setQueueId(number); link.setStatus(status); return link;
@@ -100,7 +109,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest @ValueSource(strings = {"show", "split"})
     void globalReadIsRequiredButDocumentWriteIsNot(String view) throws Exception {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(1, "A"), queue(8, "I")));
-        assertThat(open(view)).isEqualTo(PageSupport.SUCCESS);
+        assertOpened(view);
         verify(security, never()).hasPrivilege(any(), anyString(), eq("w"), nullable(String.class));
         when(security.hasPrivilege(any(), eq("_edoc"), eq("r"), isNull())).thenReturn(false);
         assertThatThrownBy(() -> open(view)).isInstanceOf(SecurityException.class);
@@ -110,7 +119,7 @@ class StoredDocumentViewAuthorizationUnitTest extends CarlosUnitTestBase {
     void anAuthorizedNamedQueueAndUnfiledProviderDocumentRemainReadable(String view) throws Exception {
         when(queues.getQueueFromDocument(42)).thenReturn(List.of(queue(8, "A")));
         when(security.hasPrivilege(any(), eq("_queue.8"), eq("r"), isNull())).thenReturn(true);
-        assertThat(open(view)).isEqualTo(PageSupport.SUCCESS);
+        assertOpened(view);
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 

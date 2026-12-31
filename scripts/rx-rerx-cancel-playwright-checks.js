@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-rerx-cancel: the ReRx confirmation box on the Rx page (SearchDrug3.jsp). Ticking a profile drug's ReRx box
-// adds it to the session's ReRx list (rx/WriteScript updateReRxDrug addToReRxDrugIdList) and shows the box with
+// adds it to the session's ReRx list (rx/writeScriptAddToReRxList) and shows the box with
 // Cancel and Stage medication. Cancel (cancelAndClearSelection) takes each ticked drug off the list again
-// (removeFromReRxDrugIdList), unticks it and hides the box; Save does the same for ticks left unstaged, after a
+// (rx/writeScriptRemoveFromReRxList), unticks it and hides the box; Save does the same for ticks left unstaged, after a
 // warning. rx-med-history and others press Stage, and rx-stash-patient-isolation checks one removal request's
 // patient; no check pressed Cancel or left a tick unstaged at Save.
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the profile's ReRx boxes ▸ Cancel / Stage
@@ -26,11 +26,9 @@ const isPost = route => response => response.request().method() === 'POST' && h.
 /** Waits for the response the predicate names; a timeout says which request never answered. */
 const answered = (page, predicate, what) => page.waitForResponse(predicate, { timeout: 60000 })
   .catch(error => { throw new Error(`${what} never answered: ${error.message.split('\n')[0]}`); });
-/** An rx/WriteScript updateReRxDrug POST for the given action and drug. */
-const reRxUpdate = (action, drug) => response => isPost('/rx/WriteScript')(response) && (() => {
-  const form = new URLSearchParams(response.request().postData() || '');
-  return form.get('parameterValue') === 'updateReRxDrug' && form.get('action') === action && form.get('reRxDrugId') === String(drug);
-})();
+/** A POST to the given operation on the ReRx list for the drug. */
+const reRxUpdate = (operation, drug) => response => isPost(`/rx/${operation}`)(response)
+  && new URLSearchParams(response.request().postData() || '').get('reRxDrugId') === String(drug);
 
 async function workflow(s) {
   const { sql, patient, provider, marker } = s;
@@ -75,7 +73,7 @@ async function workflow(s) {
   /** Ticks a drug's ReRx box and waits for the session's ReRx list to take it. */
   async function tick(drug) {
     const [added] = await Promise.all([
-      answered(rx, reRxUpdate('addToReRxDrugIdList', drug.id), `adding ${drug.name} to the ReRx list`),
+      answered(rx, reRxUpdate('writeScriptAddToReRxList', drug.id), `adding ${drug.name} to the ReRx list`),
       tickBox(drug).check(),
     ]);
     h.assert(added.status() === 200, `Adding ${drug.name} to the ReRx list answered HTTP ${added.status()}`);
@@ -92,8 +90,7 @@ async function workflow(s) {
     let saved;
     const dialogs = await h.withExpectedDialogs(rx, async () => {
       [saved] = await Promise.all([
-        answered(rx, response => isPost('/rx/WriteScript')(response)
-          && new URL(response.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs', 'Save Only (rx/WriteScript updateSaveAllDrugs)'),
+        answered(rx, response => isPost('/rx/writeScriptSaveAllDrugs')(response), 'Save Only (rx/writeScriptSaveAllDrugs)'),
         rx.locator('#saveOnlyButton').click(),
       ]);
     }, dialogOptions);
@@ -117,8 +114,8 @@ async function workflow(s) {
 
   await s.step('Cancel takes both off the ReRx list, unticks them and hides the box', async () => {
     await Promise.all([
-      answered(rx, reRxUpdate('removeFromReRxDrugIdList', a.id), `taking ${a.name} off the ReRx list`),
-      answered(rx, reRxUpdate('removeFromReRxDrugIdList', b.id), `taking ${b.name} off the ReRx list`),
+      answered(rx, reRxUpdate('writeScriptRemoveFromReRxList', a.id), `taking ${a.name} off the ReRx list`),
+      answered(rx, reRxUpdate('writeScriptRemoveFromReRxList', b.id), `taking ${b.name} off the ReRx list`),
       box.locator('input[name="cancel"]').click(),
     ]);
     await rx.waitForFunction(() => !document.getElementById('reRxConfirmBox').classList.contains('show'), null, { timeout: 20000 });

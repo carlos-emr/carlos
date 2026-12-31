@@ -11,7 +11,7 @@
  * the login page reads (it used to land in an unread DOCUMENT_DIR/OSCARloginText.txt, #3792); the
  * page's preview shows the agreement's formatting but none of its script, event handlers or images,
  * and nothing in it runs; the page opened again shows the saved validity; a GET carrying the same
- * fields is refused with 405 and stores nothing.
+ * fields shows the page and changes neither a property nor the file.
  *
  * Env: BASE_DOCUMENT_DIR (the deployment's base document directory, writable by the runner so the
  * agreement can be put back); SKIP without it. SKIP too when the menu has no Upload Agreement entry
@@ -64,7 +64,6 @@ async function workflow(s) {
   const text = `<p>FAKE acceptable-use agreement ${marker} <b>kept</b></p>`
     + '<script>window.__carlosAuaInjected = 1;</script>'
     + '<img src="data:," onerror="window.__carlosAuaInjected = 2">\n';
-  const latest = () => sql.value("SELECT value FROM property WHERE name='aua_valid_duration' ORDER BY id DESC LIMIT 1");
 
   let admin;
   let frame;
@@ -97,14 +96,17 @@ async function workflow(s) {
     h.assert(await form.locator('select[name="validDurationPeriod"]').inputValue() === 'weeks', 'The page does not show the saved period');
   });
 
-  await s.step('a GET carrying the save is refused with 405 and stores nothing', async () => {
-    const saved = latest();
-    const count = sql.value("SELECT COUNT(*) FROM property WHERE name LIKE 'aua\\_%'");
+  await s.step('a GET carrying the save changes nothing and shows the page', async () => {
+    const saved = JSON.stringify(rows());
+    const stored = fs.readFileSync(file);
+    const { mtimeMs, ino } = fs.statSync(file);
     const params = new URLSearchParams({ validDurationNumber: '9', validDurationPeriod: 'days' });
     const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/${ROUTE}?${params}`), { maxRedirects: 0 });
-    h.assert(response.status() === 405, `A GET save answered ${response.status()}, not 405`);
-    h.assert(latest() === saved && sql.value("SELECT COUNT(*) FROM property WHERE name LIKE 'aua\\_%'") === count,
-      'A refused GET stored a validity');
+    h.assert(JSON.stringify(rows()) === saved, 'A GET changed the validity of the agreement');
+    const now = fs.statSync(file);
+    h.assert(fs.readFileSync(file).equals(stored) && now.mtimeMs === mtimeMs && now.ino === ino,
+      'A GET wrote the agreement text');
+    h.assert(response.status() === 200, `A GET with the fields of the form answered ${response.status()}, not 200`);
   });
 }
 

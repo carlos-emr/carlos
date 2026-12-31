@@ -8,7 +8,7 @@
          var randomId=elementId.split("_")[1];
          if(randomId!=null){
              var special = elementId === 'siInput_' + randomId;
-             var url = ctx + "/${carlos:forJavaScript(rxActionPath)}/WriteScript" + (special ? "" : "?parameterValue=updateProperty");
+             var url = ctx + "/${carlos:forJavaScript(rxActionPath)}/writeScriptUpdate" + (special ? "SpecialInstruction" : "Property");
              var el=document.getElementById(elementId);
              var data="";
              var value = el.value;
@@ -76,7 +76,7 @@
                  }
              }
              data = special
-                 ? "parameterValue=updateSpecialInstruction&randomId=" + encodeURIComponent(randomId) + "&specialInstruction=" + encodeURIComponent(value)
+                 ? "randomId=" + encodeURIComponent(randomId) + "&specialInstruction=" + encodeURIComponent(value)
                  : "elementId=" + elementId + "&propertyValue=" + encodeURIComponent(value);
              if (propName === 'duration') {
                  var durationUnitEl = document.getElementById('durationUnit_' + randomId);

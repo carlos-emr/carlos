@@ -151,7 +151,7 @@ public final class CdsExportImmunizationFieldReconciler {
         // (a provider, reminder or status added in CARLOS after the import) needs review here.
         // No CARLOS screen or API reaches this. This reconciler sees an imported vaccine only
         // while its own row is the current version, and CARLOS never changes a prevention row or
-        // its preventionsExt rows in place: the prevention editor (AddPreventionController through
+        // its preventionsExt rows in place: the prevention editor (PreventionRecordController through
         // PreventionData.updatetPreventionData) soft-deletes the edited row and inserts a new
         // version naming it as previousId, a delete only sets deleted = 1, the eForm and
         // prevention managers only insert, and the REST and SOAP prevention services only read.

@@ -331,7 +331,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
         if (measurementDao.isArchived(patient, id)) throw new CorrectionConflict();
         if (original == null) return null;
         // The native archive has no place for lab provenance or other external extension fields;
-        // internal DST overlap-offset extensions stay keyed by originalId (matching EctDeleteDataController
+        // internal DST overlap-offset extensions stay keyed by originalId (matching MeasurementHistoryController
         // and CdsExportPatientTableReadSupport.Plan.MEASUREMENTS_EXT) so archived readings keep their
         // exact UTC instant and archived-retry detection can still tell repeated autumn hours apart.
         List<MeasurementsExt> extensions = measurementsExtDao == null
@@ -836,6 +836,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public void addMeasurementGroupDS(String groupName, String dsHTML) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         String id = findGroupId(groupName);
@@ -853,6 +854,7 @@ public class MeasurementManagerImpl implements MeasurementManager {
     }
 
     @Override
+    @Transactional
     public void removeMeasurementGroupDS(String propKey) {
         PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
         // Every row of the key goes: property.name is not unique, and two overlapping first saves of a group's

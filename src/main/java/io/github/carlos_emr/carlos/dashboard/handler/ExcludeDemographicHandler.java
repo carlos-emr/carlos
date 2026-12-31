@@ -29,239 +29,49 @@
 
 package io.github.carlos_emr.carlos.dashboard.handler;
 
-import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Objects;
-import java.util.Set;
-import java.util.regex.Pattern;
 
-import org.apache.logging.log4j.Logger;
+import org.apache.commons.lang3.StringUtils;
+
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
-import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
+import io.github.carlos_emr.carlos.dashboard.service.DrilldownPatientsService;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
+/**
+ * Finds the patients whom an indicator leaves out on the dashboard that is shown.
+ *
+ * @see DrilldownPatientsService#exclude
+ */
 public class ExcludeDemographicHandler {
 
-    private static Logger logger = MiscUtils.getLogger();
-
-    /**
-     * Allowlist pattern for input validation preventing injection attacks.
-     * Accepts only digit sequences separated by commas, either bare or wrapped
-     * in matched brackets, with optional whitespace. Rejects JSON objects, nested
-     * arrays, string values, mismatched brackets, and script injection payloads.
-     */
-    private static final Pattern VALID_INT_ARRAY_PATTERN = Pattern.compile(
-            "^\\s*(?:\\[\\s*\\d+(?:\\s*,\\s*\\d+)*\\s*]|\\d+(?:\\s*,\\s*\\d+)*)\\s*$");
-
-    private static DemographicExtDao demographicExtDao = SpringUtils.getBean(DemographicExtDao.class);
-    private DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
-
-    List<Integer> demoIds;
-    List<DemographicExt> demoExts;
     private LoggedInInfo loggedInInfo;
-    private String excludeIndicator = "excludeIndicator";
-    Date now = new java.util.Date();
 
+    /** @param indicatorName from {@link #nameOf} */
     public List<Integer> getDemoIds(String indicatorName) {
-        if (indicatorName == null || indicatorName.isEmpty()) return null;
-        demoIds = new ArrayList<Integer>();
-        List<DemographicExt> allProviderDemoExts = demographicExtDao.getDemographicExtByKeyAndValue(excludeIndicator, indicatorName);
-        logger.debug("getDemosIds: " + allProviderDemoExts + " matching extensions for template " + indicatorName);
-        String providerNo = getProviderNo();
-        for (DemographicExt e : allProviderDemoExts) {
-            if (e.getProviderNo().equals(providerNo) && isCurrentExclusion(e)) {
-                demoIds.add(e.getDemographicNo());
-                logger.debug("template: " + indicatorName + " getDemoIds returning: " + e.getDemographicNo());
-            }
-        }
-        return demoIds;
-    }
-
-    public List<DemographicExt> getDemoExts(String indicatorName) {
-        if (indicatorName == null || indicatorName.isEmpty()) return null;
-        demoExts = new ArrayList<DemographicExt>();
-        List<DemographicExt> allProviderDemoExts = demographicExtDao.getDemographicExtByKeyAndValue(excludeIndicator, indicatorName);
-        logger.debug("getDemosExts: " + allProviderDemoExts + " matching extensions for template " + indicatorName);
-        String providerNo = getProviderNo();
-        for (DemographicExt e : allProviderDemoExts) {
-            if (e.getProviderNo().equals(providerNo) && isCurrentExclusion(e)) {
-                demoExts.add(e);
-                logger.debug("template: " + indicatorName + " getDemoExts returning: " + e.getDemographicNo());
-            }
-        }
-        return demoExts;
-    }
-
-    public boolean excludeDemoId(Integer demographicNo, String indicatorName) {
-        if (demographicNo == null || indicatorName == null || indicatorName.isEmpty()) return false;
-        // Retain historical exclusions while making current exclusions idempotent.
-        Date since = new Date(System.currentTimeMillis() - java.util.concurrent.TimeUnit.DAYS.toMillis(365));
-        if (demographicExtDao.addKeyIfAbsentSince(getProviderNo(), demographicNo,
-                excludeIndicator, indicatorName, since)) {
-            logger.info("demo: {} excluded from indicatorTemplate {}", demographicNo, LogSafe.sanitize(indicatorName));
-            return true;
-        }
-        return false;
-    }
-
-    public List<Integer> excludeDemoIds(List<Integer> demographicNos, String indicatorName) {
-        List<Integer> inserted = new ArrayList<>();
-        if (demographicNos == null || demographicNos.isEmpty() || indicatorName == null || indicatorName.isEmpty()) return inserted;
-        for (Integer demographicNo : new java.util.LinkedHashSet<>(demographicNos)) {
-            if (excludeDemoId(demographicNo, indicatorName)) inserted.add(demographicNo);
-        }
-        return inserted;
-    }
-
-    public void unExcludeDemoIds(List<Integer> demographicNos, String indicatorName) {
-        if (demographicNos == null || demographicNos.isEmpty() || indicatorName == null || indicatorName.isEmpty())
-            return;
-        String providerNo = getProviderNo();
-        List<DemographicExt> allProviderDemoExts = demographicExtDao.getDemographicExtByKeyAndValue(excludeIndicator, indicatorName);
-        logger.debug("unExcludeDemoIds: " + allProviderDemoExts + " matching extensions for template " + indicatorName);
-        for (DemographicExt e : allProviderDemoExts) {
-            // remove exclusion if provider_no matches or is null and the demongraphic_no matches
-            if (e.getProviderNo().equals(providerNo) && demographicNos.contains(e.getDemographicNo())) {
-                demographicExtDao.removeDemographicExt(e.getId());
-                logger.info("demo: " + e.getDemographicNo() + " unexcluded from indicatorTemplate " + indicatorName);
-            }
-        }
-    }
-
-    public void excludeDemoIds(String jsonString, String indicatorName) {
-        if (jsonString == null || jsonString.isEmpty() || indicatorName == null || indicatorName.isEmpty()) return;
-        excludeDemoIds(parseIntegerArray(jsonString), indicatorName);
-    }
-
-    public void unExcludeDemoIds(String jsonString, String indicatorName) {
-        if (jsonString == null || jsonString.isEmpty() || indicatorName == null || indicatorName.isEmpty()) return;
-
-        List<Integer> ids = parseIntegerArray(jsonString);
-        if (ids.isEmpty()) return;
-
-        String providerNo = getProviderNo();
-        Set<Integer> demoIds = new HashSet<>(ids);
-
-        List<DemographicExt> allProviderDemoExts = demographicExtDao.getDemographicExtByKeyAndValue(excludeIndicator, indicatorName);
-        logger.debug("unExcludeDemoIds (json): {} matching extensions for template {}", allProviderDemoExts, indicatorName);
-        for (DemographicExt e : allProviderDemoExts) {
-            // remove exclusion if provider_no matches (or both are null) and the demographic_no matches
-            if (Objects.equals(e.getProviderNo(), providerNo) && demoIds.contains(e.getDemographicNo())) {
-                demographicExtDao.removeDemographicExt(e.getId());
-                logger.info("demo: {} unexcluded from indicatorTemplate {}", e.getDemographicNo(), indicatorName);
-            }
-        }
-    }
-
-    /**
-     * Parses a comma-separated string of integers (optionally wrapped in brackets)
-     * into a list of integers. Validates input against an allowlist pattern that
-     * permits only digits, commas, whitespace, and brackets — preventing injection
-     * from user-controlled data. Uses simple CSV splitting instead of JSON parsing
-     * since only integer values are needed.
-     *
-     * @param input String containing comma-separated integers, e.g. "1,2,3" or "[1,2,3]"
-     * @return List of parsed integers, or an empty list if input is null, empty, or invalid
-     */
-    private List<Integer> parseIntegerArray(String input) {
-        if (input == null || input.isEmpty()) {
+        if (loggedInInfo == null) {
             return List.of();
         }
-
-        if (!VALID_INT_ARRAY_PATTERN.matcher(input).matches()) {
-            logger.warn("Rejected invalid integer array input: {}", LogSafe.sanitize(input));
-            return List.of();
-        }
-
-        // Strip surrounding brackets and whitespace
-        String stripped = input.strip();
-        if (stripped.startsWith("[")) {
-            stripped = stripped.substring(1);
-        }
-        if (stripped.endsWith("]")) {
-            stripped = stripped.substring(0, stripped.length() - 1);
-        }
-
-        String[] tokens = stripped.split(",");
-        List<Integer> result = new ArrayList<>(tokens.length);
-        try {
-            for (String token : tokens) {
-                result.add(Integer.parseInt(token.strip()));
-            }
-        } catch (NumberFormatException e) {
-            logger.warn("Integer overflow in array input: {}", LogSafe.sanitize(input));
-            return List.of();
-        }
-        return result;
-    }
-
-    public LoggedInInfo getLoggedinInfo() {
-        return loggedInInfo;
+        String provider = StringUtils.defaultIfEmpty(
+                SpringUtils.getBean(DashboardManager.class).getRequestedProviderNo(loggedInInfo),
+                loggedInInfo.getLoggedInProviderNo());
+        Date oldest = DrilldownPatientsService.oldestExclusion();
+        return SpringUtils.getBean(DemographicExtDao.class)
+                .getDemographicExtByKeyAndValue(DrilldownPatientsService.EXCLUDED_FROM, indicatorName).stream()
+                .filter(exclusion -> provider != null && provider.equals(exclusion.getProviderNo()))
+                .filter(exclusion -> !exclusion.getDateCreated().before(oldest))
+                .map(DemographicExt::getDemographicNo).toList();
     }
 
     public void setLoggedinInfo(LoggedInInfo loggedInInfo) {
         this.loggedInInfo = loggedInInfo;
     }
 
-    private String getProviderNo() {
-        String providerNo = null;
-        if (loggedInInfo != null) {
-            providerNo = getLoggedinInfo().getLoggedInProviderNo();
-            String mrp = dashboardManager.getRequestedProviderNo(loggedInInfo);
-            if (mrp != null && !mrp.isEmpty()) {
-                providerNo = mrp;
-            }
-        }
-        return providerNo;
-    }
-
-    // An exclusion is only valid for a finite interval.  The interval may need to be modified
-    // based on user feedback.
-    private Boolean isCurrentExclusion(DemographicExt de) {
-        Boolean result = true;
-
-        int MILLIS_IN_SECOND = 1000;
-        int SECONDS_IN_MINUTE = 60;
-        int MINUTES_IN_HOUR = 60;
-        int HOURS_IN_DAY = 24;
-        int DAYS_IN_YEAR = 365;
-        long MILLISECONDS_IN_YEAR =
-                (long) MILLIS_IN_SECOND * SECONDS_IN_MINUTE * MINUTES_IN_HOUR *
-                        HOURS_IN_DAY * DAYS_IN_YEAR;
-
-        if (now.getTime() - de.getDateCreated().getTime() > MILLISECONDS_IN_YEAR) {
-            result = false;
-        }
-
-        return result;
-    }
-
-    public String getDrilldownIdentifier(int indicatorTemplateId) {
-        logger.info("entering getDrilldownIdentifer with indicatorTemplateId=" + indicatorTemplateId);
-        String identifier = null;
-        DashboardManager dashboardManager = SpringUtils.getBean(DashboardManager.class);
-        if (dashboardManager != null && loggedInInfo != null) {
-            DrilldownBean drilldown = dashboardManager.getDrilldownData(loggedInInfo, indicatorTemplateId, "null");
-            if (drilldown != null) {
-                identifier = getDrilldownIdentifier(drilldown.getName(), drilldown.getSubCategory(), drilldown.getCategory());
-            } else {
-                logger.info("drilldown is null");
-            }
-        } else {
-            logger.info("dashboardManager is null");
-        }
-        logger.info("getDrilldownIdentifer returning " + identifier + " for indicatorTemplateId " + indicatorTemplateId);
-        return identifier;
-    }
-
-    public String getDrilldownIdentifier(String name, String category, String subCategory) {
-        return name + "|" + subCategory + "|" + category;
+    /** The name under which an exclusion is stored, so that it stays with the indicator when its template is loaded anew. */
+    public static String nameOf(String name, String category, String subCategory) {
+        return name + "|" + category + "|" + subCategory;
     }
 }

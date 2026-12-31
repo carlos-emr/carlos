@@ -538,7 +538,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     const serviceDate = db.value(`SELECT DATE(service_date) FROM tickler WHERE tickler_no=${Number(ticklerNo)}`);
     if (otherPatientDocument) {
       const refused = await postEditForm(guardPage, {
-        method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+        ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
         xml_appointment_date: serviceDate, attachmentsSubmitted: '1', docNo: otherPatientDocument,
       });
     cancellation?.throwIfCancelled();
@@ -559,7 +559,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
       FROM tickler WHERE tickler_no=${Number(ticklerNo)}`));
     const beforeRejectedEdit = editState();
     const wrongSourceRefused = await postEditForm(guardPage, {
-      method: 'editTickler', ticklerNo, status: 'A', priority: 'Low', assignedToProviders: providerNo,
+      ticklerNo, status: 'A', priority: 'Low', assignedToProviders: providerNo,
       newMessage: `${stamp} rejected comment must roll back`,
       xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `${wrongSource}:${storedLab.documentNo}`,
     });
@@ -574,7 +574,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     // The document was detached in step 2; any document row, deleted or live, supplies an id.
     const storedDocument = attachmentRows(ticklerNo).find((row) => row.doctype === 'D');
     const docSourceRefused = await postEditForm(guardPage, {
-      method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+      ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
       xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `DOC:${storedDocument.documentNo}`,
     });
     cancellation?.throwIfCancelled();
@@ -588,7 +588,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
       ['de-DE,fr-CA;q=0.9', 'fr-CA', 'Un ou plusieurs'],
     ]) {
       const localizedRefusal = await postEditForm(guardPage, {
-        method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+        ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
         xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `DOC:${storedDocument.documentNo}`,
       }, language);
       assert(localizedRefusal.status === 400, `localized refusal returned HTTP ${localizedRefusal.status}`);
@@ -650,7 +650,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
     await guardPage.close();
     const verbPage = await openEdit(context, recorder, ticklerNo, 'tickler-verb-guard');
     const getStatus = await verbPage.evaluate(async (ctx) => {
-      const response = await fetch(`${ctx}/tickler/EditTickler?method=editTickler&ticklerNo=1`, { credentials: 'same-origin' });
+      const response = await fetch(`${ctx}/tickler/EditTickler?ticklerNo=1`, { credentials: 'same-origin' });
       return response.status;
     }, config.baseUrl.pathname);
     cancellation?.throwIfCancelled();
@@ -691,7 +691,7 @@ legacyHarness.runLegacyCheck('tickler-attachments',async({cancellation})=>{
         `ListTicklers still carries a lab re-filed to another patient: ${JSON.stringify(movedRow && movedRow.links)}`);
       assert(liveRows(ticklerNo).some((row) => row.doctype === 'L'), 'reading the tickler changed its stored rows');
       const staleSave = await postEditForm(movedPage, {
-        method: 'editTickler', ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
+        ticklerNo, status: 'A', priority: 'High', assignedToProviders: providerNo,
         xml_appointment_date: serviceDate, attachmentsSubmitted: '1', labNo: `${movedLab.labType}:${movedLab.documentNo}`,
       });
     cancellation?.throwIfCancelled();

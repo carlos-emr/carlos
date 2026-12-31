@@ -31,7 +31,7 @@
 <%--
     Purpose:
         Administration > Labs/Inbox > Lab Forwarding Rules: view and change any provider's
-        incoming-lab forwarding rules (admin/labForwardingRules, saved via admin/ForwardingRules).
+        incoming-lab forwarding rules (ForwardingRulesController).
 
     Features:
         Choosing a provider reloads the rules for that provider, into the administration panel
@@ -100,7 +100,7 @@
         function removeProvider(remProviderNo, providerName) {
             var answer = confirm("<fmt:message key='admin.labFwdRules.confirmRemovePrefix'/>" + providerName)
             if (answer) {
-                document.RULES.operation.value = "remove";
+                document.RULES.action = "${ctx}/admin/ForwardingRulesRemoveProvider";
                 document.RULES.remProviderNum.value = remProviderNo;
                 return true;
             } else {
@@ -112,7 +112,7 @@
         function setActionClear() {
             var answer = confirm("<fmt:message key='admin.labFwdRules.confirmClear'/>")
             if (answer) {
-                document.RULES.operation.value = "clear";
+                document.RULES.action = "${ctx}/admin/ForwardingRulesClear";
                 return true;
             } else {
                 return false;
@@ -120,13 +120,12 @@
         }
 
         function confirmUpdate() {
-            <%
-            CarlosProperties props = CarlosProperties.getInstance();
-            String autoFileLabs = props.getProperty("AUTO_FILE_LABS");
-            if (providerNo.equals("0")){%>
+            // The panel stays after a refused request, with the address of the button that sent it.
+            document.RULES.action = "${ctx}/admin/ForwardingRulesUpdate";
+            <% if (providerNo.equals("0")) { %>
             alert("<fmt:message key='admin.labFwdRules.mustSelectProvider'/>");
             return false;
-            <%}else if(autoFileLabs != null && autoFileLabs.equalsIgnoreCase("yes")){%>
+            <% } else if (CarlosProperties.getInstance().isPropertyActive("AUTO_FILE_LABS")) { %>
             return confirm("<fmt:message key='admin.labFwdRules.confirmUpdate'/>")
             <%}else{%>
             if (document.RULES.providerNums.value == '' && document.RULES.status[1].checked && <%= (frwdProviders.size() == 0)%>) {
@@ -146,9 +145,8 @@
 <h3><fmt:message key="admin.admin.labFwdRules"/></h3>
 
 
-<form id="ForwardRulesForm" name="RULES" action="${ctx}/admin/ForwardingRules" method="post">
+<form id="ForwardRulesForm" name="RULES" action="${ctx}/admin/ForwardingRulesUpdate" method="post">
 
-    <input type="hidden" name="operation" value="update">
     <input type="hidden" name="remProviderNum" value="">
 
 

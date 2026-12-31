@@ -57,7 +57,7 @@ const SAMPLE_PAGES = [
   'admin/ViewEformReportTool',
   'provider/ViewEditSignature',
   'report/ViewGenerateLetters',
-  'oscarReport/oscarMeasurements/ViewCDMReport',
+  'oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport',
   'oscarResearch/oscarDxResearch/ViewDxResearchCustomization',
   'oscarWorkflow/WorkFlowList',
   'encounter/immunization/config/ViewCreateImmunizationSetInit',

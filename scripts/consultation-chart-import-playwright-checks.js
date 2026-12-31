@@ -11,7 +11,7 @@
 //      is overdue, and not the short-term one;
 //   4. Allergies ▸ Import Allergies fills in the patient's allergy and its reaction (the import
 //      capitalises each word, like the medication imports, so text is compared case-insensitively).
-// Each import is a POST to oscarConsultationRequest/consultationClinicalData. The form is never
+// Each import is a POST to oscarConsultationRequest/consultationClinicalData… (IssueNote, LongTermMedications, Allergies). The form is never
 // submitted, so the check also asserts that no referral was saved.
 // consultation-edit-status covers Current Medications ▸ Import ▸ Active Medications; no check uses the
 // chart-history items or Long Term Medications.
@@ -100,9 +100,10 @@ async function workflow(s) {
     const box = form.locator(`#${target}`);
     const before = await box.inputValue();
     await form.locator('.consult-import-dropdown', { has: form.locator(`ul[data-target="${target}"]`) }).locator('.dropdown-toggle').click();
+    const kind = item.startsWith('fetch') ? item.slice('fetch'.length) : 'IssueNote';
     const [response] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST'
-        && h.pathOnly(r.url()).endsWith('/oscarConsultationRequest/consultationClinicalData')),
+        && h.pathOnly(r.url()).endsWith(`/oscarConsultationRequest/consultationClinicalData${kind}`)),
       form.locator(`#${item}_${target}`).click(),
     ]);
     h.assert(response.status() === 200, `Import ${item} answered HTTP ${response.status()}`);
@@ -150,8 +151,7 @@ async function workflow(s) {
     await box.fill('');
     const [response] = await Promise.all([
       form.waitForResponse(r => r.request().method() === 'POST'
-        && h.pathOnly(r.url()).endsWith('/oscarConsultationRequest/consultationClinicalData')
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'fetchAllergies'),
+        && h.pathOnly(r.url()).endsWith('/oscarConsultationRequest/consultationClinicalDataAllergies')),
       form.locator('#fetchAllergies_allergies').click(),
     ]);
     const body = await response.text();

@@ -100,6 +100,8 @@
 
                 <form action="${pageContext.request.contextPath}/encounter/UpdateServiceSpecialists" method="post">
                     <input type="hidden" name="serviceId" value="<carlos:encode value='<%= serviceId %>' context="htmlAttribute"/>">
+                    <%-- Says that the list is complete when no box is ticked. --%>
+                    <input type="hidden" name="specialists" value="">
                     <input type="submit" class="btn btn-primary mb-3"
                            value="<fmt:message key="encounter.oscarConsultationRequest.config.DisplayService.btnUpdateServices"/>">
 

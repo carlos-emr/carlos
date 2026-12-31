@@ -816,7 +816,7 @@
                 <oscar:oscarPropertiesCheck property="IMMUNIZATION_IN_PREVENTION"
                                             value="yes">
                     <a href="javascript: function myFunction() {return false; }"
-                       onclick="javascript:popup(700,960,'<%=request.getContextPath()%>/encounter/immunization/initSchedule?demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','oldImms')">Old
+                       onclick="javascript:popup(700,960,'<%=request.getContextPath()%>/encounter/immunization/loadSchedule?demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','oldImms')">Old
                         <fmt:message key="global.immunizations"/></a>
                     <br>
                 </oscar:oscarPropertiesCheck></td>
@@ -1463,7 +1463,7 @@
         _vaccineLoadPromise.finally(initVaccineAutocomplete);
 
         /* ---- CVC lot-number autocomplete on #lotNumberToAdd2 ----
-         * Fetches suggestions from the server (cvc?method=query).
+         * Fetches suggestions from the server (prevention/FindVaccines).
          * Mirrors ARIA combobox/listbox pattern from initAutocomplete().
          */
         (function() {
@@ -1496,7 +1496,7 @@
                 debounceTimer = setTimeout(function() {
                     var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                     var csrfToken = csrfEl ? csrfEl.value : '';
-                    fetch('<%=request.getContextPath()%>/cvc?method=query', {
+                    fetch('<%=request.getContextPath()%>/prevention/FindVaccines', {
                         method: 'POST',
                         credentials: 'same-origin',
                         headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'},

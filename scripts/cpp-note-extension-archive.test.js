@@ -122,7 +122,7 @@ test('save response matching requires the actual dialog endpoint, POST, patient 
 
 function redirectFixture({postStatus = 302, finalStatus = 200, finalUrl, contentType} = {}) {
   const action = 'http://fixture.test/carlos/CaseManagementEntry?method=issueNoteSave&noteId=31&demographicNo=123&providerNo=200';
-  const reload = 'http://fixture.test/carlos/CaseManagementView?method=listCPPNotes&demographicNo=123';
+  const reload = 'http://fixture.test/carlos/CaseManagementViewListNotes?demographicNo=123';
   const postRequest = {method: () => 'POST', redirectedFrom: () => null};
   const finalRequest = {method: () => 'GET', redirectedFrom: () => postRequest};
   const posted = {url: () => action, request: () => postRequest, status: () => postStatus, finished: async () => null};
@@ -147,7 +147,7 @@ test('CPP success follows the captured POST redirect to its own listing response
 test('CPP redirect validation rejects failure, login redirects and an unrelated patient listing', () => {
   for (const options of [{postStatus: 200}, {postStatus: 500}, {finalStatus: 500},
     {finalUrl: 'http://fixture.test/carlos/login'},
-    {finalUrl: 'http://fixture.test/carlos/CaseManagementView?method=listCPPNotes&demographicNo=456'}]) {
+    {finalUrl: 'http://fixture.test/carlos/CaseManagementViewListNotes?demographicNo=456'}]) {
     const s = redirectFixture(options);
     assert.throws(() => assertCppSaveRedirect(s.posted, s.terminal, s.action, s.reload));
   }

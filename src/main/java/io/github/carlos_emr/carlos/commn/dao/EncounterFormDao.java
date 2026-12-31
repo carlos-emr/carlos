@@ -79,6 +79,12 @@ public interface EncounterFormDao extends AbstractDao<EncounterForm> {
 
     public List<EncounterForm> findAll();
 
+    /**
+     * Every form, from the database and locked until the end of the caller's transaction, in the order of the key.
+     * Whoever changes the menu of forms reads them this way before anything else.
+     */
+    List<EncounterForm> findAllForUpdate();
+
     public List<EncounterForm> findAllNotHidden();
 
     public List<EncounterForm> findByFormName(String formName);

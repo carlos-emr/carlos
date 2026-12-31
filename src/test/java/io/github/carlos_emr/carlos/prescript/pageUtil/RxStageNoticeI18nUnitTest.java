@@ -18,10 +18,9 @@ import java.util.Properties;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * The Rx page's staging notices and its drug search's no-match note are shown in the user's language. createNewRx
- * used to leave fixed English sentences for the staging pane, and the search listed DrugRef's English "None found"
- * row as a product. createNewRx now leaves a bundle key, which prescribe.jsp looks up, and the search shows its own
- * translated note.
+ * The Rx page's staging notices and its drug search's no-match note are shown in the user's language: a card that
+ * cannot be staged leaves a bundle key, which prescribe.jsp looks up, and the search shows its own translated note
+ * instead of DrugRef's English "None found" row.
  */
 @DisplayName("Rx staging notices and drug search no-match note in every locale")
 @Tag("unit")
@@ -34,8 +33,8 @@ class RxStageNoticeI18nUnitTest {
             "SearchDrug.msgStageAlreadyStaged",
             "SearchDrug.msgStageLoadFailed",
             "SearchDrug.js.drugSearchNoMatch");
-    private static final Path CONTROLLER = Path.of(
-            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java");
+    private static final Path STAGED_CARDS = Path.of(
+            "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStagedCards.java");
     private static final Path PRESCRIBE_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp");
     private static final Path SEARCH_DRUG_JSP = Path.of("src/main/webapp/WEB-INF/jsp/rx/SearchDrug3.jsp");
 
@@ -58,13 +57,13 @@ class RxStageNoticeI18nUnitTest {
     @Test
     @DisplayName("should hand the staging pane a bundle key, not English text")
     void shouldLeaveBundleKeys_forStagingPane() throws IOException {
-        String controller = Files.readString(CONTROLLER, StandardCharsets.UTF_8);
+        String stagedCards = Files.readString(STAGED_CARDS, StandardCharsets.UTF_8);
 
-        assertThat(controller).doesNotContain("setAttribute(\"rxStageError\"")
+        assertThat(stagedCards).doesNotContain("setAttribute(\"rxStageError\"")
                 .doesNotContain("That prescription is already staged.")
                 .doesNotContain("Could not load the selected drug.")
                 .doesNotContain("could not be added as a prescription");
-        assertThat(controller).contains("STAGE_ERROR_KEY_ATTRIBUTE = \"rxStageErrorKey\"")
+        assertThat(stagedCards).contains("STAGE_ERROR_KEY_ATTRIBUTE = \"rxStageErrorKey\"")
                 .contains("\"SearchDrug.msgStageNotPrescribable\"")
                 .contains("\"SearchDrug.msgStageAlreadyStaged\"")
                 .contains("\"SearchDrug.msgStageLoadFailed\"");

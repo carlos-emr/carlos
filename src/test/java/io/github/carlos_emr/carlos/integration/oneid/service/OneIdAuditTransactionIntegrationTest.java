@@ -22,6 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.service;
 
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdUaoAuthority;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdUaoAuthorityDao;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdAuthorityMode;
 import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -140,6 +143,7 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
     @Autowired private OneIdSecurityAuditDao auditDao;
     @Autowired private OneIdNotificationOutboxDao outboxDao;
     @Autowired private OneIdProfileConfigDao configDao;
+    @Autowired private OneIdUaoAuthorityDao authorityDao;
     @Autowired private PlatformTransactionManager transactionManager;
 
     @PersistenceContext(unitName = "entityManagerFactory")
@@ -166,6 +170,8 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
             }
             entityManager.createQuery("DELETE FROM OneIdConsumedTokenJti e WHERE e.tokenUse = 'LOGOUT' AND e.jtiExact = :jti")
                     .setParameter("jti", OneIdExactBytes.toUtf8Bytes(LOGOUT_JTI)).executeUpdate();
+            entityManager.createQuery("DELETE FROM OneIdUaoAuthority a WHERE a.providerNo = :providerNo")
+                    .setParameter("providerNo", PROVIDER_NO).executeUpdate();
             entityManager.createQuery("DELETE FROM OneIdSecurityEpoch e WHERE e.securityNo = :securityNo")
                     .setParameter("securityNo", securityNo).executeUpdate();
             entityManager.createQuery("DELETE FROM Security s WHERE s.id = :securityNo")
@@ -182,7 +188,9 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
         when(brokenOutbox.enqueueInTransaction(any(), any(), any(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("synthetic notice failure"));
 
-        assertThatThrownBy(() -> linkService(historyDao, brokenOutbox).confirmAndCreateLink(supervisedLink()))
+        var service = linkService(historyDao, brokenOutbox);
+        var link = supervisedLink();
+        assertThatThrownBy(() -> service.confirmAndCreateLink(link))
                 .hasMessage("synthetic notice failure");
 
         assertThat(storedLink()).isEmpty();
@@ -196,7 +204,9 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
         OneIdAccountLinkHistoryDao brokenHistory = mock(OneIdAccountLinkHistoryDao.class);
         doThrow(new IllegalStateException("synthetic history failure")).when(brokenHistory).persist(any());
 
-        assertThatThrownBy(() -> linkService(brokenHistory, outboxService()).unlinkAccount(emergencyUnlink()))
+        var service = linkService(brokenHistory, outboxService());
+        var unlink = emergencyUnlink();
+        assertThatThrownBy(() -> service.unlinkAccount(unlink))
                 .hasMessage("synthetic history failure");
 
         assertThat(storedLink()).isPresent();
@@ -270,6 +280,56 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
 
         assertThat(sessions.promotePendingFacilityGrant(HANDLE, PROVIDER_NO, 1, "192.0.2.7")).isTrue();
         assertThat(auditedEvents()).containsExactly("ONEID_FACILITY_SELECTED SUCCESS");
+    }
+
+    @Test
+    @DisplayName("should put a connection into use together with the organisation and its record, or not at all")
+    void shouldKeepTheConnectionWaiting_whenTheChoiceCannotBeRecorded() {
+        String organisation = "2.16.840.1.113883.3.239.9:100000000001";
+        Long grantId = inTransaction(() -> {
+            OneIdUaoAuthority authority = new OneIdUaoAuthority();
+            authority.setProviderNo(PROVIDER_NO);
+            authority.setUaoUpiExact(OneIdExactBytes.toUtf8Bytes(organisation));
+            authority.setFriendlyName("FAKE Clinic");
+            authority.setUpdatedAt(NOW);
+            entityManager.persist(authority);
+            OneIdBrowserGrant grant = persistGrantWaitingForTheFacility();
+            grant.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
+            return grant;
+        }).getId();
+        OneIdSecurityAuditService brokenAudit = mock(OneIdSecurityAuditService.class);
+        when(brokenAudit.recordInTransaction(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("synthetic audit failure"));
+
+        assertThatThrownBy(() -> choose(brokenAudit, grantId, organisation)).hasMessage("synthetic audit failure");
+        assertThat(storedGrant(grantId)).satisfies(waiting -> {
+            assertThat(waiting.getStatus()).isEqualTo(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
+            assertThat(waiting.getSelectedUaoUpi()).isNull();
+        });
+
+        choose(auditService, grantId, organisation);
+        assertThat(storedGrant(grantId)).satisfies(active -> {
+            assertThat(active.getStatus()).isEqualTo(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
+            assertThat(active.getSelectedUaoUpi()).isEqualTo(organisation);
+        });
+        assertThat(auditedEvents()).containsExactly("ONEID_UAO_SELECTED SUCCESS");
+
+        assertThatThrownBy(() -> choose(auditService, grantId, organisation))
+                .as("the same choice from a second window").isInstanceOf(IllegalStateException.class);
+        assertThat(auditedEvents()).hasSize(1);
+    }
+
+    private void choose(OneIdSecurityAuditService audit, Long grantId, String organisation) {
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        config.setDeploymentId(DEPLOYMENT_BYTES);
+        OneIdRegistrationProfile profile = completeDraft();
+        profile.setAuthorityMode(OneIdAuthorityMode.LOCAL_AUTHORIZATION);
+        transactional(new OneIdUaoService(authorityDao, grantDao, cipher, audit, clock)).bindAndActivate(
+                storedGrant(grantId), profile, config, organisation, PROVIDER_NO, "192.0.2.7");
+    }
+
+    private OneIdBrowserGrant storedGrant(Long grantId) {
+        return inTransaction(() -> grantDao.find(grantId));
     }
 
     @Test
@@ -387,7 +447,7 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
         return transactional(new OneIdProfileConfigService(configDao, grantDao, cleanupDao, linkDao,
                 new OneIdProfileRuntimeLoader(configDao, roots, mock(OneIdFeatureAvailability.class), cipher, null),
                 new OneIdRegistrationProfileValidator(), schema, mock(OneIdKeystoreAccess.class), auditService,
-                (provider, action, content, id, ip, data) -> { }, clock));
+                (_, _, _, _, _, _) -> { }, clock));
     }
 
     private static OneIdRegistrationProfile completeDraft() {
@@ -486,7 +546,7 @@ class OneIdAuditTransactionIntegrationTest extends CarlosTestBase {
     }
 
     private <T> T inTransaction(Supplier<T> work) {
-        return new TransactionTemplate(transactionManager).execute(status -> work.get());
+        return new TransactionTemplate(transactionManager).execute(_ -> work.get());
     }
 
     /** Runs the annotated transactions of {@code target} as its Spring bean does. */

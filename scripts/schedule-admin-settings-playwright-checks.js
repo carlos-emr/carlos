@@ -203,23 +203,23 @@ async function workflow(s) {
   async function walkToMonth(page, navigate, label) {
     const want = `${hYear}-${hMonth}`;
     for (let i = 0; i < 30 && (await page.locator('span.title').first().innerText()).trim() !== want; i++) {
-      await navigate(() => page.locator('a[href*="delta=1&bFirstDisp=0"]').first().click());
+      await navigate(() => page.locator('a[href*="delta=1"]').first().click());
     }
     h.assert((await page.locator('span.title').first().innerText()).trim() === want, `${label} did not reach the target month`);
   }
-  const holidayBox = popup => popup.locator(`input[type="checkbox"][name="sdate_${hMonth}_${hDay}"]`);
+  const holidayBox = popup => popup.locator(`input[type="checkbox"][name="day"][value="${holidayDate}"]`);
   const holidayRows = () => sql.rows(`SELECT holiday_name FROM scheduleholiday WHERE sdate=${q(holidayDate)}`);
 
   await s.step('Holiday Setting refuses an empty name, then saves the owned far-future holiday', async () => {
     const popup = await holidayPopupAtTarget();
     await holidayBox(popup).check();
     const seen = await h.withExpectedDialogs(popup, async () => {
-      await popup.locator(`input[type="button"][value="${LABEL.save}"]`).click();
+      await popup.locator(`input[type="submit"][value="${LABEL.save}"]`).click();
     });
     h.assert(seen.length === 1 && seen[0].text === LABEL.holidayAlert, 'An empty holiday name did not raise exactly the validation alert');
     h.assert(holidayRows().length === 0, 'A refused holiday save wrote a row');
     await popup.locator('input[name="holiday_name"]').fill(holidayName);
-    await navigates(popup, () => popup.locator(`input[type="button"][value="${LABEL.save}"]`).click());
+    await navigates(popup, () => popup.locator(`input[type="submit"][value="${LABEL.save}"]`).click());
     h.assert(JSON.stringify(holidayRows()) === JSON.stringify([[holidayName]]), 'The holiday row was not saved with the typed name');
     h.assert((await holidayBox(popup).locator('xpath=..').innerText()).includes(holidayName), 'The saved holiday is not shown on its calendar day');
     await popup.close();
@@ -237,7 +237,8 @@ async function workflow(s) {
     await popup.locator('form[name="deletetemplatecode"] select[name="code"]').selectOption(value);
     await navigates(popup, () => popup.locator(`form[name="deletetemplatecode"] input[type="submit"][value="${LABEL.codeEdit}"]`).click());
   }
-  const saveCode = popup => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeSave}"]`);
+  const saveCode = popup => popup.locator(`form[name="addtemplatecode"] input[type="submit"][value="${LABEL.codeSave}"]`);
+  const deleteCode = popup => popup.locator('form[name="addtemplatecode"]').getByRole('button', {name: LABEL.codeDelete, exact: true});
 
   await s.step('Template Code Setting refuses a non-numeric booking limit, saves the owned code and reloads it for Edit', async () => {
     const popup = await codePopup();
@@ -321,7 +322,7 @@ async function workflow(s) {
     // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
     h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
     const since = recorder.requestFailures.length;
-    await popup.locator(`input[type="button"][value="${LABEL.dateSave}"]`).click();
+    await popup.locator(`input[type="submit"][value="${LABEL.dateSave}"]`).click();
     await popup.waitForEvent('close', {timeout: 20000}).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
     h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);
@@ -365,7 +366,7 @@ async function workflow(s) {
   await s.step('Holiday Setting deletes the owned holiday', async () => {
     const popup = await holidayPopupAtTarget();
     await holidayBox(popup).check();
-    await navigates(popup, () => popup.locator(`input[type="button"][value="${LABEL.delete}"]`).click());
+    await navigates(popup, () => popup.locator(`input[type="submit"][value="${LABEL.delete}"]`).click());
     h.assert(holidayRows().length === 0, 'Delete did not remove the holiday row');
     h.assert(!(await holidayBox(popup).locator('xpath=..').innerText()).includes(holidayName), 'The deleted holiday is still shown');
     await popup.close();
@@ -374,7 +375,7 @@ async function workflow(s) {
   await s.step('Template Code Setting deletes the owned code', async () => {
     const popup = await codePopup();
     await editCode(popup, code);
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(codeRow().length === 0, 'Delete did not remove the template code row');
     h.assert(await popup.locator(`form[name="deletetemplatecode"] select[name="code"] option[value="${code}"]`).count() === 0,
       'The deleted code is still offered');
@@ -430,7 +431,7 @@ async function workflow(s) {
       `Saving ${letter} did not change only the ${letter} row: ${JSON.stringify(twinRows())}`);
 
     await editCode(popup, letter);
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(JSON.stringify(twinRows()) === JSON.stringify([[lower, `${marker} lower`, '15']]),
       `Deleting ${letter} did not remove only the ${letter} row: ${JSON.stringify(twinRows())}`);
 
@@ -438,16 +439,16 @@ async function workflow(s) {
     h.assert(await form.locator('#code').inputValue() === lower
       && await form.locator('#description').inputValue() === `${marker} lower`
       && await form.locator('#duration').inputValue() === '15', `Edit of ${lower} did not load the ${lower} row`);
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(twinRows().length === 0, `Deleting ${lower} did not remove its row`);
     await popup.close();
   });
 
   await s.step('Appointment Status Setting edits a status label and colour, disables and enables it, then restores it', async () => {
-    const list = () => openAdminSection(admin, '/appointment/apptStatusSetting?dispatch=view', 'table.borderAll');
+    const list = () => openAdminSection(admin, '/appointment/apptStatusSetting', 'table.borderAll');
     let frame = await list();
     async function edit(desc, color) {
-      await frameNavigation(admin, frame, () => frame.locator(`a[href*="dispatch=modify&id=${statusId}"]`).first().click());
+      await frameNavigation(admin, frame, () => frame.locator(`a[href*="/apptStatusSettingEdit?id=${statusId}"]`).first().click());
       h.assert(await frame.locator('#apptStatus').inputValue() === statusCode, 'The status edit form opened another status');
       await frame.locator('#apptDesc').fill(desc);
       const swatch = frame.locator('#apptColorSwatch');
@@ -492,7 +493,7 @@ async function workflow(s) {
     let rows = typeRows();
     h.assert(rows.length === 1 && JSON.stringify(rows[0].slice(1)) === JSON.stringify([typeName, '25', `${marker} reason`,
       `${marker} notes`, `${marker} room`, 'PWROOM']), 'The appointment type row does not hold the typed values');
-    await frameNavigation(admin, f, () => f.locator(`a[href*="oper=edit"][href*="no=${rows[0][0]}"]`).click());
+    await frameNavigation(admin, f, () => f.locator(`a[href$="/appointmentTypeEdit?no=${rows[0][0]}"]`).click());
     h.assert(await f.locator('#appointmentTypeName').inputValue() === typeName, 'Edit did not load the owned type');
     await f.locator('#appointmentTypeNotes').fill(`${marker} notes edited`);
     await f.locator('#appointmentTypeDuration').fill('30');
@@ -532,11 +533,11 @@ async function workflow(s) {
 
   await s.step('GET cannot save a holiday, template code, date, status or appointment type', async () => {
     const probes = [
-      `/schedule/HolidaySetting?dboperation=${LABEL.save}&holiday_name=x&sdate_1_1=${holidayDate}`,
-      `/schedule/TemplateCodeSetting?dboperation=${LABEL.codeSave}&code=${code}&description=x&bookinglimit=1`,
-      `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&Submit=${LABEL.dateSave}&available=1&hour=${templateName}`,
-      `/appointment/apptStatusSetting?dispatch=update&id=${statusId}&apptDesc=x&apptColor=%23000000`,
-      `/appointment/appointmentTypeAction?oper=save&name=${encodeURIComponent(typeName)}&duration=15`,
+      `/schedule/HolidaySettingSave?year=${hYear}&month=${hMonth}&holiday_name=x&day=${holidayDate}`,
+      `/schedule/TemplateCodeSettingSave?code=${code}&description=x&bookinglimit=1`,
+      `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&available=1&hour=${templateName}`,
+      `/appointment/apptStatusSettingSave?id=${statusId}&apptDesc=x&apptColor=%23000000`,
+      `/appointment/appointmentTypeSave?name=${encodeURIComponent(typeName)}&duration=15`,
     ];
     for (const probe of probes) {
       const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, probe), {maxRedirects: 0});
@@ -564,7 +565,7 @@ async function workflow(s) {
     if (await form.locator('#description').inputValue() !== desc) {
       problems.push('Template Code Setting Edit truncated a description containing an apostrophe');
     }
-    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    await navigates(popup, () => deleteCode(popup).click());
     h.assert(codeRow().length === 0, 'Delete did not remove the apostrophe template code');
     await popup.close();
     h.assert(problems.length === 0, problems.join('; '));

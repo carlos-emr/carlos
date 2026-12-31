@@ -22,7 +22,7 @@
  * but always populated in the demo snapshot, so this check creates the
  * condition itself: it NULLs both columns on one seeded request (restoring
  * the original values afterwards), then asserts that
- *   1. the consultation form still renders (EctViewRequestController used to
+ *   1. the consultation form still renders (ConsultationController used to
  *      NPE in provDao.getProvider(null) and 500 the page), and
  *   2. Print Preview still returns a real PDF (ConsultationPDFCreator used
  *      to NPE on urgency.equals(...) and on the null provider's OHIP), by
@@ -212,19 +212,18 @@ legacyHarness.runLegacyCheck('consultation-nullable-fields', async () => {
       assert(fatal500s.length === 0, `consultation form load produced 5xx responses: ${JSON.stringify(fatal500s)}`);
       await screenshot(consultPage, config.screenshotDir, 'consultation-nullable-form');
 
-      // Regression 2: Print Preview must return a real PDF. The button posts
-      // submission="And Print Preview" to /encounter/RequestConsultation and
-      // receives JSON with a base64 consultPDF.
+      // Regression 2: Print Preview must return a real PDF. The button posts to
+      // /encounter/RequestConsultationPrintPreview and receives JSON with a
+      // base64 consultPDF.
       cancellation.throwIfCancelled();
       const [pdfResponse] = await settleOperations([consultPage.waitForResponse(
-        (response) => /\/encounter\/RequestConsultation/.test(response.url()) && response.request().method() === 'POST',
+        (response) => /\/encounter\/RequestConsultationPrintPreview/.test(response.url()) && response.request().method() === 'POST',
         { timeout: 30000 },
       ),
-      // Exactly the plain "And Print Preview" button: checkForm('And Print
-      // Preview',…) takes the AJAX/JSON path, while the sibling buttons
-      // ("Update … And Print Preview", "Submit … And Print Preview") do a full
-      // form submit that answers with HTML, not the consultPDF JSON.
-      consultPage.locator('input[type="button"][onclick*="checkForm(\'And Print Preview\'"]').first().click()]);
+      // Exactly the button that prints without saving: its siblings, which save
+      // and then print, do a full form submit that answers with HTML, not the
+      // consultPDF JSON.
+      consultPage.locator('input[type="button"][name="printPreview"]').click()]);
       assert(pdfResponse.ok(), `Print Preview POST failed with HTTP ${pdfResponse.status()}`);
       const payload = await pdfResponse.json().catch(() => null);
       assert(payload, 'Print Preview did not return JSON');

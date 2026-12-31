@@ -23,14 +23,20 @@ package io.github.carlos_emr.carlos.log;
 
 import java.util.List;
 import java.util.concurrent.AbstractExecutorService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.ThreadContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -42,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -559,5 +566,27 @@ class LogActionUnitTest {
         public void execute(Runnable command) {
             command.run();
         }
+    }
+
+    @Test
+    @Tag("create")
+    void shouldKeepTheRequestNumber_whileAnotherThreadWritesTheAuditRow() throws Exception {
+        AtomicReference<String> whileWriting = new AtomicReference<>();
+        OscarLogDao dao = mock(OscarLogDao.class);
+        doAnswer(_ -> {
+            whileWriting.set(ThreadContext.get(RequestNumber.KEY));
+            return null;
+        }).when(dao).persist(any(OscarLog.class));
+        LogAction.setOscarLogDaoForTesting(dao);
+        ExecutorService other = Executors.newSingleThreadExecutor();
+        LogAction.setExecutorServiceForTesting(other);
+
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            LogAction.addLog("999998", "view", "document", "123", "127.0.0.1", null, "data");
+        }
+        other.shutdown();
+
+        assertThat(other.awaitTermination(20, TimeUnit.SECONDS)).isTrue();
+        assertThat(whileWriting.get()).isEqualTo("FAKE-number");
     }
 }

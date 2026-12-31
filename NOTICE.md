@@ -177,6 +177,12 @@ under the [Apache License 2.0](LICENSES/Apache-2.0.txt) and
 Both JARs retain their original `META-INF/LICENSE` files. The WAR includes
 this notice and the full terms of both licences under `META-INF/`.
 
+To check the values of a form, the WAR includes
+[Hibernate Validator 9.1.6.Final](https://repo.maven.apache.org/maven2/org/hibernate/validator/hibernate-validator/9.1.6.Final/hibernate-validator-9.1.6.Final.pom),
+[Jakarta Validation API 3.1.1](https://repo.maven.apache.org/maven2/jakarta/validation/jakarta.validation-api/3.1.1/jakarta.validation-api-3.1.1.pom) and
+[ClassMate 1.7.1](https://repo.maven.apache.org/maven2/com/fasterxml/classmate/1.7.1/classmate-1.7.1.pom)
+under the [Apache License 2.0](LICENSES/Apache-2.0.txt).
+
 WSDL model tests and reference clients use [Metro JAX-WS 4.0.5](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-rt/4.0.5/jaxws-rt-4.0.5.pom)
 on the test classpath. The [SOAP comparison](docs/soap-metro-comparison.md) uses a separate Maven
 project with [JAX-WS tools 4.0.3](https://repo.maven.apache.org/maven2/com/sun/xml/ws/jaxws-tools/4.0.3/jaxws-tools-4.0.3.pom)

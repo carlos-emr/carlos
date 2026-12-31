@@ -1015,7 +1015,7 @@ async function run(s) {
       await editor.locator('#prevDate').fill(date);
       await editor.locator('[name="comments"]').fill(`${marker}-${d.label}-prevention`);
       await activateOther(d.otherChart);
-      await editor.locator('input[type="submit"][name="action"]').first().click();
+      await editor.locator('#savePrevention').click();
       const owned = `prevention_type='Inf' AND deleted=0 AND DATE(prevention_date)=${q(date)} AND demographic_no IN (${patients})`;
       await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE ${owned}`, '1', 'The prevention was not saved exactly once');
       h.assert(sql.value(`SELECT demographic_no FROM preventions WHERE ${owned}`) === d.patient, 'Prevention crossed patients');
@@ -1124,7 +1124,7 @@ async function run(s) {
       const deletion = new URLSearchParams({type: 'BP', demographicNo: d.patient, 'CSRF-TOKEN': token});
       deletion.append('deleteCheckbox', entered[d.label].bp);
       deletion.append('deleteCheckbox', entered[otherLabel].bp);
-      const refusedDelete = await context.request.post(h.appUrl(s.config.baseUrl, '/encounter/oscarMeasurements/DeleteData2'), {
+      const refusedDelete = await context.request.post(h.appUrl(s.config.baseUrl, '/encounter/oscarMeasurements/DeleteData'), {
         data: deletion.toString(), headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token},
         maxRedirects: 0, failOnStatusCode: false,
       });
@@ -1393,7 +1393,7 @@ async function run(s) {
       const page = await context.newPage();
       const schedule = `SELECT ID,provider_no,immunizations FROM immunizations WHERE demographic_no=${d.patient} ORDER BY ID`;
       h.assert(sql.rows(schedule).length === 0, `${d.label} already has an immunization schedule`);
-      await h.gotoApp(page, s.config.baseUrl, `/encounter/immunization/initSchedule?demographic_no=${d.patient}`);
+      await h.gotoApp(page, s.config.baseUrl, `/encounter/immunization/loadSchedule?demographic_no=${d.patient}`);
       const chooser = page.locator('form[action$="/encounter/immunization/saveConfig"]');
       await chooser.waitFor({state: 'visible', timeout: TIMEOUT});
       const chooserText = norm(await page.locator('body').innerText());
@@ -1441,7 +1441,7 @@ async function run(s) {
         `${d.label}'s dose window does not offer the logged-in provider as the giver`);
       await dose.close();
       await activateOther(d.otherChart);
-      const deletion = page.locator('a[onclick*="submitScheduleMutation(\'delete\', 0)"]');
+      const deletion = page.locator('a[onclick*="submitScheduleMutation(\'/encounter/immunization/deleteScheduleSet\', 0)"]');
       h.assert(await deletion.count() === 1, `${d.label}'s schedule does not offer exactly one set to delete`);
       const dialogs = await h.withExpectedDialogs(page, () => clickAndAwaitReload(page, deletion,
         {label: `${d.label} delete immunization set`}));
@@ -1460,9 +1460,9 @@ async function run(s) {
       const schedules = `SELECT ID,demographic_no,archived FROM immunizations WHERE demographic_no IN (${patients}) ORDER BY ID`;
       const schedulesBefore = JSON.stringify(sql.rows(schedules));
       for (const [route, fields] of [
-        ['/encounter/immunization/saveSchedule', [['hdnAction', 'Save'], ['scheduleVersion', version]]],
+        ['/encounter/immunization/saveSchedule', [['scheduleVersion', version]]],
         ['/encounter/immunization/saveConfig', [['chkSet', template[0]]]],
-        ['/encounter/immunization/deleteSchedule', [['method', 'restore'], ['tblSet', '0'], ['scheduleVersion', version]]],
+        ['/encounter/immunization/restoreScheduleSet', [['tblSet', '0'], ['scheduleVersion', version]]],
       ]) {
         for (const [label, parameters] of invalidPatientParameters(d.patient, d.other)) {
           const form = new URLSearchParams([...fields, ...parameters, ['CSRF-TOKEN', token]]);
@@ -1546,8 +1546,8 @@ async function run(s) {
       const before = snapshot(d.other);
       const token = await csrfTokenPresent(d.chart);
       // The chart's own notes loader (newCaseManagementView.js.jsp notesLoader) sends this request.
-      const response = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementView'), {
-        form: {method: 'viewNotesOpt', offset: '0', numToReturn: '50', demographicNo: d.patient, 'CSRF-TOKEN': token},
+      const response = await context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementViewNotesPage'), {
+        form: {offset: '0', numToReturn: '50', demographicNo: d.patient, 'CSRF-TOKEN': token},
         headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'},
         maxRedirects: 0, failOnStatusCode: false,
       });

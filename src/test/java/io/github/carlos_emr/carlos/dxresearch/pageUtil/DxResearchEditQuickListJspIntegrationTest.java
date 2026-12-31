@@ -62,4 +62,14 @@ class DxResearchEditQuickListJspIntegrationTest {
         // The editor posts the same list back.
         assertThat(page.document().selectFirst("form input[name=quickListName]").val()).isEqualTo(QUICK_LIST);
     }
+
+    @Test
+    void shouldSendTheFormToTheAddressOfTheButton_forAddAndRemove() throws Exception {
+        JspRenderServer.RenderedPage page = server.render(PAGE,
+                request -> request.getSession().setAttribute("quickListName", QUICK_LIST)).assertOk();
+
+        assertThat(page.document().selectFirst("form").attr("action")).endsWith("/dxResearchAddQuickListItems");
+        assertThat(page.document().select("input[type=submit]").eachAttr("formaction")).singleElement()
+                .asString().endsWith("/dxResearchRemoveQuickListItems");
+    }
 }

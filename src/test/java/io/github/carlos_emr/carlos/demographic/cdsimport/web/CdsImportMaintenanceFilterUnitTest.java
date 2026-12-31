@@ -26,8 +26,10 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMainte
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.bind.annotation.RequestMapping;
 import jakarta.servlet.FilterChain;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -102,7 +104,17 @@ class CdsImportMaintenanceFilterUnitTest {
                     "/login",
                     "/form/importUpload",
                     "/form/cdsImportStatus",
-                    "/form/cdsImportControl"
+                    "/form/cdsImportListPatients",
+                    "/form/cdsImportListDiagnostics",
+                    "/form/cdsImportCancel",
+                    "/form/cdsImportResume",
+                    "/form/cdsImportReview",
+                    "/form/cdsUploadList",
+                    "/form/cdsUploadAbandon",
+                    "/form/cdsExportStatus",
+                    "/form/cdsExportHistory",
+                    "/form/cdsExportCancel",
+                    "/form/cdsExportResume"
                 }) {
             var request = new MockHttpServletRequest("GET", path);
             request.getServletContext().setAttribute(ClinicalStartupCoordinator.ATTRIBUTE, startup);
@@ -251,6 +263,17 @@ class CdsImportMaintenanceFilterUnitTest {
         assertThat(CdsImportMaintenanceFilter.allowed("/oauth2/consent/extra")).isFalse();
         assertThat(CdsImportMaintenanceFilter.allowed("/admin/mobile")).isFalse();
         assertThat(CdsImportMaintenanceFilter.allowed("/WEB-INF/jsp/mobile/consent.jsp")).isFalse();
+    }
+
+    @Test
+    void shouldAdmitTheWholeProtocolOfTheImporter_duringMaintenance() throws Exception {
+        for (Class<?> pages : new Class<?>[] {CdsUploadController.class, CdsImportRunController.class}) {
+            for (var handler : pages.getDeclaredMethods()) {
+                var mapping = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
+                if (mapping == null) continue;
+                assertThat(mapping.path()).isNotEmpty().allMatch(CdsImportMaintenanceFilter::allowed);
+            }
+        }
     }
 
     @Test

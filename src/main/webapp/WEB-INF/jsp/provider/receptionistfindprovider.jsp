@@ -130,15 +130,13 @@
             var newGroupNo = p;
             var form = document.createElement('form');
             form.method = 'post';
-            form.action = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>/provider/providercontrol';
+            form.action = '<carlos:encode value='<%= request.getContextPath() %>' context="javaScriptBlock"/>/provider/ViewProviderUpdatePreference';
             var fields = {
                 provider_no: '<carlos:encode value='<%= curUser_no %>' context="javaScriptBlock"/>',
                 start_hour: '<%=startHour%>',
                 end_hour: '<%=endHour%>',
                 every_min: '<%=everyMin%>',
                 color_template: 'deepblue',
-                dboperation: 'updatepreference',
-                displaymode: 'updatepreference',
                 default_servicetype: '<carlos:encode value='<%= defaultServiceType %>' context="javaScriptBlock"/>',
                 mygroup_no: newGroupNo
             };

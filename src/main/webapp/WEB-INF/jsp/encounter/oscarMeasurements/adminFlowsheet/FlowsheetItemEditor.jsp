@@ -84,6 +84,8 @@
         </style>
         <%
             String flowsheetId = request.getParameter("flowsheetId");
+            // The kind of the item, because a measurement and a prevention can have the same name.
+            String kind = request.getParameter("kind");
             String measurementType = request.getParameter("measurementType");
         %>
         <script>
@@ -97,18 +99,18 @@
             function loadItem() {
                 <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                 <c:set var="__enc_2"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getFlowsheetItem&flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_2}' context="javaScript"/>", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetItemDetails?flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_2}' context="javaScript"/>", {},
                     function (xml) {
                         document.getElementById('displayName').value = xml.displayName;
                         document.getElementById('guideline').value = xml.guideline;
                         document.getElementById('graphable').value = xml.graphable;
                         document.getElementById('measuringInstruction').value = xml.measuringInstruction;
-                        document.getElementById('validations').value = xml.validationId;
+                        document.getElementById('validations').value = xml.validationId ?? '';
                     });
             }
 
             function loadValidations() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getValidations", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetValidations", {},
                     function (xml) {
                         var arr = [];
                         if (Array.isArray(xml.results)) {
@@ -124,7 +126,7 @@
                             }
                             $select.append(jQuery('<option>')
                                 .val(arr[i].id != null ? arr[i].id : '')
-                                .text(arr[i].name != null ? arr[i].name : ''));
+                                .text(arr[i].displayName != null ? arr[i].displayName : ''));
                         }
 
                         loadItem();
@@ -134,7 +136,7 @@
             function loadWarnings() {
                 <c:set var="__enc_3"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                 <c:set var="__enc_4"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getWarnings&flowsheetId=<carlos:encode value='${__enc_3}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_4}' context="javaScript"/>", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetItemWarnings?flowsheetId=<carlos:encode value='${__enc_3}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_4}' context="javaScript"/>", {},
                     function (xml) {
                         var tbody = jQuery("#warningTable tbody");
                         tbody.empty();
@@ -172,7 +174,7 @@
             function loadTargets() {
                 <c:set var="__enc_5"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                 <c:set var="__enc_6"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getTargets&flowsheetId=<carlos:encode value='${__enc_5}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_6}' context="javaScript"/>", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetItemTargets?flowsheetId=<carlos:encode value='${__enc_5}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_6}' context="javaScript"/>", {},
                     function (xml) {
                         var tbody = jQuery("#targetTable tbody");
                         tbody.empty();
@@ -208,7 +210,7 @@
             }
 
             function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=saveFlowsheetItem',
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemSave',
                     jQuery('#theForm').serialize(),
                     function (data) {
                         <c:set var="__enc_7"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
@@ -221,26 +223,19 @@
             function addNewWarning() {
                 <c:set var="__enc_8"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                 <c:set var="__enc_9"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddWarning?flowsheetId=<carlos:encode value='${__enc_8}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_9}' context="javaScript"/>';
+                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddWarning?flowsheetId=<carlos:encode value='${__enc_8}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_9}' context="javaScript"/>';
             }
 
             function addNewTarget() {
                 <c:set var="__enc_10"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                 <c:set var="__enc_11"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddTarget?flowsheetId=<carlos:encode value='${__enc_10}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_11}' context="javaScript"/>';
-            }
-
-            function updateDetails() {
-                var template = document.getElementById('template').value;
-
-                $.post('<%=request.getContextPath()%>/admin/Flowsheet?method=getTemplateDetails', {template: template}, function (data) {
-                    //  loadFlowsheet();
-                });
+                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetAddTarget?flowsheetId=<carlos:encode value='${__enc_10}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_11}' context="javaScript"/>';
             }
 
             function removeWarning(hash) {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=removeWarning', {
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemWarningRemove', {
                         flowsheetId: '<carlos:encode value='<%= flowsheetId %>' context="javaScriptBlock"/>',
+                        kind: '<carlos:encode value='<%= kind %>' context="javaScriptBlock"/>',
                         type: '<carlos:encode value='<%= measurementType %>' context="javaScriptBlock"/>',
                         hash: hash
                     },
@@ -250,8 +245,9 @@
             }
 
             function removeTarget(hash) {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=removeTarget', {
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemTargetRemove', {
                         flowsheetId: '<carlos:encode value='<%= flowsheetId %>' context="javaScriptBlock"/>',
+                        kind: '<carlos:encode value='<%= kind %>' context="javaScriptBlock"/>',
                         type: '<carlos:encode value='<%= measurementType %>' context="javaScriptBlock"/>',
                         hash: hash
                     },
@@ -269,6 +265,7 @@
     <p id="save-error" role="alert" hidden><fmt:message key="flowsheet.itemSaveError"/></p>
     <form name="theForm" id="theForm">
         <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="kind" value="<carlos:encode value='<%= kind %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
 
         <table style="width:20%">

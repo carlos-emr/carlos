@@ -36,11 +36,22 @@ that also offers the form issues a new token, as Add Service does, so adding ano
 works. The guard identifies repeated submissions of one rendering. It does not deduplicate records
 by content.
 
+The four add forms of the consultation directory (`/encounter/AddService`, `/encounter/AddSpecialist`,
+`/encounter/AddInstitution`, `/encounter/AddDepartment`) have a scope each. `ConsultationDirectorySubmission` claims the
+token before the entries are checked, so a form that is refused can be sent again. A repeat of a stored form shows the
+confirmation again, with the name of the stored entry. An update carries no token: sending it again stores the same values.
+
 The Add pregnancy form uses `PREGNANCY_CREATE`, bound to its authorized patient. Both the first
 successful POST and a saved replay redirect to that patient's pregnancy history. The patient-row
 lock also prevents two different forms from creating concurrent current episodes. The token is
 still needed after completion: replaying an old create must not start another episode. Opening
 Add again issues a fresh token for an intentional later pregnancy.
+
+Add Clinic Message uses `CLINIC_MESSAGE_ADD` and Add Issue uses `ISSUE_ADD`, both without a binding.
+`ClinicMessageController.edit` and `IssueAdminController.edit` issue the token for a new record, and
+a refused form is shown again with a new one. What they record is a SHA-256 of the posted fields: a
+repeat with the same fields goes to the list as the first save did, one with other fields (the user
+went back and changed the text) is refused as `UNCONFIRMED`. Forms of stored records carry no token.
 
 The Messenger compose page uses `MESSENGER_SEND` for every way a message is written: new,
 reply, reply all, forward, and a refused send shown again. `CreateMessage.jsp` issues the token
@@ -58,12 +69,12 @@ confirmation would report a message as sent that never was, so the compose page 
 with HTTP 409, what was submitted and `messenger.CreateMessage.msgChangedAfterSend`; that
 rendering has a new token, and sending from it delivers the changed message once.
 
-The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for Submit,
-Submit And Print Preview and Submit And Fax. The spinner that covers the page stops a second mouse
+The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for its three
+save buttons (`/encounter/RequestConsultationCreate`, `…CreateAndPrintPreview`, `…CreateAndFax`). The spinner that covers the page stops a second mouse
 click, but not a second Enter, and the print preview and the fax cover page are rendered straight
 from the POST, so a reload sends the form again. `ConsultationFormRequest.jsp` issues a token at
 each rendering of a new request, a refused one shown again included.
-`EctConsultationFormRequestController` claims it after the privilege checks and before it validates
+`ConsultationRequestController` claims it after the privilege checks and before it validates
 anything, because the first save has used up a drawn signature and the signature check would ask a
 repeat to sign again. What it records (`ConsultationCreateSubmission`) is the request's id, a
 SHA-256 of the posted fields, and whether the save warned that the signature was left out. A
@@ -100,21 +111,17 @@ The Group Appointment page (`appointment/appointmentgrouprecords`) uses `APPOINT
 its four group actions: Add Group Appointment, Group Update, Group Cancel and Group Delete. Group
 Update needs it most: its first click removes the appointments it names and books them again, so
 a second click of the same page met changed versions and was answered with the 409 appointment
-conflict page, telling a user whose change had saved that nothing was saved. The actions still
-write from the page's scriptlet, so the gate, `ViewAppointmentSelfPostController`, holds the claim
-(`AppointmentGroupSubmission`):
+conflict page, telling a user whose change had saved that nothing was saved. Each action has its own
+address, and `AppointmentGroupController` holds the claim:
 
-- After its method and privilege checks, and before the page validates or writes anything, the
-  gate claims the posted token. A request without one is rendered through the route's `success`
-  result exactly as before.
-- For a claimed request the gate runs the page itself, with the claim in a request attribute, and
-  closes the claim once the page has run, however it ended. The page reports
-  `AppointmentGroupSubmission.storageStarted()` before the first booking (Add Group Appointment
-  commits each booking on its own) or before its group-edit transaction commits, and `saved()`
-  with the action's name once the writes are durable.
-- A repeat of the same action is answered with `groupSaved` (`appointmentGroupSaved.jsp`), the
-  page the first save ended on: the success message, a refresh of the day sheet and the popup
-  closing. Another action of a saved rendering (Group Cancel after Group Update) is refused as
+- It claims the posted token before anything is validated or written. A request without one is
+  carried out each time.
+- `AppointmentGroupService` reports `storageStarted()` before each booking of Add Group Appointment,
+  which commits each on its own, or before the transaction of the other three actions commits. The
+  controller calls `saved()` with the name of the action once the writes are durable, and closes the
+  claim however the action ended.
+- A repeat of the same action is answered with `appointmentGroupResult.jsp`, the page the first save
+  ended on: the success message, a refresh of the day sheet and the popup closing. Another action of a saved rendering (Group Cancel after Group Update) is refused as
   `STALE`; the update's page would report a cancellation that never happened.
 - A press that wrote nothing (nothing ticked, a rolled-back group edit, or the page's own refusal
   of a stale form) leaves the token free. A rendering that has not saved therefore still reaches
@@ -128,16 +135,15 @@ under "Stale Edit Appointment forms" below.
 
 Add a Provider Record (`admin/ProviderAddARecord`) uses `PROVIDER_ADD`, with no binding. With
 automatic provider numbers (`AUTO_GENERATE_PROVIDER_NO`) a second click was given a number of its
-own and added the provider twice. The page that answers the post also writes the provider, so
-`ProviderAddARecordController` runs it for a claimed submission in the same way as the group gate
-above (`ProviderAddSubmission`):
+own and added the provider twice. `ProviderRecordController` holds the claim:
 
 - It claims the token after the privilege, method, site and phone checks. The phone error page
   posts the whole form again and carries the token with it.
-- The page reports `storageStarted()` in the transaction that stores the provider, and `saved()`
-  after its last write. The sites and the billing centre are stored after the provider; when one
-  of them fails, a repeat is refused as `UNCONFIRMED` instead of being told that all is well. A
-  provider number that is already in use writes nothing and leaves the token free.
+- `ProviderRecordPersister` stores the provider, the sites and the billing centre in one
+  transaction. It reports `storageStarted()` there before anything is written, and the controller
+  calls `saved()` after the commit. A save that was rolled back, and a provider number that is
+  already in use, leave the token free. After a commit whose outcome nobody knows, a repeat is
+  refused as `UNCONFIRMED` instead of being told that all is well.
 - A repeat with the same entries, compared by a SHA-256 of the posted fields, is answered with
   `providerSaved` (`providerAddRecordSaved.jsp`), the page of the first save. Other entries in a
   form that has saved come from a user who went back to add the next provider; they are refused as
@@ -334,7 +340,7 @@ clicked on the day sheet, was silently undone.
   nothing to paste.
 - The group page (`appointmentgrouprecords.jsp`) echoes the edit form's fields and lists each
   matching appointment with its own `appointment_version<N>`. Group Update, Group Cancel and Group
-  Delete run in one transaction that first calls `AppointmentEditConflict.staleUnderLock()` for the
+  Delete run in one transaction of `AppointmentGroupService`, which first locks and compares the
   form's appointment and every ticked row. The repeat page's `RecurringAppointmentService.apply()`
   compares the version with the anchor row it already locks.
 - A stale form whose fields the appointment already holds is not a conflict: it is the second
@@ -356,38 +362,36 @@ stores none of its fields and leaves session B's cancellation in place.
 
 ## Stale task (tickler) edits and list actions
 
-Two tickler screens wrote over another user's change in the same way.
+Two tickler screens can write over another user's change in the same way.
 
 **Edit Tickler popup.** The popup posts the status, priority, assignee and service date it showed,
-and `EditTicklerController` wrote each one that differed from the stored row. A popup opened before
-another user completed the task put it back to Active when it only meant to raise the priority.
+and each one that differs from the stored row is written. A popup opened before another user
+completed the task would put it back to Active when it only means to raise the priority.
 
 - `ticklerEdit.jsp` renders `ticklerVersion` (`TicklerEditVersion.of`): a SHA-256 over the fields
   the form writes, the row's `update_date` and the number of comments. `update_date` alone is not
   enough because it is stored to the second.
-- With a version, the action calls `TicklerManager.getTicklerForUpdate()` first in its
+- `TicklerEditService.edit()` calls `TicklerManager.getTicklerForUpdate()` first in its
   transaction. `TicklerDao.findForUpdate()` locks the row and reads it again under the lock, so
   the comparison and every write (attachments, comment, fields, history) see the same tickler.
-- A mismatch writes nothing: HTTP 409 and the `staleRefused` result
-  (`ticklerEditStaleRefused.jsp`, sentinel `#tickler-edit-stale`). The popup shows
+- A mismatch writes nothing: HTTP 409 and the page `ticklerEditStaleRefused.jsp`
+  (sentinel `#tickler-edit-stale`). The popup shows
   `tickler.ticklerEdit.stale.error` in its error banner and in one alert, and leaves the Update
   button disabled: the form can only be reopened.
-- A post with no version is saved without the check. Replay tooling drops `ticklerVersion`.
+- A post with no version is saved without the comparison. Replay tooling drops `ticklerVersion`.
 
-**Task lists.** The lists post only the ticked task numbers, and `updateStatus` applied the
-requested status whatever the row held. A list loaded before another user deleted a task
-brought it back as Completed.
+**Task lists.** A list loaded before another user deleted a task still shows it as Active, and its
+Complete must not bring the task back.
 
 - Each checkbox carries `data-rendered-status`. `ticklerStaleSelection.jspf` (included in the
   bulk form of `ticklerMain.jsp` and `ticklerDemoMain.jsp`) wraps the form's `submit()` and posts
   the ticked rows as `ticklerRendered` (`<tickler_no>:<status>` pairs in one field, so a long list
   does not multiply request parameters).
-- `DbTicklerMainController` and `DbTicklerDemoMainController` call
-  `TicklerManager.updateStatusIfCurrent(..., renderedStatus, status)`. Under the row lock it
+- `TicklerStatusController` hands the ticked tasks to `TicklerStatusService`, which calls
+  `TicklerManager.updateStatusIfCurrent(..., renderedStatus, status)` for each. Under the row lock it
   returns `APPLIED`, `UNCHANGED` (the task already has the requested status) or `STALE` (the
-  status is no longer the one the list showed). Without a rendered status the change is applied
-  as before, except that a Deleted task is never changed to Completed.
-- Stale tasks are left as they are; the other ticked tasks are still applied. The action
+  status is no longer the one the list showed). Without a rendered status the change is applied, except that a Deleted task is never changed to Completed.
+- Stale tasks are left as they are; the other ticked tasks are still applied. The controller
   remembers the refused task numbers in the session (`TicklerRenderedStatus`) and the list it
   redirects to names each one once, with patient, message and current status
   (`#ticklerStaleSelection`). A refused task is not counted in `failCount`.

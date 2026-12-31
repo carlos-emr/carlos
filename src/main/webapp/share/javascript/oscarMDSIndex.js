@@ -903,7 +903,11 @@ function bulkInboxAction(url, filelabs) {
                     location.reload();
                 }
 
-                jQuery("#dialog").dialog("close");
+                // The list of a patient's reports has no dialog, and does not load its script.
+                const dialog = jQuery("#dialog");
+                if (dialog.length) {
+                    dialog.dialog("close");
+                }
             }
         },
         error: function (xhr) {

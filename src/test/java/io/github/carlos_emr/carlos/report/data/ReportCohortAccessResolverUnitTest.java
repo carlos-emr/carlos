@@ -547,9 +547,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             ReportCohortAccessResolver resolver = org.mockito.Mockito.spy(new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false));
 
-            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
-            data.setLoggedInInfo(loggedInInfo);
-            data.setCohortAccessResolver(resolver);
+            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""),
+                    loggedInInfo, securityInfoManager, resolver);
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");
@@ -620,9 +619,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
             when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(false);
 
             var resolver = new ReportCohortAccessResolver(securityInfoManager, providerDataDao, demographicDao, siteDao, () -> false);
-            var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
-            data.setLoggedInInfo(loggedInInfo);
-            data.setCohortAccessResolver(resolver);
+            var data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""),
+                    loggedInInfo, securityInfoManager, resolver);
             var properties = new Properties();
             properties.setProperty("db_name", "testdb");
 
@@ -655,9 +653,8 @@ class ReportCohortAccessResolverUnitTest extends CarlosUnitTestBase {
 
             ReportCohortAccessResolver resolver = new ReportCohortAccessResolver(
                     securityInfoManager, providerDataDao, demographicDao, siteDao, () -> true);
-            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""));
-            data.setLoggedInInfo(loggedInInfo);
-            data.setCohortAccessResolver(resolver);
+            RptByExampleData data = new RptByExampleData(props -> DriverManager.getConnection(url, "sa", ""),
+                    loggedInInfo, securityInfoManager, resolver);
 
             Properties props = new Properties();
             props.setProperty("db_name", "testdb");

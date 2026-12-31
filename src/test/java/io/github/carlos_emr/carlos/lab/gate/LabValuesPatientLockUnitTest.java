@@ -7,9 +7,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -26,6 +26,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,8 +41,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
  * Patient locks on the cumulative lab-value table and graph. The JSPs' demographic lookup enforces
  * only {@code _demographic$N}; the gates must also refuse an {@code _eChart$N} lock (both reach
@@ -55,14 +54,18 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
 
     /** Each gate with the patient parameter and JSP it forwards to. */
     enum Gate {
-        VALUES("demo", "labValues.jsp"), GRAPH("demographic_no", "labValuesGraph.jsp");
+        VALUES("demo", "showValues", "labValues"), GRAPH("demographic_no", "showGraph", "labValuesGraph");
 
         final String patientParameter;
+        final String handler;
         final String jsp;
+        final String page;
 
-        Gate(String patientParameter, String jsp) {
+        Gate(String patientParameter, String handler, String page) {
             this.patientParameter = patientParameter;
-            this.jsp = jsp;
+            this.handler = handler;
+            this.jsp = page + ".jsp";
+            this.page = "lab/CA/ON/" + page;
         }
     }
 
@@ -101,11 +104,11 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     }
 
     private String execute(Gate gate) throws Exception {
-        DeclaredRights.check(newController(ViewLabValuesGraphController.class), "execute", security, request);
-        return switch (gate) {
-            case VALUES -> newController(ViewLabValuesController.class).execute(request, response);
-            case GRAPH -> newController(ViewLabValuesGraphController.class).execute(request, response);
-        };
+        return execute(gate, request);
+    }
+
+    private String execute(Gate gate, MockHttpServletRequest sent) throws Exception {
+        return PageRequests.answer(new LabValuesController(security), gate.handler, security, sent, response);
     }
 
     @ParameterizedTest
@@ -114,7 +117,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     void shouldForwardToValues_whenRequestedPatientIsUnlocked(Gate gate) throws Exception {
         request.setParameter(gate.patientParameter, "123");
 
-        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(security).isAllowedAccessToPatientRecord(login, 123);
         assertThat(response.getStatus()).isEqualTo(200);
@@ -158,12 +161,12 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
 
         // A lab-only user still gets the lab graph page, but the page is told to leave medications out.
-        assertThat(newController(ViewLabValuesGraphController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
+        assertThat(execute(Gate.GRAPH)).isEqualTo(Gate.GRAPH.page);
+        assertThat(request.getAttribute(LabValuesController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(true);
-        assertThat(newController(ViewLabValuesGraphController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(true);
+        assertThat(execute(Gate.GRAPH)).isEqualTo(Gate.GRAPH.page);
+        assertThat(request.getAttribute(LabValuesController.MEDICATIONS_ALLOWED)).isEqualTo(true);
     }
 
     @ParameterizedTest
@@ -174,9 +177,9 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "00123");
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(mayReadRx);
 
-        assertThat(newController(ViewLabValuesGraphController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(Gate.GRAPH)).isEqualTo(Gate.GRAPH.page);
 
-        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
+        assertThat(request.getAttribute(LabValuesController.MEDICATIONS_ALLOWED)).isEqualTo(mayReadRx);
         verify(security).hasPrivilege(login, "_rx", "r", "123");
         verify(security, never()).hasPrivilege(login, "_rx", "r", "00123");
     }
@@ -187,13 +190,13 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, "_rx", "r", "123")).thenReturn(false);
         when(security.hasPrivilege(login, "_rx", "r", "456")).thenReturn(true);
         request.setParameter("demographic_no", "123");
-        newController(ViewLabValuesGraphController.class).execute(request, response);
-        assertThat(request.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
+        execute(Gate.GRAPH);
+        assertThat(request.getAttribute(LabValuesController.MEDICATIONS_ALLOWED)).isEqualTo(false);
 
         MockHttpServletRequest none = new MockHttpServletRequest("GET", "/lab/CA/ON/values");
         sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(none)).thenReturn(login);
-        newController(ViewLabValuesGraphController.class).execute(none, response);
-        assertThat(none.getAttribute(ViewLabValuesGraphController.MEDICATIONS_ALLOWED)).isEqualTo(false);
+        execute(Gate.GRAPH, none);
+        assertThat(none.getAttribute(LabValuesController.MEDICATIONS_ALLOWED)).isEqualTo(false);
     }
 
     static Stream<Arguments> noPatientValues() {
@@ -208,7 +211,7 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
             request.setParameter(gate.patientParameter, value);
         }
 
-        assertThat(execute(gate)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(execute(gate)).isEqualTo(gate.page);
 
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
@@ -220,12 +223,12 @@ class LabValuesPatientLockUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("malformedPatients")
     @DisplayName("should answer 400 without a patient check when the patient parameter is malformed")
-    void shouldAnswerBadRequest_whenPatientParameterIsMalformed(Gate gate, String value) throws Exception {
+    void shouldAnswerBadRequest_whenPatientParameterIsMalformed(Gate gate, String value) {
         request.setParameter(gate.patientParameter, value);
 
-        assertThat(execute(gate)).isEqualTo(PageSupport.NONE);
+        assertThatThrownBy(() -> execute(gate)).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(400));
 
-        assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsByteArray()).isEmpty();
         verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
         verifyNoInteractions(labValues, demographics);

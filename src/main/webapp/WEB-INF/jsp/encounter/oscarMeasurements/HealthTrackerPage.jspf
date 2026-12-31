@@ -1179,9 +1179,8 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                <%-- EctDeleteDataController, which this button posts to, requires
-                     _measurement d -- gate the control on the same privilege so a
-                     role never sees an enabled Delete the endpoint will refuse. --%>
+                <%-- The address this button posts to requires _measurement d: a role
+                     without it must not see an enabled Delete that would be refused. --%>
                 <security:oscarSec roleName="<%=roleName$%>" objectName="_measurement" rights="d">
                     <button type="button" class="btn btn-danger" id="deleteButton" disabled>Delete</button>
                 </security:oscarSec>
@@ -1439,10 +1438,10 @@
                 var id = document.getElementById('deleteId').value;
                 var ycoordValue = document.getElementById('ycoord').value;
                 var body = new URLSearchParams();
-                body.append('id', id);
+                body.append('demographicNo', demographicNo);
                 body.append('deleteCheckbox', id);
 
-                fetch(contextPath + '/encounter/oscarMeasurements/DeleteData2', {
+                fetch(contextPath + '/encounter/oscarMeasurements/DeleteData', {
                     method: 'POST',
                     credentials: 'same-origin',
                     headers: {

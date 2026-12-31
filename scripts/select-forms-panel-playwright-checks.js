@@ -3,11 +3,9 @@
 /*
  * Browser regression checks for the Administration > Forms/eForms > Select Forms panel.
  *
- * Issue #3377: Add, Delete, Move Up, and Move Down each POST the shared form to
- * /form/select, whose response is injected into #dynamic-content by the administration
- * AJAX handler. When the success result was a servlet-dispatch forward to the
- * /form/setupSelect action path, that response came back as HTTP 200 with an empty body and
- * the panel rendered white. This script drives all four buttons through the real
+ * Issue #3377: Add, Delete, Move Up, and Move Down each POST the shared form to an address
+ * of their own, whose response is injected into #dynamic-content by the administration
+ * AJAX handler. An answer of HTTP 200 with an empty body leaves the panel white. This script drives all four buttons through the real
  * administration shell and asserts the panel keeps rendering.
  *
  * The check is state-neutral: it adds an available form, moves it up and back down, then
@@ -179,11 +177,18 @@ async function readPanel(page) {
  * proves the new markup landed, and that holds even when a no-op action returns byte-identical
  * markup.
  */
+const ADDRESS_OF_BUTTON = {
+  '#add': '/form/ShowForms',
+  '#delete': '/form/HideForms',
+  '#up': '/form/MoveFormsUp',
+  '#down': '/form/MoveFormsDown',
+};
+
 async function clickPanelButton(page, { buttonSelector, listName, formName, label }) {
   const previousForm = await page.locator('#dynamic-content #selectForm').elementHandle();
   const responsePromise = page.waitForResponse(
     (response) => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/form/select'),
+      && new URL(response.url()).pathname.endsWith(ADDRESS_OF_BUTTON[buttonSelector]),
     { timeout: 30000 },
   );
 
@@ -204,7 +209,7 @@ async function clickPanelButton(page, { buttonSelector, listName, formName, labe
   const responseChars = (await response.text()).length;
   assert(
     responseChars >= MIN_PANEL_CHARS,
-    `${label}: POST /form/select returned ${response.status()} with ${responseChars} characters;`
+    `${label}: POST ${ADDRESS_OF_BUTTON[buttonSelector]} returned ${response.status()} with ${responseChars} characters;`
       + ' the AJAX handler needs the re-rendered Select Forms panel in the response'
       + ' (issue #3377 blank panel)',
   );

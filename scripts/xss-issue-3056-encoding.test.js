@@ -9,25 +9,17 @@ const assert = require('node:assert/strict');
 const ROOT = path.join(__dirname, '..');
 const read = relPath => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('#2766 providerSignature.jsp encodes stored provider signature and returns on null session', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp');
-  assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /response\.sendRedirect\(request\.getContextPath\(\)\s*\+\s*"\/logout\.htm"\);\s*return;/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*sig\.getSignature\(curUser_no\)\s*%>'\s+context="html"\s*\/>/);
-  assert.doesNotMatch(
-    source.replace(/<carlos:encode[^]*?\/>/g, ''),
-    /<%=\s*sig\.getSignature\(curUser_no\)\s*%>/
-  );
-});
-
-test('#2775 providerAddress.jsp encodes all address inputs and completion summary', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerAddress.jsp');
-  assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /response\.sendRedirect\(request\.getContextPath\(\)\s*\+\s*"\/logout\.htm"\);\s*return;/);
-  for (const field of ['address', 'city', 'province', 'postal']) {
-    assert.match(source, new RegExp(`name="${field}"\\s+value="<carlos:encode\\s+value='<%=\\s*${field}\\s*%>'\\s+context="htmlAttribute"\\s*/>"`));
-    assert.match(source, new RegExp(`<carlos:encode\\s+value='<%=\\s*${field}\\s*%>'\\s+context="html"\\s*/>`));
+test('#2766 providerSignature.jsp and editSignature.jsp encode the text signature of the provider', () => {
+  const shown = read('src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp');
+  assert.match(shown, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
+  assert.match(shown, /<carlos:encode\s+value="\$\{signature\}"\s*\/>/);
+  const form = read('src/main/webapp/WEB-INF/jsp/provider/editSignature.jsp');
+  assert.match(form, /<carlos:encode\s+value="\$\{signature\}"\s+context="htmlAttribute"\s*\/>/);
+  for (const page of [shown, form]) {
+    assert.doesNotMatch(page.replace(/<carlos:encode[^]*?\/>/g, ''), /<%=|\$\{signature\}/);
   }
+  assert.match(read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderSignatureController.java'),
+    /@Controller\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public class/);
 });
 
 test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and keep safe rich text', () => {
@@ -41,11 +33,12 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   const mainMenu = read('src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp');
   assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(rbuHtml\.getValue\(\)\)/);
 
-  const resourceBaseUrl = read('src/main/webapp/WEB-INF/jsp/admin/resourcebaseurl.jsp');
-  assert.match(resourceBaseUrl, /HelpHtmlSanitizer\.sanitizeForStorage\(upHtml\.getValue\(\)\)/);
-  assert.match(resourceBaseUrl, /String sanitizedHelpHtml = saveDetails\s*\? HelpHtmlSanitizer\.sanitizeForStorage\(request\.getParameter\(detailsProperty\)\)/);
-  assert.match(resourceBaseUrl, /boolean helpHtmlTooLong = saveDetails && !HelpHtmlSanitizer\.fitsInStorage\(sanitizedHelpHtml\);\s*if \(helpHtmlTooLong\) \{\s*response\.setStatus\(HttpServletResponse\.SC_BAD_REQUEST\);\s*\} else if \(saveWebsite \|\| saveDetails\)/);
-  assert.match(resourceBaseUrl, /synchronized \(HELP_SETTING_WRITE_LOCK\) \{\s*updateHelp\.executeWithoutResult\(status -> \{[^]*propertyDao\.saveProp\(selectedProperty, selectedValue\);[^]*propertyDao\.delete\(propertyDao\.getProp\(otherProperty\)\);\s*\}\);\s*\}/);
+  const helpLink = read('src/main/webapp/WEB-INF/jsp/admin/helpLink.jsp');
+  assert.doesNotMatch(helpLink, /<%=/);
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/admin/web/HelpLinkController.java');
+  assert.match(controller, /String details = HelpHtmlSanitizer\.sanitizeForStorage\(html\);\s*if \(!HelpHtmlSanitizer\.fitsInStorage\(details\)\)/);
+  const service = read('src/main/java/io/github/carlos_emr/carlos/admin/service/HelpLinkService.java');
+  assert.match(service, /HelpHtmlSanitizer\.sanitizeForStorage\(stored\.getValue\(\)\)/);
 
   const month = read('src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp');
   assert.doesNotMatch(month, /resourcehelpHtml|resource_helpHtml/);
@@ -68,10 +61,12 @@ test('#2776 preference_action.jsp guards missing provider_no with 400 and URI-en
   assert.doesNotMatch(source, /parameters\.get\("provider_no"\)\[0\]/);
 });
 
-test('#2771 providerPreferenceQuickLinksAction.jsp sanitizes action parameter before logging', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerPreferenceQuickLinksAction.jsp');
-  assert.match(source, /import="io\.github\.carlos_emr\.carlos\.utility\.LogSafe"/);
-  assert.match(source, /error\("Missing action case\. action=\{\}",\s*LogSafe\.sanitize\(action\)\)/);
+test('#2771 the quick links of the preferences log no request value and take no parameter that names the operation', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
+  assert.doesNotMatch(controller, /[Ll]ogger/);
+  assert.doesNotMatch(controller, /getParameter/);
+  assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkAdd"\)\s*public String addQuickLink\(@RequestParam String name, @RequestParam String url,/);
+  assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkRemove"\)\s*public String removeQuickLink\(@RequestParam String name,/);
 });
 
 test('#2426 demographicswipe.jsp encodes card fields once for the linked confirmation handler', () => {
@@ -128,10 +123,10 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(reportHome, /<option\s+value="<%=\s*SafeEncode\.forHtmlAttribute\(value\)\s*%>"><%=\s*SafeEncode\.forHtmlContent\(templateGroups\.get\(i\)\)\s*%>/);
 
   const fixRoles = read('src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp');
-  assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='<%=\s*String\.valueOf\(role\.getId\(\)\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*role\.getName\(\)\s*%>'\s*\/>/);
+  assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='\${role\.id}'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='\${role\.name}'\s*\/>/);
 
   const groupAcl = read('src/main/webapp/WEB-INF/jsp/admin/groupnoacl.jsp');
-  assert.match(groupAcl, /<carlos:encode\s+value='<%=\s*provider\.getLastName\(\)\s*%>'\s*\/>,\s*<carlos:encode\s+value='<%=\s*provider\.getFirstName\(\)\s*%>'\s*\/>/);
+  assert.match(groupAcl, /<carlos:encode\s+value='\${provider\.lastName}'\s*\/>,\s*<carlos:encode\s+value='\${provider\.firstName}'\s*\/>/);
 });
 
 test('#5837 formGrowth0_36.jsp encodes JS dateOfBirth and all persisted form inputs', () => {
@@ -171,15 +166,12 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
   }
 
   const planner = read('src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp');
-  assert.match(planner, /SafeEncode\.forUriComponent\(demographic_no\)/);
-  assert.match(planner, /SafeEncode\.forUriComponent\(form_no\)/);
+  assert.match(planner, /int patient = \(Integer\) request\.getAttribute\("demographicNo"\)/);
+  assert.match(planner, /int formId = \(Integer\) request\.getAttribute\("formId"\)/);
+  assert.doesNotMatch(planner, /getParameter\(/);
 });
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {
-  const userPref = read('src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceFieldComposer.java');
-  assert.match(userPref, /SafeEncode\.forHtmlAttribute/);
-  assert.match(userPref, /SafeEncode\.forHtmlContent/);
-
   const findProvider = read('src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp');
   assert.match(findProvider, /<carlos:encode\s+value='<%=\s*sp\s*%>'\s+context="javaScriptAttribute"\s*\/>/);
   assert.match(findProvider, /<carlos:encode\s+value='<%=\s*spnl\s*%>'\s+context="html"\s*\/>/);

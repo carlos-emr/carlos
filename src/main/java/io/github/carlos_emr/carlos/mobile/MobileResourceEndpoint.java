@@ -22,7 +22,7 @@ import java.util.Set;
  */
 @Component
 class MobileResourceEndpoint {
-    private static final String PREFIX = "/mobile/v1/";
+    static final String PREFIX = "/mobile/v1/";
     private static final String CAPABILITIES = "/mobile/v1/capabilities";
     private static final String LOGOUT = "/mobile/v1/logout";
     private static final String ME = "/mobile/v1/me";

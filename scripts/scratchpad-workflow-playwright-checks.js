@@ -12,8 +12,7 @@ function popupFrom(page, locator, recorder, label) {
 
 function isSave(response) {
   return new URL(response.url()).pathname.endsWith('/Scratch')
-    && response.request().method() === 'POST'
-    && !new URLSearchParams(response.request().postData() || '').has('method');
+    && response.request().method() === 'POST';
 }
 
 async function closeSavedEditor(page) {

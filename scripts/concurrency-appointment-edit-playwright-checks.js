@@ -114,7 +114,7 @@ async function workflow(s) {
     });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'alert', 'The stale status click raised no alert to the user');
     await aSheet.waitForTimeout(300);
-    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/provider\/providercontrol$/, appConsole: /^Error: HTTP 409/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 409, path: /\/provider\/AddStatus$/, appConsole: /^Error: HTTP 409/ });
     h.assert(sql.value(apptStatus(statusId)) === advanced, 'The refused stale status click changed the status again');
   });
 
@@ -147,7 +147,7 @@ async function workflow(s) {
     await openDaySheet(aSheet, s.config, query);
     // The refused status fetch's unread 409 body is reported aborted when the sheet navigates away.
     await aSheet.waitForTimeout(400);
-    consumeAbortedFetch(s.recorder, staleClickMark, /\/provider\/providercontrol$/);
+    consumeAbortedFetch(s.recorder, staleClickMark, /\/provider\/AddStatus$/);
     await openDaySheet(bSheet, s.config, query);
     const aEdit = await openEdit(s, s.context, aSheet, cancelId, 'edit-a');
     const bEdit = await openEdit(s, b.context, bSheet, cancelId, 'edit-b');

@@ -10,7 +10,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import io.github.carlos_emr.carlos.dxresearch.service.DxAssociationRebuildService;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -45,11 +44,10 @@ class DxAssociationControlsJspIntegrationTest {
         }
         when(security.hasPrivilege(ADMIN, "_admin", "w", null)).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(DxResearchLoadAssociationsController.class, () -> newController(DxResearchLoadAssociationsController.class))
+                .controller(DxAssociationsController.class, () -> newController(DxAssociationsController.class))
                 .grantRole("doctor", "x", security)
                 .bean(DxDao.class, mock(DxDao.class))
                 .bean(DxAssociationRebuildService.class, mock(DxAssociationRebuildService.class))
-                .bean(PlatformTransactionManager.class, mock(PlatformTransactionManager.class))
                 .start();
     }
 

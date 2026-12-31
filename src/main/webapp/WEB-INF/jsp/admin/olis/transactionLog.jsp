@@ -55,8 +55,13 @@
             <form method="get" action="${carlos:forHtmlAttribute(logUrl)}" class="row g-2 align-items-end" autocomplete="off">
                 <div class="col-md-2">
                     <label for="olisTxDemographicNo" class="form-label small mb-1"><fmt:message key="olis.transactionLog.filter.demographicNo"/></label>
-                    <input id="olisTxDemographicNo" name="demographicNo" type="text" class="form-control form-control-sm"
-                           value="${carlos:forHtmlAttribute(olisDemoFilter)}"/>
+                    <input id="olisTxDemographicNo" name="demographicNo" type="text"
+                           class="form-control form-control-sm${olisDemoFilterInvalid ? ' is-invalid' : ''}"
+                           value="${carlos:forHtmlAttribute(olisDemoFilter)}"
+                           aria-invalid="${olisDemoFilterInvalid ? 'true' : 'false'}"<c:if test="${olisDemoFilterInvalid}"> aria-describedby="olisTxDemographicNoError"</c:if>/>
+                    <c:if test="${olisDemoFilterInvalid}">
+                        <div id="olisTxDemographicNoError" class="invalid-feedback" role="alert"><fmt:message key="ereferral.admin.audit.error.patient"/></div>
+                    </c:if>
                 </div>
                 <div class="col-md-2">
                     <label for="olisTxLimit" class="form-label small mb-1"><fmt:message key="olis.transactionLog.filter.limit"/></label>
@@ -115,7 +120,7 @@
                         <td><carlos:encode value="${tx.errorCategory}"/> <carlos:encode value="${tx.diagnosticCode}"/></td>
                     </tr>
                 </c:forEach>
-                <c:if test="${empty olisTransactions}">
+                <c:if test="${empty olisTransactions and not olisDemoFilterInvalid}">
                     <tr><td colspan="14" class="text-body-secondary text-center py-3"><fmt:message key="olis.transactionLog.empty"/></td></tr>
                 </c:if>
                 </tbody>

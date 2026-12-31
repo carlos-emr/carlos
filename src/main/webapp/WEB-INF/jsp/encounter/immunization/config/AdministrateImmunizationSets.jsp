@@ -1,4 +1,4 @@
-<%@ page import="io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData" %><%--
+<%--
 
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
     This software is published under the GPL GNU General Public License.
@@ -29,6 +29,7 @@
 
 --%>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -49,16 +50,8 @@
     }
 %>
 
-<%
-    int stat = 0;
-    stat = request.getParameter("stat") != null ? Integer.parseInt(request.getParameter("stat")) : stat;
-    stat = request.getAttribute("stat") != null ? Integer.parseInt((String) request.getAttribute("stat")) : stat;
-    boolean deletedList = stat == 0 ? false : true;
-
-    EctImmImmunizationSetData immuSets = new EctImmImmunizationSetData();
-    immuSets.estImmunizationVecs(stat);
-
-%>
+<c:set var="changeAddress" value="${deletedList ? '/encounter/immunization/config/restoreImmunizationSet'
+        : '/encounter/immunization/config/deleteImmunizationSet'}"/>
 
 <html>
 
@@ -115,54 +108,49 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn"></td>
-            <td class="MainTableRightColumn"><form action="${pageContext.request.contextPath}/encounter/immunization/config/deleteImmunizationSet" method="post">
+            <td class="MainTableRightColumn"><form action="${pageContext.request.contextPath}${changeAddress}" method="post">
                 <table width="50%" border=0 cellspacing=1>
                     <tr>
                         <th>&nbsp;</th>
-                        <th><font color="red"><%=deletedList ? "(Deleted)" : ""%>
-                        </font> <fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgImmName"/>
+                        <th><font color="red"><c:if test="${deletedList}">(Deleted)</c:if></font> <fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgImmName"/>
                         </th>
                         <th><fmt:message key="encounter.immunization.config.administrativeImmunizationSets.msgDateCreated"/>
                         </th>
                     </tr>
-                    <%
-                        for (int i = 0; i < immuSets.setNameVec.size(); i++) {
-                            String name = (String) immuSets.setNameVec.elementAt(i);
-                            String id = (String) immuSets.setIdVec.elementAt(i);
-                            String createDate = (String) immuSets.createDateVec.elementAt(i);
-                    %>
-                    <tr bgcolor="<%= i%2==0? "#EEEEFF" : "#CCCCFF"%>">
+                    <c:forEach var="immunizationSet" items="${immunizationSets}" varStatus="line">
+                    <tr bgcolor="${line.index % 2 == 0 ? '#EEEEFF' : '#CCCCFF'}">
                         <td width="3%"><input type="checkbox" name="chkSetId"
-                                              value="<%=id%>"/></td>
+                                              value="${immunizationSet.id}"/></td>
                         <td width="70%"><a
-                                href="javascript:popupImmunizationSet(768,1024,'encounter/immunization/config/ImmunizationSetDisplay?setId=<%=id%>')">
-                            <carlos:encode value='<%= name %>' context="html"/>
+                                href="javascript:popupImmunizationSet(768,1024,'encounter/immunization/config/ImmunizationSetDisplay?setId=${immunizationSet.id}')">
+                            <carlos:encode value='${immunizationSet.name}' context="html"/>
                         </a></td>
-                        <td align="center"><%=createDate%>
+                        <td align="center"><fmt:formatDate value="${immunizationSet.createDate}" pattern="yyyy-MM-dd"/>
                         </td>
                     </tr>
-                    <%}%>
+                    </c:forEach>
                 </table>
                 <br/>
                 <table width="50%" border=0 cellspacing=1>
                     <tr>
                         <td>
-                            <% if (deletedList == true) { %> <button type="submit" name="operation" value="restore"><fmt:message
-                                    key="encounter.immunization.config.administrativeImmunizationSets.btnRestore"/></button>
-                            <% } else { %> <button type="submit" name="operation" value="delete"><fmt:message
-                                    key="encounter.immunization.config.administrativeImmunizationSets.btnDelete"/></button>
-                            <% } %>
+                            <button type="submit"><c:choose>
+                                <c:when test="${deletedList}"><fmt:message
+                                        key="encounter.immunization.config.administrativeImmunizationSets.btnRestore"/></c:when>
+                                <c:otherwise><fmt:message
+                                        key="encounter.immunization.config.administrativeImmunizationSets.btnDelete"/></c:otherwise>
+                            </c:choose></button>
                         </td>
                         <td align="right"><input type="button" name="Button"
                                                  value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnAddNew"/>"
                                                  onClick="javascript:goURL('encounter/immunization/config/ViewCreateImmunizationSetInit');">
-                            <% if (deletedList == true) { %> <input type="button" name="action"
+                            <c:choose><c:when test="${deletedList}"><input type="button" name="action"
                                                                     value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnSetlist"/>"
-                                                                    onClick="goURL('encounter/immunization/config/initConfig');"> <% } else { %>
+                                                                    onClick="goURL('encounter/immunization/config/initConfig');"></c:when><c:otherwise>
                             <input type="button" name="action"
                                    value="<fmt:message key="encounter.immunization.config.administrativeImmunizationSets.btnDelList"/>"
                                    onClick="goURL('encounter/immunization/config/initConfig?stat=2');">
-                            <% } %>
+                            </c:otherwise></c:choose>
                         </td>
                     </tr>
                 </table>

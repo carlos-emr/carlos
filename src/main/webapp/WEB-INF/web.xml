@@ -54,6 +54,18 @@
         <dispatcher>ERROR</dispatcher>
     </filter-mapping>
 
+    <!-- Times every request and notes how it ended, for logs/requests.log. It stands before the guards, so that
+         what they refuse is counted too. REQUEST only: a forward belongs to the request it is part of. The class
+         is RequestTimingFilter. -->
+    <filter>
+        <filter-name>requestTimingFilter</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>requestTimingFilter</filter-name>
+        <url-pattern>/*</url-pattern>
+    </filter-mapping>
+
     <!-- One COOP policy for static pages, redirects, forwards and early filter errors.
          Keep the response sanitizer outermost; this header-only filter must precede
          monitoring, WAF and login so short-circuit responses carry the policy. -->
@@ -430,7 +442,7 @@
         <filter-class>io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter</filter-class>
 		<init-param>
 			<param-name>exclusions</param-name>
-			<param-value>/messenger,/demographic/ViewDemographicEditDemographicJs,/demographic/ViewDemographicPrintDemographic,/demographic/DemographicPdfLabel,/provider/ViewSchedulePageJs,/form/native,/form/nativeHistory</param-value>
+			<param-value>/messenger,/demographic/DemographicExtensionScript,/demographic/ViewDemographicPrintDemographic,/demographic/DemographicPdfLabel,/provider/ViewSchedulePageJs,/form/native,/form/nativeHistory</param-value>
 		</init-param>
 	</filter>
 
@@ -501,6 +513,10 @@
     <!-- Keep the same session lock across servlet request wrappers. -->
     <listener>
         <listener-class>org.springframework.web.util.HttpSessionMutexListener</listener-class>
+    </listener>
+    <!-- Gives each request its number for the log. Stands before every other listener that a request calls. -->
+    <listener>
+        <listener-class>io.github.carlos_emr.carlos.app.tracing.RequestNumberListener</listener-class>
     </listener>
     <listener>
         <listener-class>io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanRequestListener</listener-class>
@@ -594,6 +610,8 @@
         <url-pattern>/</url-pattern>
         <url-pattern>/eform/efmformrtl_templates.jsp</url-pattern>
         <url-pattern>/library/eforms/signatureControl.jsp</url-pattern>
+        <!-- The clinic's pictures of the sign-in page: they are not files of the application. -->
+        <url-pattern>/loginResource/*</url-pattern>
     </servlet-mapping>
 
     <!-- The files a browser may load, by the container's file servlet. A file of any other type
@@ -709,20 +727,9 @@
 		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormPDFServlet</servlet-class>
 		<load-on-startup>1</load-on-startup>
 	</servlet>
-	<!-- No address of its own: report/reportResult.jsp calls it by name once it has made the report. -->
-	<servlet>
-		<servlet-name>reportDownload</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-	</servlet>
 	<servlet>
 		<servlet-name>OscarDownload</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.util.OscarDownload</servlet-class>
-		<load-on-startup>0</load-on-startup>
-	</servlet>
-	<servlet>
-		<servlet-name>BackupDownload</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.util.BackupDownload</servlet-class>
 		<load-on-startup>0</load-on-startup>
 	</servlet>
 	<servlet>
@@ -738,10 +745,6 @@
 	<servlet>
 		<servlet-name>ScatterPlotChartServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet</servlet-class>
-	</servlet>
-	<servlet>
-		<servlet-name>PatientListByAppt</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.report.data.PatientListByAppt</servlet-class>
 	</servlet>
 	<servlet>
 		<servlet-name>ImageRenderingServlet</servlet-name>
@@ -832,20 +835,12 @@
 		<url-pattern>/servlet/OscarDownload</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
-		<servlet-name>BackupDownload</servlet-name>
-		<url-pattern>/servlet/BackupDownload</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
 		<servlet-name>UploadTeleplanServlet</servlet-name>
 		<url-pattern>/servlet/oscar.DocumentTeleplanReportUploadServlet</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>ScatterPlotChartServlet</servlet-name>
 		<url-pattern>/servlet/io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.ScatterPlotChartServlet</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>PatientListByAppt</servlet-name>
-		<url-pattern>/patientlistbyappt</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>ImageRenderingServlet</servlet-name>
@@ -911,16 +906,6 @@
 	     </user-data-constraint>
     </security-constraint>
 	
-	<servlet>
-		<servlet-name>LoginResourceAction</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.login.LoginResourceAction</servlet-class>
-	</servlet>
-	
-	<servlet-mapping>
-		<servlet-name>LoginResourceAction</servlet-name>
-		<url-pattern>/loginResource/*</url-pattern>
-	</servlet-mapping>
-
 	<servlet>
 		<servlet-name>FhirSmartTerminalServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.integration.smart.web.FhirSmartTerminalServlet</servlet-class>

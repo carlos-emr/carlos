@@ -26,35 +26,13 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 /**
- * The fields of a request to {@link ObecController}.
+ * The period of a file for the overnight check of health cards.
  *
- * @since 2026-12-29
+ * @param xml_vdate the first day, as {@code yyyy-MM-dd}
+ * @param numDays the number of days after it
  */
-public class ObecForm {
-
-   private String xml_vdate;
-   private Integer numDays = 0;
-
-   public String getXml_vdate() {
-      return xml_vdate;
-   }
-
-   public void setXml_vdate(String id) {
-      this.xml_vdate = id;
-   }
-
-   public Integer getNumDays() {
-      return numDays;
-   }
-
-   public void setNumDays(Integer numDays) {
-      if (numDays != null) {
-          this.numDays = numDays;
-      }
-   }
+public record ObecForm(String xml_vdate, Integer numDays) {
 }

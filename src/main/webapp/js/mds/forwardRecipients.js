@@ -42,8 +42,8 @@
 (function () {
     'use strict';
 
-    /** The lab page builds its address to come back to from these (ReportReassignController). */
-    const FILTERS = ['providerNo', 'searchProviderNo', 'status', 'lname', 'fname', 'hnum'];
+    /** The list of reports is shown again with these filters. */
+    const FILTERS = ['searchProviderNo', 'status'];
 
     const byId = (id) => document.getElementById(id);
     const valuesOf = (list) => [...list.options].map((option) => option.value);

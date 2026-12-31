@@ -22,15 +22,13 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister;
@@ -43,54 +41,36 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-
-import org.apache.logging.log4j.Logger;
-import org.owasp.encoder.Encode;
-import org.springframework.web.bind.annotation.PostMapping;
-
-import java.io.IOException;
-import java.util.List;
 import java.util.stream.Collectors;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import java.util.stream.Stream;
+import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * POST-only save endpoint for the CARLOS Health Tracker
- * ({@code /encounter/oscarMeasurements/HealthTrackerUpdate}).
+ * Saves the values and the note that were entered on the CARLOS Health Tracker. The work is done in
+ * {@code io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker}.
  *
- * <p>Replaces the GPL2-only {@code FormUpdate2Action} the Health Tracker used to
- * share with the retired Indivica DiabFlowSheet page. All domain logic lives in
- * {@code io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker};
- * this class only does the web-layer work: reject unsafe HTTP methods, enforce
- * {@code _measurement w}, resolve the flowsheet the request named, and translate
- * the result into a response for the tracker.
+ * <p><b>Appointment link.</b> The tracker carries the chart's appointment through navigation and submission.
+ * Verify it still belongs to this patient before writing either measurements or a note. The latest schedule
+ * selection in the session can belong to a different visit of the same patient (#7486).
  *
- * <p><b>Appointment link.</b> The tracker carries the chart's appointment through
- * navigation and submission. Verify it still belongs to this patient before
- * writing either measurements or a note. The latest schedule selection in the
- * session can belong to a different visit of the same patient (#7486).
+ * <p><b>Privilege choice.</b> {@code _measurement w}, as for {@link MeasurementEntryController}. The page
+ * additionally hides its Save controls behind {@code _flowsheet w}, but what is written here is measurement rows.
  *
- * <p><b>Privilege choice.</b> The gate is {@code _measurement w}, matching the
- * sibling {@link EctMeasurementsController} and the endpoint this replaces. The
- * Health Tracker page additionally hides its Save controls behind
- * {@code _flowsheet w}, but that is a UI affordance: what this endpoint writes is
- * measurement rows, so measurement-write is the privilege that governs it.
- *
- * <p><b>Outcome handling.</b> A clean save redirects (POST/Redirect/GET) back to
- * the tracker so a browser refresh cannot re-post; duplicate suppression in
- * {@link HealthTrackerMeasurementPersister} is the second line of defence there.
- * A save with rejected values forwards back to the page instead, because the
- * {@code testOutput} request attribute that drives the validation alert would not
- * survive a redirect.
+ * <p><b>Answer.</b> A clean save redirects back to the tracker so that a browser refresh cannot post it again;
+ * duplicate suppression in {@link HealthTrackerMeasurementPersister} is the second line of defence there. After
+ * a rejected value the tracker is shown at once, because the reasons would not survive a redirect.
  *
  * @since 2026-09-20
  */
-@PageController
-public class HealthTrackerUpdateController extends PageSupport {
+@Controller
+public class HealthTrackerUpdateController {
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -98,154 +78,107 @@ public class HealthTrackerUpdateController extends PageSupport {
     private final FlowSheetCustomizationDao flowSheetCustomizationDao;
     private final HealthTrackerSubmissionService submissionService;
     private final OscarAppointmentDao appointmentDao;
+    private final EctProgramManager programs;
 
     public HealthTrackerUpdateController(SecurityInfoManager securityInfoManager,
                                FlowSheetCustomizationDao flowSheetCustomizationDao,
                                HealthTrackerSubmissionService submissionService,
-                               OscarAppointmentDao appointmentDao) {
+                               OscarAppointmentDao appointmentDao, EctProgramManager programs) {
         this.securityInfoManager = securityInfoManager;
         this.flowSheetCustomizationDao = flowSheetCustomizationDao;
         this.submissionService = submissionService;
         this.appointmentDao = appointmentDao;
-    }
-
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @PostMapping("/encounter/oscarMeasurements/HealthTrackerUpdate")
-    @RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp")
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        HttpSession session = request.getSession();
-        String providerNo = (String) session.getAttribute("user");
-        String template = request.getParameter("template");
-
-        int demographicNo;
-        try {
-            demographicNo = Integer.parseInt(request.getParameter("demographic_no"));
-        } catch (NumberFormatException e) {
-            // A non-numeric demographic_no can only come from a hand-built request;
-            // the page always posts the hidden field it rendered.
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (demographicNo <= 0) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-
-        // The privilege check above is chart-wide; this one is about *this* patient.
-        // The demographic number is submitted, so without it a provider holding
-        // _measurement w could post another patient's number and have measurements
-        // and a signed progress note written into a chart they may not open.
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "w", String.valueOf(demographicNo))
-                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
-            logger.warn("Denied Health Tracker save for a patient record the provider may not access, from {}",
-                    LogSafe.sanitize(String.valueOf(request.getRemoteAddr())));
-            throw new SecurityException("missing required sec object (_measurement)");
-        }
-
-        MeasurementFlowSheet flowSheet = resolveFlowSheet(template, providerNo, demographicNo);
-        if (flowSheet == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-
-        String defaultDate = request.getParameter("date");
-        if (defaultDate == null || defaultDate.isBlank()) {
-            defaultDate = UtilDateUtilities.getToday("yyyy-MM-dd");
-        }
-
-        int appointmentNo;
-        try {
-            appointmentNo = HealthTrackerVisit.fromRequest(request);
-        } catch (IllegalArgumentException invalidVisit) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (appointmentNo != 0 && !EncounterPatientContext.isAvailableVisit(
-                appointmentDao.find(appointmentNo), Integer.toString(demographicNo))) {
-            response.sendError(HttpServletResponse.SC_CONFLICT, "The appointment is no longer available for this patient.");
-            return NONE;
-        }
-
-        HealthTrackerSubmissionResult result = submissionService.submit(
-                flowSheet,
-                request::getParameter,
-                demographicNo,
-                loggedInInfo,
-                appointmentNo,
-                new EctProgram(session).getProgram(providerNo),
-                defaultDate);
-
-        if (result.hasRejections() || !result.failures().isEmpty()) {
-            // Rendered inside the page's validation alert; the JSP encodes it.
-            request.setAttribute("testOutput", rejectionReport(messages, result));
-            return "failure";
-        }
-
-        response.sendRedirect(trackerUrl(request, demographicNo, appointmentNo, template));
-        return NONE;
+        this.programs = programs;
     }
 
     /**
-     * Builds the text the page's validation alert shows: the values that were
-     * refused, followed by the distinct reasons they were refused for.
+     * @param date    when the values were observed that have no date of their own; today if it is empty
+     * @param ycoord  how far the page was scrolled, so that the clinician comes back to the same place
      */
-    private String rejectionReport(PageMessages messages, HealthTrackerSubmissionResult result) {
+    @PostMapping("/encounter/oscarMeasurements/HealthTrackerUpdate")
+    @RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.WRITE)
+    public String save(@RequestParam(name = "demographic_no") int demographicNo,
+                       @RequestParam(defaultValue = "") String template, @RequestParam(defaultValue = "") String date,
+                       @RequestParam(defaultValue = "") String ycoord, HttpServletRequest request, LoggedInInfo user,
+                       Model model, PageMessages messages) {
+        if (demographicNo <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        requireAccess(user, demographicNo, request);
+        String provider = user.getLoggedInProviderNo();
+        MeasurementFlowSheet flowSheet = flowSheet(template, provider, demographicNo);
+        int appointmentNo = visit(request, demographicNo);
+
+        HealthTrackerSubmissionResult result = submissionService.submit(flowSheet, request::getParameter,
+                demographicNo, user, appointmentNo, EctProgram.programFor(programs, provider),
+                date.isBlank() ? UtilDateUtilities.getToday("yyyy-MM-dd") : date);
+
+        if (result.hasRejections() || !result.failures().isEmpty()) {
+            model.addAttribute("testOutput", rejectionReport(messages, result));
+            return "encounter/oscarMeasurements/HealthTracker";
+        }
+        LocalAddress tracker = LocalAddress.of("/encounter/oscarMeasurements/ViewHealthTracker")
+                .with("demographic_no", demographicNo).with("appointmentNo", appointmentNo).with("template", template);
+        return "redirect:" + (ycoord.matches("\\d{1,7}") ? tracker.with("ycoord", ycoord) : tracker);
+    }
+
+    /**
+     * The declared right is chart-wide; this one is about <em>this</em> patient. The demographic number is
+     * submitted, so without it a provider holding {@code _measurement w} could post another patient's number and
+     * have measurements and a signed progress note written into a chart they may not open.
+     */
+    private void requireAccess(LoggedInInfo user, int demographicNo, HttpServletRequest request) {
+        if (!securityInfoManager.hasPrivilege(user, "_measurement", SecurityInfoManager.WRITE, String.valueOf(demographicNo))
+                || !securityInfoManager.isAllowedAccessToPatientRecord(user, demographicNo)) {
+            logger.warn("Denied Health Tracker save for a patient record the provider may not access, from {}",
+                    () -> LogSafe.sanitize(request.getRemoteAddr()));
+            throw new SecurityException("missing required sec object (_measurement)");
+        }
+    }
+
+    private MeasurementFlowSheet flowSheet(String template, String provider, int demographicNo) {
+        MeasurementFlowSheet flowSheet = template.isBlank() ? null : MeasurementTemplateFlowSheetConfig.getInstance()
+                .getFlowSheet(template, provider, demographicNo,
+                        flowSheetCustomizationDao.getFlowSheetCustomizations(template, provider, demographicNo));
+        if (flowSheet == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return flowSheet;
+    }
+
+    /** @return the visit that the chart was opened for; 0 if there is none */
+    private int visit(HttpServletRequest request, int demographicNo) {
+        int appointmentNo;
+        try {
+            appointmentNo = HealthTrackerVisit.fromRequest(request);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        if (appointmentNo != 0 && !EncounterPatientContext.isAvailableVisit(
+                appointmentDao.find(appointmentNo), Integer.toString(demographicNo))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        return appointmentNo;
+    }
+
+    /** The values that were refused, followed by the distinct reasons they were refused for. */
+    private static String rejectionReport(PageMessages messages, HealthTrackerSubmissionResult result) {
         String reasons = result.failures().stream()
                 .map(failure -> describe(messages, failure))
                 .distinct()
                 .collect(Collectors.joining("\n"));
-        String rejected = String.join("\n", result.rejected());
-        return reasons.isEmpty() ? rejected : rejected.isEmpty() ? reasons : rejected + "\n\n" + reasons;
+        return Stream.of(String.join("\n", result.rejected()), reasons)
+                .filter(part -> !part.isEmpty())
+                .collect(Collectors.joining("\n\n"));
     }
 
-    /**
-     * Localizes one validation failure.
-     *
-     * <p>Falls back to the bare message key if no translation is available.
-     * The clinician needs to be told which value was refused far more
-     * than they need it phrased in their locale, so an i18n lookup must not be
-     * able to take the whole failure response down with it.
-     */
-    private String describe(PageMessages messages, ValidationFailure failure) {
+    /** A missing translation must not hide from the clinician that a value was refused. */
+    private static String describe(PageMessages messages, ValidationFailure failure) {
         try {
             return messages.text(failure.messageKey(), failure.arguments().toArray());
-        } catch (RuntimeException e) {
-            logger.warn("No text provider bound while reporting Health Tracker validation failure {}",
-                    LogSafe.sanitize(failure.messageKey()));
+        } catch (RuntimeException _) {
+            logger.warn("No text for the Health Tracker validation failure {}", LogSafe.sanitize(failure.messageKey()));
             return failure.messageKey();
         }
-    }
-
-    /**
-     * Builds the same-origin redirect back to the tracker, carrying the scroll
-     * position so the clinician lands where they left off.
-     */
-    private static String trackerUrl(HttpServletRequest request, int demographicNo, int appointmentNo, String template) {
-        StringBuilder url = new StringBuilder(request.getContextPath())
-                .append("/encounter/oscarMeasurements/ViewHealthTracker?demographic_no=")
-                .append(demographicNo)
-                .append("&appointmentNo=").append(appointmentNo)
-                .append("&template=")
-                .append(Encode.forUriComponent(template == null ? "" : template));
-
-        String ycoord = request.getParameter("ycoord");
-        if (ycoord != null && ycoord.matches("\\d{1,7}")) {
-            url.append("&ycoord=").append(ycoord);
-        }
-        return url.toString();
-    }
-
-    private MeasurementFlowSheet resolveFlowSheet(String template, String providerNo, int demographicNo) {
-        if (template == null || template.isBlank()) {
-            return null;
-        }
-        List<FlowSheetCustomization> customizations =
-                flowSheetCustomizationDao.getFlowSheetCustomizations(template, providerNo, demographicNo);
-        return MeasurementTemplateFlowSheetConfig.getInstance()
-                .getFlowSheet(template, providerNo, demographicNo, customizations);
     }
 }

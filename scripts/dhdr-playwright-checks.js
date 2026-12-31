@@ -643,16 +643,16 @@ function answer(response, value) {
   }
 }
 
-/** DhdrConsentReplies.writeInvalid and writeInternalError, read from its source. */
+/** What DhdrConsentController answers to values it does not accept and to a failure, read from its source. */
 function consentFailure(kind) {
-  const source = javaSource('web/DhdrConsentReplies.java');
+  const source = javaSource('web/DhdrConsentController.java');
   const shapes = {INVALID: {code: 'SC_BAD_REQUEST', status: 400, rest: {errors: []}},
     INTERNAL_ERROR: {code: 'SC_SERVICE_UNAVAILABLE', status: 503, rest: {}}};
   const shape = shapes[kind];
   assert(shape, `no consent failure ${kind}`);
   for (const literal of [`HttpServletResponse.${shape.code}, Map.of(`, `"status", ${kind},`,
-    `"message", DhdrText.get(bundle, "dhdr.history.consent.msg.${kind}")`]) {
-    assert(source.includes(literal), `DhdrConsentReplies no longer answers ${kind} as this check does: ${literal}`);
+    `"message", DhdrText.get(asked.texts(), "dhdr.history.consent.msg.${kind}")`]) {
+    assert(source.includes(literal), `DhdrConsentController no longer answers ${kind} as this check does: ${literal}`);
   }
   return new Reply(shape.status, {status: kind, message: label(`dhdr.history.consent.msg.${kind}`), ...shape.rest});
 }

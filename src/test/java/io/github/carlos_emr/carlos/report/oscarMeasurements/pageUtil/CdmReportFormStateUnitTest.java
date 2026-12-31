@@ -21,7 +21,7 @@ class CdmReportFormStateUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldUseDefaults_whenSelectingReportWithPost() {
-        var request = new MockHttpServletRequest("POST", "/SelectCDMReport");
+        var request = new MockHttpServletRequest("POST", "/PatientsMetGuidelineCDMReport");
         request.addParameter("value(CDMgroup)", "owned-group");
         var state = new CdmReportFormState(request);
         assertEquals("2025-01-01", state.value("startDateB", 0, "2025-01-01"));

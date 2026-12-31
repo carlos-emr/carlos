@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.db.FlywaySchemaValidator;
 import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsJdbcAdmissionInitializer;
 import io.github.carlos_emr.carlos.utility.CarlosDataSource;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.ValidationMode;
 import java.sql.Connection;
 import java.time.Duration;
 import java.util.Properties;
@@ -110,6 +111,7 @@ public final class CdsProcessPersistence {
                 "io.github.carlos_emr.carlos.form.model",
                 "io.github.carlos_emr.carlos.decisionSupport.model");
         factory.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
+        factory.setValidationMode(ValidationMode.NONE);
         Properties jpa = new Properties();
         jpa.setProperty(
                 "hibernate.dialect",

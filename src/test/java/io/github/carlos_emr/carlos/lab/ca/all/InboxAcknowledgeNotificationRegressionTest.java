@@ -73,9 +73,12 @@ class InboxAcknowledgeNotificationRegressionTest {
             "src", "main", "webapp", "WEB-INF", "jsp", "web", "inboxhub", "InboxhubViewMode.jsp");
     private static final Path OSCAR_MDS_INDEX_JS = Path.of(
             "src", "main", "webapp", "share", "javascript", "oscarMDSIndex.js");
-    private static final Path REPORT_MACRO_CONTROLLER = Path.of(
+    private static final Path REPORT_REVIEW_CONTROLLER = Path.of(
             "src", "main", "java", "io", "github", "carlos_emr", "carlos", "mds", "pageUtil",
-            "ReportMacroController.java");
+            "ReportStatusUpdateController.java");
+    private static final Path LAB_MACRO_SERVICE = Path.of(
+            "src", "main", "java", "io", "github", "carlos_emr", "carlos", "lab", "service",
+            "LabMacroService.java");
     private static final Path HRM_ACTIONS_JS = Path.of(
             "src", "main", "webapp", "hospitalReportManager", "hrmActions.js");
     private static final Path COMMON_LAB_RESULT_DATA = Path.of(
@@ -114,10 +117,10 @@ class InboxAcknowledgeNotificationRegressionTest {
                 .contains("closeLabAfterMacro(formid, json.acknowledged);")
                 .contains("if (acknowledged && self.opener && segmentId.length > 0) {");
         assertThat(read(SHOW_DOCUMENT_JSP)).contains("if (json.acknowledged) {");
-        assertThat(read(REPORT_MACRO_CONTROLLER))
+        assertThat(read(REPORT_REVIEW_CONTROLLER))
                 .as("the server must report acknowledgement separately from success")
-                .contains("result.put(\"acknowledged\", outcome.acknowledged());")
-                .contains("return MacroOutcome.ran(acknowledged, clearedCount, chainUpdate);");
+                .contains("\"acknowledged\", done.acknowledged(),");
+        assertThat(read(LAB_MACRO_SERVICE)).contains("return Outcome.done(acknowledgement);");
     }
 
     @Test
@@ -267,9 +270,9 @@ class InboxAcknowledgeNotificationRegressionTest {
         assertThat(read(COMMON_LAB_RESULT_DATA))
                 .as("the server must report how many routing rows it cleared")
                 .contains("return new ReportChainUpdate(clearedFromNew, new java.util.ArrayList<>(versions), patientOf(labNo, labType));");
-        assertThat(read(REPORT_MACRO_CONTROLLER))
+        assertThat(read(REPORT_REVIEW_CONTROLLER))
                 .as("the macro response must carry that count to the browser")
-                .contains("result.put(\"clearedCount\", outcome.clearedCount());");
+                .contains("\"clearedCount\", done.clearedCount(),");
         assertThat(read(INBOXHUB_FORM_JSP))
                 .as("the listener must move the totals by the reported count, not by one")
                 .contains("const clearedRows = clearedRowsFrom(clearedCount);")
@@ -313,9 +316,9 @@ class InboxAcknowledgeNotificationRegressionTest {
         // runs — against the one segmentID the request named. Two acknowledging entries
         // therefore clear the SAME routing rows, and summing their counts would move the
         // badge twice for one chain.
-        assertThat(read(REPORT_MACRO_CONTROLLER))
-                .contains("Math.max(clearedCount, other.clearedCount())")
-                .doesNotContain("clearedCount + other.clearedCount()");
+        assertThat(read(LAB_MACRO_SERVICE))
+                .contains("Math.max(clearedCount, other.clearedCount)")
+                .doesNotContain("clearedCount + other.clearedCount");
     }
 
     @Test

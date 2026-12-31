@@ -1,11 +1,12 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.appointment.service;
 
+import io.github.carlos_emr.carlos.appointment.web.AppointmentForm;
+import io.github.carlos_emr.carlos.appointment.web.RecurrenceForm;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
-import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -20,19 +21,17 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /** Atomic recurring-booking operations using the existing series identity (no schema change). */
 @Service
 public class RecurringAppointmentService {
-    /** The edit form's hidden field naming the version it was rendered from (AppointmentEditConflict.PARAMETER). */
-    static final String APPOINTMENT_VERSION = "appointmentVersion";
+    /** What is done with the appointments of a series. */
+    public enum Operation { ADD, UPDATE, CANCEL, DELETE }
 
     private final OscarAppointmentDao appointments;
     private final AppointmentArchiveDao archives;
@@ -50,67 +49,60 @@ public class RecurringAppointmentService {
     /**
      * All validation and series discovery precede writes; a failure rolls back the entire operation.
      *
+     * @return the number of appointments that were booked, changed, cancelled or removed
+     * @throws IllegalArgumentException with a message for the user, when the form cannot be applied (nothing is written)
      * @throws AppointmentUpdateException when the form names the version it was rendered from and the
      *         appointment has changed since (nothing is written)
      */
     @Transactional
-    public int apply(LoggedInInfo user, Map<String, String> values, int programId) {
-        String requestedId = values.get("appointment_no");
-        boolean deleting = "Group Delete".equals(values.get("groupappt"));
-        boolean editsExisting = !"Add Group Appointment".equals(values.get("groupappt"))
-                || (requestedId != null && !requestedId.isBlank());
+    public int apply(LoggedInInfo user, Operation operation, AppointmentForm form, RecurrenceForm recurrence, int programId) {
+        Integer id = form.appointment_no();
+        boolean adding = operation == Operation.ADD;
+        boolean deleting = operation == Operation.DELETE;
+        boolean editsExisting = !adding || id != null;
         if (user == null || !security.hasPrivilege(user, "_appointment", "w", null)
                 || (editsExisting && !deleting && !security.hasPrivilege(user, "_appointment", "u", null))) {
             throw new SecurityException("missing required sec object (_appointment w/u)");
-        }
-        String operation = values.getOrDefault("groupappt", "");
-        if (!Set.of("Add Group Appointment", "Group Update", "Group Cancel", "Group Delete").contains(operation)) {
-            throw new IllegalArgumentException("Choose a recurring appointment action.");
         }
         if (deleting && !security.hasPrivilege(user, "_appointment", "d", null)) {
             throw new SecurityException("missing required sec object (_appointment d)");
         }
         String right = deleting ? "d" : "w";
-        Appointment template = template(values, programId, user.getLoggedInProviderNo());
-        if (operation.equals("Group Update") || operation.equals("Add Group Appointment")) {
+        Appointment template = template(form, programId, user.getLoggedInProviderNo());
+        if (adding || operation == Operation.UPDATE) {
             AppointmentPatientAccess.require(user, security, template.getDemographicNo(), "w");
         }
-        LocalDate start = Date.valueOf(values.get("appointment_date")).toLocalDate();
+        LocalDate start = new Date(template.getAppointmentDate().getTime()).toLocalDate();
         LocalDate end;
         try {
-            end = LocalDate.parse(values.getOrDefault("endDate", ""),
+            end = LocalDate.parse(StringUtils.defaultString(recurrence.endDate()),
                     DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(ResolverStyle.STRICT));
         } catch (DateTimeParseException ex) {
             throw new IllegalArgumentException("Choose a valid end date (dd/mm/yyyy).");
         }
-        boolean adding = operation.equals("Add Group Appointment");
-        int interval = number(values.get("everyNum"), "repeat interval");
-        String unit = values.getOrDefault("everyUnit", "");
+        int interval = recurrence.everyNum() == null ? 0 : recurrence.everyNum();
+        String unit = recurrence.everyUnit();
         RecurrenceDates.validateRange(start, end, interval, unit);
         List<LocalDate> dates = adding ? RecurrenceDates.between(start, end, interval, unit) : List.of();
         // SOAP locks the provider before the day's appointments. Follow the same order
         // before locking the anchor or its series, since persist also locks the provider.
         if (adding) scheduleDates.lockProviderForScheduleChange(template.getProviderNo());
-        String id = values.get("appointment_no");
-        Appointment anchor = id == null || id.isBlank() ? null
-                : appointments.findForUpdate(number(id, "appointment number"));
-        if ((id != null && !id.isBlank() && anchor == null) || (!adding && anchor == null)) {
+        Appointment anchor = id == null ? null : appointments.findForUpdate(id);
+        if (anchor == null && editsExisting) {
             throw new IllegalArgumentException("This appointment no longer exists. Reopen the schedule.");
         }
         // These fields have no controls in the standard edit form. Absence is
         // not a request to erase existing scheduling/billing metadata.
         if (anchor != null) {
             AppointmentPatientAccess.require(user, security, anchor.getDemographicNo(), right);
-            if (!values.containsKey("style")) template.setStyle(anchor.getStyle());
-            if (!values.containsKey("billing")) template.setBilling(anchor.getBilling());
+            if (form.style() == null) template.setStyle(anchor.getStyle());
+            if (form.billing() == null) template.setBilling(anchor.getBilling());
         }
         // The repeat page is opened from the Edit Appointment form and carries its fields and the
         // version they were rendered from. A form another user's change has overtaken must not
         // write those stale fields over the series; the anchor row is locked, so the comparison
         // and the writes below see the same appointment.
-        String renderedVersion = values.get(APPOINTMENT_VERSION);
-        if (anchor != null && renderedVersion != null && !renderedVersion.isBlank()
-                && !renderedVersion.trim().equals(anchor.getEditVersion())
+        if (anchor != null && form.version() != null && !form.version().equals(anchor.getEditVersion())
                 && !alreadyStored(operation, anchor, template)) {
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION);
         }
@@ -140,16 +132,16 @@ public class RecurringAppointmentService {
         for (LocalDate date : dates) {
             if (!existingDates.contains(date)) missing.add(date);
         }
-        List<AuditRow> audit = new ArrayList<>();
+        AppointmentAuditRows audit = new AppointmentAuditRows();
         if (adding) {
             rejectBlockedDates(identity, missing);
             for (LocalDate date : missing) {
                 Appointment occurrence = copy(identity);
                 occurrence.setAppointmentDate(Date.valueOf(date));
                 appointments.persist(occurrence);
-                audit.add(new AuditRow(LogConst.ADD, occurrence, null));
+                audit.add(LogConst.ADD, occurrence, null);
             }
-            auditAfterCommit(user, audit);
+            audit.writeAfterCommit(user);
             return missing.size();
         }
         if (existing.isEmpty()) {
@@ -159,54 +151,21 @@ public class RecurringAppointmentService {
         // Snapshot all matches first: updating the anchor must not change later series lookups.
         for (Appointment occurrence : existing) {
             archives.archiveAppointment(occurrence);
-            if (operation.equals("Group Delete")) {
-                audit.add(new AuditRow(LogConst.DELETE, occurrence, null));
+            if (deleting) {
+                audit.add(LogConst.DELETE, occurrence, null);
                 appointments.remove(occurrence.getId());
             } else {
-                boolean cancel = operation.equals("Group Cancel");
+                boolean cancel = operation == Operation.CANCEL;
                 if (cancel) occurrence.setStatus("C");
-                else applyDetails(occurrence, template, values.containsKey("style"), values.containsKey("billing"));
+                else applyDetails(occurrence, template, form.style() != null, form.billing() != null);
                 occurrence.setUpdateDateTime(updated);
                 occurrence.setLastUpdateUser(user.getLoggedInProviderNo());
                 appointments.merge(occurrence);
-                audit.add(new AuditRow(LogConst.UPDATE, occurrence, cancel ? "status=C" : null));
+                audit.add(LogConst.UPDATE, occurrence, cancel ? "status=C" : null);
             }
         }
-        auditAfterCommit(user, audit);
+        audit.writeAfterCommit(user);
         return existing.size();
-    }
-
-    /** One appointment of the series as its audit row will name it: by id and patient, never by its text. */
-    private record AuditRow(String action, Integer appointmentId, int demographicNo, String data) {
-        AuditRow(String action, Appointment appointment, String data) {
-            this(action, appointment.getId(), appointment.getDemographicNo(), data);
-        }
-    }
-
-    /**
-     * Audits each appointment the series action booked, changed, cancelled or removed, under the
-     * appointment and its patient, as the single-appointment popup does. The rows are written
-     * once the surrounding transaction has committed, so a series action that rolls back leaves
-     * none; without a transaction they are written at once.
-     */
-    private static void auditAfterCommit(LoggedInInfo user, List<AuditRow> rows) {
-        if (rows.isEmpty()) return;
-        Runnable write = () -> {
-            for (AuditRow row : rows) {
-                LogAction.addLog(user, row.action(), LogConst.CON_APPT, String.valueOf(row.appointmentId()),
-                        row.demographicNo() > 0 ? String.valueOf(row.demographicNo()) : null, row.data());
-            }
-        };
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    write.run();
-                }
-            });
-        } else {
-            write.run();
-        }
     }
 
     /** Preflights every new occurrence before writing any member of the series. */
@@ -218,52 +177,38 @@ public class RecurringAppointmentService {
         }
     }
 
-    private static Appointment template(Map<String, String> v, int programId, String creator) {
+    private static Appointment template(AppointmentForm form, int programId, String creator) {
         Appointment a = new Appointment();
         try {
-            a.setAppointmentDate(Date.valueOf(LocalDate.parse(v.getOrDefault("appointment_date", ""))));
-            a.setStartTime(Time.valueOf(LocalTime.parse(v.getOrDefault("start_time", ""))));
-            a.setEndTime(Time.valueOf(LocalTime.parse(v.getOrDefault("end_time", ""))));
+            a.setAppointmentDate(Date.valueOf(LocalDate.parse(StringUtils.defaultString(form.appointment_date()))));
+            a.setStartTime(Time.valueOf(LocalTime.parse(StringUtils.defaultString(form.start_time()))));
+            a.setEndTime(Time.valueOf(LocalTime.parse(StringUtils.defaultString(form.end_time()))));
         } catch (DateTimeParseException ex) {
             throw new IllegalArgumentException("Choose a valid appointment date and start/end time.");
         }
         if (a.getEndTime().before(a.getStartTime())) {
             throw new IllegalArgumentException("The appointment must end on the same day, after it starts.");
         }
-        String provider = v.getOrDefault("provider_no", "");
-        if (provider.isBlank()) throw new IllegalArgumentException("Choose an appointment provider.");
-        a.setProviderNo(provider);
-        String demographic = v.getOrDefault("demographic_no", "");
-        a.setDemographicNo(demographic.isBlank() ? 0 : number(demographic, "patient number"));
+        if (StringUtils.isBlank(form.provider_no())) throw new IllegalArgumentException("Choose an appointment provider.");
+        a.setProviderNo(form.provider_no());
+        a.setDemographicNo(form.patient());
         a.setProgramId(programId);
-        a.setName(v.getOrDefault("keyword", ""));
-        a.setNotes(v.getOrDefault("notes", ""));
-        a.setReason(v.getOrDefault("reason", ""));
-        a.setLocation(v.getOrDefault("location", ""));
-        a.setResources(v.getOrDefault("resources", ""));
-        a.setType(v.getOrDefault("type", ""));
-        a.setStyle(v.getOrDefault("style", ""));
-        a.setBilling(v.getOrDefault("billing", ""));
-        a.setStatus(v.getOrDefault("status", ""));
-        a.setRemarks(v.getOrDefault("remarks", ""));
-        a.setUrgency(v.getOrDefault("urgency", ""));
-        String reasonCode = v.get("reasonCode");
-        a.setReasonCode(reasonCode == null || reasonCode.isBlank() ? null
-                : "-1".equals(reasonCode) ? -1 : number(reasonCode, "reason code"));
+        a.setName(StringUtils.defaultString(form.keyword()));
+        a.setNotes(StringUtils.defaultString(form.notes()));
+        a.setReason(StringUtils.defaultString(form.reason()));
+        a.setLocation(StringUtils.defaultString(form.location()));
+        a.setResources(StringUtils.defaultString(form.resources()));
+        a.setType(StringUtils.defaultString(form.type()));
+        a.setStyle(StringUtils.defaultString(form.style()));
+        a.setBilling(StringUtils.defaultString(form.billing()));
+        a.setStatus(StringUtils.defaultString(form.status()));
+        a.setRemarks(StringUtils.defaultString(form.remarks()));
+        a.setUrgency(StringUtils.defaultString(form.urgency()));
+        a.setReasonCode(form.reasonCode());
         // Whole seconds match the legacy database precision, shared by every new occurrence.
         a.setCreateDateTime(new java.util.Date(System.currentTimeMillis() / 1000 * 1000));
         a.setCreator(creator);
         return a;
-    }
-
-    private static int number(String value, String label) {
-        try {
-            int parsed = Integer.parseInt(value);
-            if (parsed < 0) throw new NumberFormatException();
-            return parsed;
-        } catch (NumberFormatException ex) {
-            throw new IllegalArgumentException("Choose a valid " + label + ".");
-        }
     }
 
     private static boolean equalText(String first, String second) {
@@ -279,11 +224,11 @@ public class RecurringAppointmentService {
      * answering it as one would tell the user their saved change was refused. Any other
      * difference between the form and the stored appointment remains a conflict.</p>
      */
-    private static boolean alreadyStored(String operation, Appointment anchor, Appointment template) {
+    private static boolean alreadyStored(Operation operation, Appointment anchor, Appointment template) {
         return switch (operation) {
-            case "Group Update" -> Objects.equals(anchor.getAppointmentDate(), template.getAppointmentDate())
+            case UPDATE -> Objects.equals(anchor.getAppointmentDate(), template.getAppointmentDate())
                     && sameDetails(anchor, template);
-            case "Group Cancel" -> "C".equals(anchor.getStatus());
+            case CANCEL -> "C".equals(anchor.getStatus());
             default -> false;
         };
     }

@@ -120,6 +120,7 @@ public class ProfessionalContactDaoImpl extends AbstractDaoImpl<ProfessionalCont
         
         if (validatedSearchMode.equals("search_name")) {
             String[] temp = keyword.split("\\,\\p{Space}*");
+            if (temp.length == 0) return List.of(); // commas without a name
             if (temp.length > 1) {
                 where.append("c.lastName like ?1 and c.firstName like ?2");
                 paramList.add(temp[0] + "%");

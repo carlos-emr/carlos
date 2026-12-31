@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdAccountLinkDao;
@@ -52,7 +51,6 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -61,6 +59,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.times;
 
 /**
  * What the ONE ID account page shows as the session's connection and which controls it offers
@@ -80,6 +80,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
 @DisplayName("ONE ID account page grant")
 class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
 
+    private static final String PAGE = "/WEB-INF/jsp/provider/oneIdAccount.jsp";
     private static final Instant NOW = Instant.parse("2026-12-08T15:00:00Z");
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final String DEPLOYMENT = "carlos-on-clinic-1";
@@ -126,14 +127,10 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should show the step-up grant when the session holds a direct and a step-up grant")
     void shouldShowStepUpGrant_whenSessionHoldsBothGrants() throws Exception {
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
-            String result = action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(stepUpGrant);
-            assertThat(scenario.request.getAttribute("oneIdAwaitingOrganization")).isEqualTo(Boolean.FALSE);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
-            // The session is still a Direct ONE ID session for the page's other decisions.
-            assertThat(scenario.request.getAttribute("oneIdIsDirectPrimary")).isEqualTo(Boolean.TRUE);
+            assertThat(open(scenario)).isEqualTo(PAGE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(stepUpGrant);
+            assertThat(shown(scenario).awaitingOrganization()).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
         }
     }
 
@@ -141,11 +138,11 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should show the direct grant when the session holds no step-up grant")
     void shouldShowDirectGrant_whenSessionHoldsNoStepUpGrant() throws Exception {
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, null)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
+            assertThat(shown(scenario).activeGrant()).isSameAs(directGrant);
             // With the gateway off a session opened with ONE ID has no use for a second grant.
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
         }
     }
 
@@ -154,10 +151,10 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     void shouldOfferConnect_whenDirectSessionHasNoStepUpGrantAndGatewayIsOn() throws Exception {
         config.setGatewayEnabled(true);
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, null)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(directGrant);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.TRUE);
         }
     }
 
@@ -165,11 +162,11 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should show no grant and offer Connect when the session holds neither handle")
     void shouldShowNoGrant_whenSessionHoldsNoHandle() throws Exception {
         try (OneIdActionScenario scenario = signedIn(null, null)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isNull();
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).activeGrant()).isNull();
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.FALSE);
             verifyNoInteractions(browserGrantDao);
             verifyNoInteractions(uaoService);
         }
@@ -180,18 +177,18 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowDirectGrant_whenStepUpGrantOfDirectSessionHasEnded() throws Exception {
         stepUpGrant.setStatus("REVOKED");
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
-            assertThat(scenario.request.getAttribute("oneIdAwaitingOrganization")).isEqualTo(Boolean.FALSE);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(directGrant);
+            assertThat(shown(scenario).awaitingOrganization()).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
         }
         config.setGatewayEnabled(true);
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(directGrant);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.TRUE);
         }
     }
 
@@ -208,11 +205,11 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
             }
             when(browserGrantDao.findByGrantHandleSha256(sha(STEP_UP_HANDLE))).thenReturn(Optional.of(ended));
             try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-                action(scenario).execute(scenario.request, scenario.response);
+                open(scenario);
 
-                assertThat(scenario.request.getAttribute("oneIdActiveGrant")).as(limit).isNull();
-                assertThat(scenario.request.getAttribute("oneIdCanConnect")).as(limit).isEqualTo(Boolean.TRUE);
-                assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).as(limit)
+                assertThat(shown(scenario).activeGrant()).as(limit).isNull();
+                assertThat(shown(scenario).canConnect()).as(limit).isEqualTo(Boolean.TRUE);
+                assertThat(shown(scenario).canSwitchOrganization()).as(limit)
                         .isEqualTo(Boolean.FALSE);
             }
         }
@@ -223,12 +220,12 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     void shouldShowWaiting_whenStepUpGrantAwaitsOrganisationChoice() throws Exception {
         stepUpGrant.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isNull();
-            assertThat(scenario.request.getAttribute("oneIdAwaitingOrganization")).isEqualTo(Boolean.TRUE);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).activeGrant()).isNull();
+            assertThat(shown(scenario).awaitingOrganization()).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.FALSE);
         }
     }
 
@@ -237,14 +234,14 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotOfferConnect_whenStepUpIsOffOrAccountIsNotLinked() throws Exception {
         config.setStepUpEnabled(false);
         try (OneIdActionScenario scenario = signedIn(null, null)) {
-            action(scenario).execute(scenario.request, scenario.response);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
+            open(scenario);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
         }
         config.setStepUpEnabled(true);
         when(accountLinkDao.findByDeploymentAndSecurityNo(any(), any())).thenReturn(Optional.empty());
         try (OneIdActionScenario scenario = signedIn(null, null)) {
-            action(scenario).execute(scenario.request, scenario.response);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
+            open(scenario);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
         }
     }
 
@@ -252,23 +249,23 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should offer a switch only when the grant's user has more than one organisation to switch among")
     void shouldOfferSwitch_onlyWhenUserHasSeveralOrganisations() throws Exception {
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
+            open(scenario);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.FALSE);
         }
         when(uaoService.eligibleOptions(any(), any())).thenReturn(List.of(option(ORG_A), option(ORG_B)));
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.TRUE);
+            open(scenario);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.TRUE);
             // The organisations are those of the grant the page shows, in both renderings above.
-            verify(uaoService, org.mockito.Mockito.times(2))
-                    .eligibleOptions(any(), org.mockito.ArgumentMatchers.same(stepUpGrant));
-            verify(uaoService, never()).eligibleOptions(any(), org.mockito.ArgumentMatchers.same(directGrant));
+            verify(uaoService, times(2))
+                    .eligibleOptions(any(), same(stepUpGrant));
+            verify(uaoService, never()).eligibleOptions(any(), same(directGrant));
         }
         // Stored organisations that cannot be read: no switch, and the page still renders.
         when(uaoService.eligibleOptions(any(), any())).thenThrow(new IllegalStateException("unreadable"));
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            assertThat(action(scenario).execute(scenario.request, scenario.response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
+            assertThat(open(scenario)).isEqualTo(PAGE);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.FALSE);
         }
     }
 
@@ -278,12 +275,12 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
         stepUpGrant.setStatus("REVOKED");
         when(uaoService.eligibleOptions(any(), any())).thenReturn(List.of(option(ORG_A), option(ORG_B)));
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
             // The picker serves this same grant in this state (OneIdUaoSelectController).
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.TRUE);
-            verify(uaoService).eligibleOptions(any(), org.mockito.ArgumentMatchers.same(directGrant));
+            assertThat(shown(scenario).activeGrant()).isSameAs(directGrant);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.TRUE);
+            verify(uaoService).eligibleOptions(any(), same(directGrant));
         }
     }
 
@@ -293,11 +290,11 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
         stepUpGrant.setStatus(OneIdStepUpService.GRANT_STATUS_PENDING_UAO);
         when(uaoService.eligibleOptions(any(), any())).thenReturn(List.of(option(ORG_A), option(ORG_B)));
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(directGrant);
-            assertThat(scenario.request.getAttribute("oneIdAwaitingOrganization")).isEqualTo(Boolean.TRUE);
-            assertThat(scenario.request.getAttribute("oneIdCanSwitchOrganization")).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(directGrant);
+            assertThat(shown(scenario).awaitingOrganization()).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).canSwitchOrganization()).isEqualTo(Boolean.FALSE);
         }
     }
 
@@ -308,40 +305,40 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
         // No token: the gateway answered 401, a connect's second trip was abandoned, or the
         // gateway was switched off and on. The gateway refuses this session until it connects.
         try (OneIdActionScenario scenario = signedIn(DIRECT_HANDLE, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(stepUpGrant);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(stepUpGrant);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.TRUE);
         }
         // A token that has expired is no better.
         stepUpGrant.setEncryptedAccessToken("{ONEID1}sealed-token");
         stepUpGrant.setAccessTokenExpiresAt(NOW);
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.TRUE);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.TRUE);
         }
         // A token that is still good: the session has what a connect would give it.
         stepUpGrant.setAccessTokenExpiresAt(NOW.plusSeconds(300));
         try (OneIdActionScenario scenario = signedIn(null, STEP_UP_HANDLE)) {
-            action(scenario).execute(scenario.request, scenario.response);
+            open(scenario);
 
-            assertThat(scenario.request.getAttribute("oneIdActiveGrant")).isSameAs(stepUpGrant);
-            assertThat(scenario.request.getAttribute("oneIdCanConnect")).isEqualTo(Boolean.FALSE);
+            assertThat(shown(scenario).activeGrant()).isSameAs(stepUpGrant);
+            assertThat(shown(scenario).canConnect()).isEqualTo(Boolean.FALSE);
         }
     }
 
     @Test
-    @DisplayName("should refuse naming the ONE ID use object and read no grant when the read right is missing")
-    void shouldRefuseNamingTheObject_whenTheReadRightIsMissing() {
+    @DisplayName("should refuse and read no grant when the read right is missing")
+    void shouldRefuse_whenTheReadRightIsMissing() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.grantEverythingBut(OneIdPrivileges.USE, "r");
             scenario.request.getSession(true)
                     .setAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE, STEP_UP_HANDLE);
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (" + OneIdPrivileges.USE + ")");
+            open(scenario);
+
+            assertThat(scenario.response.getStatus()).isEqualTo(403);
             verifyNoInteractions(browserGrantDao);
         }
     }
@@ -362,10 +359,16 @@ class OneIdAccountControllerUnitTest extends CarlosUnitTestBase {
         return scenario;
     }
 
-    private OneIdAccountController action(OneIdActionScenario scenario) {
-        return new OneIdAccountController(
-                OneIdActionScenario.ontario(), scenario.securityInfoManager, providerOf(profileLoader),
+    private String open(OneIdActionScenario scenario) throws Exception {
+        OneIdAccountViewModelAssembler assembler = new OneIdAccountViewModelAssembler(providerOf(profileLoader),
                 providerOf(accountLinkDao), providerOf(browserGrantDao), providerOf(uaoService), CLOCK);
+        return scenario.send(OneIdAccountController.class,
+                () -> new OneIdAccountController(assembler, OneIdActionScenario.ontario(), providerOf(null),
+                        providerOf(null), providerOf(null)), "/provider/oneIdAccount");
+    }
+
+    private static OneIdAccountViewModel shown(OneIdActionScenario scenario) {
+        return (OneIdAccountViewModel) scenario.request.getAttribute("oneIdAccount");
     }
 
     /** An active grant inside every limit. */

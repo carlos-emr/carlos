@@ -68,19 +68,19 @@ class ReportProviderRolesJspIntegrationTest {
             assertThat(page.select("input[name=type990003][value=doctor][disabled]")).hasSize(1);
             assertThat(page.select("input[name=type990003][value=nurse]:not([disabled])")).hasSize(1);
 
-            var selectors = page.select("select[name^=name]");
+            var selectors = page.select("select[name=role]");
             assertThat(selectors.eachAttr("id")).hasSize(3).doesNotHaveDuplicates();
             for (var selector : selectors) {
                 var label = page.select("label[for=" + selector.id() + "]");
                 assertThat(label).hasSize(1);
-                assertThat(label.text()).contains(selector.attr("name").substring("name".length()));
+                assertThat(label.text()).contains(selector.closest("tr").selectFirst("input[name=providerId]").val());
             }
 
             // An update replaces all clinical roles, so one protected role disables both rows.
-            assertThat(page.select("select[name=name990004][disabled]")).hasSize(2);
-            assertThat(page.select("tr:has(select[name=name990004]) input[name=buttonUpdate][disabled]")).hasSize(2);
-            assertThat(page.select("select[name=name990005]:not([disabled]) option[value=doctor][disabled]")).hasSize(1);
-            assertThat(page.select("select[name=name990005] option[value=resident]:not([disabled])")).hasSize(1);
+            assertThat(page.select("tr:has(input[name=providerId][value=990004]) select[disabled]")).hasSize(2);
+            assertThat(page.select("tr:has(input[name=providerId][value=990004]) input[type=submit][disabled]")).hasSize(2);
+            assertThat(page.select("tr:has(input[name=providerId][value=990005]) select:not([disabled]) option[value=doctor][disabled]")).hasSize(1);
+            assertThat(page.select("tr:has(input[name=providerId][value=990005]) option[value=resident]:not([disabled])")).hasSize(1);
         }
     }
 }

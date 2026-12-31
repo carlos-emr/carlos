@@ -6,7 +6,9 @@ package io.github.carlos_emr.carlos.utility.tld;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -57,12 +59,32 @@ class MessageListTagUnitTest {
                 .contains("<li><span></span></li>").doesNotContain("null");
     }
 
+    @Test
+    @DisplayName("should list the errors of the fields after the others")
+    void shouldListFieldErrors_inTheSameList() throws Exception {
+        Map<String, List<String>> fields = new LinkedHashMap<>();
+        fields.put("name", List.of("<b>Name</b>"));
+        fields.put("rows", List.of("Rows", "Too many"));
+
+        assertThat(draw(List.of("General"), fields, "errorMessage")).isEqualToIgnoringNewLines("<ul class=\"errorMessage\">"
+                + "<li><span>General</span></li><li><span>&lt;b&gt;Name&lt;/b&gt;</span></li><li><span>Rows</span></li>"
+                + "<li><span>Too many</span></li></ul>");
+        assertThat(draw(null, fields, "errorMessage")).startsWith("<ul class=\"errorMessage\"><li><span>&lt;b&gt;Name");
+        assertThat(draw(null, Map.of(), "errorMessage")).isEmpty();
+    }
+
     private static String draw(Collection<String> messages, String cssClass) throws Exception {
+        return draw(messages, null, cssClass);
+    }
+
+    private static String draw(Collection<String> messages, Map<String, List<String>> fields, String cssClass)
+            throws Exception {
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockPageContext page = new MockPageContext(new MockServletContext(), new MockHttpServletRequest(), response);
         MessageListTag tag = new MessageListTag();
         tag.setJspContext(page);
         tag.setValue(messages);
+        tag.setFields(fields);
         tag.setCssClass(cssClass);
         tag.doTag();
         page.getOut().flush();

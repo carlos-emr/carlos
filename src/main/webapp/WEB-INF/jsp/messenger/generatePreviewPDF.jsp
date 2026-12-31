@@ -45,7 +45,7 @@
     the ticked items so they are staged for that window's message only (issue #4673)
 
   The form posts item KEYS to messenger/Doc2PDF (item=demographic|currentEncounter|encounter|
-  prescriptions, or previewItem=<key> with isPreview=true) and the server renders each item itself
+  prescriptions), or one key as previewItem to messenger/PreviewChartItem, and the server renders each item itself
   (MsgAttachPDFController / MsgPdfAttachmentResolver). The current encounter (#5856) is the patient's
   notes and CPP from the modern chart (every current note, locked notes left out), printed as the
   chart prints them; the historical encounter is the last legacy revision, offered only when it has
@@ -195,14 +195,14 @@
 
         /**
          * Streams one item back as a PDF into this frame. Only the item key is posted; the
-         * server renders the page (messenger/Doc2PDF, MsgAttachPDFController).
+         * server renders the page (messenger/PreviewChartItem, MsgAttachPDFController).
          *
          * @param {string} itemKey - demographic | currentEncounter | encounter | prescriptions
          */
         function PreviewPDF(itemKey) {
             var form = document.getElementById('attachForm');
             form.previewItem.value = itemKey;
-            form.isPreview.value = 'true';
+            form.action = '${pageContext.request.contextPath}/messenger/PreviewChartItem';
             form.submit();
         }
 
@@ -213,7 +213,7 @@
         function AttachingPDF() {
             var form = document.getElementById('attachForm');
             form.previewItem.value = '';
-            form.isPreview.value = 'false';
+            form.action = '${pageContext.request.contextPath}/messenger/Doc2PDF';
             form.querySelector('button[name="Attach"]').disabled = true;
             form.submit();
         }
@@ -268,7 +268,7 @@
             </button>
         </div>
 
-        <form id="attachForm" action="${pageContext.request.contextPath}/messenger/Doc2PDF" method="post">
+        <form id="attachForm" action="${pageContext.request.contextPath}/messenger/Doc2PDF" method="post" onsubmit="return false;">
 
             <table class="table table-sm table-bordered">
 
@@ -384,7 +384,6 @@
             <% String attachmentKey = request.getParameter(MsgAttachmentStaging.KEY_PARAMETER); %>
             <input type="hidden" name="attachmentKey"
                    value="<%= MsgAttachmentStaging.isKey(attachmentKey) ? SafeEncode.forHtmlAttribute(attachmentKey) : "" %>"/>
-            <input type="hidden" name="isPreview" value="false"/>
             <input type="hidden" name="previewItem" value=""/>
         </form>
     </div>

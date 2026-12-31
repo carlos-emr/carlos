@@ -84,10 +84,8 @@
             </h4>
         </div>
 
-    <%-- Save posts straight to provider/SaveMyGroup. Posting through provider/providercontrol
-         (displaymode=savemygroup) ran the save inside a server-side include, which ignores the
-         save page's redirect and left a blank page (#4515). Deleting members is
-         provider/DeleteMyGroupMembers; this page only renders the form. --%>
+    <%-- Saving is provider/SaveMyGroup and deleting members provider/DeleteMyGroupMembers; this page
+         only renders the form. --%>
     <form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/SaveMyGroup"
           onSubmit="return checkForm();">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">

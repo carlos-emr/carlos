@@ -98,17 +98,17 @@ class RxAllergyCsrfJspRegressionTest {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
 
         assertThat(jsp).contains("if (confirm(\"Adding custom allergy: \" + name)) { "
-                + "sendSearchRequest(\"${ pageContext.servletContext.contextPath }/rx/addReaction2\",");
+                + "sendSearchRequest(\"${ pageContext.servletContext.contextPath }/rx/addReaction\",");
     }
 
     @Test
-    @DisplayName("an inactive allergy's Reactivate should post action=activate, not an amendment the stale guard refuses")
+    @DisplayName("an inactive allergy's Reactivate should reactivate it, not send an amendment the stale guard refuses")
     void shouldOfferActivateLinkNotAmendment_forInactiveAllergyRows() throws IOException {
         String jsp = normalizeWhitespace(Files.readString(SHOW_ALLERGIES_JSP, StandardCharsets.UTF_8));
 
-        // The inactive branch prepares Reactivate as the activate action of rx/deleteAllergy2.
-        indexOfRequired(jsp, "labelStatus = \"Inactive\"; labelAction = \"Reactivate\"; actionPath = \"activate\";");
-        // The link is offered on the rule rx/deleteAllergy2 enforces (_allergy update on this
+        indexOfRequired(jsp, "labelStatus = \"Inactive\"; labelAction = \"Reactivate\"; statusAddress = \"reactivateAllergy\";");
+        indexOfRequired(jsp, "data-url=\"${pageContext.request.contextPath}/rx/<%=statusAddress %>\"");
+        // The link is offered on the rule rx/reactivateAllergy enforces (_allergy update on this
         // patient), still withheld by a _allergies row that applies to this login without delete.
         indexOfRequired(jsp, "allergySecurity.hasPrivilege(allergyLoggedInInfo, \"_allergy\", SecurityInfoManager.UPDATE, patient.getDemographicNo())");
         indexOfRequired(jsp, "allergySecurity.hasPrivilege(allergyLoggedInInfo, \"_allergies\", SecurityInfoManager.DELETE, null)");
@@ -142,7 +142,7 @@ class RxAllergyCsrfJspRegressionTest {
                 "nonDrug = a.isNonDrug();",
                 "if (atc == null && (drugrefId == null || drugrefId.isBlank()",
                 "<select name=\"nonDrug\"",
-                "if (editing && nonDrug == null && (\"0\".equals(type) || \"8\".equals(type)))",
+                "if (editing && nonDrug == null && (type == 0 || type == 8))",
                 "<option value=\"unchanged\">", "else {", "<option value=\"\">",
                 "<option value=\"on\"", "nonDrug.booleanValue() == true",
                 "<option value=\"off\"", "nonDrug.booleanValue() == false", "</select>");
@@ -212,7 +212,7 @@ class RxAllergyCsrfJspRegressionTest {
         Element form = document.selectFirst("form#RxAddAllergyForm");
 
         assertThat(form).as("AJAX add-allergy form").isNotNull();
-        assertThat(form.attr("action")).endsWith("/rx/addAllergy2");
+        assertThat(form.attr("action")).endsWith("/rx/addAllergy");
         assertThat(form.attr("method")).isEqualTo("post");
         return form;
     }

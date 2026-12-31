@@ -9,8 +9,10 @@ import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
 import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
 import io.github.carlos_emr.carlos.integration.hrm.service.HrmFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
@@ -36,8 +38,8 @@ public final class HrmPageNoticeLoader {
      * @param securityInfoManager SecurityInfoManager decides who administers HRM
      */
     public HrmPageNoticeLoader(SecurityInfoManager securityInfoManager) {
-        this(securityInfoManager, new HrmFeatureAvailability(), HrmAdminSupport.optionalBean(HrmAlertEventDao.class),
-                HrmAdminSupport.optionalBean(HrmSftpConfigDao.class));
+        this(securityInfoManager, new HrmFeatureAvailability(), optionalBean(HrmAlertEventDao.class),
+                optionalBean(HrmSftpConfigDao.class));
     }
 
     HrmPageNoticeLoader(
@@ -59,13 +61,13 @@ public final class HrmPageNoticeLoader {
      */
     public void loadOpenAlerts(HttpServletRequest request, LoggedInInfo loggedInInfo) {
         if (alertEventDao == null || !featureAvailability.isOntarioDeployment()
-                || !HrmAdminSupport.hasAdminPrivilege(securityInfoManager, loggedInInfo, SecurityInfoManager.READ)) {
+                || !HrmAdminRight.has(securityInfoManager, loggedInInfo, SecurityInfoManager.READ)) {
             return;
         }
         try {
             request.setAttribute(COUNT_ATTR, alertEventDao.countUnacknowledged());
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().warn("Unable to count open HRM alerts: {}", e.getClass().getSimpleName());
+            MiscUtils.getLogger().warn("Unable to count open HRM alerts{}", LogSafe.exceptionTrace(e));
         }
     }
 
@@ -83,7 +85,18 @@ public final class HrmPageNoticeLoader {
         try {
             request.setAttribute(FETCH_ATTR, configDao.findSingleton().filter(HrmSftpConfig::isEnabled).isPresent());
         } catch (RuntimeException e) {
-            MiscUtils.getLogger().warn("Unable to read the HRM settings: {}", e.getClass().getSimpleName());
+            MiscUtils.getLogger().warn("Unable to read the HRM settings{}", LogSafe.exceptionTrace(e));
+        }
+    }
+
+    /** The bean, or {@code null} on a server that cannot create it. */
+    private static <T> T optionalBean(Class<T> type) {
+        try {
+            return SpringUtils.getBean(type);
+        } catch (RuntimeException notAvailable) {
+            MiscUtils.getLogger().warn("The notices of HRM do without {}{}", type.getSimpleName(),
+                    LogSafe.exceptionTrace(notAvailable));
+            return null;
         }
     }
 }

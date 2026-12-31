@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportDiagnostic
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportJobDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.dto.CdsImportPatientDto;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAccessService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -41,17 +43,74 @@ import java.util.List;
 import java.util.Collection;
 import java.time.temporal.TemporalAccessor;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.springframework.validation.BindingResult;
+
 /** HTTP-only safe projection. Physical storage paths and protected exception chains never enter JSON. */
 @Service
 public class CdsWebService {
-    public static final int API_VERSION = 2;
+    private static final Logger LOG = LogManager.getLogger(CdsWebService.class);
+    /** The number of the contract with the page. A page that names another one is told to load again. */
+    public static final int API_VERSION = 3;
     public static final String API_VERSION_PARAMETER = "apiVersion";
     public static final String API_VERSION_HEADER = "X-CARLOS-CDS-API-Version";
+    /** Says that the page asks by itself, so that the request does not prolong the session. */
+    static final String BACKGROUND = "autoRefresh";
     private static final ObjectMapper JSON = new ObjectMapper();
     private final CdsImportAccessService access;
 
     public CdsWebService(CdsImportAccessService access) {
         this.access = access;
+    }
+
+    /** What an address answers an operator whose request is accepted. */
+    @FunctionalInterface
+    interface Answer {
+        Map<String, ?> to(LoggedInInfo actor) throws Exception;
+    }
+
+    /** The second right of every address of the import, beside the one that the page declares. */
+    static void requireImportRight(LoggedInInfo user, SecurityInfoManager security) {
+        if (!security.hasPrivilege(user, "_admin", "w", (String) null)
+                && !security.hasPrivilege(user, "_cds_import", "w", (String) null)) {
+            throw new SecurityException("missing required sec object (_cds_import)");
+        }
+    }
+
+    /** {@link #answer(HttpServletRequest, HttpServletResponse, int, Set, BindingResult, Answer)} without a form. */
+    void answer(HttpServletRequest request, HttpServletResponse response, Set<String> accepted, Answer answer)
+            throws IOException {
+        answer(request, response, accepted, null, answer);
+    }
+
+    void answer(HttpServletRequest request, HttpServletResponse response, Set<String> accepted,
+            BindingResult problems, Answer answer) throws IOException {
+        answer(request, response, 200, accepted, problems, answer);
+    }
+
+    /**
+     * Answers with JSON, a refusal and a failure as well. The account comes first, then the number of the
+     * contract, so that an old page learns that it has to load again, and then the parameters.
+     *
+     * @param status int the status of an accepted request
+     * @param accepted Set the parameters this address knows; any other one and a repeated one are refused
+     * @param problems BindingResult what could not be read into the form, or {@code null} without a form
+     */
+    void answer(HttpServletRequest request, HttpServletResponse response, int status, Set<String> accepted,
+            BindingResult problems, Answer answer) throws IOException {
+        try {
+            var actor = authorize(request);
+            parameters(request, accepted);
+            String background = request.getParameter(BACKGROUND);
+            if (background != null && !Set.of("true", "false").contains(background)
+                    || problems != null && problems.hasErrors()) {
+                throw new CdsUploadException("IMPORT_PARAMETERS_INVALID", 400);
+            }
+            json(response, status, answer.to(actor));
+        } catch (Exception failure) {
+            failure(response, failure);
+        }
     }
 
     public LoggedInInfo authorize(HttpServletRequest request) {
@@ -157,6 +216,8 @@ public class CdsWebService {
             status = 409;
             String candidate = problem.getCode();
             if (candidate != null && candidate.matches("[A-Z][A-Z0-9_]{0,79}")) code = candidate;
+        } else {
+            LOG.error("A request of the CDS import failed: {}", LogSafe.exceptionTrace(failure));
         }
         json(
                 response,

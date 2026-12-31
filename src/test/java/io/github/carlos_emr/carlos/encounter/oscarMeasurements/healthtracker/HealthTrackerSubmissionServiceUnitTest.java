@@ -113,13 +113,13 @@ class HealthTrackerSubmissionServiceUnitTest {
         var fields = Map.of("WT", "72.5", "WT_definition", "11", "WT_note", "addtonote",
                 "OLD", "41", "OLD_definition", "40", "BP", "120/80", "BP_note", "addtonote",
                 "HT", "180", "HT_definition", "33");
-        when(persister.persist(any(), anyInt(), anyString(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
+        when(persister.persist(any(), anyInt(), any(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
         service = new HealthTrackerSubmissionService(new HealthTrackerSubmissionParser(types), persister,
                 new HealthTrackerNoteComposer(), caseManagementManager, secRoleDao, security);
 
         var result = service.submit(flowSheet, fields::get, 111, actor, 42, "10", "2026-09-20");
         var saved = ArgumentCaptor.forClass(HealthTrackerEntry.class);
-        verify(persister).persist(saved.capture(), anyInt(), anyString(), anyInt());
+        verify(persister).persist(saved.capture(), anyInt(), any(), anyInt());
         assertThat(saved.getValue().measurementType()).isEqualTo("HT");
         assertThat(result.persistedCount()).isOne();
         assertThat(result.noteText()).isEmpty();
@@ -134,9 +134,9 @@ class HealthTrackerSubmissionServiceUnitTest {
         HealthTrackerEntry fresh = entry("Weightkg", "82.5", false);
         HealthTrackerEntry duplicate = entry("Heightcm", "180", false);
         givenParsed(fresh, duplicate);
-        when(persister.persist(eqEntry(fresh), anyInt(), anyString(), anyInt()))
+        when(persister.persist(eqEntry(fresh), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
-        when(persister.persist(eqEntry(duplicate), anyInt(), anyString(), anyInt()))
+        when(persister.persist(eqEntry(duplicate), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(false, List.of()));
 
         HealthTrackerSubmissionResult result = submit();
@@ -151,9 +151,9 @@ class HealthTrackerSubmissionServiceUnitTest {
         HealthTrackerEntry good = entry("Weightkg", "82.5", false);
         HealthTrackerEntry bad = entry("Heightcm", "nonsense", false);
         givenParsed(good, bad);
-        when(persister.persist(eqEntry(good), anyInt(), anyString(), anyInt()))
+        when(persister.persist(eqEntry(good), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
-        when(persister.persist(eqEntry(bad), anyInt(), anyString(), anyInt()))
+        when(persister.persist(eqEntry(bad), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(false,
                         List.of(new ValidationFailure("errors.invalid", List.of("Heightcm")))));
 
@@ -170,7 +170,7 @@ class HealthTrackerSubmissionServiceUnitTest {
     void shouldNotWriteNote_whenNoEntryFlagged() {
         HealthTrackerEntry entry = entry("Weightkg", "82.5", false);
         givenParsed(entry);
-        when(persister.persist(any(), anyInt(), anyString(), anyInt()))
+        when(persister.persist(any(), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
 
         HealthTrackerSubmissionResult result = submit();
@@ -184,7 +184,7 @@ class HealthTrackerSubmissionServiceUnitTest {
     void shouldWriteNote_whenEntryFlagged() {
         HealthTrackerEntry entry = entry("Weightkg", "82.5", true);
         givenParsed(entry);
-        when(persister.persist(any(), anyInt(), anyString(), anyInt()))
+        when(persister.persist(any(), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
 
         HealthTrackerSubmissionResult result = submit();
@@ -211,7 +211,7 @@ class HealthTrackerSubmissionServiceUnitTest {
         // measurement behind it.
         HealthTrackerEntry entry = entry("Weightkg", "82.5", true);
         givenParsed(entry);
-        when(persister.persist(any(), anyInt(), anyString(), anyInt()))
+        when(persister.persist(any(), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(false, List.of()));
 
         HealthTrackerSubmissionResult result = submit();
@@ -228,9 +228,9 @@ class HealthTrackerSubmissionServiceUnitTest {
         HealthTrackerEntry fresh = entry("Weightkg", "82.5", true);
         HealthTrackerEntry duplicate = entry("Heightcm", "180", true);
         givenParsed(fresh, duplicate);
-        when(persister.persist(eqEntry(fresh), anyInt(), anyString(), anyInt()))
+        when(persister.persist(eqEntry(fresh), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
-        when(persister.persist(eqEntry(duplicate), anyInt(), anyString(), anyInt()))
+        when(persister.persist(eqEntry(duplicate), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(false, List.of()));
 
         HealthTrackerSubmissionResult result = submit();
@@ -245,7 +245,7 @@ class HealthTrackerSubmissionServiceUnitTest {
     void shouldExcludeRejectedEntry_fromNote() {
         HealthTrackerEntry bad = entry("Heightcm", "nonsense", true);
         givenParsed(bad);
-        when(persister.persist(any(), anyInt(), anyString(), anyInt()))
+        when(persister.persist(any(), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(false,
                         List.of(new ValidationFailure("errors.invalid", List.of("Heightcm")))));
 
@@ -260,7 +260,7 @@ class HealthTrackerSubmissionServiceUnitTest {
     void shouldReportSave_whenNoteFilingFails() {
         HealthTrackerEntry entry = entry("Weightkg", "82.5", true);
         givenParsed(entry);
-        when(persister.persist(any(), anyInt(), anyString(), anyInt()))
+        when(persister.persist(any(), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
         doThrow(new IllegalStateException("note store offline"))
                 .when(caseManagementManager).saveNoteSimple(any(CaseManagementNote.class));
@@ -280,7 +280,7 @@ class HealthTrackerSubmissionServiceUnitTest {
         when(secRoleDao.findByName("doctor")).thenReturn(null);
         HealthTrackerEntry entry = entry("Weightkg", "82.5", true);
         givenParsed(entry);
-        when(persister.persist(any(), anyInt(), anyString(), anyInt()))
+        when(persister.persist(any(), anyInt(), any(), anyInt()))
                 .thenReturn(new EntryOutcome(true, List.of()));
 
         submit();
@@ -311,7 +311,7 @@ class HealthTrackerSubmissionServiceUnitTest {
     @org.junit.jupiter.params.provider.ValueSource(strings = {"_eChart", "_casemgmt.notes", "patient", "read-only"})
     void shouldKeepTheMeasurement_withoutSigningARestrictedNote(String boundary) {
         givenParsed(entry("Weightkg", "82.5", true));
-        when(persister.persist(any(), anyInt(), anyString(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
+        when(persister.persist(any(), anyInt(), any(), anyInt())).thenReturn(new EntryOutcome(true, List.of()));
         switch (boundary) {
             case "patient" -> when(security.isAllowedAccessToPatientRecord(actor, 111)).thenReturn(false);
             case "read-only" -> when(caseManagementManager.hasAccessRight("note-read-only", "access", "999998", "111", "10"))

@@ -7,7 +7,7 @@
  * User paths, as a THROWAWAY login (lib/throwaway-login-fixture.js): its stamp is
  * consult_sig_<own provider_no>.png, so the shared provider's stamp file other checks rely on is
  * never overwritten and nothing on the test provider needs a snapshot:
- *   Schedule ▸ Preferences ▸ Signature Stamp ▸ choose file ▸ Upload (provider/providerSignatureStamp);
+ *   Schedule ▸ Preferences ▸ Signature Stamp ▸ choose file ▸ Upload (provider/providerSignatureStampUpload);
  *   Search ▸ Master Record ▸ E-Chart ▸ Consultations "+" (the consultation request form);
  *   Preferences ▸ Signature Stamp ▸ Delete; Preferences ▸ Edit text signature (EnterSignature);
  *   E-Chart ▸ new note ▸ Sign & Save.
@@ -116,7 +116,7 @@ async function workflow(s) {
   async function upload(file) {
     await fileInput.setInputFiles(file);
     const [answer] = await Promise.all([
-      prefs.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/provider/providerSignatureStamp')),
+      prefs.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/provider/providerSignatureStampUpload')),
       prefs.locator('button[data-pref-action="uploadSignatureFile"]').click(),
     ]);
     await status.waitFor({ state: 'visible' });
@@ -171,16 +171,15 @@ async function workflow(s) {
   });
 
   await s.step('a GET delete of the stamp is refused and the stamp survives', async () => {
-    const answer = await context.request.get(h.appUrl(config.baseUrl, '/provider/providerSignatureStamp?method=delete'), { maxRedirects: 0 });
-    const body = await answer.json().catch(() => ({}));
-    h.assert(body.success !== true, 'A GET delete reported success');
+    const answer = await context.request.get(h.appUrl(config.baseUrl, '/provider/providerSignatureStampDelete'), { maxRedirects: 0 });
+    h.assert(answer.status() === 405, `A GET delete answered ${answer.status()} instead of 405`);
     h.assert(stampProperty() !== '' && (!canSeeFiles || fs.existsSync(stampFile())), 'A GET delete removed the stamp');
   });
 
   await s.step('Delete removes the stamp row and file and the consultation form falls back to the pad', async () => {
     const dialogs = await h.withExpectedDialogs(prefs, async () => {
       await Promise.all([
-        prefs.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/provider/providerSignatureStamp')),
+        prefs.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/provider/providerSignatureStampDelete')),
         prefs.locator('#sigDeleteSection button').click(),
       ]);
     });

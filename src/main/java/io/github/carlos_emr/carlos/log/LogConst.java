@@ -96,6 +96,7 @@ public class LogConst {
     public static final String CON_PRIVILEGE = "privilege";
     public static final String CON_FORM = "form";
     public static final String CON_ANNUAL_REVIEW_CONFIG = "annual review configuration";
+    public static final String CON_ANTENATAL_CHECKLIST_CONFIG = "antenatal checklist configuration";
     public static final String CON_ANTENATAL_RISK_CONFIG = "antenatal risk configuration";
     public static final String CON_PRESCRIPTION = "prescription";
     public static final String CON_MEDICATION = "medication";

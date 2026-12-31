@@ -89,7 +89,8 @@
             justification comment. The procedure for adding or dropping an entry is in
             docs/static-analysis-workflows.md ("SonarCloud path-traversal exclusions").
         -->
-        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTaController,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBillingController,s2083ManageTeleplanController,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083MohReportImportService,s2083OnMohFileTransferService,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocumentController,s2083DocumentUploadService,s2083ManageDocumentController,s2083DxResearchLoadAssociationsController,s2083EFormExportZip,s2083DelImageController,s2083DisplayImageController,s2083ManageEFormController,s2083HtmlUploadController,s2083ImageUploadController,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheetController,s2083FaxImporter,s2083SetupFormPageService,s2083FrmXmlUploadController,s2083FrmCustomedPDFServlet,s2083PhsStarHandler,s2083ActionUtils,s2083OutboxFile,s2083FileUploadCheck,s2083LabAllLabUploadController,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUploadController,s2083LabOnCMLUploadLabUploadController,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTaController,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBillingController,s2083ManageTeleplanController,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083MohReportImportService,s2083OnMohFileTransferService,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocumentController,s2083DocumentUploadService,s2083ManageDocumentController,s2083EFormExportZip,s2083DelImageController,s2083DisplayImageController,s2083ManageEFormController,s2083HtmlUploadController,s2083ImageUploadController,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083EctAddMeasurementStyleSheetController,s2083FaxImporter,s2083SetupFormPageService,s2083FrmXmlUploadController,s2083FrmCustomedPDFServlet,s2083PhsStarHandler,s2083ActionUtils,s2083OutboxFile,s2083FileUploadCheck,s2083SignedLabImportService,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083PathNetLabImportService,s2083CmlLabImportService,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates</sonar.issue.ignore.multicriteria>
+        <sonar.issue.ignore.multicriteria>pvuSelf,s2083BillingsBcMSPDocumentTeleplanReportUploadServlet,s2083GenTaController,s2083TeleplanCodesManager,s2083TeleplanResponse,s2083DownloadBillingController,s2083ManageTeleplanController,s2083BillingOnRaService,s2083OhipClaimExtractService,s2083MohReportImportService,s2083OnMohFileTransferService,s2083EDoc,s2083IncomingDocUtil,s2083IncomingDocumentMutationLock,s2083IncomingDocumentPublication,s2083IncomingDocumentScratch,s2083StoredDocumentRevision,s2083AddEditDocumentController,s2083DocumentUploadService,s2083ManageDocumentController,s2083DxResearchLoadAssociationsController,s2083EFormExportZip,s2083DelImageController,s2083DisplayImageController,s2083ManageEFormController,s2083HtmlUploadController,s2083ImageUploadController,s2083EFormRenderAssetServlet,s2083MeasurementFlowSheet,s2083FaxImporter,s2083FrmCustomedPDFServlet,s2083PhsStarHandler,s2083ActionUtils,s2083OutboxFile,s2083FileUploadCheck,s2083LabAllLabUploadController,s2083DefaultHandler,s2083FHIRCommunicationRequestHandler,s2083IHAPOIHandler,s2083MEDITECHHandler,s2083PDFHandler,s2083Utilities,s2083LabBcPathNetLabUploadController,s2083LabOnCMLUploadLabUploadController,pvuDocS6549,csrfTplS6638,csrfTplS3403,bcFormLabel,bcFormLabel2008,bcFormFont,bcFormFont2008,jaxbCalendarS2143,jaxbDateS2143,mariaJdbcLegacyDates,jasperProjectionDates,s2083MeasurementStyleSheetPersister</sonar.issue.ignore.multicriteria>
         <!-- PathValidationUtils itself: it IS the sanitizer, so its own file operations take the unvalidated input by design -->
         <sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.pvuSelf.ruleKey>
         <sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>**/io/github/carlos_emr/carlos/utility/PathValidationUtils.java</sonar.issue.ignore.multicriteria.pvuSelf.resourceKey>
@@ -150,9 +151,6 @@
         <!-- queueId / pdfDir / pdfName parameters -> validateExistingPath / validateUserFilePath / validatePath -->
         <sonar.issue.ignore.multicriteria.s2083ManageDocumentController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083ManageDocumentController.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083ManageDocumentController.resourceKey>**/io/github/carlos_emr/carlos/documentManager/actions/ManageDocumentController.java</sonar.issue.ignore.multicriteria.s2083ManageDocumentController.resourceKey>
-        <!-- upload temp file -> validateUploadContent / validateUpload -> FileReader -->
-        <sonar.issue.ignore.multicriteria.s2083DxResearchLoadAssociationsController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083DxResearchLoadAssociationsController.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083DxResearchLoadAssociationsController.resourceKey>**/io/github/carlos_emr/carlos/dxresearch/pageUtil/DxResearchLoadAssociationsController.java</sonar.issue.ignore.multicriteria.s2083DxResearchLoadAssociationsController.resourceKey>
         <!-- ZIP entries and image names -> validateZipEntryPath / validatePathComponent / validateGeneratedChildPath -->
         <sonar.issue.ignore.multicriteria.s2083EFormExportZip.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083EFormExportZip.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083EFormExportZip.resourceKey>**/io/github/carlos_emr/carlos/eform/EFormExportZip.java</sonar.issue.ignore.multicriteria.s2083EFormExportZip.resourceKey>
@@ -177,18 +175,12 @@
         <!-- names from an uploaded flowsheet -> validatePath(measurement dirs) -> FileInputStream -->
         <sonar.issue.ignore.multicriteria.s2083MeasurementFlowSheet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083MeasurementFlowSheet.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083MeasurementFlowSheet.resourceKey>**/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementFlowSheet.java</sonar.issue.ignore.multicriteria.s2083MeasurementFlowSheet.resourceKey>
-        <!-- upload and name -> validateStrictFileName + three-argument validateUpload -->
-        <sonar.issue.ignore.multicriteria.s2083EctAddMeasurementStyleSheetController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083EctAddMeasurementStyleSheetController.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083EctAddMeasurementStyleSheetController.resourceKey>**/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctAddMeasurementStyleSheetController.java</sonar.issue.ignore.multicriteria.s2083EctAddMeasurementStyleSheetController.resourceKey>
+        <!-- name of an uploaded file -> validatePath(folder of the style sheets) -> Files.copy -->
+        <sonar.issue.ignore.multicriteria.s2083MeasurementStyleSheetPersister.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083MeasurementStyleSheetPersister.ruleKey>
+        <sonar.issue.ignore.multicriteria.s2083MeasurementStyleSheetPersister.resourceKey>**/io/github/carlos_emr/carlos/encounter/oscarMeasurements/service/MeasurementStyleSheetPersister.java</sonar.issue.ignore.multicriteria.s2083MeasurementStyleSheetPersister.resourceKey>
         <!-- fax provider file names -> validatePath / validateExistingPath -> Files.move -->
         <sonar.issue.ignore.multicriteria.s2083FaxImporter.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FaxImporter.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083FaxImporter.resourceKey>**/io/github/carlos_emr/carlos/fax/core/FaxImporter.java</sonar.issue.ignore.multicriteria.s2083FaxImporter.resourceKey>
-        <!-- formName parameter -> validatePath(form dir) -> FileInputStream -->
-        <sonar.issue.ignore.multicriteria.s2083SetupFormPageService.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083SetupFormPageService.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083SetupFormPageService.resourceKey>**/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java</sonar.issue.ignore.multicriteria.s2083SetupFormPageService.resourceKey>
-        <!-- upload temp file and name -> validateUploadContent / validateStrictFileName / validateExistingPath -->
-        <sonar.issue.ignore.multicriteria.s2083FrmXmlUploadController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FrmXmlUploadController.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083FrmXmlUploadController.resourceKey>**/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java</sonar.issue.ignore.multicriteria.s2083FrmXmlUploadController.resourceKey>
         <!-- pdfId / imgFile parameters -> validatePath -> Files.newOutputStream / readAllBytes -->
         <sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.resourceKey>**/io/github/carlos_emr/carlos/form/pdfservlet/FrmCustomedPDFServlet.java</sonar.issue.ignore.multicriteria.s2083FrmCustomedPDFServlet.resourceKey>
@@ -204,9 +196,9 @@
         <!-- saved upload path -> validateExistingDocumentPath / validateExistingPath -> Files.newInputStream / delete -->
         <sonar.issue.ignore.multicriteria.s2083FileUploadCheck.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083FileUploadCheck.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083FileUploadCheck.resourceKey>**/io/github/carlos_emr/carlos/lab/FileUploadCheck.java</sonar.issue.ignore.multicriteria.s2083FileUploadCheck.resourceKey>
-        <!-- upload temp file -> validateUploadContent / validateUpload / validateExistingDocumentPath -->
-        <sonar.issue.ignore.multicriteria.s2083LabAllLabUploadController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083LabAllLabUploadController.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083LabAllLabUploadController.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUploadController.java</sonar.issue.ignore.multicriteria.s2083LabAllLabUploadController.resourceKey>
+        <!-- decrypted copy -> createSecureTempFile; saved path -> validateExistingDocumentPath -->
+        <sonar.issue.ignore.multicriteria.s2083SignedLabImportService.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083SignedLabImportService.ruleKey>
+        <sonar.issue.ignore.multicriteria.s2083SignedLabImportService.resourceKey>**/io/github/carlos_emr/carlos/lab/service/SignedLabImportService.java</sonar.issue.ignore.multicriteria.s2083SignedLabImportService.resourceKey>
         <!-- saved upload path -> validateExistingDocumentPath -> FileReader / XML parse -->
         <sonar.issue.ignore.multicriteria.s2083DefaultHandler.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083DefaultHandler.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083DefaultHandler.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/DefaultHandler.java</sonar.issue.ignore.multicriteria.s2083DefaultHandler.resourceKey>
@@ -225,12 +217,12 @@
         <!-- REST / SOAP / upload file names -> validatePath + validateGeneratedChildPath -> Files.newOutputStream -->
         <sonar.issue.ignore.multicriteria.s2083Utilities.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083Utilities.ruleKey>
         <sonar.issue.ignore.multicriteria.s2083Utilities.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/all/util/Utilities.java</sonar.issue.ignore.multicriteria.s2083Utilities.resourceKey>
-        <!-- upload and name -> validateUploadContent + validateGeneratedChildPath(DOCUMENT_DIR) -->
-        <sonar.issue.ignore.multicriteria.s2083LabBcPathNetLabUploadController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083LabBcPathNetLabUploadController.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083LabBcPathNetLabUploadController.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/bc/PathNet/pageUtil/LabUploadController.java</sonar.issue.ignore.multicriteria.s2083LabBcPathNetLabUploadController.resourceKey>
-        <!-- upload and name -> validateUploadContent / validateStrictFileName + validatePath(DOCUMENT_DIR) -->
-        <sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.ruleKey>
-        <sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.resourceKey>**/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java</sonar.issue.ignore.multicriteria.s2083LabOnCMLUploadLabUploadController.resourceKey>
+        <!-- name -> validateStrictFileName + validateGeneratedChildPath(DOCUMENT_DIR) -->
+        <sonar.issue.ignore.multicriteria.s2083PathNetLabImportService.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083PathNetLabImportService.ruleKey>
+        <sonar.issue.ignore.multicriteria.s2083PathNetLabImportService.resourceKey>**/io/github/carlos_emr/carlos/lab/service/PathNetLabImportService.java</sonar.issue.ignore.multicriteria.s2083PathNetLabImportService.resourceKey>
+        <!-- name -> validateStrictFileName + validatePath(DOCUMENT_DIR) -->
+        <sonar.issue.ignore.multicriteria.s2083CmlLabImportService.ruleKey>javasecurity:S2083</sonar.issue.ignore.multicriteria.s2083CmlLabImportService.ruleKey>
+        <sonar.issue.ignore.multicriteria.s2083CmlLabImportService.resourceKey>**/io/github/carlos_emr/carlos/lab/service/CmlLabImportService.java</sonar.issue.ignore.multicriteria.s2083CmlLabImportService.resourceKey>
         <!-- S6549 (path construction) false positive — limit suppression to DocumentUploadService
              so path-construction findings remain visible for other documentManager files. -->
         <sonar.issue.ignore.multicriteria.pvuDocS6549.ruleKey>javasecurity:S6549</sonar.issue.ignore.multicriteria.pvuDocS6549.ruleKey>
@@ -497,6 +489,12 @@
                 <groupId>org.hibernate.orm</groupId>
                 <artifactId>hibernate-core</artifactId>
                 <version>7.4.14.Final</version>
+            </dependency>
+            <!-- hibernate-models and Hibernate Validator ask for 3.6.3, hibernate-core for 3.6.1. -->
+            <dependency>
+                <groupId>org.jboss.logging</groupId>
+                <artifactId>jboss-logging</artifactId>
+                <version>3.6.3.Final</version>
             </dependency>
             <!-- JPA API (jakarta namespace) - provided by Hibernate 7 (JPA 3.2) -->
             <dependency>
@@ -905,6 +903,20 @@
         <dependency>
             <groupId>org.springframework</groupId>
             <artifactId>spring-web</artifactId>
+        </dependency>
+        <!-- Checks the rules that are declared on the form objects of the pages, see docs/web-pages.md.
+             It asks for Expression Language only to fill in message texts, which CARLOS does not let
+             it do, so there is still no implementation of it here (docs/container-provided-apis.md).
+             Hibernate ORM must not use it: spring_jpa.xml and CdsProcessPersistence switch that off. -->
+        <dependency>
+            <groupId>org.hibernate.validator</groupId>
+            <artifactId>hibernate-validator</artifactId>
+            <version>9.1.6.Final</version>
+        </dependency>
+        <dependency>
+            <groupId>jakarta.validation</groupId>
+            <artifactId>jakarta.validation-api</artifactId>
+            <version>3.1.1</version>
         </dependency>
         <dependency>
             <groupId>org.springframework</groupId>
@@ -2924,10 +2936,8 @@
                                     <excludes>
                                         <!-- Mediated by nearer requests and not yet reviewed for a
                                              move (#5711): ehcache 3.10.8 from CXF (WSS4J asks for
-                                             3.12.0), jboss-logging 3.6.1.Final from Hibernate
-                                             (hibernate-models asks for 3.6.3.Final). -->
+                                             3.12.0). -->
                                         <exclude>org.ehcache:ehcache</exclude>
-                                        <exclude>org.jboss.logging:jboss-logging</exclude>
                                     </excludes>
                                 </requireUpperBoundDeps>
                                 <!-- What ships in WEB-INF/lib (compile and runtime scope): no class

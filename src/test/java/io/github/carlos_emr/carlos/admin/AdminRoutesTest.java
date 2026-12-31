@@ -12,9 +12,8 @@
  */
 package io.github.carlos_emr.carlos.admin;
 
-import io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRulesController;
-import io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController;
 import io.github.carlos_emr.carlos.admin.web.LoginRecordController;
+import io.github.carlos_emr.carlos.admin.web.LookupListController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,21 +61,16 @@ class AdminRoutesTest {
     private static final String LOOKUP_LIST_MANAGER_FRAGMENT =
             "/WEB-INF/jsp/admin/lookUpLists/manageLookUpLists.jsp";
     private static final String LOOKUP_LIST_ITEM_FRAGMENT = "/WEB-INF/jsp/admin/lookUpLists/lookupList.jsp";
-    private static final String LAB_FORWARDING_RULES_JSP = "/WEB-INF/jsp/admin/labforwardingrules.jsp";
     private static final Pattern C_IMPORT_URL_PATTERN = Pattern.compile(
             "<c:import\\b[^>]*\\burl\\s*=\\s*\"([^\"]+)\"",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
     private static final int MAX_PARENT_SEARCH_DEPTH = 8;
 
     @Test
-    @DisplayName("lookup list manager should render the migrated WEB-INF JSP")
-    void shouldRenderMigratedWebInfJsp_forLookupListManagerAction() {
-        PageRoutes.Route route = PageRoutes.of("/lookupListManagerAction");
-
-        assertThat(route.controllerType()).isEqualTo(LookupListManagerController.class);
-        assertThat(route.page("success"))
-                .as("/lookupListManagerAction?method=manage should render the lookup list manager UI")
-                .isEqualTo("/WEB-INF/jsp/admin/lookUpLists/index.jsp");
+    @DisplayName("the two menu entries for lookup lists should open the lookup list manager")
+    void shouldBelongToOneController_forTheMenuEntriesOfTheLookupLists() {
+        assertThat(PageRoutes.of("/lookupListManagerAll").controllerType()).isEqualTo(LookupListController.class);
+        assertThat(PageRoutes.of("/lookupListManagerSingle").controllerType()).isEqualTo(LookupListController.class);
     }
 
     @Test
@@ -86,7 +80,7 @@ class AdminRoutesTest {
         String managerJsp = readProjectFile(LOOKUP_LIST_MANAGER_JSP);
 
         assertThat(extractImportUrls(indexJsp))
-                .as("lookupListManagerAction forwards to WEB-INF; nested fragments must use absolute "
+                .as("the lookup list manager is a page below WEB-INF; nested fragments must use absolute "
                         + "protected JSP imports, not relative paths or extra action dispatches")
                 .containsExactly(LOOKUP_LIST_MANAGER_FRAGMENT);
         assertThat(extractImportUrls(managerJsp))
@@ -136,17 +130,6 @@ class AdminRoutesTest {
                 .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"")
                 .as("result-only JSP should not load unused global JavaScript helpers")
                 .doesNotContain("/js/global.js");
-    }
-
-    @Test
-    @DisplayName("lab forwarding rules admin link should render the migrated WEB-INF JSP")
-    void shouldRenderMigratedWebInfJsp_forLabForwardingRulesAction() {
-        PageRoutes.Route route = PageRoutes.of("/admin/labForwardingRules");
-
-        assertThat(route.controllerType()).isEqualTo(ViewLabForwardingRulesController.class);
-        assertThat(route.page("success"))
-                .as("/admin/labForwardingRules should render the admin lab forwarding UI")
-                .isEqualTo(LAB_FORWARDING_RULES_JSP);
     }
 
     private static String readProjectFile(Path relativePath) throws Exception {

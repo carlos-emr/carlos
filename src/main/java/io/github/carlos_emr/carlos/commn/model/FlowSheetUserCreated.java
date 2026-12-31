@@ -36,6 +36,7 @@ import java.util.Date;
 import java.util.List;
 
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Temporal;
@@ -105,6 +106,7 @@ public class FlowSheetUserCreated extends AbstractModel<Integer> implements Seri
     private Integer scopeDemographicNo;
     private String template;
 
+    @Column(columnDefinition = "TEXT")
     private String xmlContent;
 
     public String getName() {

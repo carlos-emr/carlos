@@ -51,7 +51,7 @@ public final class ResponseWriterProbe {
     }
 
     private static void measure(Filter filter, DispatcherType dispatch, String fragment, int chunk) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/carlos/CaseManagementView");
+        var request = new MockHttpServletRequest("POST", "/carlos/CaseManagementViewNotesPage");
         request.setContextPath("/carlos");
         request.setDispatcherType(dispatch);
         char[] page = fragment.toCharArray();

@@ -74,7 +74,7 @@ const STEP = Object.freeze({
   listForward: 'Forward from the patient lab list routes the checked lab and returns to the list',
 });
 
-const FORWARD_ROUTES = /\/(oscarMDS\/Forward|oscarMDS\/ReportReassign|lab\/CA\/(ON|BC|ALL)\/Forward)$/;
+const FORWARD_ROUTES = /\/(oscarMDS\/Forward|oscarMDS\/ReportReassign|lab\/CA\/(ON|BC)\/Forward)$/;
 
 async function workflow(s) {
   const { sql, config, recorder, marker, patient, provider } = s;

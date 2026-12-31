@@ -13,159 +13,125 @@
 package io.github.carlos_emr.carlos.form.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PagePath;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-
-import java.io.IOException;
-
-import jakarta.servlet.DispatcherType;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.IOException;
+import java.util.Set;
 
 /**
- * Gated wildcard view action for legacy form pages moved under WEB-INF.
+ * The pages that CARLOS has for its forms, each at the name that it has in the list of forms of a clinic.
  *
  * @since 2026-04-15
  */
-@PageController
-public class ViewFormController extends PageSupport {
-    private static final java.util.Set<String> PATIENT_FREE_VIEWS = java.util.Set.of(
-            "form/formbcarpg1namepopup", "form/formRourke2006intro",
-            "form/formlatelifedisabilityvisualAid1", "form/formlatelifedisabilityvisualAid2",
-            "form/formlatelifefunctionvisualAid1", "form/formlatelifefunctionvisualAid2");
+@Controller
+public class ViewFormController {
 
-    private static final String RIGHT = "_form";
-    private static final int MAX_CAUSE_DEPTH = 16;
+    private static final String FORM = "_form";
+    private static final String ADDRESS = "/form/";
+    /** Help that a form opens beside itself. These pages show nothing of a patient. */
+    private static final Set<String> WITHOUT_PATIENT = Set.of("formbcarpg1namepopup", "formRourke2006intro",
+            "formlatelifedisabilityvisualAid1", "formlatelifedisabilityvisualAid2",
+            "formlatelifefunctionvisualAid1", "formlatelifefunctionvisualAid2");
 
-    private final SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
     private final FormViewVersionValidator versions;
     private final RemovedForms removedForms;
     private final FormPageViewModelAssembler pages;
 
-    public ViewFormController(SecurityInfoManager securityInfoManager, FormViewVersionValidator versions,
-            RemovedForms removedForms, FormPageViewModelAssembler pages) {
-        this.securityInfoManager = securityInfoManager;
+    public ViewFormController(SecurityInfoManager rights, FormViewVersionValidator versions, RemovedForms removedForms,
+            FormPageViewModelAssembler pages) {
+        this.rights = rights;
         this.versions = versions;
         this.removedForms = removedForms;
         this.pages = pages;
     }
 
+    /**
+     * A clinic can have registered any name, also of a form that CARLOS does not have any more, so the names are not
+     * declared one by one. A request that prints forms into a PDF includes their pages, with POST if it was a POST.
+     */
     @GetOrPostMapping("/form/*")
     @RequiresSignIn("checks _form, for the patient when the request names one")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
+    public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model)
             throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = patientOf(request);
-        String actionName = PagePath.of(request).substring(1);
-        String internalView = FormViewRoutes.resolveInternalViewFromAction(
-                actionName, request.getServletContext());
-        if (internalView == null) {
-            explainMissing(request, response, loggedInInfo, demographicNo, actionName);
-            return NONE;
+        String view = StringUtils.removeStart(PagePath.of(request), ADDRESS);
+        String patient = patient(request);
+        String page = FormViewRoutes.pageOf(view, request.getServletContext());
+        if (page == null) {
+            explain(request, response, user, view, patient);
+            return null;
         }
-
-        boolean patientFree = PATIENT_FREE_VIEWS.contains(actionName) && request.getParameter("demographic_no") == null
-                && request.getParameter("demographicNo") == null;
-        if (!patientFree && PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo) == null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+        if (WITHOUT_PATIENT.contains(view) && !namesPatient(request)) {
+            if (!rights.hasPrivilege(user, FORM, SecurityInfoManager.READ, null)) {
+                throw new SecurityException("missing required sec object (_form)");
+            }
+        } else if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        } else {
+            requireRead(user, patient);
         }
-        if (!patientFree) {
-            PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, RIGHT, SecurityInfoManager.READ);
-        } else if (!securityInfoManager.hasPrivilege(loggedInInfo, RIGHT, SecurityInfoManager.READ, null)) {
-            throw new SecurityException("missing required sec object (_form)");
-        }
-
-        // A typed form page's record refusal is answered here, before the page renders.
-        String view = actionName.substring(actionName.lastIndexOf('/') + 1);
         String formId = request.getParameter("formId");
-        versions.requireReadable(view, loggedInInfo, demographicNo, formId);
-
-        if (isNew(formId) && uninstalled(request, response, actionName)) return NONE;
-
-        int patient = ConversionUtils.fromIntString(PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo));
-        pages.assemble(loggedInInfo, view, patient, formId, "1".equals(request.getParameter("view")))
-                .ifPresent(page -> request.setAttribute("page", page));
-        dispatch(request, response, internalView);
-        return NONE;
-    }
-
-    /** The patient, whom a request names in one of two ways. Two different patients are refused. */
-    private static String patientOf(HttpServletRequest request) {
-        String demographicNo = request.getParameter("demographic_no");
-        String alternate = request.getParameter("demographicNo");
-        if (demographicNo == null || demographicNo.isBlank()) {
-            return alternate;
+        versions.requireReadable(view, user, patient, formId);
+        // A new record would be written by the form that a clinic has removed, so an empty page must not ask for one.
+        boolean isNew = StringUtils.isBlank(formId) || "0".equals(formId.trim());
+        if (isNew && removedForms.explainUninstalled(request, response, ADDRESS + view)) {
+            return null;
         }
-        if (alternate != null && !alternate.isBlank() && !alternate.equals(demographicNo)) {
-            throw new SecurityException("Conflicting patient identifiers");
-        }
-        return demographicNo;
-    }
-
-    private static boolean isNew(String formId) {
-        return formId == null || formId.isBlank() || "0".equals(formId.trim());
+        int demographicNo = ConversionUtils.fromIntString(PatientRecordAccess.canonicalizePositiveDemographicNo(patient));
+        pages.assemble(user, view, demographicNo, formId, "1".equals(request.getParameter("view")))
+                .ifPresent(prepared -> model.addAttribute("page", prepared));
+        return page;
     }
 
     /**
-     * The page of a known form can be gone because an installed form replaced it. The records are not. The explanation
+     * The page of a known form can be gone because an installed form has replaced it. The records are not. The explanation
      * leads to the records of a chart, so it needs the same access as the page had.
      */
-    private void explainMissing(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo,
-            String demographicNo, String actionName) throws ServletException, IOException {
-        boolean chart = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo) != null;
-        if (chart) PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, RIGHT, SecurityInfoManager.READ);
-        if (!chart || !removedForms.explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+    private void explain(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, String view,
+            String patient) throws ServletException, IOException {
+        if (PatientRecordAccess.canonicalizePositiveDemographicNo(patient) == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        requireRead(user, patient);
+        boolean original = FormViewRoutes.isOriginalView(FormViewRoutes.FORM_ACTION_PREFIX + view);
+        if (!removedForms.explainPage(request, response, ADDRESS + view, original)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }
 
-    /** A form that was removed after it had saved records is no fault of the server, and says so. */
-    private boolean uninstalled(HttpServletRequest request, HttpServletResponse response, String action) throws ServletException, IOException {
-        return removedForms.explainUninstalled(request, response, "/" + action);
+    private void requireRead(LoggedInInfo user, String patient) {
+        PatientRecordAccess.require(rights, user, patient, FORM, SecurityInfoManager.READ);
     }
 
-    private static void dispatch(HttpServletRequest request, HttpServletResponse response, String internalView)
-            throws ServletException, IOException {
-        if (request.getDispatcherType() == DispatcherType.INCLUDE) {
-            request.getRequestDispatcher(internalView).include(request, response);
-        } else {
-            try {
-                request.getRequestDispatcher(internalView).forward(request, response);
-            } catch (ServletException | RuntimeException failure) {
-                // Backstop for a page whose record service refuses while it renders (issue
-                // #5693) and that the check above does not know: the container would answer with
-                // its generic 500 page, so hand the refusal to the package's SecurityException
-                // mapping instead, which answers 403, as long as nothing has been sent yet.
-                SecurityException refusal = securityRefusal(failure);
-                if (refusal == null || response.isCommitted()) {
-                    throw failure;
-                }
-                response.resetBuffer();
-                throw refusal;
-            }
-        }
+    private static boolean namesPatient(HttpServletRequest request) {
+        return request.getParameter("demographic_no") != null || request.getParameter("demographicNo") != null;
     }
 
-    /** The SecurityException that caused a failed forward, or {@code null} for any other failure. */
-    static SecurityException securityRefusal(Throwable failure) {
-        // Bounded: a cause chain can be made cyclic, and the wrapping is only a few levels deep.
-        Throwable cause = failure;
-        for (int depth = 0; cause != null && depth < MAX_CAUSE_DEPTH; depth++, cause = cause.getCause()) {
-            if (cause instanceof SecurityException refusal) {
-                return refusal;
-            }
+    /** The forms name the patient in two ways. Two different patients are refused. */
+    private static String patient(HttpServletRequest request) {
+        String patient = request.getParameter("demographic_no");
+        String other = request.getParameter("demographicNo");
+        if (StringUtils.isBlank(patient)) {
+            return other;
         }
-        return null;
+        if (StringUtils.isNotBlank(other) && !other.equals(patient)) {
+            throw new SecurityException("Conflicting patient identifiers");
+        }
+        return patient;
     }
 }

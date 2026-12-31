@@ -31,6 +31,7 @@
 package io.github.carlos_emr;
 
 import java.util.Enumeration;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Properties;
 import java.util.regex.Pattern;
@@ -88,24 +89,29 @@ public class SxmlMisc extends Properties {
      * tag pair survive, including text understood only by a clinic's own software.
      */
     public static String createXmlDataString(HttpServletRequest req, String strPrefix, String existing) {
-        return createXmlDataString(req, strPrefix, existing, null, false);
-    }
-
-    /** Preserve omitted provider XML tags and write only validated changes to contact tags. */
-    public static String checkedProviderXml(HttpServletRequest request, String existing,
-                                            Map<String, String> changes, boolean asPosted) {
-        return createXmlDataString(request, "xml_p", existing, changes, asPosted);
-    }
-
-    private static String createXmlDataString(HttpServletRequest req, String strPrefix, String existing,
-                                              Map<String, String> changes, boolean asPosted) {
-        String xml = existing;
+        Map<String, String> fields = new LinkedHashMap<>();
         for (Enumeration<String> names = req.getParameterNames(); names.hasMoreElements(); ) {
             String name = names.nextElement();
-            if (!name.startsWith(strPrefix)) {
-                continue;
+            if (name.startsWith(strPrefix)) {
+                fields.put(name, req.getParameter(name));
             }
-            String typed = req.getParameter(name);
+        }
+        return checkedProviderXml(fields, existing, null, false);
+    }
+
+    /**
+     * Preserve omitted provider XML tags and write only validated changes to contact tags.
+     *
+     * @param fields   the entered text of each element that was sent
+     * @param changes  the checked text of the contact tags that change, or {@code null} to store what was entered
+     * @param asPosted whether the contact tags get the text as it was entered, for the record of what was corrected
+     */
+    public static String checkedProviderXml(Map<String, String> fields, String existing,
+                                            Map<String, String> changes, boolean asPosted) {
+        String xml = existing;
+        for (Map.Entry<String, String> field : fields.entrySet()) {
+            String name = field.getKey();
+            String typed = field.getValue();
             if (!ELEMENT_NAME.matcher(name).matches()) {
                 if (typed == null || typed.isEmpty()) {
                     continue;
@@ -189,36 +195,6 @@ public class SxmlMisc extends Properties {
         return PhoneFields.find("provider", tag)
                 .filter(field -> field.store() == PhoneField.Store.XML_TAG)
                 .map(PhoneField::kind).orElse(null);
-    }
-
-    /**
-     * Creates a data string from indexed HTTP request parameters.
-     * Parameters must have the format: prefix + numeric_index (e.g., "data0", "data1").
-     * The result is a string where each character corresponds to the parameter at that index.
-     * 
-     * @param req the HTTP servlet request containing indexed parameters
-     * @param strPrefix the prefix for parameter names (e.g., "data" for "data0", "data1", etc.)
-     * @param defaultValue the default character to use for empty or space-only parameters
-     * @param maxsize the maximum size of the result array
-     * @return a string constructed from the indexed parameter values
-     */
-    public static String createDataString(HttpServletRequest req, String strPrefix, String defaultValue, int maxsize) {
-        String temp = null; //default is not null
-        //StringBuilder sbContent=new StringBuilder("");
-        byte[] abyte = new byte[maxsize];
-        int i = 0, n = 0;
-        for (Enumeration e = req.getParameterNames(); e.hasMoreElements(); ) {
-            temp = e.nextElement().toString();
-            if (temp.startsWith(strPrefix)) {
-                i = Integer.parseInt(temp.substring(strPrefix.length()));
-                abyte[i] = (byte) ((req.getParameter(temp).equals("") || req.getParameter(temp).equals(" ")) ? defaultValue.charAt(0) : req.getParameter(temp).charAt(0));
-                n++;
-                //sbContent = sbContent.append(req.getParameter(temp).equals("")?defaultValue:req.getParameter(temp));
-            }
-        }
-        //String content=new String(abyte, 0, n);
-        //content=sbContent.toString();
-        return new String(abyte, 0, n);
     }
 
     /**

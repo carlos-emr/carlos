@@ -276,6 +276,18 @@ public class OlisNomenclatureLoaderService {
                 "RESULT", version, sha256, upserted + list.skipped(), upserted, list.skipped());
     }
 
+    /** @return how many test request codes are loaded */
+    @Transactional(readOnly = true)
+    public long countRequestCodes() {
+        return requestDao.countAll();
+    }
+
+    /** @return how many test result codes are loaded */
+    @Transactional(readOnly = true)
+    public long countResultCodes() {
+        return resultDao.countAll();
+    }
+
     /**
      * Looks up the display name for a Test Request code.
      *

@@ -53,6 +53,11 @@ function directory(t) {const d=fs.mkdtempSync(path.join(os.tmpdir(),'lab-rollbac
 test('source-bound exact owned fault is recognized without deriving strict PASS',()=>{
   assert.deepEqual(verifyOwnedFaultWindow(errors(),valid(),sources,audit()),{intentionalFaultEvents:1,allOtherErrorsRefused:true,rawStrictAuditUnmodified:true});
 });
+test('the fault is recognized as well when its lines name the request', () => {
+  const numbered = errors().replace(/^\d{4}-\d\d-\d\d .*$/gm, '$& [request 00000000-0000-4000-8000-0000000000aa]');
+  assert.equal(verifyOwnedFaultWindow(numbered, valid(), sources, audit()).intentionalFaultEvents, 1);
+});
+
 test('private fsynced intent exists before trigger operations, rejects secret fields and collisions',t=>{
   const d=directory(t);const r=valid();const proof=createFaultReceipt(d,{triggerName:r.triggerName,accession:r.accession,...sources,payloadSha256:r.payloadSha256,logTimeZone:'UTC'});
   assert.equal(fs.statSync(proof.filename).mode&0o777,0o600);assert.equal(JSON.parse(fs.readFileSync(proof.filename)).requests.fault,undefined);

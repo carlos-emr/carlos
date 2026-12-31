@@ -39,7 +39,7 @@ async function workflow(s) {
   const record = () => index.locator(`.preventionProcedure[onclick*="id=${id}"]`).first();
   /** Saves the open form, reopens the list, and returns its reminders once it shows the saved record. */
   async function saveAndRead(editor) {
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     id = active();
     await index.close();

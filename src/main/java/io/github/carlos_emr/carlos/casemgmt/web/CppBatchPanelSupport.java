@@ -42,7 +42,7 @@ import java.util.regex.Pattern;
 
 /**
  * Request/response isolation and validation helpers for batched CPP panel rendering
- * ({@code CaseManagementView?method=listNotesBatch}).
+ * ({@code /CaseManagementViewListNotesBatch}).
  *
  * <p>Each quadrant in a batched CPP request is rendered independently through
  * {@code /WEB-INF/jsp/casemgmt/viewNotes.jsp} with its own scoped parameter overlay
@@ -53,7 +53,7 @@ import java.util.regex.Pattern;
  */
 final class CppBatchPanelSupport {
 
-    /** Upper bound on quadrants permitted in a single {@code listNotesBatch} request. */
+    /** Upper bound on quadrants permitted in a single request. */
     static final int MAX_BATCH_PANELS = 16;
 
     private static final Pattern PANEL_ID_PATTERN = Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -94,7 +94,7 @@ final class CppBatchPanelSupport {
     }
 
     /**
-     * Builds the single-panel {@code method=listNotes} query string stored as {@code identUrl}
+     * Builds the query string of {@code /CaseManagementViewListNotes}, stored as {@code identUrl}
      * so subsequent single-box edits and saves reload only the edited CPP quadrant.
      *
      * @param hc String panel heading hex colour
@@ -105,7 +105,7 @@ final class CppBatchPanelSupport {
      * @param title String i18n resource key for the panel heading
      * @param cmd String panel container element id
      * @param appointmentNo String optional appointment number
-     * @return String URL-encoded query string for single-panel {@code listNotes}
+     * @return String URL-encoded query string for one panel
      */
     static String buildIdentUrl(String hc, String chartToken, String providerNo, String demoNo,
                                 String issueCode, String title, String cmd, String appointmentNo) {
@@ -114,7 +114,6 @@ final class CppBatchPanelSupport {
         if (chartToken != null && !chartToken.isEmpty()) {
             sb.append("&chartContext=").append(SafeEncode.forUriComponent(chartToken));
         }
-        sb.append("&method=listNotes");
         sb.append("&providerNo=").append(SafeEncode.forUriComponent(providerNo == null ? "" : providerNo));
         sb.append("&demographicNo=").append(SafeEncode.forUriComponent(demoNo == null ? "" : demoNo));
         sb.append("&issue_code=").append(SafeEncode.forUriComponent(issueCode == null ? "" : issueCode));

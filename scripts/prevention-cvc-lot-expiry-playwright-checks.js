@@ -97,7 +97,7 @@ async function workflow(s) {
     await picker.selectOption(first.lot);
     await date.fill('2026-04-08');
     // Click Save with a previously valid selection. A blocked submit leaves the editor open for correction.
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     h.assert(await editor.locator('#cvcLotWarning').isVisible() && await picker.inputValue() === first.lot,
       'A date change silently dropped or accepted the expired selection');
     h.assert(forms.active() === id, 'The blocked save replaced the original record');

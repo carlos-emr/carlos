@@ -236,7 +236,7 @@
         </div>
     </c:if>
 
-    <form name="testForm" method="post" action="<%=request.getContextPath()%>/oscarMDS/SubmitLab?method=saveManage"
+    <form name="testForm" method="post" action="<%=request.getContextPath()%>/oscarMDS/SaveManualLab"
           onsubmit="return confirmSave();" novalidate class="needs-validation">
 
         <div class="row mb-3">

@@ -39,7 +39,8 @@ async function chart(notes, options = {}) {
   opened.newNote = () => opened.page.locator('#newNoteImg').click();
   opened.sent = method => opened.requests.filter(({params}) => params.get('method') === method);
   opened.loadAll = () => opened.page.locator('[data-note-action="all"]').click();
-  opened.asked = () => opened.sent('viewNotesOpt').map(({params}) => `${params.get('offset')}/${params.get('numToReturn')}`);
+  opened.pages = () => opened.requests.filter(({path}) => path === '/CaseManagementViewNotesPage');
+  opened.asked = () => opened.pages().map(({params}) => `${params.get('offset')}/${params.get('numToReturn')}`);
   opened.until = async condition => {
     const end = Date.now() + 10000;
     while (!condition()) {
@@ -229,7 +230,7 @@ test('Retry leaves everything as it is when the open new note is not to be saved
   await opened.page.waitForTimeout(300);
   assert.equal(await opened.editors.inputValue(), 'FAKE dizziness');
   assert.equal(await opened.failure.isVisible(), true);
-  assert.equal(opened.sent('viewNotesOpt').length, 1);
+  assert.equal(opened.pages().length, 1);
   await opened.page.close();
 });
 
@@ -257,7 +258,7 @@ test('the notes do not load by themselves behind an open new note', async () => 
     pane.scrollTop = 0;
   });
   await opened.page.waitForTimeout(2500);
-  assert.equal(opened.sent('viewNotesOpt').length, 1);
+  assert.equal(opened.pages().length, 1);
   assert.equal(await opened.editors.count(), 1);
   await opened.page.close();
 });

@@ -160,11 +160,8 @@
                 }
                 var ret = true;
 
-                if (parentChanged) {
-                    document.forms[0].elements["parentChanged"].value = "true";
-
-                    if (!confirm("${carlos:forJavaScript(parentChangedMessage)}"))
-                        ret = false;
+                if (parentChanged && !confirm("${carlos:forJavaScript(parentChangedMessage)}")) {
+                    ret = false;
                 }
 
                 if (ret) {
@@ -331,8 +328,7 @@
                                                                 <span title="${carlos:forHtmlAttribute(measurementType.typeDesc)}">${carlos:forHtmlContent(measurementType.typeDisplayName)}</span>
                                                             </td>
                                                             <td>
-                                                                <c:set var="attributeName" value="mInstrcs${ctr.index}" />
-                                                                <c:forEach var="mInstrc" items="${requestScope[attributeName].measuringInstructionList}" varStatus="instructionStatus">
+                                                                <c:forEach var="mInstrc" items="${measurementTypes.measuringInstrcHdVector[ctr.index].measuringInstructionList}" varStatus="instructionStatus">
                                                                     <input type="radio" name="inputMInstrc-${ctr.index}" id="inputMInstrc-${ctr.index}-${instructionStatus.index}" value="${carlos:forHtmlAttribute(mInstrc.measuringInstrc)}" checked />
                                                                     <label for="inputMInstrc-${ctr.index}-${instructionStatus.index}">${carlos:forHtmlContent(mInstrc.measuringInstrc)}</label><br>
                                                                 </c:forEach>
@@ -387,7 +383,6 @@
 
                                                     <input type="hidden" name="numType" value="${fn:length(measurementTypes.measurementTypeVector)}"/>
                                                     <input type="hidden" name="groupName" value="${carlos:forHtmlAttribute(groupName)}"/>
-                                                    <input type="hidden" name="parentChanged" value="false"/>
                                                     <input type="hidden" name="demographicNo" value="${carlos:forHtmlAttribute(demo)}"/>
                                                     <input type="hidden" name="demographic_no" value="${carlos:forHtmlAttribute(demo)}"/>
 

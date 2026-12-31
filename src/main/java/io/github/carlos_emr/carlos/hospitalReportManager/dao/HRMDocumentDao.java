@@ -309,6 +309,20 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
     }
 
     /**
+     * The later versions of a report without loading them, for a change that locks each one with
+     * {@link #findForUpdate(int)} first: a report that is loaded already would keep what it held before the lock.
+     *
+     * @param parentReportId Integer the first version
+     * @return List of ids, the oldest first
+     */
+    public List<Integer> findChildIdsOfParent(Integer parentReportId) {
+        return entityManager.createQuery(
+                "SELECT d.id FROM HRMDocument d WHERE d.parentReport = :parentId ORDER BY d.id ASC", Integer.class)
+                .setParameter("parentId", parentReportId)
+                .getResultList();
+    }
+
+    /**
      * Finds HRM documents matching {@code reportLessDemographicInfoHash}, ordered by {@code id ASC}.
      *
      * @param hash String demographic-excluded report hash

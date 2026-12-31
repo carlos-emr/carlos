@@ -27,74 +27,30 @@
 
 package io.github.carlos_emr.carlos.appt.web;
 
+import org.apache.commons.lang3.StringUtils;
+
+import io.github.carlos_emr.carlos.commn.model.AppointmentType;
+
 /**
- * The fields of a request to {@link AppointmentTypeController}.
+ * The form of an appointment type. Blanks around a text do not count.
  *
+ * @param id       the stored type, or {@code null} for a new one
+ * @param duration the length in minutes
  * @since 2026-12-29
  */
-public class AppointmentTypeForm {
+public record AppointmentTypeForm(Integer id, String name, Integer duration, String reason, String notes, String location,
+                                  String resources) {
 
-    private Integer id;
-    private String name;
-    private String notes;
-    private String reason;
-    private String location;
-    private String resources;
-    private String duration;
-
-    public Integer getId() {
-        return id;
+    public AppointmentTypeForm {
+        name = StringUtils.trim(name);
+        reason = StringUtils.trim(reason);
+        notes = StringUtils.trim(notes);
+        location = StringUtils.trim(location);
+        resources = StringUtils.trim(resources);
     }
 
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public String getName() {
-        return name;
-    }
-
-    public void setName(String name) {
-        this.name = name;
-    }
-
-    public String getNotes() {
-        return notes;
-    }
-
-    public void setNotes(String notes) {
-        this.notes = notes;
-    }
-
-    public String getReason() {
-        return reason;
-    }
-
-    public void setReason(String reason) {
-        this.reason = reason;
-    }
-
-    public String getLocation() {
-        return location;
-    }
-
-    public void setLocation(String location) {
-        this.location = location;
-    }
-
-    public String getResources() {
-        return resources;
-    }
-
-    public void setResources(String resources) {
-        this.resources = resources;
-    }
-
-    public String getDuration() {
-        return duration;
-    }
-
-    public void setDuration(String duration) {
-        this.duration = duration;
+    static AppointmentTypeForm of(AppointmentType type) {
+        return new AppointmentTypeForm(type.getId(), type.getName(), type.getDuration(), type.getReason(), type.getNotes(),
+                type.getLocation(), type.getResources());
     }
 }

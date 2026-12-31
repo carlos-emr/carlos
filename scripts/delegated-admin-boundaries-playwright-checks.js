@@ -25,9 +25,9 @@
  * contract but cannot detect a regression in the running application; the
  * installed counterpart, delegated-admin-installed-playwright-checks.js, signs
  * in to a real deployment and proves the server-side refusals. It asserts:
- *   1. setGenProperty.jsp (#6811) neutralizes stored XSS payloads inside
- *      dropdown option values and labels with CARLOS null-safe OWASP encoders.
- *   2. providerPrivilege.jsp / ProviderPrivilegeController (#6602) keeps all DB
+ *   1. setLabRecallPrefs.jsp (#6811) offers the providers of the shared active sites, with their
+ *      numbers and names encoded, and only to a user with the preference and the lab privilege.
+ *   2. providerPrivilege.jsp / RoleController (#6602) keeps all DB
  *      writes in ProviderPrivilegeService, hides mutation forms for delegated
  *      _admin.userAdmin callers, and rejects _admin / admin-role mutations with 403.
  *   3. Multisite admin views and writes (#6546, #6603, #6612, #6726) filter
@@ -81,20 +81,7 @@ function encodeHtml(value) {
 }
 
 function verifySourceContracts() {
-  // #6811: setGenProperty.jsp option value/label OWASP encoding and active-site SQL filter
-  const setGenProperty = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'provider', 'setGenProperty.jsp');
-  assert(
-    setGenProperty.includes('${carlos:forHtmlAttribute(dropOpt.value)}'),
-    'setGenProperty.jsp must encode dropOpt.value with carlos:forHtmlAttribute',
-  );
-  assert(
-    setGenProperty.includes('${carlos:forHtml(dropOpt.label)}'),
-    'setGenProperty.jsp must encode dropOpt.label with carlos:forHtml',
-  );
-  assert(
-    !setGenProperty.includes('value="${dropOpt.value}"'),
-    'setGenProperty.jsp must not emit raw unencoded ${dropOpt.value}',
-  );
+  // #6811: the encoding of the names is tested on the drawn pages (LabPreferencesJspIntegrationTest)
   const providerSiteDao = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'dao', 'ProviderSiteDaoImpl.java');
   assert(
     providerSiteDao.includes('st.status = 1'),
@@ -111,17 +98,25 @@ function verifySourceContracts() {
   );
   assert(
     providerPrivilegeJsp.includes('UserAdminTargetValidator')
-      && providerPrivilegeJsp.includes('request.getAttribute("providerPrivilegeMsg")'),
-    'providerPrivilege.jsp must read status from ProviderPrivilegeController and scope UI via UserAdminTargetValidator',
+      && providerPrivilegeJsp.includes('<c:forEach items="${privilegeResults}" var="result"')
+      && providerPrivilegeJsp.includes('<carlos:encode value="${result}"/>'),
+    'providerPrivilege.jsp must show the results of RoleController encoded and scope UI via UserAdminTargetValidator',
   );
 
-  // #6603 / #6546: ProviderRoleController rejects mixed mutation intents; assignableRoleNames returns the
+  // #6603 / #6546: every change of a role has its own address, so a request cannot ask for two of them, and
+  // the address of the list refuses the names of the buttons; assignableRoleNames returns the
   // unfiltered list only to an unrestricted full admin (isFullAdmin and not site-scoped).
-  const providerRoleAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRoleController.java');
+  const providerRoleController = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'ProviderRoleController.java');
   assert(
-    providerRoleAction.includes('presentWriteParams > 1'),
-    'ProviderRoleController must reject mixed mutation intents with HTTP 400',
+    providerRoleController.includes('params = {"!submit", "!buttonUpdate", "!buttonSetPrimaryRole"}')
+      && ['Add', 'Update', 'Delete', 'SetPrimary'].every(step => providerRoleController.includes(`@PostMapping("/admin/ProviderRole${step}")`)),
+    'ProviderRoleController must give every change its own address and refuse the names of the buttons at the list',
   );
+  for (const [file, call] of [['ProviderRoleListLoader', 'targets.filterAdministrableProviderNos('],
+    ['ProviderRoleUpdateService', 'targets.mayAdministerProvider(']]) {
+    assert(readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', `${file}.java`).includes(call),
+      `${file} must enforce boundaries via UserAdminTargetValidator`);
+  }
   const targetValidator = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'UserAdminTargetValidator.java');
   const assignable = targetValidator.slice(targetValidator.indexOf('public List<String> assignableRoleNames('),
     targetValidator.indexOf('public boolean mayAssignRole('));
@@ -132,11 +127,14 @@ function verifySourceContracts() {
     'UserAdminTargetValidator.assignableRoleNames must withhold admin-granting roles from all but unrestricted full admins and evaluate $-scoped ceilings via hasPrivilegeReadOnly',
   );
 
-  // #6546, #6603, #6612, #6726: JSPs, or the assembler that prepares a page, enforce shared validator scoping
+  // #6546, #6603, #6612, #6726: the check of the provider forms, the JSPs and the assembler that prepares a page enforce shared validator scoping
+  const providerForms = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'service', 'ProviderRecordValidator.java');
+  assert(
+    providerForms.includes('targets.mayAdministerProvider(user, number)')
+      && providerForms.includes('targets.mayAssignSites(user, form.workingSites())'),
+    'ProviderRecordValidator must enforce boundaries via UserAdminTargetValidator',
+  );
   for (const rel of [
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providerRole.jsp'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'provideraddarecord.jsp'],
-    ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providerupdate.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'providersearchresults.jsp'],
     ['src', 'main', 'webapp', 'WEB-INF', 'jsp', 'admin', 'securityaddarecord.jsp'],
     ['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'LoginSearchViewModelAssembler.java'],
@@ -157,20 +155,25 @@ function verifySourceContracts() {
     'groupPreferences.jsp must require _admin w privilege',
   );
 
-  // #6649: the admin and clinical-program pages bind flat *FormDto types and edit forms submit explicit IDs
+  // #6649: the admin and clinical-program pages bind flat form types, never an entity, and edit forms submit explicit IDs
+  for (const [name, form] of [['ClinicMessageController', 'ClinicMessageForm'], ['IssueAdminController', 'IssueAdminForm']]) {
+    const src = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', `${name}.java`);
+    assert(new RegExp(`@ModelAttribute\\("\\w+"\\) ${form} form`).test(src), `${name} must bind ${form}`);
+  }
   const dtoBindings = [
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessageController.java'], 'ClinicMessageFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdminController.java'], 'IssueAdminFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManageController.java'], 'ClinicFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdminController.java'], 'ClinicalProgramFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferralController.java'], 'ProgramReferralFormDto'],
   ];
   for (const [segments, dtoType] of dtoBindings) {
     const src = readRepoFile(...segments);
     assert(src.includes(`public ${dtoType} get`), `${segments[segments.length - 1]} must expose ${dtoType}`);
   }
+  for (const [controller, form] of [['ProgramAdminController', 'ProgramAdminForm'], ['ProgramReferralController', 'ProgramReferralForm']]) {
+    const src = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', `${controller}.java`);
+    assert(src.includes(`@ModelAttribute ${form} form`), `${controller} must take a ${form}`);
+  }
   const programAdminFormJsp = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'programs', 'programAdminForm.jsp');
-  assert(programAdminFormJsp.includes('name="programForm.id"'), 'programAdminForm.jsp must submit hidden programForm.id');
+  assert(/<input type="hidden" name="id" value="\$\{carlos:forHtmlAttribute\(programForm\.id\)}"\/>/.test(programAdminFormJsp),
+    'programAdminForm.jsp must submit the hidden id');
 
   // #6570: UnLockController requires write privilege on POST unlock
   const unlockAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'UnLockController.java');
@@ -247,11 +250,11 @@ function createFixtureServer() {
       return;
     }
 
-    if (parsed.pathname === '/pref/setGenProperty') {
+    if (parsed.pathname === '/pref/labRecall') {
       const options = [
-        { value: 'group-primary', label: 'FAKE-Primary Care eForms' },
-        { value: '"><script>window.__xss=1</script>', label: 'FAKE-Group<img src=x onerror=window.__xss=2>' },
-        { value: "x' onmouseover='window.__xss=3", label: 'FAKE-Lab & Consult "Alert" <svg/onload=window.__xss=4>' },
+        { value: '101', label: 'FAKE-DocA, Provider' },
+        { value: '"><script>window.__xss=1</script>', label: 'FAKE-DocB<img src=x onerror=window.__xss=2>' },
+        { value: "x' onmouseover='window.__xss=3", label: 'FAKE-Doc & "Nurse" <svg/onload=window.__xss=4>' },
       ];
       const optionHtml = options
         .map((opt) => `<option value="${encodeHtml(opt.value)}">${encodeHtml(opt.label)}</option>`)
@@ -259,17 +262,18 @@ function createFixtureServer() {
 
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(pageShell(
-        'Provider Preferences — Favourite eForm Group (setGenProperty.jsp)',
-        'Issue #6811: Centralized _pref RBAC, shared-site provider filtering, and CARLOS OWASP dropdown encoding',
+        'Provider Preferences — Lab Recall (setLabRecallPrefs.jsp)',
+        'Issue #6811: _pref and _lab privileges, shared-site provider filtering, and encoded provider names',
         `
         <div class="alert alert-success mb-3">
           <strong>XSS Neutralization Verified:</strong> Adversarial option values and labels are encoded via
-          <code>\${carlos:forHtmlAttribute(dropOpt.value)}</code> and <code>\${carlos:forHtml(dropOpt.label)}</code>.
+          <code>\${carlos:forHtmlAttribute(colleague.providerNo)}</code> and
+          <code>\${carlos:forHtmlContent(colleague.formattedName)}</code>.
         </div>
         <div class="row g-3">
           <div class="col-md-7">
-            <label for="dateProperty.value" class="form-label fw-semibold">Favourite eForm Group</label>
-            <select name="dateProperty.value" id="dateProperty.value" class="form-select" size="4">
+            <label for="labRecallDelegate.value" class="form-label fw-semibold">Delegate</label>
+            <select name="labRecallDelegate.value" id="labRecallDelegate.value" class="form-select" size="4">
               ${optionHtml}
             </select>
           </div>
@@ -284,23 +288,18 @@ function createFixtureServer() {
       return;
     }
 
-    if (parsed.pathname === '/api/provider-pref') {
+    if (['/api/viewLabRecallPreferences', '/api/saveLabMacroPreferences'].includes(parsed.pathname)) {
       const privs = new Set((parsed.searchParams.get('privs') || '').split(',').filter(Boolean));
-      const method = parsed.searchParams.get('method') || 'view';
-      const mutating = !method.startsWith('view');
-      if (mutating && req.method !== 'POST') {
+      const level = parsed.pathname.startsWith('/api/save') ? 'w' : 'r';
+      if (level === 'w' && req.method !== 'POST') {
         res.writeHead(405, { Allow: 'POST', 'Content-Type': 'text/plain' });
         res.end('POST required');
         return;
       }
-      if (!privs.has(mutating ? '_pref:w' : '_pref:r')) {
+      const missing = ['_pref', '_lab'].find((object) => !privs.has(`${object}:${level}`));
+      if (missing) {
         res.writeHead(403, { 'Content-Type': 'text/plain' });
-        res.end('SecurityException: missing required sec object (_pref)');
-        return;
-      }
-      if (method.includes('Lab') && !privs.has(mutating ? '_lab:w' : '_lab:r')) {
-        res.writeHead(403, { 'Content-Type': 'text/plain' });
-        res.end('SecurityException: missing required sec object (_lab)');
+        res.end(`SecurityException: missing required sec object (${missing})`);
         return;
       }
       res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -428,9 +427,9 @@ function createFixtureServer() {
         res.end('OK: in-scope Site A target accepted');
         return;
       }
-      if (testCase === 'mixed-role-intent') {
+      if (testCase === 'role-button-at-the-list') {
         res.writeHead(400, { 'Content-Type': 'text/plain' });
-        res.end('Bad Request: Multiple role mutation actions are not permitted');
+        res.end('Bad Request');
         return;
       }
       res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -513,20 +512,20 @@ async function run({ cancellation }) {
     const recorder = createRecorder();
     wireStrictPage(page, 'delegated-admin-boundaries', recorder);
 
-    // 1. #6811: setGenProperty.jsp XSS encoding fixture + per-probe expected HTTP statuses
-    await page.goto(`${origin}/pref/setGenProperty`, { waitUntil: 'networkidle' });
+    // 1. #6811: setLabRecallPrefs.jsp encoding fixture + per-probe expected HTTP statuses
+    await page.goto(`${origin}/pref/labRecall`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'pref-probes', [
-      { label: 'Zero-priv viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=none', method: 'GET', expectedStatus: 403 },
-      { label: 'Missing _lab r viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r', method: 'GET', expectedStatus: 403 },
-      { label: 'Missing _lab w saveLabMacroPrefs', url: '/api/provider-pref?method=saveLabMacroPrefs&privs=_pref:w', method: 'POST', expectedStatus: 403 },
-      { label: 'Site-scoped viewLabRecall', url: '/api/provider-pref?method=viewLabRecall&privs=_pref:r,_lab:r,_site_access_privacy:r', method: 'GET', expectedStatus: 200 },
+      { label: 'Zero-priv viewLabRecallPreferences', url: '/api/viewLabRecallPreferences?privs=none', method: 'GET', expectedStatus: 403 },
+      { label: 'Missing _lab r viewLabRecallPreferences', url: '/api/viewLabRecallPreferences?privs=_pref:r', method: 'GET', expectedStatus: 403 },
+      { label: 'Missing _lab w saveLabMacroPreferences', url: '/api/saveLabMacroPreferences?privs=_pref:w', method: 'POST', expectedStatus: 403 },
+      { label: 'Site-scoped viewLabRecallPreferences', url: '/api/viewLabRecallPreferences?privs=_pref:r,_lab:r,_site_access_privacy:r', method: 'GET', expectedStatus: 200 },
     ]);
     const xssFlag = await page.evaluate(() => window.__xss);
     assert(xssFlag === undefined, `XSS payload executed! window.__xss=${xssFlag}`);
-    const optionCount = await page.locator('#dateProperty\\.value option').count();
+    const optionCount = await page.locator('#labRecallDelegate\\.value option').count();
     assert(optionCount === 3, `Expected 3 safely encoded dropdown options, got ${optionCount}`);
     if (screenshotDir) {
-      await page.screenshot({ path: buildArtifactPath(screenshotDir, '01-setgenproperty-xss-encoded'), fullPage: true });
+      await page.screenshot({ path: buildArtifactPath(screenshotDir, '01-lab-recall-names-encoded'), fullPage: true });
     }
 
     cancellation?.throwIfCancelled();
@@ -552,7 +551,7 @@ async function run({ cancellation }) {
     await page.goto(`${origin}/admin/multisiteScope`, { waitUntil: 'networkidle' });
     await renderProbeLines(page, 'multisite-probes', [
       { label: 'SecurityUpdate self-rebind provider_no -> 686001 (admin)', url: '/api/multisite?case=rebind', method: 'POST', expectedStatus: 403 },
-      { label: 'ProviderRole mixed buttonSetPrimaryRole= + buttonUpdate', url: '/api/multisite?case=mixed-role-intent', method: 'POST', expectedStatus: 400 },
+      { label: 'ProviderRole a button of an old page at the address of the list', url: '/api/multisite?case=role-button-at-the-list', method: 'POST', expectedStatus: 400 },
       { label: 'ProviderRole assign admin role to Site A doctor', url: '/api/multisite?case=assign-admin-role', method: 'POST', expectedStatus: 403 },
       { label: 'MfaActions resetMfa on Site B / admin login', url: '/api/multisite?case=mfa-reset-out-of-scope', method: 'POST', expectedStatus: 403 },
       { label: 'ProviderUpdate tamper sites=1,2 (Site B injection)', url: '/api/multisite?case=cross-site-sites', method: 'POST', expectedStatus: 403 },
@@ -575,8 +574,8 @@ async function run({ cancellation }) {
       { label: 'POST /FacilityMessage?method=save (forged facilityId=2)', url: '/api/dto?case=facility-msg-forged', method: 'POST', expectedStatus: 403 },
       { label: 'GET /admin/ManageClinic?method=update (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET', expectedStatus: 405 },
       { label: 'POST /admin/ManageClinic?method=update (DTO managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST', expectedStatus: 200 },
-      { label: 'POST /admin/UnLock (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST', expectedStatus: 403 },
-      { label: 'POST /admin/UnLock (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST', expectedStatus: 200 },
+      { label: 'POST /admin/UnLockAccount (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST', expectedStatus: 403 },
+      { label: 'POST /admin/UnLockAccount (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST', expectedStatus: 200 },
     ]);
     if (screenshotDir) {
       await page.screenshot({ path: buildArtifactPath(screenshotDir, '04-admin-dto-facility-unlock'), fullPage: true });

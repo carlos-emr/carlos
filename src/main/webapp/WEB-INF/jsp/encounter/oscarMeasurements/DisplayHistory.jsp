@@ -88,7 +88,7 @@
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData2" method="post">
+    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData" method="post">
         <input type="hidden" name="demographicNo" value="<%=demo%>">
 
         <table style="border-width: 2px; width: 100%; border-spacing: 0px; ">
@@ -316,9 +316,7 @@
                 </td>
             </tr>
         </table>
-        <c:if test="${not empty type}">
-            <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}">
-        </c:if>
+        <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}">
     </form>
     </body>
 </html>

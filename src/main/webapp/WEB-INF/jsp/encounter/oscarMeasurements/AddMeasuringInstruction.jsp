@@ -84,21 +84,16 @@
                                         <td>
                                     <tr>
                                         <td colspan="2">
-                                            <c:if test="${not empty messages}">
-                                                <c:forEach var="msg" items="${messages}">
-                                                    ${carlos:forHtml(msg)}
-                                                    <br>
-                                                </c:forEach>
-                                            </c:if>
+                                            <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
                                         </td>
                                     </tr>
                                     <tr>
                                         <th align="left" class="td.tite"><fmt:message key="encounter.oscarMeasurements.Measurements.headingType"/>
                                         </th>
                                         <td><select name="typeDisplayName" id="typeDisplayName">
-                                            <c:forEach var="typeDisplayName" items="${typeDisplayNames}">
-                                                <option value="${carlos:forHtmlAttribute(typeDisplayName.typeDisplayName)}">
-                                                        ${carlos:forHtml(typeDisplayName.typeDisplayName)}
+                                            <c:forEach var="typeDisplayName" items="${page.typeNames}">
+                                                <option value="${carlos:forHtmlAttribute(typeDisplayName)}">
+                                                        ${carlos:forHtml(typeDisplayName)}
                                                 </option>
                                             </c:forEach>
                                         </select></td>
@@ -112,7 +107,7 @@
                                         <th align="left" class="td.tite"><fmt:message key="encounter.oscarMeasurements.Measurements.headingValidation"/>
                                         </th>
                                         <td><select name="validation" id="validation">
-                                            <c:forEach var="validation" items="${validations}">
+                                            <c:forEach var="validation" items="${page.rules}">
                                                 <option value="${carlos:forHtmlAttribute(validation.id)}">
                                                         ${carlos:forHtml(validation.name)}
                                                 </option>

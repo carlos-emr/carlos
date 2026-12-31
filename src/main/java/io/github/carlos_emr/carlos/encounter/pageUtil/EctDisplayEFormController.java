@@ -32,12 +32,11 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.eform.EFormRoleAccess;
@@ -52,8 +51,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayEFormController extends EctDisplayController {
     private static final Logger logger = MiscUtils.getLogger();
     //private final static String BGCOLOUR = "11CC00";
@@ -109,7 +109,6 @@ public class EctDisplayEFormController extends EctDisplayController {
                     winName = (String) curform.get("formName") + bean.demographicNo;
                     hash = NavBarDisplayDAO.popupWindowHash(winName);
                     url = "popupPage(700, 800,'" + hash + "','" + request.getContextPath() + "/eform/efmformadd_data?fid=" + curform.get("fid") + "&demographic_no=" + bean.demographicNo + "&appointment=" + bean.appointmentNo + "&parentAjaxId=" + CMD + "','" + curform.get("fid") + "_" + bean.demographicNo + "');";
-                    logger.debug("SETTING EFORM URL " + url);
                     key = StringUtils.maxLenString((String) curform.get("formName"), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + " (new)";
                     Dao.addAutoCompleteItem(key, url, BGCOLOUR);
                 }
@@ -183,7 +182,7 @@ public class EctDisplayEFormController extends EctDisplayController {
                 return true;
             }
         } catch (Exception e) {
-            logger.error("Unexpected error", e);
+            logger.error("The eForms of the chart could not be listed: {}", LogSafe.exceptionTrace(e));
             throw (new RuntimeException(e));
         }
     }
@@ -194,10 +193,8 @@ public class EctDisplayEFormController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayEForms")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayEForms(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

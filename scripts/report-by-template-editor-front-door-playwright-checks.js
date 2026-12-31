@@ -4,12 +4,12 @@
  * Report by Template ▸ template editor through the packaged front door (carlos-emr/carlos#4133).
  *
  * User path: Report by Template ▸ Add Template ▸ (editor textarea) Save; then the template's
- * Edit Template ▸ change ▸ Done (oscarReport/reportByTemplate/addEditTemplatesAction).
+ * Edit Template ▸ change ▸ Done (oscarReport/reportByTemplate/addTemplate and updateTemplate).
  *
  * Before #4133 saving any template whose XML carried a <param> was answered 403 (CRS 941160
  * reads the markup as HTML injection; the <query> body scores as SQL), although uploading the
  * same document as a file worked. Packaged exclusion 1402 unhooks ARGS:xmltext from the SQLi
- * and XSS families on POST action=add|edit only, and the application now enforces the SQL
+ * and XSS families on POST to these two addresses only, and the application now enforces the SQL
  * shape itself (ReportTemplateSqlValidator) and encodes what the editor writes back. Asserts:
  *   - a parameterised template (text, list and a <param-query> choice list) saves from the
  *     textarea and is stored with its SQL;
@@ -65,7 +65,7 @@ async function workflow(s) {
   const submit = async (locator, label) => {
     const [response] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && r.request().isNavigationRequest()
-        && new URL(r.url()).pathname.endsWith('/oscarReport/reportByTemplate/addEditTemplatesAction'), { timeout: TIMEOUT }),
+        && /\/oscarReport\/reportByTemplate\/(?:add|update)Template$/.test(new URL(r.url()).pathname), { timeout: TIMEOUT }),
       locator.click(),
     ]);
     await page.waitForLoadState('domcontentloaded');
@@ -170,11 +170,11 @@ async function workflow(s) {
   });
 
   await s.step('add, edit and delete refuse GET, and a GET delete leaves the template', async () => {
-    const url = h.appUrl(s.config.baseUrl, '/oscarReport/reportByTemplate/addEditTemplatesAction');
-    for (const params of [{ action: 'delete', templateid: templateId }, { action: 'edit', templateid: templateId, xmltext: 'x' },
-      { action: 'add', xmltext: 'x' }]) {
+    for (const [operation, params] of [['deleteTemplate', { templateid: templateId }],
+      ['updateTemplate', { templateid: templateId, xmltext: 'x' }], ['addTemplate', { xmltext: 'x' }]]) {
+      const url = h.appUrl(s.config.baseUrl, `/oscarReport/reportByTemplate/${operation}`);
       const response = await authenticatedProbe(s, url, { params, maxRedirects: 0 });
-      h.assert(response.status() === 405, `GET action=${params.action} answered HTTP ${response.status()}, not 405`);
+      h.assert(response.status() === 405, `GET ${operation} answered HTTP ${response.status()}, not 405`);
     }
     h.assert(stored().length === 1, 'A GET removed or duplicated the template');
   });
@@ -188,11 +188,11 @@ async function workflow(s) {
     // A fixed attack-shaped string the front door must refuse; it is sent only to the local
     // test deployment and never rendered by this script.
     const probe = '<script>alert(document.cookie)</script>';
-    const route = h.appUrl(s.config.baseUrl, '/oscarReport/reportByTemplate/addEditTemplatesAction');
+    const route = h.appUrl(s.config.baseUrl, '/oscarReport/reportByTemplate/deleteTemplate');
     const response = await s.context.request.post(route, { // nosemgrep: javascript.lang.security.audit.unknown-value-with-script-tag.unknown-value-with-script-tag -- deliberate WAF probe payload posted to the configured test target; the check asserts it is refused (403) and never renders it
       headers: { 'CSRF-TOKEN': token }, maxRedirects: 0,
-      form: { 'CSRF-TOKEN': token, action: 'delete', templateid: '0', xmltext: probe } });
-    h.assert(response.status() === 403, `Markup on action=delete answered HTTP ${response.status()}, not 403`);
+      form: { 'CSRF-TOKEN': token, templateid: '0', xmltext: probe } });
+    h.assert(response.status() === 403, `Markup on deleteTemplate answered HTTP ${response.status()}, not 403`);
     h.assert(stored().length === 1, 'The probe changed the template');
   });
   await page.close();

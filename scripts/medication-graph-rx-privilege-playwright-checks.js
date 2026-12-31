@@ -7,10 +7,10 @@
  * A user with `_lab` and `_measurement` read (and `_demographic` read) but WITHOUT `_rx`:
  * - opens `lab/CA/ON/ViewLabValuesGraph` cleanly, sees the lab graph, and has NO medication picker
  *   and NO `drug=` parameter forwarded to the graph image;
- * - receives HTTP 403 on `encounter/GraphMeasurements` for `method=ChartMeds`, `method=rxincl`,
- *   and `method=actualLab` with `drug=...`.
+ * - receives HTTP 403 on `encounter/GraphMeasurementsMedications` and on
+ *   `encounter/GraphMeasurementsLabResults` with `drug=...`.
  * A user who ALSO holds `_rx` read sees the patient's active prescription in the medication picker
- * and receives HTTP 200 PNG responses for `ChartMeds` and `actualLab` with `drug=...`.
+ * and receives HTTP 200 PNG responses for both.
  */
 const h = require('./lib/playwright-harness');
 const { authzReadFixture } = require('./lib/authz-read-fixture');
@@ -84,9 +84,8 @@ async function workflow(s) {
 
     await s.step('user without _rx is refused 403 on medication graph endpoints while non-med graph remains allowed', async () => {
       const deniedRoutes = [
-        `/encounter/GraphMeasurements?method=ChartMeds&demographic_no=${patient}&drug=${regionalId}`,
-        `/encounter/GraphMeasurements?method=rxincl&demographic_no=${patient}&type=WT`,
-        `/encounter/GraphMeasurements?method=actualLab&demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT&drug=${regionalId}`,
+        `/encounter/GraphMeasurementsMedications?demographic_no=${patient}&drug=${regionalId}`,
+        `/encounter/GraphMeasurementsLabResults?demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT&drug=${regionalId}`,
       ];
       for (const route of deniedRoutes) {
         const resp = await labOnlySession.context.request.get(urlFor(s.config, route), { maxRedirects: 0 });
@@ -99,12 +98,12 @@ async function workflow(s) {
       }
 
       const plainLab = await labOnlySession.context.request.get(
-        urlFor(s.config, `/encounter/GraphMeasurements?method=actualLab&demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT`),
+        urlFor(s.config, `/encounter/GraphMeasurementsLabResults?demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT`),
         { maxRedirects: 0 },
       );
       try {
         h.assert(plainLab.status() === 200 && /image\/png/i.test(plainLab.headers()['content-type'] || ''),
-          `Plain actualLab graph without drug failed for lab-only user: HTTP ${plainLab.status()}`);
+          `Lab graph without drug failed for lab-only user: HTTP ${plainLab.status()}`);
       } finally {
         await plainLab.dispose();
       }
@@ -127,8 +126,8 @@ async function workflow(s) {
         `Authorized ViewLabValuesGraph omitted selected drug in graph image src: ${imgSrc}`);
 
       for (const route of [
-        `/encounter/GraphMeasurements?method=ChartMeds&demographic_no=${patient}&drug=${regionalId}`,
-        `/encounter/GraphMeasurements?method=actualLab&demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT&drug=${regionalId}`,
+        `/encounter/GraphMeasurementsMedications?demographic_no=${patient}&drug=${regionalId}`,
+        `/encounter/GraphMeasurementsLabResults?demographic_no=${patient}&labType=HL7&identifier=NULL&testName=WT&drug=${regionalId}`,
       ]) {
         const medGraph = await labAndRxSession.context.request.get(urlFor(s.config, route), { maxRedirects: 0 });
         try {

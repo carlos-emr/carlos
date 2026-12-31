@@ -123,9 +123,9 @@ async function workflow(s) {
     const navigated = admin.waitForEvent('framenavigated', { predicate: candidate => candidate === frame, timeout: 20000 });
     navigated.catch(() => {});
     const posted = admin.waitForRequest(request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/admin/UnLock'), { timeout: 20000 });
+      && new URL(request.url()).pathname.endsWith('/admin/UnLockAccount'), { timeout: 20000 });
     posted.catch(() => {});
-    await frame.locator('input[name="submit"]').click();
+    await frame.locator('form[name="baseurl"] input[type="submit"]').click();
     submittedUnlock = (await posted).postData();
     await navigated;
     await frame.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
@@ -141,10 +141,10 @@ async function workflow(s) {
     for (const key of [username, ...deniedFixtures.map(item => item.username)]) {
       const status = await admin.evaluate(({ url, key }) => new Promise(resolve => {
         const xhr = new XMLHttpRequest();
-        xhr.open('POST', url);
+        xhr.open('POST', `${url}Account`);
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         xhr.onloadend = () => resolve(xhr.status);
-        xhr.send(new URLSearchParams({ userName: key, submit: 'Unlock' }).toString());
+        xhr.send(new URLSearchParams({ userName: key }).toString());
       }), { url, key });
       console.log(`  Release POST for an owned throwaway username answered HTTP ${status}`);
     }
@@ -268,7 +268,7 @@ async function workflow(s) {
       async function replayFor(target) {
         const form = Object.fromEntries(new URLSearchParams(submittedUnlock));
         form.userName = target;
-        return s.context.request.post(h.appUrl(config.baseUrl, '/admin/UnLock'), {
+        return s.context.request.post(h.appUrl(config.baseUrl, '/admin/UnLockAccount'), {
           form, headers: { Referer: frame.url(), Origin: new URL(config.baseUrl).origin },
         });
       }

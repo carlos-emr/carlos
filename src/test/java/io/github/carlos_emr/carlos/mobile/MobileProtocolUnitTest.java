@@ -13,6 +13,7 @@ import com.nimbusds.jose.jwk.Curve;
 import com.nimbusds.jose.jwk.gen.ECKeyGenerator;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
@@ -20,6 +21,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -27,10 +29,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.server.observation.ServerRequestObservationContext;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.CannotCreateTransactionException;
+import org.springframework.web.filter.ServerHttpObservationFilter;
 import org.springframework.web.util.WebUtils;
 
 import java.sql.SQLException;
@@ -78,8 +82,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
     void shouldReportUnknownOAuthRoute_withoutStartingAuthorization() {
         var endpoint = new MobileOAuthEndpoint(registration, null);
         var config = new MobileSettings.Config("https://clinic.example", "https://app.example/return", true);
+        var answer = new MockHttpServletResponse();
         var error = assertThrows(MobileError.class, () ->
-                endpoint.handle(request, new MockHttpServletResponse(), "/oauth2/unknown", config));
+                endpoint.handle(request, answer, "/oauth2/unknown", config));
         assertThat(error.status).isEqualTo(404);
         assertThat(error.code).isEqualTo("not_found");
         Mockito.verifyNoInteractions(registration);
@@ -135,7 +140,7 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(body.path("displayName").asText()).contains("Example");
         assertThat(body.path("facility").asText()).isEqualTo("Synthetic Clinic");
         assertThat(body.path("expiresAt").asText()).isEqualTo(access.grant().expiresAt().toString());
-        assertThat(body.path("features").toString()).isEqualTo("[\"profile.read\"]");
+        assertThat(body.path("features")).hasToString("[\"profile.read\"]");
         assertThat(body.has("timeZone")).isFalse();
         logActionMock.verify(() -> LogAction.addLogStrictInNewTransaction(eq(access.actor()), eq("Mobile.profile"),
                 eq("authorized"), eq(MobileProof.digest("g1:profile")), isNull(), eq("login=17 facility=5")));
@@ -266,9 +271,9 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var body = new ObjectMapper().readTree(response.getContentAsByteArray());
         assertThat(body.path("issuer").asText()).isEqualTo("https://clinic.example");
         assertThat(body.path("protocol").asText()).isEqualTo("OAuth 2.0");
-        assertThat(body.path("features").toString()).isEqualTo("[\"profile.read\"]");
-        assertThat(MobileProtocol.metadata(new MobileSettings(properties).configuration()).get("scopes_supported"))
-                .isEqualTo(List.of("profile.read"));
+        assertThat(body.path("features")).hasToString("[\"profile.read\"]");
+        assertThat(MobileProtocol.metadata(new MobileSettings(properties).configuration()))
+                .containsEntry("scopes_supported", List.of("profile.read"));
     }
 
     private static MobileGrantsService.Access access(String issuer, String token, Set<String> scopes, String facility) {
@@ -333,8 +338,8 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         assertThat(json.path("token_endpoint").asText()).isEqualTo(issuer + "/oauth2/token");
         assertThat(json.path("authorization_response_iss_parameter_supported").asBoolean()).isTrue();
         assertThat(json.path("revocation_endpoint").isMissingNode()).isTrue();
-        assertThat(json.path("response_modes_supported").toString()).isEqualTo("[\"query\"]");
-        assertThat(json.path("grant_types_supported").toString()).isEqualTo("[\"authorization_code\",\"refresh_token\"]");
+        assertThat(json.path("response_modes_supported")).hasToString("[\"query\"]");
+        assertThat(json.path("grant_types_supported")).hasToString("[\"authorization_code\",\"refresh_token\"]");
     }
 
     @Test
@@ -762,5 +767,30 @@ class MobileProtocolUnitTest extends CarlosUnitTestBase {
         var protocol = new MobileProtocol(settings, grants);
         protocol.setMaintenance(mock(CdsImportMaintenanceFilter.class));
         return protocol;
+    }
+
+    @Test
+    void shouldAnswerWithTheRequestNumber_asCorrelationId() throws Exception {
+        try (var _ = CloseableThreadContext.put(RequestNumber.KEY, "FAKE-number")) {
+            request.addHeader("X-Correlation-ID", "FAKE-sent");
+
+            assertThat(invoke("/mobile/v1/me").getHeader("X-Correlation-ID")).isEqualTo("FAKE-number");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "/mobile/v1/me, /mobile/v1/*",
+            "/mobile/v1/FAKE4711, /mobile/v1/*",
+            "/.well-known/oauth-authorization-server, /.well-known/oauth-authorization-server",
+            "/oauth2/authorize, /oauth2/authorize",
+            "/oauth2/token, /oauth2/token"})
+    void shouldNameAFixedAddress_forTheTimesOfTheRequests(String path, String address) throws Exception {
+        var timed = new ServerRequestObservationContext(request, new MockHttpServletResponse());
+        request.setAttribute(ServerHttpObservationFilter.CURRENT_OBSERVATION_CONTEXT_ATTRIBUTE, timed);
+
+        invoke(path);
+
+        assertThat(timed.getPathPattern()).isEqualTo(address);
     }
 }

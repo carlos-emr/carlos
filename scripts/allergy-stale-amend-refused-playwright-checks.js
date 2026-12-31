@@ -6,12 +6,12 @@
  *
  * User path: Schedule > Search > Master Record > E-Chart > Allergies > the allergy's modify (pencil)
  * link > change the severity and reaction > Add Allergy. An amendment adds a replacement and archives
- * the original (RxAddAllergyController, allergyToArchive).
+ * the original (RxAllergyController, allergyToArchive).
  *
  * Asserted, in one login with two allergy windows open on the same patient:
  *   1. Window B opens the amendment form for the allergy and types a change. Window A amends the same
  *      allergy first (control: the original is archived, one active allergy remains).
- *   2. Window B saves its now-stale form. The save is answered HTTP 409 by /rx/addAllergy2 itself;
+ *   2. Window B saves its now-stale form. The save is answered HTTP 409 by /rx/addAllergy itself;
  *      the dialogue stays open with the typed reaction and severity still in it and a role="alert"
  *      asking the clinician to copy the entries and review the current allergies; the
  *      chart still has exactly one active version, A's, and B's reaction text was stored nowhere.
@@ -27,7 +27,7 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { failureMark, consumeExpectedFailure } = require('./lib/concurrency-support');
 
-const SAVE_PATH = /\/rx\/addAllergy2?$/;
+const SAVE_PATH = /\/rx\/addAllergy$/;
 const STALE_ALERT = /Allergy not saved\. Copy your entries from this form/;
 
 function seedAllergy(s, description) {

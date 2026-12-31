@@ -103,7 +103,7 @@
         </script>
     </head>
     <body>
-    <form id="patientLinkForm" action="<%= request.getContextPath() %>/lab/CA/BC/ViewIndex" method="post">
+    <form id="patientLinkForm" action="<%= request.getContextPath() %>/lab/CA/BC/LinkPathnetPatients" method="post">
         <input type="hidden" name="pid" value=""/>
         <input type="hidden" name="demo_id" value=""/>
         <table width="100%" border="0" cellspacing="0" cellpadding="0"
@@ -192,8 +192,7 @@
                 }
             %>
             <tr>
-                <td colspan="9" align="left"><input type="submit" name="submit"
-                                                    value="Link"/></td>
+                <td colspan="9" align="left"><input type="submit" value="Link"/></td>
             </tr>
         </table>
     </form>

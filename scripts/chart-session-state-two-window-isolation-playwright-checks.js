@@ -288,23 +288,27 @@ async function patientlessRequests(s, A, B) {
     const cases = [['no', ''], ['a malformed', 'demographicNo=12x'], ['two different', `demographicNo=${A}&demographic_no=${B}`]];
     // The Disease Registry add writes, so a GET is refused (405) before its patient is even read,
     // also when it names a patient; the reads refuse a request without one valid patient (400).
-    const methods = [
-      ['viewNotesOpt', 'offset=0&numToReturn=20', 400],
-      ['listNotes', '', 400],
-      ['search', `searchText=${encodeURIComponent(marker)}`, 400],
-      ['addToDx', `issue_code=${DX_CODE}`, 405],
+    const operations = [
+      ['NotesPage', 'POST', 'offset=0&numToReturn=20', 400],
+      ['ListNotes', 'GET', '', 400],
+      ['ListNotes', 'POST', '', 400],
+      ['Search', 'POST', `searchText=${encodeURIComponent(marker)}`, 400],
+      ['AddToDiseaseRegistry', 'GET', `issue_code=${DX_CODE}`, 405],
     ];
-    for (const [method, extra, refusal] of methods) {
-      const named = method === 'addToDx' ? [...cases, ['A\'s', `demographicNo=${A}`]] : cases;
+    for (const [operation, method, extra, refusal] of operations) {
+      const named = operation === 'AddToDiseaseRegistry' ? [...cases, ['A\'s', `demographicNo=${A}`]] : cases;
       for (const [label, patient] of named) {
-        const query = [`method=${method}`, extra, patient].filter(Boolean).join('&');
-        const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, `/CaseManagementView?${query}`), { maxRedirects: 0, failOnStatusCode: false });
+        const fields = [extra, patient].filter(Boolean).join('&');
+        const address = h.appUrl(config.baseUrl, `/CaseManagementView${operation}`);
+        const response = method === 'POST'
+          ? await authenticatedProbe({context, config}, address, { method, allowPost: true, form: Object.fromEntries(new URLSearchParams(fields)) })
+          : await authenticatedProbe({context, config}, `${address}?${fields}`, { maxRedirects: 0, failOnStatusCode: false });
         try {
           const body = await response.text();
           h.assert(response.status() === refusal,
-            `CaseManagementView ${method} with ${label} patient answered HTTP ${response.status()}, not ${refusal}`);
+            `${method} CaseManagementView${operation} with ${label} patient answered HTTP ${response.status()}, not ${refusal}`);
           h.assert(!body.includes(`${marker}-A-`) && !body.includes(`${marker}-B-`),
-            `CaseManagementView ${method} with ${label} patient exposed a chart note`);
+            `${method} CaseManagementView${operation} with ${label} patient exposed a chart note`);
         } finally { await response.dispose(); }
       }
     }
@@ -313,8 +317,8 @@ async function patientlessRequests(s, A, B) {
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no IN (${A},${B})`) === notesBefore,
       'A refused chart request wrote a note');
     // The positive control: a list that names A lists A's notes, after B's chart was used last.
-    const own = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl,
-      `/CaseManagementView?method=viewNotesOpt&offset=0&numToReturn=20&demographicNo=${A}`), { failOnStatusCode: false });
+    const own = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/CaseManagementViewNotesPage'),
+      { method: 'POST', allowPost: true, form: { offset: '0', numToReturn: '20', demographicNo: A } });
     try {
       const body = await own.text();
       h.assert(own.status() === 200 && body.includes(`${marker}-A-`) && !body.includes(`${marker}-B-`),
@@ -323,10 +327,10 @@ async function patientlessRequests(s, A, B) {
   });
 }
 
-/** POST CaseManagementView with the chart's token, as the chart's own scripts post. */
-async function postChartView(s, chart, fields) {
+/** POST to a view address of the chart with the chart's token, as the chart's own scripts post. */
+async function postChartView(s, chart, operation, fields) {
   const token = await csrfTokenPresent(chart);
-  const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementView'), {
+  const response = await s.context.request.post(h.appUrl(s.config.baseUrl, `/CaseManagementView${operation}`), {
     data: new URLSearchParams([...fields, ['CSRF-TOKEN', token]]).toString(),
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest' },
     maxRedirects: 0, failOnStatusCode: false,
@@ -344,12 +348,12 @@ async function registryAddByPost(s, charts, A, B) {
     const before = { A: registryOf(A), B: registryOf(B) };
     for (const [label, patient] of [['no', []], ['a malformed', [['demographicNo', '12x']]],
       ['two different', [['demographicNo', A], ['demographic_no', B]]]]) {
-      const refused = await postChartView(s, charts.A, [['method', 'addToDx'], ['issue_code', DX_CODE], ...patient]);
+      const refused = await postChartView(s, charts.A, 'AddToDiseaseRegistry', [['issue_code', DX_CODE], ...patient]);
       h.assert(refused.status === 400, `A Disease Registry add with ${label} patient answered HTTP ${refused.status}, not 400`);
     }
     h.assert(registryOf(A) === before.A && registryOf(B) === before.B, 'A refused Disease Registry add wrote a registry row');
     // B's chart was entered last; the add names A and files the code for A alone.
-    const added = await postChartView(s, charts.A, [['method', 'addToDx'], ['issue_code', DX_CODE], ['demographicNo', A]]);
+    const added = await postChartView(s, charts.A, 'AddToDiseaseRegistry', [['issue_code', DX_CODE], ['demographicNo', A]]);
     h.assert(added.status === 200, `A's Disease Registry add answered HTTP ${added.status}`);
     h.assert(sql.value(`SELECT COUNT(*) FROM dxresearch WHERE demographic_no=${A} AND dxresearch_code=${q(DX_CODE)}
       AND status='A'`) === '1', 'A\'s Disease Registry add did not file the code for A');
@@ -399,14 +403,14 @@ async function writeToEncounter(s, charts, A, B) {
     let heldBy = null;
     const hold = async route => {
       const form = new URLSearchParams(route.request().postData() || '');
-      if (!heldBy && route.request().method() === 'POST' && form.get('method') === 'viewNotesOpt'
+      if (!heldBy && route.request().method() === 'POST'
           && form.get('demographicNo') === B && route.request().frame().page() !== charts.B) {
         heldBy = route.request().frame().page();
         await released;
       }
       await route.continue();
     };
-    const noteListUrl = url => url.pathname.endsWith('/CaseManagementView');
+    const noteListUrl = url => url.pathname.endsWith('/CaseManagementViewNotesPage');
     await context.route(noteListUrl, hold);
     try {
       await view.locator('input[name="writeToEncounter"]').click();
@@ -414,7 +418,7 @@ async function writeToEncounter(s, charts, A, B) {
       while (!heldBy && Date.now() < deadline) await view.waitForTimeout(100);
       h.assert(heldBy, 'Write to Encounter opened no chart that lists B\'s notes');
       // A's note list, as A's chart loads it, while B's chart was entered from the message.
-      const listed = await postChartView(s, charts.A, [['method', 'viewNotesOpt'], ['offset', '0'], ['numToReturn', '20'],
+      const listed = await postChartView(s, charts.A, 'NotesPage', [['offset', '0'], ['numToReturn', '20'],
         ['demographicNo', A]]);
       h.assert(listed.status === 200, `A's note list answered HTTP ${listed.status}`);
       h.assert(!listed.body.includes(token), 'A\'s note list carries the message written to B\'s chart');
@@ -478,9 +482,8 @@ async function filterHandoff(s, charts, A, B, notes) {
     const released = new Promise(resolve => { release = resolve; });
     let held = false;
     const isNoteList = request => request.method() === 'POST'
-      && new URL(request.url()).pathname.endsWith('/CaseManagementView')
-      && new URLSearchParams(request.postData() || '').get('method') === 'viewNotesOpt';
-    const noteListUrl = url => url.pathname.endsWith('/CaseManagementView');
+      && new URL(request.url()).pathname.endsWith('/CaseManagementViewNotesPage');
+    const noteListUrl = url => url.pathname.endsWith('/CaseManagementViewNotesPage');
     await chartA.route(noteListUrl, async route => {
       if (!held && isNoteList(route.request())) {
         held = true;

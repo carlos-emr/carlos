@@ -522,7 +522,7 @@ restored value changed in place would hold the patient
 it, and so would any value of the imported row the native mapper could carry only in this
 residual (`IMPORTED_OCCURRENCE_HAS_NO_NATIVE_RESIDUAL`, in `CdsExportImmunizationFieldReconciler`):
 no screen or API reaches either. CARLOS never changes a `preventions` or `preventionsExt` row in
-place. The prevention editor (`AddPreventionController`, `PreventionData.updatetPreventionData`)
+place. The prevention editor (`PreventionRecordController`, `PreventionData.updatetPreventionData`)
 soft-deletes the edited row and inserts a new version that names it as `previousId`, a delete
 only sets `deleted = '1'`, the eForm path and `PreventionManager` only insert, the REST and SOAP
 prevention services only read, and `PreventionData.setNextPreventionDate`, the one in-place
@@ -621,7 +621,7 @@ and an `OtherA` a clinic files elsewhere, is placed by its heading and form (bel
 created from CARLOS's screens: prevention items come only from the XML file `PREVENTION_ITEMS`
 names in the server configuration (`carlos.properties`, default the bundled
 `oscar/prevention/PreventionItems.xml`, whose only such item is `OtherA` under Other); the
-Prevention Manager page only hides items and stop signs, and `AddPreventionController` refuses a type
+Prevention Manager page only hides items and stop signs, and `PreventionRecordController` refuses a type
 the configuration does not define. Changing that file is a server configuration change. The one
 exception the save action makes is `RH`, which the Rh Immune Globulin form
 (`addRhInjection.jsp`) saves without a configured item: it is exported as an Immunizations entry
@@ -669,7 +669,7 @@ The only partition review left is a malformed program restriction flag (below).
 
 These still hold the patient. No writer of the column can produce the value; only a direct
 database write, or a server configuration change where noted, reaches each one. The writers of
-`preventions` and `preventionsExt` are the prevention form (`AddPreventionController`,
+`preventions` and `preventionsExt` are the prevention form (`PreventionRecordController`,
 `PreventionData.insertPreventionData` and `updatetPreventionData`), the eForm prevention save
 (`EFormUtil`, `PreventionManager.addPreventionWithExts`), the CDS importer
 (`CdsImmunizationPersister`) and the OSCAR 19 migration, which copies rows OSCAR 19's own form
@@ -723,7 +723,7 @@ them, and they are neither an expected occurrence nor a reason to hold the patie
 NULL flag records no deletion and is current. Any other flag value holds the patient. An
 imported vaccine edited or removed in CARLOS no longer holds the patient. Its row is a
 superseded version like any other; `CdsExportPreventionVersions.currentVersions` follows the
-`previousId` extension each edit records on the new version (`AddPreventionController`) from the
+`previousId` extension each edit records on the new version (`PreventionRecordController`) from the
 imported row to the current version, reading only row witnesses so the inventory and the vaccine
 assembly agree. An edited vaccine's current version is exported through the native path, and its
 receipt names the import unit and lists every retained source field of the imported vaccine as
@@ -767,9 +767,9 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
   `DELETED_DISEASE_REGISTRY_ENTRY_NOT_SHOWN_IN_CHART` disposition; it is neither an expected
   occurrence nor a reason to hold the patient. A NULL or other status still holds the patient
   (`CDS_EXPORT_NATIVE_PROBLEM_REGISTRY_STATUS_REQUIRES_REVIEW`), but nothing writes one: the
-  column is written only as `A` (`DxResearchController`, `DiseaseRegistryService`,
-  `DiseaseRegistryHandler`, `BillingOnReviewDiagPersister`, `CaseManagementManagerImpl.saveToDx`)
-  and changed only to `C` or `D` (`DxResearchController`); OSCAR 19's registry screens write
+  column is written only as `A` (`DxRegistryService`, `DiseaseRegistryService`,
+  `BillingOnReviewDiagPersister`, `CaseManagementManagerImpl.saveToDx`)
+  and changed only to `C` or `D` (`DxRegistryService`); OSCAR 19's registry screens write
   the same three, and the CDS importer never writes `dxresearch`. Only a row changed in the
   database has another.
 - An episode with status `Current` is `Active` and `Complete` is `Resolved`; `startDate` and
@@ -821,7 +821,7 @@ in the ProblemList scope (read plans `DISEASE_REGISTRY`, `DISEASE_REGISTRY_PRECI
 - The registry and the CPP problems are separate records with their own status; the encounter
   shows both lists. Adding a registry entry writes no CPP note. Signing a note with a certain
   issue that has a Dx association (`CaseManagementManagerImpl.saveToDx`, `association=1`), or
-  the operation `addToDx` of `/CaseManagementView`, creates a registry row for the same
+  `/CaseManagementViewAddToDiseaseRegistry`, creates a registry row for the same
   diagnosis; that row is exported once as its own item, with its association flag in the residual,
   beside the CPP item, as the legacy exporter exported both.
 - The CARLOS CDS importer never writes `dxresearch` or `Episode`, so an imported chart has no
@@ -846,7 +846,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
 - Writers and what travels, per record type: 1 `casemgmt_note` (only
   `CaseManagementManagerImpl.saveCaseManagementNote`, which re-points an older import's
   `imported.cms4.2011.06` data note at each new revision of the note it annotates); 2 `drugs`
-  (`RxDeleteRxController` discontinuation reason, `addNewNoteLink`); 5 `document`
+  (`RxSavedDrugService` discontinuation reason, `addNewNoteLink`); 5 `document`
   (`ManageDocumentController`, `AddEditDocumentController`, `addNewNoteLink`: the "Document ...
   created" note by the system provider `-1`); 6 `eform_data` (`EFormUtil.saveCMNote`,
   possibly filed in a CPP section); 10 `tickler` (`DbTicklerAddController`,
@@ -892,7 +892,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
   data repair case.
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
-  a row names (`GroupNoteAction`, `GroupNoteSelectController`; `CaseManagementViewController`
+  a row names (`GroupNotePersister`, `GroupNoteSelectController`; `GroupNoteLoader`
   shows it only when the facility enables group notes, to every provider who may open the
   recipient chart; with programs on, only to one with the note's reporter role). A row names
   one saved revision. Saving the note again leaves it there, unless the user answers that the
@@ -937,7 +937,7 @@ state no single unit, so the observation gets no standard element and both rows 
 The CARLOS importer keeps the supporting record as retained source and does not interpret it.
 Deleted measurements are not exported. A
 `measurementsDeleted` row is either a clinician's deletion of an erroneous entry
-(`EctDeleteDataController`) or an HL7 result version superseded by a newer report
+(`MeasurementHistoryController`) or an HL7 result version superseded by a newer report
 (`Hl7textResultsData`); neither is a current fact, and the legacy exporter, which read
 `MeasurementDao.findByDemographicId`, never exported them. Deleting a measurement moves its row
 but leaves its `measurementsExt` rows keyed by the original id, so capture follows
@@ -2174,7 +2174,7 @@ listed in `docs/cds-import.md`.
 | Row | Bound | Where | Class | Why |
 | --- | --- | --- | --- | --- |
 | E1 | 120,000 characters a request field | `CdsExportWebService.parameters` | removed | refused about 15,000 listed patients; ModSecurity's 16 MiB form body (W5) is the packaged limit |
-| E2 | history page of 1 to 100 jobs | `CdsExportStatusController`, `CdsExportLedgerService.history` | A | the page asks for 25 |
+| E2 | history page of 1 to 100 jobs | `CdsExportRunController`, `CdsExportLedgerService.history` | A | the page asks for 25 |
 | E3 | 100 physicians, 500 rows, 500 ids a statement | `DemographicDaoImpl`, `CdsExportSelectionService` | A | callers split their work into statements |
 | E4 | provider number 16, operator name 64 characters | `CdsExportSelectionService`, `CdsExportCohortService`, `CdsExportConfigurationService` | B | `provider_no` is VARCHAR(6) |
 | E5 | 512 KiB single-line cohort manifest, 8 KiB write batch | `CdsExportCohortService` | A | a longer manifest is stored on two lines |
@@ -3781,7 +3781,7 @@ only for such an allergy, and the column's decision is `EXACT_NATIVE_ALLERGY_SOU
 (`CdsExportAllergyMapper.CARRIED_RULES`). It covers:
 
 - `providerNo` and the First Databank identifiers `HICL_SEQNO`, `HIC_SEQNO`, `AGCSP` and `AGCCS`.
-  No CARLOS screen writes them (`RxAddAllergyController`, `RxPatientData.addAllergy` and the CDS
+  No CARLOS screen writes them (`RxAllergyService` and the CDS
   importer leave them NULL), but the OSCAR 19 migration copies all five
   (`debian/assets/o19-manifest/o19map_schema.json`, table `allergies`, class `copy`), so a
   migrated chart carries them. CDS 5.2 allergies have no author element.
@@ -3830,12 +3830,12 @@ writes a boolean, every screen and the importer write through it, and the OSCAR 
 the flag OSCAR 19's own allergy entity wrote, supplying a value for a NULL (`PRIMITIVE_COLUMNS` in
 `o19map_schema.json`). An imported allergy is unaffected: the importer writes none of these columns, and CARLOS
 amends an allergy by archiving it and adding a row. A brand allergen saved after
-the DrugRef lookup returned no DIN (`TYPECODE` 13 without a DIN, which `RxAddAllergyController` keeps)
+the DrugRef lookup returned no DIN (`TYPECODE` 13 without a DIN, which `AllergyComposer` keeps)
 is named by its description, with its product ATC class in `CARLOS.Allergy.Atc.v1` when DrugRef gave
 one (A23, `DRUGREF_BRAND_WITHOUT_RESOLVED_DIN`). An allergen picked under the allergy search's
-"ATC Class" heading (DrugRef category 8, `RxSearchAllergyController`) is saved as `TYPECODE` 8 with
+"ATC Class" heading (DrugRef category 8, `AllergenSearchService`) is saved as `TYPECODE` 8 with
 its search id in `drugref_id` and no class code, because `ChooseAllergy2.jsp` posts none for a
-search result (`RxAddAllergyController`). It is named by its description like the generic, ingredient
+search result (`AllergyComposer`). It is named by its description like the generic, ingredient
 and AHFS class results (`DRUGREF_SEARCH_CATEGORY_NOT_A_DRUG_CODE`, the search id
 `DRUGREF_SEARCH_ID_IS_NOT_A_DRUG_CODE`); only a type 8 allergy filed under its class code (the
 Penicillin and Sulfa shortcuts) writes `CARLOS.Allergy.Atc.v1`.
@@ -6313,7 +6313,7 @@ A value of one prescription that the medication writer refuses is a patient hold
 (`CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW`); it used to fail the whole job as an I/O error.
 
 **A long-term copy of an imported prescription.** The Rx page's long-term toggle
-(`RxWriteScriptController.updateLongTermStatus`) saves a copy of the prescription and archives the
+(`RxSavedDrugService.changeLongTerm`) saves a copy of the prescription and archives the
 original; the copy keeps the import's provenance columns (`cds_dose_text`, `cds_currentness`,
 `cds_projection_incomplete`) and no import unit claims it. It is exported by the native rules:
 `cds_dose_text` is Dosage (the dose the Rx page shows), a `cds_currentness` that agrees with the
@@ -6323,9 +6323,9 @@ held the patient (`CDS_EXPORT_NATIVE_MEDICATION_REQUIRES_REVIEW`).
 
 **Imported prescriptions changed in CARLOS.** The Rx page never rewrites a prescription
 (`Prescription.Save` always inserts a row), but four actions update the imported row itself:
-Delete and Discontinue (`RxDeleteRxController`, `RxManagerImpl.discontinue`/`archiveDrug`: `archived`
-1 with its reason and date), Hide from CPP (`RxHideCppController`: `hide_cpp`), the drug-form
-correction (`ViewUpdateFormController`) and a REST prescribe's script link (`script_no`). The first
+Delete and Discontinue (`RxSavedDrugService`, `RxManagerImpl.discontinue`/`archiveDrug`: `archived`
+1 with its reason and date), Hide from CPP (`RxSavedDrugService`: `hide_cpp`), the drug-form
+correction (`DrugRecordController`) and a REST prescribe's script link (`script_no`). The first
 two and the last held the chart with `CDS_EXPORT_UNMAPPED_DATA`. `CdsExportMedicationFieldReconciler`
 now decides them as on a never-imported row:
 
@@ -6416,8 +6416,8 @@ ProblemCode was ever written and no reason was accounted. It is now `MAPPED_SOUR
 MedicationsAndTreatments scope, read by `CdsExportMedicationReasonSourceReader` through
 `DrugReasonDao` and `Plan.DRUG_REASONS`: every reason, archived ones included, whose
 `demographicNo` is the patient and whose `drugId` is one of the patient's `drugs` rows.
-CARLOS writes a reason only on the patient's own drug (`RxReasonController` checks the drug's owner,
-`RxWriteScriptController` files the prescription's own reason), so
+CARLOS writes a reason only on the patient's own drug (`DrugReasonController` checks the drug's owner,
+`RxStashSaveService` files the prescription's own reason), so
 `CdsExportPatientTableReadSupport.requireLocalDrugReasonAssociations` refuses, before any row is
 read, a reason whose two owners disagree (it would show on the drug owner's Rx profile and on the
 named patient's flowsheet) or whose drug is missing: both the drug's owner and the named patient

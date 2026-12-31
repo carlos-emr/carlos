@@ -84,7 +84,7 @@ async function save(s, frame, enabled, expectedRows) {
   h.assert(await box.isChecked() === enabled, 'The Ocean switch did not take the requested state');
   await Promise.all([
     frame.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-    frame.locator('input[name="saveEchartDisplaySettings"]').click(),
+    frame.locator('form[name="echartDisplaySettingsForm"] input[type="submit"]').click(),
   ]);
   await expectValue(s.sql, PREF_QUERY, String(enabled), `Saving Ocean display=${enabled} did not reach SystemPreferences`);
   h.assert(await frame.locator('#echart_show_ocean').isChecked() === enabled, 'The page re-rendered with the wrong switch state after Save');
@@ -181,11 +181,11 @@ async function workflow(s) {
     providerOcean.set('echart_show_ocean', true);
     h.assert((await placeholderCount(s)).count === 1, 'Turning the provider preference back on did not restore the placeholder');
   });
-  await s.step('a GET carrying the save intent is refused and changes nothing', async () => {
-    const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/EchartDisplaySettings?dboperation=Save&${PREF}=false`,
+  await s.step('a GET at the address of the save is refused and changes nothing', async () => {
+    const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/EchartDisplaySettingsSave?chartspace_default_layout=familyPractice&${PREF}=false`,
       { maxRedirects: 0, failOnStatusCode: false });
-    h.assert(response.status() === 405, `Save-intent GET answered ${response.status()}, expected 405`);
-    h.assert(s.sql.value(PREF_QUERY) === 'true', 'A save-intent GET changed the stored preference');
+    h.assert(response.status() === 405, `GET of the save answered ${response.status()}, expected 405`);
+    h.assert(s.sql.value(PREF_QUERY) === 'true', 'A GET changed the stored preference');
   });
   await admin.close();
 }

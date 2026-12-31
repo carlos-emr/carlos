@@ -269,7 +269,8 @@ class ChartSpaceRoleChecksUnitTest {
         assertThat(additions("messenger", empty).getFirst().path()).isEqualTo("/messenger/SendDemoMessage?demographic_no=2");
         assertThat(additions("familyDoctor", empty).getFirst().path()).isEqualTo("/demographic/DemographicEdit?demographic_no=2");
         assertThat(additions("diseaseRegistry", empty).getFirst().path()).endsWith("?demographicNo=2&providerNo=999998&quickList=");
-        assertThat(additions("dsAlerts", empty).getFirst().path()).endsWith("&provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
+        assertThat(additions("dsAlerts", empty).getFirst().path())
+                .isEqualTo("/encounter/decisionSupport/guidelineList?provider_no=999998&demographic_no=2&parentAjaxId=Guidelines");
     }
 
     @Test

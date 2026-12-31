@@ -36,7 +36,7 @@ async function workflow(s) {
     assert(await editor.locator('[name="prevention"]').inputValue() === type, `The list opened a form for another type than ${type}`);
     await editor.locator('[name="given"][value="given"]').check();
     await editor.locator('#prevDate').fill(date);
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient} AND prevention_type=${sqlString(type)}
       AND deleted=0 AND refused=0 AND DATE(prevention_date)=${sqlString(date)}`, '1', `The ${type} was not recorded on ${date}`);

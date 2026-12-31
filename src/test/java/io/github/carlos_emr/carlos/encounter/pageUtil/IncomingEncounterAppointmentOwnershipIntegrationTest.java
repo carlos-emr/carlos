@@ -23,7 +23,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -58,6 +58,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -186,9 +187,9 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should refuse A with a visit that is not A's, leaving both entries and all rows unchanged")
     void shouldRefuseLeavingEntriesAndRowsUnchanged_whenTheVisitIsNotThePatientsOwn(String scenario) throws Exception {
         assertThat(enter(a, Integer.toString(aVisit), "FAKE reason A", false, new MockHttpServletResponse()))
-                .isEqualTo("success2");
+                .isEqualTo("encounter/Index2");
         assertThat(enter(b, Integer.toString(bVisit), "FAKE reason B", false, new MockHttpServletResponse()))
-                .isEqualTo("success2");
+                .isEqualTo("encounter/Index2");
         List<List<Object>> rowsBefore = rows();
         Object sessionBean = session.getAttribute("EctSessionBean");
 
@@ -197,11 +198,10 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockHttpServletRequest hostile = request(a, Integer.toString(visit), "FAKE hostile reason",
                 scenario.endsWith("appointmentList"));
-        assertThat(execute(hostile, response)).isEqualTo(PageSupport.NONE);
+        assertThat(execute(hostile, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(hostile.getAttribute("EctSessionBean")).isNull();
-        assertThat(hostile.getAttribute("encounterText")).as("no chart was loaded").isNull();
         assertThat(session.getAttribute("EctSessionBean")).isSameAs(sessionBean);
         assertEntry(EncounterPatientContext.findEncounter(hostile, Integer.toString(a)), a, aVisit, "FAKE reason A");
         assertEntry(EncounterPatientContext.findEncounter(hostile, Integer.toString(b)), b, bVisit, "FAKE reason B");
@@ -213,16 +213,13 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should open A's chart for A's own visit")
     void shouldOpenThePatientsChart_whenTheVisitIsThePatientsOwn(boolean legacyFlag) throws Exception {
         MockHttpServletRequest request = request(a, Integer.toString(aVisit), "FAKE reason A", legacyFlag);
-        assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("success2");
+        assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
 
         EctSessionBean bean = (EctSessionBean) request.getAttribute("EctSessionBean");
         assertEntry(bean, a, aVisit, "FAKE reason A");
         assertThat(bean.patientFirstName).isEqualTo("Entry A");
         // #4793 disables legacy chart loading, while retaining this visit's own metadata.
         assertThat(bean.eChartId).isEmpty();
-        assertThat(request.getAttribute("encounterText")).asString()
-                .contains("FAKE reason A")
-                .doesNotContain("FAKE chart text A", "FAKE chart text B", "FAKE reason B");
         assertEntry(EncounterPatientContext.findEncounter(request, Integer.toString(a)), a, aVisit, "FAKE reason A");
         assertThat(EncounterPatientContext.findEncounter(request, Integer.toString(b))).isNull();
     }
@@ -231,18 +228,17 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
     @DisplayName("should open A's chart without a visit when the request names none")
     void shouldOpenWithoutAVisit_whenTheRequestNamesNone() throws Exception {
         MockHttpServletRequest request = request(a, "0", "FAKE reason A", false);
-        assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("success2");
+        assertThat(execute(request, new MockHttpServletResponse())).isEqualTo("encounter/Index2");
         assertThat(EncounterPatientContext.findEncounter(request, Integer.toString(a)).appointmentNo).isEqualTo("0");
     }
 
-    @ParameterizedTest(name = "demographicSearch={0}")
-    @ValueSource(booleans = {false, true})
+    @Test
     @DisplayName("should preserve stored charts, drafts and remembered entries when record access is withdrawn")
-    void shouldRefuseWithoutClinicalChanges_whenTheRequestedRecordIsExcluded(boolean demographicSearch) throws Exception {
+    void shouldRefuseWithoutClinicalChanges_whenTheRequestedRecordIsExcluded() throws Exception {
         assertThat(enter(a, Integer.toString(aVisit), "FAKE reason A", false, new MockHttpServletResponse()))
-                .isEqualTo("success2");
+                .isEqualTo("encounter/Index2");
         assertThat(enter(b, Integer.toString(bVisit), "FAKE reason B", false, new MockHttpServletResponse()))
-                .isEqualTo("success2");
+                .isEqualTo("encounter/Index2");
         tx.executeWithoutResult(status -> {
             for (int patient : patients) {
                 CaseManagementTmpSave draft = new CaseManagementTmpSave();
@@ -258,7 +254,6 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
         List<List<Object>> before = rows();
         assertThat(before).hasSize(visits.size() + patients.size() * 3); // charts, note counts and real drafts per patient
         MockHttpServletRequest request = request(a, Integer.toString(aVisit), "FAKE refused reason", false);
-        if (demographicSearch) request.setParameter("demographicSearch", "true");
         EctSessionBean aBefore = EncounterPatientContext.findEncounter(request, Integer.toString(a));
         EctSessionBean bBefore = EncounterPatientContext.findEncounter(request, Integer.toString(b));
         EctSessionBean staleGlobal = new EctSessionBean();
@@ -275,7 +270,6 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
         verify(security).isAllowedAccessToPatientRecord(login, a);
         verifyNoInteractions(demographics);
         assertThat(request.getAttribute("EctSessionBean")).isNull();
-        assertThat(request.getAttribute("encounterText")).isNull();
         assertThat(session.getAttribute("EctSessionBean")).isSameAs(staleGlobal);
         assertThat(staleGlobal.encounter).isEqualTo("FAKE preserved login-wide chart");
         EctSessionBean aAfter = EncounterPatientContext.findEncounter(request, Integer.toString(a));
@@ -318,7 +312,11 @@ class IncomingEncounterAppointmentOwnershipIntegrationTest extends CarlosTestBas
                     io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences.fromStoredValues(java.util.Map.of()));
             spring.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver.class))
                     .thenReturn(displayPreferences);
-            return newController(EctIncomingEncounterController.class).execute(request, response);
+            return PageRequests.answer(newController(EctIncomingEncounterController.class), "open", security, request,
+                    response);
+        } catch (ResponseStatusException refused) {
+            response.setStatus(refused.getStatusCode().value());
+            return null;
         }
     }
 

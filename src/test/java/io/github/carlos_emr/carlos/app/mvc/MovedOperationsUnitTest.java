@@ -49,6 +49,9 @@ class MovedOperationsUnitTest {
     private static final Path TABLE = Path.of("src/test/resources/mvc/moved-operations.tsv");
     private static final Path MIGRATION = Path.of("docs/spring-mvc-migration.md");
     private static final String FORWARD = "forward:";
+    /** They read the parameters themselves: a page of an older version gets the JSON that tells its user to load it again. */
+    private static final Set<String> TELLING_AN_OUTDATED_PAGE = Set.of("/form/cdsExportStatus", "/form/cdsImportStatus",
+            "/form/cdsUpload");
 
     /** What can hold an address. */
     private static final List<String> TEXTS = List.of("src/main/java", "src/main/resources", "src/main/webapp", "scripts",
@@ -117,6 +120,7 @@ class MovedOperationsUnitTest {
     @Test
     void shouldRefuseTheParameter_atTheOldAddress() throws IOException {
         Set<String> reading = table().stream().filter(Moved::kept).map(Moved::old).collect(Collectors.toSet());
+        reading.addAll(TELLING_AN_OUTDATED_PAGE);
 
         assertThat(table().stream().filter(row -> !reading.contains(row.old()) && PageRoutes.has(row.old()))).allSatisfy(row ->
                 assertThat(mappings(row.old())).as(row.toString()).isNotEmpty().allSatisfy(mapping ->

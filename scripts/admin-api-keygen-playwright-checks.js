@@ -3,7 +3,7 @@
 /*
  * REST client and lab key administration (coverage plan admin-api-keygen).
  * User path: Schedule ▸ Administration ▸ Integration ▸ REST Clients (admin/ViewApiClients
- * in #myFrame, driving admin/api/clientManage) ▸ Add New ▸ Add Client, row delete icon;
+ * in #myFrame, driving admin/api/clientManageList, …Add and …Delete) ▸ Add New ▸ Add Client, row delete icon;
  * System Management ▸ Key Pair Generator (admin/ViewKeygenKeyManager) ▸ Service Name
  * (admin/keygen/getPublicKey) ▸ Update Matching Professional Specialist / Create New Key.
  * Asserted: a client round-trips to ServiceClient with the listed key, URI and TTL and a
@@ -13,8 +13,7 @@
  * pairs with the stored public key, and audits the read. Last (fails today): its two
  * buttons must reach routes inside the application context and save/open.
  * Last (app-findings-log.md finding 163, fixed by #6321): a GET of admin/ViewKeygenCreateKey that
- * names a service must be refused and register no key pair; the page's own form posts, and
- * createKey.jsp creates the pair for any request that carries a name.
+ * names a service must be refused and register no key pair; only the page's own form, a POST, creates one.
  * Fixtures: the client is created through the UI; the publicKeys row is seeded with a
  * fresh RSA-2048 pair (Create New Key has no working entry). Cleanup deletes only the
  * marker rows (ServiceClient, publicKeys incl. the one a GET may create, their audit rows) and asserts they are gone.
@@ -28,12 +27,8 @@ const {runWorkflow, expectValue} = require('./lib/workflow-session');
 
 const TIMEOUT = 20000;
 
-const isClientManage = method => response => {
-  const url = new URL(response.url());
-  if (!url.pathname.endsWith('/admin/api/clientManage')) return false;
-  const body = response.request().postData() || '';
-  return (url.searchParams.get('method') || new URLSearchParams(body).get('method')) === method;
-};
+const isClientManage = operation => response =>
+  new URL(response.url()).pathname.endsWith(`/admin/api/clientManage${operation}`);
 
 async function workflow(s) {
   const creationOnly = process.env.API_KEYGEN_CREATION_ONLY === 'true';
@@ -50,7 +45,7 @@ async function workflow(s) {
   const ownedClient = `id>${clientHigh} AND name LIKE ${h.sqlString(marker + '%')}`;
   const service = marker;
   const createdService = `${marker}-ui-created`;
-  // The service name the GET probe of finding 163 sends; createKey.jsp accepts letters, digits, . _ -
+  // The service name the GET probe of finding 163 sends; the page accepts letters, digits, . _ -
   const probeService = `${marker}-get`;
   const ownedServices = `service IN (${h.sqlString(service)},${h.sqlString(probeService)},${h.sqlString(createdService)})`;
   const keyAudit = `action='read' AND content='PublicKey' AND contentId IN (${h.sqlString(service)},${h.sqlString(createdService)})`;
@@ -95,7 +90,7 @@ async function workflow(s) {
     await clients.locator('#clientURI').fill(clientUri);
     await clients.locator('#lifetime').fill('3600');
     const [response] = await Promise.all([
-      admin.waitForResponse(isClientManage('add'), {timeout: TIMEOUT}),
+      admin.waitForResponse(isClientManage('Add'), {timeout: TIMEOUT}),
       clients.locator('.ui-dialog:has(#new-form)').getByRole('button', {name: 'Add Client', exact: true}).click(),
     ]);
     h.assert(response.status() === 200 && response.request().method() === 'POST', 'Add Client did not POST successfully');
@@ -110,7 +105,7 @@ async function workflow(s) {
       await clients.locator('#clientTable').waitFor({timeout: TIMEOUT});
       await idle(clients);
       h.assert(await clientRow().count() === 0, 'An owned client was listed before it was created');
-      const listed = admin.waitForResponse(isClientManage('list'), {timeout: TIMEOUT});
+      const listed = admin.waitForResponse(isClientManage('List'), {timeout: TIMEOUT});
       const result = await addClient(clientName);
       h.assert(result.success === true && result.error === '', 'Add Client did not report success');
       responseBodies.push(await (await listed).text());
@@ -146,7 +141,7 @@ async function workflow(s) {
     });
     await s.step('a GET delete is refused with 405 and leaves the client', async () => {
       // Negative probe only, after the positive path ran through the UI.
-      const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/api/clientManage?method=delete&id=${clientId}`,
+      const response = await authenticatedProbe(s, `${s.config.baseUrl}/admin/api/clientManageDelete?id=${clientId}`,
         {maxRedirects: 0, failOnStatusCode: false});
       h.assert(response.status() === 405, `A GET delete answered HTTP ${response.status()}`);
       h.assert(sql.value(`SELECT COUNT(*) FROM ServiceClient WHERE id=${clientId}`) === '1', 'A GET delete removed the client');
@@ -154,7 +149,7 @@ async function workflow(s) {
     await s.step('the delete icon removes exactly the owned client', async () => {
       const before = sql.value(`SELECT COUNT(*) FROM ServiceClient WHERE id<>${clientId}`);
       const [response] = await Promise.all([
-        admin.waitForResponse(isClientManage('delete'), {timeout: TIMEOUT}),
+        admin.waitForResponse(isClientManage('Delete'), {timeout: TIMEOUT}),
         clientRow().getByRole('img', {name: 'Delete'}).click(),
       ]);
       h.assert(response.status() === 200 && (await response.json()).success === true, 'Delete did not report success');
@@ -168,7 +163,7 @@ async function workflow(s) {
   /** Prepare the independent read-control key and verify its native retrieval. */
   async function prepareKeyManager() {
     // ---- Key Pair Generator --------------------------------------------------
-    // Seeded the way KeyPairGen stores a pair (unchunked base64 X.509 / PKCS#8 DER):
+    // Seeded the way LabKeyPairService stores a pair (unchunked base64 X.509 / PKCS#8 DER):
     // the Create New Key button does not reach its route (asserted last).
     const pair = crypto.generateKeyPairSync('rsa', {modulusLength: 2048,
       publicKeyEncoding: {type: 'spki', format: 'der'}, privateKeyEncoding: {type: 'pkcs8', format: 'der'}});
@@ -331,7 +326,7 @@ async function workflow(s) {
       const updatePath = new URL(update.url()).pathname;
       // The exact route, as for Create New Key below: on a web-root deployment contextPath is ''
       // and a prefix test would accept any path.
-      if (updatePath !== `${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist` || update.status() !== 200) {
+      if (updatePath !== `${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist` || update.status() !== 204) {
         problems.push(`Update Matching Professional Specialist posted to ${updatePath} (HTTP ${update.status()}) `
           + `instead of ${contextPath}/admin/ViewKeygenUpdateMatchingProfessionalSpecialist`);
       }
@@ -359,16 +354,16 @@ async function workflow(s) {
 
     // Finding 163 (fixed by #6321): holds only that assertion. The route is the one the Create New Key
     // button opened in the step above (so it exists and is served by the application); the request is
-    // the same address with a name, sent as a GET. assertRefused requires the application's 403/405 and
-    // an unchanged publicKeys row count together, and never echoes the body (a created key's private
-    // half is in it).
+    // the same address with a name, sent as a GET. The page takes a name only from its form: 400, with an
+    // unchanged publicKeys row count. The body is never echoed (a created key's private half would be in it).
     await s.step('a GET of Create Key that names a service is refused and registers no key pair', async () => {
       const owned = `service=${h.sqlString(probeService)}`;
       const before = sql.value(`SELECT COUNT(*) FROM publicKeys WHERE ${owned}`);
       const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/ViewKeygenCreateKey'),
         {params: {name: probeService, type: 'FAKEPW'}, maxRedirects: 0, failOnStatusCode: false});
-      await h.assertRefused(s, {response, table: 'publicKeys', where: owned, before,
-        label: 'GET admin/ViewKeygenCreateKey?name='});
+      h.assert(sql.value(`SELECT COUNT(*) FROM publicKeys WHERE ${owned}`) === before,
+        'GET admin/ViewKeygenCreateKey?name= registered a key pair');
+      h.assert(response.status() === 400, `GET admin/ViewKeygenCreateKey?name= answered HTTP ${response.status()}, not 400`);
     });
   }
   await (creationOnly ? creationOnlySteps : defaultSteps)();

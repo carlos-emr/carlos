@@ -290,7 +290,7 @@ function wirePage(page, label) {
         && (response.request().postData() || '').includes('method=renderEFormPDF')) {
       eformPreviewResponses.push({ label, status, url: responseUrl, contentType });
     }
-    if (/\/encounter\/RequestConsultation$/.test(responseUrl) && response.request().method() === 'POST') {
+    if (/\/encounter\/RequestConsultationPrintPreview$/.test(responseUrl) && response.request().method() === 'POST') {
       let json = null;
       try {
         json = await response.json();

@@ -358,8 +358,7 @@
                     if (arrList != null) {
                 %>
                 <%-- A form, not a link: the remove route accepts only the form post. --%>
-                <form method="post" action="<%= request.getContextPath() %>/report/RemoveClinicalReport" style="display:inline;">
-                    <input type="hidden" name="clear" value="yes"/>
+                <form method="post" action="<%= request.getContextPath() %>/report/RemoveAllClinicalReports" style="display:inline;">
                     <a href="javascript:void(0);" onclick="this.closest('form').submit();"><fmt:message key="report.ClinicalReports.msgClear"/></a>
                 </form>
                 <ul style="list-style-type:square; margin-left:1px;padding-left:4px;padding-top:2px;margin-top:2px;">
@@ -671,7 +670,7 @@
                         // Every header and data cell goes through SpreadsheetCsv.sanitizeCell (issue #5846):
                         // patient names, addresses and measurement text are free text, and a leading = + - @
                         // would run as a formula when the CSV is opened in Excel or LibreOffice. A guarded
-                        // cell gains a leading tab; ClinicalExport.jsp removes it again for the XLSX copy,
+                        // cell gains a leading tab; ClinicalReportExportController removes it again for the XLSX copy,
                         // where strings stay strings. The on-screen table is encoded separately, below.
                         CSVPrinter csvp = new CSVPrinter(swr, CSVFormat.DEFAULT);
                         ArrayList<Hashtable> resultList = (ArrayList) request.getAttribute("list");
@@ -756,12 +755,13 @@
                     }
                 %>
                 <% if (clinicalExportToken != null) { %>
-                <form method="post" action="<%= request.getContextPath() %>/report/ViewClinicalExport">
+                <form method="post" action="<%= request.getContextPath() %>/report/ClinicalReportExportCsv">
                     <input type="hidden" name="exportToken"
                            value="<carlos:encode value='<%= clinicalExportToken %>' context="htmlAttribute"/>">
                     <input type="submit" name="getCSV"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoCSV"/>">
                     <input type="submit" name="getXLS"
+                           formaction="<%= request.getContextPath() %>/report/ClinicalReportExportSpreadsheet"
                            value="<fmt:message key="report.ClinicalReports.msgExporttoXLS"/>">
                 </form>
                 <% } else if (clinicalExportOversized) { %>

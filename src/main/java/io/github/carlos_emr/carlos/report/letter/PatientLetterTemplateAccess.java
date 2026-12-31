@@ -36,9 +36,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 public final class PatientLetterTemplateAccess {
 
-    /** Error message thrown when the caller lacks reporting administration write privileges. */
-    public static final String DENIED_MESSAGE = "missing required sec object (_admin or _admin.reporting)";
-
     private PatientLetterTemplateAccess() {
     }
 
@@ -57,18 +54,5 @@ public final class PatientLetterTemplateAccess {
         // Check _admin.reporting first so contract tests stubbing all privileges true observe it without short-circuiting on _admin.
         return security.hasPrivilege(info, "_admin.reporting", "w", null)
                 || security.hasPrivilege(info, "_admin", "w", null);
-    }
-
-    /**
-     * Enforces reporting administration write privilege for template management actions.
-     *
-     * @param security SecurityInfoManager privilege service
-     * @param info LoggedInInfo current caller context, may be {@code null}
-     * @throws SecurityException with {@link #DENIED_MESSAGE} when privilege is absent
-     */
-    public static void requireManage(SecurityInfoManager security, LoggedInInfo info) {
-        if (!canManage(security, info)) {
-            throw new SecurityException(DENIED_MESSAGE);
-        }
     }
 }

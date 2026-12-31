@@ -150,7 +150,7 @@ async function workflow(s) {
     async function mutate(control) {
       const dialogs=await h.withExpectedDialogs(admin,async()=>{
         const [response]=await Promise.all([
-          admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/admin/ForwardingRules'),{timeout:TIMEOUT}),
+          admin.waitForResponse(r=>r.request().method()==='POST'&&/\/admin\/ForwardingRules(Update|RemoveProvider)$/.test(new URL(r.url()).pathname),{timeout:TIMEOUT}),
           control.click(),
         ]);
         h.assert(response.status()===200,'Administration forwarding save was refused');

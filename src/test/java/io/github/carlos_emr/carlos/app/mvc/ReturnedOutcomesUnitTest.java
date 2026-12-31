@@ -42,33 +42,12 @@ class ReturnedOutcomesUnitTest {
 
     /** Names that have no outcome where they are returned. The answer is the error page with status 500. */
     private static final String WITHOUT_OUTCOME = """
-            # The page offers "Add to Study" when it is opened with a study, and no page of CARLOS does that.
-            report.pageUtil.RptDemographicReportController#execute addToStudy
-
             # Only a request made by hand asks this address for something that belongs to another one.
             documentManager.actions.DmsInboxManageController#execute doclabPreview
-            encounter.oscarMeasurements.pageUtil.EctAddMeasurementMapController#newMeasurementMap continue
-            encounter.oscarMeasurements.pageUtil.EctRemoveMeasurementMapController#removeMeasurementMap failedcheck
             fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
-            prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
-            prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
-            prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
-            provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
-            provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
-            genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \
-            genEDocBrowserInMasterFile, genEncounterWindowSize, genHideOldEchartLinkInAppt, genHl7LabResultPrefs, \
-            genLabMacroPrefs, genLabRecallPrefs, genPatientNameLength, genPreventionPrefs, genQuickChartSize, \
-            genRxDefaultQuantity, genRxPageSize, genRxProfileView, genShowPatientDOB, phoneError
-            report.oscarMeasurements.pageUtil.RptSelectCDMReportController#execute medicationsPrescribed
 
             # Never returned: the code before it has already left with another answer.
-            appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
-            prescript.pageUtil.RxAddAllergyController#addAllergy success
-            prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy success
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success
-            tickler.pageUtil.EditTicklerTextSuggestController#editTicklerTextSuggest attachmentsRefused, staleRefused
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */

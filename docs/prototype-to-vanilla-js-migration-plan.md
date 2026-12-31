@@ -518,25 +518,13 @@ These files load Prototype/Scriptaculous AND call Prototype APIs — they need b
 | `provider/appointmentprovideradminmonth.jsp` | 1 `Ajax.Updater` GET (line ~452) for loading appointment detail → `CarlosAjax.updater()` |
 | `provider/appointmentprovideradminday.jsp` | Includes `schedulePage.js.jsp` which has 1 `Ajax.Request` POST in `storeApptNo()` (line ~55) → `fetch()` |
 | `provider/schedulePage.js.jsp` | 1 `Ajax.Request` POST in `storeApptNo()` — shared JS include loaded by both appointment admin pages. Must be migrated when either appointment admin page is migrated. |
-| `provider/setDocDefaultQueue.jsp` | `Effect.BlindDown()` + `Effect.BlindUp()` (lines ~112-117) → CSS transitions or Bootstrap collapse |
 | `demographic/demographiceditdemographic.jsp` | 1 `Ajax.Request` GET (line ~5021) in `callEligibilityWebService()` for health insurance eligibility check → `fetch()` |
 
 ### 4f. Provider settings pages (script-tag-only — no Prototype API usage)
 These files load Prototype/Scriptaculous but **don't call any Prototype APIs** — they just need the `<script>` tags removed:
 | File |
 |------|
-| `provider/UserPreferences.jsp` |
 | `provider/cpp_preferences.jsp` |
-| `provider/setGenRxProfileViewProperty.jsp` |
-| `provider/setGenRxPageSizeProperty.jsp` |
-| `provider/setEncounterWindowSize.jsp` |
-| `provider/setNoteStaleDate.jsp` |
-| `provider/setShowPatientDOB.jsp` |
-| `provider/setCppSingleLine.jsp` |
-| `provider/setLabAckComment.jsp` |
-| `provider/setToUseRx3.jsp` |
-| `provider/setAppointmentCardPrefs.jsp` |
-| `provider/setGenProperty.jsp` |
 
 ### Verification
 - **Critical**: This is the most-used screen in the entire EMR
@@ -586,7 +574,7 @@ Update any JSP files that reference these old versions to use the standard `glob
 | Group | Files | Action |
 |-------|-------|--------|
 | **A: No Prototype, no $j** (18 files) | `appointmentstatussetting.jsp`, `editappointment.jsp`, `billingON*.jsp` (4), `ticklerDemoMain.jsp`, `AddMeasurementData.jsp`, `demographicaddarecordhtm.jsp`, `demographicappthistory.jsp`, `EnrollmentHistory.jsp`, `ManageContacts.jsp`, `admin.jsp`, `appointmentprovideradmin*.jsp` (2), `SegmentDisplay.jsp`, `ChartNotes.jsp`, `oscarMDS/Index.jsp` | Safe to remove immediately — dead calls |
-| **B: Prototype loaded, no $() in JSP** (4 files) | `dxResearch.jsp`, `demographiceditdemographic.jsp` (also has Ajax.Request — see Phase 4e), `UserPreferences.jsp`, `manageFlowsheets.jsp` | Remove after Prototype `<script>` tag removed and Ajax calls migrated |
+| **B: Prototype loaded, no $() in JSP** (3 files) | `dxResearch.jsp`, `demographiceditdemographic.jsp` (also has Ajax.Request — see Phase 4e), `manageFlowsheets.jsp` | Remove after Prototype `<script>` tag removed and Ajax calls migrated |
 | **C: Active Prototype $() usage** (5 files) | `encounter-head.jspf`, `newEncounterLayout.jsp`, `billingBC.jsp`, `SearchDrug3.jsp`, `MultiPageDocDisplay.jsp` | Remove ONLY after Prototype code migrated (Phases 1-4) |
 | **D: Third-party plugin** (1 file) | `js/jquery.fileDownload.js` — `var $ = jQuery.noConflict()` as module-local pattern | Leave as-is |
 
@@ -814,10 +802,9 @@ This ensures consistent behavior across all browser versions and configurations.
 ### Server-Side AJAX Detection Methods
 
 Beyond the three HTTP header-based filters above, several controllers use **query/form parameters** to detect AJAX requests:
-- `EctMeasurementsController` — checks `request.getParameter("ajax")` to return different JSP results
+- `MeasurementEntryController` — checks `request.getParameter("ajax")` to return different JSP results
 - `EctSaveEncounterController` — checks `submitMethod=ajax` parameter
 - `CaseManagementEntryController` — checks `ajax` parameter, returns `"issueList_ajax"` result
-- `CreateHl7LabLabelController` — checks `ajaxcall` parameter, besides the header
 
 These parameter-based detections are independent of HTTP headers and will continue working after migration without any changes. However, they are important context: the server-side code was designed for AJAX from the start, and the header-based detection is the critical contract to preserve.
 
@@ -855,7 +842,7 @@ fetch(url, {
 
 **The handlers that Prototype calls reach read request parameters** — none of them parses the request body directly (no `getInputStream()` or `getReader()` usage). This means the `Content-Type: application/x-www-form-urlencoded` requirement is absolute. Switching to `application/json` bodies would silently break ALL parameter reads.
 
-**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `EctConsultationFormRequestController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController` and `listNotes()` of `CaseManagementViewController`.
+**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `ConsultationPrintPreviewController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController`, and `ChartNotesPageController` and `CppBoxController` for the text of one note and for the CPP boxes in one answer.
 
 ### JSP Fragments with Inline Scripts (`evalScripts: true` Critical)
 

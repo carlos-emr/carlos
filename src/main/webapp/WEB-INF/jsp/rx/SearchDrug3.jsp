@@ -115,14 +115,20 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
      dereferences the bean (#3908). --%>
 <% { RxSessionBean rxResolvedBean = RxRequestedPatientAccess.resolveAuthorised(request, "_rx", "r"); if (rxResolvedBean != null) { pageContext.setAttribute("RxSessionBean", rxResolvedBean); } else { response.sendRedirect("error.html"); return; } } %>
 <c:if test="${empty pageScope.RxSessionBean}">
-  <% response.sendRedirect("error.html"); %>
+  <% authed = false; %>
 </c:if>
 <c:if test="${not empty pageScope.RxSessionBean}">
   <c:set var="bean" value="${pageScope.RxSessionBean}" scope="page" />
   <c:if test="${not bean.valid}">
-    <% response.sendRedirect("error.html"); %>
+    <% authed = false; %>
   </c:if>
 </c:if>
+<%
+    if (!authed) {
+        response.sendRedirect("error.html");
+        return;
+    }
+%>
 <c:set var="ctx" value="${pageContext.request.contextPath}" />
 <c:set var="rxActionPath" value="rx"/>
 <%
@@ -143,9 +149,14 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
 <security:oscarSec roleName="<%=roleName2$%>"
 	objectName='<%="_rx$"+demoNo%>' rights="o"
 	reverse="<%=false%>">
-    <fmt:message key="demographic.demographiceditdemographic.accessDenied"/>
-    <% response.sendRedirect(request.getContextPath() + "/acctLocked.html"); %>
+    <% authed = false; %>
 </security:oscarSec>
+<%
+    if (!authed) {
+        response.sendRedirect(request.getContextPath() + "/acctLocked.html");
+        return;
+    }
+%>
 
 <%         
 	LoggedInInfo loggedInInfo=LoggedInInfo.getLoggedInInfoFromSession(request);
@@ -250,7 +261,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js"
-                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-HOP+txCsmNVCIbKNrjZO1/m36cNj+GP1q2A+7U/XAB+vI4i31XXuIcAfl83f9NPz"></script>
+                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-DTcMyhz75EelAGk9fUk8eLVAcf0JrL8YtNm0KW6t6mVvx6TLGqHRTEzN2cDojjO1"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 
@@ -753,7 +764,7 @@ function renderRxStage() {
     function moveDrug(direction, drugId, swapDrugId, demographicNo) {
         CarlosAjax.request('${carlos:forJavaScript(ctx)}/rx/reorderDrug', {
             method: 'post',
-            parameters: {method: 'update', direction, drugId, swapDrugId, demographicNo},
+            parameters: {direction, drugId, swapDrugId, demographicNo},
             onSuccess: function (transport) {
                 if (transport.responseText?.trim() === 'ok') refreshDrugProfile();
                 else reportRefusedRequest(transport);
@@ -1133,7 +1144,7 @@ function renderRxStage() {
                                                                     <tr>
                                                                         <td style="text-align: left; width:100px;">
                                                                             <a href="#"  title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
-                                                                            	onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/setProviderStaleDate?method=viewRxProfileView'); return false;" style="color:red;text-decoration:none" >
+                                                                            	onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/viewRxProfileView'); return false;" style="color:red;text-decoration:none" >
                                                                             	<fmt:message key="provider.rxChangeProfileView"/>
                                                                             </a>
                                                                         </td>
@@ -1217,14 +1228,7 @@ function renderRxStage() {
                                                             <form action="${pageContext.request.contextPath}/rx/rePrescribe" method="post">
                                                                 <input type="hidden" name="drugList" />
                                                                 <input type="hidden" name="method">
-                                                        </form> <br>
-                                                        <form action="${pageContext.request.contextPath}/rx/deleteRx" method="post">
-                                                            <input type="hidden" name="drugList" id="drugList"/>
-                                                            <%-- rx.js Delete() submits this form programmatically, which the
-                                                                 rx-patient-context submit listener never sees; archiving
-                                                                 requires the explicitly named patient (#3875). --%>
-                                                            <input type="hidden" name="demographicNo" value="<%= demoNo %>"/>
-                                                        </form></td>
+                                                        </form> <br></td>
 
                                                     </tr>
                                                 </table>
@@ -1400,7 +1404,7 @@ function renderRxStage() {
             if (confirm('<fmt:message key="oscarRx.Prescription.changeDrugLongTermConfirm"/>') === true) {
             const data = "ltDrugId=" + encodeURIComponent(drugId) + "&isLongTerm=" + element.checked
                 + "&originalVersion=" + encodeURIComponent(element.dataset.version) + "&rand=" + Math.floor(Math.random() * 10001);
-            const url = ctx + "/rx/WriteScript?parameterValue=updateLongTermStatus";
+            const url = ctx + "/rx/updateLongTermStatus";
             CarlosAjax.request(url, {
                 method: 'post',
                 parameters: data,
@@ -1515,7 +1519,7 @@ function renderRxStage() {
            // Preserve the legacy unavailable-history response for an unknown row.
            if (!selection && document.getElementById('set_' + randomId)) return reportRefusedRequest({status: 409});
            var data="randomId="+randomId;
-           CarlosAjax.request(ctx + "/rx/WriteScript?parameterValue=listPreviousInstructions",
+           CarlosAjax.request(ctx + "/rx/writeScriptListPreviousInstructions",
            {method: 'post',parameters:data,synchronous:true,onSuccess:function(transport){
                  mb.show(randomId, ctx + '/rx/ViewDisplayMedHistory', '200px', selection);
                 }});
@@ -1561,7 +1565,7 @@ function renderRxStage() {
         const ack = document.getElementById('calculationAck_' + randomId);
         const revision = document.getElementById('draftRevision_' + randomId);
         const sequence = Math.max(Number(ack.value), card._rxObservedSequence ?? -1);
-        const data = new URLSearchParams({parameterValue: 'normalDrugSetCustom', randomId,
+        const data = new URLSearchParams({randomId,
             customDrugName: input.value, draftRevision: revision.value, calculationAck: String(sequence)});
         const parent = card.parentNode;
         const next = card.nextSibling;
@@ -1580,7 +1584,7 @@ function renderRxStage() {
             showRxCalculationState(card, randomId);
             reportRefusedRequest(failure);
         }
-        CarlosAjax.updater({success: 'rxText'}, ctx + '/rx/WriteScript', {method: 'post',
+        CarlosAjax.updater({success: 'rxText'}, ctx + '/rx/writeScriptChangeToCustomDrug', {method: 'post',
             parameters: data.toString(), evalScripts: true, insertion: 'bottom',
             onFailure(transport) { restore(transport, isStaleRxCalculationConflict(transport)); },
             onSuccess(transport) {
@@ -1612,7 +1616,7 @@ function renderRxStage() {
     }
 
     function resetStash() {
-        var url = ctx + "/rx/deleteRx?parameterValue=clearStash";
+        var url = ctx + "/rx/clearStash";
         var data = "rand=" + Math.floor(Math.random()*10001);
         CarlosAjax.request(url, {
             method: 'post', parameters: data,
@@ -1624,8 +1628,8 @@ function renderRxStage() {
 
     /* Shows the medications that are staged in the session (RxSessionBean) already when the page opens. */
     function iterateStash(){
-        var url=ctx + "/rx/WriteScript";
-        var data="parameterValue=iterateStash&rand="+ Math.floor(Math.random()*10001);
+        var url=ctx + "/rx/writeScriptShowStash";
+        var data="rand="+ Math.floor(Math.random()*10001);
         CarlosAjax.updater({success: 'rxText'},url, {method:'POST',parameters:data,
           requestHeaders: { 'Accept': 'application/json' },
           evalScripts:true,
@@ -1669,16 +1673,15 @@ function renderRxStage() {
      * Removes one staged card from the server-side stash.
      *
      * @param randomId the card's stash random id (the <rand> in set_<rand>), NOT a drug id.
-     *                 rx/rxStashDelete is POST-only; CarlosAjax adds the CSRF token.
+     *                 rx/deleteStashCard is POST-only; CarlosAjax adds the CSRF token.
      * @param draftRevision the rendered version that must still own this numeric stash key.
      */
     function deletePrescribe(randomId, draftRevision, onRemoved){
         var card = document.getElementById('set_' + randomId);
         var data="randomId="+encodeURIComponent(randomId)
             + "&draftRevision=" + encodeURIComponent(draftRevision);
-        var url=ctx + "/rx/rxStashDelete";
-        data += "&parameterValue=deletePrescribe";
-        CarlosAjax.request(url, {method: 'post', parameters: data, onSuccess: function () {
+        var url=ctx + "/rx/deleteStashCard";
+                CarlosAjax.request(url, {method: 'post', parameters: data, onSuccess: function () {
             // The response can arrive after this page has rendered a newer draft with the same
             // key. Only remove the original element and run its ReRx callback for that version.
             if (!card || document.getElementById('set_' + randomId) !== card) return;
@@ -1737,7 +1740,7 @@ function renderRxStage() {
              var discont="discont_"+ id;
              var prescrip="prescrip_"+id;
 
-             var url=ctx + "/rx/deleteRx?parameterValue=Delete2"  ;
+             var url=ctx + "/rx/deleteDrug";
              var data="deleteRxId="+element.id + "&rand=" +  Math.floor(Math.random()*10001);
             CarlosAjax.request(url, {method: 'post', postBody: data,
                 ...(typeof afterRxChecks === 'function' && afterRxChecks.profileChangeOptions()),
@@ -1769,8 +1772,8 @@ function renderRxStage() {
        CarlosAllergyAlert.render(document, id, result);
      }
      table._rxAllergyCheck = finish;
-     const url = ctx + "/rx/showAllergy";
-     const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
+     const url = ctx + "/rx/checkDrugAllergies";
+     const data = "demographicNo=<%=demoNo%>&atcCode=" + encodeURIComponent(atcCode) + "&din=" + encodeURIComponent(din || '');
      CarlosAllergyAlert.render(document, id, {pending: true});
      const probe = CarlosAjax.request(url, {method: 'post', postBody: data,
        requestHeaders: {'Accept': 'application/json'},
@@ -1848,7 +1851,7 @@ function renderRxStage() {
         }
         // The same dialog may already be open for another medication when this request returns.
         const stillSelected = () => document.getElementById('disDrugId').value === String(id);
-        var url=ctx + "/rx/deleteRx?parameterValue=Discontinue"  ;
+        var url=ctx + "/rx/discontinueDrug";
         var demoNo='<%=patient.getDemographicNo()%>';
         var data="drugId="+encodeURIComponent(id)+"&reason="+encodeURIComponent(reason)+"&comment="+encodeURIComponent(comment)+"&demoNo="+demoNo+"&drugSpecial="+encodeURIComponent(drugSpecial)+"&rand="+ Math.floor(Math.random()*10001);
             CarlosAjax.request(url, {method: 'post', postBody: data,
@@ -1895,8 +1898,8 @@ function renderRxStage() {
 function customNoteWarning(){
     if (confirm(jsMsg.confirmCustomNote)) {
         var randomId=Math.round(Math.random()*1000000);
-        var url=ctx+ "/rx/WriteScript";
-        var data="parameterValue=newCustomNote&randomId="+randomId;
+        var url=ctx+ "/rx/writeScriptNewCustomNote";
+        var data="randomId="+randomId;
 					CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest,
 						method: 'post',
 						parameters: data,
@@ -1914,8 +1917,8 @@ function customWarning2(){
 	//call another function to bring up prescribe.jsp
         var randomId=Math.round(Math.random()*1000000);
 		var searchString = document.getElementById("searchString").value;
-        var url=ctx+ "/rx/WriteScript";
-        var data="parameterValue=newCustomDrug&name=" + encodeURIComponent(searchString) + "&randomId="+randomId;
+        var url=ctx+ "/rx/writeScriptNewCustomDrug";
+        var data="name=" + encodeURIComponent(searchString) + "&randomId="+randomId;
         CarlosAjax.updater({success: 'rxText'}, url, {onFailure: reportRefusedRequest, method:'post',parameters:data,evalScripts:true,
             insertion: 'bottom', onComplete:function(transport){
                 if (transport.updateSucceeded) renderRxStage();
@@ -2080,14 +2083,13 @@ function popForm2(scriptId, saveAndPrint){
 
 			function searchResultsHandler(type, args) {
 
-				var url = ctx + "/rx/WriteScript";
+				var url = ctx + "/rx/writeScriptNewDrug";
 				var ran_number = Math.round(Math.random() * 1000000);
 				// This page's own patient (the bean authorised for this request). The EL name
 				// demographicNo used here before resolved from session scope on routes that set no
 				// attribute of that name, i.e. to the patient of the last waiting-list, registry or
 				// allergy page in any window, and the drug was then staged for that patient (#4673).
-				var params = "parameterValue=createNewRx"
-					+ "&demographicNo="
+				var params = "demographicNo="
 					+ "<%= demoNo %>"
 					+ "&drugId="
 					+ encodeURIComponent(args.id)
@@ -2245,10 +2247,9 @@ function addFav(randomId, brandName) {
 
 			function setSearchedDrug(drugId, name) {
 
-				var url = ctx + "/rx/WriteScript";
+				var url = ctx + "/rx/writeScriptNewDrug";
 				var ran_number = Math.round(Math.random() * 1000000);
-				var params = "parameterValue=createNewRx"
-          + "&demographicNo=" + <%=demoNo%>
+				var params = "demographicNo=" + <%=demoNo%>
           + "&drugId=" + encodeURIComponent(drugId)
           + "&text=" + encodeURIComponent(name)
           + "&randomId="
@@ -2273,12 +2274,12 @@ function addFav(randomId, brandName) {
 				var ar = elementId.split("_");
 				var drugId = ar[1];
 				if (drugId != null && document.getElementById(elementId).checked == true) {
-					var data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=addToReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
-					var url = ctx + "/rx/WriteScript";
+					var data = "reRxDrugId=" + encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random() * 10001);
+					var url = ctx + "/rx/writeScriptAddToReRxList";
 					CarlosAjax.request(url, {method: 'post', parameters: data});
 				} else if (drugId != null) {
-					var data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
-					var url = ctx + "/rx/WriteScript";
+					var data = "reRxDrugId=" + encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random() * 10001);
+					var url = ctx + "/rx/writeScriptRemoveFromReRxList";
 					CarlosAjax.request(url, {method: 'post', parameters: data});
 				}
 			}
@@ -2286,8 +2287,8 @@ function addFav(randomId, brandName) {
 
 function removeReRxDrugId(drugId, onRemoved, onFailure, onComplete) {
     if (drugId != null) {
-        const data = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=removeFromReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + Math.floor(Math.random() * 10001);
-        const url = ctx + "/rx/WriteScript";
+        const data = "reRxDrugId=" + encodeURIComponent(drugId) + "&rand=" + Math.floor(Math.random() * 10001);
+        const url = ctx + "/rx/writeScriptRemoveFromReRxList";
         CarlosAjax.request(url, {method: 'post', parameters: data,
             onSuccess: onRemoved, onComplete, failureTimeoutMs: 15000, onFailure: onFailure || reportRefusedRemoval});
     }
@@ -2338,8 +2339,8 @@ function represcribe(element, toArchive){
             }
         });
     } else if(drugId!=null) {
-        var dataUpdateId="reRxDrugId="+encodeURIComponent(toArchive)+"&action=addToReRxDrugIdList&parameterValue=updateReRxDrug&rand="+Math.floor(Math.random()*10001);
-        var urlUpdateId= ctx + "/rx/WriteScript";
+        var dataUpdateId="reRxDrugId="+encodeURIComponent(toArchive)+"&rand="+Math.floor(Math.random()*10001);
+        var urlUpdateId= ctx + "/rx/writeScriptAddToReRxList";
         CarlosAjax.request(urlUpdateId, {method: 'post',parameters:dataUpdateId});
 
         var data="drugId="+encodeURIComponent(drugId);
@@ -2487,8 +2488,8 @@ function rePrescribe2(uiRefId, drugId) {
  * @param drugId The ID of the drug to add.
  */
 function addDrugToReRxListInSession(uiRefId, drugId) {
-    const dataUpdateId = "reRxDrugId=" + encodeURIComponent(drugId) + "&action=addToReRxDrugIdList&parameterValue=updateReRxDrug&rand=" + uiRefId;
-    const urlUpdateId = ctx + "/rx/WriteScript";
+    const dataUpdateId = "reRxDrugId=" + encodeURIComponent(drugId) + "&rand=" + uiRefId;
+    const urlUpdateId = ctx + "/rx/writeScriptAddToReRxList";
     CarlosAjax.request(urlUpdateId, {method: 'post', parameters: dataUpdateId,
         onFailure: function () {
             const checkbox = getReRxCheckboxByUiRefId(drugId);
@@ -2599,7 +2600,7 @@ function getReRxCheckboxByUiRefId(uiRefId) {
      *
      * Each staged card renders a drugName_<rand> input inside #drugForm; a ReRx box that was
      * only ticked produces none. This keys on the same drugName_ marker the server uses to
-     * find staged drugs in RxWriteScriptController.updateSaveAllDrugs(), so keep the two in sync.
+     * find staged drugs in RxSubmittedCardsValidator.check(), so keep the two in sync.
      *
      * @returns {number} the number of staged medications
      */

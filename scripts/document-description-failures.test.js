@@ -18,7 +18,7 @@ test('document description request waits for CSRF initialization', async () => {
   const f = fixture();
   let ready;
   f.context.window.csrfTokenReady = new Promise(resolve => { ready = resolve; });
-  const result = f.context.templateRequest('/carlos/DocumentDescriptionTemplate', 'method=list');
+  const result = f.context.templateRequest('/carlos/DocumentDescriptionTemplateByDocType', 'doctype=lab');
   assert.equal(f.calls.length, 0);
   ready();
   assert.equal(await result, '{"ok":true}');
@@ -41,12 +41,12 @@ for (const response of [{ok: false, redirected: false}, {ok: true, redirected: t
 test('a successful overlapping read cannot hide a failed settings write', async () => {
   const f = fixture();
   let finishRead;
-  f.context.fetch = (_url, options) => options.body.includes('saveDocumentDescriptionTemplatePreference')
+  f.context.fetch = url => url.endsWith('SavePreference')
     ? Promise.resolve({ok: false, redirected: false})
     : new Promise(resolve => { finishRead = resolve; });
-  const write = f.context.templateRequest('/route', 'method=saveDocumentDescriptionTemplatePreference')
+  const write = f.context.templateRequest('/DocumentDescriptionTemplateSavePreference', 'defaultShortcut=User')
     .catch(f.context.reportTemplateError);
-  const read = f.context.templateRequest('/route', 'method=getDocumentDescriptionFromDocType');
+  const read = f.context.templateRequest('/DocumentDescriptionTemplateByDocType', 'doctype=lab');
   await write;
   assert.match(f.status.textContent, /failed.*may not have been saved/);
   finishRead({ok: true, redirected: false, text: async () => '[]'});

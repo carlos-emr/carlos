@@ -73,6 +73,7 @@ public interface ClinicMessageManager {
      * @param siteId       Integer optional site ID (ignored when multisite is disabled)
      * @param expiryDate   Date expiry timestamp
      * @return SystemMessage persisted or updated entity
+     * @throws ClinicMessageRefusedException if there is no such message, or its text, expiry or site is not accepted
      */
     SystemMessage saveMessage(LoggedInInfo loggedInInfo, Integer id, String text, Integer siteId, Date expiryDate);
 

@@ -31,13 +31,10 @@
 package io.github.carlos_emr.carlos.report.data;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * @author Jay Gallagher
@@ -57,23 +54,6 @@ public class DemographicSets {
     public DemographicSets() {
     }
 
-    public void addDemographicSet(String setName, String demographic) {
-        addDemographicSet(setName, List.of(demographic));
-    }
-
-    public void addDemographicSet(String setName, List<String> demoList) {
-        demographicSetsDao.addActiveMembers(setName, demoList.stream().map(Integer::valueOf).toList());
-    }
-
-    public List<String> getDemographicSet(String setName) {
-        List<String> retval = new ArrayList<String>();
-        List<io.github.carlos_emr.carlos.commn.model.DemographicSets> dss = demographicSetsDao.findBySetName(setName);
-        for (io.github.carlos_emr.carlos.commn.model.DemographicSets ds : dss) {
-            retval.add(String.valueOf(ds.getDemographicNo()));
-        }
-        return retval;
-    }
-
     public List<String> getDemographicSet(List<String> setNames) {
         List<String> retval = new ArrayList<String>();
 
@@ -84,72 +64,6 @@ public class DemographicSets {
 
         return retval;
     }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public List<Map<String, String>> getDemographicSetExt(String setName) {
-        List<Map<String, String>> retval = new ArrayList<Map<String, String>>();
-
-        List<io.github.carlos_emr.carlos.commn.model.DemographicSets> dss = demographicSetsDao.findBySetName(setName);
-        for (io.github.carlos_emr.carlos.commn.model.DemographicSets ds : dss) {
-            Map<String, String> h = new HashMap<String, String>();
-            h.put("demographic_no", String.valueOf(ds.getDemographicNo()));
-            String el = ds.getEligibility();
-            if (el == null || el.equalsIgnoreCase("null")) {
-                el = "0";
-            }
-            h.put("eligibility", el);
-            retval.add(h);
-        }
-
-        return retval;
-    }
-
-
-    public List<String> getIneligibleDemographicSet(String setName) {
-        List<String> retval = new ArrayList<String>();
-        List<io.github.carlos_emr.carlos.commn.model.DemographicSets> dss = demographicSetsDao.findBySetNameAndEligibility(setName, "1");
-        for (io.github.carlos_emr.carlos.commn.model.DemographicSets ds : dss) {
-            retval.add(String.valueOf(ds.getDemographicNo()));
-        }
-        return retval;
-    }
-
-    public List<String> getEligibleDemographicSet(String setName) {
-        List<String> retval = new ArrayList<String>();
-        List<io.github.carlos_emr.carlos.commn.model.DemographicSets> dss = demographicSetsDao.findBySetNameAndEligibility(setName, "0");
-        for (io.github.carlos_emr.carlos.commn.model.DemographicSets ds : dss) {
-            retval.add(String.valueOf(ds.getDemographicNo()));
-        }
-        return retval;
-    }
-
-
-    public List<String> setDemographicIneligible(String setName, String demoNo) {
-        List<String> retval = new ArrayList<String>();
-        List<io.github.carlos_emr.carlos.commn.model.DemographicSets> dss = demographicSetsDao.findBySetNameAndDemographicNo(setName, Integer.parseInt(demoNo));
-        for (io.github.carlos_emr.carlos.commn.model.DemographicSets ds : dss) {
-            ds.setEligibility("1");
-            demographicSetsDao.merge(ds);
-        }
-        return retval;
-    }
-
-    public List<String> setDemographicDelete(String setName, String demoNo) {
-        List<String> retval = new ArrayList<String>();
-        List<io.github.carlos_emr.carlos.commn.model.DemographicSets> dss = demographicSetsDao.findBySetNameAndDemographicNo(setName, Integer.parseInt(demoNo));
-        for (io.github.carlos_emr.carlos.commn.model.DemographicSets ds : dss) {
-            ds.setArchive("1");
-            demographicSetsDao.merge(ds);
-        }
-        return retval;
-    }
-
-
-    public List<String> getDemographicSets(String demoNo) {
-        return demographicSetsDao.findSetNamesByDemographicNo(Integer.parseInt(demoNo));
-    }
-
 
     public List<String> getDemographicSets() {
         return demographicSetsDao.findSetNames();

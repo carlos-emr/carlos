@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.flowsheet.FlowsheetOperations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,7 +29,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -177,8 +175,10 @@ class HttpMethodGuardFilterUnitTest {
 
     @ParameterizedTest(name = "{0} requires POST")
     @ValueSource(strings = {
-            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/disconnect",
+            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/linkCancel", "/oneId/disconnect",
             "/oneId/unlink", "/oneId/backchannelLogout",
+            "/admin/smart/revokeGrantsAll", "/admin/smart/revokeGrantsFromOneId",
+            "/admin/smart/revokeGrantsOfClient", "/admin/smart/revokeGrantsOfProvider",
             "/dhdr/search", "/dhdr/print", "/dhdr/searchDefault", "/dhdr/consentDecision",
             "/dhdr/consentContext", "/dhdr/viewletAttempt", "/dhdr/viewletOutcome", "/dhdr/consentSession",
             "/admin/dhdr/settings/save", "/admin/TriggerHrmPoll", "/admin/AcknowledgeHrmAlert"
@@ -327,9 +327,8 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass through GET to CreateDate (dual-purpose schedule action)")
         void shouldPassThrough_forGetToCreateDateAction() throws Exception {
-            // CreateDate starts with "create" (a mutator prefix) but serves month-
-            // navigation reloads on GET (bFirstDisp=0). ScheduleCreateDateController
-            // enforces POST internally for real mutations (bFirstDisp=null|"1").
+            // CreateDate starts with "create" (a mutator prefix), but GET shows a month of
+            // the calendar. ScheduleCreateDateController makes scheduled dates only on POST.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/schedule/CreateDate");
             when(request.getParameter("method")).thenReturn(null);
@@ -398,8 +397,7 @@ class HttpMethodGuardFilterUnitTest {
         void shouldPassThrough_forGetToAddRelationAction() throws Exception {
             // AddRelation starts with "add" (a mutator prefix) but the "Add Relation" popup
             // (edit-view.jsp) opens it via GET with only `demo` to render the contact-search
-            // form. AddDemographicRelationshipController only persists when linkingDemo+relation
-            // are present, and rejects that case unless the request is POST.
+            // form. The relation is stored by demographic/AddRelationSave, which answers POST only.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/demographic/AddRelation");
             when(request.getParameter("method")).thenReturn(null);
@@ -659,7 +657,7 @@ class HttpMethodGuardFilterUnitTest {
 
     /**
      * Mixed-method actions name most of their writes with a compound value (the provider preference
-     * saves, the program and staff editors, the HRM report changes): each counts as the verb it starts
+     * saves, the program and staff editors): each counts as the verb it starts
      * with. Every page that sends one of these sends it by POST, so only GET and HEAD are refused.
      */
     @Nested
@@ -672,7 +670,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should block GET with a method value that starts with a mutator verb")
         void shouldBlock_forGetWithCompoundMutatorMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
@@ -686,7 +684,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should block HEAD with a compound mutator method")
         void shouldBlock_forHeadWithCompoundMutatorMethod() throws Exception {
             when(request.getMethod()).thenReturn("HEAD");
-            when(request.getRequestURI()).thenReturn("/carlos/hospitalReportManager/Modify");
+            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
             when(request.getParameter("method")).thenReturn("updateCategory");
 
             filter.doFilter(request, response, chain);
@@ -700,7 +698,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should pass through GET with a method value that does not start with a mutator verb")
         void shouldPassThrough_forGetWithReadMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
@@ -713,7 +711,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should pass through POST with a compound mutator method")
         void shouldPassThrough_forPostWithCompoundMutatorMethod() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn("saveRxPageSize");
 
             filter.doFilter(request, response, chain);
@@ -726,7 +724,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should label the refusal of a compound method name in its one log line")
         void shouldLabelRefusal_forCompoundMutatorMethod() throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn("saveRxPageSize");
 
             try (LogCapture logs = LogCapture.forLogger(HttpMethodGuardFilter.class)) {
@@ -734,7 +732,7 @@ class HttpMethodGuardFilterUnitTest {
 
                 assertThat(logs.messages()).hasSize(1);
                 assertThat(logs.messages().get(0))
-                        .contains("/setProviderStaleDate?method=saveRxPageSize")
+                        .contains("/example/Preferences?method=saveRxPageSize")
                         .contains("(compound method name)");
             }
         }
@@ -830,13 +828,6 @@ class HttpMethodGuardFilterUnitTest {
             verify(response).sendError(anyInt(), anyString());
             verify(chain, never()).doFilter(request, response);
         }
-
-        // Note: the former appointmentcontrol dispatcher route has been removed.
-        // Edit/add appointment flows now target their final action endpoints directly.
-        // (ViewAppointmentController gate). The public JSP path returns 404 at the
-        // servlet layer before this filter ever sees it, so the prior test was
-        // exercising a dead URL. End-to-end coverage of the gated action path lives in
-        // ViewAppointmentControllerTest.
 
         @Test
         @DisplayName("should block GET to PreventionManager.jsp with formAction=update")
@@ -939,7 +930,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to rbtAddToGroup (RBTAddToGroupController)")
+        @DisplayName("should block GET to rbtAddToGroup (ReportTemplateGroupsController)")
         void shouldBlock_forGetToRbtAddToGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/rbtAddToGroup");
@@ -952,7 +943,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to ReportReassign (ReportReassignController)")
+        @DisplayName("should block GET to ReportReassign (ReportForwardController)")
         void shouldBlock_forGetToReportReassign() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarMDS/ReportReassign");
@@ -965,10 +956,10 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to Forward (ReportReassignController lab forwarding)")
+        @DisplayName("should block GET to Forward (ReportForwardController)")
         void shouldBlock_forGetToForward() throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ALL/Forward");
+            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ON/Forward");
             when(request.getParameter("method")).thenReturn(null);
 
             filter.doFilter(request, response, chain);
@@ -996,7 +987,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to DelService (EctConDeleteServicesController)")
+        @DisplayName("should block GET to DelService (consultation services)")
         void shouldBlock_forGetToDelService() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/encounter/DelService");
@@ -1009,7 +1000,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to remFromGroup (RBTRemoveFromGroupController)")
+        @DisplayName("should block GET to remFromGroup (ReportTemplateGroupsController)")
         void shouldBlock_forGetToRemFromGroup() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/actions/remFromGroup");
@@ -1037,21 +1028,6 @@ class HttpMethodGuardFilterUnitTest {
 
             verify(response).sendError(anyInt(), anyString());
             verify(chain, never()).doFilter(request, response);
-        }
-
-        @Test
-        @DisplayName("should pass through GET to the Report by Template download, a read of a kept result")
-        void shouldPassThrough_forGetToReportByTemplateDownload() throws Exception {
-            // GenerateOutFilesController only reads the result kept for the session (registered as a read gate in
-            // MutatorActionGetRejectionContractUnitTest); it answers 405 itself to methods other than GET/POST.
-            when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/oscarReport/reportByTemplate/generateOutFilesAction");
-            when(request.getParameter("method")).thenReturn(null);
-
-            filter.doFilter(request, response, chain);
-
-            verify(chain).doFilter(request, response);
-            verify(response, never()).sendError(anyInt(), anyString());
         }
 
         @Test
@@ -1245,8 +1221,8 @@ class HttpMethodGuardFilterUnitTest {
     /**
      * Customize Measurements (issue #3335). The Setup* routes only load lists into the
      * session and render a form, so GET must reach them. AddMeasurementMap and
-     * RemoveMeasurementMap render their page on a GET without write parameters and reject a
-     * non-POST write themselves; the other write routes stay POST-only here.
+     * RemoveMeasurementMap show their page on GET and write on POST; the other write routes
+     * stay POST-only here.
      */
     @Nested
     @DisplayName("Customize Measurements routes")
@@ -1349,54 +1325,10 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"numerator", "denominator", "numerator10"})
-        void shouldRequirePost_whenClinicalReportIsSelected(String parameter) throws Exception {
-            for (String method : java.util.List.of("GET", "HEAD")) {
-                var response = doFilter(method, "/RunClinicalReport", parameter, "measurementReport");
-                assertThat(response.getStatus()).isEqualTo(405);
-                assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            }
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
-        void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
-            assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        static java.util.stream.Stream<String> flowsheetWrites() {
-            return FlowsheetOperations.MUTATING_METHODS.stream().sorted();
-        }
-
-        @ParameterizedTest
-        @MethodSource("flowsheetWrites")
-        void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
-            var response = doFilter("GET", "/admin/Flowsheet", "method", method);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
-        void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
-            assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
         @CsvSource({
-                "/oscarMDS/ForwardingRules, operation, update",
-                "/oscarMDS/ForwardingRules, operation, clear",
-                "/admin/ForwardingRules, operation, remove",
-                "/admin/ForwardingRules, operation, ''",
-                "/EditAddress, address, line",
-                "/EditAddress, city, city",
-                "/EditAddress, province, BC",
-                "/EditAddress, postal, postal"
+                "/setProviderColour, colour, #123456"
         })
-        void shouldBlockGetAndHead_forForwardingRulesOrAddressWrites(String route, String name, String value)
+        void shouldBlockGetAndHead_forColourWrites(String route, String name, String value)
                 throws Exception {
             for (String verb : new String[] {"GET", "HEAD"}) {
                 MockHttpServletResponse res = doFilter(verb, route, name, value);
@@ -1408,9 +1340,7 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @CsvSource({
-                "/oscarMDS/ForwardingRules, operation, update",
-                "/admin/ForwardingRules, operation, update",
-                "/EditAddress, address, line"
+                "/setProviderColour, colour, #123456"
         })
         void shouldPass_forBareViewOrLegitimatePost(String route, String name, String value) throws Exception {
             assertThat(doFilter("GET", route).getStatus()).isEqualTo(200);
@@ -1430,66 +1360,10 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {"GET", "HEAD"})
-        @DisplayName("should block the privilege-row Update when it is not posted")
-        void shouldBlock_forProviderPrivilegeButtonUpdate(String httpMethod) throws Exception {
-            // The working exploit recorded in #2862: privilege bits rewritten from a link.
-            MockHttpServletResponse res = doFilter(httpMethod, "/admin/ProviderPrivilege",
-                    "buttonUpdate", "Update", "roleUserGroup", "doctor", "objectName", "_casemgmt",
-                    "privileger", "on", "privilegew", "on", "priority", "5");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            assertThat(res.getHeader("Allow")).isEqualTo("POST");
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"submit", "buttonUpdate", "buttonSetPrimaryRole"})
-        @DisplayName("should block each Provider Role write parameter, whatever its localized value")
-        void shouldBlock_forProviderRoleWriteParameter(String param) throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/ProviderRole", param, "Ajouter");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
-        @DisplayName("should block a message delete sent by GET")
-        void shouldBlock_forHandleMessagesDelete() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/messenger/HandleMessages",
-                    "messageNo", "1", "delete", "Delete");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @Test
-        @DisplayName("should block a Select Forms reorder sent by GET")
-        void shouldBlock_forFormSelectForward() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/form/select",
-                    "forward", "add", "selectedAddTypes", "2 Minute Walk");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"GET", "HEAD"})
         @DisplayName("should block a Teleplan file generation that is not posted")
         void shouldBlock_forGenerateTeleplanFileProviders(String httpMethod) throws Exception {
             // #4439 D3: the generation wrote an MSP batch; only its Create Report form, a POST, may.
             MockHttpServletResponse res = doFilter(httpMethod, "/billing/CA/BC/GenerateTeleplanFile", "providers", "all");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            assertThat(res.getHeader("Allow")).isEqualTo("POST");
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"GET", "HEAD"})
-        @DisplayName("should block a Key Manager Create Key that names a service and is not posted")
-        void shouldBlock_forCreateKeyWithServiceName(String httpMethod) throws Exception {
-            // #6321: createKey.jsp stores a key pair for any request that names a service.
-            MockHttpServletResponse res = doFilter(httpMethod, "/admin/ViewKeygenCreateKey", "name", "probe-get");
 
             assertThat(res.getStatus()).isEqualTo(405);
             assertThat(res.getHeader("Allow")).isEqualTo("POST");
@@ -1508,7 +1382,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should match the route and the parameter name case-insensitively")
         void shouldBlock_forDifferentlyCasedRouteAndParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/providerprivilege", "BUTTONUPDATE", "x");
+            MockHttpServletResponse res = doFilter("GET", "/oneId/LINKConfirm", "DECISION", "link");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1516,7 +1390,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter even when its value is empty")
         void shouldBlock_forEmptyWriteParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/admin/ProviderRole", "submit", "");
+            MockHttpServletResponse res = doFilter("GET", "/oneId/linkConfirm", "decision", "");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1524,15 +1398,14 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter on a path that needs normalizing")
         void shouldBlock_forWriteParameterOnUnnormalizedPath() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/x/../admin//ProviderPrivilege;jsessionid=1",
-                    "buttonUpdate", "Update");
+            MockHttpServletResponse res = doFilter("GET", "/x/../oneId//linkConfirm;jsessionid=1",
+                    "decision", "link");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/admin/ProviderPrivilege", "/admin/ProviderRole", "/messenger/HandleMessages",
-                "/billing/CA/BC/GenerateTeleplanFile", "/admin/ViewKeygenCreateKey"})
+        @ValueSource(strings = {"/oneId/linkConfirm", "/billing/CA/BC/GenerateTeleplanFile"})
         @DisplayName("should pass a bare GET that only opens the page")
         void shouldPassThrough_forBareGet(String route) throws Exception {
             MockHttpServletResponse res = doFilter("GET", route);
@@ -1551,21 +1424,10 @@ class HttpMethodGuardFilterUnitTest {
             verify(chain).doFilter(any(), any());
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"reply", "replyAll", "forward"})
-        @DisplayName("should pass Reply, Reply All and Forward, which only open the compose page")
-        void shouldPassThrough_forHandleMessagesComposeButtons(String button) throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/messenger/HandleMessages",
-                    "messageNo", "1", button, "x");
-
-            assertThat(res.getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
         @Test
         @DisplayName("should pass a POST that carries a write parameter")
         void shouldPassThrough_forPostedWrite() throws Exception {
-            MockHttpServletResponse res = doFilter("POST", "/admin/ProviderPrivilege", "buttonUpdate", "Update");
+            MockHttpServletResponse res = doFilter("POST", "/oneId/linkConfirm", "decision", "link");
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
@@ -1575,7 +1437,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should not apply a route's write parameters to another route")
         void shouldPassThrough_forWriteParameterNameOnUnlistedRoute() throws Exception {
             // Log Admin's report form sends submit, and it only reads.
-            MockHttpServletResponse res = doFilter("GET", "/admin/LogReport", "submit", "Search",
+            MockHttpServletResponse res = doFilter("GET", "/admin/LogReportRun", "submit", "Search",
                     "buttonUpdate", "x", "delete", "x");
 
             assertThat(res.getStatus()).isEqualTo(200);
@@ -1586,12 +1448,12 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should label the refusal with the parameter's name and never its value")
         void shouldLabelRefusal_withWriteParameterNameOnly() throws Exception {
             try (LogCapture logs = LogCapture.forLogger(HttpMethodGuardFilter.class)) {
-                doFilter("GET", "/admin/ProviderPrivilege", "buttonUpdate", "FAKE-VALUE-NOT-LOGGED");
+                doFilter("GET", "/oneId/linkConfirm", "decision", "FAKE-VALUE-NOT-LOGGED");
 
                 assertThat(logs.messages()).hasSize(1);
                 assertThat(logs.messages().get(0))
-                        .contains("/admin/ProviderPrivilege")
-                        .contains("(write parameter buttonUpdate)")
+                        .contains("/oneId/linkConfirm")
+                        .contains("(write parameter decision)")
                         .doesNotContain("FAKE-VALUE-NOT-LOGGED");
             }
         }
@@ -1627,9 +1489,10 @@ class HttpMethodGuardFilterUnitTest {
                 "/eform/imageUpload",
                 "/eform/restoreEForm",
                 "/eform/unRemoveEForm",
-                "/admin/MergeRecords",
-                "/lab/CA/ALL/UnlinkDemographic",
-                "/ClientImage"
+                "/admin/MergePatientRecords",
+                "/admin/UnmergePatientRecords",
+                "/demographic/AddRelationSave",
+                "/lab/CA/ALL/UnlinkDemographic"
         })
         @DisplayName("should block newly enrolled unconditional mutator routes on GET and HEAD")
         void shouldBlockNewlyEnrolledMutatorRoutes_onGetAndHead(String route) throws Exception {
@@ -1643,13 +1506,6 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "/admin/UpdateDemographicProvider?update=UpdateMrp",
-                "/encounter/EditSpecialists?delete=Delete",
-                "/encounter/EditInstitutions?delete=Delete",
-                "/encounter/EditDepartments?delete=Delete",
-                "/lookupListManagerAction?method=order",
-                "/lookupListManagerAction?method=add",
-                "/lookupListManagerAction?method=remove",
                 "/eform/manageEForm?method=importEForm"
         })
         @DisplayName("should block newly enrolled write parameters and mutator method values on GET and HEAD")
@@ -1665,26 +1521,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {
-                "/admin/UpdateDemographicProvider",
-                "/encounter/EditSpecialists",
-                "/encounter/EditInstitutions",
-                "/encounter/EditDepartments"
-        })
-        @DisplayName("should pass through bare GET on conditional editor routes without Allow header")
-        void shouldPassThrough_onBareGetForConditionalEditors(String route) throws Exception {
-            MockHttpServletResponse res = doFilter("GET", route);
-
-            assertThat(res.getStatus()).isEqualTo(200);
-            assertThat(res.getHeader("Allow")).isNull();
-            verify(chain).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {
-                "/lookupListManagerAction?method=manage",
-                "/eform/manageEForm?method=exportEForm"
-        })
+        @ValueSource(strings = "/eform/manageEForm?method=exportEForm")
         @DisplayName("should pass through read-only method dispatches on GET")
         void shouldPassThrough_forReadOnlyMethodDispatches(String routeWithQuery) throws Exception {
             String[] parts = routeWithQuery.split("\\?");

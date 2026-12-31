@@ -51,24 +51,11 @@
 
 
 
-<%@ page import="io.github.carlos_emr.carlos.managers.MeasurementManager" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="org.apache.commons.lang3.StringUtils" %>
 
 <%
-    String groupName = session.getAttribute("groupName").toString();
-    String groupId = null;
-    String propKey = null;
-    String propValue = null;
-    String valueDisplay = null;
-
-    MeasurementManager measurementManager = SpringUtils.getBean(MeasurementManager.class);
-
-    if (groupName != null) {
-
-        groupId = measurementManager.findGroupId(groupName);
-        propKey = "mgroup.ds.html." + groupId;
-
-    }//if groupName
+    String groupName = (String) request.getAttribute("groupName");
+    String valueDisplay = StringUtils.substringBeforeLast((String) request.getAttribute("decisionSupport"), ".");
 %>
 <!DOCTYPE html>
 <html>
@@ -87,27 +74,19 @@
 
     <h3><fmt:message key="encounter.Measurements.msgEditMeasurementGroup"/> - Remove Decision Support from
         Group </h3>
-    <%
-        propValue = MeasurementManager.getPropertyValue(propKey);
-        valueDisplay = propValue.substring(0, propValue.lastIndexOf('.'));
-    %>
 
-
-    <form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/MeasurementGroupDecisionSupport" method="post" name="formRemove">
-        <%-- The group this page shows: another tab may open a different group in the session before this posts. --%>
+    <form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/MeasurementGroupDecisionSupportRemove" method="post" name="formRemove">
         <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>">
-        <input type="hidden" name="property" value="<%=propKey%>">
-
 
         <div class="alert alert-warning">
             <h4>Warning!</h4>
             Measurement group <em><strong><carlos:encode value='<%= groupName %>' context="html"/>
-        </strong></em> is associated with the <em><strong><%=valueDisplay%>
+        </strong></em> is associated with the <em><strong><carlos:encode value='<%= valueDisplay %>'/>
         </strong></em> decision support. To remove this association please click on the remove button.
 
             <div style="width:100%;text-align:right;margin-top:10px">
-                <button class="btn btn-secondary" onclick="window.close();">Cancel</button>
-                <button type="submit" name="remove" class="btn btn-danger">Remove</button>
+                <button type="button" class="btn btn-secondary" onclick="window.close();">Cancel</button>
+                <button type="submit" class="btn btn-danger">Remove</button>
             </div>
 
         </div>

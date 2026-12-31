@@ -4,7 +4,7 @@
 const {createHash, randomUUID} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
-const {EVENT_START, serverLogFromEnvironment, splitLogEvents} = require('./server-log');
+const {EVENT_START, serverLogFromEnvironment, splitLogEvents, withoutRequestNumber} = require('./server-log');
 
 const receiptName = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}\.json$/;
 const incidentInLog = /\[incident ([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})\]/;
@@ -16,7 +16,7 @@ const cppCauses = ['org.springframework.dao.DataAccessResourceFailureException',
   'org.hibernate.exception.JDBCConnectionException', 'java.sql.SQLTransientConnectionException'];
 const types = {
   'upload.PhsStarHandler': {role: 'invalid-lab-parser', message: 'Unexpected error.:', causes: labCauses},
-  'pageUtil.InsideLabUploadController': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
+  'service.LabFileImportService': {role: 'invalid-lab-upload', message: 'Error occurred while processing uploaded lab file:',
     causes: ['java.lang.RuntimeException', ...labCauses]},
   'mvc.IncidentLog': {role: 'cpp-rollback', causes: cppCauses},
 };
@@ -186,7 +186,7 @@ async function verifiedEventLines(logFile, directory) {
     if (header || line.startsWith('CATALINA ')) {
       finish();
       if (header && header[2] === 'ERROR' && (Object.hasOwn(types, header[3]) || cmlLoggers.has(header[3]))) {
-        current = {level: header[2], logger: header[3], text: line, start: lineNumber};
+        current = {level: header[2], logger: header[3], text: withoutRequestNumber(line), start: lineNumber};
       }
     } else if (current) current.text += '\n' + line;
   }

@@ -22,8 +22,15 @@
 package io.github.carlos_emr.carlos.utility;
 
 import java.io.Serializable;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -83,6 +90,7 @@ public final class FormSubmissionGuard {
     private static final String SESSION_KEY = FormSubmissionGuard.class.getName();
     private static final long POLL_MILLIS = 100;
     private static final int TOKEN_LENGTH = 36;
+    private static final Set<String> TOKENS = Set.of(PARAMETER, "CSRF-TOKEN");
 
     /** The guarded forms. A token only ever answers for the scope it was issued for. */
     public enum Scope {
@@ -127,9 +135,15 @@ public final class FormSubmissionGuard {
         PROVIDER_ADD,
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
+        /** {@code encounter/AddSpecialist} from Consultation configuration &gt; Add Specialist. */
+        CONSULTATION_SPECIALIST_ADD,
+        /** {@code encounter/AddInstitution} from Consultation configuration &gt; Add Institution. */
+        CONSULTATION_INSTITUTION_ADD,
+        /** {@code encounter/AddDepartment} from Consultation configuration &gt; Add Department. */
+        CONSULTATION_DEPARTMENT_ADD,
         /**
-         * {@code encounter/RequestConsultation} from the form of a new consultation request (Submit,
-         * Submit And Print Preview, Submit And Fax), bound to the patient.
+         * {@code encounter/RequestConsultationCreate}, {@code …CreateAndPrintPreview} and {@code …CreateAndFax}
+         * from the form of a new consultation request, bound to the patient.
          */
         CONSULTATION_CREATE,
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */
@@ -141,6 +155,10 @@ public final class FormSubmissionGuard {
         BPMH_REVIEW,
         /** Indicator Dashboard Manager create form. */
         DASHBOARD_CREATE,
+        /** {@code ClinicMessageSave} from Administration &gt; Clinic Messages &gt; Add Clinic Message. */
+        CLINIC_MESSAGE_ADD,
+        /** {@code issueAdminSave} from Administration &gt; Issue Editor &gt; Add Issue. */
+        ISSUE_ADD,
         /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
@@ -320,6 +338,34 @@ public final class FormSubmissionGuard {
             case UNCONFIRMED -> "global.formSubmission.unconfirmed";
             default -> "global.formSubmission.stale";
         };
+    }
+
+    /**
+     * Tells a repeat of a form from the same form with other values, without keeping the values.
+     *
+     * @param posted the fields of the form; the two tokens do not count
+     * @return a SHA-256, equal for two posts exactly when they send the same values
+     */
+    public static String digest(Map<String, String[]> posted) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            new TreeMap<>(posted).forEach((name, values) -> {
+                if (TOKENS.contains(name)) return;
+                update(digest, name);
+                digest.update(ByteBuffer.allocate(4).putInt(values.length).array());
+                for (String value : values) update(digest, value);
+            });
+            return HexFormat.of().formatHex(digest.digest());
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is required by every Java runtime", impossible);
+        }
+    }
+
+    /** Length-prefixed, so text moved from one field to the next is another content. */
+    private static void update(MessageDigest digest, String text) {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        digest.update(ByteBuffer.allocate(4).putInt(bytes.length).array());
+        digest.update(bytes);
     }
 
     private static String normalize(String binding) {

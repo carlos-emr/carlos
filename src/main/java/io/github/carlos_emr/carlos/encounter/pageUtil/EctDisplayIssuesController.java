@@ -31,8 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
@@ -52,8 +50,9 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayIssuesController extends EctDisplayController {
     private static final String CMD = "unresolvedIssues";
 
@@ -92,7 +91,7 @@ public class EctDisplayIssuesController extends EctDisplayController {
         List<CaseManagementIssue> issues_unr = new ArrayList<CaseManagementIssue>();
         //only list unresolved issues
         for (CaseManagementIssue issue : issues) {
-            if (containsIssue(CppUtils.cppCodes, issue.getIssue().getCode())) {
+            if (CppUtils.isCppCode(issue.getIssue().getCode())) {
                 continue;
             }
             if (!issue.isResolved()) {
@@ -132,21 +131,10 @@ public class EctDisplayIssuesController extends EctDisplayController {
         return CMD;
     }
 
-    public boolean containsIssue(String[] issues, String issueCode) {
-        for (String caseManagementIssue : issues) {
-            if (caseManagementIssue.equals(issueCode)) {
-                return (true);
-            }
-        }
-        return false;
-    }
-
     @GetOrPostMapping("/encounter/displayIssues")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayIssues(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

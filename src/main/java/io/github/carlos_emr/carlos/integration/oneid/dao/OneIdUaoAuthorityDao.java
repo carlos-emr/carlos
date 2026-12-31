@@ -52,6 +52,9 @@ public interface OneIdUaoAuthorityDao extends AbstractDao<OneIdUaoAuthority> {
      */
     Optional<OneIdUaoAuthority> findByProviderNoAndUaoUpi(String providerNo, byte[] uaoUpiExact);
 
+    /** Like {@link #findByProviderNoAndUaoUpi}, and nobody else can change the row until the transaction ends. */
+    Optional<OneIdUaoAuthority> findForUpdate(String providerNo, byte[] uaoUpiExact);
+
     /**
      * Lists all local UAO authority records ordered by provider and friendly name.
      *

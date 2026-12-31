@@ -252,8 +252,8 @@
 			<c:set var="sendAddress" value="${ctx}/fax/faxAction" />
 			<c:set var="cancelAddress" value="${ctx}/fax/faxAction" />
 			<c:if test="${ transactionType eq 'CONSULTATION' }">
-				<c:set var="sendAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFax" />
-				<c:set var="cancelAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFax" />
+				<c:set var="sendAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFaxQueue" />
+				<c:set var="cancelAddress" value="${ctx}/encounter/oscarConsultationRequest/ConsultationFormFaxCancel" />
 			</c:if>
 			
 			<c:if test="${not empty faxCorrection}">

@@ -5,17 +5,7 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,80 +17,73 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.List;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.CtlDocType;
+import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.DocumentDescriptionTemplateService;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Security contract tests for the document description template endpoint (issue #5057).
- *
- * <p>The endpoint serves three pages: the clinic-wide list (administration), a provider's own list
- * (Preferences) and the Incoming Docs shortcut buttons. These tests pin who may read and change
- * which entries, that a write is checked against the stored entry rather than the posted owner, and
- * that a refused or malformed request never reaches the DAO.</p>
- *
- * <p>The action keeps its two read methods available to GET, so the aggregated mutator contract
- * cannot drive it without mutation-intent parameters; the POST-only write methods are pinned here.</p>
+ * Who may open, read and change document description templates (issue #5057): the clinic-wide list belongs to
+ * administration, the own list of a provider to their preferences, and the shortcut buttons of the incoming documents
+ * read both. A write is checked against the stored entry and not against the posted owner.
  */
 @Tag("unit")
 @Tag("security")
 @DisplayName("DocumentDescriptionTemplateController")
-class DocumentDescriptionTemplateControllerUnitTest {
+class DocumentDescriptionTemplateControllerUnitTest extends CarlosUnitTestBase {
 
-    private static final String SELF = "100101";
+    private static final String SELF = "999998";
     private static final String OTHER = "200202";
+    private static final String PAGE = "/admin/DisplayDocumentDescriptionTemplate";
+    private static final String ENDPOINT = "/DocumentDescriptionTemplate";
 
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final DocumentDescriptionTemplateDao dao = mock(DocumentDescriptionTemplateDao.class);
+    private final UserPropertyDAO userPropertyDAO = mock(UserPropertyDAO.class);
+    private final CtlDocTypeDao types = mock(CtlDocTypeDao.class);
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private SecurityInfoManager security;
-    private DocumentDescriptionTemplateDao dao;
-    private UserPropertyDAO userPropertyDAO;
-    private LoggedInInfo user;
-    private MockedStatic<LoggedInInfo> loggedInInfoStatic;
-    private MockedStatic<LogAction> logAction;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest("POST", "/carlos/DocumentDescriptionTemplate");
-        response = new MockHttpServletResponse();
-        security = mock(SecurityInfoManager.class);
-        dao = mock(DocumentDescriptionTemplateDao.class);
-        userPropertyDAO = mock(UserPropertyDAO.class);
-        user = mock(LoggedInInfo.class);
-        when(user.getLoggedInProviderNo()).thenReturn(SELF);
-
-        loggedInInfoStatic = mockStatic(LoggedInInfo.class);
-        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(user);
-        logAction = mockStatic(LogAction.class);
+        pages = PageServletFixture.with(security, DocumentDescriptionTemplateController.class,
+                () -> new DocumentDescriptionTemplateController(
+                        new DocumentDescriptionTemplateService(dao, userPropertyDAO, types), security));
     }
 
     @AfterEach
-    void tearDown() {
-        logAction.close();
-        loggedInInfoStatic.close();
+    void tearDown() throws Exception {
+        pages.close();
     }
 
     /** Grants a right the way SecurityInfoManagerImpl reads it: write includes read. */
     private void grant(String object, String right) {
-        when(security.hasPrivilege(eq(user), eq(object), eq(right), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq(object), eq(right), isNull())).thenReturn(true);
         if ("w".equals(right)) {
-            when(security.hasPrivilege(eq(user), eq(object), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq(object), eq("r"), isNull())).thenReturn(true);
         }
     }
 
@@ -111,18 +94,22 @@ class DocumentDescriptionTemplateControllerUnitTest {
     }
 
     private void signInAsAdministrator() {
-        grant("_admin", "r");
         grant("_admin", "w");
         grant("_pref", "w");
         grant("_edoc", "r");
     }
 
-    private String run(String method, String... params) throws Exception {
-        request.addParameter("method", method);
+    private int send(String method, String address, String... params) throws Exception {
+        request = pages.signedIn(method, address);
         for (int i = 0; i < params.length; i += 2) {
-            request.addParameter(params[i], params[i + 1]);
+            request.setParameter(params[i], params[i + 1]);
         }
-        return new DocumentDescriptionTemplateController(security, dao, userPropertyDAO).execute(request, response);
+        response = pages.send(request);
+        return response.getStatus();
+    }
+
+    private int post(String operation, String... params) throws Exception {
+        return send("POST", ENDPOINT + operation, params);
     }
 
     private DocumentDescriptionTemplate stored(int id, String owner) {
@@ -132,9 +119,94 @@ class DocumentDescriptionTemplateControllerUnitTest {
         template.setDocType("lab");
         template.setDescriptionShortcut("old");
         template.setDescription("old description");
-        // The action looks the id up as an Integer, i.e. through find(Object), not find(int).
-        when(dao.find((Object) Integer.valueOf(id))).thenReturn(template);
+        when(dao.find((Object) id)).thenReturn(template);
+        when(dao.remove((Object) id)).thenReturn(true);
         return template;
+    }
+
+    @Nested
+    @DisplayName("page")
+    class Page {
+
+        private int open(String... params) throws Exception {
+            return send("GET", PAGE, params);
+        }
+
+        private Object shown(String name) {
+            return request.getAttribute(name);
+        }
+
+        @Test
+        @DisplayName("should open a provider's own list with preference write and no administration right")
+        void shouldOpenOwnList_forProviderWithPreferenceWrite() throws Exception {
+            grant("_pref", "w");
+            CtlDocType lab = new CtlDocType();
+            lab.setDocType("lab");
+            when(types.findByStatusAndModule(List.of("A", "H", "I"), "demographic")).thenReturn(List.of(lab));
+
+            assertThat(open()).isEqualTo(200);
+
+            assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp");
+            assertThat(shown("ofClinic")).isEqualTo(false);
+            assertThat(shown("mayChange")).isEqualTo(true);
+            assertThat(shown("owner")).isEqualTo(SELF);
+            assertThat(shown("usesClinicList")).isEqualTo(true);
+            assertThat(shown("documentTypes")).isEqualTo(List.of("lab"));
+        }
+
+        @Test
+        @DisplayName("should refuse a provider's own list without preference write, even to an administrator")
+        void shouldRefuseOwnList_withoutPreferenceWrite() throws Exception {
+            grant("_admin", "w");
+            grant("_pref", "r");
+
+            assertThat(open()).isEqualTo(403);
+        }
+
+        @ParameterizedTest(name = "{0} {1}")
+        @CsvSource({"_admin,r,false", "_admin.document,r,false", "_admin,w,true", "_admin.document,w,true"})
+        @DisplayName("should open the clinic-wide list for an administration reader")
+        void shouldOpenClinicList_forAdministrationReader(String object, String right, boolean mayChange) throws Exception {
+            grant(object, right);
+
+            assertThat(open("setDefault", "true")).isEqualTo(200);
+
+            assertThat(shown("ofClinic")).isEqualTo(true);
+            assertThat(shown("mayChange")).isEqualTo(mayChange);
+            assertThat(shown("owner")).isEqualTo("null");
+        }
+
+        @Test
+        @DisplayName("should refuse the clinic-wide list to a provider who only holds preferences")
+        void shouldRefuseClinicList_forProviderWithoutAdministration() throws Exception {
+            signInAsDoctor();
+
+            assertThat(open("setDefault", "true")).isEqualTo(403);
+        }
+
+        @ParameterizedTest(name = "setDefault={0}")
+        @ValueSource(strings = {"false", "TRUE", "1", ""})
+        @DisplayName("should treat any setDefault but the exact value true as the provider's own list")
+        void shouldOpenOwnList_whenSetDefaultIsNotTrue(String value) throws Exception {
+            grant("_pref", "w");
+
+            assertThat(open("setDefault", value)).isEqualTo(200);
+
+            assertThat(shown("ofClinic")).isEqualTo(false);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"User,false", "Clinic,true"})
+        void shouldShowTheStoredChoice_ofTheProvider(String stored, boolean usesClinicList) throws Exception {
+            grant("_pref", "w");
+            UserProperty choice = new UserProperty();
+            choice.setValue(stored);
+            when(userPropertyDAO.getProp(SELF, UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE)).thenReturn(choice);
+
+            open();
+
+            assertThat(shown("usesClinicList")).isEqualTo(usesClinicList);
+        }
     }
 
     @Nested
@@ -142,47 +214,24 @@ class DocumentDescriptionTemplateControllerUnitTest {
     class EntryCheck {
 
         @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"getDocumentDescriptionFromDocType", "getDocumentDescriptionFromId",
-                "addDocumentDescription", "updateDocumentDescription", "deleteDocumentDescription",
-                "saveDocumentDescriptionTemplatePreference"})
-        @DisplayName("should refuse every method before DAO access for a user with no template right")
-        void shouldRefuseEveryMethod_withoutAnyTemplateRight(String method) {
-            assertThatThrownBy(() -> run(method, "id", "7", "providerNo", SELF, "doctype", "lab",
-                    "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageStartingWith("missing required sec object (");
+        @ValueSource(strings = {"ByDocType", "ById", "Add", "Update", "Delete", "SavePreference"})
+        @DisplayName("should refuse every operation before DAO access for a user with no template right")
+        void shouldRefuseEveryOperation_withoutAnyTemplateRight(String operation) throws Exception {
+            assertThat(post(operation, "id", "7", "providerNo", SELF, "doctype", "lab", "description", "d", "shortcut", "s"))
+                    .isEqualTo(403);
             verifyNoInteractions(dao, userPropertyDAO);
         }
 
-        @ParameterizedTest(name = "{0} {1} is rejected before DAO access")
-        @CsvSource({
-                "GET,addDocumentDescription",
-                "HEAD,addDocumentDescription",
-                "GET,updateDocumentDescription",
-                "HEAD,updateDocumentDescription",
-                "GET,deleteDocumentDescription",
-                "HEAD,deleteDocumentDescription",
-                "GET,saveDocumentDescriptionTemplatePreference",
-                "HEAD,saveDocumentDescriptionTemplatePreference"
-        })
-        @DisplayName("should reject non-POST mutation methods before DAO access")
-        void shouldRejectNonPostMutationMethods_beforeDaoAccess(String httpMethod, String actionMethod) throws Exception {
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"ByDocType", "ById", "Add", "Update", "Delete", "SavePreference"})
+        @DisplayName("should answer posts only")
+        void shouldRejectOtherMethods_beforeDaoAccess(String operation) throws Exception {
             signInAsAdministrator();
-            request.setMethod(httpMethod);
-
-            assertThat(run(actionMethod, "id", "7", "providerNo", "null")).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verifyNoInteractions(dao, userPropertyDAO);
-        }
-
-        @Test
-        @DisplayName("should answer 400 for an unknown method")
-        void shouldAnswerBadRequest_forUnknownMethod() throws Exception {
-            signInAsDoctor();
-
-            assertThat(run("dropEverything")).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            for (String method : List.of("GET", "HEAD")) {
+                assertThat(send(method, ENDPOINT + operation, "id", "7", "providerNo", "null", "doctype", "lab",
+                        "description", "d", "shortcut", "s")).isEqualTo(405);
+                assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            }
             verifyNoInteractions(dao, userPropertyDAO);
         }
     }
@@ -198,44 +247,33 @@ class DocumentDescriptionTemplateControllerUnitTest {
             DocumentDescriptionTemplate clinicEntry = stored(3, null);
             when(dao.findByDocTypeAndProviderNo("lab", null)).thenReturn(List.of(clinicEntry));
 
-            assertThat(run("getDocumentDescriptionFromDocType", "doctype", "lab",
-                    "useDocumentDescriptionTemplateType", UserProperty.CLINIC, "providerNo", SELF))
-                    .isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(post("ByDocType", "doctype", "lab", "useDocumentDescriptionTemplateType", UserProperty.CLINIC,
+                    "providerNo", SELF)).isEqualTo(200);
+
             assertThat(response.getContentType()).startsWith("application/json");
-            assertThat(response.getContentAsString()).contains("\"descriptionShortcut\":\"old\"");
+            assertThat(response.getContentAsString()).isEqualTo("{\"documentDescriptionTemplate\":[{\"id\":3,\"docType\":\"lab\","
+                    + "\"descriptionShortcut\":\"old\",\"description\":\"old description\"}]}");
         }
 
-        @Test
-        @DisplayName("should list the signed-in provider's own entries")
-        void shouldListOwnEntries_whenUserListRequested() throws Exception {
+        @ParameterizedTest
+        @ValueSource(strings = {SELF, "", "null"})
+        @DisplayName("should list the signed-in provider's own entries, also when the request names nobody")
+        void shouldListOwnEntries_whenUserListRequested(String providerNo) throws Exception {
             signInAsDoctor();
 
-            run("getDocumentDescriptionFromDocType", "doctype", "lab",
-                    "useDocumentDescriptionTemplateType", UserProperty.USER, "providerNo", SELF);
-
-            verify(dao).findByDocTypeAndProviderNo("lab", SELF);
-        }
-
-        @Test
-        @DisplayName("should list the signed-in provider's own entries when the request names nobody")
-        void shouldListOwnEntries_whenUserListNamesNoProvider() throws Exception {
-            signInAsDoctor();
-
-            run("getDocumentDescriptionFromDocType", "doctype", "lab",
-                    "useDocumentDescriptionTemplateType", UserProperty.USER);
+            assertThat(post("ByDocType", "doctype", "lab", "useDocumentDescriptionTemplateType", UserProperty.USER,
+                    "providerNo", providerNo)).isEqualTo(200);
 
             verify(dao).findByDocTypeAndProviderNo("lab", SELF);
         }
 
         @Test
         @DisplayName("should refuse another provider's own list, even to an administrator")
-        void shouldRefuseList_whenUserListNamesAnotherProvider() {
+        void shouldRefuseList_whenUserListNamesAnotherProvider() throws Exception {
             signInAsAdministrator();
 
-            assertThatThrownBy(() -> run("getDocumentDescriptionFromDocType", "doctype", "lab",
-                    "useDocumentDescriptionTemplateType", UserProperty.USER, "providerNo", OTHER))
-                    .isInstanceOf(SecurityException.class);
+            assertThat(post("ByDocType", "doctype", "lab", "useDocumentDescriptionTemplateType", UserProperty.USER,
+                    "providerNo", OTHER)).isEqualTo(403);
             verifyNoInteractions(dao);
         }
 
@@ -244,8 +282,8 @@ class DocumentDescriptionTemplateControllerUnitTest {
         void shouldListClinicEntries_forIncomingDocsReader() throws Exception {
             grant("_edoc", "r");
 
-            run("getDocumentDescriptionFromDocType", "doctype", "lab",
-                    "useDocumentDescriptionTemplateType", UserProperty.CLINIC);
+            assertThat(post("ByDocType", "doctype", "lab", "useDocumentDescriptionTemplateType", UserProperty.CLINIC))
+                    .isEqualTo(200);
 
             verify(dao).findByDocTypeAndProviderNo("lab", null);
         }
@@ -256,40 +294,40 @@ class DocumentDescriptionTemplateControllerUnitTest {
             signInAsDoctor();
             stored(7, null);
 
-            run("getDocumentDescriptionFromId", "id", "7");
+            assertThat(post("ById", "id", "7")).isEqualTo(200);
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-            assertThat(response.getContentAsString()).contains("\"id\":7");
+            assertThat(response.getContentAsString()).isEqualTo("{\"documentDescriptionTemplate\":{\"id\":7,\"docType\":\"lab\","
+                    + "\"descriptionShortcut\":\"old\",\"description\":\"old description\"}}");
         }
 
         @Test
         @DisplayName("should refuse another provider's entry by id")
-        void shouldRefuseEntry_whenItBelongsToAnotherProvider() {
+        void shouldRefuseEntry_whenItBelongsToAnotherProvider() throws Exception {
             signInAsAdministrator();
             stored(7, OTHER);
 
-            assertThatThrownBy(() -> run("getDocumentDescriptionFromId", "id", "7"))
-                    .isInstanceOf(SecurityException.class);
-            assertThat(response.getContentLength()).isZero();
-        }
-
-        @Test
-        @DisplayName("should answer 404 for an entry that does not exist")
-        void shouldAnswerNotFound_whenEntryMissing() throws Exception {
-            signInAsDoctor();
-
-            assertThat(run("getDocumentDescriptionFromId", "id", "7")).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(post("ById", "id", "7")).isEqualTo(403);
+            assertThat(response.getContentAsString()).doesNotContain("old");
         }
 
         @ParameterizedTest(name = "id={0}")
-        @ValueSource(strings = {"", "abc", "-1", "1e3", "12345678901"})
+        @ValueSource(strings = {"7", "-1"})
+        @DisplayName("should answer 404 for an entry that does not exist")
+        void shouldAnswerNotFound_whenEntryMissing(String id) throws Exception {
+            signInAsDoctor();
+
+            assertThat(post("ById", "id", id)).isEqualTo(404);
+        }
+
+        @ParameterizedTest(name = "id={0}")
+        @ValueSource(strings = {"", "abc", "1e3", "12345678901"})
         @DisplayName("should answer 400 for a missing or malformed id before DAO access")
         void shouldAnswerBadRequest_whenIdMalformed(String id) throws Exception {
             signInAsDoctor();
 
-            assertThat(run("getDocumentDescriptionFromId", "id", id)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            for (String operation : List.of("ById", "Update", "Delete")) {
+                assertThat(post(operation, "id", id)).as(operation).isEqualTo(400);
+            }
             verifyNoInteractions(dao);
         }
     }
@@ -298,33 +336,36 @@ class DocumentDescriptionTemplateControllerUnitTest {
     @DisplayName("add")
     class Add {
 
+        private DocumentDescriptionTemplate added() {
+            ArgumentCaptor<DocumentDescriptionTemplate> saved = ArgumentCaptor.forClass(DocumentDescriptionTemplate.class);
+            verify(dao).persist(saved.capture());
+            return saved.getValue();
+        }
+
         @Test
         @DisplayName("should add a doctor's own entry under their provider number")
         void shouldAddOwnEntry_forDoctor() throws Exception {
             signInAsDoctor();
 
-            run("addDocumentDescription", "providerNo", SELF, "doctype", "lab",
-                    "description", "Bloodwork A&B+", "shortcut", "bw");
+            assertThat(post("Add", "providerNo", SELF, "doctype", "lab", "description", "Bloodwork A&B+", "shortcut", "bw"))
+                    .isEqualTo(204);
 
-            ArgumentCaptor<DocumentDescriptionTemplate> saved = ArgumentCaptor.forClass(DocumentDescriptionTemplate.class);
-            verify(dao).persist(saved.capture());
-            assertThat(saved.getValue().getProviderNo()).isEqualTo(SELF);
-            assertThat(saved.getValue().getDescription()).isEqualTo("Bloodwork A&B+");
-            assertThat(saved.getValue().getDescriptionShortcut()).isEqualTo("bw");
-            assertThat(saved.getValue().getDocType()).isEqualTo("lab");
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(added()).returns(SELF, DocumentDescriptionTemplate::getProviderNo)
+                    .returns("Bloodwork A&B+", DocumentDescriptionTemplate::getDescription)
+                    .returns("bw", DocumentDescriptionTemplate::getDescriptionShortcut)
+                    .returns("lab", DocumentDescriptionTemplate::getDocType);
+            logActionMock.verify(() -> LogAction.addLog(SELF, "add", "documentDescriptionTemplate", SELF,
+                    request.getRemoteAddr(), null, "[lab] bw | Bloodwork A&B+"));
         }
 
         @Test
         @DisplayName("should refuse a clinic-wide entry from a doctor without document administration")
-        void shouldRefuseClinicEntry_forDoctorWithoutAdministration() {
+        void shouldRefuseClinicEntry_forDoctorWithoutAdministration() throws Exception {
             signInAsDoctor();
 
-            assertThatThrownBy(() -> run("addDocumentDescription", "providerNo", "null", "doctype", "lab",
-                    "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin | _admin.document)");
+            assertThat(post("Add", "providerNo", "null", "doctype", "lab", "description", "d", "shortcut", "s")).isEqualTo(403);
             verify(dao, never()).persist(any());
+            logActionMock.verifyNoInteractions();
         }
 
         @ParameterizedTest(name = "{0} write")
@@ -333,34 +374,26 @@ class DocumentDescriptionTemplateControllerUnitTest {
         void shouldAddClinicEntry_forAdministrationWriter(String object) throws Exception {
             grant(object, "w");
 
-            run("addDocumentDescription", "providerNo", "null", "doctype", "lab",
-                    "description", "d", "shortcut", "s");
+            assertThat(post("Add", "providerNo", "null", "doctype", "lab", "description", "d", "shortcut", "s")).isEqualTo(204);
 
-            ArgumentCaptor<DocumentDescriptionTemplate> saved = ArgumentCaptor.forClass(DocumentDescriptionTemplate.class);
-            verify(dao).persist(saved.capture());
-            assertThat(saved.getValue().getProviderNo()).isNull();
+            assertThat(added().getProviderNo()).isNull();
         }
 
         @Test
         @DisplayName("should refuse adding an entry to another provider's list, even to an administrator")
-        void shouldRefuseAddingEntry_forAnotherProvider() {
+        void shouldRefuseAddingEntry_forAnotherProvider() throws Exception {
             signInAsAdministrator();
 
-            assertThatThrownBy(() -> run("addDocumentDescription", "providerNo", OTHER, "doctype", "lab",
-                    "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class);
+            assertThat(post("Add", "providerNo", OTHER, "doctype", "lab", "description", "d", "shortcut", "s")).isEqualTo(403);
             verify(dao, never()).persist(any());
         }
 
         @Test
         @DisplayName("should refuse an own entry from a user without preference write")
-        void shouldRefuseOwnEntry_withoutPreferenceWrite() {
+        void shouldRefuseOwnEntry_withoutPreferenceWrite() throws Exception {
             grant("_edoc", "r");
 
-            assertThatThrownBy(() -> run("addDocumentDescription", "providerNo", SELF, "doctype", "lab",
-                    "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_pref)");
+            assertThat(post("Add", "providerNo", SELF, "doctype", "lab", "description", "d", "shortcut", "s")).isEqualTo(403);
             verify(dao, never()).persist(any());
         }
 
@@ -376,22 +409,19 @@ class DocumentDescriptionTemplateControllerUnitTest {
         void shouldRejectAdd_whenFieldBlankOrTooLong(String docType, String description, String shortcut) throws Exception {
             signInAsDoctor();
 
-            assertThat(run("addDocumentDescription", "providerNo", SELF, "doctype", docType,
-                    "description", description, "shortcut", shortcut)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(post("Add", "providerNo", SELF, "doctype", docType, "description", description, "shortcut", shortcut))
+                    .isEqualTo(400);
             verify(dao, never()).persist(any());
         }
 
-        @Test
-        @DisplayName("should answer 400 for a description longer than its column")
-        void shouldRejectAdd_whenDescriptionTooLong() throws Exception {
+        @ParameterizedTest
+        @CsvSource({"255,60,204", "256,60,400", "255,61,400"})
+        @DisplayName("should answer 400 for a description or a type longer than its column")
+        void shouldRejectAdd_whenLongerThanItsColumn(int description, int type, int status) throws Exception {
             signInAsDoctor();
 
-            run("addDocumentDescription", "providerNo", SELF, "doctype", "lab",
-                    "description", "x".repeat(256), "shortcut", "s");
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            verify(dao, never()).persist(any());
+            assertThat(post("Add", "providerNo", SELF, "doctype", "t".repeat(type), "description", "x".repeat(description),
+                    "shortcut", "abcdefghijklmnopqrst")).isEqualTo(status);
         }
     }
 
@@ -405,51 +435,50 @@ class DocumentDescriptionTemplateControllerUnitTest {
             signInAsDoctor();
             DocumentDescriptionTemplate template = stored(7, SELF);
 
-            run("updateDocumentDescription", "id", "7", "providerNo", SELF, "doctype", "consult",
-                    "description", "new description", "shortcut", "new");
+            assertThat(post("Update", "id", "7", "providerNo", SELF, "doctype", "consult",
+                    "description", "new description", "shortcut", "new")).isEqualTo(204);
 
             verify(dao).merge(template);
             assertThat(template.getProviderNo()).isEqualTo(SELF);
             assertThat(template.getDescription()).isEqualTo("new description");
             assertThat(template.getDescriptionShortcut()).isEqualTo("new");
             assertThat(template.getDocType()).isEqualTo("consult");
+            logActionMock.verify(() -> LogAction.addLog(SELF, "update", "documentDescriptionTemplate", SELF,
+                    request.getRemoteAddr(), null, "7 [consult] new | new description"));
         }
 
-        @Test
-        @DisplayName("should refuse a doctor changing a clinic-wide entry, whatever owner is posted")
-        void shouldRefuseUpdate_whenEntryIsClinicWideForDoctor() {
+        @ParameterizedTest(name = "stored {0}, posted {1}")
+        @CsvSource(nullValues = "-", value = {"-," + SELF, OTHER + "," + OTHER, OTHER + "," + SELF})
+        @DisplayName("should refuse a doctor changing an entry that is not their own, whatever owner is posted")
+        void shouldRefuseUpdate_whenEntryIsNotTheirOwn(String owner, String posted) throws Exception {
             signInAsDoctor();
-            DocumentDescriptionTemplate template = stored(7, null);
+            DocumentDescriptionTemplate template = stored(7, owner);
 
-            assertThatThrownBy(() -> run("updateDocumentDescription", "id", "7", "providerNo", SELF,
-                    "doctype", "lab", "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class);
+            assertThat(post("Update", "id", "7", "providerNo", posted, "doctype", "lab", "description", "d", "shortcut", "s"))
+                    .isEqualTo(403);
             verify(dao, never()).merge(any());
             assertThat(template.getDescription()).isEqualTo("old description");
         }
 
         @Test
         @DisplayName("should refuse changing another provider's entry, even to an administrator")
-        void shouldRefuseUpdate_whenEntryBelongsToAnotherProvider() {
+        void shouldRefuseUpdate_whenEntryBelongsToAnotherProvider() throws Exception {
             signInAsAdministrator();
             stored(7, OTHER);
 
-            assertThatThrownBy(() -> run("updateDocumentDescription", "id", "7", "providerNo", OTHER,
-                    "doctype", "lab", "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class);
+            assertThat(post("Update", "id", "7", "providerNo", OTHER, "doctype", "lab", "description", "d", "shortcut", "s"))
+                    .isEqualTo(403);
             verify(dao, never()).merge(any());
         }
 
         @Test
         @DisplayName("should refuse moving a clinic-wide entry into the administrator's own list")
-        void shouldRefuseUpdate_whenPostedOwnerDiffersFromStored() {
+        void shouldRefuseUpdate_whenPostedOwnerDiffersFromStored() throws Exception {
             signInAsAdministrator();
             DocumentDescriptionTemplate template = stored(7, null);
 
-            assertThatThrownBy(() -> run("updateDocumentDescription", "id", "7", "providerNo", SELF,
-                    "doctype", "lab", "description", "d", "shortcut", "s"))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("keeps its owner");
+            assertThat(post("Update", "id", "7", "providerNo", SELF, "doctype", "lab", "description", "d", "shortcut", "s"))
+                    .isEqualTo(403);
             verify(dao, never()).merge(any());
             assertThat(template.getProviderNo()).isNull();
         }
@@ -460,8 +489,8 @@ class DocumentDescriptionTemplateControllerUnitTest {
             signInAsAdministrator();
             DocumentDescriptionTemplate template = stored(7, null);
 
-            run("updateDocumentDescription", "id", "7", "providerNo", "null", "doctype", "lab",
-                    "description", "edited", "shortcut", "s");
+            assertThat(post("Update", "id", "7", "providerNo", "null", "doctype", "lab", "description", "edited", "shortcut", "s"))
+                    .isEqualTo(204);
 
             verify(dao).merge(template);
             assertThat(template.getProviderNo()).isNull();
@@ -469,15 +498,35 @@ class DocumentDescriptionTemplateControllerUnitTest {
         }
 
         @Test
+        void shouldAnswerBadRequest_forAnIncompleteChange() throws Exception {
+            signInAsDoctor();
+            stored(7, SELF);
+
+            assertThat(post("Update", "id", "7", "providerNo", SELF, "doctype", "lab", "description", " ", "shortcut", "s"))
+                    .isEqualTo(400);
+            verify(dao, never()).merge(any());
+        }
+
+        @Test
         @DisplayName("should answer 404 when updating an entry that does not exist")
         void shouldAnswerNotFound_whenUpdatingMissingEntry() throws Exception {
             signInAsDoctor();
 
-            run("updateDocumentDescription", "id", "7", "providerNo", SELF, "doctype", "lab",
-                    "description", "d", "shortcut", "s");
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(post("Update", "id", "7", "providerNo", SELF, "doctype", "lab", "description", "d", "shortcut", "s"))
+                    .isEqualTo(404);
             verify(dao, never()).merge(any());
+        }
+
+        @Test
+        void shouldAnswerNotFound_whenTheEntryIsDeletedMeanwhile() throws Exception {
+            signInAsDoctor();
+            DocumentDescriptionTemplate template = stored(7, SELF);
+            when(dao.find((Object) 7)).thenReturn(template, (DocumentDescriptionTemplate) null);
+
+            assertThat(post("Update", "id", "7", "providerNo", SELF, "doctype", "lab", "description", "d", "shortcut", "s"))
+                    .isEqualTo(404);
+            verify(dao, never()).merge(any());
+            logActionMock.verifyNoInteractions();
         }
     }
 
@@ -491,30 +540,29 @@ class DocumentDescriptionTemplateControllerUnitTest {
             signInAsDoctor();
             stored(7, SELF);
 
-            run("deleteDocumentDescription", "id", "7");
+            assertThat(post("Delete", "id", "7")).isEqualTo(204);
 
-            verify(dao).remove(Integer.valueOf(7));
+            verify(dao).remove((Object) 7);
+            logActionMock.verify(() -> LogAction.addLog(SELF, "delete", "documentDescriptionTemplate", "7", request.getRemoteAddr()));
         }
 
         @Test
         @DisplayName("should refuse a doctor deleting a clinic-wide entry")
-        void shouldRefuseDelete_whenEntryIsClinicWideForDoctor() {
+        void shouldRefuseDelete_whenEntryIsClinicWideForDoctor() throws Exception {
             signInAsDoctor();
             stored(7, null);
 
-            assertThatThrownBy(() -> run("deleteDocumentDescription", "id", "7"))
-                    .isInstanceOf(SecurityException.class);
+            assertThat(post("Delete", "id", "7")).isEqualTo(403);
             verify(dao, never()).remove(any(Object.class));
         }
 
         @Test
         @DisplayName("should refuse deleting another provider's entry, even to an administrator")
-        void shouldRefuseDelete_whenEntryBelongsToAnotherProvider() {
+        void shouldRefuseDelete_whenEntryBelongsToAnotherProvider() throws Exception {
             signInAsAdministrator();
             stored(7, OTHER);
 
-            assertThatThrownBy(() -> run("deleteDocumentDescription", "id", "7"))
-                    .isInstanceOf(SecurityException.class);
+            assertThat(post("Delete", "id", "7")).isEqualTo(403);
             verify(dao, never()).remove(any(Object.class));
         }
 
@@ -524,9 +572,9 @@ class DocumentDescriptionTemplateControllerUnitTest {
             signInAsAdministrator();
             stored(7, null);
 
-            run("deleteDocumentDescription", "id", "7");
+            assertThat(post("Delete", "id", "7")).isEqualTo(204);
 
-            verify(dao).remove(Integer.valueOf(7));
+            verify(dao).remove((Object) 7);
         }
 
         @Test
@@ -534,9 +582,7 @@ class DocumentDescriptionTemplateControllerUnitTest {
         void shouldAnswerNotFound_whenDeletingMissingEntry() throws Exception {
             signInAsDoctor();
 
-            run("deleteDocumentDescription", "id", "7");
-
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(post("Delete", "id", "7")).isEqualTo(404);
             verify(dao, never()).remove(any(Object.class));
         }
     }
@@ -545,33 +591,28 @@ class DocumentDescriptionTemplateControllerUnitTest {
     @DisplayName("template preference")
     class Preference {
 
-        @Test
+        @ParameterizedTest
+        @CsvSource({"User,User", "Clinic,Clinic", "FAKE,Clinic"})
         @DisplayName("should save the signed-in provider's own preference")
-        void shouldSavePreference_forSignedInProvider() throws Exception {
+        void shouldSavePreference_forSignedInProvider(String chosen, String stored) throws Exception {
             signInAsDoctor();
 
-            run("saveDocumentDescriptionTemplatePreference", "defaultShortcut", UserProperty.USER,
-                    "providerNo", OTHER);
+            assertThat(post("SavePreference", "defaultShortcut", chosen, "providerNo", OTHER)).isEqualTo(204);
 
-            ArgumentCaptor<UserProperty> saved = ArgumentCaptor.forClass(UserProperty.class);
-            verify(userPropertyDAO).saveProp(saved.capture());
-            assertThat(saved.getValue().getProviderNo()).isEqualTo(SELF);
-            assertThat(saved.getValue().getName()).isEqualTo(UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE);
-            assertThat(saved.getValue().getValue()).isEqualTo(UserProperty.USER);
+            verify(userPropertyDAO).saveProp(SELF, UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE, stored);
+            logActionMock.verify(() -> LogAction.addLog(SELF, "update", "documentDescriptionTemplatePreference", stored,
+                    request.getRemoteAddr()));
         }
 
         @Test
         @DisplayName("should refuse the preference to a user without preference write")
-        void shouldRefusePreference_withoutPreferenceWrite() {
-            grant("_admin", "r");
+        void shouldRefusePreference_withoutPreferenceWrite() throws Exception {
             grant("_admin", "w");
+            grant("_pref", "r");
 
-            assertThatThrownBy(() -> run("saveDocumentDescriptionTemplatePreference",
-                    "defaultShortcut", UserProperty.USER))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_pref)");
-            verify(userPropertyDAO, never()).saveProp(any(UserProperty.class));
-            verify(userPropertyDAO, never()).getProp(anyString(), anyString());
+            assertThat(post("SavePreference", "defaultShortcut", UserProperty.USER)).isEqualTo(403);
+            verify(userPropertyDAO, never()).saveProp(anyString(), anyString(), anyString());
+            verify(dao, never()).find(anyInt());
         }
     }
 }

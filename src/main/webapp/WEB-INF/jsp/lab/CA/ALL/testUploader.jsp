@@ -212,7 +212,6 @@
         }
 
         <fmt:message key="lab.ca.all.testUploader.notApplied" var="notAppliedText"/>
-        <fmt:message key="lab.ca.all.testUploader.notAppliedPatientNotOnFile" var="notAppliedNote"/>
         function addFileNameWithStatus(name, status, note) {
             const fileList = document.getElementById('file-list');
             const fileItem = document.createElement('div');
@@ -245,7 +244,6 @@
                 case "NOT_APPLIED":
                     uploadText.textContent = "${carlos:forJavaScript(notAppliedText)}";
                     uploadText.classList.add('failed');
-                    note = "${carlos:forJavaScript(notAppliedNote)}";
                     break;
                 default:
                     uploadText.textContent = 'Invalid lab';
@@ -268,10 +266,6 @@
 </head>
 
 <body>
-<%-- Why the upload itself was refused: an empty file, more than 50 MB, too many
-     files or fields, a body that cannot be read. Nothing was done with it then,
-     so nothing else on this page says so, and without this block the user would
-     see the form again as after a reload. --%>
 <c:if test="${not empty actionErrors}">
     <div class="alert alert-danger" role="alert">
         <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
@@ -345,10 +339,10 @@
         <div id="file-list">
         </div>
 
-        <c:forEach var="file" items="${filesStatusMap}">
+        <c:forEach var="file" items="${uploadedFiles}">
             <script>
-                addFileNameWithStatus("${carlos:forJavaScript(file.key)}", "${carlos:forJavaScript(file.value)}",
-                    "${carlos:forJavaScript(firstUploadNotes[file.key])}");
+                addFileNameWithStatus("${carlos:forJavaScript(file.name)}", "${carlos:forJavaScript(file.outcome)}",
+                    "${carlos:forJavaScript(file.note)}");
             </script>
         </c:forEach>
     </form>

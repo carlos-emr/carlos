@@ -131,26 +131,6 @@
 
         }
 
-        <%String outcome = request.getParameter("outcome");
-        if (outcome != null){
-            if (outcome.equals("success")){
-                %>
-        alert("Successfully added loinc code");
-        window.opener.location.reload()
-        window.close();
-        <%
-    }else if (outcome.equals("failedcheck")){
-        %>
-        alert("Unable to add code: The specified code already exists in the database");
-        <%
-    }else{
-        %>
-        alert("Failed to add the new code");
-        <%
-    }
-}%>
-
-
     </script>
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     <style type="text/css">

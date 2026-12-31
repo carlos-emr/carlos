@@ -100,7 +100,7 @@ clinic's decision before cutover.
    so one command turns N opaque failures into a ranked list:
 
    ```bash
-   grep "blocked incomplete output" catalina.out | grep -oE '\[[^]]*\]' \
+   grep "blocked incomplete output" catalina.out | grep -oE '\[[^]]*\]' | grep -v '^\[request ' \
      | sed 's/=[0-9]*/=N/g' | sort | uniq -c | sort -rn
    ```
 

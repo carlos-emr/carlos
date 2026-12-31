@@ -202,7 +202,7 @@ async function deactivateCreatedAllergies(context) {
         });
         const [deleteResponse] = await Promise.all([
           cleanupPage.waitForResponse(
-            (response) => response.url().includes('/rx/deleteAllergy2')
+            (response) => response.url().includes('/rx/inactivateAllergy')
               && response.request().method() === 'POST',
             { timeout: 30000 },
           ),
@@ -437,7 +437,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     ]);
     assert(
       reactionResponse.status() < 400,
-      `Clicking allergy result "${chosenName}" got HTTP ${reactionResponse.status()} from addReaction2`,
+      `Clicking allergy result "${chosenName}" got HTTP ${reactionResponse.status()} from addReaction`,
     );
 
     // The dialogue arriving is the real assertion: before the fix the click threw
@@ -472,7 +472,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     ).then(() => true, () => false);
     await allergyPage.locator('input[value="Custom Allergy"]').click();
     assert(customConfirmMode === null, 'The Custom Allergy control did not open its confirmation');
-    assert(!(await cancelledRequest), 'Cancelling Custom Allergy still submitted addReaction2');
+    assert(!(await cancelledRequest), 'Cancelling Custom Allergy still submitted addReaction');
 
     cancellation.throwIfCancelled();
     customConfirmMode = 'accept';
@@ -530,26 +530,26 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     const drugItems = rxPage.locator('ul.ui-autocomplete li');
     await drugItems.first().waitFor({ state: 'visible', timeout: 20000 });
 
-    // The allergy probe is a POST to /rx/showAllergy?method=allergyData fired by
+    // The allergy probe is a POST to /rx/checkDrugAllergies fired by
     // prescribe.jsp as the drug lands in the stash. Wait on the response so the
     // assertion below is not racing the fetch.
     cancellation.throwIfCancelled();
     // Hold the answer while Save is pressed. A failed check must never write
     // a prescription just to demonstrate that the warning arrived too late.
     const savePosts = [];
-    await rxPage.route('**/rx/WriteScript?parameterValue=updateSaveAllDrugs*', route => {
+    await rxPage.route('**/rx/writeScriptSaveAllDrugs*', route => {
       savePosts.push(route.request().method());
       return route.abort();
     });
     let releaseCheck;
     const held = new Promise(resolve => { releaseCheck = resolve; });
-    await rxPage.route(url => url.pathname.endsWith('/rx/showAllergy'), async route => {
+    await rxPage.route(url => url.pathname.endsWith('/rx/checkDrugAllergies'), async route => {
       const answer = await route.fetch();
       await held;
       await route.fulfill({response: answer});
     }, {times: 2}); // Staging and the fresh Save check.
     const allergyReply = rxPage.waitForResponse(
-      r => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST', {timeout: 60000});
+      r => r.url().includes('/rx/checkDrugAllergies') && r.request().method() === 'POST', {timeout: 60000});
     try {
       await drugItems.first().click();
       await rxPage.locator('[data-rx-allergy][data-check-status="pending"]').first().waitFor();
@@ -605,10 +605,10 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
     await gotoApp(otherRxPage, config.baseUrl, `/rx/choosePatient?demographicNo=${otherDemographicNo}`);
     await otherRxPage.locator('#searchString').waitFor({state: 'visible', timeout: 20000});
     await assertNotErrorPage(otherRxPage, 'second patient prescribing tab');
-    const repeatedCheck = rxPage.waitForResponse((response) => response.url().includes('/rx/showAllergy')
+    const repeatedCheck = rxPage.waitForResponse((response) => response.url().includes('/rx/checkDrugAllergies')
       && response.request().method() === 'POST', {timeout: 60000});
-    await rxPage.evaluate(({id, atc}) => window.checkAllergy(id, atc),
-      {id: originalCheck.get('id'), atc: originalCheck.get('atcCode')});
+    const card = (await alertTable.getAttribute('id')).replace('alleg_tbl_', '');
+    await rxPage.evaluate(({id, atc}) => window.checkAllergy(id, atc), {id: card, atc: originalCheck.get('atcCode')});
     const repeatedResponse = await repeatedCheck;
     assert(repeatedResponse.ok(), 'the original patient allergy recheck failed after opening another patient');
     const repeatedPayload = await repeatedResponse.json();
@@ -650,7 +650,7 @@ legacyHarness.runLegacyCheck('allergy-rx-alert', async () => {
       cancellation.throwIfCancelled();
       const [typedAllergyResponse] = await Promise.all([
         typedRxPage.waitForResponse(
-          (r) => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST',
+          (r) => r.url().includes('/rx/checkDrugAllergies') && r.request().method() === 'POST',
           { timeout: 60000 },
         ),
         typedDrugItems.first().click(),

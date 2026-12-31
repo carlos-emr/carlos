@@ -201,7 +201,7 @@ class PATHHL7HandlerIntegrationTest extends CarlosTestBase {
                 assertThat(em.createQuery("select count(m) from Hl7TextMessage m", Long.class).getSingleResult()).isEqualTo(stored);
             }
             // A recognized report first does not carry an unrecognized one after it; the upload
-            // transaction then rolls the whole batch back (LabUploadController / LabUploadWs).
+            // transaction then rolls the whole batch back (SignedLabImportService / LabUploadWs).
             java.nio.file.Files.writeString(file, "<HL7Messages>" + report
                     + "<Message><![CDATA[This is not a laboratory report.]]></Message></HL7Messages>");
             assertThat(uploader.parse(AuthUtils.initLoginContext(), "Ontario QA", file.toString(), 983441, "")).isNull();

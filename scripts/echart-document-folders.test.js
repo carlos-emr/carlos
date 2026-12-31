@@ -19,10 +19,10 @@ function harness() {
   const elements = {
     docsnum: {value: '2'}, labsnum: {value: '6'}, docsthreshold: {value: '6'}, labsthreshold: {value: '6'},
     docslist: {
-      getAttribute: () => 'true',
+      dataset: {filedInFolders: 'true'},
       getElementsByTagName: () => folderItems,
     },
-    labslist: {getAttribute: () => 'false', getElementsByTagName: () => rows},
+    labslist: {dataset: {filedInFolders: 'false'}, getElementsByTagName: () => rows},
   };
   for (let i = 0; i < rows.length; i++) elements['imglabs' + i] = {src: '', title: ''};
   // There are three row images, but five descendant li elements including the headers.

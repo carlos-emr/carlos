@@ -21,9 +21,8 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { openRx, stageCustomDrugSettled, saveOnly } = require('./rx-stash-patient-isolation-playwright-checks');
 
-const isPost = (route, value) => response => response.request().method() === 'POST'
-  && h.pathOnly(response.url()).endsWith(route)
-  && (!value || new URL(response.url()).searchParams.get('parameterValue') === value);
+const isPost = route => response => response.request().method() === 'POST'
+  && h.pathOnly(response.url()).endsWith(route);
 
 function insertDrug(sql, provider, patient, name, pickup) {
   return h.insertId(sql, `INSERT INTO drugs (provider_no,demographic_no,rx_date,end_date,written_date,customName,special,
@@ -106,7 +105,7 @@ async function workflow(s) {
     await rx.locator(`#moreLessWord_${key}`).click();
     await rx.locator(`#writtenDate_${key}`).fill('2026-02-31');
     let posted = 0;
-    const count = request => { if (request.method() === 'POST' && /parameterValue=updateSaveAllDrugs/.test(request.url())) posted++; };
+    const count = request => { if (request.method() === 'POST' && /\/writeScriptSaveAllDrugs(?:\?|$)/.test(request.url())) posted++; };
     rx.on('request', count);
     try {
       const dialogs = await h.withExpectedDialogs(rx, () => Promise.all([
@@ -132,7 +131,7 @@ async function workflow(s) {
     const name = `${marker} DOSE`;
     const key = await stageCustomDrugSettled(rx, name);
     const [parsed] = await Promise.all([
-      rx.waitForResponse(isPost('/rx/UpdateScript')),
+      rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
       (async () => {
         await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
         await rx.locator(`label[for="jsonDxSearch_${key}"]`).click();
@@ -146,7 +145,7 @@ async function workflow(s) {
     const leave = `label[for="jsonDxSearch_${key}"]`;
     for (const field of ['minimum', 'maximum']) {
       let sent = 0;
-      const count = request => { if (request.method() === 'POST' && /parameterValue=updateProperty/.test(request.url())) sent++; };
+      const count = request => { if (request.method() === 'POST' && /\/writeScriptUpdateProperty(?:\?|$)/.test(request.url())) sent++; };
       rx.on('request', count);
       try {
         const dialogs = await h.withExpectedDialogs(rx, () => editInline(rx, `${field}_${key}`, 'two tabs', leave));
@@ -162,7 +161,7 @@ async function workflow(s) {
     // while the card still displays the refused edit.
     let saves = 0;
     const countSaves = request => {
-      if (request.method() === 'POST' && /parameterValue=updateSaveAllDrugs/.test(request.url())) saves++;
+      if (request.method() === 'POST' && /\/writeScriptSaveAllDrugs(?:\?|$)/.test(request.url())) saves++;
     };
     rx.on('request', countSaves);
     try {
@@ -181,7 +180,7 @@ async function workflow(s) {
       'Saving after a refused dose persisted the older staged medication');
 
     const token = await rx.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    const direct = await s.context.request.post(`${s.config.baseUrl}/rx/WriteScript?parameterValue=updateProperty`, {
+    const direct = await s.context.request.post(`${s.config.baseUrl}/rx/writeScriptUpdateProperty`, {
       // Match the current card so this request reaches dose validation.
       form: { demographicNo: patient, elementId: `minimum_${key}`, propertyValue: 'two tabs',
         draftRevision: await rx.locator(`#draftRevision_${key}`).inputValue(),
@@ -196,7 +195,7 @@ async function workflow(s) {
 
     for (const field of ['minimum', 'maximum']) {
       const [updated] = await Promise.all([
-        rx.waitForResponse(isPost('/rx/WriteScript', 'updateProperty')),
+        rx.waitForResponse(isPost('/rx/writeScriptUpdateProperty')),
         editInline(rx, `${field}_${key}`, '0.5', leave),
       ]);
       h.assert(updated.status() === 200, `A valid ${field} answered HTTP ${updated.status()}`);

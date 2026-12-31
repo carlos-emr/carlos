@@ -42,7 +42,7 @@ async function workflow(s) {
     { context: s.context, recorder: s.recorder, label: 'bulk-tickler-list', timeout: 20000 });
   const list = opened.page;
   const box = id => list.locator(`#ticklerResults input[name="checkbox"][value="${id}"]`);
-  const button = action => list.locator(`form[name="ticklerform"] input[type="button"][onclick*="submit_form.value='${action}'"]`);
+  const button = action => list.locator(`form[name="ticklerform"] input[type="button"][onclick*="action='${action}Ticklers'"]`);
   const isList = response => response.request().method() === 'GET' && h.pathOnly(response.url()).endsWith('/tickler/ListTicklers');
   async function filter(status) {
     await waitForTicklerTable(list);
@@ -75,7 +75,7 @@ async function workflow(s) {
     let response;
     await withTicklerConfirmations(list, action === 'Delete' ? 1 : 0, async () => {
       [response] = await Promise.all([
-        list.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith('/tickler/DbTicklerMain')),
+        list.waitForResponse(r => r.request().method() === 'POST' && h.pathOnly(r.url()).endsWith(`/tickler/${action}Ticklers`)),
         list.waitForNavigation({ waitUntil: 'domcontentloaded' }),
         button(action).click(),
       ]);

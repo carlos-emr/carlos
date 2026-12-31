@@ -84,17 +84,17 @@
             <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
             <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/kaichpassChangePassword" method="post"
                   onsubmit="return isConfirmed();">
-                <table class="password">
+                <table class="password" role="presentation">
                     <tr>
-                        <td>User Name:</td>
-                        <td><input type="text" class="readonly" value="${carlos:forHtmlAttribute(userName)}" readonly></td>
+                        <td><label class="inline" for="userName">User Name:</label></td>
+                        <td><input type="text" class="readonly" id="userName" value="${carlos:forHtmlAttribute(userName)}" readonly></td>
                     </tr>
                     <tr>
-                        <td>New Password:</td>
+                        <td><label class="inline" for="password">New Password:</label></td>
                         <td><input name="password" type="password" id="password"></td>
                     </tr>
                     <tr>
-                        <td>Confirm Password:</td>
+                        <td><label class="inline" for="conPassword">Confirm Password:</label></td>
                         <td><input name="conPassword" type="password" id="conPassword"></td>
                     </tr>
                     <tr>

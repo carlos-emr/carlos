@@ -355,6 +355,14 @@ sudo carlos-ctl logs -f            # follow it live
 sudo journalctl -u carlos-emr-render-browser -n 50   # the eForm render browser
 sudo journalctl -u nginx -n 50     # TLS and the front door
 sudo tail -f /var/log/carlos-emr/modsec/modsec_audit.log   # the WAF
+sudo less /var/log/carlos-emr/tomcat/requests.log    # times and errors of each address, by the hour
+```
+
+An error page shows the user a reference. With it you find what the request wrote to the log. The reference is only on the
+first line of each message, so `-A 40` adds the lines below, such as a stack trace:
+
+```bash
+sudo carlos-ctl logs | grep -A 40 '<reference>'
 ```
 
 Two that catch people out:
@@ -691,7 +699,7 @@ sudo carlos-ctl check
 | Browser says the connection was closed or reset (Chrome: `ERR_HTTP2_PROTOCOL_ERROR`), but `https://<IP address of the server>/` opens CARLOS | `sudo grep CARLOS_SERVER_NAME /etc/carlos-emr/carlos-emr.env`; status `444` in `/var/log/nginx/carlos-emr-access.log` | The address uses a host name this server does not answer. HTTPS answers `CARLOS_SERVER_NAME`, any IP address and the names in `/etc/carlos-emr/nginx/https-names.conf`. Set `CARLOS_SERVER_NAME` to the name clinicians use and run `sudo carlos-ctl init-config`, or list a further name in that file (`README.Debian`, section 5) |
 | Certificate warning in the browser | `sudo carlos-ctl cert status` | Expected with the default self-signed certificate — the connection is still encrypted; switch with `sudo carlos-ctl cert acme <email>` |
 | "502 Bad Gateway" or a long spinner right after install/restart | `sudo carlos-ctl logs -f` | The webapp takes about two minutes to deploy; if it never comes up, the log says why |
-| Login rejected with the seeded credentials | `sudo cat /etc/carlos-emr/initial-admin.txt` | Using the repository's published dev password instead of the generated one. Also: the PIN must be exactly four digits — a longer PIN fails with a message blaming the *password* |
+| Login rejected with the seeded credentials | `sudo cat /etc/carlos-emr/initial-admin.txt` | Using the repository's published dev password instead of the generated one. Also: a PIN has four to six digits — any other one fails with a message blaming the *password* |
 | `carlos-ctl check` says `carlos-emr is not running`, and `journalctl -u carlos-emr` shows the unit start, exit and restart several times before giving up | `sudo journalctl -u carlos-emr -n 200`, then `free -h` | The unit exhausted its restart limit (six failures in thirty minutes) and stays down until started by hand; an out-of-memory exit loops exactly this way, because the JVM runs with `-XX:+ExitOnOutOfMemoryError`. Give the machine enough memory for the heap (`CARLOS_JAVA_XMX` in `/etc/carlos-emr/carlos-emr.env`) plus MariaDB and the OS, or lower the heap, then `sudo systemctl reset-failed carlos-emr && sudo carlos-ctl restart` |
 | Something answers on port `8080`, or an older `carlos-ctl check` reported the JVM running as `tomcat` | `dpkg -l tomcat11` | The distribution's `tomcat11` *service* package is installed. CARLOS does not use it and current packages refuse to coexist with it (see [Do not install the `tomcat11` package](#do-not-install-the-tomcat11-package)): `sudo apt purge tomcat11` |
 | Install finished but the EMR is stopped, and `carlos-ctl check` says the unit is DISABLED | `sudo carlos-ctl check`, then `sudo carlos-ctl finish-install` | The installer could not replace the seeded `carlosdoc` credential (published in the source repository), so it stopped and disabled the service rather than expose the EMR with a known administrator password. It stays disabled across reboots on purpose. A successful `finish-install` verifies the credential, re-enables the unit, removes the start guard and starts the EMR |

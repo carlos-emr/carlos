@@ -62,8 +62,8 @@ async function openAllergyPageFromRx(s, page, patient) {
 
 /** Clicks a control that loads the reaction form over AJAX and waits for that form. */
 async function loadReactionForm(page, click) {
-  const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/addReaction2')), click()]);
-  h.assert(answer.status() === 200, `addReaction2 answered HTTP ${answer.status()}`);
+  const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/addReaction')), click()]);
+  h.assert(answer.status() === 200, `addReaction answered HTTP ${answer.status()}`);
   const form = page.locator('#RxAddAllergyForm');
   await form.waitFor({ state: 'visible' });
   return form;
@@ -72,11 +72,11 @@ async function loadReactionForm(page, click) {
 /** Submits the reaction form and waits for the confirmed save to reload the allergy list. */
 async function saveAndReturnToList(page, submit) {
   const [answer] = await Promise.all([
-    page.waitForResponse(isPost('/rx/addAllergy2')),
+    page.waitForResponse(isPost('/rx/addAllergy')),
     page.waitForEvent('framenavigated', { predicate: frame => frame === page.mainFrame() }),
     submit(),
   ]);
-  h.assert([302, 303].includes(answer.status()), `addAllergy2 answered HTTP ${answer.status()} instead of the success redirect`);
+  h.assert([302, 303].includes(answer.status()), `addAllergy answered HTTP ${answer.status()} instead of the success redirect`);
   await page.locator('#searchString').waitFor({ state: 'visible' });
   await h.assertNotErrorPage(page, 'allergy page after a save');
 }
@@ -148,14 +148,14 @@ async function workflow(s) {
     // A search with no match still answers with the (empty) results container: it must render
     // quietly, not be reported as a failed request.
     await page.locator('#searchString').fill('ZQXJW');
-    const [empty] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy2')), page.locator('#searchStringButton').click()]);
-    h.assert(empty.status() === 200, `searchAllergy2 answered HTTP ${empty.status()} for a search with no match`);
+    const [empty] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy')), page.locator('#searchStringButton').click()]);
+    h.assert(empty.status() === 200, `searchAllergy answered HTTP ${empty.status()} for a search with no match`);
     await page.waitForFunction(() => !document.querySelector('#searchString.ajax-loader'));
     h.assert(!await page.locator('#allergyRequestStatus').isVisible(), 'A search with no match was reported as a failure');
     h.assert(await page.locator('#searchResultsContainer').count() === 1, 'A search with no match lost the results container');
     await page.locator('#searchString').fill(searchTerm);
-    const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy2')), page.locator('#searchStringButton').click()]);
-    h.assert(answer.status() === 200, `searchAllergy2 answered HTTP ${answer.status()}`);
+    const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/searchAllergy')), page.locator('#searchStringButton').click()]);
+    h.assert(answer.status() === 200, `searchAllergy answered HTTP ${answer.status()}`);
     const result = page.locator('#searchResultsContainer a[data-id]').first();
     await result.waitFor({ state: 'visible' });
     const picked = await result.getAttribute('data-desc');
@@ -209,9 +209,9 @@ async function workflow(s) {
       delete headers['csrf-token'];
       return route.continue({ headers });
     };
-    await page.route(routePath('/rx/addReaction2'), stripHeaderToken, { times: 1 });
+    await page.route(routePath('/rx/addReaction'), stripHeaderToken, { times: 1 });
     const mark = failureMark(recorder);
-    const [refused] = await Promise.all([page.waitForResponse(isPost('/rx/addReaction2')), page.locator('input[value="Penicillin"]').click()]);
+    const [refused] = await Promise.all([page.waitForResponse(isPost('/rx/addReaction')), page.locator('input[value="Penicillin"]').click()]);
     h.assert(refused.status() === 403, `A tokenless dialogue request answered HTTP ${refused.status()}, not 403`);
     const alert = page.locator('#allergyRequestStatus[role="alert"]');
     await alert.waitFor({ state: 'visible' });
@@ -219,7 +219,7 @@ async function workflow(s) {
       'The refused dialogue request was not explained');
     h.assert(await page.locator('.ajax-loader').count() === 0, 'The spinner kept turning after the refusal');
     h.assert(await page.locator('#addAllergyDialogue').count() === 1, 'The dialogue container was lost');
-    consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addReaction2$/ });
+    consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addReaction$/ });
     await loadReactionForm(page, () => page.locator('input[value="Penicillin"]').click());
     h.assert(!await alert.isVisible(), 'The earlier failure stayed on screen after the form loaded');
   });
@@ -237,9 +237,9 @@ async function workflow(s) {
       body.delete('CSRF-TOKEN');
       return route.continue({ postData: body.toString() });
     };
-    await page.route(routePath('/rx/addAllergy2'), stripBodyToken, { times: 1 });
+    await page.route(routePath('/rx/addAllergy'), stripBodyToken, { times: 1 });
     const mark = failureMark(recorder);
-    const [refused] = await Promise.all([page.waitForResponse(isPost('/rx/addAllergy2')),
+    const [refused] = await Promise.all([page.waitForResponse(isPost('/rx/addAllergy')),
       form.locator('input[type="submit"][value="Add Allergy"]').click()]);
     h.assert(refused.status() === 403, `A tokenless save answered HTTP ${refused.status()}, not 403`);
     const status = form.locator('.allergySaveStatus[role="alert"]');
@@ -252,7 +252,7 @@ async function workflow(s) {
       && await form.locator('select[name="lifeStage"]').inputValue() === 'A', 'The refused save lost the entered values');
     h.assert(await form.locator('input[type="submit"][value="Add Allergy"]').isEnabled(), 'Add Allergy stayed disabled after the refusal');
     h.assert(sql.value(rows(` AND DESCRIPTION='PENICILLINS'`)) === '0', 'The refused save wrote a row');
-    consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addAllergy2$/ });
+    consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addAllergy$/ });
     await saveAndReturnToList(page, () => form.locator('input[type="submit"][value="Add Allergy"]').click());
     await expectValue(sql, rows(` AND DESCRIPTION='PENICILLINS' AND reaction=${h.sqlString(reaction)} AND age_of_onset='42' AND archived=0`),
       '1', 'The retry did not save the preserved entries');
@@ -270,7 +270,7 @@ async function workflow(s) {
     // first one's answer, so by the time the list has reloaded it has been seen if it exists.
     const sent = [];
     const countSave = request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rx/addAllergy2')) sent.push(request);
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/rx/addAllergy')) sent.push(request);
     };
     page.on('request', countSave);
     try {
@@ -306,11 +306,11 @@ async function workflow(s) {
     await form.locator('[name="nonDrug"]').selectOption('off');
     await form.locator('[name="demographicNo"]').evaluate((input, value) => { input.value = value; }, other);
     const mark = failureMark(recorder);
-    const [refused] = await Promise.all([page.waitForResponse(isPost('/rx/addAllergy2')),
+    const [refused] = await Promise.all([page.waitForResponse(isPost('/rx/addAllergy')),
       form.locator('input[type="submit"][value="Add Allergy"]').click()]);
     h.assert(refused.status() === 403, `A form for patient A aimed at patient B answered HTTP ${refused.status()}, not 403`);
     await form.locator('.allergySaveStatus').waitFor({ state: 'visible' });
-    consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addAllergy2$/ });
+    consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addAllergy$/ });
     h.assert(sql.value(`SELECT COUNT(*) FROM allergies WHERE demographic_no=${other}`) === '0', 'Patient A\'s form wrote to patient B');
     h.assert(sql.value(rows(` AND reaction=${h.sqlString(`${marker} cross`)}`)) === '0', 'The refused cross-patient save wrote to patient A');
 
@@ -337,15 +337,15 @@ async function workflow(s) {
         delete headers['csrf-token'];
         return route.continue({ headers });
       };
-      await fr.route(routePath('/rx/addReaction2'), stripHeaderToken, { times: 1 });
+      await fr.route(routePath('/rx/addReaction'), stripHeaderToken, { times: 1 });
       const mark = failureMark(recorder);
-      const [refused] = await Promise.all([fr.waitForResponse(isPost('/rx/addReaction2')), fr.locator('input[value="Penicillin"]').click()]);
+      const [refused] = await Promise.all([fr.waitForResponse(isPost('/rx/addReaction')), fr.locator('input[value="Penicillin"]').click()]);
       h.assert(refused.status() === 403, `A tokenless dialogue request answered HTTP ${refused.status()}, not 403`);
       const alert = fr.locator('#allergyRequestStatus[role="alert"]');
       await alert.waitFor({ state: 'visible' });
       h.assert(/^Le formulaire de d\u00e9tails de l\u2019allergie n\u2019a pas pu s\u2019ouvrir : le serveur a refus\u00e9 la demande \(HTTP 403\)/
         .test(await alert.innerText()), 'The refused dialogue request was not explained in French');
-      consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addReaction2$/ });
+      consumeExpectedFailure(recorder, mark, { status: 403, path: /\/rx\/addReaction$/ });
     } finally {
       await frContext.close();
     }
@@ -359,7 +359,7 @@ async function workflow(s) {
     };
     for (const [label, token] of [['no token', null], ['a forged token', 'FORGED0123456789ABCDEFFORGED0123']]) {
       const form = token === null ? fields : { ...fields, 'CSRF-TOKEN': token };
-      const answer = await context.request.post(h.appUrl(s.config.baseUrl, '/rx/addAllergy2'), { form, maxRedirects: 0 });
+      const answer = await context.request.post(h.appUrl(s.config.baseUrl, '/rx/addAllergy'), { form, maxRedirects: 0 });
       h.assert(answer.status() === 403, `A direct post with ${label} answered HTTP ${answer.status()}, not 403`);
     }
     h.assert(sql.value(rows(` AND reaction=${h.sqlString(`${marker} forged`)}`)) === '0', 'A forged post wrote an allergy');
@@ -383,14 +383,14 @@ async function workflow(s) {
     const probe = await context.request.get(h.appUrl(s.config.baseUrl, `/rx/showAllergy?demographicNo=${patient}`), { maxRedirects: 0 });
     h.assert(probe.status() !== 200, 'The session survived the logout');
     const mark = failureMark(recorder);
-    const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/addAllergy2')),
+    const [answer] = await Promise.all([page.waitForResponse(isPost('/rx/addAllergy')),
       form.locator('input[type="submit"][value="Add Allergy"]').click()]);
     const status = form.locator('.allergySaveStatus[role="alert"]');
     await status.waitFor({ state: 'visible' });
     h.assert(/^(Allergy NOT saved|The allergy save could not be confirmed)/.test(await status.innerText()),
       'The stale form was not reported as unsaved');
     h.assert(await form.locator('#reactionDescription').inputValue() === `${marker} stale`, 'The stale form lost its entries');
-    if (answer.status() >= 400) consumeExpectedFailure(recorder, mark, { status: answer.status(), path: /\/rx\/addAllergy2$/ });
+    if (answer.status() >= 400) consumeExpectedFailure(recorder, mark, { status: answer.status(), path: /\/rx\/addAllergy$/ });
     h.assert(sql.value(rows(` AND reaction=${h.sqlString(`${marker} stale`)}`)) === '0', 'A form submitted after the session ended wrote an allergy');
   });
 }

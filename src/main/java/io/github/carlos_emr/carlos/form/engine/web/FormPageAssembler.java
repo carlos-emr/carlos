@@ -91,7 +91,7 @@ public class FormPageAssembler {
         ResourceBundle texts = PageTexts.bundle(Locale.forLanguageTag(opened.language()));
         return new FormPage(title(plan, opened.language()), opened.language(), opened.demographicNo(), plan.printsPatientLine(),
                 texts.getString("form.engine.page.noscript"),
-                script(data(opened, context, view)));
+                script(data(opened, context, view)), PageTexts.confidentiality());
     }
 
     ObjectNode data(OpenedForm opened, String context, String view) {

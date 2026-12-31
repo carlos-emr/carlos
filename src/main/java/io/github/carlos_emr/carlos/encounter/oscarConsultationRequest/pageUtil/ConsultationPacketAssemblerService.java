@@ -24,7 +24,6 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
@@ -130,11 +129,11 @@ public class ConsultationPacketAssemblerService {
      * @param loggedInInfo LoggedInInfo authenticated session context
      * @param request      HttpServletRequest incoming request carrying {@code reqId}
      * @param response     HttpServletResponse outgoing response for inline PDF streaming
-     * @return String no page when the PDF was streamed or the response is already committed,
-     *         or the error page on pre-commit failure
+     * @return true when the PDF was streamed or the response is already committed,
+     *         false on pre-commit failure, with {@code printError} on the request
      * @throws SecurityException when patient record access or patient-scoped {@code _con} READ is denied
      */
-    public String assembleAndStream(
+    public boolean assembleAndStream(
             LoggedInInfo loggedInInfo, HttpServletRequest request, HttpServletResponse response) {
         Integer consultationId = parseConsultationRequestId(resolveRequestId(request));
         if (consultationId == null) {
@@ -248,7 +247,7 @@ public class ConsultationPacketAssemblerService {
 
             if (response.isCommitted()) {
                 logger.warn("Consultation print response was already committed before PDF streaming");
-                return PageSupport.NONE;
+                return true;
             }
 
             response.setContentType("application/pdf");
@@ -257,21 +256,21 @@ public class ConsultationPacketAssemblerService {
             OutputStream out = response.getOutputStream();
             combinedPdf.writeTo(out);
             out.flush();
-            return PageSupport.NONE;
+            return true;
         } catch (SecurityException se) {
             throw se;
         } catch (IOException | PDFGenerationException | RuntimeException e) {
             logger.error("Consultation print packet assembly failed ({})", e.getClass().getSimpleName());
             if (response.isCommitted()) {
                 logger.error("Cannot forward to consultation print error page because response is already committed");
-                return PageSupport.NONE;
+                return true;
             }
             request.setAttribute("printError", Boolean.TRUE);
             String unsupportedImage = UnsupportedImageFormatException.describe(e, request);
             if (unsupportedImage != null) {
                 request.setAttribute("errorMessage", unsupportedImage);
             }
-            return PageSupport.ERROR;
+            return false;
         } finally {
             closeStreamsSafely(openedStreams);
             cleanupTempFilesSafely(tempFilesToDelete);
@@ -309,15 +308,15 @@ public class ConsultationPacketAssemblerService {
         }
     }
 
-    private static String failPreCommit(
+    private static boolean failPreCommit(
             HttpServletRequest request, HttpServletResponse response, String logMessage) {
         logger.warn("{}", logMessage);
         if (response.isCommitted()) {
             logger.error("Consultation print response already committed during validation failure");
-            return PageSupport.NONE;
+            return true;
         }
         request.setAttribute("printError", Boolean.TRUE);
-        return PageSupport.ERROR;
+        return false;
     }
 
     private <T> List<T> retainOwnedWithAuditCount(

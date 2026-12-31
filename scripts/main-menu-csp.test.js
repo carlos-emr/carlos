@@ -37,7 +37,7 @@ const LEGACY = {
   workflowUrl: ['/oscarWorkflow/WorkFlowList', false, (u, name) => ['popup', [700, 1024, u, name]]],
   programsUrl: ['/programs/ProgramWaitlist', false, u => ['popup', [750, 1150, u, 'programsWaitlist']]],
   administrationUrl: ['/administration', true, u => ['newWindow', [u, 'admin']]],
-  dashboardUrl: ['/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=', false,
+  dashboardUrl: ['/web/dashboard/display/DashboardDisplay?dashboardId=', false,
     u => ['newWindow', [u, 'dashboard']]],
   sharedDashboardUrl: ['/web/dashboard/display/sharedOutcomesDashboard', false,
     u => ['newWindow', [u, 'shared_dashboard']]],

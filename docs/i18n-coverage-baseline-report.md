@@ -104,7 +104,6 @@ awk -F',' '$2=="admin" && ($3=="none" || $3=="partial") {print $5, $1}' \
 | `provider/formALPHAprint1.jsp` | none | 24 |
 | `provider/clients.jsp` | none | 12 |
 | `provider/setLabRecallPrefs.jsp` | none | 7 |
-| `provider/providerAddress.jsp` | none | 4 |
 | `provider/appointmentprovideradminmonth.jsp` | none | 4 |
 | `provider/appointmentprovideradminday.jsp` | none | 4 |
 

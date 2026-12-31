@@ -112,7 +112,7 @@ async function workflow(s) {
     form.off('request', watch);
     h.assert(refused.length === 1 && /enter appointment time/i.test(refused[0].text),
       `Update with a date and no time raised ${JSON.stringify(refused)}, not the "enter appointment time" alert`);
-    h.assert(!posted.some((path) => path.endsWith('/encounter/RequestConsultation')), 'Update with a date and no time was still posted');
+    h.assert(!posted.some((path) => path.includes('/encounter/RequestConsultation')), 'Update with a date and no time was still posted');
     h.assert(field('appointmentDate') === apptDate && field('appointmentTime') === '14:30:00',
       'The refused Update changed the stored appointment');
     // The same window goes on to the next step's change, as a clinician would.

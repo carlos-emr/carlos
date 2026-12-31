@@ -90,10 +90,10 @@ async function main() {
         assert.equal(await page.locator('#profile').inputValue(), 'omd-5.2');
 
         stage = 'METHOD_AND_CSRF_BOUNDARY';
-        const get = await context.request.get(options.base + '/form/cdsExportSubmit?apiVersion=1');
+        const get = await context.request.get(options.base + '/form/cdsExportSubmit?apiVersion=2');
         assert.equal(get.status(), 405);
         const tokenless = await context.request.post(options.base + '/form/cdsExportSubmit', {
-            form: {apiVersion: '1', submissionKey: 'must-not-create-csrf-job'},
+            form: {apiVersion: '2', submissionKey: 'must-not-create-csrf-job'},
             headers: {'Origin': options.base.replace(/\/carlos$/, '')}
         });
         assert.equal(tokenless.status(), 403);
@@ -128,7 +128,7 @@ async function main() {
         formAction = 'ACCEPTANCE_RESPONSE';
         const response = await responsePromise;
         assert.equal(response.status(), 202);
-        assert.equal(response.headers()['x-carlos-cds-export-api-version'], '1');
+        assert.equal(response.headers()['x-carlos-cds-export-api-version'], '2');
         await page.waitForFunction(() => globalThis.__cdsExportSubmitJson !== undefined);
         const observed = await page.evaluate(() => globalThis.__cdsExportSubmitJson);
         assert.equal(observed?.ok, true);
@@ -154,7 +154,7 @@ async function main() {
         stage = 'RELOADED_JOB_BINDING_AND_STATUS';
         assert.equal(await page.locator('#runId').inputValue(), runId);
         assert.equal(await page.locator('#downloadExport').isDisabled(), false);
-        const statusResponse = await context.request.get(options.base + '/form/cdsExportStatus?apiVersion=1&runId=' + runId);
+        const statusResponse = await context.request.get(options.base + '/form/cdsExportStatus?apiVersion=2&runId=' + runId);
         assert.equal(statusResponse.status(), 200);
         const status = await statusResponse.json();
         assert.equal(status.job.complete, true);
@@ -163,7 +163,7 @@ async function main() {
         assert.equal(status.job.blockedPatients, 0);
         assert.equal(status.job.artifactAvailable, true);
         assert.equal(status.job.workerOwned, false);
-        const recovered = await context.request.get(options.base + '/form/cdsExportStatus?apiVersion=1&submissionKey=' + encodeURIComponent(key));
+        const recovered = await context.request.get(options.base + '/form/cdsExportStatus?apiVersion=2&submissionKey=' + encodeURIComponent(key));
         assert.equal(recovered.status(), 200);
         assert.equal((await recovered.json()).job.id, runId);
 
@@ -210,7 +210,7 @@ async function main() {
         if (acceptedRunId && /^[0-9a-f-]{36}$/.test(acceptedRunId)) {
             diagnostic.runId = acceptedRunId;
             try {
-                const response = await context.request.get(options.base + '/form/cdsExportStatus?apiVersion=1&runId=' + acceptedRunId,
+                const response = await context.request.get(options.base + '/form/cdsExportStatus?apiVersion=2&runId=' + acceptedRunId,
                     {timeout: 10000});
                 diagnostic.statusHttp = response.status();
                 if (response.status() === 200) {

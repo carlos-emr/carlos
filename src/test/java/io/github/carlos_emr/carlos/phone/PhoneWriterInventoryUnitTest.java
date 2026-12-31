@@ -37,7 +37,7 @@ class PhoneWriterInventoryUnitTest {
 
     static Stream<Writer> writers() {
         var columns = java("phone/PhoneColumnForm", "PhoneFormValidator.check(");
-        var providerRecord = java("admin/web/ProviderRecordPhoneForm", "PhoneFormValidator.check(");
+        var providerRecord = java("admin/service/ProviderRecordValidator", "PhoneFormValidator.check(");
         var properties = java("provider/web/ProviderPhoneProperties", "PhoneFormValidator.check(");
         var thirdParty = java("billings/ca/on/service/BillingThirdPartyService", "phones.check()");
         var searchedAddress = java("billings/ca/on/service/BillingThirdPartyService", "return saveAddressForm(request, response, id,");
@@ -50,25 +50,20 @@ class PhoneWriterInventoryUnitTest {
                     java("demographic/pageUtil/DemographicAddRecordController", "PhoneFormValidator.checkNewPatient(")),
             writer("demographic/pageUtil/DemographicUpdateControllerStaleFormUnitTest",
                     java("demographic/pageUtil/DemographicUpdateController", "PhoneFormValidator.check(")),
-            writer("admin/web/ProviderAddARecordControllerUnitTest", jsp("admin/provideraddarecord", "ProviderRecordPhoneForm.check("), providerRecord),
-            writer("admin/web/ProviderUpdateControllerUnitTest", jsp("admin/providerupdate", "ProviderRecordPhoneForm.check("), providerRecord),
+            writer("admin/web/ProviderRecordAddUnitTest", java("admin/web/ProviderRecordController", "validator.checkNew("), providerRecord),
+            writer("admin/web/ProviderRecordUpdateUnitTest", java("admin/web/ProviderRecordController", "validator.checkChange("), providerRecord),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", jsp("provider/providerupdatepreference", "phoneProperties.check()"), properties),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", java("provider/web/ProviderPropertyAction", "phones.check()"), properties),
-            writer("provider/web/ProviderPropertyControllerAppointmentCardUnitTest", java("provider/web/ProviderPropertyController", "phones.check()"), properties),
-            writer("providers/pageUtil/ProEditPhoneNumControllerUnitTest", java("providers/pageUtil/ProEditPhoneNumController", "phones.check()"), properties),
-            writer("providers/pageUtil/ProEditFaxNumControllerUnitTest", java("providers/pageUtil/ProEditFaxNumController", "PhoneFormValidator.check("),
-                    java("providers/pageUtil/ProEditFaxNumController", "updater.saveChecked("), java("providers/data/ProviderFaxUpdater", "checked.toStore()")),
-            writer("provider/web/UserPreferenceControllerPasswordPolicyUnitTest", java("provider/web/UserPreferenceController", "phones.check()"), properties),
             writer("commn/web/ContactControllerUnitTest", java("commn/web/ContactController", "phones.check()"), columns),
             writer("utility/SpecialistContactEditPersisterIntegrationTest", java("utility/SpecialistContactEditPersister", "phones.requireValid()"),
                     java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer("utility/DemographicContactCreatorSpecialistConversionUnitTest", java("utility/DemographicContactCreator", "form.addJoined("),
                     java("commn/web/ContactController", "DemographicContactCreator.specialistPhones("), java("commn/web/ContactController", "phones.check()"), columns),
-            writer(specialist + "EctConConfigurationWritesControllerUnitTest", java(specialist + "EctConAddSpecialistController", "phones.check()"), columns),
+            writer(specialist + "ConsultationSpecialistControllerUnitTest", java(specialist + "ConsultationSpecialistController", "phones.check()"), columns),
             writer("prescript/pageUtil/RxPharmacyControllerUnitTest", java("prescript/pageUtil/RxPharmacyController", "phones.check()"), columns),
             writer(directory + "ClinicManageControllerPhoneUnitTest", java("commn/web/ClinicManageController", "phones.check()"), columns),
             writer(directory + "SitesManageControllerPhoneUnitTest", java("commn/web/SitesManageController", "phones.check()"), columns),
-            writer(directory + "EctConAddInstitutionControllerPhoneUnitTest", java(specialist + "EctConAddInstitutionController", "phones.check()"), columns),
+            writer(specialist + "ConsultationInstitutionControllerUnitTest", java(specialist + "ConsultationInstitutionController", "phones.check()"), columns),
             writer(directory + "AddReferralDocControllerPhoneUnitTest", java("billings/ca/bc/pageUtil/AddReferralDocController", "phones.check()"), columns),
             writer("billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest", addressEditor, searchedAddress, thirdParty, columns),
             writer("billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest", jsp("billing/CA/BC/onAddEdit3rdAddr", "addrModel.telephone"),

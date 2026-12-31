@@ -37,22 +37,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mds.data.ProviderData;
-import io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController;
+import io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportController;
+import io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.ClinicalReportHistory;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests verifying per-request denominator copying in {@link ClinicalReportManager},
  * immutable metadata snapshots in {@link ReportEvaluator}, measurement parameter caps,
- * and session history ring-buffer bounds in {@link RunClinicalReportController}
+ * and session history ring-buffer bounds in {@link ClinicalReportHistory}
  * (sources #6628, #6660, consolidated in #6882).
  *
  * @since 2026-12-06
@@ -60,7 +58,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 @Tag("security")
-@DisplayName("ClinicalReportManager per-request isolation and RunClinicalReport bounds")
+@DisplayName("ClinicalReportManager per-request isolation and bounds of a clinical report")
 class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
 
     @Test
@@ -165,42 +163,42 @@ class ClinicalReportConcurrencyAndBoundsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should reject RunClinicalReportController when more than MAX_MEASUREMENT_FIELDS are submitted")
+    @DisplayName("should refuse a report when more than MAX_MEASUREMENT_FIELDS are submitted")
     void shouldRejectOversizedMeasurementList_withBadRequest() throws Exception {
         SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_report"), eq("r"), isNull())).thenReturn(true);
 
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/RunClinicalReport");
-        request.setParameter("numerator", "n");
-        request.setParameter("denominator", "d");
-        for (int i = 0; i <= RunClinicalReportController.MAX_MEASUREMENT_FIELDS; i++) {
-            request.setParameter("report_measurement" + i, "WT");
-        }
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (var pages = PageServletFixture.with(security, ClinicalReportController.class, ClinicalReportController::new)) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/RunClinicalReport");
+            request.setParameter("numerator", "n");
+            request.setParameter("denominator", "d");
+            for (int i = 0; i <= ClinicalReportController.MAX_MEASUREMENT_FIELDS; i++) {
+                request.setParameter("report_measurement" + i, "WT");
+            }
 
-        assertThat(newController(RunClinicalReportController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        }
     }
 
     @Test
-    @DisplayName("should cap ClinicalReports session history to MAX_SESSION_HISTORY_ENTRIES")
+    @DisplayName("should cap ClinicalReports session history to MAX_REPORTS")
     void shouldCapSessionHistory_toRingBufferLimit() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        var append = RunClinicalReportController.class.getDeclaredMethod(
-                "appendToHistory", jakarta.servlet.http.HttpSession.class, ReportEvaluator.class);
+        var append = ClinicalReportHistory.class.getDeclaredMethod(
+                "add", jakarta.servlet.http.HttpSession.class, ReportEvaluator.class);
         append.setAccessible(true);
 
         ReportEvaluator first = new ReportEvaluator();
         ReportEvaluator latest = null;
         append.invoke(null, session, first);
-        for (int i = 0; i < RunClinicalReportController.MAX_SESSION_HISTORY_ENTRIES + 5; i++) {
+        for (int i = 0; i < ClinicalReportHistory.MAX_REPORTS + 5; i++) {
             latest = new ReportEvaluator();
             append.invoke(null, session, latest);
         }
 
         @SuppressWarnings("unchecked")
         List<Object> history = (List<Object>) session.getAttribute("ClinicalReports");
-        assertThat(history).hasSize(RunClinicalReportController.MAX_SESSION_HISTORY_ENTRIES);
+        assertThat(history).hasSize(ClinicalReportHistory.MAX_REPORTS);
         assertThat(history).doesNotContain((Object) first);
         assertThat(history.getLast()).isSameAs(latest);
     }

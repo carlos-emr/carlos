@@ -79,7 +79,8 @@ public final class CdsExportDownloadController {
                                 : "attachment; filename=\"cds-export.p7m\"");
                 response.setHeader("Cache-Control", "no-store");
                 response.setHeader("X-Content-Type-Options", "nosniff");
-                response.setHeader(CdsExportWebService.API_HEADER, "1");
+                response.setHeader(CdsExportWebService.API_HEADER,
+                        Integer.toString(CdsExportWebService.API_VERSION));
                 response.setContentLengthLong(download.bytes());
                 download.writeTo(response.getOutputStream());
                 response.flushBuffer();

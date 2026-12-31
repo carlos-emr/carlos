@@ -8,7 +8,7 @@ const ROUTES = [
   'ViewProfessionalSpecialistSearch', 'ViewSearch', 'ViewAddDemoToPatientSet',
   'ViewAddNewDemographicSwipe', 'ViewZdemographicSwipe',
   'ViewZdemographicFullTitleSearch', 'ViewDemographicAddARecordHtm', 'ViewDemographicAudit',
-  'ViewDemographicCohort', 'ViewDemographicEditDemographicJs', 'ViewDemographicLabelPrintSetting',
+  'ViewDemographicCohort', 'ViewDemographicLabelPrintSetting',
   'ViewDemographicPrintDemographic', 'ViewDemographicSearch2ReportResults',
   'ViewDisplayFirstNationsModule', 'ViewManageFirstNationsModule', 'ViewDisplayHealthCareTeam',
   'ViewManageHealthCareTeam', 'ViewEnrollmentHistory', 'ViewPrintEnvelope', 'ViewPrintAddressLabel',

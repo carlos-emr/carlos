@@ -68,8 +68,8 @@ class ResponseDefaultsFilterUnitTest {
     }
 
     /**
-     * Tomcat strips a path parameter before mapping, so {@code consultationClinicalData;.png} runs
-     * the clinical-data page (the container picks the page by the decoded path). The cache decision must follow the path
+     * Tomcat strips a path parameter before mapping, so {@code ViewConsultationFormRequest;.png} runs
+     * the consultation request (the container picks the page by the decoded path). The cache decision must follow the path
      * that runs, not the raw URI's static-looking suffix.
      */
     @Test
@@ -77,9 +77,9 @@ class ResponseDefaultsFilterUnitTest {
     void shouldDisableCaching_whenPathParameterGivesPageStaticSuffix() throws Exception {
         ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
         MockHttpServletRequest request = new MockHttpServletRequest("GET",
-                "/carlos/oscarConsultationRequest/consultationClinicalData;.png");
+                "/carlos/encounter/oscarConsultationRequest/ViewConsultationFormRequest;.png");
         request.setContextPath("/carlos");
-        request.setServletPath("/oscarConsultationRequest/consultationClinicalData");
+        request.setServletPath("/encounter/oscarConsultationRequest/ViewConsultationFormRequest");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         filter.doFilter(request, response, (servletRequest, servletResponse) -> { });
@@ -460,6 +460,26 @@ class ResponseDefaultsFilterUnitTest {
             assertThat(response.getHeader("Cache-Control"))
                     .as("Cache-Control for %s", uri)
                     .isEqualTo("no-store, no-cache, must-revalidate");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {302, 404})
+    @DisplayName("should keep the redirect after a save and the refusal of one out of every cache")
+    void shouldSetNoStore_whenAPageRedirectsOrRefuses(int status) throws Exception {
+        for (String page : List.of("/carlos/oneId/unlink", "/carlos/admin/dhdr/settings/save")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+
+            new ResponseDefaultsFilter().doFilter(new MockHttpServletRequest("POST", page), response, (_, answer) -> {
+                if (status == 302) {
+                    ((HttpServletResponse) answer).sendRedirect("/carlos/admin");
+                } else {
+                    ((HttpServletResponse) answer).sendError(status);
+                }
+            });
+
+            assertThat(response.getStatus()).isEqualTo(status);
+            assertThat(response.getHeader("Cache-Control")).contains("no-store");
         }
     }
 

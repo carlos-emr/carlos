@@ -57,33 +57,33 @@
         <div class="card-header"><fmt:message key="oneid.account.linkStatusHeading"/></div>
         <div class="card-body">
             <c:choose>
-                <c:when test="${oneIdLinked}">
+                <c:when test="${oneIdAccount.linked}">
                     <p class="mb-2">
                         <span class="badge bg-success"><fmt:message key="oneid.account.linked"/></span>
                     </p>
                     <%-- The controller hands over a grant only while it can still be used; a step-up
                          grant that ended without a disconnect is not shown as the session's. --%>
-                    <c:if test="${not empty oneIdActiveGrant}">
+                    <c:if test="${not empty oneIdAccount.activeGrant}">
                         <p class="mb-2">
                             <strong><fmt:message key="oneid.account.activeSessionLabel"/>:</strong>
-                            <carlos:encode value="${oneIdActiveGrant.flowMode}" context="html"/>
+                            <carlos:encode value="${oneIdAccount.activeGrant.flowMode}" context="html"/>
                         </p>
-                        <c:if test="${not empty oneIdActiveGrant.selectedUaoUpi}">
+                        <c:if test="${not empty oneIdAccount.activeGrant.selectedUaoUpi}">
                             <p class="mb-2">
                                 <strong><fmt:message key="oneid.account.organizationLabel"/>:</strong>
                                 <c:choose>
-                                    <c:when test="${not empty oneIdActiveGrant.selectedUaoName}">
-                                        <carlos:encode value="${oneIdActiveGrant.selectedUaoName}" context="html"/>
-                                        <span class="text-muted small">(<carlos:encode value="${oneIdActiveGrant.selectedUaoUpi}" context="html"/>)</span>
+                                    <c:when test="${not empty oneIdAccount.activeGrant.selectedUaoName}">
+                                        <carlos:encode value="${oneIdAccount.activeGrant.selectedUaoName}" context="html"/>
+                                        <span class="text-muted small">(<carlos:encode value="${oneIdAccount.activeGrant.selectedUaoUpi}" context="html"/>)</span>
                                     </c:when>
                                     <c:otherwise>
-                                        <carlos:encode value="${oneIdActiveGrant.selectedUaoUpi}" context="html"/>
+                                        <carlos:encode value="${oneIdAccount.activeGrant.selectedUaoUpi}" context="html"/>
                                     </c:otherwise>
                                 </c:choose>
                             </p>
                         </c:if>
                     </c:if>
-                    <c:if test="${oneIdAwaitingOrganization}">
+                    <c:if test="${oneIdAccount.awaitingOrganization}">
                         <div class="alert alert-info py-2" role="status">
                             <fmt:message key="oneid.account.awaitingOrganization"/>
                             <a class="alert-link" href="${pageContext.request.contextPath}/oneId/uaoSelect">
@@ -91,7 +91,7 @@
                             </a>
                         </div>
                     </c:if>
-                    <c:if test="${oneIdCanConnect}">
+                    <c:if test="${oneIdAccount.canConnect}">
                         <form method="post" action="${pageContext.request.contextPath}/oneId/connect" class="d-inline me-2">
                             <input type="hidden" name="returnDestination" value="PROVIDER_ONEID_ACCOUNT"/>
                             <button type="submit" class="btn btn-primary btn-sm">
@@ -100,12 +100,12 @@
                         </form>
                     </c:if>
                     <%-- Offered only when the user has more than one organisation to switch among. --%>
-                    <c:if test="${oneIdCanSwitchOrganization}">
+                    <c:if test="${oneIdAccount.canSwitchOrganization}">
                         <a class="btn btn-outline-primary btn-sm me-2" href="${pageContext.request.contextPath}/oneId/uaoSelect">
                             <fmt:message key="oneid.account.switchOrganizationLink"/>
                         </a>
                     </c:if>
-                    <c:if test="${not empty oneIdActiveGrant or oneIdAwaitingOrganization}">
+                    <c:if test="${not empty oneIdAccount.activeGrant or oneIdAccount.awaitingOrganization}">
                         <form method="post" action="${pageContext.request.contextPath}/oneId/disconnect" class="d-inline me-2">
                             <button type="submit" class="btn btn-outline-warning btn-sm">
                                 <fmt:message key="oneid.account.disconnectButton"/>
@@ -115,20 +115,20 @@
                 </c:when>
                 <c:otherwise>
                     <p><fmt:message key="oneid.account.notLinked"/></p>
-                    <c:if test="${oneIdProfileActive}">
+                    <c:if test="${oneIdAccount.profileActive}">
                         <p><fmt:message key="oneid.account.linkNeedsOperatorNote"/></p>
                         <form method="post" action="${pageContext.request.contextPath}/oneId/linkStart" autocomplete="off">
                             <div class="mb-2">
                                 <label class="form-label" for="linkLocalPassword"><fmt:message key="oneid.directChallenge.localLoginLabel"/></label>
                                 <input id="linkLocalPassword" name="localPassword" type="password" class="form-control" required/>
                             </div>
-                            <c:if test="${oneIdRequiresPin}">
+                            <c:if test="${oneIdAccount.requiresPin}">
                                 <div class="mb-2">
                                     <label class="form-label" for="linkPin"><fmt:message key="oneid.directChallenge.pin"/></label>
                                     <input id="linkPin" name="pin" type="password" class="form-control" required/>
                                 </div>
                             </c:if>
-                            <c:if test="${oneIdRequiresMfa}">
+                            <c:if test="${oneIdAccount.requiresMfa}">
                                 <div class="mb-2">
                                     <label class="form-label" for="linkMfaCode"><fmt:message key="oneid.directChallenge.mfaCode"/></label>
                                     <input id="linkMfaCode" name="mfaCode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" class="form-control" required/>
@@ -144,7 +144,7 @@
         </div>
     </div>
 
-    <c:if test="${oneIdLinked}">
+    <c:if test="${oneIdAccount.linked}">
         <div class="card border-danger">
             <div class="card-header text-danger"><fmt:message key="oneid.account.unlinkHeading"/></div>
             <div class="card-body">

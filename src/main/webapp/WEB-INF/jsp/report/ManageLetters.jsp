@@ -32,8 +32,9 @@
 <%--
     Lists HTML patient letter templates with starter template download, placeholder token reference,
     PDF preview, download, and deletion controls, and accepts HTML template uploads.
-    Parameters: reportName (display name), reportFile (multipart HTML template), and goto (return target).
-    Retains reportName/goto and renders letterUploadFailed / letterUploadProblems after a refused upload.
+    Parameters: reportName (display name) and reportFile (multipart HTML template).
+    Attributes: letterTemplates (the stored templates) and letterTokens (the names of the placeholders).
+    Retains reportName and renders letterUploadFailed / letterUploadProblems after a refused upload.
     Requires _admin or _admin.reporting write access; upload, preview, download, and deletion enforce
     the same privilege at their own addresses.
     @since 2026-07-07
@@ -53,8 +54,6 @@
         return;
     }
 %>
-<%@ page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.ManageLetters" %>
 <%@ page import="org.apache.commons.lang3.StringUtils" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 
@@ -107,7 +106,6 @@
 
         <form method="post" action="${pageContext.request.contextPath}/report/ManageLetters" enctype="multipart/form-data">
             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
-            <input type="hidden" name="goto" value="<carlos:encode value='<%= StringUtils.defaultString(request.getParameter("goto")) %>' context="htmlAttribute"/>"/>
             <table class="table table-sm" style="font-size:13px;">
                 <tr>
                     <td style="width:120px; font-weight:bold;"><label for="reportFile"><fmt:message key="report.ManageLetters.label.selectLetter"/></label></td>
@@ -126,7 +124,7 @@
             </table>
             <div style="padding:5px 0 15px 0;">
                 <input type="submit" value="<fmt:message key='report.ManageLetters.btnUpload'/>" class="btn btn-sm btn-primary"/>
-                <a href="${pageContext.request.contextPath}/report/DownloadLetter?starter=true" class="btn btn-sm btn-outline-secondary ms-2"><fmt:message key="report.ManageLetters.starterTemplate"/></a>
+                <a href="${pageContext.request.contextPath}/report/DownloadStarterLetter" class="btn btn-sm btn-outline-secondary ms-2"><fmt:message key="report.ManageLetters.starterTemplate"/></a>
             </div>
         </form>
 
@@ -141,12 +139,7 @@
         </details>
         </c:if>
 
-        <%
-            ManageLetters mLetter = new ManageLetters();
-            ArrayList list = mLetter.getActiveReportList();
-
-            if (list.size() > 0) {
-        %>
+        <c:if test="${not empty letterTemplates}">
         <table class="table table-sm table-striped" style="font-size:13px;">
             <thead>
                 <tr>
@@ -159,32 +152,33 @@
                 </tr>
             </thead>
             <tbody>
-                <% for (int i = 0; i < list.size(); i++) {
-                    Hashtable h = (Hashtable) list.get(i);
-                %>
+                <c:forEach var="template" items="${letterTemplates}">
                 <tr>
-                    <td><carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="html"/></td>
-                    <td><carlos:encode value='<%= String.valueOf(h.get("provider_no")) %>' context="html"/></td>
-                    <td><carlos:encode value='<%= String.valueOf(h.get("report_name")) %>' context="html"/></td>
-                    <td><a href="<%= request.getContextPath() %>/report/DownloadLetter?reportID=<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>"><carlos:encode value='<%= String.valueOf(h.get("file_name")) %>' context="html"/></a></td>
-                    <td><carlos:encode value='<%= String.valueOf(h.get("date_time")) %>' context="html"/></td>
+                    <td><carlos:encode value="${template.id}"/></td>
+                    <td><carlos:encode value="${template.providerNo}"/></td>
+                    <td><carlos:encode value="${template.name}"/></td>
+                    <td><a href="${pageContext.request.contextPath}/report/DownloadLetter?reportID=${carlos:forUriComponent(template.id)}"><carlos:encode value="${template.fileName}"/></a></td>
+                    <td><carlos:encode value="${template.stored}"/></td>
                     <td>
-                        <% if (Boolean.TRUE.equals(h.get("usable"))) { %>
-                        <a href="${pageContext.request.contextPath}/report/PreviewLetter?reportID=<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary me-1"><fmt:message key="report.ManageLetters.preview"/></a>
-                        <% } else { %>
+                        <c:choose>
+                        <c:when test="${template.usable}">
+                        <a href="${pageContext.request.contextPath}/report/PreviewLetter?reportID=${carlos:forUriComponent(template.id)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary me-1"><fmt:message key="report.ManageLetters.preview"/></a>
+                        </c:when>
+                        <c:otherwise>
                         <span class="badge bg-warning text-dark me-1" title="<fmt:message key="report.ManageLetters.needsReplacement.help"/>"><fmt:message key="report.ManageLetters.needsReplacement"/></span>
-                        <% } %>
-                        <form method="POST" action="<%= request.getContextPath() %>/report/DeleteLetter" style="display:inline; margin:0;">
+                        </c:otherwise>
+                        </c:choose>
+                        <form method="POST" action="${pageContext.request.contextPath}/report/DeleteLetter" style="display:inline; margin:0;">
                             <input type="hidden" name="${_csrf.parameterName}" value="${_csrf.token}"/>
-                            <input type="hidden" name="reportID" value="<carlos:encode value='<%= String.valueOf(h.get("ID")) %>' context="htmlAttribute"/>"/>
+                            <input type="hidden" name="reportID" value="${carlos:forHtmlAttribute(template.id)}"/>
                         <button type="submit" class="btn btn-sm btn-danger"><fmt:message key="report.ManageLetters.btnDelete"/></button>
                         </form>
                     </td>
                 </tr>
-                <%}%>
+                </c:forEach>
             </tbody>
         </table>
-        <%}%>
+        </c:if>
 
     </div>
     </div>

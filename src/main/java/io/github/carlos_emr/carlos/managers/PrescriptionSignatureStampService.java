@@ -140,7 +140,7 @@ public class PrescriptionSignatureStampService {
         if (patientId == null) {
             return null;
         }
-        // Patient-scoped authorization. The callers (RxViewScriptController, RxWriteScriptController) hold
+        // Patient-scoped authorization. The caller (RxViewScriptController) holds
         // only a GLOBAL _rx write check (null target), which proves nothing about this chart, and
         // scriptId is request-supplied. The prescriber guard below narrows this to the caller's own
         // scripts, but a clinician who keeps global _rx write after losing access to a particular
@@ -164,7 +164,7 @@ public class PrescriptionSignatureStampService {
             return null;
         }
         // The prescriber is the PERSISTED row's provider_no, never the session bean's. The bean's
-        // provider is always the logged-in user (RxChoosePatientController), so comparing against it
+        // provider is always the logged-in user (PatientSelectionController), so comparing against it
         // would be a tautology, and a re-prescribed stash item carries the ORIGINAL script number
         // (RxPrescriptionData.newPrescription copies script_no) — without this check provider B
         // could bind B's stamp onto a script that provider A wrote.

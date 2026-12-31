@@ -247,8 +247,7 @@ function popup(demographicNo, msgId, providerNo, action) {
       }
       else if ( action == "linkToDemographic"){
           // carlosPostForm attaches the CSRF token (#4130).
-          carlosPostForm('ViewMessage',
-              {'linkMsgDemo': 'true', 'demographic_no': demographicNo, 'messageID': msgId, 'providerNo': providerNo});
+          carlosPostForm('LinkMessageToDemographic', {'demographic_no': demographicNo, 'messageID': msgId});
       }
   }
 
@@ -337,7 +336,7 @@ function fmtOscarMsg() {
 <% if (showScheduleNav) { %>
     <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 <% } %>
-<form action="<%=request.getContextPath()%>/messenger/HandleMessages" method="post">
+<form action="${pageContext.request.contextPath}/messenger/ReplyToSender" method="post">
     <input type="hidden" name="chartPatientNo" value="<%=SafeEncode.forHtmlAttribute((String) request.getAttribute("chartPatientNo"))%>">
     <input type="hidden" name="searchString" value="<%=SafeEncode.forHtmlAttribute(mailboxSearch)%>">
     <input type="hidden" name="orderby" value="<%=SafeEncode.forHtmlAttribute(mailboxOrder)%>">
@@ -500,7 +499,7 @@ function fmtOscarMsg() {
 						  rendering. The print_helper div provides a plain-text fallback for
 						  print media.
 						  The textarea has no name, so Reply, Reply All, Forward and Delete do
-						  not post the body back: HandleMessages reads it from the database, and
+						  not post the body back: MessageController reads it from the database, and
 						  ordinary message text sent back through the packaged firewall (a
 						  pasted link carrying "&", a line ending "day 3 post op") was refused
 						  before it reached CARLOS.
@@ -541,7 +540,7 @@ function fmtOscarMsg() {
 											${carlos:forHtml(demoattached.value)} <br />
 
 											<%-- demographic_no: the patient whose message list opened this view
-											     (MsgViewMessageController). The message is viewMessageId; nothing set
+											     (MessageController). The message is viewMessageId; nothing set
 											     messageID, so Write to Encounter opened the chart with no message. --%>
 											<c:if test="${ demoattached.key eq demographic_no }">
 												<input
@@ -571,15 +570,15 @@ function fmtOscarMsg() {
 						<tr class="DoNotPrint">
 							<td ></td>
 							<td  colspan="2">
-								<button type="submit" class="btn btn-primary" name="reply"
+								<button type="submit" class="btn btn-primary" formaction="${pageContext.request.contextPath}/messenger/ReplyToSender"
                                     title="<fmt:message key="messenger.ViewMessage.btnReply"/>"><i class="fa-solid fa-reply"></i>&nbsp;<fmt:message key="messenger.ViewMessage.btnReply"/></button>
-                                <button type="submit" class="btn btn-primary" name="replyAll"
+                                <button type="submit" class="btn btn-primary" formaction="${pageContext.request.contextPath}/messenger/ReplyToAll"
                                     title="<fmt:message key="messenger.ViewMessage.btnReplyAll"/>"><i class="fa-solid fa-reply-all"></i>&nbsp;<fmt:message key="messenger.ViewMessage.btnReplyAll"/></button>
-                                <button type="submit" class="btn btn-secondary" name="forward"
+                                <button type="submit" class="btn btn-secondary" formaction="${pageContext.request.contextPath}/messenger/ForwardMessage"
                                     title="<fmt:message key="messenger.ViewMessage.btnForward"/>"><i class="fa-solid fa-share"></i>&nbsp;<fmt:message key="messenger.ViewMessage.btnForward"/></button>
-                                <button type="submit" class="btn btn-danger" name="delete"
+                                <button type="submit" class="btn btn-danger" formaction="${pageContext.request.contextPath}/messenger/DeleteMessage"
                                     title="<fmt:message key="messenger.ViewMessage.btnDelete"/>"><i class="fa-solid fa-trash"></i>&nbsp;<fmt:message key="messenger.ViewMessage.btnDelete"/></button>
-                                <input type="hidden" name="messageNo" id="messageNo" value="${ fn:escapeXml(viewMessageNo) }"/>
+                                <input type="hidden" name="messageNo" id="messageNo" value="${carlos:forHtmlAttribute(viewMessageId)}"/>
 							</td>
 						</tr>
 						<tr class="subheader DoNotPrint">

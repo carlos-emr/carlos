@@ -22,9 +22,9 @@
 package io.github.carlos_emr.carlos.programs.web;
 
 /**
- * The fields of a request to {@link ProgramReportController}.
+ * The filters of the report on the clinical programs.
  *
  * @since 2026-12-29
  */
-public record ProgramReportForm(String method, String startDate, String endDate, Integer programId) {
+public record ProgramReportForm(String startDate, String endDate, Integer programId) {
 }

@@ -169,15 +169,14 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
     }
 
     @Test
-    @DisplayName("should send the prevention type and date that prevention/AddPrevention requires from the panel's Delete")
-    void shouldSendPreventionTypeAndDate_whenPanelDeletesInjection() throws IOException {
-        // AddPreventionController answers 400 to a post without prevDate or a known prevention type,
-        // a delete included, so the RH form's delete form carries both.
+    @DisplayName("should name the injection's type when the panel's Delete removes one")
+    void shouldSendPreventionType_whenPanelDeletesInjection() throws IOException {
+        // A request that names no type, or another one, does not reach an injection.
         String form = read("form/formRhImmuneGlobulin.jsp");
-        assertThat(form).contains("<input type=\"hidden\" name=\"prevention\" value=\"RH\"/>")
-                .contains("<input type=\"hidden\" name=\"prevDate\" id=\"deletePrevDate\"/>")
-                .contains("function deleteInjection(idval, prevDate) {")
-                .contains("document.getElementById('deletePrevDate').value = prevDate;");
+        assertThat(form).contains("/prevention/DeletePrevention\" id=\"deleteForm\"")
+                .contains("<input type=\"hidden\" name=\"prevention\" value=\"RH\"/>")
+                .contains("function deleteInjection(idval) {")
+                .contains("var url = \"<%=request.getContextPath()%>/prevention/DeletePrevention\";");
     }
 
     @Test
@@ -197,8 +196,7 @@ class RhWorkflowPagesRegressionUnitTest extends io.github.carlos_emr.carlos.test
             assertThat(panel).doesNotContain("<%=hextended.get(\"" + field + "\")");
         }
         assertThat(panel).contains("demographicNo.trim().equals(String.valueOf(hdata.get(\"demographicNo\")))");
-        assertThat(panel).contains("deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>', "
-                + "'<%= SafeEncode.forJavaScriptAttribute((String) hdata.get(\"preventionDate\")) %>')");
+        assertThat(panel).contains("deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>')");
         // Delete acts rather than navigates: a button, not an anchor with a javascript: href.
         assertThat(panel).contains("<button type=\"button\" class=\"rh-injection-delete\"").doesNotContain("href=\"javascript:");
     }

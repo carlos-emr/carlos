@@ -67,4 +67,10 @@ public interface ConsultationServiceDao extends AbstractDao<ConsultationServices
     ConsultationServices findByDescriptionWithSpecialists(String description);
 
     public ConsultationServices findReferringDoctorService(boolean activeOnly);
+
+    /**
+     * The service with its row locked until the end of the caller's transaction, null if there is none. Whoever changes
+     * the service or its specialists takes this lock first.
+     */
+    ConsultationServices findForUpdate(int id);
 }

@@ -16,8 +16,8 @@
  * Reads the server's own log for the span of one check, so a browser workflow can assert on what an
  * administrator would read after a failure, not only on the page and the database (#4436).
  *
- * The application logs to its console (log4j2.xml: "%d %-5p %C{2} (%F:%L) - %m%n"), which a Debian
- * install keeps in the journal. Two sources are supported, both optional; a workflow that finds
+ * The application logs to its console (log4j2.xml: "%d %-5p %C{2} (%F:%L) - %m", and for an event of a
+ * request " [request <number>]" at the end of its first line), which a Debian install keeps in the journal. Two sources are supported, both optional; a workflow that finds
  * neither skips its log half with a notice, as it does for CML_UPLOAD_KEY:
  *   LAB_UPLOAD_JOURNAL_UNIT  the systemd unit whose journal holds the log (`carlos-emr` on a package
  *                            install). Needs a user who may read it, such as root or group adm.
@@ -31,6 +31,12 @@ const fs = require('node:fs');
 // Start of one Log4j2 event: "2026-10-08 15:01:34,702 ERROR hibernate.AssertionFailure (File.java:23) - ".
 // Stack-trace lines and wrapped messages that follow belong to the event above them.
 const EVENT_START = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3}) +([A-Z]+) +(\S+) \(/;
+
+// The number of the request, which the layout appends to the first line of an event.
+const REQUEST_NUMBER = / \[request [a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\]$/;
+
+/** The line as the application wrote it, for a reader that compares whole messages. */
+const withoutRequestNumber = (line) => line.replace(REQUEST_NUMBER, '');
 
 // What Hibernate reports when a session is used after a failed flush or insert. It is logged by
 // Hibernate itself at ERROR, so it appears even when the application catches the exception.
@@ -46,8 +52,8 @@ const uploadOf = (event) => /\) - (\[lab-upload [a-f0-9-]{36}\] )?/.exec(event.t
  * Splits console-log text into events, each carrying the lines that follow its first line.
  *
  * @param {string} text raw log text
- * @returns {{level: string, logger: string, text: string}[]} the events in order; text that precedes the first
- *     event header is dropped, since its start is unknown
+ * @returns {{level: string, logger: string, text: string}[]} the events in order, without the number of the
+ *     request; text that precedes the first event header is dropped, since its start is unknown
  */
 function splitLogEvents(text) {
   const events = [];
@@ -55,7 +61,7 @@ function splitLogEvents(text) {
   for (const line of String(text || '').split(/\r?\n/)) {
     const header = EVENT_START.exec(line);
     if (header) {
-      current = { level: header[2], logger: header[3], text: line };
+      current = { level: header[2], logger: header[3], text: withoutRequestNumber(line) };
       events.push(current);
     } else if (current) {
       current.text += `\n${line}`;
@@ -230,4 +236,6 @@ function fileSince(file, mark) {
   return readRange(file, sameLog ? mark.size : 0, stat.size).toString('utf8');
 }
 
-module.exports = { EVENT_START, splitLogEvents, storageFailureLogProblems, serverLogFromEnvironment, verifyStorageFailureLog };
+module.exports = {
+  EVENT_START, splitLogEvents, storageFailureLogProblems, serverLogFromEnvironment, verifyStorageFailureLog, withoutRequestNumber,
+};

@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const { pageRoutes } = require('./lib/page-routes');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
@@ -42,7 +43,7 @@ function harness(checked = [true], issueChange = '') {
     origObservationDate: 'original date', noteIssuesChanged: false,
     savingNoteError: 'save failed', CONTROL_CHAR_PATTERN_2: /unused/,
     sanitizeElementByPattern: () => {},
-    document: { createElement: () => ({setAttribute() {}}), forms: { frmIssueNotes: cppForm, caseManagementEntryForm: { method: {}, ajax: {}, querySelectorAll: () => [] } } },
+    document: { createElement: () => withDataset({setAttribute() {}}), forms: { frmIssueNotes: cppForm, caseManagementEntryForm: { method: {}, ajax: {}, querySelectorAll: () => [] } } },
     Form: { serialize: () => 'fixture=form' },
     CarlosAjax: {
       request: (url, options) => requests.push({ url, options }),
@@ -183,7 +184,7 @@ test('a CPP save refused with 401 reopens the editor and says to sign in again',
 
 for (const [name, landing] of [
   // issueNoteSave answers a saved item with listCPPNotes, a 302 to the refreshed listing.
-  ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementView?method=listNotes&providerNo=1&demographicNo=123&issue_code=SocHistory'],
+  ['the redirect to its refreshed CPP listing', '/carlos/CaseManagementViewListNotes?providerNo=1&demographicNo=123&issue_code=SocHistory'],
   ['the address of the save itself', '/carlos/CaseManagementEntry?method=issueNoteSave'],
 ]) {
   test(`a CPP save answered by ${name} is saved and refreshed`, () => {
@@ -199,7 +200,7 @@ for (const [name, landing] of [
 
 test('CPP refresh preserves the latest unsaved selections by issue id before a queued save resumes', () => {
   const h = harness();
-  const checkbox = (id, checked) => ({ checked, getAttribute: () => id });
+  const checkbox = (id, checked) => withDataset({ checked, getAttribute: () => id });
   let checkboxes = [checkbox('41', false), checkbox('42', true)];
   h.context.document.forms.caseManagementEntryForm.querySelectorAll = () => checkboxes;
   h.context.updateCPPNote();
@@ -236,7 +237,7 @@ test('ordinary editor loads use persisted selections without preserving another 
 
 test('an encounter save requested before the CPP response waits for both refreshes and restored selections', () => {
   const h = harness();
-  const checkbox = (id, checked) => ({ checked, getAttribute: () => id });
+  const checkbox = (id, checked) => withDataset({ checked, getAttribute: () => id });
   let boxes = [checkbox('41', true), checkbox('42', false)];
   h.context.document.forms.caseManagementEntryForm.querySelectorAll = () => boxes;
   h.context.updateCPPNote();
@@ -321,7 +322,7 @@ test('a CPP save cannot start while an encounter save owns the editor', () => {
 
 test('a CPP refresh waits behind an older editor refresh so its new issues cannot be overwritten', () => {
   const h = harness();
-  const checkbox = (id, checked) => ({ checked, getAttribute: () => id });
+  const checkbox = (id, checked) => withDataset({ checked, getAttribute: () => id });
   let boxes = [checkbox('41', true), checkbox('42', false)];
   h.context.document.forms.caseManagementEntryForm.querySelectorAll = () => boxes;
   h.context.ajaxUpdateIssues('edit', 'sig01');
@@ -482,7 +483,7 @@ for (const method of ['issueChange', 'makeIssue', 'issueDelete', 'edit']) {
   test(`${method} preserves unsaved clinical fields and issue selections through rendering before a queued save`, () => {
     const h = harness();
     delete h.fields.unresolvedIssues;
-    const checkbox = (id, checked) => ({checked, getAttribute: () => id});
+    const checkbox = (id, checked) => withDataset({checked, getAttribute: () => id});
     let boxes = [checkbox('41', true), checkbox('42', false)];
     const values = {encTypeSelect101: 'custom telephone', encTypeSelect101_combo: 'custom telephone',
       observationDate: '09-Nov-2026 10:23', hourOfEncounterTime: '1', minuteOfEncounterTime: '25',
@@ -525,7 +526,7 @@ test('a delayed CPP refresh preserves queued status choices and deletion across 
     clearAutoSaveTimer: () => {}, $F: () => 'FAKE open note'});
   function control(issueId, index, flag, value) {
     const row = {querySelector: selector => selector.includes('checkbox')
-      ? {getAttribute: name => name === 'data-issue-id' ? issueId : `7${issueId}`} : {id: `noteIssueDetails${issueId}`}};
+      ? {dataset: {issueId, catalogIssueId: `7${issueId}`}} : {id: `noteIssueDetails${issueId}`}};
     return {name: `issueCheckList[${index}].issue.${flag}`, value,
       closest: selector => selector === 'td' ? row : {id: 'sig01'}};
   }
@@ -584,8 +585,7 @@ for (const method of ['makeIssue', 'issueAdd']) {
   test(`${method} selects its explicit existing target while retaining other unsaved checkbox choices`, () => {
     const h = harness();
     delete h.fields.unresolvedIssues;
-    const checkbox = (id, catalog, checked) => ({checked,
-      getAttribute: name => name === 'data-issue-id' ? id : catalog});
+    const checkbox = (id, catalog, checked) => ({checked, dataset: {issueId: id, catalogIssueId: catalog}});
     let boxes = [checkbox('41', '70', false), checkbox('42', '80', true), checkbox('43', '90', false)];
     const form = h.context.document.forms.caseManagementEntryForm;
     form.elements = {newIssueId: {value: '70'}};

@@ -159,7 +159,7 @@
 <div class="alert alert-success">
     <h4>Success!</h4>
     <a
-            href="${ctx}/servlet/OscarDownload?homepath=obecdownload&filename=<carlos:encode value='<%= obectxt %>' context="uriComponent"/>">File
+            href="${ctx}/oscarReport/ObecDownload?filename=<carlos:encode value='<%= obectxt %>' context="uriComponent"/>">File
         Created <carlos:encode value='<%= obectxt %>' context="html"/>
     </a>
 </div>

@@ -68,6 +68,11 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -438,6 +443,33 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
         poll();
 
         assertThat(startOf(target)).isEqualTo(changed);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, SUCCESS", "false, FAILED"})
+    void shouldLeaveATargetSwitchedOff_whenAnAdministratorDoesItWhileThePollWrites(boolean answered, String result) {
+        OlisProviderPollState target = target(OlisProviderPollState.SCOPE_PROVIDER_Z04, START.minusSeconds(3600));
+        if (!answered) {
+            failing.put("FAKE-1", "TIMEOUT");
+        }
+        try (ExecutorService administrator = Executors.newSingleThreadExecutor()) {
+            states.whileWriting = () -> {
+                Future<?> change = administrator.submit(() -> tx.executeWithoutResult(_ ->
+                        em.createQuery("UPDATE OlisProviderPollState t SET t.enabled = false").executeUpdate()));
+                try {
+                    change.get(500, TimeUnit.MILLISECONDS);
+                } catch (TimeoutException _) {
+                    // It waits for the poll.
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+            };
+
+            poll();
+        }
+
+        assertThat(stored(target).getLastRunStatus()).isEqualTo(result);
+        assertThat(stored(target).isEnabled()).isFalse();
     }
 
     @Test
@@ -1315,6 +1347,18 @@ class OlisPollingIntegrationTest extends CarlosTestBase {
 
     private static final class BreakableStateDao extends OlisProviderPollStateDao {
         private boolean broken;
+        /** What somebody else does once, between reading and writing a target. */
+        private Runnable whileWriting;
+
+        @Override
+        public OlisProviderPollState saveOrUpdate(OlisProviderPollState target) {
+            Runnable other = whileWriting;
+            whileWriting = null;
+            if (other != null) {
+                other.run();
+            }
+            return super.saveOrUpdate(target);
+        }
 
         @Override
         public List<OlisProviderPollState> findEnabledTargets() {

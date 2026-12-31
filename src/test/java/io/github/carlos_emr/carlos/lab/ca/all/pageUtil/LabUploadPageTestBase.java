@@ -8,8 +8,9 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.utils.AuthUtils;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.MessageUploader;
+import io.github.carlos_emr.carlos.lab.service.LabFileImportService;
+import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Result;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.OscarAuditLogger;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -22,7 +23,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
@@ -31,8 +31,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,11 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Sends files through the HL7 Lab Upload page: its action, the real upload handlers, {@link MessageUploader}
- * and the real DAOs, against H2. Every test finds an empty document folder, and its rows are removed after it.
+ * Reads files in as the page HL7 Lab Upload does, with the real upload handlers, {@link MessageUploader} and the real
+ * DAOs, against H2. Every test finds an empty document folder, and its rows are removed after it.
  *
  * @since 2026-12-24
  */
@@ -54,7 +51,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Isolated("MessageUploader and OscarAuditLogger cache Spring beans in static fields; DOCUMENT_DIR is process-global")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 abstract class LabUploadPageTestBase extends CarlosTestBase {
-    @TempDir Path uploads;
     @TempDir Path documentDir;
     @PersistenceContext(unitName = "entityManagerFactory") protected EntityManager em;
     @Autowired private PlatformTransactionManager transactions;
@@ -62,7 +58,8 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
     protected final String fileName = "fake-" + UUID.randomUUID() + ".hl7";
     private String originalDocumentDir;
     protected TransactionTemplate tx;
-    protected MockHttpServletRequest request;
+    /** What became of the last file. */
+    protected Result result;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -121,23 +118,14 @@ abstract class LabUploadPageTestBase extends CarlosTestBase {
         }
     }
 
-    protected String upload(String type, String content) throws IOException {
+    protected String upload(String type, String content) {
         return upload(type, content, StandardCharsets.UTF_8);
     }
 
-    protected String upload(String type, String content, Charset charset) throws IOException {
-        Path file = Files.writeString(uploads.resolve(fileName), content, charset);
-        request = new MockHttpServletRequest("POST", "/lab/CA/ALL/insideLabUpload");
-        request.addPreferredLocale(Locale.ENGLISH);
-        request.setParameter("type", type);
-        request.getSession().setAttribute("user", "999998");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), AuthUtils.initLoginContext());
-        InsideLabUploadController action = newController(InsideLabUploadController.class);
-        action.setImportFiles(List.of(file.toFile()));
-        action.setImportFilesFileName(List.of(fileName));
-        action.setImportFilesContentType(List.of("text/plain"));
-        assertThat(action.execute(request, new MockHttpServletResponse())).isEqualTo("success");
-        return ((Map<?, ?>) request.getAttribute("filesStatusMap")).get(fileName).toString();
+    protected String upload(String type, String content, Charset charset) {
+        result = new LabFileImportService().importFile(new ByteArrayResource(content.getBytes(charset)), fileName,
+                "OTHER".equals(type) ? null : type, AuthUtils.initLoginContext(), "192.0.2.10");
+        return result.outcome().name();
     }
 
     protected List<Hl7TextMessage> storedMessages() {

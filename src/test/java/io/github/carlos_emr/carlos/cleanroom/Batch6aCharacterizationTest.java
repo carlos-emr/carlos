@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.NioFileManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.mds.gate.ViewSplitController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.ArrayList;
@@ -61,6 +60,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
@@ -332,18 +332,16 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldEnforceLabPrivilegeAndPositiveDocument_onViewSplitGate() {
+    void shouldEnforceLabPrivilegeAndPositiveDocument_onViewSplitGate() throws Exception {
         request.setParameter("document", "42");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(false);
 
-        ViewSplitController missingPrivilegeAction = newController(ViewSplitController.class);
-        assertThatThrownBy(() -> missingPrivilegeAction.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> answer(VIEW_SPLIT_ACTION)).isInstanceOf(SecurityException.class);
 
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)).thenReturn(true);
         request.setParameter("document", "0");
-        ViewSplitController invalidDocAction = newController(ViewSplitController.class);
-        assertThat(invalidDocAction.execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThatThrownBy(() -> answer(VIEW_SPLIT_ACTION)).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(400));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
 
         request.setParameter("document", "42");
@@ -356,8 +354,7 @@ class Batch6aCharacterizationTest extends CarlosUnitTestBase {
         when(patientLabRoutingDao.findDocByDemographic(42)).thenReturn(List.of());
         when(queueDocumentLinkDao.getQueueFromDocument(42)).thenReturn(List.of());
 
-        ViewSplitController allowedAction = newController(ViewSplitController.class);
-        assertThat(allowedAction.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(answer(VIEW_SPLIT_ACTION)).isEqualTo("oscarMDS/Split");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
     }
 

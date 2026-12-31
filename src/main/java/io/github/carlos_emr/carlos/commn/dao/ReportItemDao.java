@@ -37,4 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.ReportItem;
 public interface ReportItemDao extends AbstractDao<ReportItem> {
     /** Reports with the requested active/deleted status, in identifier order. */
     java.util.List<ReportItem> findByStatus(int status);
+
+    /** Changes the status of one report. A report that does not exist needs no change. */
+    void updateStatus(int id, int status);
 }

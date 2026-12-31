@@ -93,9 +93,14 @@ public final class FormClass {
         return types;
     }
 
+    /** Whether CARLOS wrote this class. */
+    static boolean isOwn(Class<?> type) {
+        return type != null && type.getName().startsWith(OWN_CODE);
+    }
+
     /** A class that extends an entity has the setters for its columns as well. */
-    private static boolean isMadeForForms(Class<?> form) {
-        return form.getName().startsWith(OWN_CODE) && !form.isEnum() && !Modifier.isAbstract(form.getModifiers())
+    static boolean isMadeForForms(Class<?> form) {
+        return isOwn(form) && !form.isEnum() && !Modifier.isAbstract(form.getModifiers())
                 && Stream.<Class<?>>iterate(form, Objects::nonNull, Class::getSuperclass)
                         .noneMatch(type -> type.isAnnotationPresent(Entity.class));
     }

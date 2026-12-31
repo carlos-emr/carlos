@@ -28,7 +28,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.appointment.pageUtil.AppointmentGroupSubmission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,6 +46,7 @@ class FormSubmissionGuardWiringRegressionTest {
 
     private static final Path WEBAPP = Path.of("src", "main", "webapp");
     private static final Path JSP = WEBAPP.resolve(Path.of("WEB-INF", "jsp"));
+    private static final String REFUSED_PAGE = "/WEB-INF/jsp/common/formSubmissionRefused.jsp";
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -58,7 +58,10 @@ class FormSubmissionGuardWiringRegressionTest {
             "appointment/appointmentgrouprecords.jsp, APPOINTMENT_GROUP",
             "demographic/add.jsp, DEMOGRAPHIC_ADD",
             "admin/provideraddarecordhtm.jsp, PROVIDER_ADD",
-            "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD"
+            "encounter/oscarConsultationRequest/config/AddService.jsp, CONSULTATION_SERVICE_ADD",
+            "encounter/oscarConsultationRequest/config/AddSpecialist.jsp, CONSULTATION_SPECIALIST_ADD",
+            "encounter/oscarConsultationRequest/config/AddInstitution.jsp, CONSULTATION_INSTITUTION_ADD",
+            "encounter/oscarConsultationRequest/config/AddDepartment.jsp, CONSULTATION_DEPARTMENT_ADD"
     })
     void shouldRenderTheSubmissionToken_inEachGuardedScriptletForm(String jsp, String scope) throws IOException {
         String page = read(JSP.resolve(jsp));
@@ -89,60 +92,37 @@ class FormSubmissionGuardWiringRegressionTest {
     @ParameterizedTest(name = "{0} shows the refusal page")
     @ValueSource(strings = {
             "/appointment/AddRecord",
-            "/appointment/appointmentgrouprecords",
             "/billing/CA/ON/BillingONSave",
             "/billing/CA/ON/BillingShortcutPg2Save",
             "/billing/CA/ON/BillingShortcutPg2SaveAndBack",
             "/billing/CA/ON/Add3rdPartyPayment",
             "/demographic/DemographicAddRecord",
             "/admin/ProviderAddARecord",
-            "/encounter/AddService",
-            "/encounter/RequestConsultation",
             "/Pregnancy"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {
-        assertThat(PageRoutes.of(address).pages()).contains("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        PageRoutes.Route route = PageRoutes.of(address);
+        if (route.outcomes().isEmpty()) {
+            // The handler names the page itself; the test of its controller sends a form twice.
+            assertThat(route.pages()).contains(REFUSED_PAGE);
+        } else {
+            assertThat(route.page(FormSubmissionGuard.REFUSED_RESULT)).isEqualTo(REFUSED_PAGE);
+        }
         assertThat(JSP.resolve(Path.of("common", "formSubmissionRefused.jsp"))).exists();
     }
 
+    /** The page sends the fields of the form of an appointment again; the token of that form is not one of them. */
     @Test
-    void shouldReportTheGroupPagesWritesToItsClaim_onTheGroupAppointmentPage() throws IOException {
-        String page = read(JSP.resolve(Path.of("appointment", "appointmentgrouprecords.jsp")));
-        PageRoutes.Route route = PageRoutes.of("/appointment/appointmentgrouprecords");
-
-        // The gate runs the page itself for a claimed submission: the page it forwards to is the route's view.
-        assertThat(route.page("success")).isEqualTo(AppointmentGroupSubmission.VIEW);
-        assertThat(route.page(AppointmentGroupSubmission.SAVED_RESULT))
-                .isEqualTo("/WEB-INF/jsp/appointment/appointmentGroupSaved.jsp");
-        // The page echoes the request into its form; a token posted by the Add Appointment form must
-        // not ride along beside the page's own.
-        assertThat(page).contains("temp.equals(FormSubmissionGuard.PARAMETER)");
-        // Add Group Appointment books one appointment at a time: the claim learns before the first booking.
-        assertThat(page).containsSubsequence("AppointmentGroupSubmission.storageStarted(request);",
-                "appointmentDao.persist(a);", "rowsAffected = 1;");
-        // The group edits run in one transaction: the claim learns before it commits whether it did.
-        assertThat(page).containsSubsequence("if (bSucc) AppointmentGroupSubmission.storageStarted(request);",
-                "groupTxManager.commit(groupTx);");
-        // The save is recorded after both branches' writes are durable and before the result page.
-        assertThat(page).containsSubsequence("groupTxManager.commit(groupTx);",
-                "if (bSucc) {", "AppointmentGroupSubmission.saved(request);",
-                "appointment.appointmentgrouprecords.msgAddSuccess");
+    void shouldCarryNoTokenOfAnotherForm_onTheGroupAppointmentPage() throws IOException {
+        assertThat(read(JSP.resolve(Path.of("appointment", "appointmentgrouprecords.jsp"))))
+                .contains("temp.equals(FormSubmissionGuard.PARAMETER)");
     }
 
     @Test
-    void shouldEndOnTheFirstSavesResultPage_forARepeatedGroupAction() throws IOException {
-        String page = read(JSP.resolve(Path.of("appointment", "appointmentgrouprecords.jsp")));
-        String saved = read(JSP.resolve(Path.of("appointment", "appointmentGroupSaved.jsp")));
-        String close = read(JSP.resolve(Path.of("appointment", "refreshScheduleAndClose.jspf")));
-        String include = "<%@ include file=\"refreshScheduleAndClose.jspf\" %>";
-        String success = "<h1><fmt:message key=\"appointment.appointmentgrouprecords.msgAddSuccess\"/></h1>";
-
-        assertThat(page).contains(success, include);
-        assertThat(saved).contains(success, include);
-        assertThat(close).containsSubsequence("document.addEventListener('DOMContentLoaded'",
-                "self.opener.refresh();", "self.close();", "once: true");
-        // The answer to a repeat echoes nothing the repeat posted, and writes nothing.
-        assertThat(saved + close).doesNotContain("<%=", "request.getParameter", "Dao");
+    void shouldRefreshTheScheduleOnceAndClose_afterAnAppointmentIsStored() throws IOException {
+        assertThat(read(JSP.resolve(Path.of("appointment", "refreshScheduleAndClose.jspf"))))
+                .containsSubsequence("document.addEventListener('DOMContentLoaded'", "self.opener.refresh();",
+                        "self.close();", "once: true");
     }
 
     @Test

@@ -29,45 +29,22 @@
 
 --%>
 
-
 <%--
-    setLabRecallPrefs.jsp
+    Who recalls a patient for the provider, and what the recall message and its tickler start with.
 
-    POSTs to setProviderStaleDate via method saveLabRecallPrefs
-
-    Provides UI for Lab Recall settings
-
-    @param method       viewLabRecall
     @since 2017-07-28
-	
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
-<%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
-<%@ page import="java.util.*" %>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils"%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%
-    if (session.getAttribute("user") == null)
-        response.sendRedirect(request.getContextPath() + "/logout.htm");
-
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-
-    String providertitle = (String) request.getAttribute("providertitle");
-    String providermsgPrefs = (String) request.getAttribute("providermsgPrefs");
-    String providermsgProvider = (String) request.getAttribute("providermsgProvider");
-    String providermsgEdit = (String) request.getAttribute("providermsgEdit");
-    String providermsgSuccess = (String) request.getAttribute("providermsgSuccess");
-%>
+<fmt:message key="provider.setLabRecallPrefs.confirmDelete" var="confirmDelete"/>
 
 <!DOCTYPE html>
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 <head>
 	<link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-	<base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 	
@@ -109,10 +86,20 @@
         </div>
         <div class="text-muted small"><fmt:message key="provider.setLabRecall.title"/></div>
     </div>
-	<%if (request.getAttribute("status") == null) {%>
-			<%=bundle.getString(providermsgEdit)%>
-			<form action="${pageContext.request.contextPath}/setProviderStaleDate" method="post">
-				<input type="hidden" name="method" value="${carlos:forHtmlAttribute(method)}">
+    <c:if test="${not empty actionErrors or not empty actionMessages}">
+        <div id="AlertBanner"
+             class="alert <c:choose><c:when test="${empty actionErrors}">alert-success</c:when><c:otherwise>alert-danger</c:otherwise></c:choose> alert-dismissible"
+             role="alert">
+            <carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/>
+            <carlos:messages value="${actionMessages}" cssClass="list-unstyled mb-0"/>
+            <button type="button" class="btn-close"
+                    onclick="this.closest('.alert').style.display='none'"
+                    aria-label="<fmt:message key="global.btnClose"/>"></button>
+        </div>
+    </c:if>
+    <c:choose>
+        <c:when test="${empty actionMessages}">
+			<form action="${pageContext.request.contextPath}/saveLabRecallPreferences" method="post">
     <!-- ============================================================
          MAIN CONTENT WRAPPER — light background card to separate
          page content from the body background.
@@ -146,9 +133,10 @@
                         </label>
                         <select name="labRecallDelegate.value" id="labRecallDelegate.value" onchange="delegateCheck();" title="<fmt:message key="admin.jobs.choose"/>"
 						class="form-select form-select-sm">
-                            <c:forEach var="provider" items="${providerSelect}">
-                                <option value="${carlos:forHtmlAttribute(provider.value)}" <c:if test="${provider.value == labRecallDelegate.value}">selected</c:if> >
-                                    ${carlos:forHtmlContent(provider.label)}
+                            <option value=""><fmt:message key="admin.jobs.choose"/></option>
+                            <c:forEach var="colleague" items="${colleagues}">
+                                <option value="${carlos:forHtmlAttribute(colleague.providerNo)}" <c:if test="${colleague.providerNo == delegate}">selected</c:if> >
+                                    ${carlos:forHtmlContent(colleague.formattedName)}
                                 </option>
                             </c:forEach>
                         </select>
@@ -159,7 +147,7 @@
                             <fmt:message key="provider.setLabRecallPrefs.defaultSubject"/>
                         </label>
                         <input type="text" name="labRecallMsgSubject.value" id="labRecallMsgSubject.value" class="form-control"
-						value="${carlos:forHtmlAttribute(subject.value)}" />
+						value="${carlos:forHtmlAttribute(subject)}" />
                     </div>
                     <!-- input group -->
                     <div class="mb-3">
@@ -167,7 +155,7 @@
                             <fmt:message key="provider.setLabRecallPrefs.ticklerAssignee"/>
                         </div>
                         <div class="form-check">
-                            <input type="checkbox" name="labRecallTicklerAssignee.checked" id="labRecallTicklerAssignee.checked" class="form-check-input" <c:if test="${labRecallTicklerAssignee.checked}">checked</c:if> />
+                            <input type="checkbox" name="labRecallTicklerAssignee.checked" id="labRecallTicklerAssignee.checked" value="true" class="form-check-input" <c:if test="${ticklerToDelegate}">checked</c:if> />
                             <label class="form-check-label" for="labRecallTicklerAssignee.checked">
                                 <fmt:message key="provider.setLabRecallPrefs.defaultToDelegate"/>
                             </label>
@@ -181,18 +169,19 @@
                         <select name="labRecallTicklerPriority.value" id="labRecallTicklerPriority.value" 
 						class="form-select form-select-sm">
                             <option value="" ><fmt:message key="admin.jobs.choose"/></option>
-                            <option value="High" <c:if test="${'High' eq labRecallTicklerPriority.value}">
-selected</c:if>><fmt:message key="tickler.ticklerMain.priority.high"/></option>
-							<option value="Normal" <c:if test="${'Normal' eq labRecallTicklerPriority.value}">
-selected</c:if>><fmt:message key="tickler.ticklerMain.priority.normal"/></option>
-							<option value="Low" <c:if test="${'Low' eq labRecallTicklerPriority.value}">
-selected</c:if>><fmt:message key="tickler.ticklerMain.priority.low"/></option>
+                            <option value="High" <c:if test="${priority == 'High'}">selected</c:if>><fmt:message key="tickler.ticklerMain.priority.high"/></option>
+							<option value="Normal" <c:if test="${priority == 'Normal'}">selected</c:if>><fmt:message key="tickler.ticklerMain.priority.normal"/></option>
+							<option value="Low" <c:if test="${priority == 'Low'}">selected</c:if>><fmt:message key="tickler.ticklerMain.priority.low"/></option>
                         </select>
                     </div>					
                     <!-- Primary action -->
                     <div class="mb-2">
 						<input type="submit" name="btnApply" class="btn btn-primary btn-sm" value=" <fmt:message key="provider.setLabRecallPrefs.submit"/>">
-                        <input type="button" name="delete" class="btn btn-danger btn-sm" value="<fmt:message key="provider.setLabRecallPrefs.delete"/>" onclick="deleteProp();" style="display:none;">
+                        <c:if test="${not empty delegate}">
+                            <input type="submit" name="delete" class="btn btn-danger btn-sm" value="<fmt:message key="provider.setLabRecallPrefs.delete"/>"
+                                   formaction="${pageContext.request.contextPath}/deleteLabRecallPreferences"
+                                   onclick="return confirm('${carlos:forJavaScriptAttribute(confirmDelete)}');">
+                        </c:if>
                     </div>
 
                 </div><!-- end right column -->
@@ -200,51 +189,25 @@ selected</c:if>><fmt:message key="tickler.ticklerMain.priority.low"/></option>
             </div><!-- end .row -->
 
     </div><!-- end .bg-light -->
-				</form> <%} else {%>
-				<%-- The action names a bundle key; a refused delegate ("error") is shown as an error. --%>
-				<div id="AlertBanner"
-					 class="alert <%= "error".equals(request.getAttribute("status")) ? "alert-danger" : "alert-success" %> alert-dismissible"
-					 role="alert">
-					<span id="AlertText"><%=bundle.getString(providermsgSuccess)%></span>
-					<button type="button"
-							class="btn-close"
-							onclick="this.closest('.alert').style.display='none'"
-							aria-label="<fmt:message key="global.btnClose"/>"></button>
-				</div>
-        <br/><br/>
-                <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" onclick="window.close();"/>
-            <%}%>
+			</form>
+        </c:when>
+        <c:otherwise>
+            <input type="button" class="btn btn-primary btn-sm" value="<fmt:message key="global.btnClose"/>" onclick="window.close();"/>
+        </c:otherwise>
+    </c:choose>
 
 </div><!-- end .container -->
 
+    <c:if test="${empty actionMessages}">
     <script>
-        function deleteProp() {
-            var r = confirm('<carlos:encode value="<%=bundle.getString(\"provider.setLabRecallPrefs.confirmDelete\") %>" context="javascriptBlock"/>');
-            if (r == true) {
-                document.forms[0].reset();
-                document.forms[0]['labRecallDelegate.value'].value = "";
-                document.forms[0].submit();
-            }
-        }
-
         function delegateCheck() {
-            var delegate = document.forms[0]['labRecallDelegate.value'].value;
-            if (delegate != "") {
-                document.forms[0]['btnApply'].disabled = false;
-            } else {
-                document.forms[0]['btnApply'].disabled = true;
-            }
+            const form = document.forms[0];
+            form['btnApply'].disabled = form['labRecallDelegate.value'].value === '';
         }
 
-        if (document.forms.length > 0) {
-            delegateCheck();
-
-            if (document.forms[0]['labRecallDelegate.value'].value != "") {
-                document.forms[0]['delete'].style.display = "inline";
-            }
-        }
-
+        delegateCheck();
     </script>
+    </c:if>
 
 </body>
 </html>

@@ -35,7 +35,11 @@ public final class FormFields {
     private FormFields() {
     }
 
-    /** The name and type of every value a page controller takes from a form, the first letter in lower case. */
+    /**
+     * The name and type of every value a page controller takes from a form, the first letter in lower case. Where its
+     * handlers take a value of one name with several types, the first type of the alphabet stands for all of them: the
+     * order of the handlers is not the same in every run.
+     */
     public static Map<String, Class<?>> of(Class<?> controller) {
         Map<String, Class<?>> fields = new TreeMap<>();
         FormShape.of(controller).names().forEach((name, type) -> fields.put(StringUtils.uncapitalize(name), type));
@@ -46,12 +50,16 @@ public final class FormFields {
                     FormClass.fields(taken.getType())
                             .forEach((name, type) -> fields.put(StringUtils.uncapitalize(name), type));
                 } else if (single != null) {
-                    fields.put(StringUtils.uncapitalize(single.name().isEmpty() ? taken.getName() : single.name()),
-                            taken.getType());
+                    fields.merge(StringUtils.uncapitalize(single.name().isEmpty() ? taken.getName() : single.name()),
+                            taken.getType(), FormFields::firstByName);
                 }
             }
         }
         return fields;
+    }
+
+    private static Class<?> firstByName(Class<?> one, Class<?> other) {
+        return one.getSimpleName().compareTo(other.getSimpleName()) <= 0 ? one : other;
     }
 
     /** The form class of a page controller, or null when its handlers take single values only. */
@@ -71,7 +79,7 @@ public final class FormFields {
     public static <T> T read(Class<T> form, HttpServletRequest request, Locale language) {
         try {
             ServletWebRequest web = in(language, request);
-            ServletRequestDataBinder binder = (ServletRequestDataBinder) new FormDataBinderFactory(List.of())
+            ServletRequestDataBinder binder = (ServletRequestDataBinder) new FormDataBinderFactory(List.of(), null)
                     .createBinder(web, null, "form", ResolvableType.forClass(form));
             binder.construct(request);
             binder.bind(request);
@@ -91,7 +99,7 @@ public final class FormFields {
         try {
             ServletWebRequest web = in(language, request);
             ServletRequestDataBinder binder =
-                    (ServletRequestDataBinder) new FormDataBinderFactory(List.of()).createBinder(web, form, "form");
+                    (ServletRequestDataBinder) new FormDataBinderFactory(List.of(), null).createBinder(web, form, "form");
             binder.bind(request);
             return binder.getBindingResult().getFieldErrors().stream().map(FieldError::getField).toList();
         } catch (Exception impossible) {

@@ -1257,15 +1257,28 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldReopenTheList_afterACppSaveWithoutForwardNone() throws Exception {
         prepareCppSave();
-        String list = "method=listNotes&demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
+        String list = "demographicNo=101&issue_code=SocHistory&title=Social+History%2C+FAKE";
         request.setParameter("reloadUrl", list);
         when(manager.saveCppNoteRevision(any(), any(), any(), any(), any())).thenAnswer(call ->
                 new CaseManagementNoteSaveResult(call.getArgument(0), "Committed chart text"));
 
-        assertThat(action.issueNoteSave(request, response)).isEqualTo("redirect:/CaseManagementView?" + list);
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("redirect:/CaseManagementViewListNotes?" + list);
 
         verify(manager).saveCppNoteRevision(any(), any(), any(), any(), any());
         assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    /** The code says which box the item belongs to; without it the item could only be stored in none of them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"issue_code=", "issue_code", "issue_code=&title=Social+History", "demographicNo=101&issue_code="})
+    void shouldRefuseTheCppItem_whenItsListNamesNoIssue(String list) throws Exception {
+        prepareCppSave();
+        request.setParameter("reloadUrl", list);
+
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
     }
 
     private CaseManagementNote prepareCppSave() {

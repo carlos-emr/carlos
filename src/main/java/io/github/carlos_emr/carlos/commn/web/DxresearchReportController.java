@@ -112,10 +112,9 @@ public class DxresearchReportController extends PageSupport {
      * Request attribute holding the quick-list names the report's "Add Dx QuickList" selector
      * offers, none of them marked selected.
      *
-     * <p>Deliberately not the session's {@code allQuickLists}: the patient Disease Registry
-     * ({@code DxSetupResearchController}) stores a per-provider handler there with a default list
-     * marked selected. While the report rendered that handler, its selector came back preselected
-     * after any re-render, and the next single-code Add posted the whole list with it (issue #4547).
+     * <p>Deliberately not {@code allQuickLists}, the name under which the pages of the quick lists
+     * keep theirs, with a default list marked selected: a preselected list is posted with the next
+     * single-code Add, which then adds the whole list as well (issue #4547).
      */
     static final String REPORT_QUICK_LISTS = "dxReportQuickLists";
 

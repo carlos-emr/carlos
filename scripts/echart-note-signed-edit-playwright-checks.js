@@ -141,16 +141,16 @@ async function workflow(s) {
   }
   /**
    * Typing into the editor resizes it, and the chart can start an older-notes page fetch
-   * (CaseManagementView) a moment later -- sometimes just as Sign & Save submits, whose navigation
+   * (CaseManagementViewNotesPage) a moment later -- sometimes just as Sign & Save submits, whose navigation
    * then abandons it. That is the browser dropping a load, not an application failure: excuse
-   * exactly those entries recorded since `mark` (an aborted CaseManagementView XHR whose document
+   * exactly those entries recorded since `mark` (an aborted CaseManagementViewNotesPage XHR whose document
    * went away); every other failure stays a finding.
    */
   function consumeAbandonedPaging(mark) {
     for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
       const entry = recorder.requestFailures[i];
       if (entry.resourceType === 'xhr' && /ERR_ABORTED/.test(entry.errorText || '')
-          && new URL(entry.url).pathname.endsWith('/CaseManagementView')
+          && new URL(entry.url).pathname.endsWith('/CaseManagementViewNotesPage')
           && typeof entry.navigatedAway === 'function' && entry.navigatedAway()) {
         recorder.requestFailures.splice(i, 1);
       }

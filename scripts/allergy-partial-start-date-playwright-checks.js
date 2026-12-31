@@ -63,7 +63,7 @@ async function workflow(s) {
   async function submit() {
     let responseSeen = false;
     const [saved] = await Promise.all([
-      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/addAllergy2'))
+      page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/addAllergy'))
         .then(response => { responseSeen = true; return response; }),
       // Ignore old-document loads and require a new main-frame commit
       // after this exact save response has been observed.

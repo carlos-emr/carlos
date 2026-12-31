@@ -696,7 +696,7 @@
             /**
              * Asks before Delete changes the status of the ticked tasks (#5683). Returns false when the
              * clinician dismisses the prompt, so the caller must not submit. With nothing ticked the
-             * server only redirects back (DbTicklerMainController), so there is nothing to confirm.
+             * server only redirects back (TicklerStatusController), so there is nothing to confirm.
              */
             function confirmDeleteSelected() {
                 var ml = document.ticklerform;
@@ -1039,7 +1039,9 @@
              hides the search box, printed an empty tickler list (#6945). --%>
         </div>
 
-        <form name="ticklerform" method="post" action="DbTicklerMain">
+        <%-- Firefox sends a form without a submit button by itself, for example for Enter on a ticked box. Then
+             nothing may happen: only the two buttons give the form an address that changes tasks. --%>
+        <form name="ticklerform" method="post" action="ViewTicklerMain" onsubmit="return false;">
             <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(param.parentAjaxId)}"/>
             <% if (showScheduleNav) { %>
             <%-- Complete/delete posts also reload this view, so preserve the schedule shell flag there too. --%>
@@ -1072,17 +1074,16 @@
                     <td class="white"><a id="checkAllLink" name="checkAllLink"
                                          href="javascript:CheckAll();"><fmt:message key="tickler.ticklerMain.btnCheckAll"/></a> - <a href="javascript:ClearAll();"><fmt:message key="tickler.ticklerMain.btnClearAll"/></a>
 
-                        <input type="hidden" name="submit_form" value="">
                         <%-- Actions stay hidden until the first matching draw, and while requests are pending.
                              Deleted tasks remain part of the clinical record (#4993). --%>
                         <input type="button" class="btn btn-secondary status-action-live" id="completeButton"
                                value="<fmt:message key="tickler.ticklerMain.btnComplete"/>"
                                hidden
-                               onclick="document.forms['ticklerform'].submit_form.value='Complete'; document.forms['ticklerform'].submit();">
+                               onclick="document.forms['ticklerform'].action='CompleteTicklers'; document.forms['ticklerform'].submit();">
                         <input type="button" class="btn btn-danger status-action-live" id="deleteButton"
                                value="<fmt:message key="tickler.ticklerMain.btnDelete"/>"
                                hidden
-                               onclick="if (!confirmDeleteSelected()) return false; document.forms['ticklerform'].submit_form.value='Delete'; document.forms['ticklerform'].submit();">
+                               onclick="if (!confirmDeleteSelected()) return false; document.forms['ticklerform'].action='DeleteTicklers'; document.forms['ticklerform'].submit();">
                         <input type="button" class="btn btn-primary"
                                value="<fmt:message key='tickler.ticklerMain.btnAddTickler'/>"
                                onClick="popupPage('500','800', '<%= request.getContextPath() %>/tickler/ViewAddTickler?updateParent=true&parentAjaxId=<carlos:encode value='<%= parentAjaxId != null ? parentAjaxId : "" %>' context="uriComponent"/>&bFirstDisp=false&messageID=null&demographic_no=<carlos:encode value='<%= demoviewParam != null ? demoviewParam : "" %>' context="uriComponent"/>')">

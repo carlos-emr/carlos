@@ -20,7 +20,7 @@
   Administration report: installed forms, saved records without a form, and faults, each with what to do about it. It shows
   counts only. The choice of lines and their order are part of the address, so the page needs no script.
 
-  Request attribute: availability (AvailabilityPage) from form/nativeHandlers.
+  Request attribute: page (AvailabilityPage) from form/nativeHandlers.
 
   @since 2026-12-22
 --%>
@@ -28,7 +28,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<c:set var="page" value="${requestScope.availability}"/>
 <c:set var="choice" value="${page.choice()}"/>
 <c:set var="root" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
 <fmt:setLocale value="${page.language()}"/>

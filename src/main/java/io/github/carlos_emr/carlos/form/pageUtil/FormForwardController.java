@@ -29,85 +29,60 @@
 
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
-import java.io.IOException;
-import java.net.URLDecoder;
-import java.sql.SQLException;
-
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.commons.codec.CharEncoding;
-import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.gate.FormShortcutRouteResolver;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 
-import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.form.gate.FormShortcutRouteResolver;
+import java.io.IOException;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.SQLException;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+/** Opens a form of a patient by the name that the form has in the list of forms of the clinic. */
+@Controller
+public class FormForwardController {
 
-@PageController
-public class FormForwardController extends PageSupport {
-    private final Logger logger = MiscUtils.getLogger();
-    private final SecurityInfoManager securityInfoManager;
+    private static final Logger LOG = MiscUtils.getLogger();
+
+    private final SecurityInfoManager rights;
     private final RemovedForms removedForms;
 
-    public FormForwardController(SecurityInfoManager securityInfoManager, RemovedForms removedForms) {
-        this.securityInfoManager = securityInfoManager;
+    public FormForwardController(SecurityInfoManager rights, RemovedForms removedForms) {
+        this.rights = rights;
         this.removedForms = removedForms;
     }
 
-    /**
-     * forward to the current specified form, e.g. ../form/formar.jsp?demographic_no=
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @GetOrPostMapping("/form/forwardshortcutname")
+    /** The charts and their lists link to it, and so do eForms that a clinic has installed. */
+    @GetMapping("/form/forwardshortcutname")
     @RequiresSignIn("checks _form for the patient")
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String demographicNo = request.getParameter("demographic_no");
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, demographicNo)) {
+    public String open(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @ModelAttribute FormShortcutForm form) throws SQLException, ServletException, IOException {
+        if (!rights.hasPrivilege(user, "_form", SecurityInfoManager.READ, form.demographic_no())) {
             throw new SecurityException("missing required sec object (_form)");
         }
-
-        String formName = request.getParameter("formname");
-        String appointmentNo = request.getParameter("appointmentNo");
-        String formId = request.getParameter("formId");
-        String provNo = request.getParameter("provNo");
-
         try {
-            if (formName == null || formName.isBlank()) {
-                throw new IllegalArgumentException("Invalid form name");
-            }
-            String strFrm = URLDecoder.decode(formName, CharEncoding.UTF_8);
-            String redirect = request.getContextPath()
-                    + FormShortcutRouteResolver.resolve(demographicNo, strFrm, formId, appointmentNo, provNo);
-            response.sendRedirect(redirect);
-        } catch (SQLException e) {
-            logger.error("Failed to resolve form shortcut path: {}", LogSafe.exceptionTrace(e));
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to resolve form path");
-        } catch (IllegalArgumentException e) {
-            if (logger.isWarnEnabled()) {
-                logger.warn("Invalid form shortcut path requested");
-            }
+            // Some menus and old bookmarks encode the name twice.
+            String name = URLDecoder.decode(StringUtils.defaultString(form.formname()), StandardCharsets.UTF_8);
+            return "redirect:" + FormShortcutRouteResolver.resolve(form.demographic_no(), name, form.formId(),
+                    form.appointmentNo(), form.provNo());
+        } catch (IllegalArgumentException _) {
+            LOG.warn("Invalid form shortcut path requested");
             // A name that the site still knows gets an explanation: its records are kept although nothing opens them.
-            if (!removedForms.explainName(request, response, formName)) {
+            if (!removedForms.explainName(request, response, form.formname())) {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form path");
             }
+            return null;
         }
-        return NONE;
     }
-
 }

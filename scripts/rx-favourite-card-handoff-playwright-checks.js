@@ -33,7 +33,7 @@ async function stageFavourite(rx, favourite) {
   const before = await rx.locator("[id^='drugName_']").count();
   const parses = [];
   const watch = request => {
-    if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/UpdateScript')
+    if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/rx/writeScriptParseInstructions')
       && /action=parseInstructions/.test(request.postData() || '')) parses.push(request.url());
   };
   rx.on('request', watch);

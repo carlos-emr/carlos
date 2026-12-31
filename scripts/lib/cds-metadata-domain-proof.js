@@ -3,15 +3,18 @@
 const h = require('./playwright-harness');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// The address of each page of rows; the names are those of the transport observer.
+const PAGE_ROUTES = {uploads:'cdsUploadList',chunks:'cdsUploadListChunks',patients:'cdsImportListPatients',diagnostics:'cdsImportListDiagnostics'};
+
 async function verifyMetadataPage(receipt, frame, readApi) {
   const observed = receipt.page;
   if (!observed) return;
-  const params = {section:observed.section,limit:observed.limit};
+  const params = {limit:observed.limit};
   if (['uploads','patients'].includes(observed.section)) params.afterKey = observed.afterKey;
   else params.afterId = observed.afterId;
   if (['patients','diagnostics'].includes(observed.section)) params.runId = receipt.runId;
   if (observed.section === 'chunks') params.uploadId = receipt.uploadId;
-  const response = await readApi(frame,'cdsImportStatus',params);
+  const response = await readApi(frame,PAGE_ROUTES[observed.section],params);
   h.assert(response.status === 200 && response.body?.ok === true && Array.isArray(response.body.rows),
     'Independent exact metadata page is unavailable');
   const rows = response.body.rows;
@@ -85,7 +88,7 @@ function createCdsMetadataProver({frame, config, sql, readApi}) {
     let upload;
     if (receipt.uploadId) {
       h.assert(UUID.test(receipt.uploadId), 'Observed upload identity is invalid');
-      const independent = await readApi(frame, 'cdsImportStatus', {section:'upload', uploadId:receipt.uploadId});
+      const independent = await readApi(frame, 'cdsUploadStatus', {uploadId:receipt.uploadId});
       h.assert(independent.status === 200 && independent.body?.ok === true
         && independent.body.upload?.id === receipt.uploadId, 'Independent owner upload receipt is unavailable');
       upload = independent.body.upload;

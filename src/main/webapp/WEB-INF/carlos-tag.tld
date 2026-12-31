@@ -97,6 +97,13 @@
             <type>java.util.Collection</type>
         </attribute>
         <attribute>
+            <description>The errors of the fields, to show them in the same list.</description>
+            <name>fields</name>
+            <required>false</required>
+            <rtexprvalue>true</rtexprvalue>
+            <type>java.util.Map</type>
+        </attribute>
+        <attribute>
             <name>cssClass</name>
             <required>true</required>
         </attribute>
@@ -295,6 +302,12 @@
         <name>tableSortValue</name>
         <function-class>io.github.carlos_emr.carlos.utility.TableSortValues</function-class>
         <function-signature>java.lang.String value(java.lang.Object)</function-signature>
+    </function>
+    <function>
+        <description>The sort key of a report cell that is only known as a text: its type and its value.</description>
+        <name>reportSortKey</name>
+        <function-class>io.github.carlos_emr.carlos.utility.TableSortValues</function-class>
+        <function-signature>io.github.carlos_emr.carlos.utility.TableSortValues$Key reportKey(java.lang.Object)</function-signature>
     </function>
     <function>
         <description>Ten-character lowercase hex cache-busting token derived from BuildInfo (changes with every build).</description>

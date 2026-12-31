@@ -71,6 +71,16 @@ class FlowSheetEditorJspRegressionTest {
     }
 
     @Test
+    void shouldAskWhomTheFlowsheetIsFor_beforeSavingANewOne() throws IOException {
+        String form = Files.readString(EDIT_FLOWSHEET_JSP.resolveSibling("FlowsheetAdd.jsp"), StandardCharsets.UTF_8)
+                .replaceAll("\\s+", " ");
+
+        assertThat(form).containsPattern("<select name=\"scope\"[^>]* required[^>]*> <option value=\"\">")
+                .containsSubsequence("function saveFlowsheet()", "getElementById('theForm').reportValidity()", "return;",
+                        "/admin/FlowsheetAdd'");
+    }
+
+    @Test
     void shouldListOnlyDisplayableRows_onTheFlowsheetPageAndItsPrint() throws IOException {
         // The rules decide which rows a patient's flowsheet has, so the list is read after they ran.
         for (Path page : new Path[] {CHART_FLOWSHEET_PAGE, PRINT_FLOWSHEET_JSP}) {

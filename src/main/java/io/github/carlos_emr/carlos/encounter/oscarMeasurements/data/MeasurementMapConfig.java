@@ -179,13 +179,13 @@ public class MeasurementMapConfig {
         measurementMapDao.persist(mm);
     }
 
-    public void removeMapping(String id, String provider_no) {
+    public void removeMapping(int id, String provider_no) {
         String ident_code = "";
         String loinc_code = "";
         String name = "";
         String lab_type = "";
 
-        MeasurementMap map = measurementMapDao.find(Integer.parseInt(id));
+        MeasurementMap map = measurementMapDao.find(id);
         if (map != null) {
             ident_code = map.getIdentCode();
             loinc_code = map.getLoincCode();
@@ -199,7 +199,7 @@ public class MeasurementMapConfig {
             rb.setProviderNo(provider_no);
             rb.setUpdateDateTime(new Date());
             rb.setTableName("measurementMap");
-            rb.setKeyword(id);
+            rb.setKeyword(String.valueOf(id));
             rb.setTableContent("<id>" + id + "</id><ident_code>" + ident_code + "</ident_code><loinc_code>" + loinc_code + "</loinc_code><name>" + name + "</name><lab_type>" + lab_type + "</lab_type>");
 
             RecycleBinDao recycleBinDao = SpringUtils.getBean(RecycleBinDao.class);

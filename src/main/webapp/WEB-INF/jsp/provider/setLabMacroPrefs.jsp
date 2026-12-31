@@ -52,13 +52,13 @@
         - Page loads existing macros from UserProperty.LAB_MACRO_JSON via SpringUtils
         - User fills form fields or edits raw JSON directly
         - JavaScript assembleJSON() function builds JSON from form or passes through raw JSON
-        - Form submission calls setProviderStaleDate?method=saveLabMacroPrefs
+        - The form is sent to /saveLabMacroPreferences
         - Action validates JSON and persists to UserProperty table
         - JSP displays success or error status on form return
 
     Security:
         - Requires authenticated provider session (checks session.user)
-        - Authorization checked in ProviderPropertyController.saveLabMacroPrefs() for _lab WRITE privilege
+        - LabPreferencesController asks for the right to lab results (_lab write)
         - All outputs escaped with OWASP Encoder (Encode.forHtmlAttribute, Encode.forHtml)
         - JSON parsing errors logged server-side and displayed to user with corrective instructions
         - Tickler assignments limited to active providers in system
@@ -177,7 +177,7 @@ var MSG_CONFIRM_DELETE_ALL = '<carlos:encode value='<%= (String) pageContext.get
  * Purpose:
  *     Converts form-based macro entries into JSON for submission to server.
  *     Called on form submission via onsubmit="return assembleJSON();" to validate
- *     and prepare data before posting to ProviderPropertyController.saveLabMacroPrefs().
+ *     and prepare the data that is sent.
  *
  * Logic:
  *     1. If raw JSON editor is visible (not hidden), bypass form assembly and return
@@ -326,8 +326,7 @@ function toggleMe(el){
     </div>
 </div>
 
-<form name="labMacroPrefsForm" method="post" action="${pageContext.request.contextPath}/setProviderStaleDate" onsubmit="return assembleJSON();">
-<input type="hidden" name="method" value="saveLabMacroPrefs">
+<form name="labMacroPrefsForm" method="post" action="${pageContext.request.contextPath}/saveLabMacroPreferences" onsubmit="return assembleJSON();">
 <div class="container mt-3">
 
 <%

@@ -14,7 +14,7 @@
 package io.github.carlos_emr.carlos.prescript;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchPatientController;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,8 +51,8 @@ class RxPrintFlowRegressionTest {
                 .doesNotContain("${pageContext.request.contextPath}/rx/choosePatient\" method=\"post\"");
 
         PageRoutes.Route searchPatient = PageRoutes.of("/rx/searchPatient");
-        assertThat(searchPatient.controllerType()).isEqualTo(RxSearchPatientController.class);
-        assertThat(searchPatient.page("success")).isEqualTo("/WEB-INF/jsp/rx/Print.jsp");
+        assertThat(searchPatient.controllerType()).isEqualTo(PatientSelectionController.class);
+        assertThat(searchPatient.page()).isEqualTo("/WEB-INF/jsp/rx/Print.jsp");
     }
 
     @Test

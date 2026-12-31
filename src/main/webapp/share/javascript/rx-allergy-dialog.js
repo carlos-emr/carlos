@@ -24,7 +24,7 @@
  * Failure handling for the Rx "Add an Allergy" dialogue (issues #3355 and #3488).
  *
  * The allergy page (ShowAllergies2.jsp) loads the reaction form (AddReaction2.jsp) into the page
- * over AJAX, and the form then saved with a classic POST to /rx/addAllergy2. Two ways that went
+ * over AJAX, and the form then saved with a classic POST to /rx/addAllergy. Two ways that went
  * wrong for a clinician:
  *
  *   - A refused AJAX request (a 403 from CSRFGuard was the #3355 case) had no error handler: the
@@ -48,7 +48,7 @@
  *
  * Nothing here relaxes CSRF protection or the patient binding. The body still carries the form's
  * CSRF-TOKEN field (kept current by CSRFGuard's own submit hook, which runs first in the capture
- * phase) and its demographicNo / formDemographicNo pair, and RxAddAllergyController still checks
+ * phase) and its demographicNo / formDemographicNo pair, and RxAllergyController still checks
  * both. When fetch, FormData or URLSearchParams is unavailable the form is left to post the
  * classic way, exactly as before.
  *
@@ -68,9 +68,9 @@
     var FORM_ID = 'RxAddAllergyForm';
     var SAVE_STATUS_CLASS = 'allergySaveStatus';
     var SAVING_ATTRIBUTE = 'data-allergy-saving';
-    // Set by RxAddAllergyController on a 409 that answers a reused save token, not a stale amendment.
+    // Set by RxAllergyController on a 409 that answers a reused save token, not a stale amendment.
     var SAVE_TOKEN_HEADER = 'X-Allergy-Save-Token';
-    // Set by RxAddAllergyController on a 400 that refuses one entry: the name of the form field.
+    // Set by RxAllergyController on a 400 that refuses one entry: the name of the form field.
     var INVALID_FIELD_HEADER = 'X-Allergy-Invalid-Field';
 
     /**
@@ -87,6 +87,8 @@
         msgReasonHttpStatus: 'the server answered HTTP {0}',
         msgOpenFormFailed: 'The allergy details form could not be opened: {0}. Nothing was saved.',
         msgInactivateFailed: 'The allergy could not be inactivated: {0}. Reload this page to check the'
+            + ' allergy\u2019s current status before trying again.',
+        msgReactivateFailed: 'The allergy could not be reactivated: {0}. Reload this page to check the'
             + ' allergy\u2019s current status before trying again.',
         msgSearchUnavailable: 'The allergy search could not be completed. Try a more specific search term or try again later.',
         msgSearchFailed: 'The allergy search did not complete: {0}. Nothing was saved.',
@@ -111,9 +113,10 @@
 
     /** Which message reports a failure of each allergy-page AJAX route. */
     var REQUESTS = [
-        {route: '/rx/addReaction2', message: 'msgOpenFormFailed'},
-        {route: '/rx/deleteAllergy2', message: 'msgInactivateFailed'},
-        {route: '/rx/searchAllergy2', message: 'msgSearchFailed'}
+        {route: '/rx/addReaction', message: 'msgOpenFormFailed'},
+        {route: '/rx/inactivateAllergy', message: 'msgInactivateFailed'},
+        {route: '/rx/reactivateAllergy', message: 'msgReactivateFailed'},
+        {route: '/rx/searchAllergy', message: 'msgSearchFailed'}
     ];
 
     /** The URL without its query string or fragment; routes are matched on the path alone. */
@@ -142,7 +145,7 @@
     }
 
     /**
-     * Whether text is a year, a year and month, or a day that exists: the rule RxAddAllergyController
+     * Whether text is a year, a year and month, or a day that exists: the rule RxAllergyController
      * applies. The browser's own Date cannot be asked, because Chromium reads 2024-02-30 as 1 March.
      */
     function isStartDate(text) {
@@ -206,23 +209,23 @@
     /**
      * The alert text for a save that was not confirmed.
      *
-     * A 4xx is a refusal: RxAddAllergyController and the filters in front of it refuse before writing
+     * A 4xx is a refusal: RxAllergyController and the filters in front of it refuse before writing
      * anything, so the allergy is known not to be saved. A 5xx, no answer, or an answer that is not
      * the allergy list cannot be read that way (the write may have happened before the failure),
      * so the clinician is told to check the list before adding it again.
      *
-     * Only an answer from /rx/addAllergy2 itself is a refusal. fetch() follows the success redirect,
+     * Only an answer from /rx/addAllergy itself is a refusal. fetch() follows the success redirect,
      * so a 4xx that arrives after a redirect came from what followed the save, and the allergy may
      * well be recorded: that is reported as unconfirmed too.
      *
-     * A 409 from /rx/addAllergy2 can mean a stale amendment (#4410) or an NKDA
+     * A 409 from /rx/addAllergy can mean a stale amendment (#4410) or an NKDA
      * conflict. Ask the clinician to review the current list. A 409 that
      * carries the save-token marker header (#3488) is different: an earlier attempt from this
      * dialogue may already have saved, so it is reported as unconfirmed.
      *
      * @param {number} status the HTTP status, 0 for no answer, or 200 when the answer was not the list
      * @param {Object} [messages] the page's localized messages; English where absent
-     * @param {boolean} [afterRedirect] true when the answer is not /rx/addAllergy2's own
+     * @param {boolean} [afterRedirect] true when the answer is not /rx/addAllergy's own
      * @param {boolean} [saveTokenConflict] true when a 409 carries the save-token marker header
      * @param {string} [invalidField] the form field a 400 says was refused
      * @returns {string} the message shown in the dialogue
@@ -329,13 +332,13 @@
             return response.ok && routeEndsWith(response.url, '/rx/showAllergy');
         }
 
-        /** Whether RxAddAllergyController marked this answer as a save-token conflict (#3488). */
+        /** Whether RxAllergyController marked this answer as a save-token conflict (#3488). */
         function isSaveTokenConflict(response) {
             return !!(response.headers && typeof response.headers.get === 'function'
                 && response.headers.get(SAVE_TOKEN_HEADER) === 'conflict');
         }
 
-        /** The form field RxAddAllergyController refused, or null when it named none. */
+        /** The form field RxAllergyController refused, or null when it named none. */
         function invalidField(response) {
             return response.headers && typeof response.headers.get === 'function'
                 ? response.headers.get(INVALID_FIELD_HEADER) : null;
@@ -358,7 +361,7 @@
          * name=value included, so the server and the WAF see the same body as before. FormData
          * throws when the submitter is not one of the form's submit buttons, and ignores the
          * second argument where it is unsupported; both fall back to the fields alone, which
-         * RxAddAllergyController does not miss.
+         * RxAllergyController does not miss.
          */
         function formData(form, submitter) {
             if (submitter) {
@@ -408,7 +411,7 @@
                     return 'saved';
                 }
                 fail(form, submitter, response.ok ? 200 : response.status,
-                    response.redirected === true || !routeEndsWith(response.url, '/rx/addAllergy2'),
+                    response.redirected === true || !routeEndsWith(response.url, '/rx/addAllergy'),
                     isSaveTokenConflict(response), invalidField(response));
                 return 'failed';
             }, function () {

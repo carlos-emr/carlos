@@ -6,7 +6,7 @@
  * the inbox and archive boxes: nothing pressed Reply All, opened the Sent box, or forwarded more than one line.
  *
  * User path: Schedule ▸ Msg ▸ a message from another provider, also sent to a third one ▸ Reply All
- * (messenger/HandleMessages) ▸ Send Message (messenger/CreateMessage); Msg ▸ Sent
+ * (messenger/ReplyToAll, messenger/ForwardMessage) ▸ Send Message (messenger/CreateMessage); Msg ▸ Sent
  * (messenger/DisplayMessages?boxType=1); the original message ▸ Forward.
  * Asserted: Reply All ticks the sender and the other recipient, not the replying provider, prefixes the
  * subject with "Re:" and quotes every original line; Send delivers one reply to exactly those two; the
@@ -98,7 +98,7 @@ async function workflow(s) {
   let replyText;
   await s.step('Reply All ticks the sender and the other recipient, not the replying provider, and quotes every line', async () => {
     await openMessage();
-    await clickAndLoad(inbox, inbox.locator('button[name="replyAll"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ReplyToAll"]'), '/messenger/ReplyToAll');
     await inbox.locator('#subject').waitFor();
     const recipients = await ticked();
     h.assert(JSON.stringify(recipients) === JSON.stringify([SENDER, OTHER].sort()),
@@ -136,7 +136,7 @@ async function workflow(s) {
   await s.step('Forward keeps every original line on its own quoted line', async () => {
     await toBox(0);
     await openMessage();
-    await clickAndLoad(inbox, inbox.locator('button[name="forward"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ForwardMessage"]'), '/messenger/ForwardMessage');
     await inbox.locator('#subject').waitFor();
     h.assert(await inbox.locator('#subject').inputValue() === `Fwd:${subject}`, 'Forward did not prefix the subject with Fwd:');
     const text = await inbox.locator('textarea[name="message"]').inputValue();

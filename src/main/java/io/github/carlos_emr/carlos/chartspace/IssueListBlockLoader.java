@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.utility.CppUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -44,8 +43,6 @@ import java.util.Set;
  * @since 2026-12-03
  */
 public class IssueListBlockLoader implements ChartSpaceBlockLoader {
-
-    private static final Set<String> CPP_CODES = Set.copyOf(Arrays.asList(CppUtils.cppCodes));
 
     private final String blockId;
     private final boolean resolved;
@@ -93,7 +90,7 @@ public class IssueListBlockLoader implements ChartSpaceBlockLoader {
         List<RowBlockDto.Row> rows = new ArrayList<>();
         Set<Long> listed = new HashSet<>();
         for (CaseManagementIssue issue : issues == null ? List.<CaseManagementIssue>of() : issues) {
-            if (issue.getIssue() == null || CPP_CODES.contains(issue.getIssue().getCode()) || issue.isResolved() != resolved) {
+            if (issue.getIssue() == null || CppUtils.isCppCode(issue.getIssue().getCode()) || issue.isResolved() != resolved) {
                 continue;
             }
             // The legacy unresolved box lists an issue once however often it is linked; the resolved box does not.

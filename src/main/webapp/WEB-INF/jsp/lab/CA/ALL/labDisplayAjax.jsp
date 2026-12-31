@@ -395,20 +395,20 @@
             labForm.label.value = ackForm.label.value;
         }
         var data = new URLSearchParams(new FormData(document.getElementById(labFormId)));
-        changeLabLabel(data, labelid.replace('label_', ''), data.get('label'));
+        changeLabLabel('<%=request.getContextPath()%>/lab/CA/ALL/createLabLabel', data, labelid.replace('label_', ''));
     };
 
     removeLabLabel = function (segmentId) {
         if (!confirm('${carlos:forJavaScript(msgConfirmRemoveLabel)}')) return;
         var data = new URLSearchParams(new FormData(document.getElementById('labLabelForm' + segmentId)));
         data.delete('label');
-        data.set('removeLabel', 'true');
-        changeLabLabel(data, segmentId, '');
+        changeLabLabel('<%=request.getContextPath()%>/lab/CA/ALL/RemoveLabLabel', data, segmentId);
     };
 
     // The preview shows the change only once the server has stored it.
-    changeLabLabel = function (data, segmentId, stored) {
-        CarlosAjax.request('<%=request.getContextPath()%>' + "/lab/CA/ALL/createLabLabel", {
+    changeLabLabel = function (address, data, segmentId) {
+        var stored = data.get('label');
+        CarlosAjax.request(address, {
             method: 'POST', parameters: data.toString(),
             onSuccess: function () {
                 var labelSpanEl = document.getElementById('labelspan_' + segmentId);
@@ -424,7 +424,7 @@
                 if (removeEl) removeEl.hidden = !stored;
             },
             onFailure: function (transport) {
-                alert(transport.status === 400 && !data.has('removeLabel')
+                alert(transport.status === 400
                     ? '${carlos:forJavaScript(msgLabelRequired)}' : '${carlos:forJavaScript(msgLabelNotSaved)}');
             }
         });

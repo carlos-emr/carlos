@@ -42,6 +42,8 @@ import org.apache.commons.csv.CSVPrinter;
  */
 public record AvailabilityPage(String language, AvailabilityReport report, Choice choice, List<Line> lines) {
     static final String ROUTE = "/form/nativeHandlers";
+    /** The same report as a CSV file. */
+    static final String FILE = "/form/nativeHandlersExport";
     private static final String TEXTS = "form.engine.report.";
     private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
@@ -148,23 +150,23 @@ public record AvailabilityPage(String language, AvailabilityReport report, Choic
 
     public String sortUrl(Column column) {
         boolean descending = column == choice.sort() ? !choice.descending() : column.startsDescending;
-        return url(choice.all(), column, descending);
+        return url(ROUTE, choice.all(), column, descending);
     }
 
     public String showUrl(boolean all) {
-        return url(all, choice.sort(), choice.descending());
+        return url(ROUTE, all, choice.sort(), choice.descending());
     }
 
     public String csvUrl() {
-        return FormUrls.add(showUrl(choice.all()), "format", "csv");
+        return url(FILE, choice.all(), choice.sort(), choice.descending());
     }
 
     public String againUrl() {
         return FormUrls.add(showUrl(choice.all()), "again", "true");
     }
 
-    private String url(boolean all, Column sort, boolean descending) {
-        String url = FormUrls.add(ROUTE, "show", all ? "all" : "attention");
+    private String url(String path, boolean all, Column sort, boolean descending) {
+        String url = FormUrls.add(path, "show", all ? "all" : "attention");
         if (choice.kind() != null) url = FormUrls.add(url, "kind", choice.kind().name());
         if (choice.state() != null) url = FormUrls.add(url, "state", choice.state());
         if (!choice.text().isEmpty()) url = FormUrls.add(url, "text", choice.text());

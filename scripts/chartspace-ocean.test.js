@@ -287,6 +287,8 @@ test('the consultation loader gives the toolbar its container, host, section and
   assert.equal(page.win.section, 'consultation', 'without it the toolbar waits for the notes of a chart');
   assert.equal(typeof page.win.eRefer, 'function');
   assert.equal(typeof page.win.attachOceanAttachments, 'function');
+  assert.equal(page.doc.getElementById('ocean').getAttribute('data-erefer-endpoint'), '/carlos/encounter/eRefer',
+    'Ocean reads this attribute, so it stays as it is');
 });
 
 test('Refer queues the chosen attachments first and opens Ocean once they are queued', async () => {
@@ -295,8 +297,8 @@ test('Refer queues the chosen attachments first and opens Ocean once they are qu
   page.refer.click();
   assert.equal(page.opened, 0, 'Ocean must not open before the attachments are queued');
   await page.settle();
-  assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eRefer', method: 'POST', token: 'FAKE-token',
-    body: { method: 'attachOceanEReferralConsult', demographicNo: '41', documents: 'D10|LHL7:20|E30|H40|', waitingBatches: 'ask' } }],
+  assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eReferAttach', method: 'POST', token: 'FAKE-token',
+    body: { demographicNo: '41', documents: 'D10|LHL7:20|E30|H40|', waitingBatches: 'ask' } }],
   'a second click while they are being queued sends nothing');
   assert.equal(page.opened, 1);
   page.refer.click();
@@ -421,8 +423,8 @@ test('changed attachments of an existing Ocean referral are saved, an emptied li
     const page = consultationPage(attachments);
     page.win.attachOceanAttachments();
     await page.settle();
-    assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eRefer', method: 'POST', token: 'FAKE-token',
-      body: { method: 'editOceanEReferralConsult', demographicNo: '41', documents, requestId: '77' } }]);
+    assert.deepEqual(page.requests, [{ url: '/carlos/encounter/eReferEdit', method: 'POST', token: 'FAKE-token',
+      body: { demographicNo: '41', documents, requestId: '77' } }]);
     assert.deepEqual(page.alerts, []);
     page.answer = { ok: false };
     page.win.attachOceanAttachments();

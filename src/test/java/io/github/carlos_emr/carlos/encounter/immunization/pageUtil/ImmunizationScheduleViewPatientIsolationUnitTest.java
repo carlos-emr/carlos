@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * redisplayed after a delete or restore that posted its patient as {@code demoNo}, showed (and
  * offered to change) whichever chart was entered last in any window. {@code ScheduleEdit.jsp}
  * defaulted the "given by" provider to that bean's provider. The controllers are covered by
- * {@link ImmunizationSchedulePatientIsolationUnitTest}; the live check is the
+ * {@link ImmunizationScheduleControllerUnitTest}; the live check is the
  * {@code echart-two-patient-isolation} immunization step.</p>
  *
  * @since 2026-10-16

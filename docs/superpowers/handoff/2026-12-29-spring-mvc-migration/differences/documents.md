@@ -3,6 +3,26 @@
 Form of `differences.md`. The entries `documents-1`, `documents-2`, … come with the code; below are the three lists that came out of the reading for the plan (`plans/documents.md`).
 Everything is read in the source and not run, unless an entry says so. Line numbers: part 1 (branch `base`), 29 December 2026. Classes are named without `Controller`; pages lie below `src/main/webapp/WEB-INF/jsp`.
 
+## Changed, for the register
+
+- documents-1 Forwarding rules of the laboratory. The form of "Administration > Forwarding rules" sends to three addresses `/oscarMDS/ForwardingRulesUpdate`, `/oscarMDS/ForwardingRulesRemoveProvider` and `/oscarMDS/ForwardingRulesClear`.
+  A change is made completely or not at all. A recipient named twice is stored once, removing the last one ends the rule, several equal rules without a recipient become one. A status other than F counts as "new", and `AUTO_FILE_LABS` also
+  understands `true` and `on`. The copy of the page at `/admin/ForwardingRules` is gone. Recordings: the addresses in the form.
+- documents-2 Upload of laboratory files. Each file has its own result, and the reason of a refusal stands beside it. The address answers GET with 405; before, it showed a page without a result. Recordings: the page after an upload.
+- documents-3 Forwarding and signing of a report. The answer for the inbox has the headers of every other JSON answer. A refused post of a page shows the page for 403, 400 or 500. The address of the next page carries only what that
+  page reads. `/lab/CA/ALL/Forward` is gone: no page sent to it. An acknowledgement of a report that was taken from its patient is logged without a patient, no longer with the number 0. Recordings: the redirect after forwarding.
+- documents-4 PathNet reports. A signature and an assignment lock the routing of the report, so neither overwrites the other: an assignment that somebody else changed meanwhile answers 409 and changes nothing. A typed note that looks like
+  an attack is no longer refused by the firewall. `/lab/CA/BC/ViewIndex`, `/lab/CA/BC/ViewReport` and `/lab/ViewLinkReq` answer GET only; their buttons have addresses of their own. Recordings: the addresses in the forms, POST on the three (405).
+- documents-5 A number or a status of a report that is missing or cannot be read answers 400 instead of the failure page: `/oscarMDS/UpdateStatus`, `/oscarMDS/AddReportComment`, `/oscarMDS/ForwardingRulesUpdate`, `/lab/ViewLinkReq`,
+  `/lab/CA/BC/ViewReport`, `/lab/CA/ALL/PrintPDF`. The label of a report answers 204, and 400 if it is blank. Recordings: the status of these requests.
+- documents-6 Typed laboratory report. A date that cannot be read, or that does not exist, shows the form again with everything that was typed and the reason; before, the failure page came and all input was lost, and 30 February was
+  stored as 2 March (DEF-083). The form is sent to `/oscarMDS/SaveManualLab`; `/oscarMDS/SubmitLab` is gone. `/oscarMDS/ViewCreateLab` and `/oscarMDS/ViewCreateLabTest` answer GET only, a number of a test that is no number 400.
+  Test: `LabEntryControllerUnitTest`, `LabEntryControllerTestRowUnitTest`, `ManualLabEntryServiceUnitTest`. Recordings: the address in the form, POST on the two pages (405).
+- documents-7 Print of a report. If the file cannot be made, the report is shown again and says so. Before, the browser stored the failure page as a PDF or RTF file with the name of the patient (DEF-082). Test: `LabPatientReadSecurityUnitTest`.
+  Recordings: none.
+- documents-8 The button "File" of the list of a patient's reports (`/lab/ViewDemographicLab` without a patient) files the ticked reports and documents, and says so when it is refused. Before, every try ended with 400 (DEF-084).
+  Test: `scripts/lab-list-file.test.js`. Recordings: the script of the page.
+
 ## Found, not changed
 
 ### Old page names that public eForms open

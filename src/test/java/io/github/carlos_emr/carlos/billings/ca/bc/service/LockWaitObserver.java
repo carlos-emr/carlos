@@ -28,7 +28,7 @@ import java.util.concurrent.locks.LockSupport;
  *
  * @since 2026-12-19
  */
-final class LockWaitObserver {
+public final class LockWaitObserver {
 
     /** H2: the sessions that wait for a lock the holder's session holds. */
     private static final String H2_WAITS =
@@ -52,7 +52,7 @@ final class LockWaitObserver {
      * @throws SQLException when the wait cannot be read, as on a MariaDB account without the
      *         {@code PROCESS} privilege that the InnoDB tables require
      */
-    static void awaitBlockedBy(Connection holder, Future<?> waiter, String failure) throws SQLException {
+    public static void awaitBlockedBy(Connection holder, Future<?> waiter, String failure) throws SQLException {
         boolean h2 = "H2".equals(holder.getMetaData().getDatabaseProductName());
         long pause = TimeUnit.MILLISECONDS.toNanos(h2 ? 10 : 250);
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);

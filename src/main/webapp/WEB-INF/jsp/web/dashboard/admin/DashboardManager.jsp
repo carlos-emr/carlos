@@ -23,11 +23,8 @@
   Indicator Dashboard Manager: list dashboards and create, edit, activate or inactivate them.
   Features: localized labels, context-safe output encoding, and privilege-aware write controls.
   Request attributes: dashboards (the list), dashboardCanWrite (write controls), editedDashboard
-  (selected dashboard), dashboardName/dashboardDescription (submitted values after a refusal),
-  dashboardRevision (the revision those submitted values came from), and dashboardManagerError
+  (selected dashboard) and, after a refusal, dashboardForm (what was sent) and dashboardManagerError
   (the localized error-message key).
-  Forms: CSRF-protected POST operation=save submits name/description and an optional dashboardId;
-  operation=status submits dashboardId and the explicit desired active state.
 
   @since 2026-11-03
 --%>
@@ -76,8 +73,8 @@
                     <c:if test="${dashboardCanWrite and not dashboard.locked}">
                         <c:url var="editUrl" value="/web/dashboard/admin/DashboardManager"><c:param name="dashboardId" value="${dashboard.id}"/></c:url>
                         <a href="${carlos:forHtmlAttribute(editUrl)}"><fmt:message key="dashboard.dashboardmanager.dashboard.edit"/></a>
-                        <form method="post" action="${carlos:forHtmlAttribute(managerUrl)}" class="d-inline">
-                            <input type="hidden" name="operation" value="status">
+                        <c:url var="setActiveUrl" value="/web/dashboard/admin/DashboardManagerSetActive"/>
+                        <form method="post" action="${carlos:forHtmlAttribute(setActiveUrl)}" class="d-inline">
                             <input type="hidden" name="dashboardId" value="${dashboard.id}">
                             <input type="hidden" name="dashboardRevision" value="${carlos:forHtmlAttribute(dashboard.administrationRevision)}">
                             <input type="hidden" name="active" value="${not dashboard.active}">
@@ -101,11 +98,13 @@
                 <c:otherwise><fmt:message key="dashboard.dashboardmanager.dashboard.edit"/></c:otherwise>
             </c:choose>
         </h2>
-        <form method="post" action="${carlos:forHtmlAttribute(managerUrl)}" id="dashboard-editor">
-            <input type="hidden" name="operation" value="save">
+        <c:url var="saveUrl" value="/web/dashboard/admin/DashboardManagerSave"/>
+        <form method="post" action="${carlos:forHtmlAttribute(saveUrl)}" id="dashboard-editor">
             <c:if test="${not empty editedDashboard}">
                 <input type="hidden" name="dashboardId" value="${editedDashboard.id}">
-                <input type="hidden" name="dashboardRevision" value="${carlos:forHtmlAttribute(dashboardRevision != null ? dashboardRevision : editedDashboard.administrationRevision)}">
+                <%-- After a refusal the form keeps the revision it was sent with: with the one of a newer
+                     dashboard, sending it again would overwrite what somebody else has saved. --%>
+                <input type="hidden" name="dashboardRevision" value="${carlos:forHtmlAttribute(dashboardForm != null ? dashboardForm.dashboardRevision : editedDashboard.administrationRevision)}">
             </c:if>
             <c:if test="${empty editedDashboard}">
                 <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
@@ -114,11 +113,11 @@
             <div class="mb-3">
                 <label for="dashboard-name" class="form-label"><fmt:message key="dashboard.dashboardmanager.dashboard.name"/></label>
                 <input id="dashboard-name" name="name" class="form-control" required maxlength="255"
-                    value="${carlos:forHtmlAttribute(dashboardName != null ? dashboardName : editedDashboard.name)}">
+                    value="${carlos:forHtmlAttribute(dashboardForm != null ? dashboardForm.name : editedDashboard.name)}">
             </div>
             <div class="mb-3">
                 <label for="dashboard-description" class="form-label"><fmt:message key="dashboard.dashboardmanager.dashboard.description"/></label>
-                <textarea id="dashboard-description" name="description" class="form-control" maxlength="255">${carlos:forHtmlContent(dashboardDescription != null ? dashboardDescription : editedDashboard.description)}</textarea>
+                <textarea id="dashboard-description" name="description" class="form-control" maxlength="255">${carlos:forHtmlContent(dashboardForm != null ? dashboardForm.description : editedDashboard.description)}</textarea>
             </div>
             <button type="submit" class="btn btn-primary"><fmt:message key="dashboard.dashboardmanager.dashboard.save"/></button>
             <c:if test="${not empty editedDashboard and not empty dashboardManagerError}">

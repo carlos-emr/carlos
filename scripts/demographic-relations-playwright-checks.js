@@ -84,7 +84,7 @@ async function workflow(s) {
     h.assert(await result.count() === 1, 'The search did not list the second owned patient');
     await ui.clickAndAwaitReload(page, result, { label: 'pick the second owned patient', timeout: TIMEOUT });
     await h.assertNotErrorPage(page, 'Add Relation form');
-    const form = page.locator('form[action$="/demographic/AddRelation"][method="post"]');
+    const form = page.locator('form[action$="/demographic/AddRelationSave"][method="post"]');
     h.assert(await form.locator('input[name="origDemo"]').inputValue() === String(patient), 'The relation form is not for the owned patient');
     h.assert(await form.locator('input[name="linkingDemo"]').inputValue() === String(relative), 'The relation form is not for the second owned patient');
     relation = await form.locator('#relation option').evaluateAll(options => (options.find(o => o.value) || {}).value);
@@ -93,13 +93,13 @@ async function workflow(s) {
 
   await s.step('a GET save is refused and writes nothing', async () => {
     const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
-      `/demographic/AddRelation?origDemo=${patient}&linkingDemo=${relative}&relation=${encodeURIComponent(relation)}`), { maxRedirects: 0 });
+      `/demographic/AddRelationSave?origDemo=${patient}&linkingDemo=${relative}&relation=${encodeURIComponent(relation)}`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `A GET save answered ${response.status()}, not 405`);
     h.assert(relations() === '0', 'A refused GET saved a relation');
   });
 
   await s.step('Add Relationship saves the relation with its flags and notes and lists it', async () => {
-    const form = page.locator('form[action$="/demographic/AddRelation"][method="post"]');
+    const form = page.locator('form[action$="/demographic/AddRelationSave"][method="post"]');
     await form.locator('#relation').selectOption(relation);
     await form.locator('#sdm').check();
     await form.locator('#emergContact').check();

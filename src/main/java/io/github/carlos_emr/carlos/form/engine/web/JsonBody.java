@@ -37,6 +37,7 @@ import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 
@@ -105,6 +106,22 @@ final class JsonBody {
 
     private static RequestRefused tooLarge() {
         return new RequestRefused(413, "The form is too large to send.");
+    }
+
+    /** Token of the editor that the request is about. */
+    String token() throws RequestRefused {
+        return requiredText("token", 200);
+    }
+
+    /** The browser may repeat a receipt after a lost answer, so it has to be the same well-formed value each time. */
+    String receipt() throws RequestRefused {
+        String receipt = requiredText("receipt", 36);
+        try {
+            if (UUID.fromString(receipt).toString().equals(receipt)) return receipt;
+        } catch (IllegalArgumentException _) {
+            // Refused below.
+        }
+        throw new RequestRefused("The field receipt is not valid.");
     }
 
     /** Text field, null when it is absent or null. */

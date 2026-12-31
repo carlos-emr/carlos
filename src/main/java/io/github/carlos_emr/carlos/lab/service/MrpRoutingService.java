@@ -67,7 +67,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * Responsible Provider (MRP) as well, when the clinic has turned Provider Linking Rules on.
  *
  * <p>Called from the three places a report meets a patient: HL7 upload
- * ({@code MessageUploader}), manual lab-to-patient matching ({@code PatientMatchController}) and
+ * ({@code MessageUploader}), manual lab-to-patient matching ({@code LabPatientController}) and
  * manual HRM-to-patient matching ({@code HrmReportModifyController.assignDemographic}). With the
  * switch off no new rule-based access is added; obsolete automatic access is still revoked on
  * a corrected patient match. The legacy no-orderer upload fallback remains available.</p>

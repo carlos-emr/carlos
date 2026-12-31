@@ -58,21 +58,21 @@ function controller(selected = ['101', '102'], contextPath = '/clinic', ticklerF
 }
 
 const cases = [
-  ['confirmAddToDiseaseRegistry', 'addToDiseaseRegistry', { name: 'dxUpdateICD9Code', value: '250' }],
-  ['confirmPatientExclusion', 'excludePatients', { name: 'indicatorId', value: '4245' }],
-  ['confirmPatientStatusUpdate', 'setPatientsInactive', null],
+  ['confirmAddToDiseaseRegistry', 'BulkPatientAddToDiseaseRegistry', { name: 'dxUpdateICD9Code', value: '250' }],
+  ['confirmPatientExclusion', 'BulkPatientExclude', { name: 'indicatorId', value: '4245' }],
+  ['confirmPatientStatusUpdate', 'BulkPatientSetInactive', null],
 ];
 
-for (const [button, method, extra] of cases) {
+for (const [button, address, extra] of cases) {
   test(`${button} posts its form action, protected fields and only selected patients`, () => {
     const run = controller();
-    const fields = [{ name: 'method', value: method }, { name: 'CSRF-TOKEN', value: 'owned-token' }];
+    const fields = [{ name: 'CSRF-TOKEN', value: 'owned-token' }];
     if (extra) fields.push(extra);
-    run.click(button, { action: '/clinic/web/dashboard/display/BulkPatientAction', fields });
+    run.click(button, { action: `/clinic/web/dashboard/display/${address}`, fields });
     assert.equal(run.requests.length, 1);
     const request = run.requests[0];
     assert.equal(request.type, 'POST');
-    assert.equal(request.url, '/clinic/web/dashboard/display/BulkPatientAction');
+    assert.equal(request.url, `/clinic/web/dashboard/display/${address}`);
     assert.deepEqual(JSON.parse(JSON.stringify(request.data)), [...fields, { name: 'patientIds', value: '101,102' }]);
   });
 
@@ -95,24 +95,21 @@ for (const contextPath of ['', '/clinic']) {
   });
 }
 
-for (const hiddenMethod of [[], [{ name: 'method', value: 'old-operation' }]]) {
-  test(`Save Tickler supplies exactly one save operation with ${hiddenMethod.length} surviving method fields`, () => {
-    const fields = [{ name: 'demographics', value: '101,102' }, { name: 'CSRF-TOKEN', value: 'owned-token' },
-      { name: 'messageAppend', value: 'owned recall' }];
-    const run = controller(['101', '102'], '/clinic', [...fields, ...hiddenMethod]);
-    run.click('saveTicklerBtn', {});
-    assert.equal(run.requests.length, 1);
-    assert.equal(run.requests[0].url, '/clinic/web/dashboard/display/AssignTickler');
-    assert.equal(run.requests[0].type, 'POST');
-    assert.deepEqual(JSON.parse(JSON.stringify(run.requests[0].data)),
-      [...fields, { name: 'method', value: 'saveTickler' }]);
-  });
-}
+test('Save Tickler posts the fields of its form', () => {
+  const fields = [{ name: 'demographics', value: '101,102' }, { name: 'CSRF-TOKEN', value: 'owned-token' },
+    { name: 'messageAppend', value: 'owned recall' }];
+  const run = controller(['101', '102'], '/clinic', fields);
+  run.click('saveTicklerBtn', {});
+  assert.equal(run.requests.length, 1);
+  assert.equal(run.requests[0].url, '/clinic/web/dashboard/display/AssignTicklerSave');
+  assert.equal(run.requests[0].type, 'POST');
+  assert.deepEqual(JSON.parse(JSON.stringify(run.requests[0].data)), fields);
+});
 
-for (const [button, method] of cases) {
+for (const [button, address] of cases) {
   test(`${button} prevents concurrent submissions and unlocks after a response`, () => {
     const run = controller();
-    const form = {action: '/clinic/web/dashboard/display/BulkPatientAction', fields: [{name: 'method', value: method}]};
+    const form = {action: `/clinic/web/dashboard/display/${address}`, fields: []};
     run.click(button, form);
     run.click(button, form);
     assert.equal(run.requests.length, 1);
@@ -155,12 +152,11 @@ test('a failed tickler request leaves the dialog open and releases the pending g
   assert.equal(run.buttons.get('saveTicklerBtn').disabled, false);
 });
 
-for (const [button, method] of cases) {
+for (const [button, address] of cases) {
   test(`${button} keeps its window provider while preserving protected fields and selected patients`, () => {
     const a = controller(['101'], '/clinic', [], 'FAKE-provider-A');
     const b = controller(['102'], '/clinic', [], 'FAKE-provider-B');
-    const form = {action: '/clinic/web/dashboard/display/BulkPatientAction',
-      fields: [{name: 'method', value: method}, {name: 'CSRF-TOKEN', value: 'FAKE owned token'}]};
+    const form = {action: `/clinic/web/dashboard/display/${address}`, fields: [{name: 'CSRF-TOKEN', value: 'FAKE owned token'}]};
     b.click(button, form); a.click(button, form);
     for (const [run, provider, selected] of [[a, 'FAKE-provider-A', '101'], [b, 'FAKE-provider-B', '102']]) {
       assert.equal(new URL(run.requests[0].url).searchParams.get('dashboardProviderNo'), provider);

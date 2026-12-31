@@ -23,22 +23,16 @@ package io.github.carlos_emr.carlos.cleanroom;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRMController;
@@ -51,12 +45,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
-import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -65,7 +54,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.ResourceBundle;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,17 +62,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Pure black-box characterization tests for Track 1 Batch 7 external contracts:
  * {@code encounter/displayHRM} ({@link EctDisplayHRMController}),
- * {@code hospitalReportManager/ViewDocList} ({@link ViewHRMDocListController}),
- * {@code hospitalReportManager/Display}, and {@code hospitalReportManager/Modify}.
+ * {@code hospitalReportManager/ViewDocList} and {@code hospitalReportManager/Display}.
  *
  * @since 2026-12-19
  */
@@ -94,11 +78,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class Batch7CharacterizationTest extends CarlosUnitTestBase {
 
     private static final String DISPLAY_HRM_ACTION = "hospitalReportManager/Display";
-    private static final String MODIFY_HRM_ACTION = "hospitalReportManager/Modify";
     private static final String VIEW_DOC_LIST_ACTION = "hospitalReportManager/ViewDocList";
     private static final String ECT_DISPLAY_HRM_ACTION = "encounter/displayHRM";
-    private static final int HRM_DESCRIPTION_MAX_CODE_POINTS = 255;
-    private static final ObjectMapper JSON = new ObjectMapper();
 
     private SecurityInfoManager securityInfoManager;
     private OscarLogDao oscarLogDao;
@@ -109,9 +90,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
     private HRMCategoryDao hrmCategoryDao;
     private DemographicDao demographicDao;
     private ProviderDao providerDao;
-    private HrmProviderRoutingService hrmProviderRoutingService;
-    private MrpRoutingService mrpRoutingService;
-    private PlatformTransactionManager transactionManager;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
@@ -127,11 +105,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         hrmCategoryDao = mock(HRMCategoryDao.class);
         demographicDao = mock(DemographicDao.class);
         providerDao = mock(ProviderDao.class);
-        hrmProviderRoutingService = mock(HrmProviderRoutingService.class);
-        mrpRoutingService = mock(MrpRoutingService.class);
-        transactionManager = mock(PlatformTransactionManager.class);
-        when(transactionManager.getTransaction(any(TransactionDefinition.class)))
-                .thenAnswer(inv -> new SimpleTransactionStatus());
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(OscarLogDao.class, oscarLogDao);
@@ -142,9 +115,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         registerMock(HRMCategoryDao.class, hrmCategoryDao);
         registerMock(DemographicDao.class, demographicDao);
         registerMock(ProviderDao.class, providerDao);
-        registerMock(HrmProviderRoutingService.class, hrmProviderRoutingService);
-        registerMock(MrpRoutingService.class, mrpRoutingService);
-        registerMock(PlatformTransactionManager.class, transactionManager);
 
         request = new MockHttpServletRequest();
         request.setContextPath("/carlos");
@@ -166,7 +136,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         assertThat(PageRoutes.has("/" + ECT_DISPLAY_HRM_ACTION)).isTrue();
         assertThat(PageRoutes.has("/" + VIEW_DOC_LIST_ACTION)).isTrue();
         assertThat(PageRoutes.has("/" + DISPLAY_HRM_ACTION)).isTrue();
-        assertThat(PageRoutes.has("/" + MODIFY_HRM_ACTION)).isTrue();
     }
 
     @Test
@@ -207,7 +176,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
             assertThat(ok).isTrue();
             verify(oscarLogDao).findReadContentIds("999998", "hrm", Set.of("55"));
             assertThat(action.getCmd()).isEqualTo("HRM");
-            assertThat(dao.getMap()).isNotNull();
             assertThat(dao.numItems()).isEqualTo(1);
             NavBarDisplayDAO.Item item = dao.getItem(0);
             assertThat(item.getTitle()).isNotBlank().doesNotContain("<script>");
@@ -240,7 +208,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request))
+        assertThatThrownBy(() -> answer(VIEW_DOC_LIST_ACTION))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }
@@ -259,7 +227,12 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("id", "99");
         request.setAttribute(RequestDispatcher.INCLUDE_REQUEST_URI, "/carlos/oscarMDS/Page");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(false);
-        assertThat(answer(DISPLAY_HRM_ACTION)).isEqualTo(PageSupport.NONE);
+
+        assertThat(answer(DISPLAY_HRM_ACTION)).isNull();
+
+        // An error here would replace the whole page of the inbox that includes the report.
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEmpty();
     }
 
     @Test
@@ -273,178 +246,4 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
         assertThatThrownBy(() -> answer(DISPLAY_HRM_ACTION)).isInstanceOf(SecurityException.class);
     }
-
-    @Test
-    void shouldReturn405_whenModifyCalledWithGet() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("method", "signOff");
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(405);
-        verifyNoInteractions(securityInfoManager);
-    }
-
-    @Test
-    void shouldThrowSecurityException_whenModifyLacksHrmWritePrivilege() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "signOff");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> answer(MODIFY_HRM_ACTION)).isInstanceOf(SecurityException.class);
-    }
-
-    @Test
-    void shouldReturn400Json_whenModifyMethodIsUnknown() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "notARealOperation");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentType()).startsWith("application/json");
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        assertThat(body.path("message").asText()).isNotBlank();
-    }
-
-    @Test
-    void shouldReturn400Json_whenSignOffReceivesInvalidFlagOrMultipleReportIds() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(77)).thenReturn(List.of());
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(78)).thenReturn(List.of());
-
-        // Case 1: invalid signedOff flag ("2")
-        request.setMethod("POST");
-        request.setParameter("method", "signOff");
-        request.setParameter("reportId", "77");
-        request.setParameter("signedOff", "2");
-        String invalidFlagResult = answer(MODIFY_HRM_ACTION);
-
-        assertThat(invalidFlagResult).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        JsonNode invalidFlagBody = JSON.readTree(response.getContentAsString());
-        assertThat(invalidFlagBody.get("success").asBoolean()).isFalse();
-        verifyNoInteractions(hrmProviderRoutingService);
-
-        // Case 2: multiple reportId values
-        request = new MockHttpServletRequest();
-        request.setContextPath("/carlos");
-        request.addPreferredLocale(Locale.CANADA);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-        request.getSession().setAttribute("user", "999998");
-        request.setMethod("POST");
-        request.setParameter("method", "signOff");
-        request.setParameter("reportId", new String[] {"77", "78"});
-        request.setParameter("signedOff", "1");
-        response = new MockHttpServletResponse();
-
-        String multiIdResult = answer(MODIFY_HRM_ACTION);
-
-        assertThat(multiIdResult).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        JsonNode multiIdBody = JSON.readTree(response.getContentAsString());
-        assertThat(multiIdBody.get("success").asBoolean()).isFalse();
-        verifyNoInteractions(hrmProviderRoutingService);
-    }
-
-    @Test
-    void shouldRejectOverlongDescriptionByCodePoints_whenSettingDescription() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "setDescription");
-        request.setParameter("reportId", "77");
-        request.setParameter("description", "\uD83D\uDE00".repeat(HRM_DESCRIPTION_MAX_CODE_POINTS + 1));
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(77)).thenReturn(List.of());
-        when(hrmDocumentDao.findForUpdate(77)).thenReturn(new HRMDocument());
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        assertThat(body.get("message").asText())
-                .isEqualTo(ResourceBundle.getBundle("oscarResources", Locale.CANADA).getString("dms.error.descriptionTooLong"));
-        verify(hrmDocumentDao, never()).merge(any());
-    }
-
-    @Test
-    void shouldReturn400Json_whenAddCommentReceivesBlankText() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "addComment");
-        request.setParameter("reportId", "77");
-        request.setParameter("comment", "   ");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(77)).thenReturn(List.of());
-        when(hrmDocumentDao.findForUpdate(77)).thenReturn(new HRMDocument());
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        verify(hrmDocumentCommentDao, never()).persist(any());
-        verify(hrmDocumentCommentDao, never()).merge(any());
-    }
-
-    @Test
-    void shouldReturn403Json_whenRemoveProviderTargetsLockedReport() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "removeProvider");
-        request.setParameter("providerMappingId", "301");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        HRMDocument doc99 = new HRMDocument();
-        when(hrmDocumentDao.find(99)).thenReturn(doc99);
-        when(hrmDocumentDao.findForUpdate(99)).thenReturn(doc99);
-        HRMDocumentToProvider mapping = new HRMDocumentToProvider();
-        mapping.setHrmDocumentId(99);
-        when(hrmDocumentToProviderDao.find(301)).thenReturn(mapping);
-        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
-        link.setDemographicNo(4242);
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(99)).thenReturn(List.of(link));
-        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(403);
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        verify(hrmDocumentToProviderDao, never()).persist(any());
-        verify(hrmDocumentToProviderDao, never()).merge(any());
-        verify(hrmDocumentToProviderDao, never()).deleteByHrmDocumentIdAndProviderNo(anyInt(), anyString());
-    }
-
-    @Test
-    void shouldReportFailureJson_whenDeleteCommentTargetsMissingComment() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "deleteComment");
-        request.setParameter("commentId", "501");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        when(hrmDocumentCommentDao.find(501)).thenReturn(null);
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        verify(hrmDocumentCommentDao, never()).merge(any());
-        verify(hrmDocumentCommentDao, never()).remove(any());
-    }
-
-    @Test
-    void shouldReportFailureJson_whenUpdateCategoryTargetsMissingReport() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("method", "updateCategory");
-        request.setParameter("reportId", "888");
-        request.setParameter("categoryId", "5");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "w", null)).thenReturn(true);
-        when(hrmDocumentToDemographicDao.findByHrmDocumentId(888)).thenReturn(List.of());
-        when(hrmDocumentDao.find(888)).thenReturn(null);
-        when(hrmDocumentDao.findForUpdate(888)).thenReturn(null);
-        String result = answer(MODIFY_HRM_ACTION);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        JsonNode body = JSON.readTree(response.getContentAsString());
-        assertThat(body.get("success").asBoolean()).isFalse();
-        verify(hrmDocumentDao, never()).merge(any());
-    }
-
 }

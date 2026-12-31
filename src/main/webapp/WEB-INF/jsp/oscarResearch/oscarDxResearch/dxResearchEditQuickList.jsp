@@ -36,8 +36,8 @@
     entry fields and a code search button. Center panel has Add/Remove buttons.
     Right panel shows current items in the list as a multi-select.
 
-    Submits to dxResearchUpdateQuickList which processes add/remove actions
-    and redirects back to dxResearchLoadQuickListItems to reload this page.
+    Each of the two buttons sends the form to its own address, which shows this
+    page again with the changed list.
 
     Request Attributes:
     - quickListName: Name of the quick list being edited
@@ -94,12 +94,6 @@
                 awnd = rs('att', 'dxResearchCodeSearch?codeType=' + codeType + '&xml_research1=' + t0 + '&xml_research2=' + t1 + '&xml_research3=' + t2 + '&xml_research4=' + t3 + '&xml_research5=' + t4 + '&demographicNo=', 600, 600, 1);
                 awnd.focus();
             }
-
-            /** Submits the form with the given forward action (add or remove). */
-            function submitform(target) {
-                document.forms[0].forward.value = target;
-                document.forms[0].submit();
-            }
         </script>
     </head>
 
@@ -122,8 +116,7 @@
     </div>
 </c:if>
 
-        <form action="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchUpdateQuickList" method="post">
-            <input type="hidden" name="forward" value="none"/>
+        <form action="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchAddQuickListItems" method="post">
             <input type="hidden" name="quickListName" value="${carlos:forHtmlAttribute(quickListName)}"/>
 
             <div class="d-flex flex-wrap gap-3 mt-3">
@@ -150,12 +143,11 @@
 
                 <%-- Center: add/remove buttons --%>
                 <div class="d-flex flex-column justify-content-center gap-2">
-                    <input type="button" class="btn btn-primary btn-sm"
-                           value="<fmt:message key="ADD"/> >>"
-                           onclick="submitform('add');">
-                    <input type="button" class="btn btn-secondary btn-sm"
+                    <input type="submit" class="btn btn-primary btn-sm"
+                           value="<fmt:message key="ADD"/> >>">
+                    <input type="submit" class="btn btn-secondary btn-sm"
                            value="<< <fmt:message key="REMOVE"/>"
-                           onclick="submitform('remove');">
+                           formaction="${pageContext.request.contextPath}/oscarResearch/oscarDxResearch/dxResearchRemoveQuickListItems">
                 </div>
 
                 <%-- Right panel: current quick list items --%>

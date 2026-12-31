@@ -8,7 +8,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
-import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -46,8 +45,6 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
     private CaseManagementNote privateRow;
     private CaseManagementNote future;
     private GroupNoteLink link;
-    @org.springframework.beans.factory.annotation.Autowired
-    private DemographicDao demographics;
     @org.springframework.beans.factory.annotation.Autowired
     private SecuserroleDao activeRoleAssignments;
     @org.springframework.beans.factory.annotation.Autowired
@@ -169,10 +166,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         Secrole reporter = new Secrole();
         reporter.setRoleName("doctor");
         when(reporters.getRole("1")).thenReturn(reporter);
-        DemographicDao observedDemographics = mock(DemographicDao.class,
-                org.mockito.AdditionalAnswers.delegatesTo(demographics));
-        CaseManagementViewController action = newController(CaseManagementViewController.class, held, groups, caseManagementNoteDAO,
-                observedDemographics, reporters);
+        GroupNoteLoader loader = newController(GroupNoteLoader.class, held, groups, caseManagementNoteDAO, reporters);
         LoggedInInfo user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         SystemPreferencesDao sysPrefs = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SystemPreferencesDao.class);
@@ -183,9 +177,7 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
         List<CaseManagementNote> copies = new ArrayList<>();
         try (var displays = mockConstruction(NoteDisplayLocal.class,
                 (display, context) -> copies.add((CaseManagementNote) context.arguments().get(1)))) {
-            ArrayList<NoteDisplay> visible = new ArrayList<>();
-            ReflectionTestUtils.invokeMethod(action, "addGroupNotes", user, visible, 202, null);
-            assertThat(visible).hasSize(1);
+            assertThat(loader.load(user, 202)).hasSize(1);
             assertThat(copies).hasSize(1);
             assertThat(copies.getFirst()).isNotSameAs(source);
             assertThat(copies.getFirst().getId()).isEqualTo(shared.getId());
@@ -196,7 +188,6 @@ class CaseManagementGroupNoteHistoryIntegrationTest extends CaseManagementNoteDa
             verify(displays.constructed().getFirst()).setLocation(Integer.toString(owner));
         }
         assertThat(source.getDemographic_no()).isEqualTo(Integer.toString(owner));
-        verify(observedDemographics, never()).getDemographic(anyString());
         entityManager.flush();
         entityManager.clear();
         Object[] ownerFields = (Object[]) entityManager.createNativeQuery(

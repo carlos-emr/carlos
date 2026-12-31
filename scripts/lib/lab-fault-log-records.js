@@ -11,6 +11,7 @@
  */
 'use strict';
 const assert = require('node:assert/strict');
+const {withoutRequestNumber} = require('./server-log');
 
 /** Parse the complete measured journal, retaining only the expected database refusals.
  * The application logs a refusal by its types and frames only: a database quotes the value it refuses, and that
@@ -37,7 +38,7 @@ function faultErrorRecords(text, expectedSqlMessage) {
   }
   for (const line of String(text).split(/\r?\n/)) {
     if (!line.trim()) continue;
-    const header = log4j.exec(line);
+    const header = log4j.exec(withoutRequestNumber(line));
     if (header) {
       finish();
       assert.notEqual(header[2], 'FATAL', 'Unexpected fatal Log4j record');

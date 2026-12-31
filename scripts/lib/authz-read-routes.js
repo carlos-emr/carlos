@@ -20,13 +20,11 @@
  */
 
 /**
- * Routes deliberately kept OUT of every sweep list because their action mutates on a plain GET:
- * report/SetEligibility (DemographicSetEligibilityController) calls setDemographicIneligible() /
- * setDemographicDelete() for each `demoNo` of the request, and the sweep always sends demoNo.
- * A pinned refusal would still be only one loosened gate away from writing to a patient set, so
- * the read sweep never requests it. Documented here as an exclusion, not coverage.
+ * Routes deliberately kept OUT of every sweep list: they change a patient set and take only POST, so the
+ * GET of the sweep is answered with 405 whatever rights the user has and proves nothing about the right.
+ * Documented here as an exclusion, not coverage; PatientSetControllerUnitTest checks their right.
  */
-const MUTATES_ON_GET = ['report/SetEligibility'];
+const POST_ONLY = ['report/SetEligibility', 'report/DemographicSetRemovePatients'];
 
 /** The query string every sweep request carried; `n` is the check's owned demographic_no. */
 function patientQuery(n) {
@@ -37,7 +35,6 @@ const DENIED = {
   er_clerk: [
     'BillingONReview',
     'OscarChartPrint',
-    'Provider/showPersonal',
     'admin/SecuritySearchResults',
     'admin/ViewAddQueue',
     'admin/ViewConfigureEmail',
@@ -54,7 +51,7 @@ const DENIED = {
     'casemgmt/ViewMessages',
     'casemgmt/ViewNewEncounterLayout',
     'common/omdDiseaseList',
-    'demographic/ViewDemographicEditDemographicJs',
+    'demographic/DemographicExtensionScript',
     'demographic/ViewPrintClientLabLabel',
     'demographic/ViewPrintDemoChartLabel',
     'demographic/ViewProContactSearch',
@@ -97,10 +94,12 @@ const DENIED = {
     'oscarMDS/ViewSelectProvider',
     'oscarMDS/ViewSelectProviderAltView',
     'oscarReport/obec',
+    'oscarReport/oscarMeasurements/FrequencyOfRelevantTestsCDMReport',
     'oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport',
     'oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport',
     'oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport',
-    'oscarReport/oscarMeasurements/SelectCDMReport',
+    'oscarReport/oscarMeasurements/PatientsInAbnormalRangeCDMReport',
+    'oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport',
     'oscarReport/oscarMeasurements/SetupSelectCDMReport',
     'oscarReport/reportByTemplate/GenerateReportAction',
     'oscarResearch/oscarDxResearch/ViewCurrentCodeList',
@@ -122,7 +121,7 @@ const DENIED = {
     'provider/ViewProviderChangePassword',
     'provider/ViewProviderDisplayMyGroup',
     'provider/ViewReceptionistFindProvider',
-    'report/DemographicReport',
+    'report/DemographicReportRun',
     'report/DemographicSetEdit',
     'report/DownloadLetter',
     'report/GenerateEnvelopes',
@@ -134,7 +133,7 @@ const DENIED = {
     'rx/ViewRenalDosing',
     'rx/choosePatient',
     'rx/managePharmacy',
-    'rx/searchAllergy2',
+    'rx/searchAllergy',
     'schedule/DateFinal',
     'schedule/FlipView',
     'schedule/TemplateSetting',
@@ -203,8 +202,10 @@ const DENIED = {
     'oscarReport/FluBilling',
     'oscarReport/RptViewAllQueryByExamples',
     'oscarReport/obec',
+    'oscarReport/oscarMeasurements/FrequencyOfRelevantTestsCDMReport',
     'oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport',
-    'oscarReport/oscarMeasurements/SelectCDMReport',
+    'oscarReport/oscarMeasurements/PatientsInAbnormalRangeCDMReport',
+    'oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport',
     'oscarReport/oscarMeasurements/SetupSelectCDMReport',
     'oscarReport/reportByTemplate/GenerateReportAction',
     'oscarResearch/oscarDxResearch/ViewCurrentCodeList',
@@ -218,7 +219,7 @@ const DENIED = {
     'prevention/printPrevention',
     'previewDocs',
     'provider/ViewProviderDisplayMyGroup',
-    'report/DemographicReport',
+    'report/DemographicReportRun',
     'report/DemographicSetEdit',
     'report/DownloadLetter',
     'report/GenerateEnvelopes',
@@ -230,7 +231,7 @@ const DENIED = {
     'rx/ViewSideLinksNoEditFavorites',
     'rx/ViewSideLinksNoEditFavorites2',
     'rx/ViewViewPharmacy',
-    'rx/searchAllergy2',
+    'rx/searchAllergy',
     'schedule/TemplateSetting',
     'searchProfessionalSpecialist',
     'tickler/ListTicklers',
@@ -262,7 +263,8 @@ const DENIED = {
     'documentManager/ViewIncomingDocs',
     'dxCodeSearchICD9JSON',
     'eform/searchLetterAddressee',
-    'encounter/ConsultationLookup2Action',
+    'encounter/ConsultationLookupAllSpecialists',
+    'encounter/ConsultationLookupServices',
     'encounter/CpsoSearch',
     'encounter/ShowAllServices',
     'encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet',
@@ -292,9 +294,11 @@ const DENIED = {
     'oscarReport/FluBilling',
     'oscarReport/RptViewAllQueryByExamples',
     'oscarReport/obec',
+    'oscarReport/oscarMeasurements/FrequencyOfRelevantTestsCDMReport',
     'oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport',
     'oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport',
-    'oscarReport/oscarMeasurements/SelectCDMReport',
+    'oscarReport/oscarMeasurements/PatientsInAbnormalRangeCDMReport',
+    'oscarReport/oscarMeasurements/PatientsMetGuidelineCDMReport',
     'oscarReport/oscarMeasurements/SetupSelectCDMReport',
     'oscarResearch/oscarDxResearch/ViewCurrentCodeList',
     'oscarResearch/oscarDxResearch/ViewDxResearchCustomization',
@@ -307,7 +311,7 @@ const DENIED = {
     'prevention/printPrevention',
     'previewDocs',
     'provider/ViewProviderDisplayMyGroup',
-    'report/DemographicReport',
+    'report/DemographicReportRun',
     'report/DemographicSetEdit',
     'report/DownloadLetter',
     'report/GenerateEnvelopes',
@@ -319,7 +323,7 @@ const DENIED = {
     'rx/ViewPrintDrugProfile2',
     'rx/managePharmacy',
     'rx/searchAllergy',
-    'rx/searchAllergy2',
+    'rx/searchAllergy',
     'schedule/TemplateSetting',
     'searchProfessionalSpecialist',
     'tickler/ListTicklers',
@@ -445,10 +449,10 @@ const BC_BILLING_ERROR_PAGE_REFUSALS = [
     'billing/CA/BC/viewReceivePaymentAction',
   ];
 
-for (const route of MUTATES_ON_GET) {
+for (const route of POST_ONLY) {
   for (const list of [...Object.values(DENIED), ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS]) {
     if (list.includes(route)) throw new Error(`${route} mutates on GET and must not be in a read sweep list`);
   }
 }
 
-module.exports = { DENIED, ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS, MUTATES_ON_GET, patientQuery };
+module.exports = { DENIED, ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS, POST_ONLY, patientQuery };

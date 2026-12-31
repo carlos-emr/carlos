@@ -464,7 +464,7 @@ async function completeTicklerViaEdit(context, listPage, ticklerNo) {
 /**
  * Deletes the tickler carrying `message` from the Completed view of the task list. The ticked row is
  * submitted through Delete, which asks for one native confirmation (#5683) that is accepted here, and
- * the POST to DbTicklerMain must carry the selected id with a Delete submit_form.
+ * the POST to DeleteTicklers must carry the selected id.
  *
  * @param {import('playwright').Page} page the wired task-list page
  * @param {string} message the unique tickler message that identifies the row
@@ -484,7 +484,7 @@ async function deleteTicklerFromList(page, message) {
       page.waitForResponse((response) => {
         const request = response.request();
         return request.method() === 'POST'
-          && new URL(response.url()).pathname.endsWith('/tickler/DbTicklerMain');
+          && new URL(response.url()).pathname.endsWith('/tickler/DeleteTicklers');
       }, { timeout: 30000 }),
       page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
       page.locator("form[name='ticklerform'] input.btn-danger").click(),
@@ -494,8 +494,6 @@ async function deleteTicklerFromList(page, message) {
   const deleteForm = new URLSearchParams(deleteResponse.request().postData() || '');
   assert(deleteForm.getAll('checkbox').includes(selectedTicklerNo),
     `tickler delete POST omitted selected id ${selectedTicklerNo}`);
-  assert(/^d/i.test(deleteForm.get('submit_form') || ''),
-    `tickler delete POST had unexpected submit_form=${deleteForm.get('submit_form')}`);
   await waitForTicklerListReady(page);
 
   await waitForTicklerStatus('D');

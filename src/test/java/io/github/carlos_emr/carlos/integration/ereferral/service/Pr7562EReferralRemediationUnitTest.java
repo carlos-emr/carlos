@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.service;
 
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController;
+import io.github.carlos_emr.carlos.integration.launch.web.EConsultLaunchController;
 import org.mockito.ArgumentCaptor;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -37,8 +41,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -55,12 +58,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcPatientPopulationContext;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionForm;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
-import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
@@ -74,10 +72,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -99,6 +95,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.SimpleTransactionStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
@@ -426,7 +423,6 @@ class Pr7562EReferralRemediationUnitTest {
             }
         };
 
-        SmartFeatureAvailability onAvail = new SmartFeatureAvailability(() -> "ON");
         Clock clock = Clock.fixed(START, ZoneOffset.UTC);
 
         var proxy = new ProxyFactory(new EReferralWorkflowService(
@@ -434,16 +430,13 @@ class Pr7562EReferralRemediationUnitTest {
         proxy.addAdvice(new TransactionInterceptor(txMgr, new AnnotationTransactionAttributeSource()));
         EReferralWorkflowService workflow = (EReferralWorkflowService) proxy.getProxy();
 
-        MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/carlos/ereferral/convert");
-        postReq.setContextPath("/carlos");
-        postReq.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
+        EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
+        IntegrationPages changes = IntegrationPages.of(EReferralWorkflowController.class, sec, reqDao, workflow, cfgDao,
+                commDao, msgLogDao, clock, programsWithEveryPatient()).as(clinician);
 
         // The local conversion is recorded, but no delivery can be queued for a relative route.
-        MockHttpServletResponse r1 = new MockHttpServletResponse();
-        ConvertEConsultToReferralController conv = new ConvertEConsultToReferralController(
-                sec, onAvail, providerOf(reqDao), providerOf(workflow), programsWithEveryPatient());
-        conv.execute(postReq, r1, "FAKE-sr-mut");
-        assertThat(r1.getStatus()).isEqualTo(303);
+        assertThat(changes.post("/ereferral/convertToReferral", "serviceRequestId", "FAKE-sr-mut").getStatus())
+                .isEqualTo(302);
         assertThat(txCommits.get()).isEqualTo(1);
         verify(reqDao).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
         var history = ArgumentCaptor.forClass(EReferralMessageLog.class);
@@ -453,12 +446,7 @@ class Pr7562EReferralRemediationUnitTest {
         assertThat(history.getValue().getNextRetryAt()).isNull();
         org.mockito.Mockito.clearInvocations(msgLogDao);
 
-        // ReconcileEReferralCorrectionController runs locked TX and skips staging for non-https URL.
-        MockHttpServletResponse r2 = new MockHttpServletResponse();
-        ReconcileEReferralCorrectionController rec = new ReconcileEReferralCorrectionController(sec, onAvail, providerOf(reqDao),
-                providerOf(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class)),
-                providerOf(mock(SmartAuditService.class)), providerOf(workflow), programsWithEveryPatient());
-        Map<String, Object> recForm = new HashMap<>();
+        // The end of a review runs in a locked transaction and queues nothing without an https address.
         reqRow.beginCorrectionReview();
         reqRow.setPayloadJson("""
                 {"resourceType":"Bundle","type":"message","entry":[
@@ -467,29 +455,23 @@ class Pr7562EReferralRemediationUnitTest {
                   {"resource":{"resourceType":"ServiceRequest","id":"FAKE-sr-mut","status":"active","intent":"order"}}
                 ]}
                 """);
-        recForm.put("serviceRequestId", "FAKE-sr-mut");
-        recForm.put("correctionVersion", EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version());
-        rec.execute(postReq, r2, Forms.of(ReconcileEReferralCorrectionForm.class, recForm));
-        assertThat(r2.getStatus()).isEqualTo(303);
+        assertThat(changes.post("/ereferral/reconcileCorrection", "serviceRequestId", "FAKE-sr-mut",
+                "correctionVersion", EReferralWorkflowService.pendingReview(reqRow).orElseThrow().version())
+                .getStatus()).isEqualTo(302);
         assertThat(txCommits.get()).isEqualTo(2);
         verify(reqDao, times(2)).findByFhirServiceRequestIdForUpdate("FAKE-sr-mut");
         verify(msgLogDao, never()).persist(any());
 
         // No local send receipt or outgoing row when the direct route is unavailable.
-        MockHttpServletResponse r3 = new MockHttpServletResponse();
-        EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
-        SendEReferralMessageController send = newController(SendEReferralMessageController.class,
-                sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, clock, txMgr, programsWithEveryPatient());
-        send.execute(postReq, r3, "FAKE-sr-mut", "FAKE clinician message");
-        assertThat(r3.getStatus()).isEqualTo(409);
+        assertThat(changes.post("/ereferral/sendMessage", "serviceRequestId", "FAKE-sr-mut",
+                "messageText", "FAKE clinician message").getStatus()).isEqualTo(409);
         verify(commDao, never()).persist(any());
         verify(msgLogDao, never()).persist(any());
 
         // With an https:// partner URL, staging proceeds atomically inside the locked TX.
         relativeCfg.setPccgEndpointUrl("https://partner.example.test/fhir/r4/$process-message");
-        MockHttpServletResponse r4 = new MockHttpServletResponse();
-        conv.execute(postReq, r4, "FAKE-sr-mut");
-        assertThat(r4.getStatus()).isEqualTo(303);
+        assertThat(changes.post("/ereferral/convertToReferral", "serviceRequestId", "FAKE-sr-mut").getStatus())
+                .isEqualTo(302);
         verify(msgLogDao).persist(history.capture());
         assertThat(history.getValue().getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
         assertThat(history.getValue().getSourceEndpoint()).isEqualTo(relativeCfg.getPccgEndpointUrl());
@@ -531,15 +513,13 @@ class Pr7562EReferralRemediationUnitTest {
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/econsult");
         req.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
         MockHttpServletResponse resp1 = new MockHttpServletResponse();
-        MockHttpServletResponse resp2 = new MockHttpServletResponse();
 
         EConsultController econsult = newController(EConsultController.class, sec, launch, bcAvail);
-        econsult.execute(req, resp1, "1001", null, null);
-        assertThat(resp1.getStatus()).isEqualTo(404);
+        req.setParameter("demographicNo", "1001");
+        assertRefused(404, () -> PageRequests.call(econsult, "launch", req, resp1));
 
-        EConsultResumeController resume = new EConsultResumeController(bcAvail, providerOf(launch));
-        resume.execute(req, resp2);
-        assertThat(resp2.getStatus()).isEqualTo(404);
+        assertThat(IntegrationPages.around(new EConsultLaunchController(providerOf(launch)), sec).as(clinician).in("BC")
+                .get("/econsult/resume").getStatus()).isEqualTo(404);
         verifyNoInteractions(launch);
     }
 
@@ -557,13 +537,14 @@ class Pr7562EReferralRemediationUnitTest {
         // Invalid demographicNo -> 400
         MockHttpServletResponse badDemoResp = new MockHttpServletResponse();
         EConsultController badDemo = newController(EConsultController.class, sec, onAvail);
-        badDemo.execute(req, badDemoResp, "not-a-number", null, null);
-        assertThat(badDemoResp.getStatus()).isEqualTo(400);
+        req.setParameter("demographicNo", "not-a-number");
+        assertRefused(400, () -> PageRequests.call(badDemo, "launch", req, badDemoResp));
 
         // Missing per-patient _demographic/_con privilege -> SecurityException
         when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(false);
         EConsultController deniedChart = newController(EConsultController.class, sec, onAvail);
-        assertThatThrownBy(() -> deniedChart.execute(req, badDemoResp, "1001", null, null)).isInstanceOf(SecurityException.class);
+        req.setParameter("demographicNo", "1001");
+        assertThatThrownBy(() -> PageRequests.call(deniedChart, "launch", req, badDemoResp)).isInstanceOf(SecurityException.class);
 
         // Null ContextualLaunchService -> 503
         when(sec.hasPrivilege(clinician, SmartPrivileges.DEMOGRAPHIC, "r", "1001")).thenReturn(true);
@@ -573,8 +554,7 @@ class Pr7562EReferralRemediationUnitTest {
         CaseManagementManager programs = mock(CaseManagementManager.class);
         when(programs.isClientInProgramDomain("999998", "1001")).thenReturn(true);
         EConsultController unavail = new EConsultController(sec, onAvail, providerOf(null), programs, mock(DemographicDao.class));
-        unavail.execute(req, unavailResp, "1001", null, null);
-        assertThat(unavailResp.getStatus()).isEqualTo(503);
+        assertRefused(503, () -> PageRequests.call(unavail, "launch", req, unavailResp));
 
         // The launch service is asked for only when a launch is wanted, not together with the controller.
         ContextualLaunchService lazyLaunch = mock(ContextualLaunchService.class);
@@ -585,9 +565,13 @@ class Pr7562EReferralRemediationUnitTest {
         EConsultController lazyAction = new EConsultController(sec, onAvail, launchProvider, programs, mock(DemographicDao.class));
         verifyNoInteractions(launchProvider);
         MockHttpServletResponse lazyResp = new MockHttpServletResponse();
-        assertThat(lazyAction.execute(req, lazyResp, "1001", null, null)).isEqualTo(PageSupport.NONE);
-        assertThat(lazyResp.getStatus()).isEqualTo(503);
+        assertRefused(503, () -> PageRequests.call(lazyAction, "launch", req, lazyResp));
         verify(launchProvider).getIfAvailable();
+    }
+
+    private static void assertRefused(int status, ThrowingCallable request) {
+        assertThatThrownBy(request).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(status));
     }
 
     /** Every patient is in a program of the clinician. */

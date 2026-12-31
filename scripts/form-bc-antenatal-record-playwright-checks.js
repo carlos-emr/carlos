@@ -65,11 +65,13 @@ async function selectFormsLists(page) {
   });
 }
 
+const ADDRESS_OF_BUTTON = { '#add': '/form/ShowForms', '#delete': '/form/HideForms' };
+
 /** Moves one form between the Select Forms lists with the panel's own button, then waits for the new panel. */
 async function moveForm(page, { button, list, name }) {
   const stale = await page.locator('#dynamic-content #selectForm').elementHandle();
   const posted = page.waitForResponse(r => r.request().method() === 'POST'
-    && new URL(r.url()).pathname.endsWith('/form/select'), { timeout: 30000 });
+    && new URL(r.url()).pathname.endsWith(ADDRESS_OF_BUTTON[button]), { timeout: 30000 });
   await page.locator(`#dynamic-content select[name="${list}"]`).selectOption(name);
   await page.locator(`#dynamic-content ${button}`).click();
   const response = await posted;

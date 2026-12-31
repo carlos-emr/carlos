@@ -33,40 +33,43 @@
  */
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import java.sql.SQLException;
 import java.util.ArrayList;
-import java.util.Enumeration;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Vector;
 
-import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.commn.dao.ReportFilterDao;
+import io.github.carlos_emr.carlos.commn.model.ReportFilter;
 import io.github.carlos_emr.carlos.report.data.ParameterizedSql;
 import io.github.carlos_emr.carlos.report.data.RptReportCreator;
-import io.github.carlos_emr.carlos.report.data.RptReportFilter;
 import io.github.carlos_emr.carlos.util.SqlIdentifierValidator;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
+ * Makes the SQL statement of a configured report from its stored fields and filters.
+ *
  * @author yilee18
  */
+@Component
 public class RptFormQuery {
 
-    /**
-     * The filter checkbox the report filter page renders as {@code filter_<order no>}. Only the
-     * tick is read from the request: the predicate and its date format come from the stored
-     * report filter (#5831). The page's {@code value_<n>} and {@code dateFormat_<n>} hidden
-     * fields are ignored.
-     */
-    static String CHECK_BOX = "filter_";
     static String VARNAME_FORMAT = "startDate\\d|endDate\\d";
+
+    private final RptReportCreator reportCreator;
+    private final ReportFilterDao reportFilters;
+    private final EncounterFormDao encounterForms;
+
+    public RptFormQuery(RptReportCreator reportCreator, ReportFilterDao reportFilters, EncounterFormDao encounterForms) {
+        this.reportCreator = reportCreator;
+        this.reportFilters = reportFilters;
+        this.encounterForms = encounterForms;
+    }
 
     /**
      * Validates that a report table name is a bare, allowlisted SQL identifier (no dots
@@ -76,7 +79,7 @@ public class RptFormQuery {
      * @throws SecurityException if the table name is null, contains dots/schema qualifiers,
      *                           contains invalid characters, or is not an allowlisted form table
      */
-    static void validateTableName(String tableName) {
+    void validateTableName(String tableName) {
         String trimmed = tableName == null ? null : tableName.trim();
         if (trimmed == null || trimmed.indexOf('.') >= 0 || !SqlIdentifierValidator.isValidIdentifier(trimmed)) {
             MiscUtils.getLogger().error("Invalid table name detected in report configuration");
@@ -85,24 +88,21 @@ public class RptFormQuery {
         if ("demographic".equals(trimmed)) {
             return;
         }
-        EncounterFormDao encounterFormDao = SpringUtils.getBean(EncounterFormDao.class);
-        boolean allowlisted = false;
-        if (encounterFormDao != null) {
-            for (EncounterForm form : encounterFormDao.findAll()) {
-                if (trimmed.equals(form.getFormTable())) {
-                    allowlisted = true;
-                    break;
-                }
-            }
-        }
+        boolean allowlisted = encounterForms.findAll().stream().anyMatch(form -> trimmed.equals(form.getFormTable()));
         if (!allowlisted) {
             MiscUtils.getLogger().error("Unlisted table name detected in report configuration");
             throw new SecurityException("Invalid table name in report configuration");
         }
     }
 
-    public ParameterizedSql getQueryStr(String reportId, HttpServletRequest request) throws Exception {
-        RptReportCreator reportCreator = new RptReportCreator();
+    /**
+     * The statement for the rows of a report. It reads the numbers of the matching form records first.
+     *
+     * @param ticked the order numbers of the ticked filters
+     * @param values what was entered for their placeholders, by name
+     * @throws UnknownReportFilterException if a ticked filter is not one of the report's active filters
+     */
+    public ParameterizedSql getQueryStr(int reportId, Set<String> ticked, Map<String, String> values) throws Exception {
 
         // sql:select
         String reportSql = "select " + reportCreator.getSelectField(reportId);
@@ -116,8 +116,8 @@ public class RptFormQuery {
 
         // The WHERE predicates are the report's stored filter definitions; the request only says
         // which ones are ticked and supplies the ${...} placeholder values, which are bound (#5831).
-        List<CheckedFilter> checked = checkedFilters(reportId, request);
-        List<ParameterizedSql> vecVarValue = getQueryValueParameterized(checked, request);
+        List<CheckedFilter> checked = checkedFilters(reportId, ticked);
+        List<ParameterizedSql> vecVarValue = getQueryValueParameterized(checked, values);
 
         for (int i = 0; i < vecVarValue.size(); i++) {
             String tempVal = vecVarValue.get(i).getSql();
@@ -184,38 +184,28 @@ public class RptFormQuery {
         private static final long serialVersionUID = 1L;
 
         UnknownReportFilterException() {
-            super("The report filter selection does not match this report's filters; reload the report filter page.");
+            super("A selected filter is not one of the report's active filters");
         }
     }
 
     /**
-     * Resolves the ticked {@code filter_<order no>} checkboxes to the report's stored, active
-     * filter definitions, in their configured order. The request's hidden {@code value_<n>} and
-     * {@code dateFormat_<n>} fields are deliberately not read: they used to carry the SQL
-     * predicate text itself, which let a caller control the WHERE clause (#5831).
+     * Resolves the ticked filters to the report's stored, active filter definitions, in their
+     * configured order. Only their numbers come from the request: a predicate or a date format from
+     * there would let a caller control the WHERE clause (#5831).
      *
-     * <p>Where two active filters share an order number the page renders duplicate parameter
-     * names and the browser submits the first, so the first stored definition wins here too.</p>
+     * <p>Where two active filters share an order number the page has two boxes of the same name,
+     * and the first stored definition wins.</p>
      *
      * @param reportId the configured report id
-     * @param request the report filter form submission
+     * @param ticked the order numbers of the ticked filters
      * @return the ticked filters, in stored order
-     * @throws SQLException when the report id is invalid or the filters cannot be read
      * @throws UnknownReportFilterException when a ticked filter is not one of the report's active filters
      */
-    List<CheckedFilter> checkedFilters(String reportId, HttpServletRequest request) throws SQLException {
+    List<CheckedFilter> checkedFilters(int reportId, Set<String> ticked) {
         Map<String, CheckedFilter> defined = new LinkedHashMap<>();
-        for (Object row : new RptReportFilter().getNameList(reportId, 1)) {
-            String[] filter = (String[]) row;
-            defined.putIfAbsent(filter[3], new CheckedFilter(filter[1], filter[5]));
-        }
-        Set<String> ticked = new LinkedHashSet<>();
-        Enumeration<String> names = request.getParameterNames();
-        while (names.hasMoreElements()) {
-            String name = names.nextElement();
-            if (name.startsWith(CHECK_BOX)) {
-                ticked.add(name.substring(CHECK_BOX.length()));
-            }
+        for (ReportFilter filter : reportFilters.findByReportIdAndStatus(reportId, 1)) {
+            defined.putIfAbsent(String.valueOf(filter.getOrderNo()), new CheckedFilter(
+                    StringUtils.trimToEmpty(filter.getValue()), StringUtils.trimToEmpty(filter.getDateFormat())));
         }
         if (!defined.keySet().containsAll(ticked)) {
             throw new UnknownReportFilterException();
@@ -230,11 +220,11 @@ public class RptFormQuery {
     }
 
     /**
-     * Binds each ticked filter's {@code ${name}} placeholders to the request parameter of the
+     * Binds each ticked filter's {@code ${name}} placeholders to the entered value of the
      * same name, converting {@code startDateN}/{@code endDateN} from the filter's date format.
      * The predicate text is the stored definition; only the placeholder values come from the request.
      */
-    private List<ParameterizedSql> getQueryValueParameterized(List<CheckedFilter> checked, HttpServletRequest request) throws Exception {
+    private List<ParameterizedSql> getQueryValueParameterized(List<CheckedFilter> checked, Map<String, String> values) throws Exception {
         List<ParameterizedSql> ret = new ArrayList<>();
         for (CheckedFilter filter : checked) {
             String tempVal = filter.predicate();
@@ -243,10 +233,10 @@ public class RptFormQuery {
             Vector vecVarValue = new Vector();
             for (int j = 0; j < vecVar.size(); j++) {
                 if (((String) vecVar.get(j)).matches(VARNAME_FORMAT) && dateFormat.length() > 1) {
-                    vecVarValue.add(RptReportCreator.getDiffDateFormat(request.getParameter((String) vecVar.get(j)),
+                    vecVarValue.add(RptReportCreator.getDiffDateFormat(values.get((String) vecVar.get(j)),
                             dateFormat, "yyyy-MM-dd"));
                 } else {
-                    vecVarValue.add(request.getParameter((String) vecVar.get(j)));
+                    vecVarValue.add(values.get((String) vecVar.get(j)));
                 }
             }
             ret.add(RptReportCreator.getWhereValueClauseParameterized(tempVal, vecVarValue));
@@ -274,16 +264,4 @@ public class RptFormQuery {
         }
         return new ParameterizedSql(sql.toString(), params);
     }
-
-    public String getQueryWhere(Vector vecVarValue) {
-        String ret = "";
-        if (vecVarValue.size() > 0) {
-            ret = (String) vecVarValue.get(0);
-        }
-        for (int i = 1; i < vecVarValue.size(); i++) {
-            ret += " and " + (String) vecVarValue.get(i);
-        }
-        return ret;
-    }
-
 }

@@ -42,7 +42,7 @@ import java.util.List;
  * History or Risk Factors. One class serves all of them; {@link ChartSpaceCppBlocks} registers one
  * bean per issue.
  *
- * <p>It reads what the legacy box reads ({@code CaseManagementView?method=listNotes}): the active
+ * <p>It reads what the legacy box reads ({@code /CaseManagementViewListNotes}): the active
  * notes linked to the issue (not archived, latest revision of each note), in the legacy order
  * (position, then newest observation date), filtered by the chart's CAISI program when there is
  * one. It makes the legacy box's check through the legacy code

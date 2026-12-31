@@ -5,7 +5,7 @@
  *
  * User path: Schedule ▸ Administration ▸ Customize Measurements (admin iframe) ▸ Edit Measurement
  * Group popup ▸ pick a group ▸ Modify Measurement Style ▸ choose a style sheet ▸ OK
- * (POST encounter/oscarMeasurements/EditMeasurementStyle -> EctEditMeasurementStyleController.changeCSS).
+ * (POST encounter/oscarMeasurements/EditMeasurementStyle -> MeasurementStyleSheetController.assign).
  * measurement-type-group-admin covers the types, instructions, group membership and style-sheet
  * upload; get-reject-measurement-groups probes the membership writes. Nothing drives this action, and
  * it is the one that rewrites the clinic's per-group display style.
@@ -90,7 +90,7 @@ async function workflow(s) {
     await editor.waitForLoadState('load');
     await editor.locator('#selectedGroupName').selectOption(gA);
     const landed = editor.waitForEvent('framenavigated', {timeout: 20000,
-      predicate: f => f === editor.mainFrame() && /EditMeasurementGroupStyle|SelectMeasurementGroup/.test(new URL(f.url()).pathname)});
+      predicate: f => f === editor.mainFrame() && /\/SelectMeasurementGroupStyle$/.test(new URL(f.url()).pathname)});
     landed.catch(() => {});
     await editor.getByRole('button', {name: 'Modify Measurement Style', exact: true}).click();
     await landed;
@@ -105,7 +105,7 @@ async function workflow(s) {
   await s.step('OK posts the chosen style sheet and returns to the group list without an error', async () => {
     await editor.locator('select[name="styleSheet"]').selectOption(String(css));
     const post = editor.waitForResponse(r => r.request().method() === 'POST' && /\/oscarMeasurements\/EditMeasurementStyle$/.test(new URL(r.url()).pathname), {timeout: 20000});
-    await editor.locator('input[type="button"][value="OK"]').click();
+    await editor.locator('input[type="submit"][value="OK"]').click();
     const response = await post;
     h.assert(response.status() < 400, `Modify Measurement Style answered HTTP ${response.status()}`);
     const params = new URLSearchParams(response.request().postData() || '');
@@ -125,7 +125,7 @@ async function workflow(s) {
     if (!(b.length === 1 && b[0][1] === gB && b[0][2] === '0')) {
       problems.push(`group B's style row (key ${css}) was changed: ${JSON.stringify(b)}`);
     }
-    h.assert(problems.length === 0, `${problems.join('; ')} -- Modify Measurement Style wrote the style sheet id into the row's primary key (EctEditMeasurementStyleController.changeCSS)`);
+    h.assert(problems.length === 0, `${problems.join('; ')} -- Modify Measurement Style wrote the style sheet id into the row's primary key (MeasurementStyleSheetPersister.assign)`);
   });
   await editor.close().catch(() => {});
 }

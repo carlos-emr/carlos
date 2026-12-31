@@ -75,7 +75,8 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/filters.md](differences/filters.md) | filters-1 to filters-5: what changes when `HttpMethodGuardFilter` goes |
 | [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
 | [differences/group-2.md](differences/group-2.md) | GR2-1, Dnew-group-2-1, Dnew-group-2-2 |
-| [differences/integration.md](differences/integration.md) | integration-1 to integration-49; -14 and -16 to -46 come with the hospital reports, SMART, ONE ID, eReferral, DHDR, OLIS and the sign-in |
+| [differences/integration.md](differences/integration.md) | integration-1 to integration-54; -14 and -16 to -46 come with the hospital reports, SMART, ONE ID, eReferral, DHDR, OLIS and the sign-in |
+| [differences/integration-2.md](differences/integration-2.md) | Dnew-integration-2-1 to Dnew-integration-2-10 |
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
 | [differences/rx-2.md](differences/rx-2.md) | rx-2-1 |
@@ -177,7 +178,7 @@ D154. A missing section flag or note selection could cause a server error. A sec
 
 ## Searching for an allergen
 
-D155. An unreadable allergy search could cause a server error. CARLOS returns 400 before a lookup if it cannot read the submitted JSON object. A valid object still supplies the search text and categories on both prescription screens. `RxAllergySearchJsonUnitTest` checks all four addresses with GET and POST.
+D155. An unreadable allergy search could cause a server error. The search sends the search text and the categories as the fields of its form, and CARLOS returns 400 before a lookup if the search text is missing. `RxAllergyControllerUnitTest` checks both prescription screens.
 
 ## Editing an Ontario bill from an appointment
 
@@ -221,7 +222,7 @@ D165. The notes panel could show a server error when the demographic service ref
 
 ## Allergy search categories
 
-D166. In both the Rx and CarlosRx allergy choosers, ticking a category could send a search with no categories selected. Browsers submit `on` for these four checkboxes and the old search recognized only `true`. Both choosers now search the selected brand names, generic names, ingredients or drug classes. The change applies only to these four fields. JSON searches still supply their own criteria. `RxAllergySearchJsonUnitTest` checks the categories sent to DrugRef for each box, combinations, omitted and repeated fields, explicit booleans and JSON.
+D166. In both the Rx and CarlosRx allergy choosers, ticking a category could send a search with no categories selected. Browsers submit `on` for a checkbox without a value and the search recognizes only `true`. The four checkboxes of every search form now have the value `true`, so the selected brand names, generic names, ingredients or drug classes are searched. `RxAllergyControllerUnitTest` checks the categories for each box, `scripts/typed-text-request-encoding.test.js` checks the boxes.
 
 ## Saved form XML
 
@@ -267,6 +268,151 @@ Dnew-page-4. The SF-36 questionnaire has a doctype now, so the browser draws it 
 Dnew-page-5. A message shows no fields, buttons, labels or style sheets of its writer any more, and none of its elements has an attribute that a script of the page would obey. Text, lists, tables, links and pictures stay. The same holds in the window that writes a message and in the editor of Administration, Help/Resources Link Management. They and the patient list of the Inbox clean such HTML with `carlosPage.clean`; the patient list keeps the buttons that CARLOS has drawn in it. `scripts/carlos-page.test.js` covers it, also with the editor.
 
 Dnew-page-6. Behind the packaged nginx a browser keeps every script and style sheet of CARLOS whose address has the `?v=` of the running build, until the next build. It used to keep those of a fixed list, and got the others again with every page. An address without this value, or with that of another build, is still not kept. `debian/assets/tests/test_nginx_front_door.py` asks for every public script and style sheet of the application.
+## Measurement readings and code mappings
+
+Dnew-chart-1. Two second names are gone, `/encounter/Measurements2` and `/encounter/oscarMeasurements/DeleteData2`. Their callers use `/encounter/Measurements` and `/encounter/oscarMeasurements/DeleteData`. After a deletion the plain name used to show a history without patient and type; it now answers as the second name did, with the history of that type or with the page that closes itself. Every deletion has to name the patient, so a reading of another patient is refused with 400 before anything is deleted; without a patient the rows used to be checked one by one. The ticked readings are deleted in one transaction: when one cannot be, all stay (`MeasurementHistoryPersisterIntegrationTest`). The first ones were gone before. A blank `historyPage` is the first page, and a history without a type answers 400 instead of an empty page. The page that closes itself after a save without script does not reload the window behind it. Therefore Enter in the date field of a new flowsheet reading saves by the script of the page, as the Save button does. `add-measurement-readonly-form.test.js` failed on the page without this. The pages that only show readings (`SetupDisplayHistory`, `SetupHistoryIndex`, `SetupMeasurements`) answer GET only; no page posted to them. `MeasurementHistoryControllerUnitTest`, `MeasurementEntryControllerUnitTest`, `FlowsheetPagesJspIntegrationTest`.
+
+Dnew-chart-2. The pages for the mapping of laboratory codes to LOINC codes took the result to show from the address, so a link with `outcome=success` made them report a change that had not happened. They show only the result of their own request, and the pages that only open (`ViewAddMeasurementMap2`, `ViewViewMeasurementMap`) show none. Replacing a mapping without its code, name, type or new LOINC code removed the old mapping and reported success; it answers 400 and changes nothing. A GET that names a row or a new mapping showed 405; it shows the page and changes nothing. `MeasurementMapControllerUnitTest`.
+
+Dnew-chart-3. `/oscarMeasurement/AddShortMeasurement` without a type or a value answered 200 with an empty body and stored nothing, and without patients 403. All three answer 400. `method=addMeasurements`, which no page or script sends, is gone. `FollowupMeasurementControllerUnitTest`.
+
+Dnew-chart-4. `/encounter/GraphMeasurements` draws the readings of one or two types and answers 400 to any `method`. The medication chart and the chart of a laboratory test have the addresses `GraphMeasurementsMedications` and `GraphMeasurementsLabResults`. The charts `inclRef`, `rxincl`, `lab` and `labRef` are gone; no page linked to them. All three addresses take GET only, and a chart without a type or a test answers 400 instead of an empty picture. The rights are the same, and a locked record is refused before its name is read. `MeasurementGraphControllerUnitTest`, `MeasurementChartLoaderUnitTest`.
+
+Dnew-chart-5. The measurement window of a form asks `/encounter/MeasurementDataByType` for the readings of a type and saves at `/encounter/MeasurementDataSave`, both by POST. `/encounter/MeasurementData` is gone, with the latest values as a script, the save of several values and the readings of a day, which nothing asked for. A request without a valid patient answers 400 instead of 403, as does a save with a type that no catalogue can hold (it was 200 with `success` false) or with an appointment that is no number (it was filed without an appointment). The refusal of a date has the reason in `errors` and no longer `invalidKeys`. An empty appointment writes no error into the log. `MeasurementDataControllerUnitTest`.
+
+Dnew-chart-6. The editor for a clinic's own flowsheets asked one address, `/admin/Flowsheet`, for everything; its 22 operations have addresses of their own (`/admin/Flowsheet…`), reads by GET and changes by POST. The list of template names and the list without a scope, which no page used, are gone, and the answers no longer carry fields that no page reads. A request for an item says whether it is a measurement or a prevention (`kind`), so that each row of the editor opens, changes and removes its own item; Remove took both of one name before. `FlowsheetItemControllerUnitTest`, `FlowsheetRuleControllerUnitTest`, `FlowsheetItemPagesJspIntegrationTest`.
+- Repaired: Remove and Edit of a prevention did nothing. Removing an item that was there twice stored an empty item. Removing a target skipped the one after it. A recommendation without a condition, a measurement type whose validation is missing and a flowsheet of a patient who is gone each broke a whole list. A measurement that was removed and added again was described twice.
+- A flowsheet or an item that does not exist answers 404, and an unreadable number, a rule that cannot be evaluated or a template that cannot be copied 400, where the error page, `success` with nothing changed or a JSON text came before. The forms show their general message in both cases. Removing what is gone already is a success, as before.
+- A flowsheet for one provider or one patient is refused with 400 when the form does not name them. It used to be stored and offered to nobody. A flowsheet whose scope is left at "Select Below" is refused as well, and the page asks for the scope before it sends anything. It used to be stored and offered to the whole clinic by its triggers, but stood in no list of the manager.
+- A stored definition that is no flowsheet answers 400 to every operation and stands in the log. A save answered 400 before as well; showing, adding and removing ended in an error of the server.
+- The column "Graphable" says yes or no; it said "true" for every item. The triggers of a flowsheet stand on lines of their own; the page showed the letters `<br/>`.
+- `FlowsheetControllerUnitTest`, `FlowsheetItemControllerUnitTest`, `FlowsheetRuleControllerUnitTest`.
+
+Dnew-chart-7. The lists of the consultation form have addresses of their own, `/encounter/ConsultationLookupServices`, `ConsultationLookupSpecialists` and `ConsultationLookupAllSpecialists`, GET only. `/encounter/ConsultationLookup2Action` is gone; without a known `method` it answered an empty 200. A request for the specialists of no service or of a number that cannot be read answers 400 instead of an empty list. `ConsultationLookupControllerUnitTest`.
+
+Dnew-chart-8. The editor for the specialists of the consultation directory has an address for each operation: `/encounter/EditSpecialists` opens one (GET), `/encounter/AddSpecialist`, `/encounter/UpdateSpecialist` and `/encounter/DeleteSpecialists` change the directory (POST). `whichType`, `transType` and the button value `delete` are gone; a form that still sends `whichType` is refused with 400, so an open page from before an upgrade cannot add a specialist twice.
+- A specialist who does not exist, or a number that cannot be read, answers 404 or 400. The general error page came before, with status 200.
+- A deletion with a number that cannot be read is refused as a whole. Such a number used to be left out, and the others were deleted.
+- An invalid `referral_no.pattern` in `carlos.properties` leads to the error page with an incident number. Before, every billing number was called invalid, and the number was written to the log.
+- `ConsultationSpecialistControllerUnitTest`, `AddSpecialistJspIntegrationTest`.
+
+Dnew-chart-9. The editors for the institutions and the departments of the consultation directory have an address for each operation: `/encounter/EditInstitutions` and `EditDepartments` open an entry (GET), `AddInstitution`, `UpdateInstitution`, `DeleteInstitutions`, `AddDepartment`, `UpdateDepartment` and `DeleteDepartments` change the directory (POST). `whichType`, `transType` and the button value `delete` are gone, and a request that still sends one of them is refused with 400. `/encounter/ShowAllInstitutions` answers GET only.
+- An institution or a department that does not exist, or a number that cannot be read, answers 404 or 400 when it is opened or updated. The general error page came before. `ShowAllInstitutions` does the same and shows the stored name of the institution; it showed the name that stood in the address.
+- A deletion with a number that cannot be read is refused as a whole. Such a number used to be left out, and the others were deleted.
+- An update leaves the country of an institution as it is. The form has no field for the country, and an update used to empty it.
+- The departments of an institution are replaced in one transaction that locks the institution first. Links that stay are not written again; before, every link was removed and added in a transaction of its own, an error in between lost the rest, and two administrators at the same time could store a link twice (the table has no key).
+- `ConsultationInstitutionControllerUnitTest`, `InstitutionDepartmentPersisterUnitTest`, `InstitutionPagesJspIntegrationTest`.
+
+Dnew-chart-10. The cover page for the fax of a consultation request sends to `/encounter/oscarConsultationRequest/ConsultationFormFaxQueue` and cancels at `ConsultationFormFaxCancel`. Both answer POST only. The common address `ConsultationFormFax` with `method=queue` or `method=cancel` is gone (404).
+- Cancelling worked by GET as well, and a missing or unknown `method` sent the fax.
+- A failure that the page does not expect leads to the general error page with an incident number. Before, the consultation request opened again with status 500.
+- `ConsultationFaxSubmitControllerUnitTest`, `FaxCoverPageJspIntegrationTest`, `Batch5CharacterizationTest`.
+
+Dnew-chart-11. Each button of the consultation request sends to an address of its own: `/encounter/RequestConsultationCreate`, `…CreateAndPrintPreview`, `…CreateAndFax`, `…Update`, `…UpdateAndPrintPreview`, `…UpdateAndFax` and `…PrintPreview`, which prints the form without saving it. All answer POST only. The field `submission` with the text of the button and the common address `/encounter/RequestConsultation` are gone (404).
+- A request without `submission`, or with a text that no button has, saved nothing and still led to the page that confirms a saved request.
+- `submission=And Fax`, the cover page for a stored request without saving it, had no button and is gone.
+- A failure that the page does not expect leads to the general error page with an incident number. Before, the request opened again with status 500.
+- An hour that is not a number, together with PM, is refused with 400 like an impossible date. Before, it ended in an error with status 500.
+- `ConsultationRequestControllerUnitTest`, `ConsultationFormRequestJspIntegrationTest`, `consultation-appointment-date-only.test.js`.
+
+Dnew-chart-12. The chart text that is copied into a consultation request or into the attachments of the BC antenatal record has an address for each kind: `/oscarConsultationRequest/consultationClinicalDataMedications`, `…LongTermMedications`, `…Allergies`, `…IssueNote` and `…RiskFactors`. They answer POST only. The common address `consultationClinicalData` with `method=fetch…` is gone (404).
+- A missing or unknown `method` answered the active medications. A missing or unknown `issueType` answered an empty page with status 200; now it is refused with 400.
+- A patient number that cannot be read is still a 400, now with the error page instead of an empty answer.
+- `InheritedHandlerLogPrivacyUnitTest`, `ConsultationMedicationImportIntegrationTest`.
+
+Dnew-chart-13. The attachments of an Ocean referral go to `/encounter/eReferAttach` (a new referral) and `/encounter/eReferEdit` (a stored one). `/encounter/eRefer` with `method` is gone (404); without a known method it answered an empty page with status 200 and did nothing. The function `eRefer` of the page, which the toolbar of Ocean calls, keeps its name.
+- `OceanEReferralAndNoteManagerCleanRoomUnitTest`, `OceanEReferralAttachmentEditIntegrationTest`, `chartspace-ocean.test.js`.
+
+Dnew-chart-14. A window that comes back from ONE ID on its way to eConsult is sent to `/econsultContinue`, which names the patient before eConsult opens. It was `/econsult?resumed=1`, which is refused with 400 now. `/econsult` answers GET only; it answered POST as well.
+- `EConsultPatientContextMessageUnitTest`, `ContextualLaunchPatientContextUnitTest`, `econsult-resume.test.js`.
+
+Dnew-chart-15. The guideline page answers 400 for a missing or unreadable guideline and an unreadable patient, and 404 for an unknown guideline or patient. It answered 200 with one English sentence, or 500. The published address `guidelineAction` takes `method=list` and `method=detail` by GET and nothing else; without a method it listed the guidelines.
+- `DSGuidelineControllerUnitTest`.
+
+Dnew-chart-16. The popup of the patient photo saves to `/ClientImageSave` and clears at `/ClientImageDelete`. The common address `/ClientImage` with `method` is gone (404); without a known `method` it saved the file. The right for the patient is checked before the file: whoever may not change the patient gets 403 also with a file of a wrong kind, which was 400.
+- `ClientImageControllerTest`, `ClientImageUploadJspIntegrationTest`.
+
+Dnew-chart-17. `/encounter/IncomingEncounter` answers GET only. A provider number or an appointment number that cannot be read, and a value of more than 255 characters, are answered with 400; it was the general error page with status 200. Three branches that no page reaches are gone: `PEAttach=yes` copied a note into the chart of another patient for the popup of the program module that #7238 removed, `demographicSearch` and `splitchart` belonged to pages that are gone. Opening a chart no longer loads the allergies, the prescriptions and the older encounter text, which no page shows.
+- `IncomingEncounterRequestIsolationUnitTest`, `IncomingEncounterAppointmentOwnershipIntegrationTest`.
+
+Dnew-chart-18. The Exit button of the retired encounter editor replaces the sizes of the provider's windows in one step. It deleted them first and stored the new ones after that, so an error between the two lost them.
+- `EncounterLayoutPersisterIntegrationTest`, `EctSaveEncounterPatientIsolationUnitTest`.
+
+Dnew-chart-19. The groups of measurements: each button has an address of its own; the common addresses `SelectMeasurementGroup`, `EditMeasurementGroup` and `MeasurementGroupDecisionSupport` are gone (404). Pages that only show something answer GET only. A name that no group can have is answered with 400; it was 403. After a new name, an added or a removed type and a deleted group the browser is redirected to the next page, where it got the page itself or a page that sent itself on by a script. The group stands in the form and no longer in the session, so two windows with different groups do not change each other's group. `ViewProcessAddMeasurementGroupAction`, which no page used, is gone. "Cancel" on the page that removes a decision support sends nothing; in a window that a script may not close it removed the decision support.
+- `MeasurementGroupControllerUnitTest`, `MeasurementGroupPersisterIntegrationTest`, `MeasurementGroupPagesJspIntegrationTest`.
+
+Dnew-chart-20. The immunization schedule of a patient and the immunization sets of the clinic: each button has an address of its own; `initSchedule`, which was a second name of `loadSchedule`, and `deleteSchedule` are gone (404). `saveSchedule` with `hdnAction` and `deleteImmunizationSet` with `operation` get 400. Pages that only show something answer GET only. After a change the browser is redirected to the schedule or to the list, where it got the page itself; reloading it added the sets to the schedule or stored the new set a second time. An unknown set of the clinic is answered with 404 and a number that cannot be read with 400; both were 500. A new set whose fields have gaps is stored up to the first gap; it was 500.
+- `ImmunizationScheduleControllerUnitTest`, `ImmunizationSchedulePersisterUnitTest`, `ImmunizationPersistersIntegrationTest`, `ImmunizationSchedulePagesJspIntegrationTest`, `ImmunizationSetControllerUnitTest`, `ImmunizationSetGridUnitTest`, `ImmunizationSetPagesJspIntegrationTest`.
+
+Dnew-chart-21. ChartSpace: the header fields that a layout adds, several boxes in one request and the two lists of the layout editor have an address each (`chartspaceHeaderItems`, `chartspace/blocks`, `chartspace/widgetOptionsMeasurements`, `chartspace/widgetOptionsEforms`); `chartspace` with `headerItems` and `chartspace/block` with `ids` get 400, `chartspace/widgetOptions` is gone (404). The layout is saved, set to a preset and reset at `chartspace/layoutSave`, `layoutPreset` and `layoutReset`, the one of the clinic at `layoutClinicSave` and `layoutClinicReset`, and checked at `layoutCheck`; `chartspace/layout` with `method` and `scope` is gone, so an editor that was open during an upgrade has to be loaded again before it can save. A request that names two patients is answered with 400; the first one counted. A program of the chart that is not the provider's own is refused with the page for missing rights; it was a bare 403.
+- `ViewChartSpaceControllerUnitTest`, `ChartSpaceBlockControllerUnitTest`, `ChartSpaceWidgetOptionsControllerUnitTest`, `ChartSpaceRequestValidatorUnitTest`.
+
+Dnew-chart-22. The boxes in the columns of a chart (`/encounter/display…`) know no `json=true` any more: the parameter is ignored and the answer is the box. No page or script sent it. A request without a usable patient or with an unreadable appointment is still answered with 400, without the English sentence of the program in it. The log names types and code locations of a failure, not its text.
+- `EctDisplayRequestIsolationUnitTest`, `EncounterPanelPrivilegeRegressionUnitTest`.
+
+Dnew-chart-23. The chart (`/CaseManagementView`): what a request asks for has an address of its own (`CaseManagementViewNotesPage`, `…Note`, `…ListNotes`, `…ListNotesBatch`, `…Search`, `…AddToDiseaseRegistry`, `…ClientHistorySave`, `…ClientHistoryPrintPreview`). The old values of `method` for these get 400; `CaseManagementView` itself shows the chart whatever other value `method` has, because the save of a note sends the browser on to it. A page of notes, the text of one note and a search answer POST only, as the chart asks for them. The form of the client history sends `socialHistory`, not `cpp.socialHistory`; its row is written in one transaction. A provider number that is no provider number is answered with 400 for one box too, as it was for several; it was 500 there. Gone, because no page led to them: `save`, `saveAndExit`, `viewNotes`, the list of a box as JSON (`json=true`), the buttons “Unlock” of the older chart, whose address showed the chart again and unlocked nothing. The issue lists of ChartSpace always leave out current history, diagnostic notes and past ocular history, as the lists of the chart do; which of the 13 codes they knew depended on which page had been opened since the start of the server. The log names types and code locations of a failure, not its text.
+- `CaseManagementViewPatientIsolationUnitTest`, `CaseManagementViewNoteAccessUnitTest`, `CaseManagementViewFilterUnitTest`, `CaseManagementViewBatchNotesUnitTest`, `ClientHistoryPersisterIntegrationTest`, `CppUtilsUnitTest`.
+
+Dnew-chart-24. Saving an item of a history box whose list address carries `issue_code` without a value (`issue_code=`) is answered with 400 and nothing is stored. It ended in an error of the server.
+- `CaseManagementNoteRevisionConflictUnitTest`.
+
+Dnew-chart-25. The pages of the measurement groups show names of groups, types, style sheets and decision supports as text. A name with a quotation mark or `<` ended the field or the list there, and the button then sent a cut name. Adding a type that the group already has changes nothing, and removing a type removes it also when it is stored twice; both came from older saves and could not be repaired on the page.
+- `MeasurementGroupPagesJspIntegrationTest`, `MeasurementGroupPersisterIntegrationTest`.
+
+Dnew-chart-26. A line break in the heading of a column of an immunization set is shown as a line break again, in the schedule of a patient and in the set of the clinic. The pages showed the letters `<br>`.
+- `ImmunizationSchedulePagesJspIntegrationTest`, `ImmunizationSetPagesJspIntegrationTest`.
+
+Dnew-chart-27. Two people who change the same flowsheet at the same moment both keep their change. The second one stored the definition that had been read before the first one was done, and the first change was lost. A definition without a heading, as an uploaded one can be, no longer stops the editor: the list of its items is empty, and the first item that is added brings the heading.
+- `FlowsheetDefinitionServiceIntegrationTest`, `FlowsheetItemControllerUnitTest`.
+
+Dnew-chart-28. The role of a professional contact travels as a value in the address that the Contacts box of the chart opens. A role with an apostrophe or `&` ended the script or the value, and the window did not open or showed a cut role. A contact of an unknown kind has no link; it had the link of the contact above it.
+- `EctDisplayContactsPhoneUnitTest`.
+
+Dnew-chart-29. The links to a guideline in the summary of a patient (REST) end after the number of the patient. They ended with a leftover of a script, `&parentAjaxId='); return false;`.
+- `DecisionSupportSummaryUnitTest`.
+
+Dnew-chart-30. The list of progress notes of the classic chart: "Program" sorts by the program and "Role" by the role. "Program" sorted by the role and "Role" did nothing. On its Search tab the words Summary and Detailed and the choice of the order work: the button of the form had the name `submit`, which hid the function that they call. A search that names only the patient finds all notes; it ended in an error of the server.
+- `CaseManagementViewFilterUnitTest`.
+
+Dnew-chart-31. The consultation directory. A second click on "Add", or a reload of the page that confirms it, no longer adds a specialist, an institution or a department a second time: the page names the stored entry again. The button that deletes departments says "Delete Department"; it said "Delete Specialist". The log has a line for each deleted department, as for institutions and specialists. The specialists of a service are replaced in one transaction: a number that is not readable is answered with 400 and leaves them as they are, where the first part of the change was stored before. A service that does not exist answers 404. `/encounter/ShowAllServices` takes only GET, as every link uses it, and its links no longer carry the name of the service.
+- `ConsultationServiceControllerUnitTest`, `ConsultationInstitutionControllerUnitTest`, `ConsultationSpecialistControllerUnitTest`, `ConsultationDirectoryPersisterIntegrationTest`, `InstitutionPagesJspIntegrationTest`.
+
+Dnew-chart-32. The window that chooses the patients of a group note shows the error page when it is refused. It was an empty window. The status is the same: 400 for a number that names nothing, 403 without the right to write in the chart or in the chart of a recipient, 409 when the editor has gone on to another note. `GroupNoteSelectControllerUnitTest`.
+
+Dnew-chart-33. Printing the whole chart sends nothing before the PDF is complete and its line is in the log. A print that fails, or one that cannot be logged, shows the error page. The browser was given a broken download before. A note whose issue is missing in the list of issues no longer stops the print, and an unknown patient is answered with 404. (`ChartPrintReadAccessUnitTest`)
+
+Dnew-chart-34. Closing a note without a change showed the image that folds it twice, both with the same id. It is there once. `echart-note-save-order.test.js` closes one. The print of the notes of a range of dates takes an open note whose date is entered without a time; it left such a note out. release/2026.08 has the same fault.
+
+Dnew-chart-35. The question whether the patient agrees to students (setting STUDENT_PARTICIPATION_CONSENT) behaves like the one about informed consent, whose record it writes. Cancel left the box ticked. After a lost answer the box could be used again, which stored the consent a second time; now it stays closed until the chart is opened again, and a message says so. `chart-informed-consent.test.js`. release/2026.08 has the same faults.
+
+## Following a request
+
+Dnew-ftrace-1. Each failure had a random incident number, which stood in one line of the log. The replaced error pages of `ResponseSanitizationFilter`, the mobile and SMART answers with `X-Correlation-ID`, the refused clinical report, the e-mail windows and the page that saves preferences made up numbers of their own. Now a request has one number, made by `RequestNumberListener`. It is the incident number, the reference and the correlation ID of all these answers, and stands as ` [request …]` at the end of the first line of each log event, in `csrf.log` and `waf.log` too. An error page that the container shows, for an exception in an included JSP or after `sendError`, for example for an unknown address, has the number as well; it had none. The scripts that read the log (`server-log.js`, `installed-fault-events.js`, `lab-fault-log-records.js`, `deb-server-log-audit.sh`) take the number off before they compare. The new file `requests.log` has the count and times of each declared address, HTTP method and class of answers for every hour; seven older files are kept. `RequestTracingTomcatIntegrationTest`, `LogLineUnitTest`, `RequestTimingsUnitTest`, `ErrorPageLoggerUnitTest`, `EmailComposeControllerUnitTest`, `ManageEmailsControllerResendUnitTest` and `ProviderUpdatePreferenceJspIntegrationTest` cover this.
+Dnew-chart-36. The list of consultation requests says when a date was not readable and does not limit it. It opened without the limit and said nothing, and what had been typed went into the log. The other date still counts. `ConsultationControllerUnitTest`. An `offset` or `limit` that is not a number no longer refuses the page, which then begins at the first request.
+
+Dnew-chart-37. Types of measurements (Administration, Customize Measurements). After Delete the browser is at the address of the list, so reloading the page deletes nothing again and asks nothing. A number of a type that cannot be read is answered with 400; it was 500. The form for a new type is shown with its rules after each answer, also when its address is called directly. The confirmation above the forms stands in a list like all other messages. `MeasurementTypeControllerUnitTest`, `MeasurementTypePagesJspIntegrationTest`.
+
+Dnew-chart-38. Deleting one of several measuring instructions of a type leaves the type in its groups. It was taken out of all groups with the first instruction, although the type was still there, so the entry page of a group lost its field. It goes with the last one. `MeasurementTypePersisterIntegrationTest`. release/2026.08 has the same fault.
+
+Dnew-chart-39. A measuring instruction that has just been added is used by the charts at once, as a new type is. Where a flowsheet asks for a type, it shows the newest instruction of the type with the rule for the values, and takes both from a list in memory. Nobody renewed that list after this change, so the page went on with the instruction and the rule of before until some other change of the types or a restart. `MeasurementTypeControllerUnitTest`. release/2026.08 has the same fault.
+
+Dnew-chart-40. Style sheets of the groups of measurements (Administration, Customize Measurements). After Delete the browser is at the address of the list, and after a change of the style sheet of a group at the address of the groups, so reloading the page sends nothing again. OK on the page of a group while the clinic has no style sheet yet goes back to the groups; it was an error page. A number that cannot be read is answered with 400 and changes nothing. Such a number of a style sheet to delete was taken for 0, which removed every group without a style sheet from the list of groups; the page itself never sends one. The choice for a group was answered with 500, a name that no group can have with 403. An empty file is answered with 400 and the form. A name whose file cannot be written is not stored either, and a file is deleted only when its name is. The confirmation above the form stands in a list like all other messages. The lists of the types and of the style sheets, their forms and the list of the groups answer GET only; nothing sent a POST there. `MeasurementStyleSheetControllerUnitTest`, `MeasurementStyleSheetPersisterIntegrationTest`, `MeasurementStyleSheetPagesJspIntegrationTest`.
+
+Dnew-chart-41. Administration report on the installed forms: the CSV file has an address of its own, `/form/nativeHandlersExport`, with the same rights and the same choice of lines. `format=csv` at the address of the page is answered with 400; the link on the page was its only sender, so only a page that was open during the upgrade has to be loaded again. `AvailabilityPageUnitTest`, `NativeFormListsJspIntegrationTest`.
+
+Dnew-chart-42. Administration, Select Forms: hiding a form that is hidden already changes nothing. Every shown form lost one place, so the first form disappeared from the menu of the chart too. The panel of a second administrator, or one that had been open for a while, still offers such a form. `SelectFormsSharedOrderUnitTest`. release/2026.08 has the same fault.
+
+Dnew-chart-43. Administration, Select Forms. Add, Delete, Move Up and Move Down have an address each: `/form/ShowForms`, `/form/HideForms`, `/form/MoveFormsUp`, `/form/MoveFormsDown`. `/form/select` answers nothing any more, and `/form/setupSelect`, the panel, answers GET only; only the panel itself sent there. All that a button changes is stored together or not at all, and two administrators who press at the same time change the list one after the other. The panel works on a page of its own as well, where its buttons did nothing. A form whose name has a comma stays selected after a move. `SelectFormsPanelIntegrationTest`, `EncounterFormMenuPersisterIntegrationTest`.
+
+Dnew-chart-44. RH immune globulin. A form or a change that names a pregnancy which somebody has closed meanwhile is refused like any other pregnancy that is not open; it was opened again. The answers, their texts and the entries in the log of the clinic are the same. `RhImmuneGlobulinControllerUnitTest`, `RhImmuneGlobulinPersisterIntegrationTest`.
+
+Dnew-chart-45. Administration, Import Form Data. A file that is no ZIP archive shows the message that the archive could not be imported and the form; it was an error page. The form answers GET only. `FrmXmlUploadControllerSecurityUnitTest`.
+
+Dnew-chart-46. The Vascular Tracker and the other forms with a list of measurements find that list also when CARLOS runs from the packed WAR. A stored record that cannot be read gives the error page with an incident number, which the log has as well; the log had nothing. `FrmFormPatientIsolationUnitTest`.
+
+Dnew-chart-47. `/form/forwardshortcutname`, which opens a form by its name, answers GET only. All links to it are links. `FormForwardControllerUnitTest`.
+
+Dnew-chart-48. Dashboards: the export of the rows behind an indicator answers POST only, as the page sends it, and its file is always called `indicator_data-` and the time; no page sent another name for it. `ExportResultsControllerUnitTest`.
 
 ## Test fixtures
 

@@ -24,7 +24,7 @@
  * Failure handling for the Rx "Add an Allergy" dialogue (issues #3355 and #3488).
  *
  * The allergy page (ShowAllergies2.jsp) loads the reaction form (AddReaction2.jsp) into the page
- * over AJAX, and the form then saved with a classic POST to /carlosrx/addAllergy2. Two ways that went
+ * over AJAX, and the form then saved with a classic POST to /carlosrx/addAllergy. Two ways that went
  * wrong for a clinician:
  *
  *   - A refused AJAX request (a 403 from CSRFGuard was the #3355 case) had no error handler: the
@@ -48,7 +48,7 @@
  *
  * Nothing here relaxes CSRF protection or the patient binding. The body still carries the form's
  * CSRF-TOKEN field (kept current by CSRFGuard's own submit hook, which runs first in the capture
- * phase) and its demographicNo / formDemographicNo pair, and RxAddAllergyController still checks
+ * phase) and its demographicNo / formDemographicNo pair, and RxAllergyController still checks
  * both. When fetch, FormData or URLSearchParams is unavailable the form is left to post the
  * classic way, exactly as before.
  *
@@ -68,7 +68,7 @@
     var FORM_ID = 'RxAddAllergyForm';
     var SAVE_STATUS_CLASS = 'allergySaveStatus';
     var SAVING_ATTRIBUTE = 'data-allergy-saving';
-    // Set by RxAddAllergyController on a 409 that answers a reused save token, not a stale amendment.
+    // Set by RxAllergyController on a 409 that answers a reused save token, not a stale amendment.
     var INVALID_FIELD_HEADER = 'X-Allergy-Invalid-Field';
     var SAVE_TOKEN_HEADER = 'X-Allergy-Save-Token';
 
@@ -110,9 +110,10 @@
 
     /** Which message reports a failure of each allergy-page AJAX route. */
     var REQUESTS = [
-        {route: '/carlosrx/addReaction2', message: 'msgOpenFormFailed'},
-        {route: '/carlosrx/deleteAllergy2', message: 'msgStatusChangeFailed'},
-        {route: '/carlosrx/searchAllergy2', message: 'msgSearchFailed'}
+        {route: '/carlosrx/addReaction', message: 'msgOpenFormFailed'},
+        {route: '/carlosrx/inactivateAllergy', message: 'msgStatusChangeFailed'},
+        {route: '/carlosrx/reactivateAllergy', message: 'msgStatusChangeFailed'},
+        {route: '/carlosrx/searchAllergy', message: 'msgSearchFailed'}
     ];
 
     /** The URL without its query string or fragment; routes are matched on the path alone. */
@@ -141,7 +142,7 @@
     }
 
     /**
-     * Whether text is a year, a year and month, or a day that exists: the rule RxAddAllergyController
+     * Whether text is a year, a year and month, or a day that exists: the rule RxAllergyController
      * applies. The browser's own Date cannot be asked, because Chromium reads 2024-02-30 as 1 March.
      */
     function isStartDate(text) {
@@ -205,23 +206,23 @@
     /**
      * The alert text for a save that was not confirmed.
      *
-     * A 4xx is a refusal: RxAddAllergyController and the filters in front of it refuse before writing
+     * A 4xx is a refusal: RxAllergyController and the filters in front of it refuse before writing
      * anything, so the allergy is known not to be saved. A 5xx, no answer, or an answer that is not
      * the allergy list cannot be read that way (the write may have happened before the failure),
      * so the clinician is told to check the list before adding it again.
      *
-     * Only an answer from /carlosrx/addAllergy2 itself is a refusal. fetch() follows the success redirect,
+     * Only an answer from /carlosrx/addAllergy itself is a refusal. fetch() follows the success redirect,
      * so a 4xx that arrives after a redirect came from what followed the save, and the allergy may
      * well be recorded: that is reported as unconfirmed too.
      *
-     * A 409 from /carlosrx/addAllergy2 itself can indicate a stale amendment (#4410)
+     * A 409 from /carlosrx/addAllergy itself can indicate a stale amendment (#4410)
      * or an NKDA conflict. Ask the clinician to review the current list. A 409 that
      * carries the save-token marker header (#3488) is different: an earlier attempt from this
      * dialogue may already have saved, so it is reported as unconfirmed.
      *
      * @param {number} status the HTTP status, 0 for no answer, or 200 when the answer was not the list
      * @param {Object} [messages] the page's localized messages; English where absent
-     * @param {boolean} [afterRedirect] true when the answer is not /carlosrx/addAllergy2's own
+     * @param {boolean} [afterRedirect] true when the answer is not /carlosrx/addAllergy's own
      * @param {boolean} [saveTokenConflict] true when a 409 carries the save-token marker header
      * @returns {string} the message shown in the dialogue
      */
@@ -242,7 +243,7 @@
         return format(message(messages, name), describeStatus(code, messages));
     }
 
-    /** Whether RxAddAllergyController marked this answer as a save-token conflict (#3488). */
+    /** Whether RxAllergyController marked this answer as a save-token conflict (#3488). */
     function isSaveTokenConflict(response) {
         return !!(response.headers && typeof response.headers.get === 'function'
             && response.headers.get(SAVE_TOKEN_HEADER) === 'conflict');
@@ -354,7 +355,7 @@
          * name=value included, so the server and the WAF see the same body as before. FormData
          * throws when the submitter is not one of the form's submit buttons, and ignores the
          * second argument where it is unsupported; both fall back to the fields alone, which
-         * RxAddAllergyController does not miss.
+         * RxAllergyController does not miss.
          */
         function formData(form, submitter) {
             if (submitter) {
@@ -403,7 +404,7 @@
                     return 'saved';
                 }
                 fail(form, submitter, response.ok ? 200 : response.status,
-                    response.redirected === true || !routeEndsWith(response.url, '/carlosrx/addAllergy2'),
+                    response.redirected === true || !routeEndsWith(response.url, '/carlosrx/addAllergy'),
                     isSaveTokenConflict(response), response.headers?.get?.(INVALID_FIELD_HEADER));
                 return 'failed';
             }, function () {
@@ -476,7 +477,9 @@
          * can neither confirm the write nor replace its warning.
          */
         function reportRequestFailure(url, status) {
-            var id = routeEndsWith(url, '/carlosrx/deleteAllergy2') ? 'allergyChangeStatus' : 'allergyRequestStatus';
+            var changesStatus = routeEndsWith(url, '/carlosrx/inactivateAllergy')
+                || routeEndsWith(url, '/carlosrx/reactivateAllergy');
+            var id = changesStatus ? 'allergyChangeStatus' : 'allergyRequestStatus';
             var region = doc.getElementById(id);
             if (!region) {
                 region = newRegion('allergyRequestStatus');

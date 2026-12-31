@@ -216,6 +216,25 @@
         <constructor-arg ref="oneIdClock"/>
     </bean>
 
+    <bean id="oneIdUaoAssignmentService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAssignmentService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdUaoAuthorityDaoImpl"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
+        <constructor-arg ref="oneIdTokenCleanupQueueDaoImpl"/>
+        <constructor-arg ref="smartGrantRevocationCollaborator"/>
+        <constructor-arg ref="oneIdUaoAuditService"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="oneIdClock"/>
+    </bean>
+
+    <bean id="oneIdUaoAuditService"
+          class="io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoAuditService"
+          lazy-init="true">
+        <constructor-arg ref="oneIdSecurityAuditService"/>
+        <constructor-arg ref="securityDao"/>
+    </bean>
+
     <!-- Reads a verified grant's sealed launch parameters (toolbar addresses, inheritance
          identifier, professional designations) for provincial service calls. -->
     <bean id="oneIdLaunchContextResolver"

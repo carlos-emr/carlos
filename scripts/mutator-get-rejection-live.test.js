@@ -44,8 +44,8 @@ test('every class the contract registers resolves to at least one route', () => 
 test('a controller resolves to its own addresses', () => {
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete'),
     ['admin/SecurityDelete']);
-  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController'),
-    ['admin/clinicNbrManage']);
+  assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.ClinicNumberController#add'),
+    ['admin/clinicNbrManageAdd']);
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.admin.web.NoSuchController'), []);
 });
 
@@ -74,14 +74,12 @@ test('the parser fails loudly if the contract block is renamed', () => {
 });
 
 test('a mutator registered through a String constant is driven like a quoted one', () => {
-  // The contract names the two ChartSpace mutators once, as constants. Reading only
-  // quoted names dropped both routes while the count assertions above still passed.
+  // The contract names the schedule's status controller once, as a constant. Reading only
+  // quoted names dropped its route while the count assertions above still passed.
   const classes = unconditionalMutatorClasses();
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutController'));
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController'));
   const routes = mutatorRoutes().routes.map((entry) => entry.route);
-  assert.ok(routes.includes('encounter/chartspace/layout'));
-  assert.ok(routes.includes('encounter/chartspace/photo'));
+  assert.ok(routes.includes('schedule/workspace/status'));
 
   const synthetic = [
     'private static final String SAVE = "io.example.SaveController";',
@@ -162,13 +160,12 @@ test('405 is what the contract actually does, not a guess', () => {
   assert.equal(EXPECTED_STATUS, 405);
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
   // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
-  // address does not declare. Only these declare GET as well, and refuse it in the handler.
-  const refusingThemselves = ['/encounter/oscarConsultationRequest/ConsultationFormFax', '/oscarMDS/FileLabsOnBehalf'];
+  // address does not declare. No address of these classes declares GET.
   const mutators = new Set(unconditionalMutatorClasses());
   const alsoGet = pageRoutes()
     .filter(({ controller, methods }) => mutators.has(controller) && methods.join() !== 'POST')
     .map(({ address }) => address);
-  assert.deepEqual(alsoGet.filter((address) => !refusingThemselves.includes(address)), []);
+  assert.deepEqual(alsoGet, []);
 });
 
 test('each wrong status is explained as what it means, not just as "not 405"', () => {
@@ -297,7 +294,7 @@ test('the province predicate is the interceptor\'s own', () => {
     && BC_ONLY_ROUTE.test('saveQuickBillingBC') && !BC_ONLY_ROUTE.test('billing/CA/BC'));
 });
 
-test('the demographic merge resolves to admin/MergeRecords instead of the view gate', () => {
+test('merging and unmerging patients resolve to their own addresses instead of the view gate', () => {
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController'),
-    ['admin/MergeRecords']);
+    ['admin/MergePatientRecords', 'admin/UnmergePatientRecords']);
 });

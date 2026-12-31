@@ -433,6 +433,96 @@ class MessagingManagerUnitTest extends CarlosUnitTestBase {
     }
 
     // -----------------------------------------------------------------------
+    // setStatusOfMessages
+    // -----------------------------------------------------------------------
+
+    @Nested
+    @DisplayName("setStatusOfMessages")
+    class SetStatusOfMessages {
+
+        @BeforeEach
+        void openMailbox() {
+            lenient().when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+            OscarCommLocations firstClinic = new OscarCommLocations();
+            firstClinic.setId(37);
+            OscarCommLocations secondClinic = new OscarCommLocations();
+            secondClinic.setId(38);
+            lenient().when(mockOscarCommLocationsDao.findByCurrent1(1)).thenReturn(List.of(firstClinic, secondClinic));
+        }
+
+        private MessageList received(int location, int facility) {
+            MessageList row = new MessageList();
+            row.setProviderNo("999998");
+            row.setRemoteLocation(location);
+            row.setDestinationFacilityId(facility);
+            row.setStatus("sent");
+            return row;
+        }
+
+        @Test
+        void shouldChangeOnlyWhatArrivedAtThisClinic_whenTheProviderNumberIsUsedElsewhere() {
+            grantMsgWritePrivilege();
+            MessageList legacy = received(0, 0);
+            MessageList firstClinic = received(37, 0);
+            MessageList secondClinic = received(38, -1);
+            MessageList otherClinic = received(99, 0);
+            MessageList otherFacility = received(37, 9);
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 100L))
+                    .thenReturn(List.of(legacy, firstClinic, otherClinic, secondClinic, otherFacility));
+
+            assertThat(manager.setStatusOfMessages(loggedInInfo, List.of(100L), MessageList.STATUS_READ)).isZero();
+
+            assertThat(List.of(legacy, firstClinic, secondClinic)).extracting(MessageList::getStatus).containsOnly("read");
+            assertThat(List.of(otherClinic, otherFacility)).extracting(MessageList::getStatus).containsOnly("sent");
+            verify(mockMessageListDao, times(3)).merge(any());
+        }
+
+        @Test
+        void shouldGoOnAndCount_whenSomeMessagesCannotBeChanged() {
+            grantMsgWritePrivilege();
+            MessageList first = received(0, 0);
+            MessageList last = received(0, 0);
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 100L)).thenReturn(List.of(first));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 200L))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("FAKE text of the message"));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 300L)).thenReturn(List.of(received(99, 0)));
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 400L)).thenReturn(List.of());
+            when(mockMessageListDao.findByProviderNoAndMessageNo("999998", 500L)).thenReturn(List.of(last));
+
+            try (LogCapture logs = LogCapture.forLogger(MessagingManagerImpl.class)) {
+                assertThat(manager.setStatusOfMessages(loggedInInfo, Arrays.asList(100L, 200L, 300L, 400L, null, 0L, -5L, 500L),
+                        MessageList.STATUS_DELETED)).as("200, 300 and the three that are no message numbers").isEqualTo(5);
+
+                assertThat(logs.messages()).singleElement().asString().contains("200", "DataRetrievalFailureException")
+                        .doesNotContain("FAKE text");
+            }
+            assertThat(first.getStatus()).isEqualTo(MessageList.STATUS_DELETED);
+            assertThat(last.getStatus()).isEqualTo(MessageList.STATUS_DELETED);
+            verify(mockMessageListDao, times(2)).merge(any());
+        }
+
+        @Test
+        void shouldChangeNothing_whenTheClinicIsUnknown() {
+            grantMsgWritePrivilege();
+            when(mockOscarCommLocationsDao.findByCurrent1(1))
+                    .thenThrow(new org.springframework.dao.DataRetrievalFailureException("FAKE"));
+
+            assertThatThrownBy(() -> manager.setStatusOfMessages(loggedInInfo, List.of(100L), MessageList.STATUS_READ))
+                    .isInstanceOf(org.springframework.dao.DataRetrievalFailureException.class);
+
+            verifyNoInteractions(mockMessageListDao);
+        }
+
+        @Test
+        void shouldRefuse_withoutTheRightToWrite() {
+            assertThatThrownBy(() -> manager.setStatusOfMessages(loggedInInfo, List.of(100L), MessageList.STATUS_READ))
+                    .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_msg)");
+
+            verifyNoInteractions(mockMessageListDao);
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // saveMessage
     // -----------------------------------------------------------------------
 

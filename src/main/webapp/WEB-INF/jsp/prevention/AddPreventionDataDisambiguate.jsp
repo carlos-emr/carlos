@@ -51,7 +51,7 @@
       - prevResultDesc  (String, optional) result description passed through to the entry form
 
     Security:
-      - Served through the ViewAddPreventionDataDisambiguateController gate
+      - Served through the PreventionPageController
       - Requires '_prevention' read privilege; redirects to securityError if absent
 
     @since 2018-06-01 (BIS transfer work)

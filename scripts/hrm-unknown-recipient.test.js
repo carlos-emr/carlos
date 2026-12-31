@@ -25,7 +25,7 @@ function reportPage(answer) {
   const sent = [];
   const page = { sent, button, elements,
     document: { getElementById: (id) => elements[id] || null, createElement: element, createTextNode: element },
-    jQuery: { ajax: (call) => { sent.push(call.data); call.success(answer); } } };
+    jQuery: { ajax: (call) => { sent.push({ url: call.url, ...call.data }); call.success(answer); } } };
   page.window = page;
   vm.createContext(page);
   vm.runInContext(actions, page);
@@ -48,7 +48,7 @@ test('the notice offers to dismiss the recipients once a provider has the report
 test('dismissing the recipients is sent to the server and removes the notice', () => {
   const page = reportPage({ success: true, providers: [{ id: 5, name: 'FAKE' }], unknownRecipients: false });
   page.carlosHrmDismissUnknownRecipient(88);
-  assert.deepEqual({ ...page.sent[0] }, { method: 'dismissUnknownRecipients', reportId: '88' });
+  assert.deepEqual(page.sent, [{ url: '/hospitalReportManager/ModifyDismissUnknownRecipients', reportId: '88' }]);
   assert.equal(page.elements['carlos-hrm-unknown-recipient88'].hidden, true);
 });
 

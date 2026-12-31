@@ -257,7 +257,7 @@ live install:
 - **Patient sets and records:** `demographic/ViewAddDemoToPatientSet`,
   `ViewDemographicCohort`, `report/CreateDemographicSet`, `DemographicSetEdit`,
   `SetEligibility`, `demographic/AddRelation` / `DeleteRelation` (with the new contacts UI on),
-  `messenger/ImportDemographic`, `messenger/Transfer/SelectItems` / `PostItems`.
+  `messenger/Transfer/SelectItems` / `PostItems`.
 - **Chart and clinical:** `casemgmt/ViewIssueSearch`, `ViewShowHistory`, `ViewHistoryview`,
   `OscarChartPrint`, `encounter/ViewTimeOut`, `encounter/decisionSupport/ViewGuidelineList` /
   `ViewGuidelineDetail`, `encounter/immunization/ViewSchedule` / `ViewScheduleConfig`,
@@ -267,10 +267,10 @@ live install:
   `oscarMDS/SendMRP`, `eform/efmOpenEformByName`, `efmpatientformlistsingle`.
 - **Administration and preferences:** `admin/ViewLookupLists*`, the waiting-list management
   page, `provider/ViewProviderDefaultDxCode`, `ViewPreferenceAction`, `UserPreference`,
-  `PrinterList`, `Provider/showPersonal`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
+  `PrinterList`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
   `appointment/appointmentaddrecordcard` / `appointmentaddrecordprint`.
-- **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ImportOnRA`, `ViewGenRASummary` /
-  `ViewGenRASummaryDetail`, `BillingInvoice`, `ViewBillingON3rdPayments`,
+- **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ViewGenRASummary` /
+  `ViewGenRASummaryDetail`, `BillingInvoice`,
   `Add3rdPartyPayment`, `BillingEditWithApptNo`, `inr/DbINRbilling`,
   `specialtyBilling/fluBilling/DbAddFluBilling`, `ViewBillingOBECEA`.
 - **Gated off on the packaged default:** everything behind `caisi=on` (System Messages,

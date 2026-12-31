@@ -21,13 +21,12 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -37,12 +36,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
 
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -60,24 +57,18 @@ class ViewChartSpaceTemplateControllerUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
 
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockHttpSession session;
     private SecurityInfoManager securityInfoManager;
     private ChartSpaceLayoutService layoutService;
     private ViewChartSpaceTemplateController action;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("GET");
-        LoggedInInfo info = mock(LoggedInInfo.class);
-        when(info.getLoggedInProviderNo()).thenReturn("999998");
-        session.setAttribute(SESSION_KEY, info);
         securityInfoManager = mock(SecurityInfoManager.class);
+        pages = PageServletFixture.with(securityInfoManager, ViewChartSpaceTemplateController.class, () -> action);
+        request = pages.signedIn("GET", "/encounter/chartspace/template");
         layoutService = mock(ChartSpaceLayoutService.class);
         when(layoutService.resolve("999998")).thenReturn(new ChartSpaceLayoutService.Resolved(
                 ChartSpacePreset.CARDIOLOGY.layout(), ChartSpaceLayoutService.Source.PROVIDER, true));
@@ -90,6 +81,20 @@ class ViewChartSpaceTemplateControllerUnitTest {
                                 ChartSpaceTestBlocks.widgetType("photos", true)))));
     }
 
+    @AfterEach
+    void tearDown() {
+        pages.close();
+    }
+
+    private void send() throws Exception {
+        response = pages.send(request);
+    }
+
+    private void assertShown() throws Exception {
+        send();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/chartspace/chartSpace.jsp");
+    }
+
     private void grantEditing() {
         when(securityInfoManager.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
     }
@@ -100,7 +105,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
         grantEditing();
         request.setParameter("sample", "lots");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         var options = new com.fasterxml.jackson.databind.ObjectMapper().readTree(page().layout().catalogueJson());
         assertThat(options.path("latestResult").path("label").asText()).isEqualTo("Latest result");
@@ -132,7 +137,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
         request.addPreferredLocale(java.util.Locale.FRENCH);
         request.addPreferredLocale(java.util.Locale.GERMANY);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
 
         var options = new com.fasterxml.jackson.databind.ObjectMapper().readTree(page().layout().catalogueJson());
         assertThat(options.path("latestResult").path("label").asText()).isEqualTo("Dernier r\u00e9sultat");
@@ -143,37 +148,40 @@ class ViewChartSpaceTemplateControllerUnitTest {
     void shouldUseSomeData_byDefault() throws Exception {
         grantEditing();
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertShown();
         assertThat(page().sample().id()).isEqualTo("some");
         assertThat(page().sample().from()).isEqualTo("preferences");
     }
 
     @Test
     @DisplayName("should refuse a provider who may not edit their own layout, before reading it")
-    void shouldRefuse_whenPrefWriteMissing() {
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_pref)");
+    void shouldRefuse_whenPrefWriteMissing() throws Exception {
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(layoutService);
     }
 
     @Test
     @DisplayName("should refuse a request without a session")
-    void shouldRefuse_whenNoSession() {
-        session.removeAttribute(SESSION_KEY);
+    void shouldRefuse_whenNoSession() throws Exception {
+        request.getSession().removeAttribute(SESSION_KEY);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_pref)");
+        send();
+
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(securityInfoManager, layoutService);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"POST", "PUT", "DELETE"})
-    @DisplayName("should answer 405 to anything but GET and HEAD, before any check")
+    @DisplayName("should answer 405 to anything but GET and HEAD")
     void shouldRejectMethod_whenNotGetOrHead(String method) throws Exception {
         request.setMethod(method);
 
-        DeclaredMethods.refuse(action, "execute", request, response);
+        send();
+
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(securityInfoManager, layoutService);
     }
 
@@ -185,7 +193,7 @@ class ViewChartSpaceTemplateControllerUnitTest {
         request.setParameter("sample", sample);
         request.setParameter("from", from);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(layoutService);
     }

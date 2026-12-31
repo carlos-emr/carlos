@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdKeystoreAccess;
@@ -32,44 +31,35 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntime
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
-
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * {@code GET /oneId/jwks} — Read-only public client JWKS endpoint (mapped with
- * {@code carlosBasicStack} in {@code struts-integration.xml}), publishing strictly public RSA
- * signing keys ONLY when Ontario, profile is {@code ACTIVE}, and {@code publishClientJwks == true}.
- *
- * <p>Never exposes private key parameters, never allocates an {@code HttpSession}, enforces
- * per-IP rate limiting before DB/keystore access, serves cached serialized JWKS via the Spring
- * singleton {@link OneIdKeystoreAccess}, and responds with controlled off-state status
- * ({@code 404} non-ON / {@code 503} ON) when disabled.</p>
+ * Publishes the public keys with which CARLOS signs its requests to ONE ID. ONE ID calls this address, which is
+ * registered with it. No session is made, a sender is limited before a table or the key store is read, and only an
+ * active profile that asks for it has its keys published.
  *
  * @since 2026-12-05
  */
-@PageController
-public final class OneIdJwksController extends OneIdControllerSupport {
-
-    private static final long serialVersionUID = 1L;
+@Controller
+public class OneIdJwksController {
 
     private final OneIdFeatureAvailability availability;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
-    private final ObjectProvider<OneIdKeystoreAccess> keystoreAccess;
-    private final ObjectProvider<OneIdRateLimiter> rateLimiter;
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profiles;
+    private final ObjectProvider<OneIdKeystoreAccess> keys;
+    private final ObjectProvider<OneIdRateLimiter> limits;
 
-    OneIdJwksController(
-            OneIdFeatureAvailability availability,
-            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
-            ObjectProvider<OneIdKeystoreAccess> keystoreAccess,
-            ObjectProvider<OneIdRateLimiter> rateLimiter) {
+    public OneIdJwksController(OneIdFeatureAvailability availability,
+            ObjectProvider<OneIdProfileRuntimeLoader> profiles, ObjectProvider<OneIdKeystoreAccess> keys,
+            ObjectProvider<OneIdRateLimiter> limits) {
         this.availability = availability;
-        this.profileLoader = profileLoader;
-        this.keystoreAccess = keystoreAccess;
-        this.rateLimiter = rateLimiter;
+        this.profiles = profiles;
+        this.keys = keys;
+        this.limits = limits;
     }
 
     // FindSecBugs XSS_SERVLET: response writes application/jwk-set+json serialized by Nimbus JWKSet.toString(true), never HTML.
@@ -77,38 +67,30 @@ public final class OneIdJwksController extends OneIdControllerSupport {
     @PublicPage
     @BarePage
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "writes application/jwk-set+json serialized strictly from public RSA key material")
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        String method = req.getMethod();
-
+    public String publish(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+            return OneIdWebReplies.unavailable(response, availability);
         }
-
-        OneIdRateLimiter limiter = rateLimiter.getIfAvailable();
-        if (limiter != null && !limiter.tryAcquirePerMinute(
-                "jwks", OneIdRateLimiter.hashRateLimitIp(resolveClientIp(req)), OneIdRateLimiter.JWKS_PER_IP_PER_MINUTE)) {
-            return sendTooManyRequests(resp);
+        OneIdRateLimiter limiter = limits.getIfAvailable();
+        if (limiter != null && !limiter.tryAcquirePerMinute("jwks",
+                OneIdRateLimiter.hashRateLimitIp(OneIdWebReplies.clientIp(request)),
+                OneIdRateLimiter.JWKS_PER_IP_PER_MINUTE)) {
+            return OneIdWebReplies.tooManyRequests(response);
         }
-
-        OneIdProfileRuntimeLoader loader = profileLoader.getIfAvailable();
-        OneIdKeystoreAccess ksAccess = keystoreAccess.getIfAvailable();
-        if (loader == null || ksAccess == null) {
-            return sendUnavailable(resp, availability);
+        OneIdProfileRuntimeLoader loader = profiles.getIfAvailable();
+        OneIdKeystoreAccess store = keys.getIfAvailable();
+        Optional<String> published = loader == null || store == null
+                ? Optional.empty() : store.getOrLoadPublishedJwksJson(loader);
+        if (published.isEmpty()) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-
-        Optional<String> bodyOpt = ksAccess.getOrLoadPublishedJwksJson(loader);
-        if (bodyOpt.isEmpty()) {
-            return sendUnavailable(resp, availability);
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.setContentType("application/jwk-set+json; charset=UTF-8");
+        response.setHeader("Cache-Control", "public, max-age=300");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (!"HEAD".equalsIgnoreCase(request.getMethod())) {
+            response.getOutputStream().write(published.get().getBytes(StandardCharsets.UTF_8));
         }
-
-        String body = bodyOpt.get();
-        resp.setStatus(HttpServletResponse.SC_OK);
-        resp.setContentType("application/jwk-set+json; charset=UTF-8");
-        resp.setHeader("Cache-Control", "public, max-age=300");
-        resp.setHeader("X-Content-Type-Options", "nosniff");
-        if (!"HEAD".equalsIgnoreCase(method)) {
-            resp.getOutputStream().write(body.getBytes(StandardCharsets.UTF_8));
-        }
-        return NONE;
+        return null;
     }
 }

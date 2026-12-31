@@ -8,7 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { requiredRxServerLog, verifyActiveRxServerLog } = require('./lib/rx-server-log-prerequisite');
 
-const warning = '2026-10-19 04:50:00,001 WARN pageUtil.RxWriteScriptController (RxWriteScriptController.java:651) - listPreviousInstructions: invalid randomId\n';
+const warning = '2026-10-19 04:50:00,001 WARN pageUtil.RxInstructionController (RxInstructionController.java:89) - listPreviousInstructions: invalid randomId\n';
 
 function fixture(t, contents = '') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rx-log-prerequisite-'));
@@ -22,9 +22,8 @@ function probeSession(write) {
   return {
     config: { baseUrl: 'https://127.0.0.1:8443/carlos' }, patient: '123',
     context: { request: { async post(url, options) {
-      assert.equal(url, 'https://127.0.0.1:8443/carlos/rx/WriteScript');
+      assert.equal(url, 'https://127.0.0.1:8443/carlos/rx/writeScriptListPreviousInstructions');
       assert.equal(options.form.demographicNo, '123');
-      assert.equal(options.form.parameterValue, 'listPreviousInstructions');
       assert.equal(options.form.randomId, 'log-source-probe');
       assert.equal(options.headers['CSRF-TOKEN'], 'test-token');
       assert.equal(options.maxRedirects, 0);
@@ -75,7 +74,7 @@ test('fresh output from another logger cannot satisfy the application control', 
   const file = fixture(t);
   const reader = requiredRxServerLog({ LAB_UPLOAD_SERVER_LOG: file });
   await assert.rejects(verifyActiveRxServerLog(reader,
-    probeSession(() => fs.appendFileSync(file, warning.replace('pageUtil.RxWriteScriptController', 'other.Application'))),
+    probeSession(() => fs.appendFileSync(file, warning.replace('pageUtil.RxInstructionController', 'other.Application'))),
     rx, { timeout: 0 }), error => error instanceof SkipCheck);
 });
 

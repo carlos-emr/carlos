@@ -97,8 +97,10 @@ Traps:
   `LoginJspMigrationRegressionTest` even reads a comment of `provider/providercontrol.jsp`.
 - An apostrophe in a new text breaks a script string in single quotes: run `node --check` on changed scripts.
 - `scripts/lib/server-log-baseline.tsv` names controllers with exact line numbers. Moved lines make entries unknown, which
-  fails safe. Renew them after the first run on an installed server. The entry for `EctConsultationFormFax2Action` names a
-  class that is gone; the sending of a consultation fax is in `ConsultationFaxSubmitController` now.
+  fails safe. On 31 December 2026 they were corrected from the code, not from a run. Correct them again when the modules
+  are joined, and compare them with the first run on an installed server. The two entries for an HL7 file with a DOCTYPE
+  (`upload.PhsStarHandler`, and `InsideLabUploadController` at `PhsStarHandler.parse`) no longer match: the log has only
+  the type of this failure now, and an entry for that line would also explain any other failed PHS import.
 
 ## Found, not changed
 

@@ -76,6 +76,8 @@
 
         <%
             String flowsheetId = request.getParameter("flowsheetId");
+            // The kind of the item, because a measurement and a prevention can have the same name.
+            String kind = request.getParameter("kind");
             String measurementType = request.getParameter("measurementType");
         %>
         <script>
@@ -85,7 +87,7 @@
 
             function loadIndicators() {
                 <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getIndicators&flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetIndicators?flowsheetId=<carlos:encode value='${__enc_1}' context="javaScript"/>", {},
                     function (xml) {
                         var arr = new Array();
                         if (xml.indicators instanceof Array) {
@@ -106,12 +108,12 @@
 
 
             function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=saveFlowsheetItemTarget',
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemTargetSave',
                     jQuery('#theForm').serialize(),
                     function (data) {
                                                 <c:set var="__enc_2"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>
                         <c:set var="__enc_3"><carlos:encode value='<%= measurementType %>' context="uriComponent"/></c:set>
-location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=<carlos:encode value='${__enc_2}' context="javaScript"/>&measurementType=<carlos:encode value='${__enc_3}' context="javaScript"/>';
+location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=<carlos:encode value='${__enc_2}' context="javaScript"/>&kind=<carlos:encode value='<%= kind %>' context="uriComponent"/>&measurementType=<carlos:encode value='${__enc_3}' context="javaScript"/>';
                     }).fail(function () {
                         document.getElementById('rule-save-error').hidden = false;
                     });
@@ -132,6 +134,7 @@ location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/admin
     <p id="rule-save-error" role="alert" hidden><fmt:message key="flowsheet.ruleSaveError"/></p>
     <form name="theForm" id="theForm">
         <input type="hidden" name="flowsheetId" value="<carlos:encode value='<%= flowsheetId %>' context="htmlAttribute"/>"/>
+        <input type="hidden" name="kind" value="<carlos:encode value='<%= kind %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="measurementType" value="<carlos:encode value='<%= measurementType %>' context="htmlAttribute"/>"/>
 
         <table style="width:20%">

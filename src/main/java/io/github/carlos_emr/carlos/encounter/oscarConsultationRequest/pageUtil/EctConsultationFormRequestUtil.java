@@ -281,7 +281,7 @@ public class EctConsultationFormRequestUtil {
 			urgency = cr.getUrgency();
 			providerNo = cr.getProviderNo();
 			referalDate = ConversionUtils.toDateString(cr.getReferralDate());
-			service = "" + cr.getServiceId();
+			service = cr.getServiceId() == null ? "" : cr.getServiceId().toString();
 
             // attempting to make this code as backwards compatible as possible while enabling
             // the use of a patients health care team directly in the Consultation module.

@@ -31,6 +31,8 @@ package io.github.carlos_emr.carlos.lab.pageUtil;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -44,18 +46,25 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
+import io.github.carlos_emr.carlos.lab.service.LabFilingService;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * Files reports out of the inbox of the user. Every answer is JSON, for a refusal as well, and says in {@code accepted} whether
- * something may have been filed: only when nothing was may the user try again.
+ * Files reports out of the inbox, that of the user or those of colleagues. Every answer is JSON, for a refusal as well. The one about
+ * the user's own inbox says in {@code accepted} whether something may have been filed: only when nothing was may the user try again.
  */
 @Controller
 @RequiresSignIn("asks for _edoc, _demographic, _hrm and _lab itself, for the patient when the request names one")
 public class FileLabsController {
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final LabFilingService filing;
+
+    public FileLabsController(LabFilingService filing) {
+        this.filing = filing;
+    }
 
     /** Files the ticked rows of the inbox, sent as {@code flaggedLabs={"files": ["42:DOC", "43:HL7"]}}. */
     @PostMapping(path = "/oscarMDS/FileLabs", params = "!method")
@@ -99,6 +108,34 @@ public class FileLabsController {
             success = CommonLabResultData.fileLabs(selection, user);
         } catch (RuntimeException failure) { writeFailure(response, failure, document); return; }
         writeOutcome(response, success ? 200 : 500, success, true, document, null);
+    }
+
+    /** Files one laboratory report for each {@code providerNo}, or for none of them. The service asks who has agreed to that. */
+    @PostMapping("/oscarMDS/FileLabsOnBehalf")
+    public void fileForColleagues(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        try {
+            String report = singleParameter(request, "labNo");
+            String[] colleagues = request.getParameterValues("providerNo");
+            if (!IncomingDocumentCapacityResponse.positiveId(report) || colleagues == null) {
+                throw new IllegalArgumentException("Invalid filing selection");
+            }
+            String comment = request.getParameterValues("comment") == null ? null : singleParameter(request, "comment");
+            int filed = filing.fileForProviders(user, Integer.parseInt(report), singleParameter(request, "labType"),
+                    List.of(colleagues), comment, true);
+            JsonResponseWriter.write(response, Map.of("success", true, "filed", filed));
+        } catch (SecurityException _) {
+            refuse(response, HttpServletResponse.SC_FORBIDDEN, "Filing was refused");
+        } catch (IllegalArgumentException _) {
+            refuse(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid filing selection");
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("Filing for colleagues was not confirmed: {}", LogSafe.exceptionTrace(failure));
+            refuse(response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Filing was not confirmed; refresh before trying again");
+        }
+    }
+
+    private static void refuse(HttpServletResponse response, int status, String reason) throws IOException {
+        JsonResponseWriter.write(response, status, Map.of("success", false, "error", reason));
     }
 
     private String singleParameter(HttpServletRequest request, String name) {

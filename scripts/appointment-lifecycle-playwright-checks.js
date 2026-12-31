@@ -23,7 +23,7 @@
  * and echart-new-patient-notes books from a day-sheet slot, so the booking half
  * is already covered twice. Nothing drove `appointment/UpdateRecord`,
  * `appointment/DeleteRecord`, or the day sheet's own status-letter link
- * (`dboperation=updateapptstatus`) before this check — a regression in any of
+ * (`provider/AddStatus`) before this check — a regression in any of
  * them reaches an operator first, because the schedule keeps rendering.
  *
  * EVERY SURFACE IS REACHED BY CLICKING, never by a hand-built URL. The slot link
@@ -216,7 +216,7 @@ async function waitFor(probe, description, timeoutMs = 30000) {
  * (Re)navigates the day sheet to the target date.
  *
  * displaymode/dboperation/viewall are not optional: providercontrol answers a
- * request carrying only year/month/day with HTTP 200 and an EMPTY document, so
+ * request carrying only year/month/day with 404, so
  * the full day-search parameter set the post-login landing page uses is what
  * actually renders a schedule. The retry covers the three wordings Playwright
  * uses for the same race — the day sheet navigating itself, either from a
@@ -599,7 +599,7 @@ async function editAppointment(context, daySheet, appointmentNo) {
  * Advances the status from the day sheet's status letter.
  *
  * This is the one status path with no form behind it: the letter is a link that
- * self-navigates the schedule with dboperation=updateapptstatus, so it breaks
+ * posts to provider/AddStatus and reloads the schedule, so it breaks
  * independently of the edit popup's status field.
  */
 async function rotateStatus(daySheet, appointmentNo, statusBefore) {

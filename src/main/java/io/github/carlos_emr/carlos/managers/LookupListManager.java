@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.managers;
 
 import java.util.List;
+import java.util.UUID;
 
 import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
 import io.github.carlos_emr.carlos.commn.dao.LookupListItemDao;
@@ -39,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.log.LogAction;
 
@@ -92,6 +94,26 @@ public class LookupListManager {
     }
 
     /**
+     * Adds an entry with a new value of its own behind the active entries of a list.
+     *
+     * @param lookupListId of the list that gets the entry
+     * @param label what the pull-down menu shows
+     */
+    @Transactional
+    @CacheEvict(value = CacheConfig.LOOKUP_LISTS, allEntries = true)
+    public LookupListItem addLookupListItem(LoggedInInfo loggedInInfo, int lookupListId, String label) {
+        List<LookupListItem> items = findLookupListItemsByLookupListId(loggedInInfo, lookupListId);
+        LookupListItem item = new LookupListItem();
+        item.setLookupListId(lookupListId);
+        item.setValue(UUID.randomUUID().toString());
+        item.setLabel(label);
+        item.setActive(true);
+        item.setDisplayOrder(items.isEmpty() ? 1 : items.getLast().getDisplayOrder() + 1);
+        item.setCreatedBy(loggedInInfo.getLoggedInProviderNo());
+        return addLookupListItem(loggedInInfo, item);
+    }
+
+    /**
      * Retrieve all the active select list option items by the lookUpList.id
      */
     public List<LookupListItem> findLookupListItemsByLookupListId(LoggedInInfo loggedInInfo, int lookupListId) {
@@ -135,6 +157,7 @@ public class LookupListManager {
     /**
      * Remove a lookupListItem by it's id.
      */
+    @Transactional
     @CacheEvict(value = CacheConfig.LOOKUP_LISTS, allEntries = true)
     public boolean removeLookupListItem(LoggedInInfo loggedInInfo, int lookupListItemId) {
 

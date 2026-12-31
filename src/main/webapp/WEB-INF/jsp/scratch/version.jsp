@@ -29,39 +29,13 @@
 
 --%>
 <!DOCTYPE HTML>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScratchPad" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.DateUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-<%
-    String date = null;
-    String id = null;
-    String title = "";
-    boolean deleted = false;
-    ScratchPad scratchPad = null;
-
-    String userfirstname = (String) request.getSession().getAttribute("userfirstname");
-    String userlastname = (String) request.getSession().getAttribute("userlastname");
-
-    if (request.getAttribute("actionDeleted") != null) {
-        deleted = true;
-    } else {
-        scratchPad = (ScratchPad) request.getAttribute("ScratchPad");
-        date = DateUtils.formatDateTime(scratchPad.getDateTime(), request.getLocale());
-        id = scratchPad.getId().toString();
-        title = "Version from " + date;
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
 
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title><fmt:message key="ScratchPad.title"/> <carlos:encode value='<%= title %>' context="html"/>
-    </title>
+    <title><fmt:message key="ScratchPad.title"/> Version from <carlos:encode value="${written}"/></title>
     <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-3.7.1.min.js"></script>
     <script src="<%=request.getContextPath()%>/library/jquery/jquery-compat.js"></script>
 
@@ -172,8 +146,7 @@
             </h2>
         </div>
         <div class="user-name">
-            <h4><carlos:encode value='<%= userfirstname %>' context="html"/> <carlos:encode value='<%= userlastname %>' context="html"/>
-            </h4>
+            <h4><carlos:encode value="${sessionScope.userfirstname}"/> <carlos:encode value="${sessionScope.userlastname}"/></h4>
         </div>
 
     </div>
@@ -181,16 +154,15 @@
         <tr>
             <td>&nbsp;</td>
             <td>
-                <div class="pad-version"><fmt:message key="ScratchPad.title"/> <carlos:encode value='<%= title %>' context="html"/>
-                </div>
+                <div class="pad-version"><fmt:message key="ScratchPad.title"/> Version from <carlos:encode value="${written}"/></div>
             </td>
         </tr>
         <tr>
             <td class="MainTableLeftColumn">
-                <button name="deleteVersion" class="btn btn-danger" onclick="deleteVersion('<carlos:encode value='<%= id %>' context="uriComponent"/>')">Delete</button>
+                <button name="deleteVersion" class="btn btn-danger" onclick="deleteVersion(${version.id})">Delete</button>
             </td>
             <td class="MainTableRightColumn" id="scratchpad-version" style="white-space: pre-line;">
-                <carlos:encode value='<%= scratchPad.getText() %>' context="html"/>
+                <carlos:encode value="${version.text}"/>
             </td>
         </tr>
 
@@ -208,11 +180,8 @@
 				if (button) button.disabled = true;
 
 				$.post(
-					context + "/Scratch",
-					{
-						method: "delete",
-						id: id
-					},
+					context + "/ScratchDeleteVersion",
+					{ id: id },
 					function (response) {
 
 						let alert = document.createElement("div");

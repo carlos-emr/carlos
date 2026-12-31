@@ -44,16 +44,14 @@
     }
 %>
 
-<%
-    String curUser_no = (String) request.getAttribute("curUser_no");
-%>
-<%@ page import="java.util.*, io.github.carlos_emr.carlos.commn.model.EncounterTemplate" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ page import="java.util.List, io.github.carlos_emr.carlos.commn.model.EncounterTemplate" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <fmt:setBundle basename="oscarResources"/>
+<c:set var="address" value="${pageContext.request.contextPath}/admin/ProviderTemplate"/>
 
 <html>
     <head>
@@ -94,12 +92,12 @@
 
                 <h3><fmt:message key="admin.providertemplate.msgTitle"/></h3>
 
-                <c:if test="${not empty requestScope.resultMsg}">
-                    <p id="template-result" role="status"><c:out value="${requestScope.resultMsg}"/></p>
+                <c:if test="${not empty result}">
+                    <p id="template-result" role="status"><fmt:message key="${result}"/></p>
                 </c:if>
 
                 <div class="card card-body bg-body-tertiary">
-                    <form name="edittemplate" method="post" action="${pageContext.request.contextPath}/admin/ProviderTemplate" class="d-flex flex-wrap align-items-center gap-2">
+                    <form name="edittemplate" method="post" action="${address}Edit" class="d-flex flex-wrap align-items-center gap-2">
                         <!--<fmt:message key="admin.providertemplate.formEdit"/>:-->
                         Select Template<br>
                         <select name="name">
@@ -118,10 +116,8 @@
                                 }
                             %>
                         </select>
-                        <input type="hidden" value="Edit" name="dboperation">
-                        <input type="button" value="<fmt:message key="admin.providertemplate.btnEdit"/>"
-                               name="dboperation" class="btn btn-secondary"
-                               onclick="document.forms['edittemplate'].dboperation.value='Edit'; document.forms['edittemplate'].submit();">
+                        <input type="submit" value="<fmt:message key="admin.providertemplate.btnEdit"/>"
+                               class="btn btn-secondary">
                     </form>
 
                 </div>
@@ -134,11 +130,11 @@
                 %>
 
                 <div class="card card-body bg-body-tertiary">
-                    <form name="template" method="post" action="${pageContext.request.contextPath}/admin/ProviderTemplate">
-                        <input type="hidden" name="dboperation" value="">
-
+                    <%-- The Enter key in a field would press Save, and an existing template would be replaced by the empty form. --%>
+                    <form name="template" method="post" action="${address}Save"
+                          onkeydown="return event.key !== 'Enter' || event.target.tagName !== 'INPUT' || /^(submit|button|image|reset|file|color)$/.test(event.target.type);">
                         <fmt:message key="admin.providertemplate.formTemplateName"/>:<br>
-                        <input type="text" name="name" pattern="^[a-zA-Z0-9\s]+$" value="<%=bEdit && tName != null ? SafeEncode.forHtmlAttribute(tName) : ""%>"
+                        <input type="text" name="name" value="<%=bEdit && tName != null ? SafeEncode.forHtmlAttribute(tName) : ""%>"
                                class="form-control" maxlength="50"> <!-- match the definition in the schema -->
 
                         <br><br>
@@ -147,15 +143,10 @@
                         <textarea name="value" rows="20" class="form-control"><%=bEdit && tValue != null ? SafeEncode.forHtml(tValue) : ""%></textarea>
 
                         <br>
-                        <input type="button" value="<fmt:message key="admin.providertemplate.btnDelete"/>"
-                               class="btn btn-danger"
-                               onClick="document.forms['template'].dboperation.value='Delete'; document.forms['template'].submit();">
-
-                        <INPUT TYPE="hidden" NAME="creator" VALUE="<%=curUser_no%>">
-                        <input type="button" value="<fmt:message key="admin.providertemplate.btnSave"/>"
-                               class="btn btn-primary"
-                               onClick="document.forms['template'].dboperation.value=' Save '; document.forms['template'].submit();">
-
+                        <input type="submit" value="<fmt:message key="admin.providertemplate.btnSave"/>"
+                               class="btn btn-primary">
+                        <input type="submit" value="<fmt:message key="admin.providertemplate.btnDelete"/>"
+                               formaction="${address}Delete" class="btn btn-danger float-start me-1">
 
                         <input type="button" name="Button" id="exit-btn"
                                value="<fmt:message key="admin.providertemplate.btnExit"/>" class="btn btn-secondary"

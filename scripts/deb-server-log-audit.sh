@@ -182,6 +182,8 @@ awk -v show="$SHOW_MESSAGES" -v include_warn="$INCLUDE_WARN" -v verified="$work/
       logger = $4; loc = $5; fault = owned[NR]
       sig = level " " logger " " loc
       rest = $0; cut = index(rest, ") - "); if (cut > 0) rest = substr(rest, cut + 4)
+      # The number of the request, which the layout appends to the first line of an event, is no part of the message.
+      sub(/ \[request [0-9a-f-]+\]$/, "", rest)
       # A request path is an operational identifier, not PHI, once the query
       # string is cut off and numeric segments (/demographics/1234) are masked.
       if (match(rest, /uri=[^,) ?\]]+/)) {

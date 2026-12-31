@@ -94,7 +94,7 @@ without a container.
 
 - **Field names are derived, not stored.** An input is named after its flowsheet
   item's *measurement type* — the weight row posts as `WT`. The derivation escapes
-  rather than strips: `EctAddMeasurementTypeController` accepts `^[\w\s,.?]*$`, so
+  rather than strips: `MeasurementTypeForm` accepts `^[\w\s,.?]*$`, so
   `FOO BAR` and `FOOBAR` are both creatable and stripping would give them one
   field name, one posted parameter, and a value written under the wrong type.
   Anything outside `[A-Za-z0-9]` becomes `_` plus its four-digit hex code, and a
@@ -131,7 +131,7 @@ without a container.
   `errors.maxlength`. The comments column holds 255 characters. The data field
   uses `MEDIUMTEXT` so other writers can store longer reports.
 - **A comment is stored exactly as entered, empty string included.** Every other
-  writer on this table (`EctMeasurementsController`, `WriteNewMeasurements`) stores
+  writer on this table (`MeasurementEntryController`, `WriteNewMeasurements`) stores
   the raw parameter and `MeasurementDao.findMatching` compares comments with
   exact equality, so normalizing an empty comment to `" "` would make the
   duplicate check miss rows the Add Measurement path had written.
@@ -141,11 +141,10 @@ without a container.
   number, rejects a non-positive one, and then asks
   `SecurityInfoManager.isAllowedAccessToPatientRecord` (plus the patient-scoped
   `_measurement w` on the save path) before any patient-scoped query or write.
-  `EctDeleteDataController`, which the tracker's delete control posts to, takes the
-  owning demographic from the row it is about to delete and applies the same two
-  checks — the id is client-supplied and names the row directly, so nothing else
-  bounds which chart a delete reaches. That check covers every caller of the
-  endpoint, not only the tracker.
+  `MeasurementHistoryController`, which the tracker's delete control posts to, applies
+  the same two checks with `_measurement d` and refuses a reading that is not this
+  patient's: the id is client-supplied and names the row directly. That covers every
+  caller of the endpoint, not only the tracker.
 - **Server-side validation is authoritative.** The `pattern`/`min`/`max`
   attributes the page renders are user feedback only.
 
@@ -243,11 +242,9 @@ flowsheet admin pages find their way back to it:
 | `HealthTrackerNoteComposerUnitTest` | opt-in note content and the empty-note case |
 | `HealthTrackerSubmissionServiceUnitTest` | partial success, note filing, role fallback |
 | `HealthTrackerFlowsheetDefinitionUnitTest` | flowsheet identity, absence of triggers/items, DRL compiles |
-| `MutatorActionGetRejectionContractUnitTest` | `HealthTrackerUpdateController` registered as an unconditional mutator |
 
 ```bash
 mvn test -Dtest='HealthTracker*'
-mvn test -Dtest=MutatorActionGetRejectionContractUnitTest
 ```
 
 The JSP itself is not covered by the default build: `jspc-maven-plugin` excludes

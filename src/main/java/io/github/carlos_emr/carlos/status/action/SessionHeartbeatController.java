@@ -1,4 +1,4 @@
-/**
+/*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -21,38 +21,33 @@
  */
 package io.github.carlos_emr.carlos.status.action;
 
+import java.io.IOException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
+
 /**
- * Lightweight JSON endpoint for client-side session-validity polling.
- * Returns {@code {"valid": true|false}}. Intentionally unauthenticated (the
- * endpoint is whitelisted in LoginFilter so stale tabs can discover an
- * expired session without being redirected to the login page).
+ * Tells the script of an open window whether its user is still signed in, as {@code {"valid": true}} or {@code false}.
  *
- * <p>Replaces the former {@code /status/sessionHeartbeat.jsp} which has
- * been deleted. Preserves the {@code session="false"}-equivalent semantics
- * by calling {@code request.getSession(false)} — this action never creates
- * a new session just to observe one.
+ * <p>{@code LoginFilter} knows the address, so that a window whose session has ended gets an answer and not the login page.
+ * The question never starts a session, and no browser or proxy may keep the answer.
  *
- * <p>Sets strict no-cache headers so browser caches or proxies never serve
- * stale liveness answers.
+ * @since 2026-04-14
  */
-@PageController
-public final class SessionHeartbeatController extends PageSupport {
+@Controller
+public class SessionHeartbeatController {
 
-    @GetMapping("/status/SessionHeartbeat")
+    @GetMapping(SessionHeartbeat.PATH)
     @PublicPage
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public void answer(HttpServletRequest request, HttpServletResponse response) throws IOException {
         HttpSession session = request.getSession(false);
-        SessionHeartbeat.write(response, "{\"valid\":" + (session != null && session.getAttribute("user") != null) + "}");
-
-        return NONE;
+        boolean valid = session != null && session.getAttribute("user") != null;
+        SessionHeartbeat.write(response, "{\"valid\":" + valid + "}");
     }
 }

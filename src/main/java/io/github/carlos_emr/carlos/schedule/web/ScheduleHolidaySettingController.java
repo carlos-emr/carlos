@@ -21,48 +21,91 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleHolidayService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Gate action for the holiday settings page.
- * Enforces schedule admin write privilege before forwarding to the JSP.
- * Every operation but a read-only Edit requires POST; GET is permitted for calendar navigation
- * (prev/next month links use GET with bFirstDisp=0 and name no operation).
+ * The window in which the holidays of the clinic are entered in the calendar of a month.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleHolidaySettingController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
+public class ScheduleHolidaySettingController {
+    /** The session's copy of the holidays, which the calendars of the schedule fill when it is missing. */
+    private static final String SESSION_COPY = "scheduleHolidayBean";
 
-    /**
-     * Validates schedule admin write privilege and POST-only enforcement for mutations.
-     *
-     * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
-     * @throws Exception if writing the 405 response fails
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/HolidaySetting")
-    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String op = request.getParameter("dboperation");
-        // Opening the page and its Edit only read. Any other value may write, so it is refused by what it
-        // is not: a list of the writing words is wrong as soon as the page names one of them differently.
-        boolean reads = op == null || op.isBlank() || "Edit".equals(op);
-        if (!reads && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    private final ScheduleHolidayService holidays;
+
+    public ScheduleHolidaySettingController(ScheduleHolidayService holidays) {
+        this.holidays = holidays;
+    }
+
+    /** @param delta the months to go on from the given one, or back if it is negative */
+    @GetMapping(value = "/schedule/HolidaySetting", params = "!dboperation")
+    public String show(@RequestParam(name = "year", required = false) Integer year,
+                       @RequestParam(name = "month", required = false) Integer month,
+                       @RequestParam(name = "delta", defaultValue = "0") int delta, HttpServletRequest request, Model model) {
+        return page(MonthCalendar.monthOf(year, month, delta), request, model);
+    }
+
+    /** Gives the ticked days this name. */
+    @PostMapping("/schedule/HolidaySettingSave")
+    public String save(@RequestParam(name = "holiday_name", defaultValue = "") String name,
+                       @RequestParam(name = "day", required = false) List<String> days,
+                       @RequestParam("year") int year, @RequestParam("month") int month,
+                       HttpServletRequest request, HttpServletResponse response, Model model)
+            throws IOException {
+        List<LocalDate> dates = dates(days);
+        if (dates == null || name.isBlank()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
         }
+        holidays.save(dates, name);
+        return page(MonthCalendar.monthOf(year, month, 0), request, model);
+    }
 
-        return SUCCESS;
+    @PostMapping("/schedule/HolidaySettingDelete")
+    public String delete(@RequestParam(name = "day", required = false) List<String> days,
+                         @RequestParam("year") int year, @RequestParam("month") int month,
+                         HttpServletRequest request, HttpServletResponse response, Model model)
+            throws IOException {
+        List<LocalDate> dates = dates(days);
+        if (dates == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
+        }
+        holidays.delete(dates);
+        return page(MonthCalendar.monthOf(year, month, 0), request, model);
+    }
+
+    /** @return null if one of them is no date */
+    private static List<LocalDate> dates(List<String> days) {
+        try {
+            return days == null ? List.of() : days.stream().map(LocalDate::parse).toList();
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    private String page(YearMonth month, HttpServletRequest request, Model model) {
+        request.getSession().removeAttribute(SESSION_COPY);
+        model.addAttribute("month", month);
+        model.addAttribute("weeks", MonthCalendar.weeksOf(month));
+        model.addAttribute("names", holidays.names());
+        return "schedule/scheduleholidaysetting";
     }
 }

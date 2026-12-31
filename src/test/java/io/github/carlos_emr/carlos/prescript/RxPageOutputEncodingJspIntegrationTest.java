@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
@@ -38,11 +39,13 @@ import io.github.carlos_emr.carlos.managers.CodingSystemManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.PharmacyManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.service.AllergenSearchService;
 import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -51,9 +54,9 @@ import io.github.carlos_emr.carlos.web.admin.ProviderPreferencesUIBean;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Properties;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
@@ -62,6 +65,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.BeanWrapper;
 import org.springframework.beans.PropertyAccessorFactory;
@@ -74,6 +78,7 @@ import org.springframework.web.context.WebApplicationContext;
 class RxPageOutputEncodingJspIntegrationTest {
     private static final String RX = "/WEB-INF/jsp/rx/";
     private static final int PATIENT = 41;
+    private static final int LOCKED_PATIENT = 43;
     private static final String PROVIDER = "990001";
     /** What a browser would run if a page wrote it as it is stored. */
     private static final String SCRIPT = "<img src=x onerror=alert(1)>";
@@ -98,6 +103,9 @@ class RxPageOutputEncodingJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        Secuserrole role = new Secuserrole();
+        role.setRoleName("doctor");
+        when(security.getRoles(any())).thenReturn(List.of(role));
 
         DRUG.setId(7);
         DRUG.setDemographicId(PATIENT);
@@ -114,6 +122,7 @@ class RxPageOutputEncodingJspIntegrationTest {
         when(demographics.getDemographic(anyString())).thenReturn(patient);
         DemographicManager demographicManager = mock(DemographicManager.class);
         when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(PATIENT))).thenReturn(patient);
+        when(demographicManager.getDemographic(any(), org.mockito.ArgumentMatchers.eq(LOCKED_PATIENT))).thenReturn(patient);
         when(demographicManager.getDemographic(any(), anyString())).thenReturn(patient);
         PharmacyInfo pharmacy = new PharmacyInfo();
         pharmacy.setName("FAKE Pharmacy " + SCRIPT);
@@ -151,7 +160,8 @@ class RxPageOutputEncodingJspIntegrationTest {
                 .isolateClass(PrescriptionQrCodeUIBean.class)
                 .isolateClass(ProviderPreferencesUIBean.class)
                 .isolateClass(RxPatientData.class)
-                .grantRole("doctor", "x", security)
+                .bean(SecurityInfoManager.class, security)
+                .bean(SecObjPrivilegeDao.class, privileges())
                 .bean(DrugDao.class, drugs)
                 .bean(ProviderDao.class, providers)
                 .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
@@ -182,6 +192,19 @@ class RxPageOutputEncodingJspIntegrationTest {
         }
     }
 
+    /** The role may do everything, except that the prescriptions of one patient are locked. */
+    private static SecObjPrivilegeDao privileges() {
+        SecObjPrivilegeDao all = JspRenderServer.privilegeDaoGranting("doctor", "x");
+        SecObjPrivilegeDao privileges = mock(SecObjPrivilegeDao.class);
+        when(privileges.findByObjectNames(any())).thenAnswer(invocation -> {
+            var rows = all.findByObjectNames(invocation.getArgument(0));
+            rows.stream().filter(row -> ("_rx$" + LOCKED_PATIENT).equals(row.getId().getObjectName()))
+                    .forEach(row -> row.setPrivilege("o"));
+            return rows;
+        });
+        return privileges;
+    }
+
     /** Renders a page for the patient; {@code before} puts what the page's controller would have left. */
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before) throws Exception {
         return render(page, bean, before, server.request(page.startsWith("/") ? page : RX + page)
@@ -194,6 +217,11 @@ class RxPageOutputEncodingJspIntegrationTest {
     }
 
     private static Document render(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
+            JspRenderServer.Request view, int patientNo) throws Exception {
+        return open(page, bean, before, view, patientNo).assertOk().document();
+    }
+
+    private static JspRenderServer.RenderedPage open(String page, RxSessionBean bean, JspRenderServer.RequestSetup before,
             JspRenderServer.Request view, int patientNo) throws Exception {
         return view.parameter("demographicNo", String.valueOf(patientNo)).render(request -> {
                     request.getServletContext()
@@ -210,7 +238,7 @@ class RxPageOutputEncodingJspIntegrationTest {
                     RxSessionBeanResolver.register(request.getSession(), bean);
                     if ("DisplayRxRecord.jsp".equals(page)) request.setAttribute("reviewedDrug", DRUG);
                     before.prepare(request);
-                }).assertOk().document();
+                });
     }
 
     @ParameterizedTest
@@ -221,6 +249,34 @@ class RxPageOutputEncodingJspIntegrationTest {
                 .isEqualTo("/carlos/demographic/ViewSearch");
         assertThat(page.text()).contains("Patient chart unavailable", "Patient Search");
         assertThat(page.select("form, #searchString, #searchDrug3Wrapper")).isEmpty();
+    }
+
+    /** Whoever may not see these prescriptions is sent away before the page reads anything for the list. */
+    @ParameterizedTest
+    @CsvSource({RX + "SearchDrug3.jsp, true, /carlos/acctLocked.html", "/WEB-INF/jsp/carlosrx/SearchDrug.jsp, true, /carlos/acctLocked.html",
+            RX + "SearchDrug3.jsp, false, error.html", "/WEB-INF/jsp/carlosrx/SearchDrug.jsp, false, error.html"})
+    void shouldEndThePicker_afterSendingTheUserAway(String picker, boolean locked, String target) throws Exception {
+        List<Object> read = new ArrayList<>();
+        var listSettings = new HashMap<String, Object>() {
+            @Override
+            public Object get(Object key) {
+                read.add(key);
+                return super.get(key);
+            }
+        };
+
+        RxSessionBean bean = new RxSessionBean();
+        var page = open(picker, bean, request -> {
+            request.getSession().setAttribute("profileViewSpec", listSettings);
+            if (!locked) {
+                bean.setProviderNo(null);
+            }
+        }, server.request(picker), LOCKED_PATIENT);
+
+        assertThat(page.failure()).isEmpty();
+        assertThat(page.status()).isEqualTo(302);
+        assertThat(page.header("Location").orElseThrow()).endsWith(target);
+        assertThat(read).isEmpty();
     }
 
     private static Document render(String page, JspRenderServer.RequestSetup before) throws Exception {
@@ -365,37 +421,36 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     @Test
     void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
-        Document unavailable = render("ChooseAllergy2.jsp",
-                request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
+        Document unavailable = render("ChooseAllergy2.jsp", request -> {});
         assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("Try a more specific search term or try again later");
         assertThat(unavailable.text()).doesNotContain("Search returned no results");
 
-        Document empty = render("ChooseAllergy2.jsp", request -> {});
+        Document empty = render("ChooseAllergy2.jsp", request -> request.setAttribute("allergens",
+                new AllergenSearchService.Allergens(Map.of(), Map.of(), new AllergenSearchService.DrugClasses(Map.of(), true))));
         assertThat(empty.select("#searchResultsContainer").text()).contains("Search returned no results");
         assertThat(empty.select("#searchResultsContainer [role=alert]")).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"true", "false"})
-    void shouldShowDrugRefNamesAsText_inTheAllergySearch(String flat) throws Exception {
+    @ValueSource(booleans = {true, false})
+    void shouldShowDrugRefNamesAsText_inTheAllergySearch(boolean flat) throws Exception {
         Allergy found = new Allergy();
         found.setDrugrefId("9");
         found.setTypeCode(13);
         found.setDescription("FAKE allergy " + SCRIPT);
-        Properties settings = new Properties();
-        settings.setProperty("allergies.flat_results", flat);
 
         Document page = render("ChooseAllergy2.jsp", request -> {
-            request.setAttribute("oscarProperties", settings);
-            request.setAttribute("allergies", new Allergy[]{found});
-            request.setAttribute("allergyResults", Map.of("13", List.of(found)));
-            request.setAttribute("flatMap", Map.of("FAKE", found));
-            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+            request.setAttribute("flatResults", flat);
+            request.setAttribute("allergens", new AllergenSearchService.Allergens(Map.of("13", List.of(found)),
+                    Map.of("FAKE", found), new AllergenSearchService.DrugClasses(
+                            Map.of("9", List.of(new AllergenSearchService.DrugClass("77", "FAKE class " + SCRIPT))), false)));
         });
 
-        assertShownAsText(page, "FAKE allergy " + SCRIPT);
+        assertShownAsText(page, "FAKE allergy " + SCRIPT, "FAKE class " + SCRIPT);
         assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
         assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
+        // Only the grouped list has a heading for each kind.
+        assertThat(page.select("#searchResultsContainer").text().contains("Brand Name")).isNotEqualTo(flat);
     }
 
     @Test

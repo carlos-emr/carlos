@@ -32,8 +32,8 @@
  * either never opened or opened empty. All three shapes are pinned here,
  * because they are different failures wearing the same symptom:
  *
- *   1. The POST behind the asterisk (WriteScript?parameterValue=
- *      listPreviousInstructions) must answer 2xx. The modal is opened from the
+ *   1. The POST behind the asterisk (rx/writeScriptListPreviousInstructions)
+ *      must answer 2xx. The modal is opened from the
  *      request's onSuccess callback ONLY (SearchDrug3.jsp), so any 4xx/5xx
  *      means no window appears at all and the click looks inert. This is what
  *      an unresolvable stash item used to do: getPreviousInstructions(null)
@@ -96,7 +96,7 @@ const demographicNo = process.env.RX_MED_HISTORY_DEMOGRAPHIC_NO
   || '1';
 assert(/^\d+$/.test(demographicNo), `RX_MED_HISTORY_DEMOGRAPHIC_NO must be numeric, got ${demographicNo}`);
 
-const LIST_PREVIOUS_INSTRUCTIONS = 'parameterValue=listPreviousInstructions';
+const LIST_PREVIOUS_INSTRUCTIONS = '/rx/writeScriptListPreviousInstructions';
 
 /** The modal iframe's document, once the window has been opened. */
 function modalFrame(page) {

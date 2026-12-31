@@ -26,6 +26,7 @@ import jakarta.servlet.http.HttpServlet;
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleException;
 import org.apache.catalina.startup.Tomcat;
+import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.descriptor.web.FilterDef;
 import org.apache.tomcat.util.descriptor.web.FilterMap;
 
@@ -176,6 +177,14 @@ public final class PageTomcat implements AutoCloseable {
         /** A listener of the application or its sessions; the class needs a public constructor. */
         public Builder listener(Class<? extends EventListener> type) {
             application.addApplicationListener(type.getName());
+            return this;
+        }
+
+        /** The page that the container shows for every status from 400 on, as in {@code web.xml}. */
+        public Builder errorPage(String location) {
+            ErrorPage page = new ErrorPage();
+            page.setLocation(location);
+            application.addErrorPage(page);
             return this;
         }
 

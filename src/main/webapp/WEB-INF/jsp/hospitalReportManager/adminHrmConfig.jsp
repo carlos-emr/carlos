@@ -25,8 +25,7 @@
         manual poll trigger, poll execution history, and outage/host-key alert management.
 
     Parameters:
-        Reads only the "hrmAdminConfig" request attribute (HrmAdminConfigViewModel) populated by
-        ViewHrmConfigController or SaveHrmConfigController after Ontario and RBAC checks.
+        Reads only the "hrmAdminConfig" request attribute (HrmAdminConfigViewModel) of HrmConfigController.
 
     Security:
         Zero scriptlets. Every dynamic output is encoded with <carlos:encode> or
@@ -63,27 +62,27 @@
         </a>
     </div>
 
-    <c:if test="${not empty model.outcomeCode()}">
+    <c:if test="${not empty model.outcome()}">
         <c:choose>
-            <c:when test="${model.outcomeCode() eq 'SAVED'}">
+            <c:when test="${model.outcome() eq 'SAVED'}">
                 <div id="hrmConfigOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.config.outcome.saved"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'POLL_COMPLETED'}">
+            <c:when test="${model.outcome() eq 'POLL_COMPLETED'}">
                 <div id="hrmConfigOutcome" class="alert alert-info" role="status">
                     <fmt:message key="hrm.admin.config.outcome.pollCompleted"/>
-                    <c:if test="${not empty model.pollStatusCode()}">
-                        (<carlos:encode value="${model.pollStatusCode()}"/>)
+                    <c:if test="${not empty model.pollStatus()}">
+                        (<carlos:encode value="${model.pollStatus()}"/>)
                     </c:if>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'ALERT_ACKED'}">
+            <c:when test="${model.outcome() eq 'ALERT_ACKED'}">
                 <div id="hrmConfigOutcome" class="alert alert-success" role="status">
                     <fmt:message key="hrm.admin.config.outcome.alertAcked"/>
                 </div>
             </c:when>
-            <c:when test="${model.outcomeCode() eq 'ALERT_NOT_FOUND' or model.outcomeCode() eq 'INVALID_ALERT'}">
+            <c:when test="${model.outcome() eq 'ALERT_NOT_FOUND'}">
                 <div id="hrmConfigOutcome" class="alert alert-warning" role="alert">
                     <fmt:message key="hrm.admin.config.outcome.alertNotFound"/>
                 </div>
@@ -174,8 +173,7 @@
                                 <carlos:encode value="${skippedFiles}"/>
                             </span>
                             <c:if test="${model.canWrite()}">
-                                <form id="hrmRetrySkippedForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/TriggerHrmPoll" class="mb-0">
-                                    <input type="hidden" name="retrySkipped" value="true"/>
+                                <form id="hrmRetrySkippedForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/TriggerHrmPollRetrySkipped" class="mb-0">
                                     <button type="submit" class="btn btn-sm btn-warning">
                                         <fmt:message key="hrm.admin.config.retrySkipped"/>
                                     </button>

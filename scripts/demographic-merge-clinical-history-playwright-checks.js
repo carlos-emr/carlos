@@ -111,7 +111,7 @@ async function workflow(s){
   try{await merge(s,{
     async prepare(ids){
       fixture=populatedMergeFixture(s,ids,lifecycle);
-      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergeRecords','/CaseManagementEntry','/documentManager/ManageDocument'].some(path=>url.pathname.endsWith(path)),select:request=>{
+      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergePatientRecords','/admin/UnmergePatientRecords','/CaseManagementEntry','/documentManager/ManageDocument'].some(path=>url.pathname.endsWith(path)),select:request=>{
         const url=new URL(request.url());
         if(url.pathname.endsWith('/documentManager/ManageDocument')&&url.searchParams.get('method')==='display'){
           const ids=url.searchParams.getAll('doc_no');
@@ -120,10 +120,10 @@ async function workflow(s){
         }
         if(request.method()!=='POST')return null;
         const data=new URLSearchParams(request.postData()||'');
-        if(new URL(request.url()).pathname.endsWith('/admin/MergeRecords')){
+        if(/\/admin\/(?:Merge|Unmerge)PatientRecords$/.test(url.pathname)){
           const owned=s.sql.rows('SELECT demographic_no FROM demographic WHERE last_name=?',[s.marker]).flat();
           h.assert(data.getAll('records').length>0&&data.getAll('records').every(id=>owned.includes(id)),'Native merge selected an unowned patient');
-          h.assert(['merge','unmerge'].includes(data.get('mergeAction')),'Unfamiliar native merge operation');return {kind:'merge',write:true};
+          return {kind:'merge',write:true};
         }
         if(data.get('method')==='autosave'){h.assert(false,'Read-only clinical inspection attempted an autosave');}
         return null;

@@ -81,14 +81,15 @@
                 loadPreventionTypes();
             });
 
-            function editItem(flowsheetId, measurementType) {
-                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=' + encodeURIComponent(flowsheetId) + '&measurementType=' + encodeURIComponent(measurementType);
+            function editItem(flowsheetId, item) {
+                location.href = '<%=request.getContextPath()%>/encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetItemEditor?flowsheetId=' + encodeURIComponent(flowsheetId) + '&kind=' + encodeURIComponent(item.kind) + '&measurementType=' + encodeURIComponent(item.type);
             }
 
-            function removeItem(id) {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=removeItem', {
+            function removeItem(item) {
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemRemove', {
                         flowsheetId: '<carlos:encode value='<%= id %>' context="javaScriptBlock"/>',
-                        id: id
+                        kind: item.kind,
+                        id: item.type
                     },
                     function (data) {
                         loadFlowsheet();
@@ -100,48 +101,44 @@
             }
 
             function loadFlowsheet() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getFlowsheet&id=<carlos:encode value='<%= id %>' context="uriComponent"/>", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetDetails?id=<carlos:encode value='<%= id %>' context="uriComponent"/>", {},
                     function (xml) {
                         $("#itemTable tbody").empty();
                         document.getElementById('name').textContent = xml.name;
                         document.getElementById('template').textContent = xml.template;
                         document.getElementById('createdBy').textContent = xml.createdBy;
                         document.getElementById('createdDate').textContent = xml.createdDate;
-                        document.getElementById('dxCodeTriggers').textContent = xml.dxCodeTriggers;
+                        document.getElementById('dxCodeTriggers').innerText = xml.triggers.join('\n');
                         document.getElementById('recommendationColour').textContent = xml.recommendationColour;
                         document.getElementById('warningColour').textContent = xml.warningColour;
 
 
                         for (var x = 0; x < xml.items.length; x++) {
                             (function(i) {
-                                let type = i.measurementType !== undefined ? i.measurementType : i.preventionType;
-                                let measuringInst = i.measuringInstruction !== undefined ? i.measuringInstruction : "";
-                                let validation = i.validation !== undefined ? i.validation : "";
-
                                 var $tr = $('<tr>');
                                 var $tdActions = $('<td>');
                                 var $removeLink = $('<a>')
                                     .attr({href: 'javascript:void(0)', title: 'Remove', 'aria-label': 'Remove'})
-                                    .on('click', function() { removeItem(type); });
+                                    .on('click', function() { removeItem(i); });
                                 $removeLink.append(
                                     '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="color:#dc3545;vertical-align:middle;">' +
                                     '<path d="M4.646 4.646a.5.5 0 0 1 .708 0L8 7.293l2.646-2.647a.5.5 0 0 1 .708.708L8.707 8l2.647 2.646a.5.5 0 0 1-.708.708L8 8.707l-2.646 2.647a.5.5 0 0 1-.708-.708L7.293 8 4.646 5.354a.5.5 0 0 1 0-.708z"/>' +
                                     '</svg>'
                                 );
-                                var $editLink = $('<a>').attr('href', 'javascript:void(0)').on('click', function() { editItem('<carlos:encode value='<%= id %>' context="javaScriptBlock"/>', type); });
+                                var $editLink = $('<a>').attr('href', 'javascript:void(0)').on('click', function() { editItem('<carlos:encode value='<%= id %>' context="javaScriptBlock"/>', i); });
                                 $editLink.append($('<img>').attr({src: '<%=request.getContextPath()%>/images/edit.png', border: '0'}));
-                                var $upLink = $('<a>').attr('href', 'javascript:void(0)').on('click', function() { sortItem(type, 'up'); });
+                                var $upLink = $('<a>').attr('href', 'javascript:void(0)').on('click', function() { sortItem(i.type, 'up'); });
                                 $upLink.append($('<img>').attr({src: '<%=request.getContextPath()%>/images/icon_up_sort_arrow.png', border: '0'}));
-                                var $downLink = $('<a>').attr('href', 'javascript:void(0)').on('click', function() { sortItem(type, 'down'); });
+                                var $downLink = $('<a>').attr('href', 'javascript:void(0)').on('click', function() { sortItem(i.type, 'down'); });
                                 $downLink.append($('<img>').attr({src: '<%=request.getContextPath()%>/images/icon_down_sort_arrow.png', border: '0'}));
                                 $tdActions.append($removeLink).append('\u00a0').append($editLink).append('\u00a0').append($upLink).append('\u00a0').append($downLink);
                                 $tr.append($tdActions);
-                                $tr.append($('<td>').text(type));
+                                $tr.append($('<td>').text(i.type));
                                 $tr.append($('<td>').text(i.displayName));
                                 $tr.append($('<td>').text(i.guideline));
                                 $tr.append($('<td>').text(i.graphable));
-                                $tr.append($('<td>').text(measuringInst));
-                                $tr.append($('<td>').text(validation));
+                                $tr.append($('<td>').text(i.measuringInstruction));
+                                $tr.append($('<td>').text(i.validation));
                                 $("#itemTable tbody").append($tr);
                             })(xml.items[x]);
                         }
@@ -149,7 +146,7 @@
             }
 
             function loadTypes() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getMeasurementTypes", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetMeasurementTypes", {},
                     function (xml) {
                         var arr = new Array();
                         if (xml.results instanceof Array) {
@@ -166,7 +163,7 @@
 
 
             function loadPreventionTypes() {
-                jQuery.getJSON("<%=request.getContextPath()%>/admin/Flowsheet?method=getPreventionTypes", {},
+                jQuery.getJSON("<%=request.getContextPath()%>/admin/FlowsheetPreventionTypes", {},
                     function (xml) {
                         var arr = new Array();
                         if (xml.results instanceof Array) {
@@ -184,8 +181,9 @@
 
             function addMeasurement() {
                 var typeId = document.getElementById('types').value;
+                if (typeId === '') return;
 
-                $.post('<%=request.getContextPath()%>/admin/Flowsheet?method=addMeasurement', {
+                $.post('<%=request.getContextPath()%>/admin/FlowsheetAddMeasurement', {
                     flowsheetId:'<carlos:encode value='<%= id %>' context="javaScriptBlock"/>',
                     measurementTypeId: typeId
                 }, function (data) {
@@ -195,8 +193,9 @@
 
             function addPrevention() {
                 var typeId = document.getElementById('preventionTypes').value;
+                if (typeId === '') return;
 
-                $.post('<%=request.getContextPath()%>/admin/Flowsheet?method=addPrevention', {
+                $.post('<%=request.getContextPath()%>/admin/FlowsheetAddPrevention', {
                     flowsheetId:'<carlos:encode value='<%= id %>' context="javaScriptBlock"/>',
                     preventionType: typeId
                 }, function (data) {
@@ -247,13 +246,13 @@
     Add new measurement type to flowsheet :
 
     <select id="types" onChange="addMeasurement()">
-        <option value="0">Select Below</option>
+        <option value="">Select Below</option>
     </select>
 
     &nbsp;&nbsp;&nbsp;
 
     <select id="preventionTypes" onChange="addPrevention()">
-        <option value="0">Select Below</option>
+        <option value="">Select Below</option>
     </select>
 
     <br/>

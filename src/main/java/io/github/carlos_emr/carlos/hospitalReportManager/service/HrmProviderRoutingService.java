@@ -116,6 +116,14 @@ public class HrmProviderRoutingService {
         return created;
     }
 
+    /** The provider has opened the report: it is no longer new in their own inbox. Needs no lock on the report. */
+    @Transactional
+    public void markViewed(int hrmDocumentId, String providerNo) {
+        if (StringUtils.isNotBlank(providerNo)) {
+            hrmDocumentToProviderDao.markViewed(hrmDocumentId, providerNo);
+        }
+    }
+
     /**
      * Takes a report off the unclaimed list although CARLOS does not know one of its recipients.
      *

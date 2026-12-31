@@ -353,7 +353,7 @@
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/QueueDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/documentManager/actions/DmsInboxManageControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java"
       ],
       "implementation": "Keep existing installed trigger-based rollback proof; add genuine concurrent ID allocation and independent-connection checks for queue, security object and default property writes.",
       "cases": "Two insertions interleave, duplicate names, generated-ID absence, queue insert failure, security-object failure, default preference failure, retry after rollback and preserved prior default.",
@@ -500,7 +500,7 @@
         "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporterCsvUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcCsvDownloadUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluatorUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
         "docs/testing/release-2026.08-main-release-browser-findings.json"
       ],
       "implementation": "Expand machine-readable contract fixtures and installed download checks, documenting intentional remittance/XLSX layout changes instead of silently accepting them as backward compatible.",
@@ -971,7 +971,6 @@
         "scripts/hrm-report-list.test.js",
         "scripts/mutation-families.test.js",
         "scripts/owned-annotation-fixture.test.js",
-        "scripts/pmm-attach-source-context-checks.test.js",
         "scripts/renal-input-fixture.test.js",
         "scripts/throwaway-login-fixture.test.js",
         "scripts/uncertain-server-writes.test.js",
@@ -14744,7 +14743,7 @@
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -14754,11 +14753,11 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryController.java": {
       "reason": "Measurement persistence and form action tests cover the shared duplicate-submission guard and failure recovery.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/healthtracker/HealthTrackerMeasurementPersisterUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/EctMeasurementsControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementEntryControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -15014,10 +15013,10 @@
         "T05"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxDeleteRxController.java": {
-      "reason": "Renewal and patient-scoped write tests cover selecting a source, authorization and refusing an invalid draft.",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSavedDrugController.java": {
+      "reason": "Patient-scoped write tests cover authorization and the changes of a saved drug.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxRePrescribeControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSavedDrugControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxPatientWriteAuthorizationUnitTest.java"
       ],
       "checks": [
@@ -15661,10 +15660,10 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportController.java": {
       "reason": "Read privilege refusal and SUCCESS/request/session result contracts.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -16905,7 +16904,7 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewLabDisplayController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/LabDisplayController.java": {
       "reason": "Authorize selected report reads, retain a warned read-only CML report when related source data cannot be parsed, and preserve strict mutation refusal.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/CmlCorrectedVersionUnitTest.java",
@@ -17849,7 +17848,7 @@
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
       "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/RscheduleBeanUnitTest.java"
@@ -17865,7 +17864,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveController.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -17880,7 +17879,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -18427,7 +18426,8 @@
     "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReportController.java": {
       "reason": "Administrative audit report access remains privilege-gated. Its provider query applies the site restriction only with multisite enabled.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReportControllerTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/service/LogReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -18903,7 +18903,8 @@
     "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ObecController.java": {
       "reason": "Ontario eligibility checks retain the session-issued output identity so a legitimate nonbilling download is authorized in a shared directory.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/ObecControllerMethodGuardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/ObecControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/service/ObecFileServiceUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/util/OscarDownloadUnitTest.java"
       ],
       "checks": [
@@ -19562,10 +19563,10 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewKeygenCreateKeyController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LabKeyController.java": {
       "reason": "Pins Create Key refusing a GET/HEAD/PUT/DELETE that names a service (405, Allow: POST, nothing forwarded to the key-creating JSP) while a bare GET still opens the form and the admin write check still comes first (#6321).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/KeygenCreateKeyMethodUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LabKeyControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
         "scripts/admin-api-keygen-playwright-checks.js"
@@ -20380,7 +20381,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/service/ReportConfigurationService.java": {
-      "reason": "Pins report-field reordering: moving a field keeps its row, variant and every other order number, tied or legacy NULL orders resolve by id, overlapping moves recompute from the committed order, and rows from another report/variant are refused (#6230).",
+      "reason": "Pins report-field reordering: moving a field keeps its row, variant and every other order number, tied or legacy NULL orders resolve by id, overlapping moves recompute from the committed order, and rows from another report/variant are refused (#6230). Pins reordering configured report fields before a named target row without dropping fields, including tied and NULL legacy order numbers (#6230).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/ReportConfigurationDaoIntegrationTest.java"
       ],
@@ -20389,7 +20390,8 @@
         "java-native-generated"
       ],
       "workstreams": [
-        "T34"
+        "T34",
+        "T32"
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/commn/web/BillingreferralEditController.java": {
@@ -20462,25 +20464,8 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDashboardController.java": {
-      "reason": "Pins the dashboard keeping the template's own provider default until a provider is explicitly selected, and returning from a shared drilldown keeping the selected provider without switch permission (#6293).",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/dashboard/display/SharedDashboardProviderContextUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/DashboardProviderContextUnitTest.java",
-        "scripts/dashboard-display-playwright-checks.js"
-      ],
-      "checks": [
-        "java-all",
-        "packaged-full"
-      ],
-      "workstreams": [
-        "T23",
-        "T28"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DisplayDrilldownController.java": {
-      "reason": "Pins the drilldown and shared-outcomes drilldown scoping rows and export form to the selected provider, refusing a missing/unknown provider or one the actor may not switch to before any query runs (#6293).",
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/display/DashboardController.java": {
+      "reason": "Pins the dashboard keeping the template's own provider default until a provider is explicitly selected, and returning from a shared drilldown keeping the selected provider without switch permission (#6293). Pins the drilldown and shared-outcomes drilldown scoping rows and export form to the selected provider, refusing a missing/unknown provider or one the actor may not switch to before any query runs (#6293).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/DashboardTemplateProviderDefaultUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/dashboard/display/SharedDashboardProviderContextUnitTest.java",
@@ -21008,7 +20993,8 @@
       "reason": "Pins invalid stored values (non-two-part blood pressure, unreadable collection date, prescription without start date) being raised as GraphDataException and answered as a 422 graph page naming the problem (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePageUnitTest.java"
       ],
       "checks": [
@@ -21023,7 +21009,8 @@
       "reason": "Pins a failed graph answering an image load with the bare status and a window load with a short localized page carrying the same status, the right message per failure class and CARLOS error-page styling (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePageUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21036,9 +21023,9 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphController.java": {
       "reason": "Pins the measurement graph action answering 503/422/500 through the failure page, sending image headers only after a successful render, refusing raw lab sources without lab read, and drawing charts with reference ranges, daily replacement and medication rows correctly (#5853).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphChartMedsHeightUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21317,11 +21304,11 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/KeyPairGen.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/LabKeyPairService.java": {
       "reason": "Pins createClientKeys storing nothing when the CARLOS key is missing or unreadable, returning both keys once it exists, refusing the 'oscar' name, and never printing the private key (#6235, #6009).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/KeyPairGenCreateClientKeysUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/KeyPairGenCreateClientKeysIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/service/LabKeyPairServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/service/LabKeyPairServiceIntegrationTest.java",
         "scripts/admin-keygen-create-key-retry.test.js",
         "scripts/admin-keygen-create-key-retry-playwright-checks.js"
       ],
@@ -21473,7 +21460,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/RBTGroupManager.java": {
       "reason": "Pins Report by Template group name validation (required, length, control characters, duplicate) surfacing as user-visible errors on the groups page via the real manager, while unexpected persistence argument failures still propagate.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/RBTGroupManagerUnitTest.java"
       ],
       "checks": [
@@ -21584,10 +21571,10 @@
         "T28"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionController.java": {
-      "reason": "Pins an unchanged multiline dose edit persisting the original stored line endings through AddPreventionController, end to end in the browser (#6220).",
+    "src/main/java/io/github/carlos_emr/carlos/prevention/web/PreventionRecordController.java": {
+      "reason": "Pins an unchanged multiline dose edit persisting the original stored line endings through PreventionRecordController, end to end in the browser (#6220).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/prevention/web/PreventionRecordControllerUnitTest.java",
         "scripts/prevention-dose-route-amendment-playwright-checks.js"
       ],
       "checks": [
@@ -21602,7 +21589,7 @@
       "reason": "Pins prevention report roster checks resolving the provider and roster period in force on the report date from archive snapshots, leaving ambiguous histories out, with fallback to the current roster (#5877, #6152).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/prevention/reports/PreventionReportUtilUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21612,10 +21599,11 @@
         "T34"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsController.java": {
       "reason": "Pins the default document queue save creating the queue, its grantable _queue.<id> security object and the provider default under one lock with the persisted ID, refusing blank names and leaving the previous default on failure (#6243).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueTransactionIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/service/ProviderDocumentQueueServiceUnitTest.java"
       ],
@@ -21661,7 +21649,7 @@
       "reason": "Pins ClinicalReportManager answering null for an unknown or missing numerator/denominator id while still returning listed reports, so a stale Clinical Reports page no longer throws (#6180).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportManagerUnknownIdUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerPostedValuesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerPostedValuesUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21670,10 +21658,11 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportHistory.java": {
       "reason": "Pins Clinical Reports history removal by report key, POST-only with 405 for GET/HEAD, idempotent repeats, last-report list drop, clear=yes and the append-versus-remove race (#6180).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportHistoryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java"
       ],
       "checks": [
@@ -21688,7 +21677,7 @@
       "reason": "Pins SQLDenominator logging an error with trace only for a real query failure and not for a configured report limit refusal, which the action logs once as a warning (#6236).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlJdbcUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21701,7 +21690,7 @@
       "reason": "Pins SQLNumerator logging an error with trace only for a real query failure and not for a configured report limit refusal, which the action logs once as a warning (#6236).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportSqlJdbcUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21736,10 +21725,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQuery2Builder.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoader.java": {
       "reason": "Pins as-of-roster demographic reports admitting archived-provider patients, checking roster history against any selected provider with a hidden patient-number column, and counting only kept rows against the limit (#5877).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21751,7 +21740,7 @@
     "src/main/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryBuilder.java": {
       "reason": "Pins as-of-roster demographic reports admitting archived-provider patients, checking roster history against any selected provider with a hidden patient-number column, and counting only kept rows against the limit (#5877).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21760,22 +21749,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/data/RptReportConfigData.java": {
-      "reason": "Pins reordering configured report fields before a named target row without dropping fields, including tied and NULL legacy order numbers (#6230).",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/commn/dao/ReportConfigurationDaoIntegrationTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T32"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/report/gate/ViewReportDaySheetController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/gate/ReportDaySheetController.java": {
       "reason": "Pins day-sheet acknowledgement requiring appointment write access while read-only previews, all-mode posts and filter posts need only the report read gate (#6294).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/gate/DaySheetAcknowledgementAuthorizationUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ReportDaySheetControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21784,11 +21761,11 @@
         "T23"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/service/ConfiguredReportService.java": {
       "reason": "Pins the report CSV download refusing callers without report access, ignoring posted predicate SQL, answering 400 for unknown filters, formula-guarding cells and keeping patient extension values within a bounded read, with one warning per refused download (#5831, #5846, #6234, #6273).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVExtensionBudgetUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ConfiguredReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQueryUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryTest.java"
       ],
       "checks": [
@@ -21803,7 +21780,8 @@
       "reason": "Pins configured-report filters resolved from stored definitions in stored order, ignoring request-supplied SQL, first definition winning on repeated order numbers, and refusing a ticked filter the report does not define (#5831).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptFormQueryTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServletTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ConfiguredReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/data/ConfiguredReportQueryUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21825,10 +21803,10 @@
         "T32"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFilesController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateRunController.java": {
       "reason": "Pins XLSX cells being restored to their raw text (no guard tab, still a string cell, not a formula) while CSV keeps its formula guard exactly and numeric detection keeps its legacy whitespace handling (#6250).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/GenerateOutFilesControllerTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateRunControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21837,22 +21815,10 @@
         "T17"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddGroupController.java": {
-      "reason": "Pins Add Group returning the groups page with a validation message for blank, duplicate, oversized or control-character names, and still propagating unexpected failures (#6232).",
+    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsController.java": {
+      "reason": "Pins Add Group returning the groups page with a validation message for blank, duplicate, oversized or control-character names, and still propagating unexpected failures (#6232). Pins adding templates to a group writing no membership when the group name is invalid or any selected id is malformed or not positive, and returning the validation message (#6232).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T32"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTAddToGroupController.java": {
-      "reason": "Pins adding templates to a group writing no membership when the group name is invalid or any selected id is malformed or not positive, and returning the validation message (#6232).",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -22367,8 +22333,8 @@
     "src/main/webapp/WEB-INF/classes/struts-report.xml": {
       "reason": "Pins the Report by Template group validation routing (invalid names and memberships return INPUT and re-render the groups page with the message, no rows written, #6232) and that report/ViewReportdaysheet maps to the action requiring appointment write for acknowledgement (#6294).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/gate/DaySheetAcknowledgementAuthorizationUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGroupValidationUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/gate/ReportDaySheetControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/ReportTemplateGroupsControllerUnitTest.java",
         "scripts/report-by-template-groups-playwright-checks.js",
         "scripts/report-daysheet-selection-playwright-checks.js"
       ],
@@ -22598,7 +22564,7 @@
       "reason": "Pins Key Pair Creation refusing a client key until the CARLOS key pair exists without storing it, creating the CARLOS pair, then succeeding for the same name with a downloadable key file and refusing a duplicate (#6009).",
       "tests": [
         "scripts/admin-keygen-create-key-retry-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/KeygenCreateKeyMethodUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LabKeyControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -23583,7 +23549,7 @@
       "tests": [
         "scripts/prevention-dose-route-amendment-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/prevention/PreventionDoseRedisplayUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/prevention/pageUtil/AddPreventionControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/prevention/web/PreventionRecordControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -23679,7 +23645,7 @@
       "reason": "Packaged manual check renders the real default-document-queue picker and asserts a queue named with &amp; and <b> markup appears literally, then creates and refuses queues through the page (#6243, #6008).",
       "tests": [
         "scripts/provider-document-queue-security-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerDocQueueUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/PreferenceWindowsJspIntegrationTest.java"
       ],
       "checks": [
         "manual-provider-document-queue-security",
@@ -23696,8 +23662,9 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportsJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportsLinksJspRegressionTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RunClinicalReportControllerPostedValuesUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/RemoveClinicalReportFromHistoryControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerPostedValuesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportHistoryUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -23708,18 +23675,16 @@
         "T32"
       ]
     },
-    "src/main/webapp/WEB-INF/jsp/report/reportExport.jsp": {
-      "reason": "Embedded-Tomcat render of reportExport.jsp pinning the UTF-8 CSV body, text/csv content type, attachment filename and the quoted, formula-guarded report-name cell (#6056).",
+    "src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportExportController.java": {
+      "reason": "The CSV download of a clinical report is a UTF-8 body with the content type text/csv, a file name as attachment and quoted, formula-guarded cells (#6056).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ClinicalReportExportJspIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportExportControllerUnitTest.java"
       ],
       "checks": [
-        "java-all",
-        "jsp-compile"
+        "java-all"
       ],
       "workstreams": [
-        "T17",
-        "T40"
+        "T17"
       ]
     },
     "src/main/webapp/WEB-INF/jsp/report/reportFormOrder.jsp": {
@@ -24970,7 +24935,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManageController.java": {
       "reason": "Check the clinic editor through the registered phone writer and its form action. Exercise stale and matching clinic IDs through the full managed update.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageManagerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManageControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
@@ -25573,10 +25538,10 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddInstitutionController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationInstitutionController.java": {
       "reason": "Directory creation tests exercise the consultation institution contact writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitutionControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationInstitutionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/DirectoryPhoneCreationIntegrationTest.java"
       ],
       "checks": [
@@ -25586,10 +25551,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialistController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationSpecialistController.java": {
       "reason": "Check specialist contact form validation and its registered writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWritesControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationSpecialistControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -25603,7 +25568,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25618,7 +25583,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25629,11 +25594,11 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestController.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25648,7 +25613,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -26311,7 +26276,7 @@
     "src/main/java/io/github/carlos_emr/carlos/managers/ProviderManager2.java": {
       "reason": "Check provider contact preference submission and contact property persistence. Concurrent duplicate-setting edits require additional manager-level verification.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/model/PropertyPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/UserPropertyDAOIntegrationTest.java"
       ],
@@ -27160,7 +27125,6 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27175,7 +27139,6 @@
       "reason": "Check both provider preference submissions and appointment card contact overrides.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27187,9 +27150,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceController.java": {
-      "reason": "Check the user preference save route and confirm it delegates contact validation through the inventoried writer.",
+      "reason": "The page is gone; its stored fax number stays a registered contact number.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27200,9 +27163,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/data/ProviderFaxUpdater.java": {
-      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "reason": "The Preferences page stores the prescription fax and keeps its equal copies in step; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27213,9 +27176,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumController.java": {
-      "reason": "Provider fax submission exercises the checked update route and its writer registration.",
+      "reason": "The Preferences page checks and stores the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27226,9 +27189,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumController.java": {
-      "reason": "Provider telephone submission exercises the contact editor validation route.",
+      "reason": "The Preferences page checks and stores the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -27243,7 +27206,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/report/data/DemographicReportColumnsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/AppointmentPhoneProjectionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/report/data/RptDemographicQueryAsOfRosterUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/report/service/DemographicReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -27632,7 +27595,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27646,7 +27610,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution. Verify registration of the current chart and form actions and the absence of the retired routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
@@ -27664,7 +27629,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27678,7 +27644,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27692,7 +27659,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution. The prescription route test checks the page size action returns an empty success response.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java",
         "scripts/carlosrx-module.test.js"
       ],
       "checks": [
@@ -27708,7 +27676,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -28129,7 +28098,7 @@
     "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp": {
       "reason": "Check institution contact declarations and the consultation configuration writer.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/phone/writers/EctConAddInstitutionControllerPhoneUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationInstitutionControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28144,7 +28113,8 @@
     "src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp": {
       "reason": "Check specialist editor contact declarations and the configuration save path.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConConfigurationWritesControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/ConsultationSpecialistControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/AddSpecialistJspIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28201,9 +28171,8 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp": {
-      "reason": "Verify the preference fax control declaration and the preference writer.",
+      "reason": "The page is gone; its stored fax number has no control on another page.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28216,9 +28185,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp": {
-      "reason": "Check provider fax form markers and server-side postback.",
+      "reason": "The Preferences page has the box for the prescription fax; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditFaxNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28231,9 +28200,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/providerPhone.jsp": {
-      "reason": "Check provider phone form markers and server-side postback.",
+      "reason": "The Preferences page has the box for the prescription phone; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/providers/pageUtil/ProEditPhoneNumControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [
@@ -28278,9 +28247,9 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp": {
-      "reason": "Check override controls and appointment card contact selection.",
+      "reason": "The Preferences page has the contact values of the appointment card; the window of its own is gone.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyControllerAppointmentCardUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyActionFullFormUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContactUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],

@@ -81,7 +81,7 @@ class RenameSideEffectsRegressionTest {
         assertThat(read(JSP.resolve("encounter/immunization/Schedule.jsp"))).contains(reader);
         assertThat(read(JSP.resolve("encounter/immunization/config/ImmunizationSetDisplay.jsp"))).contains(reader);
         String writer = read(Path.of(
-                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/pageUtil/EctImmSaveScheduleController.java"));
+                "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/service/ImmunizationSchedulePersister.java"));
         assertThat(writer).contains("cell.setAttribute(\"provider\", provider);").contains("cell.removeAttribute(\"providers\");")
                 .doesNotContain("cell.setAttribute(\"providers\"");
     }
@@ -102,9 +102,6 @@ class RenameSideEffectsRegressionTest {
         String billing = read(JSP.resolve("billing/CA/BC/billingPreferences.jsp"));
         assertThat(billing).contains("<div id=\"default-provider-alert\"").contains("getElementById(\"default-provider-alert\")")
                 .doesNotContain("default-providers-alert");
-        String prefs = read(JSP.resolve("provider/UserPreferences.jsp"));
-        assertThat(prefs).contains("<div id=\"rx\" class=\"pref_pane\">").contains("jQuery(\"#rx\").hide();")
-                .doesNotContain("#prescript");
     }
 
     @Test

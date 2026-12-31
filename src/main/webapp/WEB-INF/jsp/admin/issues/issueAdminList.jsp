@@ -27,7 +27,7 @@
 --%>
 <%--
     Issue Editor: issue list view (Administration > eChart > Issue Editor).
-    Rendered by IssueAdminController (route issueAdmin) as its "list" result.
+    Shown by IssueAdminController.
     Full HTML5 document so CsrfGuardScriptInjectionFilter injects CSRFGuard tokens.
 
     @since 2006-11-30
@@ -65,7 +65,7 @@
             <small class="text-muted">Manage clinical encounter issues. System coding standards (ICD9, SNOMED) are read-only.</small>
         </div>
         <c:if test="${canWriteIssueEditor}">
-            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/issueAdmin?method=edit">
+            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/issueAdminEdit">
                 Add Issue
             </a>
         </c:if>
@@ -120,7 +120,7 @@
                             <td class="text-end">
                                 <c:if test="${issueAdmin.type == 'userDefined' or empty issueAdmin.type}">
                                     <a class="btn btn-outline-primary btn-sm"
-                                       href="${pageContext.request.contextPath}/issueAdmin?method=edit&amp;id=${carlos:forHtmlAttribute(issueAdmin.id)}">
+                                       href="${pageContext.request.contextPath}/issueAdminEdit?id=${carlos:forHtmlAttribute(issueAdmin.id)}">
                                         Edit
                                     </a>
                                 </c:if>

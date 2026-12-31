@@ -6,7 +6,7 @@
  * User path: Schedule ▸ Administration ▸ User Management ▸ Search/Edit/Delete Security
  * Records ▸ the throwaway's record ▸ Enable MFA ▸ Update Record; then the login page
  * (password + PIN) ▸ the enrolment QR ▸ one-time code (mfa/loginMfa); the record's
- * Reset MFA link (securityRecord/mfa); finally clearing Enable MFA.
+ * Reset MFA link (securityRecord/mfaReset); finally clearing Enable MFA.
  *
  * Asserted: enabling writes security.usingMfa with no secret; sign-in then serves the
  * enrolment QR (decoded here, RFC 6238 codes computed in node) without a session; a
@@ -223,7 +223,7 @@ async function workflow(s) {
 
   await s.step('Reset MFA refuses GET, then clears the stored secret from the record', async () => {
     const enrolled = mfaState();
-    const probe = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/securityRecord/mfa'), { params: { method: 'resetMfa', securityId: securityNo }, maxRedirects: 0 });
+    const probe = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/securityRecord/mfaReset'), { params: { securityId: securityNo }, maxRedirects: 0 });
     h.assert(probe.status() === 405 && mfaState() === enrolled, `Reset MFA answered GET with HTTP ${probe.status()} or changed the record`);
     const frame = await openRecord();
     const reset = frame.locator('#resetMfaLink');
@@ -234,7 +234,7 @@ async function workflow(s) {
     const failuresBefore = recorder.requestFailures.length;
     const dialogs = await h.withExpectedDialogs(admin, async () => {
       [response] = await settleOperations([
-        admin.waitForResponse(r => r.url().includes('/securityRecord/mfa') && r.request().method() === 'POST', { timeout: TIMEOUT }),
+        admin.waitForResponse(r => r.url().includes('/securityRecord/mfaReset') && r.request().method() === 'POST', { timeout: TIMEOUT }),
         reset.click(),
       ]);
     });
@@ -250,7 +250,7 @@ async function workflow(s) {
     // that one entry, only once the database proved the reset; anything else stays strict.
     const added = recorder.requestFailures.slice(failuresBefore);
     const discarded = added.findIndex(entry => entry.label === 'mfa-admin' && entry.resourceType === 'fetch'
-      && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/securityRecord/mfa'));
+      && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/securityRecord/mfaReset'));
     if (discarded >= 0) recorder.requestFailures.splice(failuresBefore + discarded, 1);
   });
 

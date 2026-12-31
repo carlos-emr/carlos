@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.utility;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -44,7 +45,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
-import java.util.UUID;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
@@ -53,7 +53,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *
  * <p>When an error response (HTTP 4xx or 5xx) is detected that contains stack trace markers,
  * the body is replaced with a generic error page that includes only the HTTP status code and
- * a correlation ID. Logs include status, route, and correlation ID, but never response-body
+ * a correlation ID, the number of the request. Logs include status, route, and correlation ID, but never response-body
  * excerpts because error pages can contain PHI even after control-character sanitization.</p>
  *
  * <p>For web-service routes ({@code /ws/*}, the CXF servlet), the body of any {@code 5xx}
@@ -341,7 +341,7 @@ public class ResponseSanitizationFilter implements Filter {
                 // Not yet committed: possibly a read-side abort, such as a slow request body timing out,
                 // with the client still connected. Keep it visible at WARN and answer with the sanitized
                 // 500 if the connection can still take it.
-                String correlationId = generateCorrelationId();
+                String correlationId = RequestNumber.current();
                 // The throwable is kept: a pre-commit abort may be a server-side read timeout worth diagnosing.
                 LOGGER.warn("Client aborted before the response was committed [uri={} correlationId={}]",
                         abortedUri, correlationId, e);
@@ -355,7 +355,7 @@ public class ResponseSanitizationFilter implements Filter {
             // An exception escaped the entire filter chain.
             // Always log for operational visibility and auditability, even when the response
             // is already committed, so failures are never silently swallowed.
-            String correlationId = generateCorrelationId();
+            String correlationId = RequestNumber.current();
             String requestUri = LogSafe.sanitizeUri(((HttpServletRequest) request).getRequestURI());
             boolean committed = httpResponse.isCommitted();
             LOGGER.error(
@@ -388,7 +388,7 @@ public class ResponseSanitizationFilter implements Filter {
             if (wrapper.isOutputStreamPassthrough()) {
                 int status = wrapper.getStatus();
                 if (status >= 400) {
-                    String correlationId = generateCorrelationId();
+                    String correlationId = RequestNumber.current();
                     logSanitizedBody("Late output-stream error response bypassed capture; replacing buffered body"
                                     + " (committed=" + httpResponse.isCommitted() + ")",
                             status, (HttpServletRequest) request, correlationId, "late-bypass");
@@ -406,7 +406,7 @@ public class ResponseSanitizationFilter implements Filter {
             String capturedBody = new String(capturedBytes, StandardCharsets.UTF_8);
             String reason = sanitizationReason(status, capturedBody, webServiceRequest);
             if (reason != null) {
-                String correlationId = generateCorrelationId();
+                String correlationId = RequestNumber.current();
                 logSanitizedBody("Sanitizing output-stream error response body", status,
                         (HttpServletRequest) request, correlationId, reason);
                 if (dropTaintedBodyIfCommitted(httpResponse, status, correlationId)) {
@@ -439,7 +439,7 @@ public class ResponseSanitizationFilter implements Filter {
         if (reason != null) {
             // Tainted (stack trace) or web-service 5xx partial body: log correlation details
             // only and send a sanitized replacement.
-            String correlationId = generateCorrelationId();
+            String correlationId = RequestNumber.current();
             logSanitizedBody("Sanitizing error response body", status,
                     (HttpServletRequest) request, correlationId, reason);
             if (dropTaintedBodyIfCommitted(httpResponse, status, correlationId)) {
@@ -747,16 +747,6 @@ public class ResponseSanitizationFilter implements Filter {
             // The existing capture and pass-through logic still applies; nothing more to do here.
             LOGGER.debug("Cannot enlarge web-service response buffer (already committed or written)", e);
         }
-    }
-
-    /**
-     * Generates a random UUID correlation ID for log/response correlation.
-     * Package-private to allow override in tests.
-     *
-     * @return String a newly generated UUID string (e.g. {@code "550e8400-e29b-41d4-a716-446655440000"})
-     */
-    static String generateCorrelationId() {
-        return UUID.randomUUID().toString();
     }
 
     /**
@@ -1451,7 +1441,7 @@ public class ResponseSanitizationFilter implements Filter {
             }
             int status = realResponse.getStatus();
             if (status >= 400) {
-                String correlationId = generateCorrelationId();
+                String correlationId = RequestNumber.current();
                 logByStatus(status, "Large output-stream error response exceeded sanitization capture limit; "
                                 + "replacing body to avoid leaking stack traces [status={} correlationId={}]",
                         status, correlationId);
@@ -1620,7 +1610,7 @@ public class ResponseSanitizationFilter implements Filter {
             }
             int status = realResponse.getStatus();
             if (status >= 400) {
-                String correlationId = generateCorrelationId();
+                String correlationId = RequestNumber.current();
                 logByStatus(status, "Large error response exceeded sanitization capture limit; replacing body "
                                 + "to avoid leaking late stack traces [status={} correlationId={}]",
                         status, correlationId);

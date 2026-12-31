@@ -23,6 +23,9 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingErrorReportDto;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.ProviderDropdownEntry;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnClaimLoader.ItemReportRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
@@ -50,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -136,6 +140,26 @@ class BillingOnStatusViewModelAssemblerRoutingUnitTest extends CarlosUnitTestBas
         assertThat(report.getPatientCount()).isZero();
         assertThat(report.getTotalBilled()).isEqualTo("0.00");
         assertThat(report.getTotalPaid()).isEqualTo("0.00");
+    }
+
+    @Test
+    @DisplayName("should show the rejected claims of the other providers when one of them is not active any more")
+    void shouldShowTheOtherRejectedClaims_whenAProviderIsNotActiveAnyMore() {
+        MockHttpServletRequest req = baseRequest();
+        req.setParameter("statusType", "_");
+        when(lookupService.getCurProviderStr()).thenReturn(List.of(
+                new ProviderDropdownEntry("101", "FAKE", "Gone", "010100", "0000", "00"),
+                new ProviderDropdownEntry("102", "FAKE", "Active", "010200", "0000", "00")));
+        BillingProviderDto active = new BillingProviderDto();
+        when(lookupService.getProviderObj("102")).thenReturn(active);
+        BillingErrorReportDto rejected = new BillingErrorReportDto();
+        rejected.setBilling_no("42");
+        rejected.setFee("10.00");
+        when(errorRepImpl.getErrorRecords(eq(active), any(), any(), any())).thenReturn(List.of(rejected));
+        when(errorRepImpl.getErrorRecords((BillingProviderDto) isNull(), any(), any(), any()))
+                .thenThrow(NullPointerException.class);
+
+        assertThat(assembler.assemble(req, loggedInInfo).getRejectedBillRows()).hasSize(1);
     }
 
     @Test

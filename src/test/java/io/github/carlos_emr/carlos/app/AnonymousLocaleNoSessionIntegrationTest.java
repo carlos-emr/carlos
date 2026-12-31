@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.app;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
@@ -91,8 +90,8 @@ class AnonymousLocaleNoSessionIntegrationTest {
     static void startServer() throws Exception {
         server = PageTomcat.in(directory).listener(SessionCounterListener.class)
                 .controllers(SessionHeartbeatController.class, ViewPublicPageController.class)
-                .servlet("logout", new PlainPage("logout-ok"), PageRoutes.of("/logoutPage").page("success"))
-                .servlet("loginfailed", new PlainPage("loginfailed-ok"), PageRoutes.of("/loginfailed").page("success"))
+                .servlet("logout", new PlainPage("logout-ok"), "/WEB-INF/jsp/login/logout.jsp")
+                .servlet("loginfailed", new PlainPage("loginfailed-ok"), "/WEB-INF/jsp/login/loginfailed.jsp")
                 .start();
     }
 

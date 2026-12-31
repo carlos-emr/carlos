@@ -29,7 +29,6 @@
 
 --%>
 
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
@@ -52,31 +51,21 @@
         return;
     }
 %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%
-    ResourceBundle oscarR = LocaleUtils.getBundle(request.getLocale());
-
-    String transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddDepartment.addOperation"));
-    String id = null;
-    int whichType = 1;
-    if (request.getAttribute("upd") != null) {
-        transactionType = new String(oscarR.getString("encounter.oscarConsultationRequest.config.AddDepartment.updateOperation"));
-        whichType = 2;
-        id = (String) request.getAttribute("id");
-    }
-%>
+<fmt:message var="operation" key="${empty id ? 'encounter.oscarConsultationRequest.config.AddDepartment.addOperation' : 'encounter.oscarConsultationRequest.config.AddDepartment.updateOperation'}"/>
 <!DOCTYPE html>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-        <title><%=transactionType%></title>
+        <title>${carlos:forHtml(operation)}</title>
     </head>
 
     <body>
     <div class="container-fluid">
         <div class="page-header-bar">
-            <h5 class="page-header-title"><%=transactionType%></h5>
+            <h5 class="page-header-title">${carlos:forHtml(operation)}</h5>
         </div>
 
 <c:if test="${not empty actionErrors}">
@@ -106,12 +95,20 @@
                 </div>
                 <% } %>
 
-                <form action="${pageContext.request.contextPath}/encounter/AddDepartment" method="post">
-                    <input type="hidden" name="id" id="id" value="<carlos:encode value='<%= id != null ? id : "" %>' context="htmlAttribute"/>"/>
+                <form action="${pageContext.request.contextPath}${empty id ? '/encounter/AddDepartment' : '/encounter/UpdateDepartment'}" method="post">
+                    <c:if test="${empty id}">
+                        <%-- One entry for each rendering: a second click, or a reload after an add, ends as the first add did.
+                             The page that confirms an add gets a token of its own, so another entry can follow. --%>
+                        <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                               value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_DEPARTMENT_ADD, null) %>' context="htmlAttribute"/>"/>
+                    </c:if>
+                    <c:if test="${not empty id}">
+                        <input type="hidden" name="id" id="id" value="<carlos:encode value='${id}' context="htmlAttribute"/>"/>
+                    </c:if>
                     <div class="row mb-3">
                         <div class="col-md-5">
                             <label for="name" class="form-label">Name</label>
-                            <input type="text" name="name" id="name" class="form-control" value="<carlos:encode value='${name}' context="htmlAttribute"/>"/>
+                            <input type="text" name="name" id="name" maxlength="255" class="form-control" value="<carlos:encode value='${name}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-3">
@@ -120,8 +117,7 @@
                             <textarea name="annotation" id="annotation" class="form-control" rows="3"><carlos:encode value='${annotation}' context="html"/></textarea>
                         </div>
                     </div>
-                    <input type="hidden" name="whichType" value="<%=whichType%>"/>
-                    <input type="submit" class="btn btn-primary" name="transType" value="<%=transactionType%>"/>
+                    <input type="submit" class="btn btn-primary" value="<carlos:encode value='${operation}' context="htmlAttribute"/>"/>
                 </form>
             </div>
         </div>

@@ -42,7 +42,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import io.github.carlos_emr.carlos.flowsheet.FlowsheetOperations;
 import org.apache.tomcat.util.http.InvalidParameterException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -119,22 +118,17 @@ public class HttpMethodGuardFilter implements Filter {
             // which is how every menu, list and Edit link reaches them. BillingReProcessBillController
             // answers 405 to any non-POST request that carries a save parameter (billCheck or billingmasterNo),
             // so a filter-level block would only break those links (#4343).
-            // moveMOHFiles is dual-purpose: GET renders the file listing,
-            // POST archives selected files. The action self-gates POST when
-            // the `mohFile` mutation-intent parameter is present, so we don't
-            // need the filter-level block; including it here would 405 the
-            // legitimate render path.
             "documenterrorreportupload", // MOH report upload/import/apply endpoint; action also gates mutating prefixes
-            "newmeasurementmap",      // EctAddMeasurementMapController
-            "remapmeasurementmap",    // EctRemoveMeasurementMapController
+            "newmeasurementmap",      // MeasurementMapController
+            "remapmeasurementmap",
             // The SetupAddMeasurement{Type,Group} and SetupAddMeasuringInstruction routes are NOT
             // listed: they only load lists and render the Add form, and the Customize Measurements
             // links (and the group-definition continuation) open them by GET. Listing them made
             // every one of those forms answer 405 (#3335). Their writes go to AddMeasurementType,
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
-            "rbtaddtogroup",          // RBTAddToGroupController (starts with "rbt", not "add")
-            "reportreassign",         // ReportReassignController (reassigns lab reports to other providers)
-            "forward",                // ReportReassignController (lab/MDS forwarding — same mutator class, 4 URLs)
+            "rbtaddtogroup",          // ReportTemplateGroupsController (starts with "rbt", not "add")
+            "reportreassign",         // ReportForwardController (forwards reports of the inbox to other providers)
+            "forward",                // ReportForwardController (the same from the page of one report)
             "rxinteractionwarninglevel",
             "demographicextservice",
             "redisplaymessages",
@@ -145,7 +139,7 @@ public class HttpMethodGuardFilter implements Filter {
             "imageupload",
             "restoreeform",
             "unremoveeform",
-            "mergerecords",
+            "unmergepatientrecords",
             "unlinkdemographic",
             "clientimage",
             "seteligibility",
@@ -180,11 +174,8 @@ public class HttpMethodGuardFilter implements Filter {
             // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
             // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
             "editdesc",
-            // MfaController dispatches its privileged MFA-secret reset via ?method=resetMfa;
-            // classify it as a mutation so GET/HEAD are rejected before the action runs.
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
-            "resetmfa",
             // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.
             "expire",
             "enroll", "hold", "resume", "decline", "withdraw",
@@ -208,53 +199,15 @@ public class HttpMethodGuardFilter implements Filter {
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
             Map.entry("/rx/favoriteGroups", Set.of("command")),
             Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
-            // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
-            Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
-            // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
-            // buttonSetPrimaryRole each change a provider's role.
-            Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
-            // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
-            Map.entry("/messenger/HandleMessages", Set.of("delete")),
-            Map.entry("/messenger/DisplayMessages", Set.of("btnDelete", "btnRead", "btnUnread")),
-            // Select Forms: forward=add|delete|up|down reorders the encounter form list (#3377).
-            Map.entry("/form/select", Set.of("forward")),
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
             Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
-            // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
-            // service; the Create New Key button opens the form without it (#6321).
-            Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
-            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
-            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
-            Map.entry("/oneId/linkConfirm", Set.of("decision")),
-            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
-            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
-            // Dashboard administration renders on GET; operation is present only on its mutation forms.
-            Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
-            Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
-                    "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
-                    "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
-            Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
-            Map.entry("/admin/ForwardingRules", Set.of("operation")),
-            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
-            // Provider preference editors: a bare GET opens the editor, the value saves it (#7110).
-            Map.entry("/EditFaxNum", Set.of("faxNumber")),
-            Map.entry("/setProviderColour", Set.of("colour")),
-            Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
-            Map.entry("/encounter/EditSpecialists", Set.of("delete")),
-            Map.entry("/encounter/EditInstitutions", Set.of("delete")),
-            Map.entry("/encounter/EditDepartments", Set.of("delete")),
-            Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
-            Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
-            Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
-            Map.entry("/report/ViewReportFormOrder", Set.of("submit")),
-            Map.entry("/report/ViewReportFormRecord", Set.of("submit"))
+            // The colour window: a bare GET opens it, the value saves it (#7110).
+            Map.entry("/setProviderColour", Set.of("colour"))
     );
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
-            "/admin/Flowsheet", FlowsheetOperations.MUTATING_METHODS,
-            "/lookupListManagerAction", Set.of("order", "add", "remove"),
             "/eform/manageEForm", Set.of("importEForm")
     );
 
@@ -281,43 +234,25 @@ public class HttpMethodGuardFilter implements Filter {
      */
     private static final Set<String> READ_ONLY_ACTION_NAMES = Set.of(
             "createbillingreportaction",  // PDF/CSV download — GET is correct for file downloads
-            "createdate",                 // ScheduleCreateDateController (schedule bulk-date editor):
-                                          // GET serves month-navigation reloads (bFirstDisp=0);
-                                          // ScheduleCreateDateController.execute() enforces POST for
-                                          // real mutations (bFirstDisp null or "1") internally.
-                                          // Pre-migration, the JSP form (schedulecreatedate.jsp)
-                                          // was handled under DUAL_PURPOSE_JSP_NAMES where GET was
-                                          // permitted because nav links omit the mutator parameters
-                                          // (dboperation/submit/submitFrm/formAction). The
-                                          // action name 'createdate' matches the unconditional
-                                          // "create" mutator prefix, so we exempt it here and rely
-                                          // on the action's own POST check for mutations.
+            "createdate",                 // ScheduleCreateDateController: GET shows a month of the calendar,
+                                          // only POST makes scheduled dates.
             "addappointment",            // ViewAppointmentWriteController — view gate that loads the
                                           // add-appointment form. The name starts with "add" so it
                                           // matches MUTATOR_ACTION_PREFIXES, but the action itself
                                           // only renders a JSP — the actual write goes through
                                           // appointment/AddRecord (which IS a POST-only mutator).
-            "addmeasurementmap",         // EctAddMeasurementMapController (Customize Measurements ▸ Add
-                                          // Measurement Mapping, #3335): GET with no code to map
-                                          // renders the mapping form and its Search; the action
-                                          // answers 405 to any non-POST that names both an
-                                          // identifier and a loinc_code (a write). NewMeasurementMap,
-                                          // the same class's POST-only route, stays listed above.
-            "removemeasurementmap",      // EctRemoveMeasurementMapController (Remove/Remap Measurement
-                                          // Mapping, #3335): GET with no row id renders the table
-                                          // and its Search; the action answers 405 to any non-POST
-                                          // that names an id (a removal or remap).
+            "addmeasurementmap",         // MeasurementMapController: GET shows the mapping form and
+            "removemeasurementmap",      // the mapping table with their Search (#3335); only the
+                                          // POST of the same address writes.
             "addrhinjection",            // form/addRhInjection, the RH form's injection editor
                                           // (#4992): a ViewFormController wildcard view that only
                                           // renders addRhInjection.jsp. The injection itself is
                                           // stored by its form's POST to prevention/AddPrevention.
-            "addrelation"                // AddDemographicRelationshipController (demographic "Add
+            "addrelation"                // DemographicRelationshipController (demographic "Add
                                           // Relation" popup, edit-view.jsp): GET with only `demo`
                                           // renders the contact-search form (AddAlternateContact.jsp).
-                                          // The actual relationship persist only fires when
-                                          // linkingDemo+relation are present, and the action itself
-                                          // rejects that case with 405 unless the request is POST —
-                                          // see AddDemographicRelationshipController.execute().
+                                          // The relation is stored by demographic/AddRelationSave,
+                                          // which the "add" prefix blocks for GET.
     );
 
     /**
@@ -374,7 +309,6 @@ public class HttpMethodGuardFilter implements Filter {
             "add2waitinglist.jsp",
             "removefromwaitinglist.jsp",
             "adddemotopatientset.jsp",
-            "providerpreferencequicklinksaction.jsp",
             "dbmanagebillingform_add.jsp"
     );
 
@@ -398,7 +332,6 @@ public class HttpMethodGuardFilter implements Filter {
     private static final Set<String> DUAL_PURPOSE_JSP_NAMES = Set.of(
             // Admin forms (GET loads form, POST saves)
             "provideraddrole.jsp",
-            "resourcebaseurl.jsp",
             "unlock.jsp",
             "providerprivilege.jsp",
             "providerrole.jsp",
@@ -442,8 +375,6 @@ public class HttpMethodGuardFilter implements Filter {
             "/servlet/",
             "/csrfguard",
             "/monitoring",
-            "/loginResource/",
-            "/patientlistbyappt",
             "/imageRenderingServlet",
             "/contentRenderingServlet/",
             "/form/createpdf",
@@ -468,9 +399,14 @@ public class HttpMethodGuardFilter implements Filter {
             "/oneid/login",
             "/oneid/connect",
             "/oneid/linkstart",
+            "/oneid/linkcancel",
             "/oneid/disconnect",
             "/oneid/unlink",
             "/oneid/backchannellogout",
+            "/admin/smart/revokegrantsall",
+            "/admin/smart/revokegrantsfromoneid",
+            "/admin/smart/revokegrantsofclient",
+            "/admin/smart/revokegrantsofprovider",
             // DHDR (issue #3983): each logs a transaction, prints a patient's history or
             // saves a preference, and none of their names starts with a mutator prefix.
             "/dhdr/search",
@@ -500,6 +436,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/ereferral/sendmessage",
             "/ereferral/revokerequest",
             "/ereferral/reconcilecorrection",
+            "/ereferral/decideoncorrection",
             "/ereferral/converttoreferral",
             "/admin/ereferral/savesettings",
             "/admin/ereferral/requeuemessage",
@@ -509,8 +446,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/smart/launch",
             "/admin/smart/saveconfig",
             "/admin/smart/withdrawkey",
-            "/admin/smart/setclientenabled",
-            "/admin/smart/revokegrants"
+            "/admin/smart/setclientenabled"
     );
 
     /**

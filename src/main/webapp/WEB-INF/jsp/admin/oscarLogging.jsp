@@ -34,69 +34,27 @@
 
     Features:
       - Selects a report date and report type.
-      - Validates report request parameters server-side.
-      - Reads logging report files only from the configured LOGGING_PATH.
 
-    Parameters:
-      - reportDate: Optional report date in YYYY-MM-DD format.
-      - reportType: Optional report type; supported values are "general" and "mysql".
+    Model:
+      - reportDate: The day in YYYY-MM-DD format.
+      - reportType: "general" or "mysql".
+      - logText: The log of this day; absent if none was asked for or there is none.
+      - problem: Why no log can be shown; absent if there is none.
 
     @since 2026
 --%>
-<%@page import="java.io.File" %>
-<%@page import="org.apache.commons.io.FileUtils" %>
-<%@page import="io.github.carlos_emr.carlos.util.*, io.github.carlos_emr.*, java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.PathValidationUtils" %>
-<%@ include file="/taglibs.jsp" %>
-<fmt:setBundle basename="oscarResources"/>
-<c:set var="ctx" value="${pageContext.request.contextPath}"
-       scope="request"/>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.reporting");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-<%
-    String reportDate = request.getParameter("reportDate");
-    String reportType = request.getParameter("reportType");
-
-    if (reportDate != null && !reportDate.matches("^\\d{4}-\\d{2}-\\d{2}$")) {
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid date format");
-        return;
-    }
-
-    boolean runReport;
-    if (reportDate == null) {
-        reportDate = UtilDateUtilities.getToday("yyyy-MM-dd");
-        runReport = false;
-    } else {
-        runReport = true;
-    }
-    if (reportType == null) {
-        reportType = "general";
-    }
-%>
+<fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title><fmt:message key="admin.oscarLogging.title"/></title>
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css">
-    <link href="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.css" rel="stylesheet">
-    <script src="<%=request.getContextPath() %>/library/flatpickr/flatpickr.min.js"></script>
+    <link rel="stylesheet" href="${pageContext.request.contextPath}/css/fontawesome-all.min.css">
+    <link href="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.css" rel="stylesheet">
+    <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js"></script>
 </head>
 <body>
 
@@ -107,7 +65,7 @@
     </h4>
 </div>
 
-<form id="logForm" action="${ctx}/admin/ViewOscarLogging" class="card card-body bg-body-tertiary">
+<form id="logForm" action="${pageContext.request.contextPath}/admin/ViewOscarLogging" class="card card-body bg-body-tertiary">
 
     <fieldset>
         <h4>
@@ -118,19 +76,15 @@
             <label class="form-label"><fmt:message key="admin.oscarLogging.date"/></label>
             <div>
                 <input type="text" id="reportDate" name="reportDate" class="form-control"
-                       size="10" value="<carlos:encode value='<%= reportDate %>' context="htmlAttribute"/>">
+                       size="10" value="<carlos:encode value='${reportDate}' context="htmlAttribute"/>">
             </div>
         </div>
         <div class="mb-3">
             <label class="form-label"><fmt:message key="admin.oscarLogging.selectReport"/></label>
             <div>
                 <select name="reportType" id="reportType" class="form-select">
-                    <option value="general" <%if (reportType.equals("general")) {%>
-                            selected <%}%>><fmt:message key="admin.oscarLogging.generalReport"/>
-                    </option>
-                    <option value="mysql" <%if (reportType.equals("mysql")) {%>
-                            selected <%}%>><fmt:message key="admin.oscarLogging.mysqlReport"/>
-                    </option>
+                    <option value="general" <c:if test="${reportType eq 'general'}">selected</c:if>><fmt:message key="admin.oscarLogging.generalReport"/></option>
+                    <option value="mysql" <c:if test="${reportType eq 'mysql'}">selected</c:if>><fmt:message key="admin.oscarLogging.mysqlReport"/></option>
                 </select>
             </div>
         </div>
@@ -144,50 +98,12 @@
     </fieldset>
 </form>
 
-<%
-    if (runReport) {
-        Properties pr = CarlosProperties.getInstance();
-        String path = pr.getProperty("LOGGING_PATH");
-
-        if (path == null || path.trim().isEmpty()) {
-            out.write("<div class=\"alert alert-danger\">Logging path is not configured.</div>");
-            return;
-        }
-
-        String suffix = reportDate.replaceAll("-", "");
-        String reportFileName = "";
-
-        if (reportType.equals("general")) {
-            reportFileName = "report" + suffix + ".html";
-        } else if (reportType.equals("mysql")) {
-            reportFileName = "reportmysql" + suffix + ".html";
-        } else {
-            out.write("<div class=\"alert alert-danger\">Invalid report type.</div>");
-            return;
-        }
-
-        try {
-            File requestedFile = PathValidationUtils.validateExistingPath(
-                new File(new File(path), reportFileName),
-                new File(path)
-            );
-
-            if (requestedFile.exists() && requestedFile.isFile()) {
-                String temp = FileUtils.readFileToString(requestedFile, "UTF-8");
-                pageContext.setAttribute("logResults", temp);
-%>
-                <pre id="log-results"><carlos:encode value="${logResults}" context="html"/></pre>
-<%
-            }
-        } catch (SecurityException e) {
-            out.write("<div class=\"alert alert-danger\">Invalid file path.</div>");
-            return;
-        } catch (java.io.IOException e) {
-            out.write("<div class=\"alert alert-danger\">Error reading log file.</div>");
-            return;
-        }
-    }
-%>
+<c:if test="${not empty problem}">
+<div class="alert alert-danger"><carlos:encode value="${problem}"/></div>
+</c:if>
+<c:if test="${logText ne null}">
+<pre id="log-results"><carlos:encode value="${logText}"/></pre>
+</c:if>
 
 <script>
     flatpickr("#reportDate", {dateFormat: "Y-m-d", allowInput: true});

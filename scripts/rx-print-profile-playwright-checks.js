@@ -83,8 +83,7 @@ async function saveRenewalForPrint(page, drugId) {
     .waitFor({ state: 'attached' });
   const [saved] = await Promise.all([
     page.waitForResponse(response => response.request().method() === 'POST'
-      && h.pathOnly(response.url()).endsWith('/rx/WriteScript')
-      && new URL(response.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+      && h.pathOnly(response.url()).endsWith('/rx/writeScriptSaveAllDrugs')),
     page.locator('#saveButton').click(),
   ]);
   h.assert(saved.status() === 200 && /^[1-9]\d*$/.test(String((await saved.json()).scriptId)),

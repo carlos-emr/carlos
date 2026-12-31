@@ -34,6 +34,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
@@ -78,6 +79,7 @@ class NativeFormPageUnitTest {
     private final FormAudit audit = WebFixture.audit();
     private final FormPlan plan = WebFixture.plan();
     private Exchange exchange;
+    private String answer;
 
     @BeforeEach
     void setUp() {
@@ -92,8 +94,17 @@ class NativeFormPageUnitTest {
 
     private String open(String... parameters) throws Exception {
         exchange = Exchange.get("/form/native", parameters);
+        answer = null;
         var pages = new FormPageAssembler(mock(FactSource.class), mock(OperationCatalogue.class));
-        return new NativeFormController(forms, pages, history, site, site.access(), site.security, audit).execute(exchange.request, exchange.response);
+        answer = PageRequests.call(new NativeFormController(forms, pages, history, site, site.access(), site.security, audit), "show", exchange.request, exchange.response);
+        return answer;
+    }
+
+    /** CARLOS answers a missing right with its own page, so nothing of this one may have been sent or prepared. */
+    private void assertNothingShown() {
+        assertThat(answer).isNull();
+        assertThat(exchange.request.getAttribute("page")).isNull();
+        assertThat(exchange.response.getContentAsByteArray()).isEmpty();
     }
 
     private void refuse(FormRefusal.Code code, String message) throws Exception {
@@ -102,10 +113,9 @@ class NativeFormPageUnitTest {
 
     private FormExplanation explanation(int status) {
         assertThat(exchange.response.getStatus()).isEqualTo(status);
-        assertThat(exchange.response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/form/engine/unavailable.jsp");
+        assertThat(answer).isEqualTo("form/engine/unavailable");
         assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
-        assertThat(exchange.request.getAttribute("nativeForm")).isNull();
-        return (FormExplanation) exchange.request.getAttribute("formExplanation");
+        return (FormExplanation) exchange.request.getAttribute("page");
     }
 
     private static HistoryEntry entry(String source, int id, HandlerProblem problem, String url) {
@@ -117,11 +127,11 @@ class NativeFormPageUnitTest {
         when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, WebFixture.record(plan, Answers.EMPTY)));
 
         assertThat(open("form", "fake-visit", "demographic_no", "7", "formId", "41", "entry", "visit", "page", "second", "appointmentNo", "5", "view", "edit",
-                "reason", "a+b", "undeclared", "x")).isEqualTo("success");
+                "reason", "a+b", "undeclared", "x")).isEqualTo("form/engine/form");
 
         verify(forms).open(same(WebFixture.USER), same(exchange.request.getSession()),
                 eq(new OpenRequest("fake-visit", 7, "41", null, "visit", "second", 5, Map.of("reason", "a+b", "undeclared", "x"), false)));
-        FormPage page = (FormPage) exchange.request.getAttribute("nativeForm");
+        FormPage page = (FormPage) exchange.request.getAttribute("page");
         assertThat(WebFixture.JSON.readTree(page.json()).get("record").get("id").textValue()).isEqualTo("41");
         verify(audit).write(WebFixture.USER, FormAudit.Event.OPENED, "fake-visit", "fake-visit", "41", WebFixture.PATIENT, "edit");
     }
@@ -149,7 +159,7 @@ class NativeFormPageUnitTest {
             open("form", "fake-visit", "demographic_no", "7", "view", "print");
         }
 
-        assertThat(exchange.request.getAttribute("confidentiality")).isEqualTo(printed);
+        assertThat(((FormPage) exchange.request.getAttribute("page")).confidentiality()).isEqualTo(printed);
     }
 
     /** On a page that does not print the clinic's statement itself, it stays off the screen only while the browser accepts its style. */
@@ -174,7 +184,7 @@ class NativeFormPageUnitTest {
 
         String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(style.getBytes(StandardCharsets.UTF_8)));
 
-        assertThat("style-src 'self' 'sha256-" + hash + "'").isIn(List.of(NativeFormController.POLICY.split("; ")));
+        assertThat("style-src 'self' 'sha256-" + hash + "'").isIn(List.of(PageHeaders.POLICY.split("; ")));
     }
 
     @ParameterizedTest
@@ -192,7 +202,7 @@ class NativeFormPageUnitTest {
         refuse(FormRefusal.Code.UNAVAILABLE, "FAKE reason for the clinician");
         when(history.form(any(), eq(PATIENT), eq("fake-visit"))).thenReturn(new ChartForms(List.of(), List.of(entry("fake-visit", 41, null, "/x")), List.of()));
 
-        assertThat(open("form", "fake-visit", "demographic_no", "7", "formId", "41")).isEqualTo("none");
+        open("form", "fake-visit", "demographic_no", "7", "formId", "41");
 
         assertThat(explanation(503)).isEqualTo(new FormExplanation(503, "en", "This form cannot be opened", "FAKE clinic name", "FAKE reason for the clinician", PATIENT,
                 List.of(new FormExplanation.Link("Saved records of this form", "/form/nativeHistory?form=fake-visit&demographic_no=7"),
@@ -230,7 +240,7 @@ class NativeFormPageUnitTest {
 
         assertThatThrownBy(() -> open("form", "fake-visit", "demographic_no", "7")).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_form)");
-        assertThat(exchange.response.getForwardedUrl()).isNull();
+        assertNothingShown();
     }
 
     @Test
@@ -283,7 +293,7 @@ class NativeFormPageUnitTest {
                 .hasMessage("missing required sec object (_form)");
 
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), any(FormAddress.class), eq("denied"));
-        assertThat(exchange.response.getForwardedUrl()).isNull();
+        assertNothingShown();
     }
 
     @Test
@@ -305,7 +315,7 @@ class NativeFormPageUnitTest {
 
         verify(site.security).hasPrivilege(WebFixture.USER, "_demographic", "r", "7");
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq(new FormAddress("fake-visit", null, 7, "1")), eq("denied"));
-        assertThat(exchange.response.getForwardedUrl()).isNull();
+        assertNothingShown();
         verifyNoInteractions(forms, history);
     }
 
@@ -332,7 +342,7 @@ class NativeFormPageUnitTest {
 
         verify(site.security).hasPrivilege(WebFixture.USER, "_demographic", "r", "7");
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq(new FormAddress("fake-visit", null, 7, null)), eq("denied"));
-        assertThat(exchange.response.getForwardedUrl()).isNull();
+        assertNothingShown();
         verifyNoInteractions(forms, history);
     }
 
@@ -377,9 +387,8 @@ class NativeFormPageUnitTest {
         when(history.form(any(), eq(PATIENT), eq("fakeSource"))).thenReturn(new ChartForms(List.of(), List.of(entry("otherSource", 41, null, "/wrong"),
                 entry("fakeSource", 41, null, "/form/native?form=fake-visit&demographic_no=7&formId=41")), List.of()));
 
-        open("source", "fakeSource", "demographic_no", "7", "formId", "41");
+        assertThat(open("source", "fakeSource", "demographic_no", "7", "formId", "41")).isEqualTo("redirect:/form/native?form=fake-visit&demographic_no=7&formId=41");
 
-        assertThat(exchange.response.getRedirectedUrl()).isEqualTo("/carlos/form/native?form=fake-visit&demographic_no=7&formId=41");
         verifyNoInteractions(forms);
     }
 
@@ -419,7 +428,7 @@ class NativeFormPageUnitTest {
         exchange = Exchange.get("/form/native", "form", "fake-visit", "demographic_no", "7");
         exchange.request.setMethod(method);
 
-        DeclaredMethods.refuse(new NativeFormController(forms, null, history, site, site.access(), site.security, audit), "execute", exchange.request, exchange.response);
+        DeclaredMethods.refuse(new NativeFormController(forms, null, history, site, site.access(), site.security, audit), "show", exchange.request, exchange.response);
 
         assertThat(exchange.response.getStatus()).isEqualTo(405);
         verifyNoInteractions(forms, history, audit);

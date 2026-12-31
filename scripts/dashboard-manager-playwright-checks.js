@@ -86,7 +86,7 @@ async function workflow(s) {
     h.assert(await frame.getByRole('alert').isVisible(), 'The validation alert is hidden');
     h.assert(sql.value('SELECT COUNT(*) FROM dashboard WHERE creator=?', [fixture.providerNo]) === '0',
       'An invalid save created a dashboard');
-    consumeExpectedFailure(recorder, mark, { status: 400, method: 'POST', path: /\/web\/dashboard\/admin\/DashboardManager$/ });
+    consumeExpectedFailure(recorder, mark, { status: 400, method: 'POST', path: /\/web\/dashboard\/admin\/DashboardManagerSave$/ });
   });
   await s.step('a new dashboard saves active and survives reload', async () => {
     await form().getByLabel('Name', { exact: true }).fill(name);
@@ -156,7 +156,7 @@ async function workflow(s) {
   });
   await s.step('a POST without the CSRF token is refused and changes nothing', async () => {
     const before = countOwned();
-    const target = new URL(h.appUrl(s.config.baseUrl, '/web/dashboard/admin/DashboardManager'));
+    const target = new URL(h.appUrl(s.config.baseUrl, '/web/dashboard/admin/DashboardManagerSave'));
     // APIRequestContext omits Secure cookies on HTTP loopback even when Chromium sends them.
     // Replay only this application's most-specific session cookie, without following redirects.
     const now = Date.now() / 1000;
@@ -171,7 +171,7 @@ async function workflow(s) {
     h.assert(cookie && cookie.value, 'Missing authenticated application session for the CSRF probe');
     const { trackWrite, retainFixtures } = require('./lib/uncertain-server-writes');
     const pending = context.request.post(target.href,
-      { headers: { Cookie: `JSESSIONID=${cookie.value}` }, form: { operation: 'save', name: marker + ' CSRF probe' }, maxRedirects: 0 }).catch(error => {
+      { headers: { Cookie: `JSESSIONID=${cookie.value}` }, form: { name: marker + ' CSRF probe' }, maxRedirects: 0 }).catch(error => {
       retainFixtures(context);
       throw error;
     });
@@ -185,8 +185,7 @@ async function workflow(s) {
     }
   });
   await s.step('a GET save is refused and changes nothing', async () => {
-    const url = new URL(h.appUrl(s.config.baseUrl, '/web/dashboard/admin/DashboardManager'));
-    url.searchParams.set('operation', 'save');
+    const url = new URL(h.appUrl(s.config.baseUrl, '/web/dashboard/admin/DashboardManagerSave'));
     url.searchParams.set('name', marker + ' Get probe');
     const before = countOwned();
     const response = await authenticatedProbe({ ...s, context }, url.href);

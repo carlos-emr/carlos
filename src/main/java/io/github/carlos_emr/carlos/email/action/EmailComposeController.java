@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
@@ -340,7 +341,7 @@ public class EmailComposeController extends PageSupport {
             // The exception's text can name a file or repeat document content, so neither the log nor
             // the page gets it: the log has its class and a reference, the page a fixed message with
             // the same reference for staff to quote.
-            String reference = EmailFailureMessage.newReference();
+            String reference = RequestNumber.current();
             // exceptionTrace gives the types and code locations, never a message.
             logger.error("Unable to prepare the eForm email; causeType={}, reference={}{}",
                     e.getClass().getName(), reference, LogSafe.exceptionTrace(e));

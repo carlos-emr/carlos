@@ -42,7 +42,7 @@ import static org.mockito.Mockito.*;
 @Tag("unit")
 @Tag("security")
 class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
-    private CaseManagementViewController action;
+    private GroupNoteLoader loader;
     private SecUserRoleDao heldRoles;
     private DemographicDao demographics;
     private CaseManagementNoteDAO notes;
@@ -53,7 +53,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void prepare() {
         heldRoles = mock(SecUserRoleDao.class);
-        demographics = mock(DemographicDao.class);
+        demographics = createAndRegisterMock(DemographicDao.class);
         notes = mock(CaseManagementNoteDAO.class);
         GroupNoteDao groups = mock(GroupNoteDao.class);
         // The real lookup, because it refuses a number that is not positive.
@@ -62,7 +62,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
         ReflectionTestUtils.setField(roleDao, "entityManager", storedRoles);
         RolesManagerImpl reporters = new RolesManagerImpl();
         reporters.setSecroleDao(roleDao);
-        action = newController(CaseManagementViewController.class, heldRoles, demographics, notes, groups, reporters);
+        loader = newController(GroupNoteLoader.class, heldRoles, notes, groups, reporters);
         user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("4249");
         SystemPreferencesDao sysPrefs = createAndRegisterMock(SystemPreferencesDao.class);
@@ -103,9 +103,7 @@ class CaseManagementGroupNoteDisplayRoleUnitTest extends CarlosUnitTestBase {
     }
 
     private List<NoteDisplay> display() {
-        ArrayList<NoteDisplay> visible = new ArrayList<>();
-        ReflectionTestUtils.invokeMethod(action, "addGroupNotes", user, visible, 101, null);
-        return visible;
+        return loader.load(user, 101);
     }
 
     @ParameterizedTest

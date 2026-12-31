@@ -124,8 +124,7 @@
                             <span class="bad"><fmt:message key="encounter.guidelinelist.failed"/></span>
                         </c:otherwise>
                     </c:choose>
-                    <c:url var="detailUrl" value="/encounter/decisionSupport/guidelineAction">
-                        <c:param name="method" value="detail"/>
+                    <c:url var="detailUrl" value="/encounter/decisionSupport/guidelineDetail">
                         <c:param name="guidelineId" value="${guideline.id}"/>
                         <c:param name="provider_no" value="${provider_no}"/>
                         <c:param name="demographic_no" value="${demographic_no}"/>

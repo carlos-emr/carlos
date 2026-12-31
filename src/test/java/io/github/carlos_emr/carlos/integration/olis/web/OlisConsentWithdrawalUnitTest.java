@@ -15,6 +15,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisTransportException;
 import io.github.carlos_emr.carlos.integration.olis.crypto.OlisDecryptedSoapCredentials;
 import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
@@ -27,14 +28,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /** A refusal after an override over HL7: OLIS has to end its override too (R01.33, 10.2.4.8.8). */
 @Tag("unit")
@@ -197,11 +196,10 @@ class OlisConsentWithdrawalUnitTest {
     }
 
     private JsonNode decide() throws Exception {
-        response = new MockHttpServletResponse();
         OlisConfigDao settings = mock(OlisConfigDao.class);
         when(settings.findSingleton()).thenReturn(Optional.of(config));
-        new RecordOlisConsentDecisionController(
-                olis.rights, olis.availability, providerOf(settings), providerOf(olis.coordinator), charts, providerOf(olis.gateway)).execute(request, response);
+        response = IntegrationPages.of(OlisConsentController.class, olis.rights, olis.availability, settings,
+                olis.coordinator, charts, olis.gateway).send("/olis/consentDecision", request);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 }

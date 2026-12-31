@@ -161,22 +161,29 @@ async function workflow(s) {
       h.assert(!adminRows.includes(`value="${adminProvider}"`), 'The delegated role editor listed the admin-holding account');
 
       let before = sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${roleRows(targetNo)}`);
-      await refused(await post(admin.ctx, '/admin/ProviderRole', {
-        providerId: targetNo, roleNew: 'admin', submit: 'Add', 'CSRF-TOKEN': admin.token,
+      await refused(await post(admin.ctx, '/admin/ProviderRoleAdd', {
+        providerId: targetNo, roleNew: 'admin', 'CSRF-TOKEN': admin.token,
       }), 'secUserRole', roleRows(targetNo), before, 'add admin to an ordinary account');
 
       before = sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${roleRows(adminProvider)}`);
-      await refused(await post(admin.ctx, '/admin/ProviderRole', {
-        providerId: adminProvider, roleNew: ordinaryRole, submit: 'Add', 'CSRF-TOKEN': admin.token,
+      await refused(await post(admin.ctx, '/admin/ProviderRoleAdd', {
+        providerId: adminProvider, roleNew: ordinaryRole, 'CSRF-TOKEN': admin.token,
       }), 'secUserRole', roleRows(adminProvider), before, 'add a role to the admin-holding account');
     });
 
     await s.step('the delegated administrator can still add an ordinary role to an ordinary account', async () => {
       const where = `${roleRows(targetNo)} AND role_name=${q(ordinaryRole)}`;
       h.assert(sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${where}`) === '0', 'The target already holds the role');
-      await served(await post(admin.ctx, '/admin/ProviderRole', {
-        providerId: targetNo, roleNew: ordinaryRole, submit: 'Add', 'CSRF-TOKEN': admin.token,
-      }), 'Delegated ordinary role add');
+      const added = await post(admin.ctx, '/admin/ProviderRoleAdd', {
+        providerId: targetNo, roleNew: ordinaryRole, keyword: targetMarker, 'CSRF-TOKEN': admin.token,
+      });
+      const next = added.headers().location || '';
+      h.assert(added.status() === 302 && next.includes('/admin/ProviderRole?'),
+        `Delegated ordinary role add answered HTTP ${added.status()} ${next}`);
+      await added.dispose();
+      const list = await served(await admin.ctx.request.get(new URL(next, config.baseUrl).href, { maxRedirects: 0 }),
+        'Delegated ProviderRole list after the add');
+      h.assert(list.includes(`Role ${ordinaryRole} is added.`), 'The list did not report the added role');
       h.assert(sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${where} AND activeyn=1`) === '1',
         'The delegated administrator could not add an ordinary role');
     });
@@ -188,8 +195,8 @@ async function workflow(s) {
       for (const [role, label] of [[reportingRole, 'add a role granting an unheld _admin right'],
         [delegationRole, 'add the delegation role (re-delegation)']]) {
         const before = sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${roleRows(targetNo)}`);
-        await refused(await post(admin.ctx, '/admin/ProviderRole', {
-          providerId: targetNo, roleNew: role, submit: 'Add', 'CSRF-TOKEN': admin.token,
+        await refused(await post(admin.ctx, '/admin/ProviderRoleAdd', {
+          providerId: targetNo, roleNew: role, 'CSRF-TOKEN': admin.token,
         }), 'secUserRole', roleRows(targetNo), before, label);
       }
     });
@@ -199,8 +206,8 @@ async function workflow(s) {
       const page = await served(await get(admin.ctx, rolePage(marker)), 'Delegated own-name search');
       h.assert(!page.includes(`value="${ownNo}"`), "The delegated role editor listed the administrator's own account");
       const before = sql.value(`SELECT COUNT(*) FROM secUserRole WHERE ${roleRows(ownNo)}`);
-      await refused(await post(admin.ctx, '/admin/ProviderRole', {
-        providerId: ownNo, roleNew: ordinaryRole, submit: 'Add', 'CSRF-TOKEN': admin.token,
+      await refused(await post(admin.ctx, '/admin/ProviderRoleAdd', {
+        providerId: ownNo, roleNew: ordinaryRole, 'CSRF-TOKEN': admin.token,
       }), 'secUserRole', roleRows(ownNo), before, 'add a role to the own account');
       await refused(await get(admin.ctx, `/admin/ViewSecurityUpdateSecurity?keyword=${ownSecurityNo}`),
         'security', `security_no=${ownSecurityNo} AND provider_no=${q(ownNo)}`, '1', 'view the own login record');
@@ -221,8 +228,8 @@ async function workflow(s) {
     await s.step('Provider Privilege writes need full _admin write', async () => {
       const where = `roleUserGroup=${U}`;
       const before = sql.value(`SELECT COUNT(*) FROM secObjPrivilege WHERE ${where}`);
-      await refused(await post(admin.ctx, '/admin/ProviderPrivilege', {
-        submit: 'Add', roleUserGroup: unlockRole, 'object$_report': 'on', 'privilege$_report$r': 'on',
+      await refused(await post(admin.ctx, '/admin/ProviderPrivilegeAdd', {
+        roleUserGroup: unlockRole, 'object$_report': 'on', 'privilege$_report$r': 'on',
         'priority$_report': '0', 'CSRF-TOKEN': admin.token,
       }), 'secObjPrivilege', where, before, 'delegated secObjPrivilege add');
     });
@@ -235,8 +242,8 @@ async function workflow(s) {
     try {
       await served(await get(reader.ctx, '/admin/UnLock'), 'Read-only unlock list');
       const own = `user_name=${q(target.username)}`;
-      await refused(await post(reader.ctx, '/admin/UnLock', {
-        submit: 'Unlock', userName: target.username, 'CSRF-TOKEN': reader.token,
+      await refused(await post(reader.ctx, '/admin/UnLockAccount', {
+        userName: target.username, 'CSRF-TOKEN': reader.token,
       }), 'security', own, '1', 'read-only unlock POST');
     } finally {
       await reader.ctx.close();

@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.web;
 
-import io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -279,7 +278,7 @@ class AdministrationNavigationRegressionTest {
     @Test
     @DisplayName("Document Description Template link should follow the page gate's per-object read rule")
     void shouldGuardDocumentDescriptionTemplateLink_withPerObjectReadChecks() throws IOException {
-        // DisplayDocumentDescriptionTemplateController opens the clinic-wide list for read on either
+        // DocumentDescriptionTemplateController opens the clinic-wide list for read on either
         // object (issue #5057); _admin.document gates nothing else, so the menu offers it alone too.
         assertEntryGuardedByEachObject(Files.readString(LEFT_NAV), "/admin/DisplayDocumentDescriptionTemplate?setDefault=true",
                 "canOpenDocumentDescriptionTemplates", "r", "_admin", "_admin.document");
@@ -300,20 +299,13 @@ class AdministrationNavigationRegressionTest {
         String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp"));
         String gate = jsp.substring(0, jsp.indexOf("if (!authed)"));
 
-        // Deny by default; each object's write grant admits on its own, as in ProviderPrivilegeController.
+        // Deny by default; each object's write grant admits on its own, as in RoleController#showPrivileges.
         assertThat(gate)
                 .contains("boolean authed = false;")
                 .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin\" rights=\"w\">")
                 .contains("<security:oscarSec roleName=\"<%=roleName$%>\" objectName=\"_admin.userAdmin\" rights=\"w\">")
                 .doesNotContain("rights=\"*\"")
                 .doesNotContainPattern("objectName=\"[^\"]*,");
-    }
-
-    @Test
-    @DisplayName("Assign Role/Rights to Object page should show the message its handler leaves in the request")
-    void shouldShowTheHandlersMessage_onTheRoleRightsPage() throws IOException {
-        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp")))
-                .contains("request.getAttribute(\"" + ProviderPrivilegeController.MESSAGE_ATTRIBUTE + "\")");
     }
 
     /**
@@ -402,7 +394,7 @@ class AdministrationNavigationRegressionTest {
                     .containsPattern("<security:oscarSec roleName=\"(?:<%=roleName\\$%>|\\$\\{sessionScope\\.userrole\\},\\$\\{sessionScope\\.user\\})\" objectName=\""
                             + Pattern.quote(objectName) + "\" rights=\"r\"><c:set var=\"canOpenAdministration\" value=\"\\$\\{true\\}\" />");
         }
-        assertThat(admitted).as("objects admitted by ViewAdministrationIndexController").contains("_admin").hasSizeGreaterThan(1);
+        assertThat(admitted).as("objects admitted by AdministrationController").contains("_admin").hasSizeGreaterThan(1);
 
         for (String page : List.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp",
                 "src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp")) {

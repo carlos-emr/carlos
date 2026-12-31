@@ -1,5 +1,4 @@
-<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
-     INPUT results can be selected before execute() by parameter conversion errors. --%>
+<%-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. --%>
 <%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
@@ -8,15 +7,6 @@
     if (cdmUser == null || !SpringUtils.getBean(SecurityInfoManager.class)
             .hasPrivilege(cdmUser, "_report", "r", null)) {
         response.sendError(jakarta.servlet.http.HttpServletResponse.SC_FORBIDDEN);
-        return;
-    }
-    // Conversion/workflow may select INPUT before execute() restores the originating form.
-    // Initial setup and execute() already issue/bind this request attribute; a fresh INPUT
-    // request must bind its posted token before EL can fall back to another tab's session state.
-    if (request.getAttribute(io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.CdmReportContexts.PARAMETER) == null
-            && !io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.CdmReportContexts.bind(request)) {
-        response.sendError(jakarta.servlet.http.HttpServletResponse.SC_CONFLICT,
-                jakarta.servlet.jsp.jstl.fmt.LocaleSupport.getLocalizedMessage(pageContext, "oscarReport.CDMReport.msgStaleForm"));
         return;
     }
 %>

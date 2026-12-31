@@ -61,6 +61,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.InrClaimPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.InrBillingUpdateViewModel;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Scope;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -70,6 +71,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -222,7 +224,7 @@ class InrBillingControllerUnitTest {
             request.setParameter("inrbilling7", "on");
         }
 
-        private String generate(MockHttpServletResponse answer) throws IOException {
+        private String generate(HttpServletResponse answer) {
             return controller.generate(new InrBatchForm("12", "REF1", "2026/4/27"), user, Locale.CANADA, request, answer, model);
         }
 
@@ -245,6 +247,20 @@ class InrBillingControllerUnitTest {
             assertThat(response.getContentType()).startsWith("text/html");
             billTheRow();
             verify(bills).persist(row, serviceDate, "12", "REF1", "999998", "2026/4/27");
+        }
+
+        @Test
+        void shouldReportNoFailure_whenTheBillsAreSavedAndTheWindowCannotBeClosed() throws Exception {
+            HttpServletResponse disconnected = mock(HttpServletResponse.class);
+            when(disconnected.getWriter()).thenThrow(new IOException("FAKE disconnect"));
+
+            try (LogCapture logs = LogCapture.forLogger(InrBillingController.class)) {
+                assertThat(generate(disconnected)).isNull();
+
+                assertThat(logs.messages()).singleElement().asString().startsWith("The bills are saved");
+            }
+            verify(batches).bill(any(), any(), any(), any(), any());
+            verify(disconnected, never()).sendError(anyInt());
         }
 
         @Test

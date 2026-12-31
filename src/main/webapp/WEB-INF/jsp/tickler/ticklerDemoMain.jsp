@@ -263,7 +263,7 @@
             /**
              * Asks before Delete changes the status of the ticked tasks (#5683). Returns false when the
              * clinician dismisses the prompt, so the caller must not submit. With nothing ticked the
-             * server only redirects back (DbTicklerDemoMainController), so there is nothing to confirm.
+             * server only redirects back (TicklerStatusController), so there is nothing to confirm.
              */
             function confirmDeleteSelected() {
                 var ml = document.ticklerform;
@@ -845,7 +845,8 @@
         </table>
     </form>
 
-    <form name="ticklerform" method="post" action="DbTicklerDemoMain">
+    <%-- Only the two buttons give the form an address that changes tasks, and they send it by script. --%>
+    <form name="ticklerform" method="post" action="ViewTicklerDemoMain" onsubmit="return false;">
         <%@ include file="/WEB-INF/jsp/tickler/ticklerStaleSelection.jspf" %>
         <table bgcolor=#666699 border=0 cellspacing=0 width=100%>
 
@@ -1129,17 +1130,16 @@
                                                      <c:set var="__enc_3"><carlos:encode value='<%= d.getDisplayName() %>' context="uriComponent"/></c:set>
                                                      value="<fmt:message key="tickler.ticklerDemoMain.btnAddTickler"/>"
                                                      onClick="popupPage('400','600', '<%= request.getContextPath() %>/tickler/ViewAddTickler?updateParent=true&parentAjaxId=<carlos:encode value='${__enc_1}' context="javaScriptAttribute"/>&bFirstDisp=false&messageID=null&demographic_no=<carlos:encode value='<%= String.valueOf(d.getDemographicNo()) %>' context="javaScriptAttribute"/>&chart_no=<carlos:encode value='${__enc_2}' context="javaScriptAttribute"/>&name=<carlos:encode value='${__enc_3}' context="javaScriptAttribute"/>')"
-                                                     class="sbttn"><% } %> <input type="hidden" name="submit_form"
-                                                                           value="">
+                                                     class="sbttn"><% } %>
                                 <%-- Deleted tasks remain part of the clinical record; no erase action. --%>
                                 <% if (ticklerview.compareTo("D") != 0) {%> <input type="button"
                                                     value="<fmt:message key="tickler.ticklerDemoMain.btnComplete"/>"
                                                     class="sbttn"
-                                                    onclick="document.forms['ticklerform'].submit_form.value='Complete'; document.forms['ticklerform'].submit();">
+                                                    onclick="document.forms['ticklerform'].action='CompletePatientTicklers'; document.forms['ticklerform'].submit();">
                                 <input type="button"
                                        value="<fmt:message key="tickler.ticklerDemoMain.btnDelete"/>"
                                        class="sbttn"
-                                       onclick="if (!confirmDeleteSelected()) return false; document.forms['ticklerform'].submit_form.value='Delete'; document.forms['ticklerform'].submit();">
+                                       onclick="if (!confirmDeleteSelected()) return false; document.forms['ticklerform'].action='DeletePatientTicklers'; document.forms['ticklerform'].submit();">
                                 <%}%> <input type="button" name="button"
                                              value="<fmt:message key="global.btnCancel"/>"
                                              onClick="window.close()" class="sbttn"></td>

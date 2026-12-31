@@ -12,7 +12,7 @@ test('fetchBlocks asks for every block in one request and answers each by id', a
     urls.push(url);
     return answer({ blocks: { allergies: { status: 'OK', items: [] }, w1: { status: 'EMPTY', items: [] } } });
   });
-  assert.deepEqual(urls, ['/carlos/encounter/chartspace/block?ids=allergies,w1,labs&demographicNo=2']);
+  assert.deepEqual(urls, ['/carlos/encounter/chartspace/blocks?ids=allergies,w1,labs&demographicNo=2']);
   assert.deepEqual(out, { allergies: { status: 'OK', items: [] }, w1: { status: 'EMPTY', items: [] }, labs: { status: 'ERROR' } },
     'a block the answer leaves out is an error, as a failed single request');
 });
@@ -51,7 +51,7 @@ test('every block request carries the window\'s chart context once the page has 
   await fetchBlock('/carlos', 'allergies', '2', record);
   assert.deepEqual(urls, [
     '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2&chartContext=' + context + '&appointmentNo=17',
-    '/carlos/encounter/chartspace/block?ids=allergies,w1&demographicNo=2&chartContext=' + context + '&appointmentNo=17',
+    '/carlos/encounter/chartspace/blocks?ids=allergies,w1&demographicNo=2&chartContext=' + context + '&appointmentNo=17',
     '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2'
   ], 'and none once it is cleared (the template editor\'s sample page)');
 });
@@ -77,7 +77,7 @@ test('a widget box\'s request names the key of the widget it was built from, and
   assert.deepEqual(urls, [
     '/carlos/encounter/chartspace/block?id=w1&demographicNo=2&keys=w1%3A' + w1,
     '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2',
-    '/carlos/encounter/chartspace/block?ids=allergies,w1,w3,w2&demographicNo=2&keys=w1%3A' + w1 + ',w2%3A' + w2,
+    '/carlos/encounter/chartspace/blocks?ids=allergies,w1,w3,w2&demographicNo=2&keys=w1%3A' + w1 + ',w2%3A' + w2,
     '/carlos/encounter/chartspace/block?id=w1&demographicNo=2'
   ], 'and none once they are cleared');
 });
@@ -87,7 +87,7 @@ test('a header update requests only the added fields and carries the chart conte
   setChartContext('FAKE');
   try {
     const values = await fetchHeader('/carlos', ['cellPhone'], 2, url => answer({ url }));
-    assert.equal(values.url, '/carlos/encounter/chartspace?demographicNo=2&headerItems=cellPhone&chartContext=FAKE');
+    assert.equal(values.url, '/carlos/encounter/chartspaceHeaderItems?demographicNo=2&headerItems=cellPhone&chartContext=FAKE');
   } finally {
     setChartContext(null);
   }

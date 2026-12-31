@@ -40,8 +40,7 @@
 <fmt:message key="tickler.time.invalid" var="timeError"/>
 <form name="ticklerAddForm" id="ticklerAddForm"
       data-date-error="${carlos:forHtmlAttribute(dateError)}" data-time-error="${carlos:forHtmlAttribute(timeError)}"
-      action="${ pageContext.request.contextPath }/web/dashboard/display/AssignTickler" method="POST" novalidate>
-    <input type="hidden" value="saveTickler" name="method"/>
+      action="${ pageContext.request.contextPath }/web/dashboard/display/AssignTicklerSave" method="POST" novalidate>
     <input type="hidden" name="ticklerSubmission" value="${carlos:forHtmlAttribute(ticklerSubmission)}"/>
     <div class="row">
         <div class="col-12">

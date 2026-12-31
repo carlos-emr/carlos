@@ -253,7 +253,7 @@ class CdsExportNativeCareMapperUnitTest {
         return CdsExportScreeningMapper.tokenSafe(text);
     }
 
-    /** A clinician's deletion as EctDeleteDataController stores it: the row moves, its extensions stay. */
+    /** A clinician's deletion as MeasurementHistoryController stores it: the row moves, its extensions stay. */
     static CdsExportCapturedTextRowDto deletedWeight(long id, String original) {
         return row(
                         Plan.MEASUREMENTS_DELETED,

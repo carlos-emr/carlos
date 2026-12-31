@@ -38,7 +38,7 @@ async function workflow(s) {
   const third = g.seedAppointment(s, { time: '16:30:00' });
   await g.showSeededAppointments(s);
   const claims = () => sql.value(`SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no=${patient}`);
-  // Back to Edit forwards the form from BillingONSave, so the URL cannot identify the view.
+  // The form opens at more than one address (billingView also answers Back to Edit), so its fields identify the view.
   const onForm = async form => form.locator('#titlesearch input[name="serviceCode0"]').isVisible();
   let form;
 

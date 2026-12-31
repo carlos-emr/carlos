@@ -232,7 +232,7 @@
                                 String listAddress = contextPath + "/messenger/DisplayDemographicMessages?demographic_no=" + SafeEncode.forUriComponent(demographic_no);
                             %>
 
-                            <form action="<%=listAddress%>" method="post">
+                            <form action="${pageContext.request.contextPath}/messenger/UnlinkDemographicMessages?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>" method="post" onsubmit="return false;">
 
                                 <table border="0" width="80%" cellspacing="1">
                                     <tr>
@@ -324,7 +324,7 @@
                                         %>
                                         <td width="60%"></td>
                                         <td align="left"><a
-                                                href="${pageContext.request.contextPath}/messenger/DisplayMessages?moreMessages=true">
+                                                href="<carlos:encode value='<%= listAddress %>' context="htmlAttribute"/>&amp;orderby=<carlos:encode value='<%= orderby %>' context="uriComponent"/>&amp;moreMessages=true">
                                             <fmt:message key="messenger.DisplayMessages.msgAllMessage"/>
                                         </a></td>
                                         <%}%>

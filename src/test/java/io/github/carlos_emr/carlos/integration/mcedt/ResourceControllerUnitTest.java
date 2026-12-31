@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.integration.mcedt;
 
 import ca.ontario.health.edt.CommonResult;
 import ca.ontario.health.edt.Detail;
+import ca.ontario.health.edt.DetailData;
 import ca.ontario.health.edt.DownloadData;
 import ca.ontario.health.edt.DownloadResult;
 import ca.ontario.health.edt.EDTDelegate;
@@ -12,10 +13,14 @@ import ca.ontario.health.edt.ResponseResult;
 import ca.ontario.health.edt.TypeListResult;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.io.ByteArrayInputStream;
+import java.io.Serializable;
 import java.math.BigInteger;
 import java.util.List;
 import java.util.zip.ZipInputStream;
+import javax.xml.datatype.DatatypeFactory;
+import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -37,7 +42,7 @@ import static org.mockito.Mockito.when;
 /** The list of the older MCEDT interface with a stand-in for the Ministry's service. */
 @Tag("unit")
 @Tag("mcedt")
-class ResourceControllerUnitTest {
+class ResourceControllerUnitTest extends CarlosUnitTestBase {
 
     private static final ResourceFilterForm FILTER = new ResourceFilterForm(null, "CL", ResourceStatus.UPLOADED, 2);
     private static final BigInteger FILE_ID = BigInteger.valueOf(4294967306L);
@@ -77,6 +82,22 @@ class ResourceControllerUnitTest {
         assertThat(model.get("detail")).isSameAs(list);
         verify(service, never()).list(any(), any(), any());
         verify(service, never()).getTypeList();
+    }
+
+    @Test
+    void shouldShowTheSameList_afterTheSessionWasPassivated() throws Exception {
+        when(service.list(any(), any(), any())).thenReturn(listOfOneFile());
+        controller.reload(request, FILTER, model, messages);
+        Object list = model.get("detail");
+        var session = request.getSession();
+        Object kept = session.getAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST);
+
+        session.setAttribute(McedtConstants.SESSION_KEY_RESOURCE_LIST, SerializationUtils.clone((Serializable) kept));
+        clearInvocations(service);
+        controller.show(request, FILTER, model, messages);
+
+        assertThat(model.get("detail")).isEqualTo(list).isNotSameAs(list);
+        verify(service, never()).list(any(), any(), any());
     }
 
     @Test
@@ -126,6 +147,17 @@ class ResourceControllerUnitTest {
         assertThat(response.getHeaderNames()).isEmpty();
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(model.get("detail")).isNotNull();
+    }
+
+    private static Detail listOfOneFile() throws Exception {
+        var file = new DetailData();
+        file.setResourceID(FILE_ID);
+        file.setCreateTimestamp(DatatypeFactory.newInstance().newXMLGregorianCalendar("2026-08-07T16:34:56Z"));
+        file.setResult(new CommonResult());
+        var list = new Detail();
+        list.setResultSize(BigInteger.ONE);
+        list.getData().add(file);
+        return list;
     }
 
     private static ResourceResult answer() {

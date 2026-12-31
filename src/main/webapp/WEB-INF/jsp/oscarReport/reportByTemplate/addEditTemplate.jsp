@@ -34,11 +34,6 @@
     boolean authed = true;
 %>
 
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.*, org.apache.commons.lang3.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportManager" %>
-<%@ page import="io.github.carlos_emr.carlos.report.reportByTemplate.ReportObject" %>
-
-
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
@@ -87,49 +82,13 @@
 
     <%@ include file="rbtTopNav.jspf" %>
 
-    <%
-        // can be three options: add/edit/upload
-        // add --> no relevant request parameters/attributes
-        // edit --> templateid in request parameter or attribute
-        // upload --> templateXML in request parameter and no templateid
-        ReportManager rm = new ReportManager();
-        String action = "add";
-        // try templateid from attribute and parameter - check to see if we are editing or adding
-        String templateid = "";
-        String templatexml = "";
-        if ((request.getAttribute("templateid") != null) && (!((String) request.getAttribute("templateid")).equals(""))) {
-            templateid = (String) request.getAttribute("templateid");
-            templatexml = rm.getTemplateXml(templateid);
-            action = "edit";
-        } else if ((request.getParameter("templateid") != null) && (!request.getParameter("templateid").equals(""))) {
-            templateid = request.getParameter("templateid");
-            templatexml = rm.getTemplateXml(templateid);
-            action = "edit";
-        }
-
-        if ("edit".equals(action) && templateid != null) {
-            ReportObject curreport = rm.getReportTemplateNoParam(templateid);
-            pageContext.setAttribute("curreport", curreport);
-            pageContext.setAttribute("templatexml", templatexml);
-        }
-        // After a refused save (for example a non-SELECT statement), ManageTemplatesController
-        // hands back what the author submitted so it can be corrected instead of retyped.
-        Object submittedXml = request.getAttribute("submittedXml");
-        if (submittedXml instanceof String) {
-            pageContext.setAttribute("templatexml", submittedXml);
-        }
-        pageContext.setAttribute("action", action);
-        pageContext.setAttribute("templateid", templateid);
-    %>
-
+    <%-- ReportTemplateLibraryController says in "action" whether this is an existing template ("edit") or a new one. --%>
     <h3>
-        <%=StringUtils.capitalize(action)%>
-
-        <c:if test="${ action eq 'add' }">
-            Template
+        <c:if test="${ action ne 'edit' }">
+            Add Template
         </c:if>
         <c:if test="${ action eq 'edit' }">
-            : ${carlos:forHtml(curreport.title)}<br/>
+            Edit : ${carlos:forHtml(curreport.title)}<br/>
             <small>${carlos:forHtml(curreport.description)}</small>
         </c:if>
     </h3>
@@ -151,30 +110,8 @@
         </c:choose>
     </c:if>
     <% if (rbtCanAuthor) { %>
-    <c:if test="${ empty opentext and empty param.opentext }">
-        <!-- <form class="" action="<%=request.getContextPath() %>/oscarReport/reportByTemplate/uploadTemplates"
-                        enctype="multipart/form-data">
-        <div class="row">
-        <div class="card card-body bg-body-tertiary">
-        <div class="mb-3">
-        <label class="form-label" for="uploadReportXml">Select template</label>
-        <div>
-        <input type="file" id="uploadReportXml" class="input-file" name="templateFile" title="Upload a formatted template file. The extension is usually xml or txt">
-        </div>
-        </div>
-        <input type="hidden" name="action" value="${carlos:forHtmlAttribute(action)}">
-        <input type="hidden" name="opentext" value="${carlos:forHtmlAttribute(empty opentext ? param.opentext : opentext)}">
-        <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
-        <input type="hidden" name="uuid" value="${carlos:forHtmlAttribute(curreport.uuid)}">
-        <div class="mb-3">
-        <div>
-        <input type="submit" class="btn btn-primary float-end" value="Upload & <%=StringUtils.capitalize(action)%>">
-        </div>
-        </div>
-        </div>
-        </div>
-    </form> -->
-        <form class="" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/uploadTemplates"
+    <c:if test="${ empty opentext }">
+        <form class="" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/${action eq 'edit' ? 'uploadChangedTemplate' : 'uploadNewTemplate'}"
                    method="post" enctype="multipart/form-data" onsubmit="return validateFileUpload()">
             <div class="row">
                 <div class="card card-body bg-body-tertiary">
@@ -185,29 +122,27 @@
                                    title="Upload a formatted template file. The extension is usually xml or txt">
                         </div>
                     </div>
-                    <input type="hidden" name="action" value="${carlos:forHtmlAttribute(action)}">
-                    <input type="hidden" name="opentext" value="${carlos:forHtmlAttribute(empty opentext ? param.opentext : opentext)}">
-                    <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
-                    <input type="hidden" name="uuid" value="${carlos:forHtmlAttribute(curreport.uuid)}">
+                    <c:if test="${ action eq 'edit' }">
+                        <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
+                    </c:if>
                     <div class="mb-3">
                         <div>
                             <input type="submit" class="btn btn-primary float-end"
-                                   value="Upload & <%=StringUtils.capitalize(action)%>">
+                                   value="Upload & ${action eq 'edit' ? 'Edit' : 'Add'}">
                         </div>
                     </div>
                 </div>
             </div>
         </form>
     </c:if>
-    <c:if test="${ opentext eq '1' or param.opentext eq '1' }">
+    <c:if test="${ opentext eq '1' }">
 
-        <form class="form" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/addEditTemplatesAction" method="post">
+        <form class="form" action="${pageContext.request.contextPath}/oscarReport/reportByTemplate/${action eq 'edit' ? 'updateTemplate' : 'addTemplate'}" method="post">
             <div class="row">
                 <div class="card card-body bg-body-tertiary">
                     <textarea id="xmltext" name="xmltext"
                               style="width:99%;height:300px;overflow-y:scroll;">${carlos:forHtmlContent(templatexml)}</textarea>
-                    <input type="hidden" name="action" value="${carlos:forHtmlAttribute(action)}">
-                    <input type="hidden" name="opentext" value="${carlos:forHtmlAttribute(empty opentext ? param.opentext : opentext)}">
+                    <input type="hidden" name="opentext" value="${carlos:forHtmlAttribute(opentext)}">
                     <input type="hidden" name="templateid" value="${carlos:forHtmlAttribute(templateid)}">
                     <input type="hidden" name="uuid" value="${carlos:forHtmlAttribute(curreport.uuid)}">
                 </div>

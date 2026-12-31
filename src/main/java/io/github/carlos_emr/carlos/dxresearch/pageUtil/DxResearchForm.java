@@ -40,9 +40,9 @@ import org.apache.commons.lang3.StringUtils;
  * @param forward the code clicked in the quick list
  * @param xml_research checked diagnoses, each with its own coding system
  */
-public record DxResearchForm(String demographicNo, String providerNo, String selectedCodingSystem, String xml_research1,
+public record DxResearchForm(Integer demographicNo, String providerNo, String selectedCodingSystem, String xml_research1,
         String xml_research2, String xml_research3, String xml_research4, String xml_research5, String forward,
-        String quickList, List<String> xml_research) {
+        List<String> xml_research) {
 
     /** A click takes precedence over checked rows, and checked rows take precedence over typed codes. */
     List<CodedDiagnosis> diagnoses() {

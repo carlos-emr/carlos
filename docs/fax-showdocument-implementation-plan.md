@@ -102,7 +102,7 @@ Annotations are saved back to the original file on disk and are embedded in the 
    - **highlighter** — Highlight
    - **fa-signature** — Provider signature stamp
 4. The provider's signature stamp is the same one captured under **Provider Preferences**
-   (`ProviderSignatureStampController` / `ProviderSignatureImageController`) — the same image already
+   (`ProviderSignatureController` / `ProviderSignatureImageController`) — the same image already
    used for consultations, prescriptions, and eForms. If a saved stamp exists, the viewer offers
    "Use saved signature"; if not (or the provider chooses "Draw new signature"), a Bootstrap
    modal canvas lets them draw one, which is saved back to Provider Preferences storage
@@ -141,10 +141,10 @@ sets its `.files` property via `DataTransfer`, and dispatches a synthetic `chang
 
 **Signature storage reuses Provider Preferences — no duplicate storage.**
 The fax viewer does not maintain its own signature image or endpoints. It calls the existing
-`/provider/providerSignatureStamp?method=check` (returns `{exists, imageUrl}`) and
-`?method=saveDrawn` (persists a base64 PNG from a canvas) routes, and renders the image via the
-existing `/provider/providerSignatureImage` route — all gated by the existing `_pref r`/`_pref w`
-checks in `ProviderSignatureStampController`/`ProviderSignatureImageController`. This keeps a single
+`/provider/providerSignatureStampSaveDrawn` route (persists a base64 PNG from a canvas), and renders
+the image via the existing `/provider/providerSignatureImage` route, which answers 204 when there is
+none — all gated by the existing `_pref r`/`_pref w` checks in
+`ProviderSignatureController`/`ProviderSignatureImageController`. This keeps a single
 source of truth: a signature saved or updated from the fax viewer is immediately the same
 signature used for consultations, prescriptions, and eForms, and vice versa. (An earlier draft
 of this feature stored a separate copy at `{DOCUMENT_DIR}/signatures/provider_{providerNo}.png`
@@ -172,8 +172,7 @@ privilege checks.
 
 | Route | Class | HTTP | Auth |
 |-------|-------|------|------|
-| `GET  /provider/providerSignatureStamp?method=check` | `ProviderSignatureStampController` | GET | `_pref r` |
-| `POST /provider/providerSignatureStamp?method=saveDrawn` | `ProviderSignatureStampController` | POST | `_pref w` |
+| `POST /provider/providerSignatureStampSaveDrawn` | `ProviderSignatureController` | POST | `_pref w` |
 | `GET  /provider/providerSignatureImage` | `ProviderSignatureImageController` | GET | `_pref r` |
 
 ### Updated result keys for FaxDocumentController
@@ -278,5 +277,5 @@ src/test/java/io/github/carlos_emr/carlos/app/contract/
 > `SaveProviderSignature2Action`, storing a separate PNG at
 > `{DOCUMENT_DIR}/signatures/provider_{providerNo}.png`. That duplicate storage was removed —
 > the fax viewer now reads/writes the same signature stamp used by Provider Preferences
-> (`ProviderSignatureStampController` / `ProviderSignatureImageController`,
+> (`ProviderSignatureController` / `ProviderSignatureImageController`,
 > `UserProperty.PROVIDER_CONSULT_SIGNATURE`).

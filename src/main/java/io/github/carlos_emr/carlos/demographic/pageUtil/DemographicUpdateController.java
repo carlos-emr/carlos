@@ -65,23 +65,19 @@ import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
 
 import java.io.IOException;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -140,9 +136,6 @@ public class DemographicUpdateController extends PageSupport {
 
     /** The form's date of request for the waiting list. */
     private static final String WAITING_LIST_DATE = "waiting_list_referral_date";
-
-    private static final DateTimeFormatter STRICT_THREE_BOX_DATE =
-            DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
 
     private final SecurityInfoManager securityInfoManager;
     private final WaitingListAvailabilityService waitingListAvailabilityService;
@@ -223,7 +216,7 @@ public class DemographicUpdateController extends PageSupport {
         boolean waitingListChosen = submittedListId != null && !"0".equals(submittedListId);
         int waitingListId = 0;
         if (waitingListChosen) {
-            waitingListId = parseListId(submittedListId);
+            waitingListId = NumberUtils.toInt(submittedListId, -1);
             ProviderPreference providerPreference = (ProviderPreference) request.getSession()
                     .getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
             if (!waitingListAvailabilityService
@@ -545,7 +538,7 @@ public class DemographicUpdateController extends PageSupport {
                 "last_name", value -> demographic.setLastName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
         applyControl(request,
                 "first_name", value -> demographic.setFirstName(org.apache.commons.lang3.StringUtils.trimToEmpty(value)));
-        applyControl(request, "middleNames", value -> demographic.setMiddleNames(normalizeOptionalMiddleNames(value)));
+        applyControl(request, "middleNames", value -> demographic.setMiddleNames(DemographicFormInput.middleNames(value)));
         applyControl(request, "nameUsed", value -> {
             demographic.setAlias(value);
             // Name Used is kept whole in the alias; pref_name holds only what fits its column (#5128).
@@ -602,13 +595,13 @@ public class DemographicUpdateController extends PageSupport {
         demographic.setGender(request.getParameter("gender"));
         demographic.setPronoun(request.getParameter("pronouns"));
 
-        demographic.setDateJoined(parseStrictThreeBoxDate(
+        demographic.setDateJoined(DemographicFormInput.date(
                 request.getParameter("date_joined_year"),
                 request.getParameter("date_joined_month"),
                 request.getParameter("date_joined_date"),
                 "Date Joined", dateErrors));
 
-        demographic.setEndDate(parseStrictThreeBoxDate(
+        demographic.setEndDate(DemographicFormInput.date(
                 request.getParameter("end_date_year"),
                 request.getParameter("end_date_month"),
                 request.getParameter("end_date_date"),
@@ -617,7 +610,7 @@ public class DemographicUpdateController extends PageSupport {
         // Each part of these two dates can be locked on its own; a date with a locked part is kept whole.
         if (!isLeftOutOfForm(request, "eff_date_year") && !isLeftOutOfForm(request, "eff_date_month")
                 && !isLeftOutOfForm(request, "eff_date_date")) {
-            demographic.setEffDate(parseStrictThreeBoxDate(
+            demographic.setEffDate(DemographicFormInput.date(
                     request.getParameter("eff_date_year"),
                     request.getParameter("eff_date_month"),
                     request.getParameter("eff_date_date"),
@@ -626,7 +619,7 @@ public class DemographicUpdateController extends PageSupport {
 
         if (!isLeftOutOfForm(request, "hc_renew_date_year") && !isLeftOutOfForm(request, "hc_renew_date_month")
                 && !isLeftOutOfForm(request, "hc_renew_date_date")) {
-            demographic.setHcRenewDate(parseStrictThreeBoxDate(
+            demographic.setHcRenewDate(DemographicFormInput.date(
                     request.getParameter("hc_renew_date_year"),
                     request.getParameter("hc_renew_date_month"),
                     request.getParameter("hc_renew_date_date"),
@@ -635,7 +628,7 @@ public class DemographicUpdateController extends PageSupport {
 
         if (!isLeftOutOfForm(request, "roster_date_year") && !isLeftOutOfForm(request, "roster_date_month")
                 && !isLeftOutOfForm(request, "roster_date_day")) {
-            demographic.setRosterDate(parseStrictThreeBoxDate(
+            demographic.setRosterDate(DemographicFormInput.date(
                     request.getParameter("roster_date_year"),
                     request.getParameter("roster_date_month"),
                     request.getParameter("roster_date_day"),
@@ -646,67 +639,18 @@ public class DemographicUpdateController extends PageSupport {
                 "roster_termination_date_year") && !isLeftOutOfForm(request,
                 "roster_termination_date_month")
                 && !isLeftOutOfForm(request, "roster_termination_date_day")) {
-            demographic.setRosterTerminationDate(parseStrictThreeBoxDate(
+            demographic.setRosterTerminationDate(DemographicFormInput.date(
                     request.getParameter("roster_termination_date_year"),
                     request.getParameter("roster_termination_date_month"),
                     request.getParameter("roster_termination_date_day"),
                     "Roster Termination Date", dateErrors));
         }
 
-        demographic.setPatientStatusDate(parseStrictThreeBoxDate(
+        demographic.setPatientStatusDate(DemographicFormInput.date(
                 request.getParameter("patientstatus_date_year"),
                 request.getParameter("patientstatus_date_month"),
                 request.getParameter("patientstatus_date_day"),
                 "Patient Status Date", dateErrors));
-    }
-
-    /**
-     * Parses a three-box demographic calendar date strictly so impossible dates such as 2026-02-31
-     * are refused instead of rolling forward. Returns {@code null} without error when any box is blank.
-     */
-    static Date parseStrictThreeBoxDate(String year, String month, String day,
-                                        String fieldLabel, List<String> dateErrors) {
-        String yearTmp = org.apache.commons.lang3.StringUtils.trimToNull(year);
-        String monthTmp = org.apache.commons.lang3.StringUtils.trimToNull(month);
-        String dayTmp = org.apache.commons.lang3.StringUtils.trimToNull(day);
-        if (yearTmp == null || monthTmp == null || dayTmp == null) {
-            return null;
-        }
-        if (!isAsciiDigits(yearTmp, 4, 4) || !isAsciiDigits(monthTmp, 1, 2) || !isAsciiDigits(dayTmp, 1, 2)) {
-            if (dateErrors != null) {
-                dateErrors.add(fieldLabel + " is not a valid calendar date.");
-            }
-            return null;
-        }
-        try {
-            LocalDate parsed = LocalDate.parse(yearTmp + '-' + monthTmp + '-' + dayTmp, STRICT_THREE_BOX_DATE);
-            if (parsed.getYear() <= 0) {
-                if (dateErrors != null) {
-                    dateErrors.add(fieldLabel + " is not a valid calendar date.");
-                }
-                return null;
-            }
-            return new Date(java.sql.Date.valueOf(parsed).getTime());
-        } catch (DateTimeParseException _) {
-            if (dateErrors != null) {
-                dateErrors.add(fieldLabel + " is not a valid calendar date.");
-            }
-            return null;
-        }
-    }
-
-    private static boolean isAsciiDigits(String value, int minLength, int maxLength) {
-        int len = value.length();
-        if (len < minLength || len > maxLength) {
-            return false;
-        }
-        for (int i = 0; i < len; i++) {
-            char c = value.charAt(i);
-            if (c < '0' || c > '9') {
-                return false;
-            }
-        }
-        return true;
     }
 
     /**
@@ -918,25 +862,5 @@ public class DemographicUpdateController extends PageSupport {
         static UpdateOutcome whenTooLong(List<String> fieldLengthErrors) {
             return new UpdateOutcome(false, false, null, List.of(), null, List.copyOf(fieldLengthErrors));
         }
-    }
-
-    /**
-     * Parses a submitted {@code list_id}; anything that is not a positive integer
-     * becomes {@code -1}, which no list matches, so it is refused with the stale ones.
-     */
-    static int parseListId(String submittedListId) {
-        try {
-            int parsed = Integer.parseInt(submittedListId);
-            return parsed > 0 ? parsed : -1;
-        } catch (NumberFormatException e) {
-            return -1;
-        }
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    static String normalizeOptionalMiddleNames(String rawMiddleNames) {
-        String middleNames = org.apache.commons.lang3.StringUtils.trimToEmpty(rawMiddleNames);
-        return "null".equalsIgnoreCase(middleNames) ? "" : middleNames;
     }
 }

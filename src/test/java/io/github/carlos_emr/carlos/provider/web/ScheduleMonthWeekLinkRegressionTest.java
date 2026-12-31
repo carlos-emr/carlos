@@ -50,21 +50,17 @@ class ScheduleMonthWeekLinkRegressionTest {
 
     private static final Path MONTH_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "appointmentprovideradminmonth.jsp");
-    private static final Path PROVIDER_CONTROL_JSP =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providercontrol.jsp");
 
     /** One week-number cell: the first column of each calendar row ({@code j == -1}). */
     private static final Pattern WEEK_NUMBER_CELL = Pattern.compile(
             "if \\(j == -1\\) \\{.*?<%=\\(i \\+ 1\\)%>", Pattern.DOTALL);
 
     @Test
-    @DisplayName("should not link week numbers to a display mode the dispatcher does not know")
+    @DisplayName("should not link week numbers to a display mode the schedule does not know")
     void shouldNotLinkWeekNumbers_toRetiredWeekMode() throws IOException {
         String month = Files.readString(MONTH_JSP, StandardCharsets.UTF_8);
-        String dispatcher = Files.readString(PROVIDER_CONTROL_JSP, StandardCharsets.UTF_8);
 
-        // Premise of the bug: the dispatcher has no "week" entry, so any link to it is a 404.
-        assertThat(dispatcher).doesNotContain("{\"week\",");
+        // The schedule has no sheet of that name (ProviderScheduleControllerUnitTest), so any link to it is a 404.
         assertThat(month)
                 .doesNotContain("displaymode=week")
                 .doesNotContain("searchapptweek");

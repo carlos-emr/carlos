@@ -21,95 +21,97 @@
  */
 package io.github.carlos_emr.carlos.programs.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.programs.service.ProgramReferralManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.validation.BindingResult;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 
-import java.io.IOException;
 import java.util.Locale;
-import java.util.Set;
 
 /**
- * Struts 7 action for managing the Programs &amp; Waitlist queue and referral status transitions.
+ * The referrals to the clinical programs, and what is done with one of them. Each change answers with the list again,
+ * under the filters that the user had chosen. {@link ProgramReferralManager} checks the program, its site and the
+ * access to the patient.
  *
  * @since 2026-12-13
  */
-@PageController
-public class ProgramWaitlistController extends PageSupport {
+@Controller
+public class ProgramWaitlistController {
 
-    private static final long serialVersionUID = 1L;
-    private static final Set<String> TRANSITION_METHODS = Set.of(
-            "enroll", "hold", "resume", "complete", "decline", "withdraw");
-
-    private final SecurityInfoManager securityInfoManager;
     private final ProgramReferralManager referralManager;
 
-    public ProgramWaitlistController(SecurityInfoManager securityInfoManager, ProgramReferralManager referralManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ProgramWaitlistController(ProgramReferralManager referralManager) {
         this.referralManager = referralManager;
     }
 
-    @GetOrPostMapping("/programs/ProgramWaitlist")
+    @GetMapping(path = "/programs/ProgramWaitlist", params = "!method")
     @RequiresPrivilege("_program")
-    @Outcome(name = "list", view = "/WEB-INF/jsp/programs/programWaitlist.jsp")
-    @Outcome(name = "input", status = 400)
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute ProgramWaitlistForm form, BindingResult problems,
-            PageMessages messages) throws IOException {
-        if (problems.hasErrors()) {
-            messages.addErrors(problems);
-            return INPUT;
-        }
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String rawMethod = form.method() != null ? form.method() : request.getParameter("method");
-        String action = StringUtils.trimToEmpty(rawMethod).toLowerCase(Locale.ROOT);
-        if (TRANSITION_METHODS.contains(action)) {
-            requireProgramPrivilege(loggedInInfo, "w");
-            if (!"POST".equalsIgnoreCase(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-            try {
-                referralManager.transitionReferral(
-                        loggedInInfo, form.referralId(), action, form.confirmOverCapacity(), form.outcomeNotes());
-                messages.addNoteText("Referral status updated.");
-            } catch (IllegalArgumentException | IllegalStateException ex) {
-                messages.addErrorText(ex.getMessage());
-            }
-        } else {
-            requireProgramPrivilege(loggedInInfo, "r");
-        }
-        return list(loggedInInfo, request, form);
+    public String show(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, Model model) {
+        return page(user, form, model);
     }
 
-    private void requireProgramPrivilege(LoggedInInfo loggedInInfo, String right) {
-        if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_program", right, null)) {
-            throw new SecurityException("missing required sec object (_program)");
-        }
+    @PostMapping("/programs/ProgramWaitlistEnroll")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String enroll(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, PageMessages messages, Model model) {
+        return move("enroll", user, form, messages, model);
     }
 
-    private String list(LoggedInInfo loggedInInfo, HttpServletRequest request, ProgramWaitlistForm form) {
-        String effectiveStatus = StringUtils.isBlank(form.status()) ? "ACTIVE" : form.status().trim().toUpperCase(Locale.ROOT);
-        request.setAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForClinicalView(loggedInInfo));
-        request.setAttribute("selectedProgramId", form.programId());
-        request.setAttribute("selectedStatus", effectiveStatus);
-        request.setAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(form.assignedProviderNo()));
-        request.setAttribute("activeProviders", referralManager.getSelectableProviders(loggedInInfo));
-        request.setAttribute(
-                "referrals",
-                referralManager.getWaitlistRows(loggedInInfo, form.programId(), effectiveStatus, form.assignedProviderNo()));
-        return "list";
+    @PostMapping("/programs/ProgramWaitlistHold")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String hold(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, PageMessages messages, Model model) {
+        return move("hold", user, form, messages, model);
+    }
+
+    @PostMapping("/programs/ProgramWaitlistResume")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String resume(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, PageMessages messages, Model model) {
+        return move("resume", user, form, messages, model);
+    }
+
+    @PostMapping("/programs/ProgramWaitlistDecline")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String decline(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, PageMessages messages, Model model) {
+        return move("decline", user, form, messages, model);
+    }
+
+    @PostMapping("/programs/ProgramWaitlistWithdraw")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String withdraw(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, PageMessages messages, Model model) {
+        return move("withdraw", user, form, messages, model);
+    }
+
+    @PostMapping("/programs/ProgramWaitlistComplete")
+    @RequiresPrivilege(value = "_program", level = SecurityInfoManager.WRITE)
+    public String complete(LoggedInInfo user, @ModelAttribute ProgramWaitlistForm form, PageMessages messages, Model model) {
+        return move("complete", user, form, messages, model);
+    }
+
+    private String move(String action, LoggedInInfo user, ProgramWaitlistForm form, PageMessages messages, Model model) {
+        try {
+            referralManager.transitionReferral(user, form.referralId(), action, form.confirmOverCapacity(), form.outcomeNotes());
+            messages.addNoteText("Referral status updated.");
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            messages.addErrorText(refused.getMessage());
+        }
+        return page(user, form, model);
+    }
+
+    private String page(LoggedInInfo user, ProgramWaitlistForm form, Model model) {
+        String status = StringUtils.isBlank(form.status()) ? "ACTIVE" : form.status().trim().toUpperCase(Locale.ROOT);
+        model.addAttribute("accessiblePrograms", referralManager.getAccessibleProgramsForClinicalView(user));
+        model.addAttribute("selectedProgramId", form.programId());
+        model.addAttribute("selectedStatus", status);
+        model.addAttribute("selectedAssignedProviderNo", StringUtils.trimToEmpty(form.assignedProviderNo()));
+        model.addAttribute("activeProviders", referralManager.getSelectableProviders(user));
+        model.addAttribute("referrals",
+                referralManager.getWaitlistRows(user, form.programId(), status, form.assignedProviderNo()));
+        return "programs/programWaitlist";
     }
 }

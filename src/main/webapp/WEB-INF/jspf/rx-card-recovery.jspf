@@ -60,12 +60,12 @@
             return RX_SAVE_PRE_WRITE_ERRORS.indexOf(error) === -1;
         }
         var landed = String(transport.responseURL || '').split(/[?#]/)[0];
-        return !(status < 300 && landed && !landed.endsWith('/${carlos:forJavaScript(rxActionPath)}/WriteScript'));
+        return !(status < 300 && landed && !landed.endsWith('/${carlos:forJavaScript(rxActionPath)}/writeScriptSaveAllDrugs'));
     }
 
     /**
      * Tells the prescriber a save was not confirmed. A definite refusal says the prescription was
-     * NOT saved: updateSaveAllDrugs answers 409 when the request does not name the patient of an
+     * NOT saved: the save answers 409 when the request does not name the patient of an
      * open Rx window (per-patient Rx state, #3875). An outcome that may follow a commit says so
      * instead and reloads the medication profile to check against (#5686).
      *

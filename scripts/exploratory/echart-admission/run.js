@@ -57,7 +57,7 @@ async function post(url, {context, token}, {patient, ids}, kind) {
   const offset = kind === 'first' ? 0 : 20;
   const count = kind === 'all' ? 1000000 : 20;
   const response = await context.request.post(url, {
-    form: {method: 'viewNotesOpt', offset, numToReturn: count, demographicNo: patient},
+    form: {offset, numToReturn: count, demographicNo: patient},
     headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'},
     timeout: 90000, maxRedirects: 0,
   });
@@ -116,7 +116,7 @@ async function run() {
     browser = await h.launchBrowser(config);
     const doctors = [];
     for (let i = 0; i < 21; i++) doctors.push(await doctor(config, sql, browser, provider, cleanup));
-    const url = h.appUrl(config.baseUrl, '/CaseManagementView');
+    const url = h.appUrl(config.baseUrl, '/CaseManagementViewNotesPage');
     const reader = chart => (index, kind) => post(url, doctors[index], chart, kind);
 
     for (const chart of charts) {

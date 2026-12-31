@@ -488,10 +488,8 @@
         <link rel="stylesheet" href="${pageContext.servletContext.contextPath}/css/topnav.css?v=${rand}"
               type="text/css">
 
-        <c:if test="${empty sessionScope.archiveView or sessionScope.archiveView != true}">
-            <%!String refresh = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("refresh.appointmentprovideradminday.jsp", "-1");%>
-            <%="-1".equals(refresh) ? "" : "<meta http-equiv=\"refresh\" content=\"" + refresh + "\">"%>
-        </c:if>
+        <%!String refresh = io.github.carlos_emr.CarlosProperties.getInstance().getProperty("refresh.appointmentprovideradminday.jsp", "-1");%>
+        <%="-1".equals(refresh) ? "" : "<meta http-equiv=\"refresh\" content=\"" + refresh + "\">"%>
 
 
         <script type="text/javascript"
@@ -529,7 +527,7 @@
                     newGroupNo = s.options[s.selectedIndex].value;
                 }
                 var programId = 0;
-                postViaForm("${pageContext.request.contextPath}/provider/providercontrol?provider_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference&default_servicetype=<%=defaultServiceType%>&prescriptionQrCodes=<%=prescriptionQrCodes%>&mygroup_no=" + encodeURIComponent(newGroupNo) + "&programId_oscarView=" + encodeURIComponent(programId) + "<%=eformIds.toString()%><%=ectFormNames.toString()%>", "attachment");
+                postViaForm("${pageContext.request.contextPath}/provider/ViewProviderUpdatePreference?provider_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&default_servicetype=<%=defaultServiceType%>&prescriptionQrCodes=<%=prescriptionQrCodes%>&mygroup_no=" + encodeURIComponent(newGroupNo) + "&programId_oscarView=" + encodeURIComponent(programId) + "<%=eformIds.toString()%><%=ectFormNames.toString()%>", "attachment");
             }
 
             function ts1(s) {
@@ -1084,7 +1082,7 @@
                                                 <c:forEach items="${ dashboards }" var="dashboard">
                                                     <li>
                                                         <a href="javascript:void(0)"
-                                                           onclick="newWindow('<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?method=getDashboard&dashboardId=${ dashboard.id }','dashboard')">
+                                                           onclick="newWindow('<%=request.getContextPath()%>/web/dashboard/display/DashboardDisplay?dashboardId=${ dashboard.id }','dashboard')">
                                                             ${carlos:forHtml(dashboard.name)}
                                                         </a>
                                                     </li>
@@ -1392,7 +1390,7 @@
                                                 sel.style.backgroundColor = sel.options[sel.selectedIndex].style.backgroundColor;
                                                 var siteName = sel.options[sel.selectedIndex].value;
                                                 var newGroupNo = "<carlos:encode value='<%= mygroupno == null ? ".default" : mygroupno %>' context="javaScriptBlock"/>";
-                                                postViaForm("<%= request.getContextPath() %>/provider/providercontrol?provider_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference&mygroup_no=" + encodeURIComponent(newGroupNo) + "&site=" + encodeURIComponent(siteName), "attachment");
+                                                postViaForm("<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference?provider_no=<%=loggedInInfo1.getLoggedInProviderNo()%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&mygroup_no=" + encodeURIComponent(newGroupNo) + "&site=" + encodeURIComponent(siteName), "attachment");
                                             }
                                         </script>
 
@@ -1445,7 +1443,6 @@
                                                                objectName="_team_schedule_only" rights="r"
                                                                reverse="true">
                                                 <%
-                                                    request.getSession().setAttribute("archiveView", "false");
                                                     for (MyGroup g : myGroupDao.searchmygroupno()) {
 
                                                         boolean skip = checkRestriction(restrictions, g.getId().getMyGroupNo());
@@ -2089,7 +2086,7 @@
                                                         %>
                                                         <!-- Short letters -->
                                                         <a class="apptStatus" href="javascript:void(0)"
-                                                           onclick="return updateApptStatus('<%= request.getContextPath() %>/provider/providercontrol?appointment_no=<%=appointment.getId()%>&amp;provider_no=<%=curProvider_no[nProvider]%>&amp;status=&amp;statusch=<%=nextStatus%>&amp;currentstatus=<%=SafeEncode.forUriComponent(status)%>&amp;year=<%=year%>&amp;month=<%=month%>&amp;day=<%=day%>&amp;<%=viewString.substring(1)%>&amp;displaymode=addstatus&amp;dboperation=updateapptstatus&amp;viewall=${carlos:forUriComponent(not empty param.viewall ? param.viewall : '0')}<%= isWeekView ? "&amp;viewWeek=1" : "" %>');"
+                                                           onclick="return updateApptStatus('<%= request.getContextPath() %>/provider/AddStatus?appointment_no=<%=appointment.getId()%>&amp;provider_no=<%=curProvider_no[nProvider]%>&amp;status=&amp;statusch=<%=nextStatus%>&amp;currentstatus=<%=SafeEncode.forUriComponent(status)%>&amp;year=<%=year%>&amp;month=<%=month%>&amp;day=<%=day%>&amp;<%=viewString.substring(1)%>&amp;viewall=${carlos:forUriComponent(not empty param.viewall ? param.viewall : '0')}<%= isWeekView ? "&amp;viewWeek=1" : "" %>');"
                                                            title='<carlos:encode value='<%= as.getTitleString(request.getLocale()) %>' context="htmlAttribute"/>'>
                                                             <%
                                                                 }

@@ -22,9 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrRxLinksViewModelAssembler;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrAvailability;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrQueryProfile;
 import io.github.carlos_emr.carlos.integration.dhdr.dto.DhdrSearchDefault;
@@ -42,22 +41,17 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * {@code GET dhdr/rxLinks}: the patient check comes first, only GET is answered, the route
@@ -74,51 +68,45 @@ class DhdrRxLinksActionUnitTest {
     private static final String FORMULARY = "https://formulary.fake.example/";
     private static final String EAP = "https://eap.fake.example/SADIE";
 
-    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/dhdr/rxLinks");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private final LoggedInInfo loggedIn = mock(LoggedInInfo.class);
+    private final LoggedInInfo loggedIn = new LoggedInInfo();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DhdrAvailabilityResolver availabilityResolver = mock(DhdrAvailabilityResolver.class);
     private final DhdrSettings settings = new DhdrSettings(false, "DHDR", DhdrQueryProfile.DOCUMENT_BUNDLE_2025,
             "dhdr/Bundle", "FHIR_iss", "PCOI_url", "hub.url", List.of(), DhdrSearchDefault.STANDARD,
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", FORMULARY, EAP, 1L);
-    private final ViewDhdrRxLinksController action = new ViewDhdrRxLinksController(security, providerOf(availabilityResolver),
-            providerOf(new DhdrRxLinksViewModelAssembler()));
 
-    private MockedStatic<LoggedInInfo> login;
+    private IntegrationPages pages;
     private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
-        login = mockStatic(LoggedInInfo.class);
-        login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
+        loggedIn.setLoggedInProvider(new Provider("999998"));
         log = mockStatic(LogAction.class);
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(true);
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.available(settings));
-        request.setParameter("demographicNo", String.valueOf(DEMO));
-        request.setContextPath("/carlos");
+        pages = IntegrationPages.of(DhdrPageController.class, security, availabilityResolver).as(loggedIn);
     }
 
     @AfterEach
     void tearDown() {
         log.close();
-        login.close();
     }
 
     private DhdrRxLinksViewModel model() {
-        return (DhdrRxLinksViewModel) request.getAttribute("model");
+        return (DhdrRxLinksViewModel) pages.attribute("model");
     }
 
     @Test
     @DisplayName("should render the three links for the patient when DHDR can be used")
     void shouldRenderLinks_whenDhdrAvailable() throws Exception {
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        pages.get("/dhdr/rxLinks", "demographicNo", "123");
 
+        assertThat(pages.page()).isEqualTo("dhdr/rxLinks");
         assertThat(model().showHistory()).isTrue();
         assertThat(model().historyPath()).isEqualTo("/dhdr/history?demographicNo=123");
         assertThat(model().coverageLinks()).extracting(DhdrRxLinksViewModel.Link::url).containsExactly(FORMULARY, EAP);
-        assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        assertThat(pages.response().getHeader("Cache-Control")).contains("no-store");
         log.verifyNoInteractions();
     }
 
@@ -127,8 +115,9 @@ class DhdrRxLinksActionUnitTest {
     void shouldRenderCoverageLinks_whenDhdrDisabled() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.disabled(settings));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        pages.get("/dhdr/rxLinks", "demographicNo", "123");
 
+        assertThat(pages.page()).isEqualTo("dhdr/rxLinks");
         assertThat(model().showHistory()).isFalse();
         assertThat(model().coverageLinks()).hasSize(2);
     }
@@ -138,61 +127,61 @@ class DhdrRxLinksActionUnitTest {
     void shouldRenderEmptyFragment_whenSchemaNotReady() throws Exception {
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.schemaNotReady());
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        pages.get("/dhdr/rxLinks", "demographicNo", "123");
 
+        assertThat(pages.page()).isEqualTo("dhdr/rxLinks");
         assertThat(model()).isEqualTo(DhdrRxLinksViewModel.EMPTY);
     }
 
     @Test
     @DisplayName("should answer 404 outside Ontario")
     void shouldAnswerNotFound_whenNotOntario() throws Exception {
-        when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
+        pages.in("BC").get("/dhdr/rxLinks", "demographicNo", "123");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(request.getAttribute("model")).isNull();
+        assertThat(pages.response().getStatus()).isEqualTo(404);
+        assertThat(pages.attribute("model")).isNull();
+        verifyNoInteractions(availabilityResolver);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"POST", "PUT", "DELETE"})
     @DisplayName("should refuse any method but GET before reading DHDR's state")
     void shouldAnswerMethodNotAllowed_whenNotGet(String method) throws Exception {
-        request.setMethod(method);
+        pages.send(method, "/dhdr/rxLinks", "demographicNo", "123");
 
-        DeclaredMethods.refuse(action, "execute", request, response);
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
+        assertThat(pages.response().getStatus()).isEqualTo(405);
+        assertThat(pages.response().getHeader("Allow")).isEqualTo("GET, HEAD");
         verifyNoInteractions(availabilityResolver);
     }
 
     @Test
     @DisplayName("should refuse a user without prescription read for this patient")
-    void shouldRefuse_whenNoRxReadForPatient() {
+    void shouldRefuse_whenNoRxReadForPatient() throws Exception {
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
+        pages.get("/dhdr/rxLinks", "demographicNo", "123");
+
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
         verifyNoInteractions(availabilityResolver);
     }
 
     @Test
     @DisplayName("should refuse a user who may not open this patient's record")
-    void shouldRefuse_whenPatientRecordClosedToUser() {
+    void shouldRefuse_whenPatientRecordClosedToUser() throws Exception {
         when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        pages.get("/dhdr/rxLinks", "demographicNo", "123");
+
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
         verifyNoInteractions(availabilityResolver);
     }
 
     @Test
     @DisplayName("should refuse a request that names no patient")
-    void shouldRefuse_whenNoPatientNamed() {
-        request.removeParameter("demographicNo");
+    void shouldRefuse_whenNoPatientNamed() throws Exception {
+        pages.get("/dhdr/rxLinks");
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
         verifyNoInteractions(availabilityResolver);
     }
 }

@@ -9,7 +9,7 @@
  *    an HTTP 500 error displays `.carlos-admin-request-failed[role="alert"]`, preserves the typed
  *    group name, and keeps the submit control usable.
  * 2. (#6310) A user lacking `_newCasemgmt.otherMeds` / `_newCasemgmt.riskFactors` receives HTTP 403
- *    (not empty HTTP 200) on `CaseManagementView?method=listNotes` for those CPP sections.
+ *    (not empty HTTP 200) on `CaseManagementViewListNotes` for those CPP sections.
  * 3. (#6143) In the live E-Chart, when an autosave POST to `CaseManagementEntry` is answered by a
  *    sign-in page HTML response, the clinician's typed draft stays intact in the editor textarea and
  *    autosave surfaces a failure state instead of silently claiming success.
@@ -93,7 +93,7 @@ async function workflow(s) {
       restrictedSession = await signIn(s, cppRestricted);
       const token = await sessionToken(restrictedSession.page, s.config.baseUrl);
       const postListNotes = issueCode => restrictedSession.context.request.post(
-        urlFor(s.config, '/CaseManagementView'),
+        urlFor(s.config, '/CaseManagementViewListNotes'),
         {
           headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
@@ -103,7 +103,6 @@ async function workflow(s) {
             'CSRF-TOKEN': token,
           },
           data: new URLSearchParams({
-            method: 'listNotes',
             demographicNo: String(patient),
             issue_code: issueCode,
           }).toString(),

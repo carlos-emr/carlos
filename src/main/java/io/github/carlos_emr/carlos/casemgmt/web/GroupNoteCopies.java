@@ -139,11 +139,17 @@ public final class GroupNoteCopies {
     }
 
     private boolean mayReplace(LoggedInInfo login, int patient, String programId) {
+        return mayEnterIn(security, notes, login, patient, programId);
+    }
+
+    /** The one rule for entering a group note into another chart and for replacing it there. */
+    static boolean mayEnterIn(SecurityInfoManager security, CaseManagementManager notes, LoggedInInfo login,
+                              int patient, String programId) {
         return security.hasPrivilege(login, "_demographic", "r", String.valueOf(patient))
                 && mayWriteIn(security, notes, login, patient, programId);
     }
 
-    /** The one rule for entering a group note into another chart, replacing it there and withdrawing it. */
+    /** The one rule for withdrawing a group note from another chart. */
     static boolean mayWriteIn(SecurityInfoManager security, CaseManagementManager notes, LoggedInInfo login,
                               int patient, String programId) {
         String target = Integer.toString(patient);

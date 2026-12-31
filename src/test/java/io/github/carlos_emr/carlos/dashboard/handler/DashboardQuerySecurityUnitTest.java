@@ -57,20 +57,21 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.dashboard.admin.ExportResultsController;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDashboardController;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayDrilldownController;
-import io.github.carlos_emr.carlos.dashboard.display.DisplayIndicatorController;
+import io.github.carlos_emr.carlos.dashboard.display.DashboardController;
 import io.github.carlos_emr.carlos.dashboard.query.Parameter;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.DashboardManagerImpl;
@@ -468,37 +469,27 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         when(dashboardManager.getRequestedProviderNo(loggedInInfo))
                 .thenThrow(new IllegalArgumentException("Invalid dashboard providerNo"));
 
-        // DisplayDashboardController
-        MockHttpServletRequest req1 = new MockHttpServletRequest("GET", "/web/dashboard/display/DashboardDisplay");
-        MockHttpServletResponse resp1 = new MockHttpServletResponse();
-        LoggedInInfo.setLoggedInInfoIntoSession(req1.getSession(), loggedInInfo);
-        req1.setParameter("dashboardId", "1");
-        assertThat(newController(DisplayDashboardController.class).execute(req1, resp1)).isEqualTo(PageSupport.NONE);
-        assertThat(resp1.getStatus()).isEqualTo(400);
-
-        // DisplayDrilldownController
-        MockHttpServletRequest req2 = new MockHttpServletRequest("GET", "/web/dashboard/display/DrilldownDisplay");
-        MockHttpServletResponse resp2 = new MockHttpServletResponse();
-        LoggedInInfo.setLoggedInInfoIntoSession(req2.getSession(), loggedInInfo);
-        req2.setParameter("indicatorTemplateId", "not-a-number");
-        assertThat(newController(DisplayDrilldownController.class).execute(req2, resp2)).isEqualTo(PageSupport.NONE);
-        assertThat(resp2.getStatus()).isEqualTo(400);
-
-        // DisplayIndicatorController
-        MockHttpServletRequest req3 = new MockHttpServletRequest("GET", "/web/dashboard/display/DisplayIndicator");
-        MockHttpServletResponse resp3 = new MockHttpServletResponse();
-        LoggedInInfo.setLoggedInInfoIntoSession(req3.getSession(), loggedInInfo);
-        req3.setParameter("indicatorId", "1");
-        assertThat(newController(DisplayIndicatorController.class).execute(req3, resp3)).isEqualTo(PageSupport.NONE);
-        assertThat(resp3.getStatus()).isEqualTo(400);
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(DashboardController.class)) {
+            for (String[] address : new String[][] {
+                    {"GET", "/web/dashboard/display/DashboardDisplay", "dashboardId", "1"},
+                    {"GET", "/web/dashboard/display/DrilldownDisplay", "indicatorTemplateId", "1"},
+                    {"GET", "/web/dashboard/display/DrilldownDisplay", "indicatorTemplateId", "not-a-number"},
+                    {"GET", "/web/dashboard/display/DrilldownDisplayBySharedMetricSet", "sharedMetricSetName", "FAKE metric"},
+                    {"POST", "/web/dashboard/display/DisplayIndicator", "indicatorId", "1"}}) {
+                MockHttpServletRequest request = pages.signedIn(address[0], address[1]);
+                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+                request.setParameter(address[2], address[3]);
+                assertThat(pages.send(request).getStatus()).as(address[1]).isEqualTo(400);
+            }
+        }
 
         // ExportResultsController
         MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
-        MockHttpServletResponse resp4 = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
         req4.setParameter("indicatorId", "1");
-        assertThat(newController(ExportResultsController.class).execute(req4, resp4)).isEqualTo(PageSupport.NONE);
-        assertThat(resp4.getStatus()).isEqualTo(400);
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "export", security, req4,
+                new MockHttpServletResponse())).isInstanceOfSatisfying(ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
@@ -513,7 +504,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
         MockHttpServletResponse resp = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "execute", security, req, resp))
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "export", security, req, resp))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

@@ -128,7 +128,7 @@ public class RxDrugData {
             // programming error: RxDrugRef.getDrug2 and getDrugByDIN both return
             // null for an empty XML-RPC result, and both feed this constructor
             // directly. Dereferencing it threw NullPointerException out of
-            // RxWriteScriptController.createNewRx, which reaches the browser as a 500
+            // RxStashController.addDrug, which reaches the browser as a 500
             // on the staging XHR — so the drug the clinician picked silently
             // failed to stage, with nothing on screen to say why.
             //
@@ -683,7 +683,7 @@ public class RxDrugData {
         Hashtable h = d.getDrug(pKey, Boolean.TRUE);
         if (h == null) {
             // Deliberately a throw, not an empty monograph. Both callers built their control flow
-            // on "not found" leaving the try block: RxAddAllergyController keeps its fallback
+            // on "not found" leaving the try block: AllergyComposer keeps its fallback
             // regionalIdentifier (losing it silently disables drug-allergy interaction checks for
             // that allergy), and RxChooseDrugController stages nothing rather than a nameless
             // prescription item. When the constructor became null-tolerant for the display-only

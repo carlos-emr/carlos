@@ -182,13 +182,9 @@ class ReportAcknowledgementPatientIntegrationTest extends CarlosTestBase {
         macros.setValue("[{\"name\": \"FAKE macro\", \"acknowledge\": {\"comment\": \"\"}}]");
         UserPropertyDAO preferences = mock(UserPropertyDAO.class);
         when(preferences.getProp(REVIEWER, UserProperty.LAB_MACRO_JSON)).thenReturn(macros);
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarMDS/RunMacro");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), reviewer);
-        request.setParameter("name", "FAKE macro");
-        request.setParameter("segmentID", String.valueOf(document));
-        request.setParameter("labType", "DOC");
+        LabMacroForm macro = new LabMacroForm("FAKE macro", String.valueOf(document), "DOC", null, null);
         try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
-            newController(ReportMacroController.class, preferences).execute(request, new MockHttpServletResponse());
+            newController(ReportStatusUpdateController.class, preferences).runMacro(macro, reviewer, new MockHttpServletResponse());
 
             assertAcknowledgedAndMoved();
             log.verify(() -> LogAction.addLogSynchronous(reviewer, LogConst.ACK, LogConst.CON_DOCUMENT, String.valueOf(document),

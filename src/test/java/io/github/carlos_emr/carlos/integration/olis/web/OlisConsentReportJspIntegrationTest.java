@@ -14,6 +14,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Stream;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
@@ -62,6 +63,22 @@ class OlisConsentReportJspIntegrationTest {
         assertThat(shown.subList(0, results.length)).allSatisfy(words -> assertThat(words)
                 .contains("OLIS").contains(" ").doesNotContain("HL7_", "???"));
         assertThat(page.select("main").text()).doesNotContain("???", "PCOI");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en-CA", "fr-CA", "es", "pl", "pt-BR"})
+    void shouldSayAtTheField_thatThisIsNoPatientNumber(String tag) throws Exception {
+        Document page = server.request(PAGE).header("Accept-Language", tag).render(request -> {
+            request.setAttribute("olisDemoFilter", "FAKE<12>");
+            request.setAttribute("olisDemoFilterInvalid", true);
+        }).assertOk().document();
+
+        Element field = page.selectFirst("#olisConsentDemographicNo");
+        assertThat(field.val()).isEqualTo("FAKE<12>");
+        assertThat(field.hasClass("is-invalid")).isTrue();
+        assertThat(page.getElementById(field.attr("aria-describedby")).text()).isNotBlank().doesNotContain("???");
+        assertThat(page.select("tbody tr")).as("nothing was looked for, so the page does not say that there is nothing").isEmpty();
+        assertThat(server.request(PAGE).render(_ -> { }).assertOk().document().select(".is-invalid, .invalid-feedback")).isEmpty();
     }
 
     private static OlisConsentOverrideLog row(String outcome) {

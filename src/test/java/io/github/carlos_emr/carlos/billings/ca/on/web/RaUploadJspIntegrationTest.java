@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -125,6 +126,31 @@ class RaUploadJspIntegrationTest {
         verify(IMPORTS).importRAFile(documents.resolve("PA1234.001").toString());
         assertThat(alerts(page)).isEmpty();
         assertThat(page.select("table.report-print-table")).hasSize(1);
+    }
+
+    @Test
+    void shouldWarnThatTheInboxHasNoCopy_whenItCannotBeMade() throws Exception {
+        CarlosProperties.getInstance().setProperty("ONEDT_INBOX", files.resolve("missing").toString());
+
+        Document page = upload("PA1234.001").render(request -> { }).assertOk().document();
+
+        verify(IMPORTS).importRAFile(documents.resolve("PA1234.001").toString());
+        assertThat(page.select(".alert-danger")).isEmpty();
+        assertThat(page.select(".alert-warning")).singleElement().extracting(Element::text).asString()
+                .contains("stored for import", "could not be copied to the Ministry inbox folder");
+    }
+
+    @Test
+    void shouldWarnThatTheInboxHasNoCopy_whenAnotherFileHasTheName() throws Exception {
+        Files.writeString(inbox.resolve("PA1234.001"), "FAKE file of the Ministry");
+
+        Document page = upload("PA1234.001").render(request -> { }).assertOk().document();
+
+        verify(IMPORTS).importRAFile(documents.resolve("PA1234.001").toString());
+        assertThat(Files.readString(inbox.resolve("PA1234.001"))).isEqualTo("FAKE file of the Ministry");
+        assertThat(page.select(".alert-danger")).isEmpty();
+        assertThat(page.select(".alert-warning")).singleElement().extracting(Element::text).asString()
+                .contains("already holds a different file with the same name", "Do not replace that file");
     }
 
     @Test

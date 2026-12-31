@@ -373,7 +373,6 @@ var RxLegacySig = (function () {
         const doseUnitUserSelected = isDoseUnitUserSelected(frm.unit);
 
         const params = new URLSearchParams();
-        params.set('parameterValue', 'previewLegacyQuantity');
         if (frm.demographicNo && frm.demographicNo.value != null) params.set('demographicNo', String(frm.demographicNo.value));
         if (frm.randomId && frm.randomId.value != null) params.set('randomId', String(frm.randomId.value));
         if (frm.draftRevision && frm.draftRevision.value != null) params.set('draftRevision', String(frm.draftRevision.value));
@@ -494,8 +493,8 @@ var RxLegacySig = (function () {
             return state.cachedResult.suggestedMax;
         }
 
-        const url = (typeof frm.getAttribute === 'function' && frm.getAttribute('action'))
-            || frm.action || '/rx/writeScript';
+        const url = (typeof frm.getAttribute === 'function' && frm.getAttribute('data-preview-url'))
+            || '/rx/writeScriptPreviewQuantity';
         let maximum = undefined;
 
         const dispatch = function (requestSeq, dispatchFullKey, dispatchCalcKey) {

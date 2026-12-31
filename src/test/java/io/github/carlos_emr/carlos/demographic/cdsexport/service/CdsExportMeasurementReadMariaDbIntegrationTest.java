@@ -338,7 +338,7 @@ class CdsExportMeasurementReadMariaDbIntegrationTest {
     @Test
     void shouldCaptureDeletedObservations_andTheExtensionsTheirDeletionLeftBehind() {
         // Before: the deleted row required a NewCategory carrier and its extensions, which
-        // EctDeleteDataController leaves keyed by the original id, were never captured at all.
+        // MeasurementHistoryController leaves keyed by the original id, were never captured at all.
         int original = patient + 36;
         deleted(patient, original);
         sql.update(

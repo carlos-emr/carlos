@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -31,7 +30,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Optional;
-
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
@@ -39,20 +38,27 @@ import org.springframework.web.bind.annotation.GetMapping;
  * are looked up in the compiled plan; neither ever becomes a file name. The bytes are compared with the approved digest
  * each time, so a file that was changed on disk is not served.
  */
-@PageController
-public class NativeFormAssetController extends FormRouteController {
-    private final transient FormCatalog catalog;
-    private final transient SecurityInfoManager security;
+@Controller
+public class NativeFormAssetController {
+    private final FormAudit audit;
+    private final FormCatalog catalog;
+    private final SecurityInfoManager security;
 
     public NativeFormAssetController(FormAudit audit, FormCatalog catalog, SecurityInfoManager security) {
-        super(audit);
+        this.audit = audit;
         this.catalog = catalog;
         this.security = security;
     }
 
-    @Override
-    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    @GetMapping("/form/nativeAsset")
+    @RequiresSignIn("checks the right of the form that the file belongs to; a refusal is answered with JSON")
+    public void nativeAsset(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        NativeFormResponse.send(request, response, audit, this::asset);
+    }
+
+    private void asset(NativeFormResponse.Call call) throws FormRefusal, RequestRefused, IOException {
         HttpServletRequest request = call.request();
+        HttpServletResponse response = call.response();
         String manifest = request.getParameter("manifest");
         Optional<FormPlan> release = manifest == null ? Optional.empty() : catalog.release(manifest);
         String right = release.map(FormPlan::right).orElse(Registration.FORM);
@@ -82,11 +88,5 @@ public class NativeFormAssetController extends FormRouteController {
         response.setHeader("Cache-Control", "private, max-age=31536000, immutable");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("ETag", tag);
-    }
-
-    @GetMapping("/form/nativeAsset")
-    @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
-    public String nativeAsset(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
     }
 }

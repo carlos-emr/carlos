@@ -1,0 +1,304 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.messenger.pageUtil;
+
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.model.MessageList;
+import io.github.carlos_emr.carlos.commn.model.MessageTbl;
+import io.github.carlos_emr.carlos.managers.MessagingManager;
+import io.github.carlos_emr.carlos.managers.MessengerDemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+@DisplayName("The lists of messages")
+@Tag("unit")
+@Tag("messenger")
+class MessageListControllerUnitTest extends CarlosUnitTestBase {
+
+    private static final String MAILBOX = "/WEB-INF/jsp/messenger/DisplayMessages.jsp";
+    private static final String PATIENT_LIST = "/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final MessagingManager messages = mock(MessagingManager.class);
+    private final MessengerDemographicManager patientLinks = mock(MessengerDemographicManager.class);
+    private final MsgSessionBeanResolver sessionBeans = mock(MsgSessionBeanResolver.class);
+    private final MessageListController controller = new MessageListController(messages, patientLinks, sessionBeans, rights);
+    private MockedStatic<MsgAttachmentAccess> access;
+    private PageServletFixture pages;
+
+    @BeforeEach
+    void setUp() {
+        when(rights.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        access = mockStatic(MsgAttachmentAccess.class);
+        pages = PageServletFixture.with(rights, MessageListController.class, () -> controller);
+    }
+
+    @AfterEach
+    void tearDown() {
+        pages.close();
+        access.close();
+    }
+
+    private MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
+        MockHttpServletRequest request = pages.signedIn(method, address);
+        for (int i = 0; i < parameters.length; i += 2) {
+            request.addParameter(parameters[i], parameters[i + 1]);
+        }
+        return pages.send(request);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"showMailbox, r", "archive, w", "markRead, w", "markUnread, w", "restore, w", "archiveOpened, r",
+            "showForPatient, r", "unlinkFromPatient, w"})
+    void shouldNeedTheRightOnMessages_forEachOperation(String handler, String level) {
+        DeclaredRights.assertNeeds(controller, handler, level, "_msg");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldShowTheMailbox_withoutChangingAMessage(String method) throws Exception {
+        assertThat(send(method, "/messenger/DisplayMessages", "messageNo", "100").getForwardedUrl()).isEqualTo(MAILBOX);
+
+        verify(sessionBeans).resolve(any(), any());
+        verifyNoInteractions(messages, patientLinks);
+    }
+
+    /** The buttons have addresses of their own: this one would show the list as if the change had been made. */
+    @ParameterizedTest
+    @ValueSource(strings = {"btnDelete", "btnRead", "btnUnread"})
+    void shouldRefuseAButton_onTheAddressOfTheMailbox(String button) throws Exception {
+        assertThat(send("POST", "/messenger/DisplayMessages", button, "", "messageNo", "100").getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(messages);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"ArchiveMessages, del", "MarkMessagesRead, read", "MarkMessagesUnread, new", "ReDisplayMessages, read"})
+    void shouldChangeTheTickedMessages_ofTheUser(String address, String status) throws Exception {
+        assertThat(send("POST", "/messenger/" + address, "messageNo", "100", "messageNo", "200").getForwardedUrl())
+                .isEqualTo(MAILBOX);
+
+        verify(messages).setStatusOfMessages(any(), eq(List.of(100L, 200L)), eq(status));
+        verifyNoMoreInteractions(messages);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ArchiveMessages", "MarkMessagesRead", "MarkMessagesUnread", "ReDisplayMessages"})
+    void shouldShowTheMailbox_whenNothingIsTicked(String address) throws Exception {
+        assertThat(send("POST", "/messenger/" + address).getForwardedUrl()).isEqualTo(MAILBOX);
+
+        verifyNoInteractions(messages);
+    }
+
+    @Test
+    void shouldChangeNothing_whenATickedNumberIsUnreadable() throws Exception {
+        assertThat(send("POST", "/messenger/ArchiveMessages", "messageNo", "100", "messageNo", "FAKE").getStatus())
+                .isEqualTo(400);
+
+        verifyNoInteractions(messages);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,", "2, 2"})
+    void shouldTellThePageHowManyWereNotChanged_afterAChange(int unchanged, Integer told) throws Exception {
+        when(messages.setStatusOfMessages(any(), any(), any())).thenReturn(unchanged);
+        MockHttpServletRequest request = pages.signedIn("POST", "/messenger/ArchiveMessages");
+        request.addParameter("messageNo", "100");
+
+        pages.send(request);
+
+        assertThat(request.getAttribute("updateFailureCount")).isEqualTo(told);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/messenger/DisplayMessages, false, FAKE words", "/messenger/DisplayMessages, true,",
+            "/messenger/ArchiveMessages, false, FAKE words"})
+    void shouldListTheMessagesOfTheUser_withTheSearchThatIsOpen(String address, boolean cleared, String filter)
+            throws Exception {
+        MockHttpServletRequest request = pages.signedIn("POST", address);
+        request.addParameter("searchString", "FAKE words");
+        request.addParameter("providerNo", "111111");
+        if (cleared) {
+            request.addParameter("btnClearSearch", "");
+        }
+
+        pages.send(request);
+
+        var list = (MsgDisplayMessagesBean) request.getAttribute("DisplayMessagesBeanId");
+        assertThat(list.getProviderNo()).isEqualTo("999998");
+        assertThat(list.getFilter()).isEqualTo(filter == null ? new MsgDisplayMessagesBean().getFilter() : filter);
+    }
+
+    @Test
+    void shouldArchiveTheOpenedMessage_whenItIsTheUsersOwn() throws Exception {
+        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+
+        assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", "100").getForwardedUrl()).isEqualTo(MAILBOX);
+
+        verify(messages).deleteMessage(any(), eq(100));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"100, 404", "FAKE, 400", ", 400"})
+    void shouldArchiveNothing_withoutAMessageOfTheUser(String messageNo, int status) throws Exception {
+        assertThat(send("POST", "/messenger/DeleteMessage", "messageNo", messageNo == null ? "" : messageNo).getStatus())
+                .isEqualTo(status);
+
+        verifyNoInteractions(messages);
+    }
+
+    /** What can refuse the page comes first, or the change is made and the user sees a refusal. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ArchiveMessages", "DeleteMessage"})
+    void shouldResolveTheUserBeforeTheChange_forEachWrite(String address) throws Exception {
+        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(sessionBeans.resolve(any(), any())).thenThrow(new SecurityException("FAKE no provider record"));
+
+        assertThat(send("POST", "/messenger/" + address, "messageNo", "100").getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(messages);
+    }
+
+    @Test
+    void shouldShowTheMessagesOfAPatient_whenTheChartMayBeRead() throws Exception {
+        access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+
+        assertThat(send("GET", "/messenger/DisplayDemographicMessages", "demographic_no", "42", "orderby", "date",
+                "boxType", "3").getForwardedUrl()).isEqualTo(PATIENT_LIST);
+
+        verifyNoInteractions(messages, patientLinks);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "-42", "+42", "042", "42 ", "42\r\nFAKE", "FAKE", "99999999999", "43"})
+    void shouldAnswerNotFound_withoutAReadablePatient(String patient) throws Exception {
+        access.when(() -> MsgAttachmentAccess.canReadChart(any(), any()))
+                .thenAnswer(call -> !"43".equals(call.getArgument(1)));
+
+        assertThat(send("GET", "/messenger/DisplayDemographicMessages", "demographic_no", patient).getStatus()).isEqualTo(404);
+        assertThat(send("GET", "/messenger/DisplayMessages", "boxType", "3", "demographic_no", patient).getStatus())
+                .isEqualTo(404);
+        assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "messageNo", "100", "demographic_no", patient)
+                .getStatus()).isEqualTo(404);
+        verifyNoInteractions(messages, patientLinks, sessionBeans);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ArchiveMessages", "MarkMessagesRead", "MarkMessagesUnread"})
+    void shouldChangeNothing_whenTheChartOfTheListMayNotBeRead(String address) throws Exception {
+        assertThat(send("POST", "/messenger/" + address, "messageNo", "100", "boxType", "3", "demographic_no", "42")
+                .getStatus()).isEqualTo(404);
+
+        verifyNoInteractions(messages, sessionBeans);
+    }
+
+    /** These two show the list of a patient to every role that may read patients, and ask nothing about this patient. */
+    @ParameterizedTest
+    @CsvSource({"DeleteMessage, true, 200", "DeleteMessage, false, 404", "ReDisplayMessages, true, 200",
+            "ReDisplayMessages, false, 404"})
+    void shouldShowTheListOfAPatient_onlyToARoleThatMayReadPatients(String address, boolean readsPatients, int status)
+            throws Exception {
+        access.when(() -> MsgAttachmentAccess.find(any(), eq(100))).thenReturn(new MessageTbl());
+        when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(readsPatients);
+
+        MockHttpServletResponse response = send("POST", "/messenger/" + address, "messageNo", "100", "boxType", "3",
+                "demographic_no", "42");
+
+        assertThat(response.getStatus()).isEqualTo(status);
+        access.verify(() -> MsgAttachmentAccess.canReadChart(any(), any()), never());
+        if (!readsPatients) {
+            verifyNoInteractions(messages, sessionBeans);
+        }
+    }
+
+    @Test
+    void shouldAnswerNotFound_whenNoPatientIsNamed() throws Exception {
+        assertThat(send("GET", "/messenger/DisplayDemographicMessages").getStatus()).isEqualTo(404);
+        assertThat(send("GET", "/messenger/DisplayMessages", "boxType", "3").getStatus()).isEqualTo(404);
+    }
+
+    /** Ticked messages belong to the address that unlinks them. */
+    @Test
+    void shouldRefuseTickedMessages_onTheListOfThePatient() throws Exception {
+        assertThat(send("GET", "/messenger/DisplayDemographicMessages", "demographic_no", "42", "messageNo", "100")
+                .getStatus()).isEqualTo(400);
+    }
+
+    @Test
+    void shouldUnlinkTheTickedMessages_fromThePatient() throws Exception {
+        access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+        access.when(() -> MsgAttachmentAccess.find(any(), anyInt())).thenReturn(new MessageTbl());
+
+        assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42", "messageNo", "100",
+                "messageNo", "200").getForwardedUrl()).isEqualTo(PATIENT_LIST);
+
+        InOrder order = inOrder(sessionBeans, patientLinks);
+        order.verify(sessionBeans).resolve(any(), any());
+        order.verify(patientLinks).detachDemographicFromMessages(any(), eq(List.of(100, 200)), eq(42));
+    }
+
+    @Test
+    void shouldShowTheMessagesOfThePatient_whenNothingIsTickedToUnlink() throws Exception {
+        access.when(() -> MsgAttachmentAccess.canReadChart(any(), eq("42"))).thenReturn(true);
+
+        assertThat(send("POST", "/messenger/UnlinkDemographicMessages", "demographic_no", "42").getForwardedUrl())
+                .isEqualTo(PATIENT_LIST);
+
+        verifyNoInteractions(patientLinks);
+    }
+
+    @Test
+    void shouldUseTheStatusValuesOfTheMailbox_forTheButtons() {
+        assertThat(List.of(MessageList.STATUS_DELETED, MessageList.STATUS_READ, MessageList.STATUS_NEW))
+                .containsExactly("del", "read", "new");
+    }
+}

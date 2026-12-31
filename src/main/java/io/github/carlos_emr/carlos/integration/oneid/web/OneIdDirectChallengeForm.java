@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
+
 /**
  * The fields of a request to {@link OneIdDirectChallengeController}.
  *
@@ -29,6 +31,13 @@ package io.github.carlos_emr.carlos.integration.oneid.web;
  */
 public record OneIdDirectChallengeForm(String localPassword, String newPassword, String confirmNewPassword, String pin,
         String mfaCode, String auaAccepted, String submitType, boolean mobileOptimized) {
+
+    OneIdDirectLoginService.ChallengeSubmission submission() {
+        boolean accepted = "true".equalsIgnoreCase(auaAccepted) || "on".equalsIgnoreCase(auaAccepted)
+                || "1".equals(auaAccepted);
+        return new OneIdDirectLoginService.ChallengeSubmission(localPassword, newPassword, confirmNewPassword, pin,
+                mfaCode, accepted, mobileOptimized, submitType);
+    }
 
     /** Names no value: it carries passwords and codes. */
     @Override

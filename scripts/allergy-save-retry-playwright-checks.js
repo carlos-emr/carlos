@@ -182,7 +182,7 @@ function countRows(reaction) {
   return Number(sql(`SELECT COUNT(*) FROM allergies WHERE demographic_no=${Number(demographicNo)} AND reaction='${escapeSql(reaction)}'`));
 }
 
-const isSave = (url) => new URL(url).pathname.endsWith('/rx/addAllergy2');
+const isSave = (url) => new URL(url).pathname.endsWith('/rx/addAllergy');
 
 legacyHarness.runLegacyCheck('allergy-save-retry',async({cancellation})=>{
   const recorder = createRecorder();

@@ -7,6 +7,8 @@ import java.util.LinkedHashMap;
 import java.util.UUID;
 import org.springframework.web.util.WebUtils;
 
+import io.github.carlos_emr.carlos.lab.service.ManualLabEntryService.Outcome;
+
 /**
  * Carries a manual submission's result notice across its POST/redirect/GET.
  * Receipts contain no lab or patient data, belong to one session and are consumed once.
@@ -17,16 +19,6 @@ public final class ManualLabSubmissionReceipt {
     private static final int MAX_PENDING = 64;
 
     private ManualLabSubmissionReceipt() {
-    }
-
-    /** Notices may confirm storage, confirm a duplicate, or report an uncertain storage outcome. */
-    public enum Outcome {
-        /** The lab and its routing committed. */
-        STORED,
-        /** This file was already recorded; nothing new was stored. */
-        ALREADY_RECORDED,
-        /** Storage raised an exception, so the user must check the inbox before retrying. */
-        UNKNOWN
     }
 
     private record Pending(LinkedHashMap<String, Outcome> outcomes) implements Serializable {

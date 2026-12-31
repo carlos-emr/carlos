@@ -45,7 +45,7 @@
     <h1 class="h3 mt-3"><fmt:message key="settings.title" bundle="${cdsx}"/></h1>
     <p><fmt:message key="settings.intro" bundle="${cdsx}"/></p>
     <form method="post" class="card card-body p-4" action="${carlos:forHtmlAttribute(ctx)}/form/cdsExportSettings">
-        <input type="hidden" name="apiVersion" value="1">
+        <input type="hidden" name="apiVersion" value="2">
         <label class="form-check form-switch mb-3">
             <input type="checkbox" class="form-check-input" name="enabled" value="yes" <c:if test="${enabled}">checked</c:if>>
             <fmt:message key="settings.enabled" bundle="${cdsx}"/>

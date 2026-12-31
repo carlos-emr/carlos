@@ -34,11 +34,9 @@ function sameDose(parsed, expected) {
   return Math.abs(Number(parsed) - expected) < 1e-6;
 }
 
-/** True for the page's POST to the given Rx route whose form body carries the given action. */
-function isRxActionPost(response, route, action) {
-  const request = response.request();
-  return request.method() === 'POST' && h.pathOnly(response.url()).endsWith(route)
-    && new URLSearchParams(request.postData() || '').get('action') === action;
+/** True for the page's POST to the given Rx route. */
+function isRxActionPost(response, route) {
+  return response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
 }
 
 /** Wait for the card to apply this response, even if the dose and duration did not change. */
@@ -54,7 +52,7 @@ async function typeQuantity(rx, key, text) {
   if (text === undefined) await field.focus();
   else await field.fill(text);
   const [response] = await Promise.all([
-    rx.waitForResponse(r => isRxActionPost(r, '/rx/WriteScript', 'updateQty')
+    rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptUpdateQuantity')
       && new URLSearchParams(r.request().postData()).get('randomId') === String(key)),
     field.blur(),
   ]);
@@ -80,14 +78,12 @@ async function renameProduct(rx, key, name, saveAndPrint = false) {
   await field.fill(name);
   const [response, saved] = await Promise.all([
     rx.waitForResponse(r => {
-      if (r.request().method() !== 'POST' || !h.pathOnly(r.url()).endsWith('/rx/WriteScript')) return false;
+      if (r.request().method() !== 'POST' || !h.pathOnly(r.url()).endsWith('/rx/writeScriptSaveCustomName')) return false;
       const data = new URLSearchParams(r.request().postData());
-      return data.get('parameterValue') === 'saveCustomName' && data.get('randomId') === String(key)
-        && data.get('customName') === name;
+      return data.get('randomId') === String(key) && data.get('customName') === name;
     }),
     saveAndPrint && rx.waitForResponse(r => r.request().method() === 'POST'
-      && h.pathOnly(r.url()).endsWith('/rx/WriteScript')
-      && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+      && h.pathOnly(r.url()).endsWith('/rx/writeScriptSaveAllDrugs')),
     saveAndPrint ? rx.locator('#saveButton').click() : field.blur(),
   ]);
   h.assert(response.status() === 200, `Product rename answered HTTP ${response.status()}`);
@@ -359,7 +355,7 @@ async function workflow(s) {
     await s.step(label, async () => {
       await rx.locator(`#instructions_${automatic}`).fill(instruction);
       const [response] = await Promise.all([
-        rx.waitForResponse(r => isRxActionPost(r, '/rx/UpdateScript', 'parseInstructions')),
+        rx.waitForResponse(r => isRxActionPost(r, '/rx/writeScriptParseInstructions')),
         rx.locator(`label[for="jsonDxSearch_${automatic}"]`).click(),
       ]);
       h.assert(response.status() === 200, `Instruction parse answered HTTP ${response.status()}`);

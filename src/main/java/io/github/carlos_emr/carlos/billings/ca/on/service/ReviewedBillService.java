@@ -104,7 +104,7 @@ public class ReviewedBillService {
                 throw new BillingValidationException("The appointment could not be updated. The bill was not saved.");
             }
         }
-        if (replacedBills.remove(form.getParameter("billNo_old"), form.getParameter("billStatus_old"), appointmentNo, providerNo)
+        if (replacedBills.remove(form.getParameter("billNo_old"), appointmentNo, providerNo)
                 != ReplacedBillRemovalService.Outcome.GONE) {
             throw new BillingValidationException("The original bill could not be replaced. The new bill was not saved.");
         }

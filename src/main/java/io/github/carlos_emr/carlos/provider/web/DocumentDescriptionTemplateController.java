@@ -28,277 +28,180 @@
 package io.github.carlos_emr.carlos.provider.web;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.provider.service.DocumentDescriptionTemplateService;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * JSON reads and POST-only writes behind the document description template page and the shortcut
- * buttons of Incoming Docs.
+ * The page of the document description templates and what its script and the shortcut buttons of the incoming documents
+ * ask for.
  *
- * <p>Every request first needs some way to read templates; each method then applies the per-entry
- * rule of {@link DocumentDescriptionTemplateAccess}: clinic-wide entries are read by any template
- * reader and changed only with {@code _admin}/{@code _admin.document} write, and a provider's own
- * entries are read and changed only by that provider, with {@code _pref} write for changes. Writes
- * check the stored entry, not the posted owner, so an update cannot move an entry between lists or
- * providers (issue #5057).</p>
- *
- * <p>Responses are written directly; a refused or malformed request gets an error status the page
- * reports, never a partial write.</p>
+ * <p>Whose entry it is decides who may use it, see {@link DocumentDescriptionTemplateAccess}. A change asks for the owner
+ * that is stored and not for the one that was sent, so no entry moves to another list.</p>
  */
-@PageController
-public class DocumentDescriptionTemplateController extends PageSupport {
+@Controller
+public class DocumentDescriptionTemplateController {
 
-    private static final ObjectMapper objectMapper = new ObjectMapper();
+    private static final String READERS =
+            "needs _pref write or _admin, _admin.document or _edoc read, and the entry of another provider is refused";
+    private static final String WRITERS =
+            "needs _admin or _admin.document write for the list of the clinic, _pref write for the own list";
 
-    // Column sizes of documentDescriptionTemplate; a longer value would fail at the database.
-    private static final int MAX_DOC_TYPE = 60;
-    private static final int MAX_DESCRIPTION = 255;
-    private static final int MAX_SHORTCUT = 20;
+    private final DocumentDescriptionTemplateService templates;
+    private final SecurityInfoManager rights;
 
-    // ActionSupport is Serializable; a per-request action never is, so none of this state is.
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient DocumentDescriptionTemplateDao documentDescriptionTemplateDao;
-    private final transient UserPropertyDAO userPropertyDAO;
-
-    private transient LoggedInInfo loggedInInfo;
-
-    DocumentDescriptionTemplateController(SecurityInfoManager securityInfoManager,
-                                       DocumentDescriptionTemplateDao documentDescriptionTemplateDao,
-                                       UserPropertyDAO userPropertyDAO) {
-        this.securityInfoManager = securityInfoManager;
-        this.documentDescriptionTemplateDao = documentDescriptionTemplateDao;
-        this.userPropertyDAO = userPropertyDAO;
+    public DocumentDescriptionTemplateController(DocumentDescriptionTemplateService templates, SecurityInfoManager rights) {
+        this.templates = templates;
+        this.rights = rights;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @GetOrPostMapping("/DocumentDescriptionTemplate")
-    @RequiresSignIn("needs _pref write, _admin read, _admin.document read, _edoc read, _admin write or _admin.document write")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        DocumentDescriptionTemplateAccess.requireAnyTemplateRight(securityInfoManager, loggedInInfo);
-
-        String method = request.getParameter("method");
-        if (isMutatingMethod(method) && !"POST".equalsIgnoreCase(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED,
-                    "GET requests are not allowed on this endpoint. Use POST.");
-            return NONE;
-        }
-        if ("getDocumentDescriptionFromDocType".equals(method)) {
-            return getDocumentDescriptionFromDocType(request, response);
-        } else if ("getDocumentDescriptionFromId".equals(method)) {
-            return getDocumentDescriptionFromId(request, response);
-        } else if ("addDocumentDescription".equals(method)) {
-            return addDocumentDescription(request, response);
-        } else if ("updateDocumentDescription".equals(method)) {
-            return updateDocumentDescription(request, response);
-        } else if ("deleteDocumentDescription".equals(method)) {
-            return deleteDocumentDescription(request, response);
-        } else if ("saveDocumentDescriptionTemplatePreference".equals(method)) {
-            return saveDocumentDescriptionTemplatePreference(request);
-        }
-        response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown document description method");
-        return NONE;
+    /** Shows the own list, or the one of the clinic with {@code setDefault=true}. */
+    @GetMapping("/admin/DisplayDocumentDescriptionTemplate")
+    @RequiresSignIn("needs _admin or _admin.document read for the list of the clinic, _pref write for the own list")
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        boolean ofClinic = DocumentDescriptionTemplateAccess.isClinicListRequest(request);
+        DocumentDescriptionTemplateAccess.requireOpenPage(rights, user, ofClinic);
+        model.addAttribute("ofClinic", ofClinic);
+        model.addAttribute("mayChange", !ofClinic || DocumentDescriptionTemplateAccess.canEditClinicList(rights, user));
+        model.addAttribute("owner", ofClinic ? "null" : user.getLoggedInProviderNo());
+        model.addAttribute("usesClinicList", !templates.usesOwnList(user.getLoggedInProviderNo()));
+        model.addAttribute("documentTypes", templates.documentTypes());
+        return "admin/displayDocumentDescriptionTemplate";
     }
 
-    private static boolean isMutatingMethod(String method) {
-        return "addDocumentDescription".equals(method)
-                || "updateDocumentDescription".equals(method)
-                || "deleteDocumentDescription".equals(method)
-                || "saveDocumentDescriptionTemplatePreference".equals(method);
-    }
-
-    /**
-     * Lists one document type's clinic-wide entries, or with
-     * {@code useDocumentDescriptionTemplateType=User} the signed-in provider's own entries. A
-     * {@code providerNo} naming anyone else is refused rather than silently replaced.
-     */
-    private String getDocumentDescriptionFromDocType(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        String docType = request.getParameter("doctype");
+    /** @param list {@code User} for the entries of the signed-in provider, otherwise the ones of the clinic */
+    @PostMapping("/DocumentDescriptionTemplateByDocType")
+    @RequiresSignIn(READERS)
+    public void list(@RequestParam(name = "doctype", required = false) String docType,
+            @RequestParam(name = "useDocumentDescriptionTemplateType", required = false) String list,
+            @RequestParam(name = "providerNo", required = false) String providerNo, LoggedInInfo user,
+            HttpServletResponse response) throws IOException {
         String owner = null;
-        if (UserProperty.USER.equals(request.getParameter("useDocumentDescriptionTemplateType"))) {
-            String named = postedOwner(request);
-            owner = named != null ? named : loggedInInfo.getLoggedInProviderNo();
+        if (UserProperty.USER.equals(list)) {
+            owner = Objects.requireNonNullElse(DocumentDescriptionForm.owner(providerNo), user.getLoggedInProviderNo());
         }
-        DocumentDescriptionTemplateAccess.requireRead(securityInfoManager, loggedInInfo, owner);
-        List<DocumentDescriptionTemplate> documentDescriptionTemplate =
-                documentDescriptionTemplateDao.findByDocTypeAndProviderNo(docType, owner);
-        HashMap<String, Object> hm = new HashMap<String, Object>();
-        hm.put("documentDescriptionTemplate", documentDescriptionTemplate);
-        return writeJson(response, hm);
+        DocumentDescriptionTemplateAccess.requireRead(rights, user, owner);
+        write(response, templates.list(docType, owner).stream().map(Entry::of).toList());
     }
 
-    private String getDocumentDescriptionFromId(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate(request, response);
-        if (documentDescriptionTemplate == null) {
-            return NONE;
-        }
-        DocumentDescriptionTemplateAccess.requireRead(securityInfoManager, loggedInInfo,
-                documentDescriptionTemplate.getProviderNo());
-        HashMap<String, Object> hm = new HashMap<String, Object>();
-        hm.put("documentDescriptionTemplate", documentDescriptionTemplate);
-        return writeJson(response, hm);
+    @PostMapping("/DocumentDescriptionTemplateById")
+    @RequiresSignIn(READERS)
+    public void entry(@RequestParam("id") Integer id, LoggedInInfo user, HttpServletResponse response) throws IOException {
+        DocumentDescriptionTemplate entry = stored(id, user);
+        DocumentDescriptionTemplateAccess.requireRead(rights, user, entry.getProviderNo());
+        write(response, Entry.of(entry));
     }
 
-    private String addDocumentDescription(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String providerNo = postedOwner(request);
-        DocumentDescriptionTemplateAccess.requireWrite(securityInfoManager, loggedInInfo, providerNo);
-        String docType = request.getParameter("doctype");
-        String description = request.getParameter("description");
-        String descriptionShortcut = request.getParameter("shortcut");
-        if (!hasValidFields(response, docType, description, descriptionShortcut)) {
-            return NONE;
-        }
-        DocumentDescriptionTemplate documentDescriptionTemplate = new DocumentDescriptionTemplate();
-        documentDescriptionTemplate.setDescription(description);
-        documentDescriptionTemplate.setDescriptionShortcut(descriptionShortcut);
-        documentDescriptionTemplate.setDocType(docType);
-        documentDescriptionTemplate.setProviderNo(providerNo);
-        this.documentDescriptionTemplateDao.persist(documentDescriptionTemplate);
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.ADD, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATE, LogSafe.sanitize(providerNo), request.getRemoteAddr(), null, "[" + LogSafe.sanitize(docType) + "] " + LogSafe.sanitize(descriptionShortcut) + " | " + LogSafe.sanitize(description));
-        return NONE;
+    @PostMapping("/DocumentDescriptionTemplateAdd")
+    @RequiresSignIn(WRITERS)
+    public void add(@ModelAttribute DocumentDescriptionForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) {
+        DocumentDescriptionTemplateAccess.requireWrite(rights, user, form.owner());
+        refuseIncomplete(form);
+        templates.add(form.owner(), form.doctype(), form.shortcut(), form.description());
+        audit(LogConst.ADD, form.owner(), text(form), user, request);
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
-    /**
-     * Changes an entry's type, shortcut and description. The entry keeps its stored owner: the
-     * write right is checked against it, and a posted {@code providerNo} that names another list
-     * is refused.
-     */
-    private String updateDocumentDescription(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate(request, response);
-        if (documentDescriptionTemplate == null) {
-            return NONE;
-        }
-        String providerNo = documentDescriptionTemplate.getProviderNo();
-        DocumentDescriptionTemplateAccess.requireWrite(securityInfoManager, loggedInInfo, providerNo);
-        if (!Objects.equals(postedOwner(request), providerNo)) {
+    @PostMapping("/DocumentDescriptionTemplateUpdate")
+    @RequiresSignIn(WRITERS)
+    public void update(@RequestParam("id") Integer id, @ModelAttribute DocumentDescriptionForm form, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) {
+        String owner = stored(id, user).getProviderNo();
+        DocumentDescriptionTemplateAccess.requireWrite(rights, user, owner);
+        if (!Objects.equals(form.owner(), owner)) {
             throw new SecurityException("a document description template keeps its owner");
         }
-        String docType = request.getParameter("doctype");
-        String description = request.getParameter("description");
-        String descriptionShortcut = request.getParameter("shortcut");
-        if (!hasValidFields(response, docType, description, descriptionShortcut)) {
-            return NONE;
+        refuseIncomplete(form);
+        if (!templates.update(id, form.doctype(), form.shortcut(), form.description())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        documentDescriptionTemplate.setDescription(description);
-        documentDescriptionTemplate.setDescriptionShortcut(descriptionShortcut);
-        documentDescriptionTemplate.setDocType(docType);
-        documentDescriptionTemplate.setLastUpdated(new Date());
-        this.documentDescriptionTemplateDao.merge(documentDescriptionTemplate);
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATE, LogSafe.sanitize(providerNo), request.getRemoteAddr(), null, documentDescriptionTemplate.getId() + " [" + LogSafe.sanitize(docType) + "] " + LogSafe.sanitize(descriptionShortcut) + " | " + LogSafe.sanitize(description));
-        return NONE;
+        audit(LogConst.UPDATE, owner, id + " " + text(form), user, request);
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
-    private String deleteDocumentDescription(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        DocumentDescriptionTemplate documentDescriptionTemplate = findRequestedTemplate(request, response);
-        if (documentDescriptionTemplate == null) {
-            return NONE;
+    @PostMapping("/DocumentDescriptionTemplateDelete")
+    @RequiresSignIn(WRITERS)
+    public void delete(@RequestParam("id") Integer id, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) {
+        DocumentDescriptionTemplateAccess.requireWrite(rights, user, stored(id, user).getProviderNo());
+        if (!templates.delete(id)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        DocumentDescriptionTemplateAccess.requireWrite(securityInfoManager, loggedInInfo,
-                documentDescriptionTemplate.getProviderNo());
-        Integer id = documentDescriptionTemplate.getId();
-        this.documentDescriptionTemplateDao.remove(id);
-        LogAction.addLog(loggedInInfo.getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATE, String.valueOf(id), request.getRemoteAddr());
-        return NONE;
+        LogAction.addLog(user.getLoggedInProviderNo(), LogConst.DELETE, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATE,
+                String.valueOf(id), request.getRemoteAddr());
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
-    private String saveDocumentDescriptionTemplatePreference(HttpServletRequest request) {
-        DocumentDescriptionTemplateAccess.requireOwnPreferenceWrite(securityInfoManager, loggedInInfo);
-        String DocumentDescriptionShorcut = request.getParameter("defaultShortcut");
-        if (DocumentDescriptionShorcut == null || !DocumentDescriptionShorcut.equals(UserProperty.USER)) {
-            DocumentDescriptionShorcut = UserProperty.CLINIC;
-        }
-        String provider = loggedInInfo.getLoggedInProviderNo();
-        UserProperty uProperty = userPropertyDAO.getProp(provider, UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE);
-        if (uProperty == null) {
-            uProperty = new UserProperty();
-            uProperty.setProviderNo(provider);
-            uProperty.setName(UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE);
-        }
-        uProperty.setValue(DocumentDescriptionShorcut);
-        userPropertyDAO.saveProp(uProperty);
-        LogAction.addLog(provider, LogConst.UPDATE, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATEPREFERENCE, DocumentDescriptionShorcut, request.getRemoteAddr());
-        return NONE;
+    /** Stores which list the signed-in provider uses with incoming documents. */
+    @PostMapping("/DocumentDescriptionTemplateSavePreference")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
+    public void savePreference(@RequestParam(name = "defaultShortcut", required = false) String chosen, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) {
+        String list = UserProperty.USER.equals(chosen) ? UserProperty.USER : UserProperty.CLINIC;
+        templates.chooseList(user.getLoggedInProviderNo(), list);
+        LogAction.addLog(user.getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATEPREFERENCE,
+                list, request.getRemoteAddr());
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
-    /**
-     * The list a write or read names: {@code null} for the clinic-wide list (the page posts the
-     * literal {@code "null"}), otherwise the provider number as posted.
-     */
-    private String postedOwner(HttpServletRequest request) {
-        String providerNo = request.getParameter("providerNo");
-        if (providerNo == null || providerNo.isBlank() || "null".equals(providerNo)) {
-            return null;
+    private DocumentDescriptionTemplate stored(Integer id, LoggedInInfo user) {
+        DocumentDescriptionTemplateAccess.requireAnyTemplateRight(rights, user);
+        DocumentDescriptionTemplate entry = templates.find(id);
+        if (entry == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        return providerNo.trim();
+        return entry;
     }
 
-    /**
-     * Loads the entry the {@code id} parameter names, or answers 400 for a missing or non-numeric
-     * id and 404 for an entry that does not exist.
-     *
-     * @return the entry, or {@code null} when an error response was written
-     */
-    private DocumentDescriptionTemplate findRequestedTemplate(HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        String ids = request.getParameter("id");
-        if (ids == null || !ids.matches("\\d{1,9}")) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "A document description id is required");
-            return null;
+    private static void refuseIncomplete(DocumentDescriptionForm form) {
+        if (!form.canBeStored()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        DocumentDescriptionTemplate documentDescriptionTemplate = documentDescriptionTemplateDao.find(Integer.valueOf(ids));
-        if (documentDescriptionTemplate == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "No such document description");
-        }
-        return documentDescriptionTemplate;
     }
 
-    private boolean hasValidFields(HttpServletResponse response,
-            String docType, String description, String descriptionShortcut) throws IOException {
-        if (!fits(docType, MAX_DOC_TYPE) || !fits(description, MAX_DESCRIPTION) || !fits(descriptionShortcut, MAX_SHORTCUT)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST,
-                    "A document type, a shortcut of at most 20 characters and a description of at most 255 are required");
-            return false;
+    private static String text(DocumentDescriptionForm form) {
+        return "[" + LogSafe.sanitize(form.doctype()) + "] " + LogSafe.sanitize(form.shortcut()) + " | "
+                + LogSafe.sanitize(form.description());
+    }
+
+    private static void audit(String action, String owner, String text, LoggedInInfo user, HttpServletRequest request) {
+        LogAction.addLog(user.getLoggedInProviderNo(), action, LogConst.CON_DOCUMENTDESCRIPTIONTEMPLATE,
+                LogSafe.sanitize(owner), request.getRemoteAddr(), null, text);
+    }
+
+    private static void write(HttpServletResponse response, Object found) throws IOException {
+        JsonResponseWriter.write(response, Map.of("documentDescriptionTemplate", found));
+    }
+
+    /** What the scripts of the two pages read. */
+    private record Entry(Integer id, String docType, String descriptionShortcut, String description) {
+
+        static Entry of(DocumentDescriptionTemplate stored) {
+            return new Entry(stored.getId(), stored.getDocType(), stored.getDescriptionShortcut(), stored.getDescription());
         }
-        return true;
-    }
-
-    private static boolean fits(String value, int maxLength) {
-        return value != null && !value.isBlank() && value.length() <= maxLength;
-    }
-
-    private String writeJson(HttpServletResponse response, Object value) throws IOException {
-        ObjectNode jsonObject = objectMapper.valueToTree(value);
-        response.setContentType("application/json;charset=UTF-8");
-        response.getOutputStream().write(jsonObject.toString().getBytes(StandardCharsets.UTF_8));
-        return NONE;
     }
 }

@@ -74,10 +74,9 @@ public final class ChartViewRoute {
      * and the note editor checks that the note is the patient's. The address goes on naming it after
      * the note was saved again, so the editor opens its newest version, or the provider's draft of
      * it ({@code CaseManagementEntryController.edit()}). The others are not validated on
-     * that path: {@code selectId} is compared with the patient only by the POST note-attach path,
-     * not when the frame opens, so callers must not rely on any check of it or of
-     * {@code casetoEncounter}, {@code updateParent}, {@code providerview}, {@code apptProvider_no}
-     * or {@code curDate} (an unparseable date falls back to today).
+     * that path: {@code selectId} is not compared with the patient, so callers must not rely on any
+     * check of it or of {@code casetoEncounter}, {@code updateParent}, {@code providerview},
+     * {@code apptProvider_no} or {@code curDate} (an unparseable date falls back to today).
      * The legacy chart refuses values over 255 characters; longer ones are dropped here.
      * The chart's program travels too ({@code programId} or {@code case_program_id} from a program
      * queue, or the window's signed {@code chartContext}): the redirect to ChartSpace happens before

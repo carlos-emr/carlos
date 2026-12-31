@@ -840,7 +840,26 @@ public class BillingCorrectionRecordService {
      * @return what happened; only {@link UnbillOutcome#DELETED} changed any data
      */
     public UnbillOutcome unbillClaim(int headerId, String providerNo) {
+        return unbill(cheader1Dao.findForUpdate(headerId), headerId, providerNo);
+    }
+
+    /**
+     * The same for a page that shows the claims of one patient. A claim of another patient is not found: the number does not
+     * come from that page then.
+     *
+     * @param demographicNo the patient whose claims the page shows
+     */
+    public UnbillOutcome unbillClaimOfPatient(int headerId, int demographicNo, String providerNo) {
         BillingONCHeader1 header = cheader1Dao.findForUpdate(headerId);
+        if (header != null && !Integer.valueOf(demographicNo).equals(header.getDemographicNo())) {
+            _logger.warn("Refused to unbill claim {}: it belongs to another patient than the page",
+                    LogSafe.sanitize(String.valueOf(headerId)));
+            return UnbillOutcome.NOT_FOUND;
+        }
+        return unbill(header, headerId, providerNo);
+    }
+
+    private UnbillOutcome unbill(BillingONCHeader1 header, int headerId, String providerNo) {
         if (header == null) {
             return UnbillOutcome.NOT_FOUND;
         }

@@ -22,7 +22,7 @@ const noteControls = `<div class="sig" id="sig0"><div id="noteIssues">
 // Serve the production CPP markup as fixture HTML so its labels still exercise the browser parser.
 const renderIssues = new Function('noteIssues', 'getCPP',
   block('    function escapeNoteText(', '    function completeChangeToView(') +
-  block('        var noteIssueUl =', '        var noteInfo =') + '; return noteIssueUl;');
+  block('    function historyItemIssues(', '    /** Offers a place in the list') + '; return historyItemIssues(noteIssues).html;');
 const cppIssues = renderIssues('12;A;Safety & support;13;B;Patient "quoted" issue;14;C;Third issue', () => '');
 const html = `<!doctype html><html><body>
 <form name="caseManagementEntryForm" method="post">

@@ -83,7 +83,7 @@ class EChartStaleNoteSingleLineScriptRegressionTest {
                 .contains("$(txt).removeEventListener('click', fullView);")
                 .contains("Element.remove(trigger);")
                 // The full text, so expanding shows the whole note, as after fullView.
-                .contains("method=viewNote&raw=false&noteId=")
+                .contains("chartActionUrl(\"/CaseManagementViewNote\")", "raw=false&noteId=")
                 .contains("$(\"full\" + nId).value = \"true\";")
                 // The one-line form minView draws: the date line, the start of the text, the Maximize image.
                 .contains("<div id='d\" + nId + \"'")
@@ -96,12 +96,12 @@ class EChartStaleNoteSingleLineScriptRegressionTest {
         for (String caller : new String[]{"minStaleNoteView", "fullViewById"}) {
             assertThat(function(caller))
                     .as("%s preserves the chart context and explicit patient", caller)
-                    .contains("chartActionUrl(\"/CaseManagementView\")")
+                    .contains("chartActionUrl(\"/CaseManagementViewNote\")")
                     .contains("\"&demographicNo=\" + encodeURIComponent(demographicNo)");
         }
         assertThat(function("fetchNote"))
                 .as("the edit request and its reply refer to the patient whose chart opened the editor")
-                .contains("chartActionUrl(\"/CaseManagementView\")", "const patient = String(demographicNo);")
+                .contains("chartActionUrl(\"/CaseManagementViewNote\")", "const patient = String(demographicNo);")
                 .contains("\"&demographicNo=\" + encodeURIComponent(patient)")
                 .contains("String(demographicNo) === patient", "note.patient !== patient");
     }

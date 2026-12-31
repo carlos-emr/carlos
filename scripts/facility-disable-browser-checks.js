@@ -93,13 +93,14 @@ test('retired ListFacilities.jsp is removed', () => {
 
 test('every parsed program row retains its own POST form', async () => withPage(async page => {
   assert.equal(await page.locator('html').getAttribute('lang'), 'fr');
-  const forms = page.locator('form[action="/carlos/programs/ProgramAdmin"]');
+  const forms = page.locator('form[action^="/carlos/programs/ProgramAdmin"]');
   assert.equal(await forms.count(), programs.length);
   for (const [index, prog] of programs.entries()) {
     const form = forms.nth(index);
     assert.equal(await form.getAttribute('method'), 'post');
+    assert.equal(await form.getAttribute('action'),
+      `/carlos/programs/ProgramAdmin${prog.active ? 'Deactivate' : 'Activate'}`);
     assert.equal(await form.locator('input[name=id]').inputValue(), prog.id);
-    assert.equal(await form.locator('input[name=method]').inputValue(), prog.active ? 'deactivate' : 'activate');
   }
 }));
 
@@ -108,8 +109,7 @@ test('Deactivate submits only the selected active program', async () => withPage
   await page.getByRole('button', {name: 'Deactivate', exact: true}).click();
   await submitted;
   await page.waitForTimeout(50);
-  assert.deepEqual(posts, [{url: '/carlos/programs/ProgramAdmin',
-    fields: {method: 'deactivate', id: programs[0].id}}]);
+  assert.deepEqual(posts, [{url: '/carlos/programs/ProgramAdminDeactivate', fields: {id: programs[0].id}}]);
 }));
 
 test('Activate submits only the selected inactive program', async () => withPage(async (page, posts) => {
@@ -117,6 +117,5 @@ test('Activate submits only the selected inactive program', async () => withPage
   await page.getByRole('button', {name: 'Activate', exact: true}).click();
   await submitted;
   await page.waitForTimeout(50);
-  assert.deepEqual(posts, [{url: '/carlos/programs/ProgramAdmin',
-    fields: {method: 'activate', id: programs[1].id}}]);
+  assert.deepEqual(posts, [{url: '/carlos/programs/ProgramAdminActivate', fields: {id: programs[1].id}}]);
 }));

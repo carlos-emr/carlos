@@ -21,6 +21,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -29,6 +30,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -55,7 +57,11 @@ class ViewEditAppointmentWriteControllerUnitTest {
     }
 
     private String open(String appointmentNo) throws Exception {
-        return controller.show(appointmentNo, user, response);
+        return open(appointmentNo, null);
+    }
+
+    private String open(String appointmentNo, String patientNo) throws Exception {
+        return controller.show(appointmentNo, patientNo, user, response);
     }
 
     @Test
@@ -114,5 +120,21 @@ class ViewEditAppointmentWriteControllerUnitTest {
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getErrorMessage()).doesNotContain("999999");
+    }
+
+    /** The pages that find a patient open the form with that patient, for whom the right of the role holds as well. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "0", "42", "042", "43"})
+    void shouldOpenTheForm_withThePatientOfTheRequest(String patientNo) throws Exception {
+        when(rights.isAllowedAccessToPatientRecord(user, 42)).thenReturn(true);
+
+        assertThat(open("11", patientNo)).isEqualTo("appointment/editappointment");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {" ", " 43", "+43", "-43", "43a", "99999999999"})
+    void shouldAnswerBadRequest_whenThePatientIsNoPlainNumber(String patientNo) {
+        assertThatExceptionOfType(ResponseStatusException.class).isThrownBy(() -> open("11", patientNo))
+                .satisfies(refused -> assertThat(refused.getStatusCode().value()).isEqualTo(400));
     }
 }

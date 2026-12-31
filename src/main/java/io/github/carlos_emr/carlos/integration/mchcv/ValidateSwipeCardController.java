@@ -29,28 +29,28 @@
 package io.github.carlos_emr.carlos.integration.mchcv;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Validates health card magnetic stripe data.
  * <p>
- * This action processes magnetic stripe data from a health card reader,
- * validates the health card number and version, and returns the validation
+ * This page processes magnetic stripe data from a health card reader,
+ * validates the health card number and version, and shows the validation
  * result. Used for verifying patient health card information via card swipe.
  *
  * @since 2006-04-20
  */
-@PageController
-public class ValidateSwipeCardController extends PageSupport {
+@Controller
+public class ValidateSwipeCardController {
+
     /**
      * Validates health card magnetic stripe data.
      * <p>
@@ -62,34 +62,29 @@ public class ValidateSwipeCardController extends PageSupport {
      * </ul>
      *
      * @param magneticStripe raw data of the magnetic stripe of a health card
-     * @return "success" for a parsed card, or "none" after rejecting non-POST or malformed input
-     * @throws Exception if authorization, the response, or health-card validation fails
+     * @throws ResponseStatusException with 400 if the data came in the address or is not that of a health card
      */
     @PostMapping("/demographic/ValidateSwipeCard")
     @RequiresPrivilege("_demographic")
-    @Outcome(view = "/WEB-INF/jsp/demographic/demographicswipe.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String magneticStripe) throws Exception {
+    public String validate(@RequestParam(required = false) String magneticStripe, HttpServletRequest request, Model model) {
         // A form field may come from the address as well as from the body; track data must only arrive in the body.
         if (SwipeCardQueryGuard.hasInvalidOrTrackQueryString(request)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 
         HCMagneticStripe hcMagneticStripe;
         try {
             hcMagneticStripe = new HCMagneticStripe(magneticStripe);
-        } catch (IllegalArgumentException invalidStripe) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
 
         HCValidator validator = HCValidationFactory.getHCValidator();
         HCValidationResult validationResult = validator.validate(hcMagneticStripe.getHealthNumber(), hcMagneticStripe.getCardVersion());
 
-        request.setAttribute("hcMagneticStripe", hcMagneticStripe);
-        request.setAttribute("localCardCheck", validator instanceof SimpleHCValidator);
-        request.setAttribute("validationResult", validationResult);
-        return SUCCESS;
+        model.addAttribute("hcMagneticStripe", hcMagneticStripe);
+        model.addAttribute("localCardCheck", validator instanceof SimpleHCValidator);
+        model.addAttribute("validationResult", validationResult);
+        return "demographic/demographicswipe";
     }
 }

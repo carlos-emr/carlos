@@ -23,49 +23,33 @@
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
-import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.HrmAttachmentFormat;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
- * Clean-room Struts 7 action replacing {@code /hospitalReportManager/HRMDownloadFile} for
- * authorized streaming of binary HRM report attachments.
+ * Sends the file that is attached to a hospital report, found by {@code hrmDocumentId} or by {@code hash}.
  *
- * <p>Enforces authentication, {@code _hrm} read privilege, and {@link HRMReportAccess}
- * patient-lockout authorization before reading document metadata or XML payloads from disk.
- * Resolves either {@code hrmDocumentId} or {@code hash} deterministically (handling historic
- * duplicate-hash imports without HTTP 500), always emits {@code X-Content-Type-Options: nosniff},
- * builds headers via {@link ContentDispositionHeader#buildStrict}, and enforces a strict inline
- * content-type allowlist so HTML, RTF, and unknown binary payloads are never rendered inline.</p>
+ * <p>The browser may show pictures and PDFs itself. HTML, RTF and unknown files are always downloaded: shown inline they
+ * could run in the session of the user.</p>
  *
  * @since 2026-12-20
  */
-@PageController
-public class HrmBinaryDownloadController extends PageSupport {
-
-    private static final long serialVersionUID = 1L;
+@Controller
+public class HrmBinaryDownloadController {
 
     private static final Set<String> INLINE_ALLOWED_CONTENT_TYPES = Set.of(
             "application/pdf",
@@ -74,24 +58,12 @@ public class HrmBinaryDownloadController extends PageSupport {
             "image/gif",
             "image/png");
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient HRMDocumentDao hrmDocumentDao;
-    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
+    private static final String ATTACHMENT = "attachment";
 
-    /**
-     * Creates the controller with its collaborators.
-     *
-     * @param securityInfoManager         SecurityInfoManager privilege evaluator
-     * @param hrmDocumentDao              HRMDocumentDao HRM report DAO
-     * @param hrmDocumentToDemographicDao HRMDocumentToDemographicDao patient link DAO
-     */
-    public HrmBinaryDownloadController(
-            SecurityInfoManager securityInfoManager,
-            HRMDocumentDao hrmDocumentDao,
-            HRMDocumentToDemographicDao hrmDocumentToDemographicDao) {
-        this.securityInfoManager = securityInfoManager;
-        this.hrmDocumentDao = hrmDocumentDao;
-        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
+    private final HrmAttachmentService attachments;
+
+    public HrmBinaryDownloadController(HrmAttachmentService attachments) {
+        this.attachments = attachments;
     }
 
     /**
@@ -107,17 +79,17 @@ public class HrmBinaryDownloadController extends PageSupport {
      */
     public static String dispositionFor(String requested, String contentType) {
         if (requested == null || !"inline".equalsIgnoreCase(requested.trim())) {
-            return "attachment";
+            return ATTACHMENT;
         }
         if (contentType == null) {
-            return "attachment";
+            return ATTACHMENT;
         }
         String normalizedType = contentType.trim().toLowerCase(Locale.ROOT);
         int semicolon = normalizedType.indexOf(';');
         if (semicolon >= 0) {
             normalizedType = normalizedType.substring(0, semicolon).trim();
         }
-        return INLINE_ALLOWED_CONTENT_TYPES.contains(normalizedType) ? "inline" : "attachment";
+        return INLINE_ALLOWED_CONTENT_TYPES.contains(normalizedType) ? "inline" : ATTACHMENT;
     }
 
     /**
@@ -139,120 +111,43 @@ public class HrmBinaryDownloadController extends PageSupport {
         };
     }
 
+    /**
+     * @param hrmDocumentId the report, or nothing to find it by the hash alone
+     * @param disposition   {@code inline} to let the browser show the file
+     */
     @GetOrPostMapping("/hospitalReportManager/HRMDownloadFile")
     @RequiresPrivilege("_hrm")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String rawDocId = trimToNull(request.getParameter("hrmDocumentId"));
-        String rawHash = trimToNull(request.getParameter("hash"));
-        if (rawDocId == null && rawHash == null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+    public void send(@RequestParam(required = false) Integer hrmDocumentId, @RequestParam(required = false) String hash,
+            @RequestParam(required = false) String disposition, LoggedInInfo user, HttpServletResponse response)
+            throws IOException {
+        HRMDocument document = document(user, hrmDocumentId, StringUtils.trimToNull(hash));
+        HRMReport report = HRMReportParser.parseReport(user, document.getReportFile());
+        byte[] file = report == null || !report.isBinary() ? null : report.getBinaryContent();
+        if (file == null || file.length == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
+        String type = contentTypeForExtension(report.getFileExtension());
+        String shown = dispositionFor(disposition, type);
+        String ending = normalizedDotExtension(report.getFileExtension());
+        String header = ContentDispositionHeader.buildStrict(shown, buildRawFilename(report, ending), "hrm_report" + ending);
+        attachments.recordDownload(user, document, shown);
 
-        HRMDocument document;
-        if (rawDocId != null) {
-            Integer docId = parsePositiveInt(rawDocId);
-            if (docId == null) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return NONE;
-            }
-            // Enforce patient-lockout access BEFORE reading document row or XML file from disk.
-            HRMReportAccess.requireReport(
-                    securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, docId);
-
-            document = hrmDocumentDao.find(docId.intValue());
-            if (document == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-            String storedHash = document.getReportHash();
-            if (rawHash != null && (storedHash == null || !MessageDigest.isEqual(
-                    rawHash.getBytes(StandardCharsets.UTF_8),
-                    storedHash.getBytes(StandardCharsets.UTF_8)))) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-        } else {
-            List<Integer> candidateIds = hrmDocumentDao.findByHash(rawHash);
-            if (candidateIds == null || candidateIds.isEmpty()) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-            Integer chosenId = selectCanonicalAccessibleId(loggedInInfo, candidateIds);
-            if (chosenId == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-            document = hrmDocumentDao.find(chosenId.intValue());
-            if (document == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND);
-                return NONE;
-            }
-        }
-
-        HRMReport parsed = HRMReportParser.parseReport(loggedInInfo, document.getReportFile());
-        if (parsed == null || !parsed.isBinary()) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        byte[] payload = parsed.getBinaryContent();
-        if (payload == null || payload.length == 0) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-
-        String rawExtension = parsed.getFileExtension();
-        String contentType = contentTypeForExtension(rawExtension);
-        String disposition = dispositionFor(request.getParameter("disposition"), contentType);
-        String normalizedDotExt = normalizedDotExtension(rawExtension);
-        String rawFilename = buildRawFilename(parsed, normalizedDotExt);
-        String contentDisposition = ContentDispositionHeader.buildStrict(
-                disposition, rawFilename, "hrm_report" + normalizedDotExt);
-
-        // Before the first byte is sent: a file that reached the user in part must be on record as well.
-        HrmReportAudit.record(loggedInInfo, LogConst.READ, document.getId(),
-                hrmDocumentToDemographicDao.findByHrmDocumentId(document.getId()), "download:" + disposition);
-
-        response.setStatus(HttpServletResponse.SC_OK);
-        response.setContentType(contentType);
+        response.setContentType(type);
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Cache-Control", "no-store");
-        response.setHeader("Content-Disposition", contentDisposition);
-        response.setContentLength(payload.length);
+        response.setHeader("Content-Disposition", header);
+        response.setContentLength(file.length);
         // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- streams authorized binary HRM attachment with nosniff, strict inline allowlist (HTML forced to attachment), and RFC 6266 ContentDispositionHeader
-        response.getOutputStream().write(payload);
+        response.getOutputStream().write(file);
         response.getOutputStream().flush();
-        return NONE;
     }
 
-    /**
-     * Deterministically selects the lowest accessible document ID from duplicate-hash matches.
-     * If at least one valid ID exists but the caller is locked out of all matching documents,
-     * refuses via {@link HRMReportAccess#requireReport}.
-     */
-    private Integer selectCanonicalAccessibleId(LoggedInInfo loggedInInfo, List<Integer> rawIds) {
-        List<Integer> sorted = new ArrayList<>();
-        for (Integer id : rawIds) {
-            if (id != null && id.intValue() > 0 && !sorted.contains(id)) {
-                sorted.add(id);
-            }
+    private HRMDocument document(LoggedInInfo user, Integer id, String hash) {
+        if (id == null ? hash == null : id <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        if (sorted.isEmpty()) {
-            return null;
-        }
-        Collections.sort(sorted);
-        for (Integer candidateId : sorted) {
-            if (HRMReportAccess.mayReadReport(
-                    securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, candidateId)) {
-                return candidateId;
-            }
-        }
-        // None accessible: enforce standard HRMReportAccess refusal without revealing existence of other IDs.
-        HRMReportAccess.requireReport(
-                securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, sorted.get(0));
-        return null;
+        return (id == null ? attachments.find(user, hash) : attachments.find(user, id, hash))
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
     private static String normalizedDotExtension(String rawExtension) {
@@ -290,22 +185,5 @@ public class HrmBinaryDownloadController extends PageSupport {
             target.append('_');
         }
         target.append(part.trim());
-    }
-
-    private static Integer parsePositiveInt(String raw) {
-        try {
-            int parsed = Integer.parseInt(raw.trim());
-            return parsed > 0 ? Integer.valueOf(parsed) : null;
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
     }
 }

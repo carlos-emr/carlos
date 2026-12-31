@@ -293,23 +293,24 @@ public interface MeasurementDao extends AbstractDao<Measurement>, CdsExportPatie
 
     public Measurement findByDemographicNoTypeAndDate(Integer demo, String type, java.util.Date date);
 
-    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date to,
+    /** @param until the first moment that is too late */
+    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date until,
                                                                          String type, String instruction);
 
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType, String mInstrc);
+    /**
+     * The readings of all patients that were observed in a period.
+     *
+     * @param until the first moment that is too late
+     * @return patient and value; for each patient the reading observed last comes first, of several observed at the
+     *         same time the one entered last
+     */
+    List<Object[]> findObserved(Date from, Date until, String type);
+
+    /** @see #findObserved(Date, Date, String) */
+    List<Object[]> findObserved(Date from, Date until, String type, String instruction);
 
     public List<Measurement> findByDemographicNoTypeAndDate(Integer demographicNo, Date createDate,
                                                             String measurementType, String mInstrc);
-
-    public List<Object[]> findByDemoNoDateTypeMeasuringInstrAndDataField(Integer demographicNo, Date dateEntered,
-                                                                         String measurementType, String mInstrc, String upper, String lower);
-
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType);
-
-    public List<Measurement> findByDemoNoDateAndType(Integer demoNo, Date createDate, String type);
-
-    public List<Object[]> findByDemoNoDateTypeAndDataField(Integer demographicNo, Date dateEntered, String type,
-                                                           String upper, String lower);
 
     /**
      * Returns every measuring instruction stored on readings of the given measurement types, in

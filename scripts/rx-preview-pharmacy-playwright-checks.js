@@ -272,7 +272,7 @@ legacyHarness.runLegacyCheck('rx-preview-pharmacy', async () => {
     await stageCustomDrug(foreignPage, foreignMarker);
     const [foreignSave] = await Promise.all([
       foreignPage.waitForResponse(response => response.request().method() === 'POST'
-        && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url())),
+        && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url())),
       foreignPage.locator('#saveOnlyButton').click(),
     ]);
     assert(foreignSave.ok(), 'the foreign prescription fixture was not saved');
@@ -309,7 +309,7 @@ legacyHarness.runLegacyCheck('rx-preview-pharmacy', async () => {
     });
     try {
       const savedResponse = savedPage.waitForResponse(response => response.request().method() === 'POST'
-        && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url()));
+        && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url()));
       await savedPage.locator('#saveButton').click();
       assert((await savedResponse).ok(), 'Save And Print did not save its owned prescription');
       await Promise.race([savedViewReceived, savedPage.waitForTimeout(15000).then(() => {

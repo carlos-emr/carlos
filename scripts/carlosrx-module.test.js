@@ -41,13 +41,13 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     assert.match(webXml, /<url-pattern>\/carlosrx\/createcustomedpdf<\/url-pattern>/);
     const mapped = new Set(routes.map(route => route.address));
     assert.ok(mapped.size >= 72, mapped.size + ' addresses');
-    for (const route of ['prescribe', 'allergies', 'WriteScript', 'rePrescribe2', 'favoriteGroups',
+    for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribe2', 'favoriteGroups',
         'ViewListDrugs', 'viewScript', 'saveDigitalSignature', 'managePharmacy']) {
         assert.ok(mapped.has('/carlosrx/' + route), route);
     }
     // The unavailable-chart notice is the only shared Rx page (#7850).
     for (const address of ['/carlosrx/prescribe', '/rx/choosePatient']) {
-        assert.equal(pageRoute(address, mappings).outcomes.patientUnavailable, 'view:' + unavailablePage, address);
+        assert.ok(pageRoute(address, mappings).pages.includes(unavailablePage), address);
     }
     const shared = [];
     for (const page of routes.flatMap(route => route.pages)) {
@@ -60,11 +60,11 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
 test('both workspaces initialise the print page size without rendering the preview', () => {
     for (const workspace of ['rx', 'carlosrx']) {
         const route = pageRoute('/' + workspace + '/GetRxPageSizeInfo', mappings);
-        assert.match(route.controller, /\.RxRxPageSizeInfoController$/, workspace);
-        assert.deepEqual(route.methods, ['GET', 'POST'], workspace);
+        assert.match(route.controller, /\.PrescriberSettingController$/, workspace);
+        assert.deepEqual(route.methods, ['POST'], workspace);
         assert.deepEqual(route.flags, ['right:_rx:r'], workspace);
-        assert.equal(route.outcomes.success, 'status:204', workspace);
-        assert.deepEqual(route.pages, [], workspace);
+        // No page and no other address: the handler writes the answer itself, a 204.
+        assert.deepEqual([route.answers, route.outcomes], [[], {}], workspace);
     }
 });
 
@@ -109,11 +109,11 @@ test('both prescribing pages open OntarioMD under the application context with o
 
 test('module popups and requests carry just their own patient and originating chart', () => {
     const rx = context.create('42', 'chart-A');
-    assert.equal(rx.withPatient('/clinic/carlosrx/WriteScript'),
-        '/clinic/carlosrx/WriteScript?demographicNo=42&chartContext=chart-A');
+    assert.equal(rx.withPatient('/clinic/carlosrx/writeScriptShowStash'),
+        '/clinic/carlosrx/writeScriptShowStash?demographicNo=42&chartContext=chart-A');
     assert.equal(rx.withPatient('/clinic/carlosrx/allergies?demographicNo=42'),
         '/clinic/carlosrx/allergies?demographicNo=42&chartContext=chart-A');
-    for (const target of ['/clinic/rx/WriteScript', '/clinic/carlosrx/prescribe?demographicNo=99',
+    for (const target of ['/clinic/rx/writeScriptShowStash', '/clinic/carlosrx/prescribe?demographicNo=99',
         '/clinic/rx/showAllergy', 'https://other.example/carlosrx/prescribe']) {
         assert.equal(rx.withPatient(target), target);
     }

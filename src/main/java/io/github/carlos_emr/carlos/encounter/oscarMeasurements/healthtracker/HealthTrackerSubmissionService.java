@@ -117,7 +117,7 @@ public class HealthTrackerSubmissionService {
                 continue;
             }
             HealthTrackerEntry entry = row.entry();
-            EntryOutcome outcome = persister.persist(entry, demographicNo, providerNo, appointmentNo);
+            EntryOutcome outcome = persister.persist(entry, demographicNo, actor, appointmentNo);
             if (outcome.valid()) {
                 // Only a row that was actually written earns a note. A duplicate is
                 // valid but wrote nothing, and noting it again would file a second

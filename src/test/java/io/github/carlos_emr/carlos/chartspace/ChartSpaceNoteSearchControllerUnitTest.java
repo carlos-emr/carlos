@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.chartspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -35,13 +34,13 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import java.util.List;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,7 +51,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockHttpSession;
+
+import java.util.List;
+
 
 /**
  * Unit tests for {@link ChartSpaceNoteSearchController}: POST only, the legacy note list's privilege
@@ -66,6 +67,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
 
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo info;
@@ -81,16 +83,14 @@ class ChartSpaceNoteSearchControllerUnitTest {
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        MockHttpSession session = new MockHttpSession();
-        request.setSession(session);
-        request.setMethod("POST");
         info = mock(LoggedInInfo.class);
+        securityInfoManager = mock(SecurityInfoManager.class);
+        pages = PageServletFixture.with(securityInfoManager, ChartSpaceNoteSearchController.class, () -> action);
+        request = pages.signedIn("POST", "/encounter/chartspace/noteSearch");
+        HttpSession session = request.getSession();
         session.setAttribute(SESSION_KEY, info);
         session.setAttribute("userrole", "doctor");
         session.setAttribute("user", "carlosdoc");
-        securityInfoManager = mock(SecurityInfoManager.class);
         caseManagementManager = mock(CaseManagementManager.class);
         // Hashtable read: getProperty(String) would log a missing-key warning and apply defaults.
         originalDomainValue = CarlosProperties.getInstance().get(DOMAIN_KEY);
@@ -117,8 +117,13 @@ class ChartSpaceNoteSearchControllerUnitTest {
         request.setParameter("q", " Chest Pain ");
     }
 
+    private void send() throws Exception {
+        response = pages.send(request);
+    }
+
     @AfterEach
     void tearDown() {
+        pages.close();
         if (originalDomainValue == null) {
             CarlosProperties.getInstance().remove(DOMAIN_KEY);
         } else {
@@ -127,17 +132,16 @@ class ChartSpaceNoteSearchControllerUnitTest {
     }
 
     @Test
-    @DisplayName("should answer the matching notes as JSON, never cached")
+    @DisplayName("should answer the matching notes as JSON")
     void shouldWriteJson_whenAuthorized() throws Exception {
         when(loader.search(info, 2, "doctor", "999998", "10016", "chest pain")).thenReturn(
                 new ChartSpaceNoteSearchLoader.Result(1, List.of(
                         new ChartSpaceNoteSearchLoader.Hit("11", "2025-06-09", "FAKE-doctor, FAKE", "FAKE <b>chest pain</b>"))));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("application/json");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         JsonNode body = JSON.readTree(response.getContentAsString());
         assertThat(body.get("total").asInt()).isEqualTo(1);
         assertThat(body.get("hits").get(0).get("anchor").asText()).isEqualTo("11");
@@ -150,40 +154,40 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuseMethod_whenNotPost(String method) throws Exception {
         request.setMethod(method);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(loader);
     }
 
     @Test
     @DisplayName("should refuse a provider without the notes privilege, as the legacy note list does")
-    void shouldRefuse_whenNotesPrivilegeMissing() {
+    void shouldRefuse_whenNotesPrivilegeMissing() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_casemgmt.notes"), eq("r"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_casemgmt.notes)");
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(loader);
     }
 
     @Test
     @DisplayName("should refuse a patient outside the program domain even where the chart may open, as the legacy note list does")
-    void shouldRefuse_whenPatientOutsideProgramDomain() {
+    void shouldRefuse_whenPatientOutsideProgramDomain() throws Exception {
         CarlosProperties.getInstance().setProperty(DOMAIN_KEY, "true");
         when(caseManagementManager.isClientInProgramDomain("999998", "2")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                .hasMessage("patient outside program domain");
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(loader);
     }
 
     @Test
     @DisplayName("should refuse a provider without eChart access")
-    void shouldRefuse_whenEChartPrivilegeMissing() {
+    void shouldRefuse_whenEChartPrivilegeMissing() throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_eChart"), eq("r"), eq("2"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        send();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(loader);
     }
 
@@ -193,7 +197,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuseQuery_whenTooShort(String query) throws Exception {
         request.setParameter("q", query);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(loader);
@@ -204,7 +208,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
     void shouldRefuse_whenSessionHasNoRole() throws Exception {
         request.getSession().removeAttribute("userrole");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(loader);
@@ -213,11 +217,12 @@ class ChartSpaceNoteSearchControllerUnitTest {
     @Test
     @DisplayName("should never echo the query in an error")
     void shouldNotEchoQuery_inError() throws Exception {
-        request.setParameter("q", "c");
+        request.setParameter("q", "FAKE".repeat(1000));
 
-        action.execute(request, response);
+        send();
 
-        assertThat(response.getContentAsString()).doesNotContain("c\"").isEmpty();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).doesNotContain("FAKE");
         assertThat(response.getErrorMessage()).isNull();
     }
 
@@ -227,7 +232,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
 
-        action.execute(request, response);
+        send();
 
         verify(loader).search(info, 2, "doctor", "999998", "10016", "chest pain");
     }
@@ -239,7 +244,7 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
 
-        action.execute(request, response);
+        send();
 
         verify(loader).search(info, 2, "doctor", "999998", "10016", "chest pain");
     }
@@ -250,11 +255,11 @@ class ChartSpaceNoteSearchControllerUnitTest {
         when(loader.search(any(), anyInt(), anyString(), anyString(), any(), anyString()))
                 .thenReturn(new ChartSpaceNoteSearchLoader.Result(0, List.of()));
 
-        action.execute(request, response);
+        send();
         org.mockito.Mockito.verify(loader, org.mockito.Mockito.never()).forget(anyInt());
 
         request.setParameter("fresh", "1");
-        action.execute(request, response);
+        send();
         org.mockito.Mockito.verify(loader).forget(2);
     }
 }

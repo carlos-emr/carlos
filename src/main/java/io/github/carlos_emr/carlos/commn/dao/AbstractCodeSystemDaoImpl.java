@@ -45,6 +45,4 @@ public abstract class AbstractCodeSystemDaoImpl<T extends AbstractCodeSystemMode
 
     public abstract T findByCode(String code);
 
-    public abstract AbstractCodeSystemModel<?> findByCodingSystem(String codingSystem);
-
 }

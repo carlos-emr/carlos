@@ -21,9 +21,12 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
 - **Your own logging configuration.** A file named by the Java property `log4j.override.configuration` replaces the one of
   CARLOS completely. Copy into it the five lines that keep Spring at the level `warn`. They are in
   `WEB-INF/classes/log4j2.xml` of the application. Without them, a finer level writes the address of every request to the
-  log, patient numbers and names included.
+  log, patient numbers and names included. For [the number of the request](web-pages.md#following-a-request) in each line,
+  copy the pattern of the appender `Console`. For `requests.log`, copy the appender `RequestsFile` and the logger
+  `RequestTimings`.
 - **Programs that read the log.** The lines of Struts no longer exist. [The new lines](#administrators-and-packagers) have
-  one form for all pages.
+  one form for all pages. The first line of whatever a request writes ends with ` [request …]`. A program that compares
+  a line up to its end has to allow for this. Everything before it is where it was.
 - **Links and programs that open a page with a parameter such as `method=`.** Compare them with
   [the list of moved operations](../src/test/resources/mvc/moved-operations.tsv).
 - **Your own firewall or proxy rules.** The same table shows which addresses to look for. The rules in the packages are
@@ -55,12 +58,15 @@ For example, Spring accepts `/library/eforms/signatureControl.jsp` for installed
 `WEB-INF`. The [compatibility checks](architecture/mvc.md#preserve-the-contract-during-a-refactor) cover the
 rendered page, saved data and client response separately.
 
-Two special cases in the address list are worth noting.
+These cases in the address list are worth noting.
 
 | Address | Before | Now |
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
 | `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before, except that the claim files of Ontario have an address of their own (difference Dnew-on-billing-15) |
+| `/encounter/Measurements2`, `/encounter/oscarMeasurements/DeleteData2` | Second names of the addresses that save and delete measurements | 404. Use `/encounter/Measurements` and `/encounter/oscarMeasurements/DeleteData` |
+| `/encounter/ConsultationLookup2Action` | The lists of the consultation form, chosen by `method` | 404. The lists are `/encounter/ConsultationLookupServices`, `…Specialists` and `…AllSpecialists` |
+| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
 
 ### Operations with an address of their own
 
@@ -94,6 +100,15 @@ These answer 404 now. No page of CARLOS led to them, or it uses the other addres
 | `/oscarResearch/dxresearch/dxResearchUpdate` | `/oscarResearch/oscarDxResearch/dxResearchUpdate`, which does the same |
 | `/rx/managePharmacy2` | `/rx/managePharmacy`, the same page. Its operations stand in the list of moved operations |
 | `/carlosrx/managePharmacy2` | `/carlosrx/managePharmacy`, in the same way |
+| `/provider/UserPreference` | `/provider/ViewProviderPreference`. Nothing read what the old page stored |
+| `/Provider/showPersonal` | `/provider/ViewProviderPreference`. The mark that it set in the session was read by nothing |
+| `/EditAddress` | `/provider/ViewProviderPreference`, which shows and stores the address |
+| `/EditFaxNum` | `/provider/ViewProviderPreference`, which shows and stores the fax number |
+| `/EditPhoneNum` | `/provider/ViewProviderPreference`, which shows and stores the telephone number |
+| `/provider/ViewProviderFaxErr` | `/provider/ViewProviderPreference`, which says itself that a fax number is refused |
+| `/provider/ViewProviderColourErr` | `/setProviderColour`, which says itself that a colour is refused |
+| `/provider/providerSignatureStamp?method=check` | `/provider/ViewProviderPreference`, which shows the stored signature image. The other operations of this address stand in the list of moved operations |
+| `/setProviderStaleDate`, alone and with `method` = `view`, `save`, `remove` or the `view…` and `save…` of one setting of the main preference page, for example `viewDefaultSex`, `saveRxPageSize` or `viewPatientNameLength` | `/provider/ViewProviderPreference`, which shows and stores all these settings. The operations with a window of their own stand in the list of moved operations |
 
 An address whose operations have all moved can be gone as well. Then it stands in the list of moved operations only.
 
@@ -133,6 +148,8 @@ refer to the 1,284 of the old version.
 | 60 | A user without the right for a page got the refusal in different forms: a JSON text, an empty page, a second address or, on the pages of the waiting list, the error page | It is the same page everywhere, with status 403 |
 | 61 | In the contacts panel of the chart, a click on a provider of the clinic opened the record of the contact above it, or did nothing. This happened only where the health care team is switched off (`DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM=false`) | An administrator gets the record of the provider. Everybody else reads "Cannot Edit" |
 | 62 | A flowsheet whose creator is not known could not be opened in the editor, and one of them could make the whole list fail | Both work, and the name stays empty |
+| Dnew-chart-6 | In the editor for the flowsheets of a clinic, Remove and Edit did nothing for a prevention, and one damaged entry could empty a whole list. Where a measurement and a prevention have one name (PSA), Remove took both | Both work, each row removes its own item, and the list shows the other entries |
+| Dnew-chart-20 | A reload of the page after immunization sets were added to the schedule of a patient added them again, and after a new set of the clinic it stored a second one | A reload only shows the schedule or the list again |
 | 63 | When the server could not delete a claim file of the MCEDT mailbox, the file stayed in the list without a word | The page names the files that could not be deleted |
 | 68 | The message after a new measurement type or a new measuring instruction ended with the characters `{0}` | It ends as intended |
 | 69 | A blood pressure that was typed wrongly was answered with the word `error.bloodPressure`, on the older page for measurements and in two reports on chronic diseases | The page says what is wrong |
@@ -145,6 +162,26 @@ refer to the 1,284 of the old version.
 | 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
 | 81 | Saving an episode of a patient erased its notes. A pregnancy is such an episode, and only its own page shows the notes | The notes stay |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
+| 84 | When a file of diagnosis associations was uploaded with "Replace" and could not be read, the stored list was emptied | The stored list stays, and the page says why the file was refused |
+| 85 | "Add" on a quick list of diagnoses took `%` or `25_` for a pattern and stored some other code | The code is looked up letter for letter |
+| 86 | In French, Spanish, Polish and Portuguese, the window that picks a person as a contact found nobody | It finds the same persons in every language |
+| 87 | The button "Dashboard Manager" on a dashboard led to an error page | It opens the entry of this dashboard |
+| 88 | In French, Spanish, Polish and Portuguese, "Delete" on the page of a patient set marked the ticked patients as not eligible | It takes them out of the set, as in English |
+| 89 | The page with the sets of a patient listed the sets that the patient had been taken out of | It lists the sets that the patient is in |
+| 90 | In French, Spanish, Polish and Portuguese, the button for the CSV file of a configured report showed the page instead | It gives the file in every language |
+| 91 | After the filters of a configured report had been changed, running it from a page opened before showed an error page | The page says that the filters have changed and asks to open them again |
+| 93 | In the spreadsheet of a clinical report, a phone number lost the zeros or the plus sign at its beginning | It is written as it is in the chart |
+| 94 | In the chronic disease reports, a patient with several blood pressures or answers entered at the same time was counted several times | Each patient counts once |
+| 95 | In the demographic report, "Load Query" asked for a ticked field first, and the Enter key loaded the first saved query over the form | A saved query loads without a ticked field; the Enter key runs the report |
+| 96 | A demographic or prevention report that failed said "0 Results", as if no patient met the conditions | It shows the error page with an incident number |
+| 97 | A patient set could not be saved from the demographic report if the ticked fields did not begin with the number of the patient | The number is found in any place |
+| 98 | In the demographic report, an age limit such as "18m" meant 18 years in most choices, an empty form counted the age by calendar year without saying so, and ordering by last name failed as soon as "Provider Name" was ticked | "18m" is 18 completed months everywhere, "Exact" is ticked at first, and the order works |
+| Dnew-demographic-1 | When two users had the form of the same clinical program open, the later save undid the change of the other one, and a lead who had just been taken out of the program came back | The later save is refused with a message and nothing is stored. Open the program again and repeat the change |
+| Dnew-demographic-2 | In the chronic disease reports, one blood pressure that is not two whole numbers, for example from an imported chart, ended the whole report on the error page | The report is shown. Decimals are read; a patient whose reading cannot be read counts among the patients, but does not meet the guideline |
+| Dnew-demographic-3 | The chronic disease reports left out laboratory results and other readings with a time of day if they were taken on the last day of the period. With the suggested period this is today | They count the whole last day |
+| Dnew-demographic-4 | In the chronic disease reports, a laboratory result such as `>90` or `negative` was taken for 0: an eGFR of `>90` counted as below 60 | `>90` counts as above 60 and never as below. A text without a number meets no guideline and no range |
+| Dnew-demographic-5 | In the chronic disease reports, the reading that had been entered last decided for a patient. An older result that was typed in later, or an imported chart, took the place of the newer one | The reading that was observed last in the period decides |
+| Dnew-demographic-6 | When the file of a report template was refused, the author saw only the message | The page also shows the text of the file, to be put right and saved |
 | Dnew-td-1 | When a report was moved to another chart just after somebody had acknowledged it, the audit log named the patient of that chart | It names the patient whose report was reviewed |
 | Dnew-td-2 | On the page of a document with several pages, Acknowledge did not work after a comment had been refused: it sent a comment, and the document stayed in the inbox | It acknowledges the document |
 | Dnew-td-3 | When two users, or two windows, replaced the diagnosis of the same issue in a chart, the later one won without a word. Saving a note that was open meanwhile brought the old diagnosis and the old status back. Two issues of a patient could also get the same diagnosis | The later change is refused, nothing is saved, and the page says so. The modern chart also loads the list of issues again. The same holds for deleting an issue and changing its status if its diagnosis has been replaced since. A saved note leaves the diagnosis as it is and writes only the status that its own user has changed. If another user has deleted a ticked issue meanwhile, the note keeps it, and the chart has it again |
@@ -168,6 +205,34 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-13 | A remittance advice whose file name has `%` or `+` could not be imported from the list of Ministry files | It is imported |
 | Dnew-page-1 | The window that forwards a lab or a document did not open when one of the favourites named a provider whose record is gone | It opens without this favourite |
 | Dnew-page-5 | A message could show fields, buttons and style sheets that its writer had put into it | It shows only text, lists, tables, links and pictures |
+| Dnew-admin-1 | After a change in the administration, the settings of the schedule or the preferences, a reload of the page often sent the change again | The page is opened anew after a change, so a reload only shows it |
+| Dnew-admin-1 | After a change of quick links, clinic messages, issues, roles, access to a schedule, flowsheets, appointment types or a list of a planner, a reload of the page often sent the change again | The page is opened anew after such a change, so a reload only shows it. Windows that say "saved" themselves, such as those for one preference, still send the same values again |
+| Dnew-admin-2 | On the page of the preferences, a stored value that its list does not offer was replaced by the first entry of the list when anything else was saved. This concerned the province of the health card, the consultation team, the billing forms and the favourite group of eForms | The stored value has an entry of its own and stays |
+| Dnew-admin-3 | In the preferences, a default quantity for prescriptions that was cleared came back | It stays cleared |
+| Dnew-admin-4 | The boxes for printing without asking, in the window for the printers, could be ticked but were never stored | They are stored |
+| Dnew-admin-5 | The window for the default document queue always opened with "None". Pressing "Submit" without a choice removed the stored queue | It opens with the stored queue |
+| Dnew-admin-6 | In the window for recalls after a laboratory result, a refused form lost what was typed, and the settings could not be deleted once the chosen colleague had left | The form keeps the values, and Delete always works |
+| Dnew-admin-7 | The lists of colleagues in the windows for laboratory recalls and for tasks of ticklers also offered providers who have left | They offer active providers only |
+| Dnew-admin-8 | When the picture of a signature could not be deleted, the page said that it was deleted, and the picture stayed in use | The page says that the deletion failed |
+| Dnew-admin-9 | A quick link of the appointment screen that was stored without a name could not be removed | It can |
+| Dnew-admin-10 | A new template code of the schedule started with the booking limit "On-Call Urgent", although nobody had chosen it | It starts without a limit |
+| Dnew-admin-11 | "Edit" in the window for day templates of the schedule led to an error page if there was no template to choose | The empty form comes |
+| Dnew-admin-12 | In the window for day templates, the list of steps showed the usual step, whatever the opened template had | It shows the step of the template |
+| Dnew-admin-13 | After a change, a cancellation or a deletion for a group of appointments the window said that an appointment was added. In Portuguese, a successful booking said that a deletion had failed | It says what was done |
+| Dnew-admin-14 | "Group Cancel" led to an error page and cancelled nothing if one of the ticked providers had no appointment at that time. "Group Delete" removed nothing if this was the first one | The appointments of the others are cancelled or removed |
+| Dnew-admin-15 | Booking for a group or in repeats led to an error page if the appointment had no reason code, or if the user had no program | The appointment is stored without it |
+| Dnew-admin-16 | In the windows for holidays and one date of a schedule, the Enter key was refused or did not save. In the window for repeats it led to an error page | It presses "Save". In the window for repeats it does nothing, as in the ones for groups, day templates, template codes and text templates of the chart |
+| Dnew-admin-17 | A group whose name has `&` or `%` could not be chosen on the month sheet of the schedule | It can |
+| Dnew-admin-18 | A user who may see appointments but not the sheet of the day got a blank page | The page that says so comes |
+| Dnew-admin-19 | When "Access Control" could not store one of the restrictions of a schedule, the schedule was left open to everyone | All are stored or none. "Save" appears once a schedule has been chosen |
+| Dnew-admin-20 | The editor for the checklist of the pregnancy planner always led to an error page | It opens and saves, and the audit log records a change |
+| Dnew-admin-23 | "Unlock Account" was offered to administrators who may only look, and pressing it was refused | Only those who may unlock see it |
+| Dnew-admin-24 | Pressing "Save" twice for a new clinic message stored it twice, and the schedule showed it twice | It is stored once |
+| Dnew-admin-25 | Pressing "Save" twice for a new issue said that the code already exists, although the issue had just been stored | The list with the new issue comes |
+| Dnew-admin-26 | An administrator whose role has an entry for `_admin.*` saw no lookup lists | Every administrator sees them |
+| Dnew-admin-27 | When the primary role of a provider was deleted, the same role could become the primary role again | The next stored role becomes the primary one |
+| Dnew-admin-28 | Pressing "Add" twice for the role of a provider stored it twice. After one deletion the provider still had its rights | It is stored once |
+| Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 
 ### Administrators and packagers
 
@@ -181,7 +246,7 @@ refer to the 1,284 of the old version.
 | 20 | `/administration/` was a 404 | It shows the administration page |
 | 21 | On about half of the addresses the HTTP method `OPTIONS` ran the page | The answer is the list of allowed methods. Nothing runs. As for every other method, a page of BC billing is a 404 outside British Columbia, and a request from another web site a 403 |
 | 22 | On some addresses `PUT`, `DELETE` and `PATCH` ran the page too | 405 on every page, with the general error page, also where JSON came before. The header `Allow` names the methods that the address accepts |
-| 23 | 31 addresses that accept GET refused HEAD with 405 | GET also accepts HEAD by default. The export protocol requires 405 for HEAD on `/form/cdsExportSettings` and `/form/exportForms`. Both keep that response and omit HEAD from `Allow` |
+| 23 | 31 addresses that accept GET refused HEAD with 405 | GET also accepts HEAD by default. The export protocol requires 405 for HEAD on `/form/cdsExportSettings` and `/form/exportForms`, and a HEAD at `/oneId/callback` or `/oneId/callbackContinue` would use up the ticket of a sign-in. These four answer 405 and omit HEAD from `Allow` |
 | 24 | On the pages that need no session, a parameter that cannot be decoded, such as `x=%zz`, led to the error page with status 500 | 400, as on all other pages |
 | 53 | `Content-Language` named the first language of the browser, whatever the language of the answer was | It names the language of the answer |
 | 25 | Every answer had the header `Content-Language` | It is missing where a filter answers instead of a page, such as the consent page of a mobile device |
@@ -198,19 +263,36 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-14 | The setting `RA_FORWORD` in `carlos.properties` named the page that came after the upload of a remittance advice and behind the entry "Billing Reconciliation" | CARLOS no longer reads it. The page is always `/billing/CA/ON/ViewGenRA`, which was the value in the packages |
 | Dnew-on-billing-15 | A claim file was downloaded from `/servlet/OscarDownload`, and a remittance advice was sent to `/servlet/io.github.carlos_emr.DocumentUploadServlet` | The addresses are `/billing/CA/ON/OhipFileDownload` and `/billing/CA/ON/RaUpload`. A rule of your own firewall or proxy that names the old ones has to be changed |
 | Dnew-page-6 | Behind the packaged nginx a browser kept some of the scripts and style sheets of CARLOS, and loaded the others again with every page | It keeps all of them until the next update. So never replace one by hand on the server, see [Build identity](build-identity.md#the-v-token-of-scripts-and-styles) |
+| Dnew-admin-21 | With the packaged firewall, no list of the pregnancy planner or the annual review planner could be saved, not even an unchanged one | They can be saved. Script elements and addresses of other servers in a list are still refused |
+| Dnew-admin-22 | A planner list in another encoding than UTF-8 lost its accents when it was saved in the editor, or could not be opened there | The editor shows it without "Save" and says that the file has to be converted first. The planners read it as before |
+| Dnew-admin-31 | "Database/Document Download" led to an error page if `backup_path` was not set or its directory was empty | The page says which of the two it is, or that the directory does not exist |
+| Dnew-admin-32 | A backup with a space or an accent in its name was listed but could not be downloaded | It can |
+| Dnew-admin-38 | The window for a group showed a provider as free who had an appointment that began later in the same time, such as 09:05 to 09:20 for a booking from 09:00 to 09:14 | It lists every appointment that takes a part of the time |
+| Dnew-admin-39 | A day template of the schedule could be saved without a name | It is refused with a message, and the form keeps what was typed |
+| Dnew-admin-40 | In a schedule that alternates weekly, week A and week B changed places at some New Years, next at the one of 2028 to 2029 | The weeks are counted from the start of the schedule. Days that are stored already do not change. A period that began before 2023 follows the new count when it is saved again |
+| Dnew-admin-41 | The month sheet of the schedule led to an error page when its address had no date | It shows the current month |
+| 92 | A configured report, with its columns of patients, left no entry in the audit log | Page and file leave one each, with the number of the report and of its rows |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
 
 ```text
-ERROR … Unhandled java.lang.NullPointerException [incident 1b9d6bcd-…] in action io.github.carlos_emr.carlos.commn.web.ClinicManageController (POST) provider=999998 …
-WARN  … Authorization refused [incident 9b2f0c1e-…] java.lang.SecurityException in action … (GET) provider=999998: missing required sec object (_admin)
-WARN  … Handled … [incident 7c4a8d09-…] in action … (GET) provider=999998
-WARN  … A file of a form was refused: upload.refused.emptyFile
-WARN  … A form with files was refused: upload.refused.tooLarge
+ERROR … Unhandled java.lang.NullPointerException [incident 1b9d6bcd-…] in action io.github.carlos_emr.carlos.commn.web.ClinicManageController (POST) provider=999998 [request 1b9d6bcd-…]
+WARN  … Authorization refused [incident 9b2f0c1e-…] java.lang.SecurityException in action … (GET) provider=999998: missing required sec object (_admin) [request 9b2f0c1e-…]
+WARN  … Handled … [incident 7c4a8d09-…] in action … (GET) provider=999998 [request 7c4a8d09-…]
+WARN  … A file of a form was refused: upload.refused.emptyFile [request 3f1c55aa-…]
+WARN  … A form with files was refused: upload.refused.tooLarge [request 60d2e7b4-…]
 ```
 
-`Handled` stands for a failure that a module shows on a page of its own. A refused upload has no number.
+`Handled` stands for a failure that a module shows on a page of its own. The user sees no number for a refused upload.
+
+The number after `request` ends the first line of whatever a request writes to the log. An error page shows it too when no
+exception was the cause, for example for an address that does not exist. `grep -A 40` with the number from the page finds
+everything that CARLOS logged for the request, with the lines below, such as a stack trace.
+
+The new file `requests.log`, beside `csrf.log`, has the number of requests, errors and the times of each address for every
+hour. It contains no address with its values, no patient and no user. Seven older files are kept, about a year in a
+normal clinic.
 
 ### Developers
 
@@ -237,6 +319,11 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | 78 | After "Cancel", the page for MCEDT downloads got the name of a service that nothing asked for. The page for a new message wrote an empty patient number, or the word `null`, back into its form | Neither happens |
 | 79 | With the packaged firewall, a chart opened from an appointment came without its notes when the reason for the visit held a semicolon or `&` before certain everyday words ("DM2; start insulin"), `../`, or a link to a numeric address at its beginning. ChartSpace did not open at all | Both open, with the notes |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
+| Dnew-admin-33 | About 100 operations of the administration, the preferences, the schedule and the planners were chosen by a parameter such as `method`, `dboperation` or the text of a button, and many ran on GET as well | Each has an address of its own, which answers POST only if it changes something. The old address shows the page. It refuses the parameter with 400, and a POST with 405 if the page is only read. A number or a date that cannot be read is a 400, often a 500 before |
+| Dnew-admin-34 | `/appointment/appointmentviewrecordcard` with a number that no appointment has was a 500 | 404. A patient number that is no number is a 400 at `/appointment/editappointment` and `/appointment/appointmentaddrecordprint` |
+| Dnew-admin-35 | `/provider/providercontrol` with `displaymode=addstatus` or `updatepreference` stored a value | 400. The addresses are `POST /provider/AddStatus` and `POST /provider/ViewProviderUpdatePreference` |
+| Dnew-admin-36 | `/admin/UpdateDemographicProvider?update=UpdateMrp` and three more values, with field names that began with this word | `POST /admin/UpdateDemographicProviderMrp`, `…Nurse`, `…Midwife` and `…Resident`, all with the fields `oldcust` and `newcust` |
+| Dnew-admin-37 | `dboperation=demographic_search_merged` at `/admin/DemographicMergeRecord` listed the merged records | `mergedOnly=true` does. The former parameter has no effect |
 
 ## Where things are now
 
@@ -275,13 +362,11 @@ renamed with their class. These classes have a name that the rule does not give:
 
 | Before | Now |
 |---|---|
-| `DemographicExportAction42Action` | `DemographicExportController` |
 | `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
 | `EctDisplayLabAction22Action` | `EctDisplayLabController` |
-| `JSONAction` | `JsonController` |
 | `MeasurementGraphAction22Action` | `MeasurementGraphController` |
 | `MfaActions2Action` | `MfaController` |
-| `OneIdActionSupport` | `OneIdControllerSupport` |
+| `OneIdActionSupport` | `OneIdWebReplies` |
 | `TeleplanCorrectionActionWCB2Action` | `TeleplanCorrectionWcbController` |
 | `ViewPreferenceAction2Action` | `ViewPreferenceController` |
 | `WCBAction22Action` | `WcbFormController` |
@@ -292,7 +377,6 @@ Some old names stay, because something outside the code knows them:
 |---|---|
 | `Login2Action` and its test | The tests of `carlos-ctl` open the file by its name |
 | Names in stored records, such as `TicklerList2Action` in the audit log and `InsideLabUpload2Action` in imported laboratory results | Older records have the same text, so a search finds both |
-| The address `/encounter/ConsultationLookup2Action` | It is an address, not a class |
 | Names in the comments of Flyway migrations | A published migration is never edited |
 
 Seven classes that no address reached were removed: `EctDisplayDxAction`, `LookupCodeEdit2Action`, `LookupCodeList2Action`,

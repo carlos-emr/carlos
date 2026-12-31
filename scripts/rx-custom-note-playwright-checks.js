@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-custom-note: the Rx page's Note button (#customNote, SearchDrug3.jsp), which stages a free-text prescription
-// card with no drug (rx/WriteScript parameterValue=newCustomNote); Save Only (rx/WriteScript updateSaveAllDrugs)
+// card with no drug (rx/writeScriptNewCustomNote); Save Only (rx/writeScriptSaveAllDrugs)
 // stores it as a drugs row with custom_note=1 under its own prescription. rx-stash-patient-isolation and
 // rx-card-options stage custom drugs; no check pressed the Note button.
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ Note (accept its warning) ▸ type the note ▸
@@ -47,15 +47,14 @@ async function workflow(s) {
     let staged;
     const dialogs = await h.withExpectedDialogs(rx, async () => {
       [staged] = await Promise.all([
-        answered(rx, response => isPost('/rx/WriteScript')(response)
-          && new URLSearchParams(response.request().postData() || '').get('parameterValue') === 'newCustomNote',
-          'the Note card (rx/WriteScript newCustomNote)'),
+        answered(rx, response => isPost('/rx/writeScriptNewCustomNote')(response),
+          'the Note card (rx/writeScriptNewCustomNote)'),
         rx.locator('#customNote').click(),
       ]);
     }, { accept: true });
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && /manually enter a prescription/.test(dialogs[0].text),
       `Note asked ${JSON.stringify(dialogs.map(entry => entry.text))}`);
-    h.assert(staged.status() === 200, `rx/WriteScript newCustomNote answered HTTP ${staged.status()}`);
+    h.assert(staged.status() === 200, `rx/writeScriptNewCustomNote answered HTTP ${staged.status()}`);
     await rx.waitForFunction(count => document.querySelectorAll("[id^='instructions_']").length > count, before.length,
       { timeout: 20000 });
     const added = (await rx.locator("[id^='instructions_']").evaluateAll(els => els.map(el => el.id)))
@@ -72,16 +71,15 @@ async function workflow(s) {
 
   await s.step('Save Only stores one current note row with the text under its own prescription', async () => {
     await rx.locator(`#instructions_${card}`).fill(text);
-    // Leaving the instructions box (here for the indication label) posts rx/UpdateScript to parse them.
+    // Leaving the instructions box (here for the indication label) posts rx/writeScriptParseInstructions to parse them.
     const [parsed] = await Promise.all([
-      answered(rx, isPost('/rx/UpdateScript'), 'rx/UpdateScript (parsing the note)'),
+      answered(rx, isPost('/rx/writeScriptParseInstructions'), 'rx/writeScriptParseInstructions (parsing the note)'),
       rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
     ]);
-    h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+    h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
     const [saved] = await Promise.all([
-      answered(rx, response => isPost('/rx/WriteScript')(response)
-        && new URL(response.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs',
-        'Save Only (rx/WriteScript updateSaveAllDrugs)'),
+      answered(rx, response => isPost('/rx/writeScriptSaveAllDrugs')(response),
+        'Save Only (rx/writeScriptSaveAllDrugs)'),
       rx.locator('#saveOnlyButton').click(),
     ]);
     h.assert(saved.status() === 200, `Save Only answered HTTP ${saved.status()}`);

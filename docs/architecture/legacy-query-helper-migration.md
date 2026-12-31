@@ -19,7 +19,7 @@ import transaction boundary and the retained Jasper label compatibility contract
 | Operation | Previous SQL/resource boundary | Current typed boundary and preserved behavior |
 | --- | --- | --- |
 | `DxReference.getLatestDxCodes` | Connection, prepared statement and result set over `billingmaster`: `SELECT dx_code1, dx_code2, dx_code3, service_date ... WHERE demographic_no=? AND billingstatus != 'D' ORDER BY service_date DESC LIMIT 10` | `BillingmasterDAO.findRecentDiagnosisRows` returns `DiagnosisRow`; `BillingDiagnosisService` returns `DiagnosisDto`. Native SQL and string binding preserve MariaDB comparison semantics. The ten-bill limit precedes code expansion and deduplication; blank/null codes are skipped, original code whitespace is retained, first occurrence supplies the date, and descriptions use the existing `DiagnosticCodeDao`. The facade retains legacy date parsing, stable reverse ordering (including null dates first), and its empty-result database-failure behavior. |
-| Measurement graph LOINC read | `MeasurementGraphController` acquired a connection solely to pass it to `CommonLabTestValues.findValuesByLoinc2`, which never used it | Remove the parameter and acquisition. The existing `MeasurementDao.findMeasurementsWithIdentifiersByDemographicIdAndLocationCode` query, mapping, order and graph permissions are unchanged. This is connection retirement, not a change to the lab query. |
+| Measurement graph LOINC read | `MeasurementGraphController` acquired a connection solely to pass it to `CommonLabTestValues.findValuesByLoinc2`, which never used it | Remove the parameter and acquisition. The existing `MeasurementDao.findMeasurementsWithIdentifiersByDemographicIdAndLocationCode` query, mapping, order and graph permissions are unchanged; `MeasurementChartLoader` holds the call. This is connection retirement, not a change to the lab query. |
 | `DBHandler`, `DBPreparedHandler` | Deprecated forwarding classes with zero production consumers on the audited base | Remove both classes. The production-source guard rejects their symbols, including in Java/JSP comments and imports. Keep `DBPreparedHandlerParam`: scheduling, lookup DAO operations and report JSPs still use it. |
 | Waiting-list names | Already use `WaitingListDao` / `WaitingListNameDao` | Remove an obsolete JDBC/rollback comment; no business query migration is needed here. |
 
@@ -167,18 +167,15 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [FrmSetupFormController.java](../../src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController.java) | `loadFormRecord` | #5547 |
 | [MessageUploader.java](../../src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java) | `routeReport` | #5548 |
 | [HL7Handler.java](../../src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/HL7Handler.java) | `updateLabStatus` | #5548 |
-| [LabUploadController.java](../../src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CML/Upload/LabUploadController.java) | `saveParsedLab` | #5548 |
+| [CmlLabImportService.java](../../src/main/java/io/github/carlos_emr/carlos/lab/service/CmlLabImportService.java) | `store` | #5548 |
 | [DBHelp.java](../../src/main/java/io/github/carlos_emr/carlos/login/DBHelp.java) | `searchDBRecord` | #5549 |
 | [CategoryData.java](../../src/main/java/io/github/carlos_emr/carlos/mds/data/CategoryData.java) | `getLabCountForPatientSearch`, `getDocumentCountForPatientSearch`, `queryTrustedCount` | #5548 |
 | [MsgGenerate.java](../../src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerate.java) | `constructTable` | #5548 |
 | [SQLDenominator.java](../../src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java) | `getDenominatorList` | #5549 |
 | [SQLNumerator.java](../../src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java) | `evaluateOLD`, `evaluate` | #5549 |
-| [RptReportConfigData.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportConfigData.java) | `insertRecordWithOrder`, `getConfigFieldName`, `getConfigNameList`, `getConfigObj`, `getReportTableNameList` | #5549 |
-| [RptReportCreator.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java) | `getSelectField`, `getFromTableFirst`, `getFromTable`, `getRltSubQuery`, `query` | #5549 |
-| [RptReportFilter.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportFilter.java) | `getNameList` | #5549 |
-| [RptReportItem.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportItem.java) | `getReportName`, `getNameList` | #5549 |
-| [RptTableFieldNameCaption.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptTableFieldNameCaption.java) | `recordExists`, `getNameCaptionProp`, `getMetaNameList` | #5549 |
-| [RptDownloadCSVServlet.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java) | `demoReport` | #5549 |
+| [RptReportCreator.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java) | `getSelectField`, `getFromTableFirst`, `getRltSubQuery` | #5549 |
+| [ConfiguredReportService.java](../../src/main/java/io/github/carlos_emr/carlos/report/service/ConfiguredReportService.java) | `run` | #5549 |
+| [ReportFieldService.java](../../src/main/java/io/github/carlos_emr/carlos/report/service/ReportFieldService.java) | `captions`, `columns` | #5549 |
 | [PrintLabDaySheetController.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintLabDaySheetController.java) | `execute` | #5549 |
 | [SQLReporter.java](../../src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporter.java) | `executeQuery` | #5549 |
 | [JDBCUtil.java](../../src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java) | `importRowExists`, `insertImportRow` | #5547 |

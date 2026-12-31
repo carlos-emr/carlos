@@ -2,52 +2,46 @@
 // Copyright (c) 2026 CARLOS Contributors
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.NoSuchElementException;
-
-import org.springframework.web.bind.annotation.PostMapping;
-
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.NoSuchElementException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-/** Same-origin CSRF-protected POST; success changes no unsaved clinical form fields. */
-@PageController
-public class ConsultationHrmDetachController extends PageSupport {
+/** Takes one hospital report off a consultation request while the request is open, without saving its form. */
+@Controller
+public class ConsultationHrmDetachController {
 
     private final ConsultationHrmAttachmentPersister persister;
+
     public ConsultationHrmDetachController(ConsultationHrmAttachmentPersister persister) {
         this.persister = persister;
     }
 
+    /** Answers with the new version of the request, so that the open form can still be saved. */
     @PostMapping("/encounter/DetachConsultationHrm")
     @RequiresPrivilege("_con")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        var info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        try {
-            int requestId = positiveId(request.getParameter("requestId"));
-            int associationId = positiveId(request.getParameter("associationId"));
-            String version = request.getParameter(ConsultationEditVersion.PARAMETER);
-            if (version == null) {
-                persister.detach(info, requestId, associationId);
-            } else {
-                String updated = persister.detach(info, requestId, associationId, version);
-                if (updated != null) response.setHeader("X-Consultation-Version", updated);
-            }
-            response.setStatus(204);
-        } catch (SecurityException | NoSuchElementException unavailable) {
-            // An inaccessible consultation and an absent attachment have the same response.
-            response.sendError(404);
-        } catch (IllegalArgumentException invalid) {
-            response.sendError(400);
+    public void detach(@RequestParam int requestId, @RequestParam int associationId,
+                       @RequestParam(name = ConsultationEditVersion.PARAMETER, required = false) String version,
+                       LoggedInInfo user, HttpServletResponse response) {
+        if (requestId <= 0 || associationId <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return NONE;
-    }
-
-    private static int positiveId(String value) {
-        if (value == null || !value.matches("[1-9][0-9]{0,9}")) throw new IllegalArgumentException();
-        return Integer.parseInt(value);
+        try {
+            String updated = persister.detach(user, requestId, associationId, version);
+            if (updated != null) {
+                response.setHeader("X-Consultation-Version", updated);
+            }
+        } catch (SecurityException | NoSuchElementException _) {
+            // The answer does not tell whether the request or the attachment exists.
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 }

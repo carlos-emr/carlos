@@ -31,8 +31,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
@@ -56,6 +54,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.stereotype.Controller;
 
 /**
  * Populates the Preventions box in the eChart left navigation.
@@ -69,7 +68,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * <p>Row-level links ported from openo-beta/Open-O PR #2508 (Deval Italiya); the Integrator
  * remote-prevention branch of that change is omitted because CARLOS has no remote prevention page.</p>
  */
-@PageController
+@Controller
 public class EctDisplayPreventionController extends EctDisplayController {
     private static final String cmd = "preventions";
 
@@ -376,10 +375,8 @@ public class EctDisplayPreventionController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayPrevention")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayPrevention(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

@@ -77,8 +77,7 @@
  * Cleanup removes every owned row by key and asserts it gone.
  *
  * Not driven here: the BC bill and invoice receipt (BC installs only; billing-bc-two-window-isolation
- * drives them), the PMM "attach note to client" popup (pmm-attach-note-two-window-isolation drives
- * it) and the prescription pages (rx-drug-pick-patient-isolation, rx-stash-patient-isolation and the
+ * drives them) and the prescription pages (rx-drug-pick-patient-isolation, rx-stash-patient-isolation and the
  * other Rx checks with DrugRef; rx-preview-visit-site-isolation, the multisite print window, without).
  */
 const { authenticatedProbe } = require('./lib/authenticated-probe');
@@ -886,10 +885,11 @@ async function saveViewAttachments(s, view, label) {
 
 /** Reply, Reply All or Forward: the view's own form opens the compose page in its window. */
 async function composeFromView(view, label, button) {
+  const address = { reply: '/messenger/ReplyToSender', replyAll: '/messenger/ReplyToAll', forward: '/messenger/ForwardMessage' }[button];
   const [opened] = await Promise.all([
     view.waitForResponse(r => r.request().isNavigationRequest()
-      && new URL(r.url()).pathname.endsWith('/messenger/HandleMessages'), { timeout: TIMEOUT }),
-    view.locator(`button[name="${button}"]`).click(),
+      && new URL(r.url()).pathname.endsWith(address), { timeout: TIMEOUT }),
+    view.locator(`button[formaction$="${address}"]`).click(),
   ]);
   h.assert(opened.status() === 200, `${button} in the ${label} message view answered HTTP ${opened.status()}`);
   await settle(view, `${button} from the ${label} message view`);

@@ -21,93 +21,89 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateCodeService;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Gate action for the appointment template code settings page.
- * Enforces schedule admin write privilege before forwarding to the JSP.
- * Write operations require POST; GET is permitted for initial popup display and Edit reads.
+ * The letters that stand for a kind of appointment in the day templates.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleTemplateCodeSettingController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
+public class ScheduleTemplateCodeSettingController {
 
-    private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
+    private final ScheduleTemplateCodeDao codes;
+    private final ScheduleTemplateCodeService changes;
 
-    public ScheduleTemplateCodeSettingController(ScheduleTemplateCodeDao scheduleTemplateCodeDao) {
-        this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
+    public ScheduleTemplateCodeSettingController(ScheduleTemplateCodeDao codes, ScheduleTemplateCodeService changes) {
+        this.codes = codes;
+        this.changes = changes;
     }
 
-    /**
-     * Validates schedule admin write privilege and POST-only enforcement for mutations.
-     *
-     * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
-     * @throws Exception if writing the 405 response fails
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/TemplateCodeSetting")
-    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplatecodesetting.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String op = request.getParameter("dboperation");
-        if (op == null || op.isBlank() || "Edit".equals(op)) return SUCCESS;
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-        String value = request.getParameter("code");
-        if (!("Save".equals(op) || "Delete".equals(op)) || value == null || value.length() != 1
-                || Character.isISOControl(value.charAt(0))) {
+    @GetMapping(value = "/schedule/TemplateCodeSetting", params = "!dboperation")
+    public String show(Model model) {
+        return page(null, model);
+    }
+
+    /** Shows the chosen code in the form. */
+    @GetOrPostMapping("/schedule/TemplateCodeSettingEdit")
+    public String edit(@RequestParam(name = "code", required = false) String code, Model model) {
+        return page(isLetter(code) ? codes.findByCode(code) : null, model);
+    }
+
+    /** Changes the code with this letter, or adds it. */
+    @PostMapping("/schedule/TemplateCodeSettingSave")
+    public String save(@ModelAttribute ScheduleTemplateCodeForm form, HttpServletResponse response, Model model)
+            throws IOException {
+        if (!isLetter(form.code()) || form.bookinglimit() == null || form.bookinglimit() < 0) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return null;
         }
-        if ("Delete".equals(op)) {
-            ScheduleTemplateCode existing = scheduleTemplateCodeDao.getByCode(value.charAt(0));
-            if (existing != null) scheduleTemplateCodeDao.remove(existing.getId());
-            return SUCCESS;
-        }
-        String colour = request.getParameter("color");
-        int limit;
-        try {
-            limit = Integer.parseInt(request.getParameter("bookinglimit"));
-        } catch (NumberFormatException invalid) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (limit < 0) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        if (!ScheduleTemplateCodeColour.validColour(colour)) {
-            // A mistyped colour is an ordinary form error: show the page again with the hint
-            // rather than a bare container error page.
+        if (!ScheduleTemplateCodeColour.validColour(form.color())) {
+            // A mistyped colour is an ordinary form error: the page comes again with the hint.
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            request.setAttribute("colourRefused", Boolean.TRUE);
-            return SUCCESS;
+            model.addAttribute("colourRefused", true);
+            return page(null, model);
         }
-        ScheduleTemplateCode existing = scheduleTemplateCodeDao.getByCode(value.charAt(0));
-        var code = existing == null ? new ScheduleTemplateCode() : ScheduleTemplateCode.copyOf(existing);
-        code.setCode(value.charAt(0));
-        code.setDescription(request.getParameter("description"));
-        code.setDuration(request.getParameter("duration"));
-        code.setColor(ScheduleTemplateCodeColour.normalizedColour(colour));
-        code.setConfirm(request.getParameter("confirm"));
-        code.setBookinglimit(limit);
-        if (existing == null) scheduleTemplateCodeDao.persist(code);
-        else scheduleTemplateCodeDao.merge(code);
-        return SUCCESS;
+        changes.save(form.code().charAt(0), form, ScheduleTemplateCodeColour.normalizedColour(form.color()));
+        return page(null, model);
+    }
+
+    @PostMapping("/schedule/TemplateCodeSettingDelete")
+    public String delete(@RequestParam(name = "code", required = false) String code, HttpServletResponse response,
+                         Model model) throws IOException {
+        if (!isLetter(code)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
+        }
+        changes.delete(code.charAt(0));
+        return page(null, model);
+    }
+
+    private static boolean isLetter(String code) {
+        return code != null && code.length() == 1 && !Character.isISOControl(code.charAt(0));
+    }
+
+    /** @param opened the code whose values the form shows; null for the empty form */
+    private String page(ScheduleTemplateCode opened, Model model) {
+        model.addAttribute("codes", codes.findAll().stream().sorted(ScheduleTemplateCode.CodeComparator).toList());
+        model.addAttribute("opened", opened);
+        if (opened != null && ScheduleTemplateCodeColour.validColour(opened.getColor())) {
+            model.addAttribute("colour", ScheduleTemplateCodeColour.normalizedColour(opened.getColor()));
+        }
+        return "schedule/scheduletemplatecodesetting";
     }
 }

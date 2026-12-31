@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RecycleBin;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilegePrimaryKey;
+import io.github.carlos_emr.carlos.demographic.service.PatientMergeService;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
@@ -63,6 +64,8 @@ import static org.mockito.Mockito.*;
 @Tag("integration")
 @Tag("mariadb-native")
 class DemographicWebUnmergeIntegrationTest {
+    private static final String SEARCH = "redirect:/admin/DemographicMergeRecord?outcome=";
+
     @Autowired private DataSource dataSource;
     @Autowired private DemographicDao patients;
     @Autowired private DemographicMergedDao merges;
@@ -139,7 +142,7 @@ class DemographicWebUnmergeIntegrationTest {
 
     private String unmerge(String requestProvider, String... ids) throws Exception {
         var request = new MockHttpServletRequest();
-        request.setMethod("POST"); request.setParameter("mergeAction", "unmerge");
+        request.setMethod("POST");
         request.setParameter("provider_no", requestProvider); request.setParameter("records", ids);
         try (var beans = mockStatic(SpringUtils.class);
              var session = mockStatic(LoggedInInfo.class);
@@ -152,7 +155,10 @@ class DemographicWebUnmergeIntegrationTest {
             // calls remain real and must join the transaction that owns the data change.
             log.when(() -> LogAction.addLog(any(LoggedInInfo.class), anyString(), anyString(),
                     anyString(), anyString(), anyString())).thenAnswer(invocation -> null);
-            return PageRequests.answer(new DemographicMergeRecordController(security, patients, transactionManager), "execute", security, request, new MockHttpServletResponse());
+            String page = PageRequests.answer(new DemographicMergeRecordController(
+                    new PatientMergeService(security, patients, transactionManager)), "unmerge", security, request, new MockHttpServletResponse());
+            assertThat(page).startsWith(SEARCH);
+            return page.substring(SEARCH.length());
         }
     }
 

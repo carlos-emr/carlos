@@ -35,7 +35,7 @@
 
     Request attributes:
       allStatus - appointment statuses rendered in the settings table.
-      useStatus - status-usage data set by the controller.
+      useStatus - code of a status that is switched off although appointments have it.
 
     @since 2026-08-07
 --%>
@@ -83,8 +83,7 @@
     <tr class="status-header">
         <th class="status-title"><fmt:message key="admin.appt.status.mgr.title"/></th>
         <th class="status-reset">
-            <form class="inline-action" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting" method="post">
-                <input type="hidden" name="dispatch" value="reset"/>
+            <form class="inline-action" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSettingReset" method="post">
                 <button class="link-button" type="submit"><fmt:message key="admin.appt.status.mgr.label.reset"/></button>
             </form>
         </th>
@@ -135,7 +134,7 @@
         <td class="nowrap">
             <%
                 String url = request.getContextPath();
-                url = url + "/appointment/apptStatusSetting?dispatch=modify&id=";
+                url = url + "/appointment/apptStatusSettingEdit?id=";
                 url = url + iStatusID;
             %> <a href="<%=SafeEncode.forHtmlAttribute(url)%>"><fmt:message key="oscar.appt.status.mgr.label.edit"/></a> &nbsp;&nbsp;&nbsp; <%
             int iToStatus = (iActive > 0) ? 0 : 1;
@@ -144,8 +143,7 @@
                     : "admin.appt.status.mgr.label.enableAction";
             if (iEditable == 1) {
         %>
-            <form class="inline-action" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting" method="post">
-                <input type="hidden" name="dispatch" value="changestatus"/>
+            <form class="inline-action" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSettingSetActive" method="post">
                 <input type="hidden" name="id" value="<%=iStatusID%>"/>
                 <input type="hidden" name="active" value="<%=iToStatus%>"/>
                 <button class="link-button" type="submit">

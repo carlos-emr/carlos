@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.w3c.dom.Document;
+import org.w3c.dom.NodeList;
 
 /**
  * Converts a XML IndicatorTemplate string into several formats:
@@ -166,6 +167,12 @@ public class IndicatorTemplateHandler {
     private void setIndicatorTemplateXML(IndicatorTemplateXML indicatorTemplateXML) {
         indicatorTemplateXML.setTemplate(new String(this.bytearray));
         this.indicatorTemplateXML = indicatorTemplateXML;
+    }
+
+    /** The name by which the shared outcomes dashboard knows the metric, or {@code null}. */
+    public String getSharedMetricSetName() {
+        NodeList names = getIndicatorTemplateDocument().getElementsByTagName("sharedMetricSetName");
+        return names.getLength() == 0 ? null : names.item(0).getTextContent();
     }
 
     public Schema getSchema() {

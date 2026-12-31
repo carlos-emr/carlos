@@ -193,11 +193,11 @@ async function checkClinicalPrograms(context, recorder, config, contextPath) {
     const headers = await table.first().locator('thead th').evaluateAll(ths => ths.map(th => th.innerText.trim()));
     assert(headers.length >= 2 && headers[0] && headers[1],
       `column headers are blank: ${JSON.stringify(headers)}`);
-    const editLinks = await table.first().locator('a[href*="method=edit"]').evaluateAll(
+    const editLinks = await table.first().locator('a[href*="/programs/ProgramAdminEdit"]').evaluateAll(
       as => as.map(a => a.getAttribute('href') || ''));
     for (const href of editLinks) {
-      assert(/\/programs\/ProgramAdmin\?method=edit&id=\d+$/.test(href) && href.startsWith(`${contextPath}/`),
-        `Clinical program row has Edit link "${href}", not ${contextPath}/programs/ProgramAdmin?method=edit&id=<id>`);
+      assert(/\/programs\/ProgramAdminEdit\?id=\d+$/.test(href) && href.startsWith(`${contextPath}/`),
+        `Clinical program row has Edit link "${href}", not ${contextPath}/programs/ProgramAdminEdit?id=<id>`);
     }
     console.log(`  ${label}: ${editLinks.length} program row(s) under headers ${JSON.stringify(headers.slice(0, 2))}`);
   } else {

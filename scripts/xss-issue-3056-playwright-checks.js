@@ -3,8 +3,8 @@
 /*
  * Targeted live regression checks for application XSS and hardening fixes tracked under #3056:
  *   - #2766 providerSignature.jsp: literal encoding of stored provider signature via EnterSignature
- *   - #2775 providerAddress.jsp: htmlAttribute & html encoding via EditAddress
- *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + resourcebaseurl.jsp: stripping active HTML/JS while keeping rich formatting
+ *   - #2775 providerpreference.jsp: the prescription address in its boxes, as it was typed
+ *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + helpLink.jsp: stripping active HTML/JS while keeping rich formatting
  *   - #2778 ProviderViewController (/saveWorkView): GET 405, invalid view_name 400, allowlisted tickler persistence only
  *   - #2776 preference_action.jsp (/provider/ViewPreferenceAction): POST without provider_no returns 400
  *   - #2426 demographicswipe.jsp (/demographic/ValidateSwipeCard): encoding parsed track fields & the values Confirm passes to Attach()
@@ -20,6 +20,7 @@ const { revealAuditLink } = require('./lib/playwright-link-audit');
 const { csrfToken } = require('./lib/front-door-checks');
 const { runWorkflow } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
+const { submitAndClose } = require('./gap-provider-preferences-save-all-playwright-checks');
 
 const TIMEOUT = 20000;
 const HELP_PROPERTY_NAMES = ['resource_baseurl', 'resource_helpHtml'];
@@ -120,12 +121,14 @@ async function workflow(s) {
       label: 'throwaway-3056-login',
     });
 
+    const openPreferences = () => ui.clickOpensPopup(
+      tSchedule,
+      tSchedule.getByTitle(/Edit your personal setting/i).first(),
+      { context: throwawayContext, recorder, label: 'throwaway-prefs', timeout: TIMEOUT }
+    );
+
     await s.step('#2766 providerSignature.jsp encodes markup in stored provider signature', async () => {
-      const prefs = await ui.clickOpensPopup(
-        tSchedule,
-        tSchedule.getByTitle(/Edit your personal setting/i).first(),
-        { context: throwawayContext, recorder, label: 'throwaway-prefs', timeout: TIMEOUT }
-      );
+      const prefs = await openPreferences();
       const editSigLink = prefs.locator('a[href$="/provider/ViewEditSignature"]');
       await revealAuditLink(prefs, editSigLink, TIMEOUT);
       const sigEditor = await ui.clickOpensPopup(prefs, editSigLink, {
@@ -159,56 +162,35 @@ async function workflow(s) {
       await prefs.close();
     });
 
-    await s.step('#2775 providerAddress.jsp encodes address inputs and completion summary', async () => {
-      const addrPage = await throwawayContext.newPage();
-      try {
-        await addrPage.addInitScript(() => { window.__xss3056 = 0; });
-        await h.gotoApp(addrPage, config.baseUrl, '/EditAddress');
+    await s.step('#2775 providerpreference.jsp encodes the prescription address', async () => {
+      const address = {
+        rxAddress: `100 "Main" <i data-xp="a1">St</i>`,
+        rxCity: `North 'York' & Co`,
+        rxProvince: `ON"<i data-xp="a2">`,
+        rxPostal: `M5V"<>2T6`,
+      };
+      const box = (prefs, name) => prefs.locator(`form[name="UPDATEPRE"] input[name="${name}"]`);
 
-        const vals = {
-          address: `100 "Main" <i data-xp="a1">St</i>`,
-          city: `North 'York' & Co`,
-          province: `ON"<i data-xp="a2">`,
-          postal: `M5V"<>2T6`,
-        };
-        for (const [field, value] of Object.entries(vals)) {
-          await addrPage.locator(`input[name="${field}"]`).fill(value);
-        }
-        await ui.clickAndAwaitReload(addrPage, addrPage.locator('input[type="submit"]'), {
-          label: 'save provider address',
-        });
-
-        const summaryCheck = await addrPage.evaluate(expected => ({
-          injectedCount: document.querySelectorAll('[data-xp]').length,
-          bodyText: document.body.innerText,
-          hasAll: Object.values(expected).every(val => document.body.innerText.includes(val)),
-        }), vals);
-        h.assert(summaryCheck.injectedCount === 0, 'providerAddress.jsp injected unescaped HTML into completion summary');
-        h.assert(summaryCheck.hasAll, 'providerAddress.jsp completion summary lost literal special characters');
-        await assertNoScriptTrap(addrPage, '#2775 providerAddress completion');
-        await saveShot(addrPage, 'provider-address');
-
-        // Reopen GET /EditAddress to verify htmlAttribute encoding inside form inputs
-        await h.gotoApp(addrPage, config.baseUrl, '/EditAddress');
-        const inputCheck = await addrPage.evaluate(expected => {
-          const out = {};
-          for (const field of Object.keys(expected)) {
-            const el = document.querySelector(`input[name="${field}"]`);
-            out[field] = el ? el.value : null;
-          }
-          return {
-            out,
-            injectedCount: document.querySelectorAll('[data-xp]').length,
-          };
-        }, vals);
-        h.assert(inputCheck.injectedCount === 0, 'providerAddress.jsp injected unescaped HTML inside attribute values');
-        for (const [field, expectedVal] of Object.entries(vals)) {
-          h.assert(inputCheck.out[field] === expectedVal, `providerAddress.jsp input ${field} mismatch`);
-        }
-        await assertNoScriptTrap(addrPage, '#2775 providerAddress reload');
-      } finally {
-        await addrPage.close();
+      const editor = await openPreferences();
+      const reloadsSchedule = await editor.evaluate(() => window.opener !== null);
+      for (const [name, value] of Object.entries(address)) {
+        await revealAuditLink(editor, box(editor, name), TIMEOUT);
+        await box(editor, name).fill(value);
       }
+      await tSchedule.evaluate(() => { window.__beforePreferenceSave = true; });
+      await submitAndClose(recorder, editor, editor.locator('.footer-bar button[type="submit"]'));
+      if (reloadsSchedule) {
+        await tSchedule.waitForFunction(() => !window.__beforePreferenceSave && document.readyState === 'complete',
+          null, { timeout: TIMEOUT });
+      }
+
+      const prefs = await openPreferences();
+      for (const [name, value] of Object.entries(address)) {
+        h.assert(await box(prefs, name).inputValue() === value, `providerpreference.jsp altered ${name}`);
+      }
+      h.assert(await prefs.locator('[data-xp]').count() === 0, 'providerpreference.jsp injected unescaped HTML');
+      await saveShot(prefs, 'provider-address');
+      await prefs.close();
     });
 
     await s.step('#2778 ProviderViewController enforces POST, rejects invalid view_name, and allowlists keys', async () => {
@@ -300,11 +282,11 @@ async function workflow(s) {
         await link.click();
         const frame = adminPage.frameLocator('#dynamic-content iframe');
         await frame.locator('#resource_helpHtml_editor .ProseMirror.toastui-editor-contents').waitFor({ state: 'visible', timeout: TIMEOUT });
-        await assertNoScriptTrap(adminPage, '#2773 resourcebaseurl.jsp');
+        await assertNoScriptTrap(adminPage, '#2773 helpLink.jsp');
         const iframeHandle = await adminPage.locator('#dynamic-content iframe').elementHandle({ timeout: TIMEOUT });
         const editorFrame = iframeHandle && await iframeHandle.contentFrame();
-        h.assert(editorFrame, '#2773 resourcebaseurl.jsp iframe frame handle unavailable');
-        await assertNoScriptTrap(editorFrame, '#2773 resourcebaseurl.jsp iframe');
+        h.assert(editorFrame, '#2773 helpLink.jsp iframe frame handle unavailable');
+        await assertNoScriptTrap(editorFrame, '#2773 helpLink.jsp iframe');
       } finally {
         await adminPage.close();
       }

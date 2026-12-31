@@ -4,7 +4,7 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
-import java.util.Map;
+import java.nio.file.Files;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,6 +43,10 @@ class InsideLabUploadWrongTypeIntegrationTest extends LabUploadPageTestBase {
         assertThat(storedMessages()).singleElement()
                 .satisfies(message -> assertThat(message.getType()).isEqualTo(rightType));
         assertThat(recordedFiles()).isEqualTo(1);
+        try (var copies = Files.list(documentDir)) {
+            assertThat(copies).as("the original stays in the document folder").singleElement()
+                    .satisfies(copy -> assertThat(Files.readString(copy)).isEqualTo(report(version)));
+        }
     }
 
     @Test
@@ -62,11 +66,10 @@ class InsideLabUploadWrongTypeIntegrationTest extends LabUploadPageTestBase {
     @Test
     void shouldNameTheFirstUpload_whenTheFileIsAlreadyStored() throws Exception {
         assertThat(upload("ALPHA", report("2.2"))).isEqualTo("COMPLETED");
-        assertThat(request.getAttribute("firstUploadNotes")).as("a new file has no first upload").isEqualTo(Map.of());
+        assertThat(result.first()).as("a new file has no first upload").isNull();
 
         assertThat(upload("MEDITECH", report("2.2"))).as("a stored report is not replaced").isEqualTo("EXISTS");
-        assertThat(((Map<?, ?>) request.getAttribute("firstUploadNotes")).get(fileName)).asString()
-                .matches("First uploaded as ALPHA on \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\.");
+        assertThat(result.first().labType()).isEqualTo("ALPHA");
         assertThat(storedMessages()).singleElement()
                 .satisfies(message -> assertThat(message.getType()).isEqualTo("ALPHA"));
     }
@@ -77,8 +80,7 @@ class InsideLabUploadWrongTypeIntegrationTest extends LabUploadPageTestBase {
         assertThat(upload(firstType, report("2.4"))).isEqualTo("COMPLETED");
 
         assertThat(upload("CML", report("2.4"))).isEqualTo("EXISTS");
-        assertThat(((Map<?, ?>) request.getAttribute("firstUploadNotes")).get(fileName)).asString()
-                .as("the chosen type is not stored, so none is named")
-                .matches("First uploaded on \\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}\\.");
+        assertThat(result.first().uploadedOn()).isNotNull();
+        assertThat(result.first().labType()).as("the chosen type is not stored, so none is named").isNull();
     }
 }

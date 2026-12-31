@@ -361,6 +361,13 @@ public class BillingPaymentSaveService {
                             "Billing item " + line.itemId + " does not belong to bill " + cmd.billNo
                                     + "; payment not saved");
                 }
+                if (billItem.isDeleted()) {
+                    // A correction keeps the row and marks it. Its payment would count in the total of the invoice, and the
+                    // window would not list it any more.
+                    throw new BillingValidationException(
+                            "Service " + billItem.getServiceCode() + " is not on bill " + cmd.billNo
+                                    + " any more; payment not saved. Open the payments window again.");
+                }
                 billItemsById.put(line.itemId, billItem);
             }
         }

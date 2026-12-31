@@ -55,7 +55,7 @@ A JSP opened as its own document in a popup, tab or Administration iframe must r
 Otherwise its classic POST has no client-populated token and is refused with HTTP 403.
 The Issue Editor repair for #6078 uses the full document pattern from #6116.
 `CaisicoreJspCsrfTokenRegressionUnitTest` checks the CAISI POST forms through the real filter;
-`admin-issue-editor-save` verifies native Save, Cancel and continued refusal of token-less POSTs.
+`admin-issue-editor-save` verifies native Save and Edit and continued refusal of token-less POSTs.
 
 **Operational invariant:** CSRF validation still runs on protected POST requests to pages through
 `CarlosCsrfGuardFilter`. The `FORWARD`-only script-injection mapping changes where the client
@@ -298,7 +298,7 @@ Use `share/javascript/carlosCsrfForm.js` for both:
 // the click handler, so the popup blocker sees the user gesture.
 window.open('', 'unbill_popup', 'width=720,height=700');
 carlosPostForm(ctx + '/billing/CA/ON/BillingDeleteNoAppt',
-    {billing_no: billingNo, dboperation: 'delete_bill'}, {target: 'unbill_popup'});
+    {billing_no: billingNo, demographic_no: patientNo, dboperation: 'delete_bill'}, {target: 'unbill_popup'});
 
 // Or tokenise and submit a form you built yourself:
 carlosSubmitForm(form);
@@ -359,8 +359,8 @@ Every server-side reader of this header in CARLOS goes through `RequestNegotiati
 | `CsrfGuardScriptInjectionFilter` | injected the CSRFGuard `<script>` tag into AJAX replies |
 | `PrivacyStatementAppendingFilter` | appended the confidentiality statement into AJAX reply bodies |
 | `EctDisplayController.finalizeForward` | took `forward()` instead of `include()`, so Tomcat 11 truncated the encounter panel at the 8KB buffer boundary |
-| `CaseManagementViewController.listNotes` | same truncation, for the notes list |
-| `providercontrol.jsp` / `provideraddstatus.jsp` | left the appointment-status reply as `text/html` instead of `text/plain`, so the decorating filters appended their script blocks to it |
+| `CppBoxController.list` | same truncation, for one CPP box of the chart |
+| `ProviderScheduleController.changeStatus` | left the appointment-status reply as `text/html` instead of `text/plain`, so the decorating filters appended their script blocks to it |
 | `efmformmanager.jsp` / `efmimagemanager.jsp` | would have re-emitted the jQuery `<script>` tags into an AJAX fragment (these two already split the header; they now share the one implementation) |
 
 JSPs call it fully qualified in a scriptlet:

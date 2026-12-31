@@ -4,107 +4,90 @@
  */
 package io.github.carlos_emr.carlos.phone.review;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import java.io.IOException;
+import java.io.Serial;
+import java.io.Serializable;
+import java.util.UUID;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.ListName;
 import io.github.carlos_emr.carlos.phone.review.PhoneReviewViewModel.Query;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
-import java.util.Objects;
-import java.util.UUID;
 
-/** Administration review and the sole mutator, a per-list acknowledgment. */
-@PageController
-public class PhoneReviewController extends PageSupport {
-    private final transient SecurityInfoManager security;
-    private final transient PhoneReviewDao dao;
-    private final transient ClinicDAO clinics;
+/** The review of phone numbers in the administration, and its only change: a list is marked as seen. */
+@Controller
+public class PhoneReviewController {
 
-    PhoneReviewController(SecurityInfoManager security, PhoneReviewDao dao, ClinicDAO clinics) {
-        this.security = security;
-        this.dao = dao;
-        this.clinics = clinics;
+    private static final String ADDRESS = "/admin/phoneReview";
+
+    private final PhoneReviewService reviews;
+
+    public PhoneReviewController(PhoneReviewService reviews) {
+        this.reviews = reviews;
     }
 
-    @GetOrPostMapping("/admin/phoneReview")
+    @GetMapping(value = ADDRESS, params = "method!=markSeen")
     @RequiresPrivilege("_admin")
-    @Outcome(view = "/WEB-INF/jsp/admin/phoneReview.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        var login = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String show(@ModelAttribute PhoneReviewForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) throws IOException {
         response.setHeader("Cache-Control", "no-store");
-        String method = Objects.toString(request.getParameter("method"), "view");
-        boolean mark = "markSeen".equals(method);
-        if (!mark && !"view".equals(method)) return error(response, 400);
-        String verb = mark ? "POST" : "GET";
-        if (!verb.equals(request.getMethod())) {
-            response.setHeader("Allow", verb);
-            return error(response, 405);
-        }
-        boolean write = security.hasPrivilege(login, "_admin", "w", null);
-        if (mark && !write) throw new SecurityException("missing required sec object (_admin)");
         Query query;
         try {
-            query = new Query(ListName.valueOf(Objects.toString(request.getParameter("list"), "toReview")),
-                    Integer.parseInt(Objects.toString(request.getParameter("page"), "1")),
-                    "1".equals(request.getParameter("includeDeleted")), "1".equals(request.getParameter("group")),
-                    "1".equals(request.getParameter("history")), emptyToNull(request.getParameter("table")),
-                    request.getParameter("record"));
-        } catch (IllegalArgumentException invalid) {
-            return error(response, 400);
+            query = form.toQuery();
+        } catch (IllegalArgumentException _) {
+            return refuse(response, HttpServletResponse.SC_BAD_REQUEST);
         }
-        if (mark) return markSeen(request, response, query.list());
-
         LogAction.log("read", "phone review", null, request);
-        boolean demographic = security.hasPrivilegeReadOnly(login, "_demographic", "r", null);
-        String managed = null;
-        if (write && "clinic".equals(query.table()) && query.record() != null && Integer.parseInt(query.record()) > 0) {
-            var clinic = clinics.getClinic();
-            if (clinic != null) managed = Objects.toString(clinic.getId(), null);
+        boolean write = reviews.mayChange(user);
+        PhoneReviewViewModel page = reviews.page(user, query, write);
+        if (query.record() != null && page.rows().isEmpty()) {
+            return refuse(response, HttpServletResponse.SC_NOT_FOUND);
         }
-        // Grouping and archive history can encounter the same chart many times.
-        // Keep decisions for this request only.
-        var decisions = new java.util.HashMap<String, Boolean>();
-        var model = dao.page(query, write, demographic, id -> decisions.computeIfAbsent(id,
-                chart -> security.hasPrivilegeReadOnly(login, "_demographic", "r", chart)
-                        && security.isAllowedAccessToPatientRecord(login, Integer.valueOf(chart))), managed);
-        if (query.record() != null && model.rows().isEmpty()) return error(response, 404);
-        if (write && query.list().notes() && !query.history() && model.through() > 0) {
+        if (write && query.list().notes() && !query.history() && page.through() > 0) {
             String token = UUID.randomUUID().toString();
-            request.getSession().setAttribute(query.list().marker(), new Seen(token, model.through()));
-            request.setAttribute("seenToken", token);
+            request.getSession().setAttribute(query.list().marker(), new Seen(token, page.through()));
+            model.addAttribute("seenToken", token);
         }
-        request.setAttribute("phoneReview", model);
-        return SUCCESS;
+        model.addAttribute("phoneReview", page);
+        return "admin/phoneReview";
     }
 
-    private static String emptyToNull(String value) {
-        return value == null || value.isEmpty() ? null : value;
+    /** What was shown last in a list. The number stays on the server: a request never says up to where a list was seen. */
+    private record Seen(String token, long through) implements Serializable {
+        @Serial
+        private static final long serialVersionUID = 1L;
     }
 
-    /** Never take the archive high-water mark from the request. */
-    private record Seen(String token, long through) implements java.io.Serializable {}
-
-    private String markSeen(HttpServletRequest request, HttpServletResponse response, ListName list) throws IOException {
-        if (!list.notes()) return error(response, 400);
-        var session = request.getSession();
-        if (!(session.getAttribute(list.marker()) instanceof Seen seen)
-                || !seen.token().equals(request.getParameter("seenToken"))) return error(response, 400);
-        dao.markSeen(list, seen.through());
+    @PostMapping("/admin/phoneReviewMarkSeen")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+    public String markSeen(@RequestParam ListName list, @RequestParam String seenToken, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        HttpSession session = request.getSession();
+        response.setHeader("Cache-Control", "no-store");
+        if (!list.notes() || !(session.getAttribute(list.marker()) instanceof Seen seen) || !seen.token().equals(seenToken)) {
+            return refuse(response, HttpServletResponse.SC_BAD_REQUEST);
+        }
+        reviews.markSeen(list, seen.through());
         session.removeAttribute(list.marker());
-        response.sendRedirect(request.getContextPath() + "/admin/phoneReview?method=view&list=" + list.name());
-        return NONE;
+        return "redirect:" + LocalAddress.of(ADDRESS).with("list", list.name());
     }
 
-    private static String error(HttpServletResponse response, int status) throws IOException {
+    private static String refuse(HttpServletResponse response, int status) throws IOException {
         response.sendError(status);
-        return NONE;
+        return null;
     }
 }

@@ -10,7 +10,7 @@
  * then the lab from the Inbox list ▸ Label (lab/CA/ALL/createLabLabel) ▸ Unlink
  * (lab/CA/ALL/UnlinkDemographic); then Forwarding Rules ▸ Remove. Last, as the test login:
  * Schedule ▸ Administration ▸ Labs/Inbox ▸ Lab Forwarding Rules (admin/labForwardingRules panel
- * posting admin/ForwardingRules) ▸ choose the throwaway in the provider list.
+ * posting admin/ForwardingRulesUpdate) ▸ choose the throwaway in the provider list.
  * Asserts: the incomingLabRules row (status, archive), the providerLabRouting rows the upload
  * gives the source AND the forward target, hl7TextInfo.label, the unlink's patientLabRouting
  * reset and the audit comment on each routing row, the rule's archive on Remove, and that the
@@ -139,7 +139,7 @@ function archivesNamed(fileName) {
 }
 
 /**
- * The Label button's fetch() never reads the server's empty 200 reply, and Chromium cancels the
+ * The Label button's fetch() never reads the empty reply, and Chromium cancels the
  * unread body (CDP loadingFailed canceled=true, net::ERR_ABORTED) after the page already handled
  * the response. Consume exactly that one entry, only once the database proved the save; any other
  * failure stays strict.
@@ -306,7 +306,7 @@ async function workflow(s) {
         && new URL(r.url()).pathname.endsWith('/lab/CA/ALL/createLabLabel'), { timeout: TIMEOUT }),
       report.locator(`#createLabel_${labNo}`).click(),
     ]);
-    h.assert(response.status() === 200, `createLabLabel answered HTTP ${response.status()}`);
+    h.assert(response.ok(), `createLabLabel answered HTTP ${response.status()}`);
     await expectValue(sql, `SELECT label FROM hl7TextInfo WHERE lab_no=${labNo}`, label,
       'hl7TextInfo.label does not hold the typed label');
     await report.waitForFunction(({ id, text }) => document.querySelector(`#labelspan_${id} i`)?.textContent.trim() === text,

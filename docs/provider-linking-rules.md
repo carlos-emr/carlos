@@ -20,7 +20,7 @@ open-osp/Open-O pull request #196 by Deval Italiya.
 | **HL7 upload** (`MessageUploader`): the message names providers that match | Routed to those providers | Also routed to the matched patient's MRP |
 | **HL7 upload**: no provider in the message matches | Routed to the MRP, or to the unassigned inbox (`0`) when no patient matched | Same as off |
 | **Lab Patient Match** (`oscarMDS/PatientMatch`): a lab is matched or corrected from the Patient Search popup | Patient link and removal of obsolete automatic access | Every version of the lab is also routed to the MRP, and the unassigned (`0`) rows are dropped |
-| **HRM assign patient** (`hospitalReportManager/Modify`, `method=assignDemographic`) | Patient link and removal of obsolete automatic access | Also routed to the MRP, the MRP's HRM forwarding rules are applied, and the unclaimed (`-1`) rows are removed, unless the report names a [recipient CARLOS does not know](hrm-mutation-deployment.md#recipients-carlos-does-not-know). The viewer updates its provider list in place |
+| **HRM assign patient** (`hospitalReportManager/ModifyAssignDemographic`) | Patient link and removal of obsolete automatic access | Also routed to the MRP, the MRP's HRM forwarding rules are applied, and the unclaimed (`-1`) rows are removed, unless the report names a [recipient CARLOS does not know](hrm-mutation-deployment.md#recipients-carlos-does-not-know). The viewer updates its provider list in place |
 | **eDocuments** (scanned or uploaded documents) | Not affected | Not affected |
 
 Upload matching uses each source's provider identifier: MEDITECH and ExcellerisON match
@@ -74,7 +74,7 @@ Rules shared by every path:
   `provider_no = ''` counts as global, the same as one saved from the page (`NULL`).
 - **Page:** `admin/providerLinkingRules` (`ProviderLinkingRulesController`) accepts GET and HEAD
   only and needs `_admin` read. A user without `_admin` write sees the switch disabled.
-- **Save:** `admin/saveProviderLinkingRules` (`SaveProviderLinkingRulesController`) is POST only. GET
+- **Save:** `admin/saveProviderLinkingRules` (`ProviderLinkingRulesController`) is POST only. GET
   and HEAD get 405 before anything else runs. It needs `_admin` write and is protected by
   CSRFGuard through the page's real `<form method="post">`. It redirects back to the page, so a
   reload cannot resubmit. It is registered in `MutatorActionGetRejectionContractUnitTest`.
@@ -113,9 +113,9 @@ Rules shared by every path:
 | Decide on and perform MRP routing, and audit it | `lab.service.MrpRoutingService` |
 | Route an HRM report to a provider (row, forwarding rules, unclaimed cleanup) and record a provider's sign-off; shared by the HRM viewer and the Inbox's bulk Forward and File | `hospitalReportManager.service.HrmProviderRoutingService` |
 | HL7 upload hook | `MessageUploader.routeToProviders` |
-| Lab Patient Match hook (now POST only) | `mds.pageUtil.PatientMatchController` |
+| Lab Patient Match hook (POST only) | `lab.pageUtil.LabPatientController#match` |
 | HRM assign-patient hook and provider-list update | `HrmReportMutationService.assignDemographic`, `hospitalReportManager/hrmActions.js` |
-| Admin page | `admin.web.ProviderLinkingRulesController`, `admin.web.SaveProviderLinkingRulesController`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
+| Admin page | `admin.web.ProviderLinkingRulesController`, `WEB-INF/jsp/admin/providerLinkingRules.jsp` |
 
 **Related HRM fix.** HRM changes run under a report lock (`HRMDocumentDao.findForUpdate`). That
 lock loads the eager `matchedProviders` and `matchedDemographics` collections. Removing one of
@@ -154,8 +154,8 @@ would widen access without an administrator choosing it.
 
 - Unit: `ProviderLinkingRulesServiceUnitTest`, `MrpRoutingServiceUnitTest`,
   `HrmProviderRoutingServiceUnitTest`, `MessageUploaderProviderRoutingUnitTest`,
-  `ProviderLinkingRulesControllerUnitTest`, `PatientMatchControllerUnitTest`, the MRP cases in
-  `HrmBatch7ModifyCleanRoomUnitTest`, and the two registrations in
+  `ProviderLinkingRulesControllerUnitTest`, `LabPatientControllerUnitTest`, the MRP cases in
+  `HrmReportMutationServiceUnitTest`, and the two registrations in
   `MutatorActionGetRejectionContractUnitTest`.
 - Browser: `scripts/provider-linking-rules-playwright-checks.js` (`npm run
   test:provider-linking-rules-playwright`, manifest entry `provider-linking-rules`, Ontario, core

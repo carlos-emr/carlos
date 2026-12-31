@@ -133,8 +133,7 @@ async function workflow(s) {
     const [notes] = await Promise.all([
       chart.waitForResponse(response => {
         const request = response.request();
-        return new URL(request.url()).pathname.endsWith('/CaseManagementView')
-          && new URLSearchParams(request.postData() || '').get('method') === 'viewNotesOpt';
+        return new URL(request.url()).pathname.endsWith('/CaseManagementViewNotesPage');
       }),
       chart.reload({ waitUntil: 'domcontentloaded' }),
     ]);

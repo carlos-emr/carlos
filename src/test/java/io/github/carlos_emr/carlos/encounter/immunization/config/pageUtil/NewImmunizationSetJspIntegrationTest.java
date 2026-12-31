@@ -18,6 +18,8 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import io.github.carlos_emr.carlos.commn.dao.ConfigImmunizationDao;
+import io.github.carlos_emr.carlos.encounter.immunization.service.ImmunizationSetPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer.RenderedPage;
@@ -48,7 +50,8 @@ class NewImmunizationSetJspIntegrationTest {
     @BeforeAll
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
-                .controller(EctImmCreateImmunizationSetInitController.class, EctImmCreateImmunizationSetInitController::new)
+                .controller(ImmunizationSetController.class, () -> new ImmunizationSetController(
+                        mock(ConfigImmunizationDao.class), mock(ImmunizationSetPersister.class)))
                 .grantRole("doctor", "x", SECURITY)
                 .start();
     }
@@ -72,6 +75,7 @@ class NewImmunizationSetJspIntegrationTest {
 
         assertThat(reasons(page)).containsExactly("You must enter a Set Name", "You must enter a Row Number",
                 "You must enter a Column number");
+        assertThat(page.select(".action-errors ul")).hasSize(1);
         assertThat(page.select("form input[type=text]").eachAttr("name")).containsExactly("setName", "numRows", "numCols");
     }
 

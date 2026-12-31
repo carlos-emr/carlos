@@ -29,6 +29,10 @@ class Element {
 
 // Drive the real DOMContentLoaded controller and its actual fetch/stream reader.
 // Deferred responses make the browser's out-of-order network completion deterministic.
+const PAGES = {cdsUploadList: 'uploads', cdsUploadListChunks: 'chunks', cdsImportListPatients: 'patients',
+  cdsImportListDiagnostics: 'diagnostics'};
+const CONTROLS = ['cdsImportCancel', 'cdsImportResume', 'cdsImportReview'];
+
 function browser(options = {}) {
   const nodes = new Map(), requests = [], timers = new Map(), routes = []; let nextTimer = 0;
   const node = id => { if (!nodes.has(id)) nodes.set(id, new Element()); return nodes.get(id); };
@@ -38,8 +42,8 @@ function browser(options = {}) {
     querySelector: () => ({value: 'synthetic-token'}),
     addEventListener(type, listener) { if (type === 'DOMContentLoaded') this.ready = listener; }
   };
-  const response = (value, status = 200) => new Response(JSON.stringify({ok: true, apiVersion: 2, ...value}),
-    {status, headers: {'content-type': 'application/json', 'X-CARLOS-CDS-API-Version': '2'}});
+  const response = (value, status = 200) => new Response(JSON.stringify({ok: true, apiVersion: 3, ...value}),
+    {status, headers: {'content-type': 'application/json', 'X-CARLOS-CDS-API-Version': '3'}});
   const sandbox = vm.createContext({document, URL, URLSearchParams, AbortController, TextDecoder, WritableStream,
     location: {origin: 'http://localhost', href: 'http://localhost/carlos/form/importUpload'},
     history: {replaceState(state, title, url) { routes.push(url); }},
@@ -48,20 +52,21 @@ function browser(options = {}) {
     clearTimeout(id) { timers.delete(id); },
     fetch(url, init) {
       let resolve, reject; const pending = new Promise((done, fail) => { resolve = done; reject = fail; });
-      const section = url.searchParams.get('section') || 'job';
-      const row = {url, init, section, respond: (value, status) => resolve(response(value, status)), reject}; requests.push(row);
-      if (url.pathname.endsWith('/cdsImportStatus') && section !== 'job' &&
+      const name = url.pathname.split('/').at(-1), section = PAGES[name] || (name === 'cdsImportStatus' ? 'job' : name);
+      const row = {url, init, section, respond: (value, status) => resolve(response(value, status)),
+        respondRaw: value => resolve(value), reject}; requests.push(row);
+      if (PAGES[name] &&
           !(options.deferPages && ['patients', 'diagnostics'].includes(section))) row.respond({rows: []});
-      if (url.pathname.endsWith('/cdsImportControl') && !options.deferControls) row.respond({});
+      if (CONTROLS.includes(name) && !options.deferControls) row.respond({});
       return pending;
     }
   });
   vm.runInContext(SOURCE, sandbox); document.ready();
-  const jobs = () => requests.filter(row => row.url.pathname.endsWith('/cdsImportStatus') && row.section === 'job');
+  const jobs = () => requests.filter(row => row.section === 'job');
   return {node, requests, jobs, timers, routes,
     open(id = RUN) { node('runId').value = id; return node('openRun').fire('click'); },
     click(id) { return node(id).fire('click'); },
-    controls() { return requests.filter(row => row.url.pathname.endsWith('/cdsImportControl')); },
+    controls() { return requests.filter(row => CONTROLS.includes(row.section)); },
     polls() { return [...timers.values()].filter(timer => timer.delay === 2000); },
     status() { return JSON.parse(node('runSummary').textContent); },
     page(section, index) { return requests.filter(row => row.section === section)[index]; },
@@ -78,6 +83,15 @@ function status(generation, terminal = true, id = RUN, extra = {}) {
   summary: {resumeRequested: false, operationTerminal: terminal, reportsDelivered: terminal,
     cleanupComplete: terminal, clinicalComplete: false, cleanComplete: false}};
 }
+
+test('an address the server does not know asks for a refresh; other error pages keep their status', async () => {
+  for (const [status, code] of [[404, 'IMPORT_CLIENT_REFRESH_REQUIRED'], [502, 'IMPORT_RESPONSE_UNAVAILABLE_HTTP_502']]) {
+    const f = browser(); const opened = f.open(); await settle();
+    f.jobs()[0].respondRaw(new Response('<html>error page</html>', {status, headers: {'content-type': 'text/html'}}));
+    await opened;
+    assert.match(f.node('cdsNotice').textContent, new RegExp(code));
+  }
+});
 
 test('scheduled polling preserves inactivity while manual reads remain user activity', async () => {
   const f = browser(); const opened = f.open(); await settle();
@@ -207,6 +221,8 @@ for (const operation of ['cancel', 'resume', 'review']) {
         f.node('cdsReviewForm').hidden = false; f.node('reviewReason').value = 'NEW_VIEW_DRAFT';
         const scrolls = f.node('runHeading').scrolls, routeCount = f.routes.length, route = f.routes.at(-1);
         assert.equal(f.controls().length, 1, 'the duplicate must be refused before sending another mutation');
+        assert.equal(f.controls()[0].url.pathname,
+          '/carlos/form/cdsImport' + {cancel: 'Cancel', resume: 'Resume', review: 'Review'}[operation]);
         assert.equal(f.polls().length, 0, 'the reopened observation was terminal before the old request settled');
         if (outcome === 'success') f.controls()[0].respond({});
         else f.controls()[0].reject(Error('CONTROL_ACK_UNCONFIRMED'));
@@ -417,7 +433,7 @@ test('a control response for a previously selected job does not reopen or reset 
   const f = browser({deferControls: true}); const first = f.open(); await settle(); f.jobs()[0].respond(status(1)); await first;
   const cancelled = f.click('cancelRun'); await settle(); const other = f.open(OTHER); await settle();
   f.jobs()[1].respond(status(2, true, OTHER)); await other;
-  f.requests.find(row => row.url.pathname.endsWith('/cdsImportControl')).respond({}); await cancelled;
+  f.controls()[0].respond({}); await cancelled;
   assert.equal(f.jobs().length, 2); assert.equal(f.status().job.id, OTHER);
   assert.equal(f.node('jobOverview').dataset.fresh, 'true'); assert.equal(f.polls().length, 0);
 });
