@@ -63,7 +63,7 @@ class MessageApostropheUnitTest {
             "admin.providerPrivilege.msgAdded", "admin.providerPrivilege.msgUpdated", "admin.providerPrivilege.msgUpdateFailed",
             "admin.providerPrivilege.msgDeleted", "admin.providerPrivilege.msgDeleteFailed",
             "admin.manageFlowsheets.msgFileName", "admin.manageFlowsheets.msgInvalid", "admin.manageFlowsheets.msgUnverified",
-            "admin.manageFlowsheets.msgPending", "admin.manageFlowsheets.msgUploadFailed");
+            "admin.manageFlowsheets.msgPending", "admin.manageFlowsheets.msgUploadFailed", "admin.manageFlowsheets.msgChangeFailed");
     private static final Set<String> SHOWN_AS_TYPED_THROUGH_A_VARIABLE = Set.of(
             "oscarMDS.patientSearch.errorInvalidDate", "oscarMDS.patientSearch.errorDatabase",
             "oscarMDS.patientSearch.errorInvalidParams");

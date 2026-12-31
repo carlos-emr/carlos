@@ -51,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -167,6 +168,17 @@ class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
         assertThat(send("POST", "/admin/ManageFlowsheetsDisable", "name", "").getStatus()).isEqualTo(400);
 
         verifyNoInteractions(flowsheets);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Enable", "Disable"})
+    void shouldSayThatSomethingWentWrong_whenAChangeFails(String operation) throws Exception {
+        grant("_admin.flowsheet", "w");
+        doThrow(new QueryTimeoutException("FAKE text of the database")).when(flowsheets).enableFlowsheet("fake");
+        doThrow(new QueryTimeoutException("FAKE text of the database")).when(flowsheets).disableFlowsheet("fake");
+
+        assertThat(send("POST", "/admin/ManageFlowsheets" + operation, "name", "fake").getRedirectedUrl())
+                .isEqualTo(LIST + "?problem=change");
     }
 
     @ParameterizedTest

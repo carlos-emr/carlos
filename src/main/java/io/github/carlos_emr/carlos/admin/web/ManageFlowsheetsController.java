@@ -66,6 +66,7 @@ public class ManageFlowsheetsController {
     private static final String[] OBJECTS = {"_admin", "_admin.misc", "_admin.flowsheet"};
     /** What the page says about the request before this one. */
     private static final Map<String, String> PROBLEMS = Map.of(
+            "change", "admin.manageFlowsheets.msgChangeFailed",
             "fileName", "admin.manageFlowsheets.msgFileName",
             "definition", "admin.manageFlowsheets.msgInvalid",
             "unverified", "admin.manageFlowsheets.msgUnverified",
@@ -144,6 +145,8 @@ public class ManageFlowsheetsController {
             }
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("A flowsheet was not switched on or off: {}", LogSafe.exceptionTrace(failure));
+            // The change itself may be stored: what failed can be the reading of all definitions after it.
+            return list("change");
         }
         return list(null);
     }

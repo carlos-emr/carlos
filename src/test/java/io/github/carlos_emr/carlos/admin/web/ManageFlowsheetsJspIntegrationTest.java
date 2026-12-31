@@ -113,13 +113,15 @@ class ManageFlowsheetsJspIntegrationTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
+            "change     | en | Something went wrong while the flowsheet was switched on or off.",
+            "change     | pl | Wystąpił błąd",
             "fileName   | en | Invalid filename. Use letters",
             "definition | en | Flowsheet upload failed: invalid flowsheet definition.",
             "unverified | en | The stored flowsheet could not be verified.",
             "pending    | en | The flowsheet was saved. The system will retry",
             "upload     | en | Flowsheet upload failed. Please contact support.",
             "upload     | fr | Échec du téléversement"})
-    void shouldSayWhatWentWrong_withAnUpload(String problem, String language, String text) throws Exception {
+    void shouldSayWhatWentWrong_inTheLanguageOfTheUser(String problem, String language, String text) throws Exception {
         assertThat(open(writer, "/admin/ManageFlowsheets?problem=" + problem, language).expectFirst("[role=alert]").text())
                 .startsWith(text);
     }
