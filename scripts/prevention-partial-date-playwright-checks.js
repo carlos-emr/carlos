@@ -74,7 +74,7 @@ async function workflow(s) {
   };
   /** Clicks Save; resolves true when the editor closed (saved), false when the form kept it open. */
   const save = async editor => {
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close', { timeout: 5000 }).catch(() => {});
     return editor.isClosed();
   };

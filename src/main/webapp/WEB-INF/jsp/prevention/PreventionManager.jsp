@@ -29,20 +29,16 @@
 
 --%>
 <%--
-    Prevention notification settings: displays and saves the global notification switch
-    and disabled prevention types used by the appointment day sheet.
-    Parameters: formAction (update/custom), master_radio, onOffN prevention selections.
+    Prevention notification settings: the global notification switch and the disabled prevention types
+    used by the appointment day sheet. PreventionSettingsController hands over the preventions, the
+    disabled ones (disabledPreventions) and the revision, and stores the two forms.
     @since 2026-07-07
 --%>
 
-<%@page import="io.github.carlos_emr.carlos.prevention.*" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 
-<%@page import="java.util.ArrayList" %>
+<%@page import="java.util.HashMap" %>
 <%@page import="java.util.List" %>
-<%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -108,46 +104,11 @@
     <body>
 
     <%
-        String formAction = request.getParameter("formAction");
-        PreventionDisplayConfig pdc = PreventionDisplayConfig.getInstance();
-        ArrayList<HashMap<String, String>> prevList = pdc.getPreventions();
-        io.github.carlos_emr.carlos.managers.PreventionManager preventionManager =
-                SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
-
-        if (formAction != null) {
-            if (!"POST".equals(request.getMethod())) {
-                response.sendError(405);
-                return;
-            }
-            List<String> selection = new ArrayList<>();
-            if ("update".equals(formAction)) {
-                String master = request.getParameter("master_radio");
-                if ("master".equals(master) || "false".equals(master)) {
-                    selection.add(master);
-                }
-            } else if ("custom".equals(formAction)) {
-                for (int index = 0; index < prevList.size(); index++) {
-                    String value = request.getParameter("onOff" + index);
-                    if ("0".equals(value)) {
-                        continue;
-                    }
-                    if (value == null || !value.equals(prevList.get(index).get("name"))) {
-                        response.sendError(400);
-                        return;
-                    }
-                    selection.add(value);
-                }
-                if (selection.isEmpty()) {
-                    selection.add("false");
-                }
-            }
-            if (!preventionManager.updateDisabledPreventions(selection, request.getParameter("revision"))) {
-                response.sendError(409, "The settings have changed. Reload the form before saving.");
-                return;
-            }
-        }
-        List<String> listMatches = preventionManager.getDisabledPreventions();
-        String revision = io.github.carlos_emr.carlos.managers.PreventionManager.selectionRevision(listMatches);
+        @SuppressWarnings("unchecked")
+        List<HashMap<String, String>> prevList = (List<HashMap<String, String>>) request.getAttribute("preventions");
+        @SuppressWarnings("unchecked")
+        List<String> listMatches = (List<String>) request.getAttribute("disabledPreventions");
+        String revision = (String) request.getAttribute("revision");
         String getStatus = listMatches.contains("master") ? "master" : "false";
 
         String masterOff;
@@ -179,7 +140,7 @@
                 <h3>Appointment <fmt:message key="admin.admin.preventionNotification.title"/>:</h3>
                 These settings will set the "stop sign" notifications you see displayed on the appointment screen.
 
-                <form name="masterForm" action="<%=request.getContextPath()%>/prevention/ViewPreventionManager?formAction=update" method="post">
+                <form name="masterForm" action="<%=request.getContextPath()%>/prevention/SavePreventionNotificationSwitch" method="post">
                     <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision) %>">
                     <table bgcolor="#666666" cellspacing="0" cellpadding="0" border="0" width="530">
                         <td>
@@ -221,7 +182,7 @@
                 <h3>Customize <fmt:message key="admin.admin.preventionNotification.title"/>:</h3>
                 To customize the notifications below, "Display on Appointment Screen" must be enabled.
 
-                <form name="prevForm" action="<%=request.getContextPath()%>/prevention/ViewPreventionManager?formAction=custom" method="post">
+                <form name="prevForm" action="<%=request.getContextPath()%>/prevention/SavePreventionNotificationSelection" method="post">
                     <input type="hidden" name="revision" value="<%= SafeEncode.forHtmlAttribute(revision) %>">
                     <table bgcolor="#666666" cellspacing="0" cellpadding="0" border="0" width="530">
                         <td>

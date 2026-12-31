@@ -4430,7 +4430,8 @@
     "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged.",
     "Reviewed BpmhForm2Handler for #7912. The change is confined to setFormBeanFamilyDoctor, which fills the family doctor heading of the form by the type of the contact. The medication rows, their archived import evidence, the decoded calendar values and the CDS projections are unchanged.",
     "Reviewed EctDisplayRxController. The name of its box is now a constant of the class. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
-    "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged."
+    "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged.",
+    "Reviewed CdsExportImmunizationFieldReconciler after a comment got the name of the class that stores the preventions of the prevention window (PreventionRecordController). The reconciler and its mappings are unchanged. PreventionForm stores the same details under the same names as before."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
@@ -4472,7 +4473,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceLookupService.java": "568eddce17edd100a74676a3776beb49b1af9691b5e52284c301cd3b257ff8db",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceProjectionService.java": "e3cb55c2e030b336022cec278062e2a577621387c424b2f6ea8fae86f91680d7",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDrugReferenceSourceReader.java": "c0f6cb973787cd48deb48b49b1d883cbf001546441a05dcff17378ecc90e55fb",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": "8648c9a3def4bd0210070e309c9ed1e43cfb4a97f8b9e9be2f85d613b5b83952",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationFieldReconciler.java": "45c521d24c04b9a81b3d0a3e4d5a14286999490dd78629b5d08f6ba168a46645",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportImmunizationProjectionEvidence.java": "ab141fa82400ed459185cf05858a88e5e913664500bc306b69c936493b6ac084",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportIssueMarkerMapper.java": "cccd4709b6661a920ac42d7d06f160f0513682f24661d48f4492e69c1a3c272d",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportMedicationFieldReconciler.java": "d1563e22d060750a9e7df0d41c4f136f2ba6b8de4988431371c30719e1130a15",

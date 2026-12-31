@@ -609,17 +609,13 @@
 
         <div id="injectionInfo"></div>
 
-        <form action="${pageContext.request.contextPath}/prevention/AddPrevention" id="deleteForm"
+        <form action="${pageContext.request.contextPath}/prevention/DeletePrevention" id="deleteForm"
                 method="post" target="_blank">
 
         <input type="hidden" name="id" id="deleteId"/>
         <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographicNo %>' context="htmlAttribute"/>"/>
-        <%-- prevention/AddPrevention refuses any post without the prevention type and date, a delete included;
-             a delete uses only the id and patient, so the injection's own date is sent (#4992). --%>
+        <%-- An injection is deleted only by a request that names it as one (#4992). --%>
         <input type="hidden" name="prevention" value="RH"/>
-        <input type="hidden" name="prevDate" id="deletePrevDate"/>
-
-        <input type="hidden" name="delete" value="delete"/>
         </form>
         <script type="text/javascript">
 
@@ -669,7 +665,7 @@
 
             <fmt:message key="form.rhInjectionDisplay.notDeleted" var="notDeleted"/>
             function deleteCall() {
-                var url = "<%=request.getContextPath()%>/prevention/AddPrevention";
+                var url = "<%=request.getContextPath()%>/prevention/DeletePrevention";
                 var data = new URLSearchParams(new FormData(document.getElementById('deleteForm'))).toString();
                 var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                 var csrfToken = csrfEl ? csrfEl.value : '';
@@ -684,10 +680,9 @@
                 });
             }
 
-            function deleteInjection(idval, prevDate) {
+            function deleteInjection(idval) {
                 var delId = document.getElementById('deleteId');
                 delId.value = idval;
-                document.getElementById('deletePrevDate').value = prevDate;
                 //console.log("calling deleteInjection "+idval);
 
                 deleteCall();

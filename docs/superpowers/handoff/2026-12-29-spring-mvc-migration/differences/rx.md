@@ -66,7 +66,19 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - The parameter `method` is not read any more. A number of a tickler, a status or a priority that cannot be read is refused before the right for the patient is asked.
   Tests: `TicklerStatusControllerUnitTest`, `TicklerRenderedStatusUnitTest`, `EditTicklerControllerUnitTest`, `EditTicklerTextSuggestControllerUnitTest`, `TicklerEditServiceIntegrationTest`, `TicklerTextSuggestServiceIntegrationTest`,
   `TicklerTextSuggestDaoIntegrationTest`, `scripts/tickler-confirmation.test.js`, `scripts/tickler-delete-confirmation.test.js`. Recordings: the stories that press Complete or Delete send the old forms, which find no address.
-
+- rx-8 Preventions: the window of a prevention, the vaccine catalogue and the settings.
+  - "Save & Submit" and "Delete" have addresses of their own: `/prevention/AddPreventionAndSubmit`, `/prevention/DeletePrevention`. `/prevention/AddPrevention` saves and nothing else, and answers a form that names one of the
+    other buttons with 400. Before, the button was known by its English text, so in the four other languages "Save & Submit" only saved.
+  - Deleting needs the number of the record and the patient; before, also a date. The RH form sends these and the type.
+  - A record that is changed or deleted is locked in the database before it is read. The record, its details, the mark on the old record and the workflow of an RH injection are stored together or not at all.
+  - The details that are stored are a closed list; the names are the same as before.
+  - A failed save is logged with the types and places of the failure, before with its text.
+  - The two settings pages store with POST at addresses of their own and come back through a redirect, so a reload does not store again; before, the page stored while it was drawn. A switch or a selection that cannot be read: 400.
+    Settings that somebody else has changed since the page was shown: 409 as before. The hidden types of the list are stored in one transaction.
+  - `/prevention/FindVaccines` and `/prevention/FindVaccineLots` replace `/cvc`. Without a session: the answer of every address, before a JSON text of their own.
+  Tests: `PreventionRecordControllerUnitTest`, `PreventionRecordServiceIntegrationTest`, `DhirReviewServiceUnitTest`, `PreventionPageControllerUnitTest`, `PreventionSettingsControllerUnitTest`,
+  `VaccineCatalogueControllerUnitTest`, `RhWorkflowPagesRegressionUnitTest`, `ClinicalProseWafExclusionRegressionTest`, `scripts/prevention-form-links.test.js`, `scripts/prevention-h1n1-options.test.js`.
+  Recordings: the stories that press Delete or save a setting send the old forms, which are refused.
 
 ## Nothing reaches it
 
@@ -88,3 +100,4 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/tickler/DbTicklerMain` | completed or deleted the ticked ticklers, chosen by the first letter of `submit_form` | the list of ticklers | `CompleteTicklers`, `DeleteTicklers` | a list left open during the update answers its buttons with "not found" until it is loaded again; no tickler is changed |
 | `/tickler/DbTicklerDemoMain` | the same for the list of a patient | the list of ticklers of a patient | `CompletePatientTicklers`, `DeletePatientTicklers` | the same |
 | `submit_form=Erase Completely` of both | did the same as Delete | no page | nothing | none known |
+| `/cvc` | searched the vaccine catalogue, chosen by `method` | the page of the preventions and the window of a prevention | `/prevention/FindVaccines`, `/prevention/FindVaccineLots` | a page left open during the update finds no vaccines until it is loaded again |

@@ -877,12 +877,12 @@ function preventionAdd(s) {
       await editor.locator('#prevDate').fill('2026-01-05');
       await editor.locator('[name="comments"]').fill(prefix + tag);
       const captured = await captureInContext(s.context, pathIs(this.route),
-        () => editor.locator('input[type="submit"][name="action"]').first().click());
+        () => editor.locator('#savePrevention').click());
       await editor.waitForEvent('close', { timeout: 10000 }).catch(() => {});
       for (const page of [editor, list]) if (!page.isClosed()) await page.close().catch(() => {});
       return captured;
     },
-    // AddPreventionController only enters PreventionSubmissionGuard when this optional
+    // PreventionRecordController only enters PreventionSubmissionGuard when this optional
     // parameter is present. Omit it for independent replays (the legacy Rh path);
     // the replay builder still adds/removes the session's separate CSRF token.
     aim: (captured, tag) => ({ overrides: { comments: prefix + tag, carlosPreventionSubmission: null } }),

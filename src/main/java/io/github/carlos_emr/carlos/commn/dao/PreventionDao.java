@@ -93,4 +93,11 @@ public interface PreventionDao extends AbstractDao<Prevention>, CdsExportPatient
      * @since 2026-04-11
      */
     List<PreventionListItemDTO> findPreventionDTOsByDemographicId(Integer demographicId);
+
+    /**
+     * Reads a record as it is stored at this moment and locks it until the transaction ends.
+     *
+     * @return {@code null} if there is none
+     */
+    Prevention findForUpdate(Integer id);
 }

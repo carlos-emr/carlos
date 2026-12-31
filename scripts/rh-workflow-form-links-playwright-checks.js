@@ -109,7 +109,7 @@ async function workflow(s) {
 
     await s.step('RH: the panel\'s Delete removes only the chosen injection', async () => {
       const seeded = page.locator('#injectionInfo fieldset').filter({ hasText: marker + '<b' });
-      const removed = page.waitForResponse(answer => /\/prevention\/AddPrevention$/.test(new URL(answer.url()).pathname));
+      const removed = page.waitForResponse(answer => /\/prevention\/DeletePrevention$/.test(new URL(answer.url()).pathname));
       await seeded.getByText('Delete', { exact: true }).first().click();
       h.assert((await removed).ok(), 'The Delete request was refused');
       await page.locator('#injectionInfo').getByText(seededLot).waitFor({ state: 'detached', timeout: 20000 });

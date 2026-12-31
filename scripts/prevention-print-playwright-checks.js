@@ -265,7 +265,7 @@ async function workflow(s) {
     await editor.locator('textarea[name="comments"]:visible').first().fill(EMOJI_COMMENT);
     const closed = editor.waitForEvent('close', { timeout: 30000 });
     const reloaded = index.waitForEvent('load', { timeout: 30000 });
-    await editor.locator('input[type="submit"][name="action"]').first().click({ noWaitAfter: true });
+    await editor.locator('#savePrevention').click({ noWaitAfter: true });
     await closed;
     await reloaded;
     await expectValue(sql, `SELECT COUNT(*) FROM preventions p JOIN preventionsExt x ON x.prevention_id=p.id

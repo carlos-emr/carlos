@@ -1125,6 +1125,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"prevention-{field}-baseline", 4742, PREVENTION, field, "Routine follow up."))
         for variant, value in variants:
             cases.append(request_case(f"prevention-{field}-{variant}", 4742, PREVENTION, field, value))
+    for operation in ("AddPreventionAndSubmit", "DeletePrevention"):
+        cases.append(request_case(f"prevention-{operation}", 4742, "/carlos/prevention/" + operation, "neverReason", RFI))
     cases.append(request_case("prevention-route-Evil", 4742, PREVENTION + "Evil", "neverReason", RFI, **inbound))
     cases.append(request_case("prevention-wrong-GET", 4742, PREVENTION, "neverReason", RFI, "GET", **inbound))
     cases.append(request_case("prevention-nonprose-lot", 4742, PREVENTION, "lot", RFI, **inbound))

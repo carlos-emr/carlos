@@ -37,7 +37,7 @@ async function workflow(s) {
     await editor.locator('[name="providerName"]').waitFor({ state: 'visible' });
     await editor.locator('[name="providerName"]').fill(outside);
     await editor.locator('#prevDate').fill(given);
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     // The outside provider's name is kept with the vaccine's other details (preventionsExt providerName).
     const rows = sql.rows(`SELECT p.id, p.refused, p.provider_no, IFNULL((SELECT val FROM preventionsExt x WHERE x.prevention_id=p.id

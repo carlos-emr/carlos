@@ -40,6 +40,7 @@ import java.util.Set;
 
 import com.google.common.collect.Lists;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import org.hibernate.Hibernate;
 
@@ -367,4 +368,16 @@ public class PreventionDaoImpl extends AbstractDaoImpl<Prevention> implements Pr
     @Override
     @org.springframework.transaction.annotation.Transactional(readOnly=true, propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public byte[] readCdsExportPreventionChunk(int patient, java.util.Set<Integer> selected, long row, String column, long offset, int length){return CdsExportPatientTableReadSupport.preventionChunk(entityManager, CdsExportPatientTableReadSupport.Plan.PREVENTIONS_FULL, patient, selected, row, column, offset, length); }
+
+    @Override
+    public Prevention findForUpdate(Integer id) {
+        // What this transaction has changed itself would be lost by the refresh.
+        entityManager.flush();
+        Prevention prevention = entityManager.find(Prevention.class, id, LockModeType.PESSIMISTIC_WRITE);
+        // An object that this transaction read before keeps its old values when it is only locked.
+        if (prevention != null) {
+            entityManager.refresh(prevention, LockModeType.PESSIMISTIC_WRITE);
+        }
+        return prevention;
+    }
 }

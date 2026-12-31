@@ -522,7 +522,7 @@ restored value changed in place would hold the patient
 it, and so would any value of the imported row the native mapper could carry only in this
 residual (`IMPORTED_OCCURRENCE_HAS_NO_NATIVE_RESIDUAL`, in `CdsExportImmunizationFieldReconciler`):
 no screen or API reaches either. CARLOS never changes a `preventions` or `preventionsExt` row in
-place. The prevention editor (`AddPreventionController`, `PreventionData.updatetPreventionData`)
+place. The prevention editor (`PreventionRecordController`, `PreventionData.updatetPreventionData`)
 soft-deletes the edited row and inserts a new version that names it as `previousId`, a delete
 only sets `deleted = '1'`, the eForm path and `PreventionManager` only insert, the REST and SOAP
 prevention services only read, and `PreventionData.setNextPreventionDate`, the one in-place
@@ -621,7 +621,7 @@ and an `OtherA` a clinic files elsewhere, is placed by its heading and form (bel
 created from CARLOS's screens: prevention items come only from the XML file `PREVENTION_ITEMS`
 names in the server configuration (`carlos.properties`, default the bundled
 `oscar/prevention/PreventionItems.xml`, whose only such item is `OtherA` under Other); the
-Prevention Manager page only hides items and stop signs, and `AddPreventionController` refuses a type
+Prevention Manager page only hides items and stop signs, and `PreventionRecordController` refuses a type
 the configuration does not define. Changing that file is a server configuration change. The one
 exception the save action makes is `RH`, which the Rh Immune Globulin form
 (`addRhInjection.jsp`) saves without a configured item: it is exported as an Immunizations entry
@@ -669,7 +669,7 @@ The only partition review left is a malformed program restriction flag (below).
 
 These still hold the patient. No writer of the column can produce the value; only a direct
 database write, or a server configuration change where noted, reaches each one. The writers of
-`preventions` and `preventionsExt` are the prevention form (`AddPreventionController`,
+`preventions` and `preventionsExt` are the prevention form (`PreventionRecordController`,
 `PreventionData.insertPreventionData` and `updatetPreventionData`), the eForm prevention save
 (`EFormUtil`, `PreventionManager.addPreventionWithExts`), the CDS importer
 (`CdsImmunizationPersister`) and the OSCAR 19 migration, which copies rows OSCAR 19's own form
@@ -723,7 +723,7 @@ them, and they are neither an expected occurrence nor a reason to hold the patie
 NULL flag records no deletion and is current. Any other flag value holds the patient. An
 imported vaccine edited or removed in CARLOS no longer holds the patient. Its row is a
 superseded version like any other; `CdsExportPreventionVersions.currentVersions` follows the
-`previousId` extension each edit records on the new version (`AddPreventionController`) from the
+`previousId` extension each edit records on the new version (`PreventionRecordController`) from the
 imported row to the current version, reading only row witnesses so the inventory and the vaccine
 assembly agree. An edited vaccine's current version is exported through the native path, and its
 receipt names the import unit and lists every retained source field of the imported vaccine as
