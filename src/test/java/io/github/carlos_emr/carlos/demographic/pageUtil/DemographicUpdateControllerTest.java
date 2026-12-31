@@ -97,7 +97,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         Demographic demographic = new Demographic(123);
         when(mockDemographicDao.getDemographic("123")).thenReturn(demographic);
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("demographic/demographicupdatearecord");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of(label + " exceeds maximum length of 25 characters."));
@@ -159,7 +159,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo("validationError");
+        assertThat(result).isEqualTo("demographic/demographicupdatearecord");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         @SuppressWarnings("unchecked")
         List<String> fieldLengthValidationErrors =
@@ -182,7 +182,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
         String result = executeAction(action);
 
-        assertThat(result).isEqualTo("validationError");
+        assertThat(result).isEqualTo("demographic/demographicupdatearecord");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         @SuppressWarnings("unchecked")
         List<String> fieldLengthValidationErrors =
@@ -204,7 +204,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         addRequestParameter(field, character.repeat(limit + 1));
         when(mockDemographicDao.getDemographic("123")).thenReturn(new Demographic(123));
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("demographic/demographicupdatearecord");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of(label + " exceeds maximum length of " + limit + " characters."));
@@ -222,7 +222,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         addRequestParameter("province", "X".repeat(Demographic.PROVINCE_MAX_LENGTH + 1));
         when(mockDemographicDao.getDemographic("123")).thenReturn(new Demographic(123));
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("demographic/demographicupdatearecord");
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of("Province exceeds maximum length of 20 characters."));
         verify(mockDemographicDao, never()).save(any(Demographic.class));
@@ -268,7 +268,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         void shouldKeepNameUsedWholeInAlias_whenItIsThirtyOneCharacters() throws Exception {
             String nameUsed = "A".repeat(30) + "B";
 
-            assertThat(saveStoppingAtValidation(nameUsed)).isEqualTo("validationError");
+            assertThat(saveStoppingAtValidation(nameUsed)).isEqualTo("demographic/demographicupdatearecord");
 
             assertThat(demographic.getAlias()).isEqualTo(nameUsed);
             assertThat(storedPrefName()).isEqualTo("A".repeat(30));
@@ -282,7 +282,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         void shouldKeepNameUsedWholeInAlias_whenItIsSeventyCharacters() throws Exception {
             String nameUsed = "C".repeat(Demographic.ALIAS_MAX_LENGTH);
 
-            assertThat(saveStoppingAtValidation(nameUsed)).isEqualTo("validationError");
+            assertThat(saveStoppingAtValidation(nameUsed)).isEqualTo("demographic/demographicupdatearecord");
 
             assertThat(demographic.getAlias()).isEqualTo(nameUsed);
             assertThat(storedPrefName()).isEqualTo("C".repeat(Demographic.PREF_NAME_MAX_LENGTH));
@@ -294,7 +294,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should store an empty pref_name when the form sends no Name Used")
         void shouldStoreEmptyPrefName_whenNoNameUsedIsSent() throws Exception {
-            assertThat(saveStoppingAtValidation(null)).isEqualTo("validationError");
+            assertThat(saveStoppingAtValidation(null)).isEqualTo("demographic/demographicupdatearecord");
 
             assertThat(storedPrefName()).isEmpty();
         }
@@ -306,7 +306,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo("validationError");
+            assertThat(result).isEqualTo("demographic/demographicupdatearecord");
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             @SuppressWarnings("unchecked")
             List<String> errors = (List<String>) mockRequest.getAttribute("fieldLengthValidationErrors");
@@ -356,7 +356,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo("none");
+            assertThat(result).isNull();
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             assertThat(mockResponse.getRedirectedUrl()).isNull();
             verifyNoInteractions(mockDemographicDao);
@@ -373,7 +373,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo("validationError");
+            assertThat(result).isEqualTo("demographic/demographicupdatearecord");
             verify(mockWaitingListAvailability).isSelectable(providerPreference, 12);
             verify(mockDemographicDao).getDemographic("123");
         }
@@ -386,7 +386,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo("validationError");
+            assertThat(result).isEqualTo("demographic/demographicupdatearecord");
             verifyNoInteractions(mockWaitingListAvailability);
         }
 
@@ -400,7 +400,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
             String result = executeAction(action);
 
             // Issue #5869: the note was cut to 255 characters while the save reported success.
-            assertThat(result).isEqualTo("validationError");
+            assertThat(result).isEqualTo("demographic/demographicupdatearecord");
             assertThat(mockResponse.getStatus()).isEqualTo(400);
             assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                     .isEqualTo(List.of("Waiting list note exceeds maximum length of 255 characters."));
@@ -415,7 +415,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
             addRequestParameter("province", "X".repeat(Demographic.PROVINCE_MAX_LENGTH + 1));
             when(mockWaitingListAvailability.isSelectable(providerPreference, 12)).thenReturn(true);
 
-            assertThat(executeAction(action)).isEqualTo("validationError");
+            assertThat(executeAction(action)).isEqualTo("demographic/demographicupdatearecord");
             assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                     .isEqualTo(List.of("Province exceeds maximum length of 20 characters."));
         }
@@ -427,7 +427,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
             addRequestParameter("waiting_list_note", "A".repeat(256));
             addRequestParameter("province", "X".repeat(Demographic.PROVINCE_MAX_LENGTH + 1));
 
-            assertThat(executeAction(action)).isEqualTo("validationError");
+            assertThat(executeAction(action)).isEqualTo("demographic/demographicupdatearecord");
             assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                     .isEqualTo(List.of("Province exceeds maximum length of 20 characters."));
         }
@@ -439,7 +439,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
 
             String result = executeAction(action);
 
-            assertThat(result).isEqualTo("none");
+            assertThat(result).isNull();
             assertThat(mockResponse.getStatus()).isEqualTo(409);
             verify(mockWaitingListAvailability).isSelectable(providerPreference, -1);
             verifyNoInteractions(mockDemographicDao);
@@ -467,7 +467,7 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         addRequestParameter(dayParam, "31");
         when(mockDemographicDao.getDemographic("123")).thenReturn(new Demographic(123));
 
-        assertThat(executeAction(action)).isEqualTo("validationError");
+        assertThat(executeAction(action)).isEqualTo("demographic/demographicupdatearecord");
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         assertThat(mockRequest.getAttribute("fieldLengthValidationErrors"))
                 .isEqualTo(List.of(label + " is not a valid calendar date."));

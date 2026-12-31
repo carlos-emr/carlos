@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -66,6 +68,24 @@ public final class PatientReadAccess {
     public static void requirePatient(SecurityInfoManager security, LoggedInInfo user,
             int patient, String object, String privilege) {
         if (!mayReadPatient(security, user, patient, object, privilege)) throw denied();
+    }
+
+    /**
+     * The one patient that the request has to name, for a page of the patient's record.
+     *
+     * @return the number without leading zeros
+     * @throws ResponseStatusException 400 if the request names no patient, two different ones or no number
+     * @throws SecurityException if the user may not read this record
+     */
+    public static String requireNamedPatient(HttpServletRequest request, SecurityInfoManager security, LoggedInInfo user) {
+        final int patient;
+        try {
+            patient = requestedPatient(request, true);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        requirePatient(security, user, patient, "_demographic", SecurityInfoManager.READ);
+        return Integer.toString(patient);
     }
 
     /** Canonical optional selection for a native JSP reached through more than one action. */

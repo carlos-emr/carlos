@@ -21,46 +21,42 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
-import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
-
-import java.text.SimpleDateFormat;
-import java.util.Calendar;
-import java.util.Date;
-import java.util.GregorianCalendar;
-import java.util.List;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Struts2 action that loads setup data for the demographic add (new patient) page
- * and sets it as request attributes for the JSP fragments under
- * {@code /WEB-INF/jsp/demographic/}.
+ * The form for a new patient. What its parts below {@code /WEB-INF/jsp/demographic/} show is read here.
  *
  * @since 2026-04-04
  */
-@PageController
-public class DemographicAddController extends PageSupport {
+@Controller
+public class DemographicAddController {
 
     private final MasterRecordCountries masterRecordCountries;
     private final UserPropertyDAO userPropertyDAO;
@@ -92,108 +88,103 @@ public class DemographicAddController extends PageSupport {
         this.professionalSpecialistDao = professionalSpecialistDao;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    /** Opens the form. Several pages post to it with the appointment that is being booked. */
     @GetOrPostMapping("/demographic/DemographicAdd")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "phonePostback", view = "/WEB-INF/jsp/demographic/phonePostback.jsp")
-    @Outcome(view = "/WEB-INF/jsp/demographic/add.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request) {
-        HttpSession session = request.getSession();
-
-        String curUser_no = (String) session.getAttribute("user");
-        CarlosProperties oscarProps = CarlosProperties.getInstance();
-        String prov = StringUtils.trimToEmpty(oscarProps.getProperty("billregion", "")).toUpperCase();
-
-        // --- Current date ---
-        GregorianCalendar now = new GregorianCalendar();
-        String curYear = Integer.toString(now.get(Calendar.YEAR));
-        String curMonth = Integer.toString(now.get(Calendar.MONTH) + 1);
-        if (curMonth.length() < 2) curMonth = "0" + curMonth;
-        String curDay = Integer.toString(now.get(Calendar.DAY_OF_MONTH));
-        if (curDay.length() < 2) curDay = "0" + curDay;
-
-        String billingCentre = StringUtils.trimToEmpty(oscarProps.getProperty("billcenter", "")).toUpperCase();
-        String defaultCity = "ON".equals(prov) && "N".equals(billingCentre) ? "Toronto" : "";
-
-        // --- Country codes ---
-        List<MasterRecordCountries.Option> countryList = masterRecordCountries.options();
-
-        // --- HC Type ---
-        String clinicHcType = StringUtils.defaultIfEmpty(oscarProps.getProperty("hctype", ""),
-                oscarProps.getProperty("billregion", ""));
-        String HCType = chosenPreference(userPropertyDAO, curUser_no, UserProperty.HC_TYPE, clinicHcType);
-        String defaultProvince = HCType;
-        String defaultSex = chosenPreference(userPropertyDAO, curUser_no, UserProperty.DEFAULT_SEX,
-                oscarProps.getProperty("defaultsex", ""));
-
-        // --- Province names ---
-        ProvinceNames pNames = ProvinceNames.getInstance();
-
-        // --- Provider lists ---
-        List<Provider> doctors = providerDao.getActiveProvidersByRole("doctor");
-        List<Provider> nurses = providerDao.getActiveProvidersByRole("nurse");
-        List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
-
-        // --- Privacy/consent ---
-        String privateConsentEnabledProp = oscarProps.getProperty("privateConsentEnabled");
-        boolean privateConsentEnabled = "true".equals(privateConsentEnabledProp);
-
-        // --- Patient consent module ---
-        if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            var consentTypes = patientConsentManager.getActiveConsentTypes();
-            request.setAttribute("consentTypes", consentTypes == null ? java.util.List.of()
-                    : consentTypes.stream().filter(type -> !type.isRetiredProviderFilter()).toList());
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        CarlosProperties settings = CarlosProperties.getInstance();
+        model.addAttribute("curUser_no", user.getLoggedInProviderNo());
+        model.addAttribute("oscarProps", settings);
+        model.addAttribute("recordScripts", MasterRecordScriptOptions.forRegistration(settings));
+        model.addAttribute("phonePrefix", DemographicPhoneForm.clinicPrefix(settings));
+        model.addAttribute("countryList", masterRecordCountries.options());
+        model.addAttribute("pNames", ProvinceNames.getInstance());
+        model.addAttribute("privateConsentEnabled", "true".equals(settings.getProperty("privateConsentEnabled")));
+        if (settings.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
+            model.addAttribute("consentTypes", consentTypes());
         }
+        addToday(model);
+        addDefaults(model, user.getLoggedInProviderNo(), settings);
+        addCollaborators(model);
+        // A refused form comes back here with the reasons. This page puts the entries into the form again.
+        return request.getAttribute("phoneMessagesByInput") == null ? "demographic/add" : "demographic/phonePostback";
+    }
 
-        String today = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
+    /**
+     * The address of the form that "Create new patient" on the search pages uses. It is no redirect: these pages post the
+     * appointment that is being booked and the search terms (#6918).
+     */
+    @GetOrPostMapping("/demographic/ViewDemographicAddARecordHtm")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
+    public String openFromSearch() {
+        return "forward:/demographic/DemographicAdd";
+    }
 
-        // --- Set request attributes ---
-        request.setAttribute("curUser_no", curUser_no);
-        request.setAttribute("oscarProps", oscarProps);
-        request.setAttribute("recordScripts", MasterRecordScriptOptions.forRegistration(oscarProps));
-        request.setAttribute("phonePrefix", DemographicPhoneForm.clinicPrefix(oscarProps));
-        request.setAttribute("prov", prov);
-        request.setAttribute("curYear", curYear);
-        request.setAttribute("curMonth", curMonth);
-        request.setAttribute("curDay", curDay);
-        request.setAttribute("billingCentre", billingCentre);
-        request.setAttribute("defaultCity", defaultCity);
-        request.setAttribute("countryList", countryList);
-        request.setAttribute("userPropertyDAO", userPropertyDAO);
-        request.setAttribute("HCType", HCType);
-        request.setAttribute("defaultProvince", defaultProvince);
-        request.setAttribute("defaultSex", defaultSex);
-        request.setAttribute("pNames", pNames);
-        request.setAttribute("privateConsentEnabled", privateConsentEnabled);
-        request.setAttribute("today", today);
-        request.setAttribute("doctors", doctors);
-        request.setAttribute("nurses", nurses);
-        request.setAttribute("midwifes", midwifes);
+    /** Reads the card of a new patient. */
+    @GetMapping("/demographic/ViewAddNewDemographicSwipe")
+    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
+    public String readCard() {
+        return "demographic/addnewdemographicswipe";
+    }
 
-        // DAOs/managers needed by JSP fragments
-        request.setAttribute("providerDao", providerDao);
-        request.setAttribute("demographicDao", demographicDao);
-        request.setAttribute("waitingListNameDao", waitingListNameDao);
-        request.setAttribute("eformDao", eFormDao);
-        request.setAttribute("programDao", programDao);
-        request.setAttribute("programManager", programManager);
-        request.setAttribute("programManager2", programManager2);
-        request.setAttribute("professionalSpecialistDao", professionalSpecialistDao);
+    /** Reads the card of a patient in the master record. */
+    @GetMapping("/demographic/ViewZdemographicSwipe")
+    @RequiresPrivilege("_demographic")
+    public String readCardOfPatient() {
+        return "demographic/zdemographicswipe";
+    }
 
-        // Pass through appointment context parameters
-        request.setAttribute("fromAppt", request.getParameter("fromAppt"));
-        request.setAttribute("originalPage", request.getParameter("originalPage"));
+    private List<ConsentType> consentTypes() {
+        List<ConsentType> active = patientConsentManager.getActiveConsentTypes();
+        return active == null ? List.of() : active.stream().filter(type -> !type.isRetiredProviderFilter()).toList();
+    }
 
-        return request.getAttribute("phoneMessagesByInput") == null ? SUCCESS : "phonePostback";
+    private static void addToday(Model model) {
+        LocalDate today = LocalDate.now();
+        model.addAttribute("today", today.toString());
+        model.addAttribute("curYear", String.valueOf(today.getYear()));
+        model.addAttribute("curMonth", "%02d".formatted(today.getMonthValue()));
+        model.addAttribute("curDay", "%02d".formatted(today.getDayOfMonth()));
+    }
+
+    /** What the form begins with: the choice of the user before the one of the clinic. */
+    // FindSecBugs IMPROPER_UNICODE: compares two settings of the clinic; decides about no right.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "compares two settings of the clinic; decides about no right")
+    private void addDefaults(Model model, String provider, CarlosProperties settings) {
+        String province = StringUtils.trimToEmpty(settings.getProperty("billregion", "")).toUpperCase(Locale.ROOT);
+        String billingCentre = StringUtils.trimToEmpty(settings.getProperty("billcenter", "")).toUpperCase(Locale.ROOT);
+        String cardType = chosenPreference(provider, UserProperty.HC_TYPE,
+                StringUtils.defaultIfEmpty(settings.getProperty("hctype", ""), settings.getProperty("billregion", "")));
+        model.addAttribute("prov", province);
+        model.addAttribute("billingCentre", billingCentre);
+        model.addAttribute("defaultCity", "ON".equals(province) && "N".equals(billingCentre) ? "Toronto" : "");
+        model.addAttribute("HCType", cardType);
+        model.addAttribute("defaultProvince", cardType);
+        model.addAttribute("defaultSex",
+                chosenPreference(provider, UserProperty.DEFAULT_SEX, settings.getProperty("defaultsex", "")));
+    }
+
+    /** The parts of the page read some lists themselves. */
+    private void addCollaborators(Model model) {
+        model.addAttribute("doctors", providerDao.getActiveProvidersByRole("doctor"));
+        model.addAttribute("nurses", providerDao.getActiveProvidersByRole("nurse"));
+        model.addAttribute("midwifes", providerDao.getActiveProvidersByRole("midwife"));
+        model.addAttribute("userPropertyDAO", userPropertyDAO);
+        model.addAttribute("providerDao", providerDao);
+        model.addAttribute("demographicDao", demographicDao);
+        model.addAttribute("waitingListNameDao", waitingListNameDao);
+        model.addAttribute("eformDao", eFormDao);
+        model.addAttribute("programDao", programDao);
+        model.addAttribute("programManager", programManager);
+        model.addAttribute("programManager2", programManager2);
+        model.addAttribute("professionalSpecialistDao", professionalSpecialistDao);
     }
 
     /**
      * The user's own default, or the clinic's when the user has none. Preferences stores a row for
      * every field on each save, so a blank row means "no choice", as a missing one does.
      */
-    private static String chosenPreference(UserPropertyDAO userPropertyDAO, String providerNo, String name,
-                                           String clinicDefault) {
+    private String chosenPreference(String providerNo, String name, String clinicDefault) {
         UserProperty preference = userPropertyDAO.getProp(providerNo, name);
         return StringUtils.defaultIfBlank(preference == null ? null : preference.getValue(), clinicDefault);
     }

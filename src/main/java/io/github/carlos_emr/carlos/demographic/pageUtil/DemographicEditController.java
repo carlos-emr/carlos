@@ -21,6 +21,14 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import java.io.IOException;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.ResourceBundle;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -29,10 +37,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -44,17 +48,16 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
 import io.github.carlos_emr.carlos.commn.dao.WaitingListNameDao;
 import io.github.carlos_emr.carlos.commn.model.Admission;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
-import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
+import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.commn.model.LookupListItem;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.demographic.data.ProvinceNames;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EncounterPatientContext;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -64,41 +67,31 @@ import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.PatientConsentManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-
-import java.text.SimpleDateFormat;
-import java.util.ArrayList;
-import java.util.GregorianCalendar;
-import java.util.List;
-import java.util.Map;
-import java.util.ResourceBundle;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 
 /**
- * Loads all data needed by the demographic edit page
- * and sets it as request attributes for the JSP fragments under
- * {@code /WEB-INF/jsp/demographic/}.
- *
- * <p>This replaces the data-loading scriptlet blocks that were previously
- * embedded in {@code demographiceditdemographic.jsp}. By moving data loading
- * to a controller, the JSP can be split into {@code <jsp:include>} fragments
- * (each compiling as a separate class) to stay under the JVM's 64KB
- * bytecode method limit.</p>
+ * The master record of a patient. What its parts below {@code /WEB-INF/jsp/demographic/} show is read here.
  *
  * @since 2026-04-04
  */
-@PageController
-public class DemographicEditController extends PageSupport {
+@Controller
+public class DemographicEditController {
+
+    private static final String EDIT_VERSION = "demographicEditVersion";
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -178,26 +171,23 @@ public class DemographicEditController extends PageSupport {
             LogAction.addLog(loggedInInfo, LogConst.NORIGHT, LogConst.CON_DEMOGRAPHIC, demographicNo, demographicNo,
                     LogConst.READ);
         } catch (RuntimeException e) {
-            logger.error("Unable to audit a refused attempt to open a patient record ({})", e.getClass().getSimpleName());
+            logger.error("Unable to audit a refused attempt to open a patient record: {}", LogSafe.exceptionTrace(e));
         }
     }
 
     /**
-     * Answers a request this page cannot serve with its own HTTP status. The action has no
-     * {@code error} result, so returning {@code ERROR} ended in Struts' unmapped-result 500;
-     * a missing or malformed {@code demographic_no} is the caller's error (400) and an unknown
-     * patient is a 404. The message names no patient data.
+     * Ends a request that this page cannot serve. The message names no patient data. If the user has closed the window in the
+     * meantime, there is nobody left to tell.
      */
-    private String refuse(HttpServletResponse current, PageMessages messages, int status, String message) {
-        messages.addErrorText(message);
-        if (current != null && !current.isCommitted()) {
+    private static String refuse(HttpServletResponse response, int status, String message) {
+        if (!response.isCommitted()) {
             try {
-                current.sendError(status, message);
-            } catch (java.io.IOException e) {
-                logger.warn("DemographicEditController: unable to send HTTP {} ({})", status, e.getClass().getSimpleName());
+                response.sendError(status, message);
+            } catch (IOException gone) {
+                logger.warn("DemographicEditController: unable to send HTTP {}: {}", status, LogSafe.exceptionTrace(gone));
             }
         }
-        return NONE;
+        return null;
     }
 
     /** A stale schedule link should still open the chart, without a visit. */
@@ -211,300 +201,232 @@ public class DemographicEditController extends PageSupport {
                 ? values[0] : "";
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
+    /** Opens the master record. A refused form comes back here with the reasons and is filled in again. */
     @GetOrPostMapping("/demographic/DemographicEdit")
     @RequiresPrivilege("_demographic")
-    @Outcome(name = "phonePostback", view = "/WEB-INF/jsp/demographic/phonePostback.jsp")
-    @Outcome(view = "/WEB-INF/jsp/demographic/edit.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        HttpSession session = request.getSession();
-
-        String demographic_no = request.getParameter("demographic_no");
-        if (demographic_no == null || demographic_no.trim().isEmpty()) {
-            logger.warn("DemographicEditController: demographic_no parameter is missing");
-            return refuse(response, messages, HttpServletResponse.SC_BAD_REQUEST, "demographic_no is required");
+    public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
+        String number = PatientRecordAccess.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        if (number == null) {
+            logger.warn("DemographicEditController: demographic_no is missing or no number");
+            return refuse(response, HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic_no: must be a canonical positive integer");
         }
-        String canonicalDemographicNo = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(demographic_no);
-        if (canonicalDemographicNo == null) {
-            logger.warn("DemographicEditController: non-canonical demographic_no='{}'",
-                    LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            return refuse(response, messages, HttpServletResponse.SC_BAD_REQUEST,
-                    "Invalid demographic_no: must be a canonical positive integer");
-        }
-        int parsedDemographicNo = Integer.parseInt(canonicalDemographicNo);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", canonicalDemographicNo)
-                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, parsedDemographicNo)) {
-            auditRefusedOpen(loggedInInfo, canonicalDemographicNo);
+        int patient = Integer.parseInt(number);
+        if (!securityInfoManager.hasPrivilege(user, "_demographic", "r", number)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(user, patient)) {
+            auditRefusedOpen(user, number);
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        demographic_no = canonicalDemographicNo;
-
-        CarlosProperties oscarProps = CarlosProperties.getInstance();
-        String prov = StringUtils.trimToEmpty(oscarProps.getProperty("billregion", "")).toUpperCase();
-        String curProvider_no = (String) session.getAttribute("user");
-
-        // --- Load core demographic data ---
-        Demographic demographic = demographicDao.getDemographic(demographic_no);
+        Demographic demographic = demographicDao.getDemographic(number);
         if (demographic == null) {
-            logger.warn("DemographicEditController: demographic_no={} not found", LogSafe.sanitize(demographic_no)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            return refuse(response, messages, HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
+            logger.warn("DemographicEditController: patient record not found");
+            return refuse(response, HttpServletResponse.SC_NOT_FOUND, "Patient record not found");
+        }
+        LogAction.addLog(user.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_DEMOGRAPHIC, number,
+                request.getRemoteAddr(), number);
+
+        CarlosProperties settings = CarlosProperties.getInstance();
+        boolean privateConsentEnabled = "true".equals(settings.getProperty("privateConsentEnabled"));
+        model.addAttribute("privateConsentEnabled", privateConsentEnabled);
+        String birthDate = addBirthDate(model, demographic);
+        try {
+            model.addAttribute("masterRecord", pages.assemble(user, demographic, request.getLocale(), birthDate,
+                    privateConsentEnabled, settings.getProperty("privateConsentPrograms", "")));
+        } catch (MasterRecordViewModelAssembler.UnresolvedChartException _) {
+            return refuse(response, HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
         }
 
-        Map<String, String> demoExt = demographicExtDao.getAllValuesForDemo(Integer.parseInt(demographic_no));
+        model.addAttribute("demographic_no", number);
+        model.addAttribute("demographic", demographic);
+        model.addAttribute("apptProvider", request.getParameter("apptProvider"));
+        model.addAttribute("appointment", appointmentForChart(request, number));
+        Map<String, String> extensions = demographicExtDao.getAllValuesForDemo(patient);
+        DemographicCust custom = demographicCustDao.find(patient);
+        addStoredRows(model, demographic, extensions, custom);
+        addCareTeam(model, demographic, custom);
+        addSettings(model, settings, user.getLoggedInProviderNo());
+        addUser(model, request, user);
+        addConsents(model, settings, user, patient, extensions);
+        addLookupLists(model, user, extensions);
+        addWaitingLists(model, request.getSession());
+        addCollaborators(model);
 
-        List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNo(Integer.parseInt(demographic_no));
-
-        List<DemographicExtArchive> extArchives = demographicExtArchiveDao.getDemographicExtArchiveByDemoAndKey(
-                Integer.parseInt(demographic_no), "demo_cell");
-
-        // --- Admissions ---
-        Admission communityAdmission = null;
-        List<Admission> serviceAdmissions = new ArrayList<>();
-        if (demographic != null) {
-            communityAdmission = admissionManager.getCurrentCommunityProgramAdmission(demographic.getDemographicNo());
-            serviceAdmissions = admissionManager.getCurrentServiceProgramAdmission(demographic.getDemographicNo());
-            if (serviceAdmissions == null) {
-                serviceAdmissions = new ArrayList<>();
-            }
+        if (request.getAttribute("phoneMessagesByInput") == null) {
+            return "demographic/edit";
         }
+        model.addAttribute("patientPhoneEdit", true);
+        String opened = DemographicEditVersion.submitted(request.getParameter(DemographicEditVersion.PARAMETER));
+        if (opened != null) {
+            // A concurrent change after the initial refusal still requires a stale-edit decision.
+            model.addAttribute(EDIT_VERSION, opened);
+        }
+        return "demographic/phonePostback";
+    }
 
-        // --- Provider lists ---
-        List<Provider> providers = providerDao.getActiveProviders();
+    /** @return the date of birth as year, month and day with zeros for what is not known */
+    private static String addBirthDate(Model model, Demographic demographic) {
+        String year = StringUtils.defaultIfBlank(demographic.getYearOfBirth(), "0000").trim();
+        String month = StringUtils.defaultIfBlank(demographic.getMonthOfBirth(), "00").trim();
+        String day = StringUtils.defaultIfBlank(demographic.getDateOfBirth(), "00").trim();
+        model.addAttribute("birthYear", year);
+        model.addAttribute("birthMonth", month);
+        model.addAttribute("birthDate", day);
+        return String.join("-", year, month, day);
+    }
+
+    private void addStoredRows(Model model, Demographic demographic, Map<String, String> extensions, DemographicCust custom) {
+        int patient = demographic.getDemographicNo();
+        model.addAttribute("demoExt", extensions);
+        model.addAttribute("demographicCust", custom);
+        // The version that the form is opened from (issue #4225): a save from this form is refused once another save has
+        // changed the patient.
+        model.addAttribute(EDIT_VERSION, DemographicEditVersion.of(demographic, extensions, custom));
+        model.addAttribute("archives", demographicArchiveDao.findByDemographicNo(patient));
+        model.addAttribute("extArchives", demographicExtArchiveDao.getDemographicExtArchiveByDemoAndKey(patient, "demo_cell"));
+        model.addAttribute("communityAdmission", admissionManager.getCurrentCommunityProgramAdmission(patient));
+        List<Admission> services = admissionManager.getCurrentServiceProgramAdmission(patient);
+        model.addAttribute("serviceAdmissions", services == null ? List.of() : services);
+        List<CaseManagementNoteLink> imported =
+                caseManagementManager.getLinkByTableId(CaseManagementNoteLink.DEMOGRAPHIC, (long) patient);
+        model.addAttribute("hasImportExtra", imported != null && !imported.isEmpty());
+        List<MasterRecordCountries.Option> countries = masterRecordCountries.options();
+        model.addAttribute("countryList", countries);
+        model.addAttribute("selectedCountry", MasterRecordCountries.selected(countries, demographic.getCountryOfOrigin()));
+        String doctors = StringUtils.trimToEmpty(demographic.getFamilyDoctor());
+        model.addAttribute("rd", doctorElement(doctors, "rd"));
+        model.addAttribute("rdohip", doctorElement(doctors, "rdohip"));
+        model.addAttribute("family_doc", StringUtils.defaultString(SxmlMisc.getXmlContent(doctors, "family_doc")));
+    }
+
+    /** The word "null" stands for nothing: older forms stored it for a field that they did not have. */
+    private static String doctorElement(String stored, String name) {
+        String value = SxmlMisc.getXmlContent(stored, name);
+        return value == null || "null".equals(value) ? "" : value;
+    }
+
+    /**
+     * The lists of the care team offer active providers only. Each one also has the provider who is assigned to the patient
+     * now, so that saving the form cannot clear an assignment (#7003).
+     */
+    private void addCareTeam(Model model, Demographic demographic, DemographicCust custom) {
+        String resident = custom == null ? "" : StringUtils.defaultString(custom.getResident());
+        String nurse = custom == null ? "" : StringUtils.defaultString(custom.getNurse());
+        String midwife = custom == null ? "" : StringUtils.defaultString(custom.getMidwife());
+        model.addAttribute("resident", resident);
+        model.addAttribute("nurse", nurse);
+        model.addAttribute("midwife", midwife);
+        model.addAttribute("alert", custom == null ? "" : StringUtils.defaultString(custom.getAlert()));
+        model.addAttribute("notes",
+                custom == null ? "" : StringUtils.defaultString(DemographicCust.patientNotesText(custom.getNotes())));
         List<Provider> doctors = providerDao.getActiveProvidersByRole("doctor");
         List<Provider> nurses = providerDao.getActiveProvidersByRole("nurse");
-        List<Provider> midwifes = providerDao.getActiveProvidersByRole("midwife");
-
-        // --- Country codes ---
-        List<MasterRecordCountries.Option> countryList = masterRecordCountries.options();
-
-        // --- Case management ---
-        List<CaseManagementNoteLink> cml = caseManagementManager.getLinkByTableId(
-                CaseManagementNoteLink.DEMOGRAPHIC, Long.valueOf(demographic_no));
-        boolean hasImportExtra = (cml != null && !cml.isEmpty());
-        // --- Consent values ---
-        String usSigned = StringUtils.defaultString(demoExt.get("usSigned"));
-        String privacyConsent = StringUtils.defaultString(demoExt.get("privacyConsent"), "");
-        String informedConsent = StringUtils.defaultString(demoExt.get("informedConsent"), "");
-
-        // --- Privacy/consent config ---
-        String privateConsentEnabledProp = oscarProps.getProperty("privateConsentEnabled");
-        boolean privateConsentEnabled = "true".equals(privateConsentEnabledProp);
-
-        // --- Province names ---
-        ProvinceNames pNames = ProvinceNames.getInstance();
-
-        // --- Current date ---
-        GregorianCalendar now = new GregorianCalendar();
-        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd");
-        String dateString = sdf.format(now.getTime());
-
-        // --- i18n note reason ---
-        ResourceBundle oscarResources = ResourceBundle.getBundle("oscarResources", request.getLocale());
-        String noteReason = oscarResources.getString("encounter.noteReason.TelProgress");
-        if ("yes".equals(oscarProps.getProperty("disableTelProgressNoteTitleInEncouterNotes"))) {
-            noteReason = "";
-        }
-
-        // --- Current program ---
-        String currentProgram = "";
-        String programId = (String) session.getAttribute(SessionConstants.CURRENT_PROGRAM_ID);
-        if (programId != null && !programId.isEmpty()) {
-            try {
-                Integer prId = Integer.parseInt(programId);
-                Program p = programManager2.getProgram(loggedInInfo, prId);
-                if (p != null) {
-                    currentProgram = p.getName();
-                }
-            } catch (NumberFormatException e) {
-                logger.warn("DemographicEditController: invalid CURRENT_PROGRAM_ID in session: '{}'", programId);
-            }
-        }
-
-        // --- Patient consent module ---
-        if (oscarProps.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
-            request.setAttribute("consentTypes", patientConsentManager.getActiveConsentTypes());
-            request.setAttribute("patientConsents", patientConsentManager.getAllConsentsByDemographic(
-                    loggedInInfo, Integer.parseInt(demographic_no)));
-        }
-
-        // --- Lookup lists ---
-
-        LookupList firstNationCommunities = lookupListManager.findLookupListByName(loggedInInfo, "firstNationCommunity");
-        if (firstNationCommunities != null) {
-            LookupListItem fncommunity = lookupListManager.findLookupListItemByLookupListIdAndValue(
-                    loggedInInfo, firstNationCommunities.getId(), demoExt.get("fNationCom"));
-            if (fncommunity != null) {
-                request.setAttribute("fncommunity", fncommunity.getLabel());
-            }
-        }
-
-        LookupList phuLookupList = lookupListManager.findLookupListByName(loggedInInfo, "phu");
-        if (phuLookupList != null) {
-            LookupListItem phuItem = lookupListManager.findLookupListItemByLookupListIdAndValue(
-                    loggedInInfo, phuLookupList.getId(), demoExt.get("PHU"));
-            if (phuItem != null && phuItem.isActive()) {
-                request.setAttribute("phuName", phuItem.getLabel());
-            }
-        }
-
-        Boolean isMobileOptimized = session.getAttribute("mobileOptimized") != null;
-
-        // --- Audit log ---
-        LogAction.addLog(curProvider_no, LogConst.READ, LogConst.CON_DEMOGRAPHIC,
-                demographic_no, request.getRemoteAddr(), demographic_no);
-
-        // --- DemographicCust fields (used by view + edit sections) ---
-        io.github.carlos_emr.carlos.commn.model.DemographicCust demographicCust =
-                demographicCustDao.find(Integer.parseInt(demographic_no));
-        String resident = "", nurse = "", alert = "", notes = "", midwife = "";
-        if (demographicCust != null) {
-            resident = StringUtils.defaultString(demographicCust.getResident());
-            nurse = StringUtils.defaultString(demographicCust.getNurse());
-            alert = StringUtils.defaultString(demographicCust.getAlert());
-            midwife = StringUtils.defaultString(demographicCust.getMidwife());
-            notes = io.github.carlos_emr.carlos.commn.model.DemographicCust.patientNotesText(demographicCust.getNotes());
-            notes = notes == null ? "" : notes;
-        }
-
-        // --- Referral doctor fields ---
-        String rd = "", rdohip = "", family_doc = "";
-        if (demographic != null) {
-            String fd = demographic.getFamilyDoctor();
-            if (fd != null) {
-                rd = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(fd), "rd");
-                rd = (rd != null && !"null".equals(rd)) ? rd : "";
-                rdohip = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(fd), "rdohip");
-                rdohip = (rdohip != null && !"null".equals(rdohip)) ? rdohip : "";
-                family_doc = SxmlMisc.getXmlContent(StringUtils.trimToEmpty(fd), "family_doc");
-                family_doc = family_doc != null ? family_doc : "";
-            }
-        }
-
-        // --- Birth date fields ---
-        String birthYear = "0000", birthMonth = "00", birthDate = "00";
-        if (demographic != null) {
-            if (io.github.carlos_emr.carlos.util.StringUtils.filled(demographic.getYearOfBirth()))
-                birthYear = StringUtils.trimToEmpty(demographic.getYearOfBirth());
-            if (io.github.carlos_emr.carlos.util.StringUtils.filled(demographic.getMonthOfBirth()))
-                birthMonth = StringUtils.trimToEmpty(demographic.getMonthOfBirth());
-            if (io.github.carlos_emr.carlos.util.StringUtils.filled(demographic.getDateOfBirth()))
-                birthDate = StringUtils.trimToEmpty(demographic.getDateOfBirth());
-        }
-
-        // --- Set ALL request attributes for JSP fragments ---
-        request.setAttribute("demographic_no", demographic_no);
-        request.setAttribute("demographic", demographic);
-        request.setAttribute("demoExt", demoExt);
-        request.setAttribute("demographicCust", demographicCust);
-        request.setAttribute("demographicCustDao", demographicCustDao);
-        // The record version the edit form is rendered from (issue #4225): DemographicUpdateController
-        // refuses a save from this form once another save has changed the patient.
-        request.setAttribute("demographicEditVersion", DemographicEditVersion.of(demographic, demoExt, demographicCust));
-        request.setAttribute("archives", archives);
-        request.setAttribute("extArchives", extArchives);
-        request.setAttribute("communityAdmission", communityAdmission);
-        request.setAttribute("serviceAdmissions", serviceAdmissions);
-        request.setAttribute("providers", providers);
-        request.setAttribute("doctors", doctors);
-        request.setAttribute("nurses", nurses);
-        request.setAttribute("midwifes", midwifes);
-        request.setAttribute("countryList", countryList);
-        request.setAttribute("selectedCountry", MasterRecordCountries.selected(countryList, demographic.getCountryOfOrigin()));
-        request.setAttribute("hasImportExtra", hasImportExtra);
-        request.setAttribute("usSigned", usSigned);
-        request.setAttribute("privacyConsent", privacyConsent);
-        request.setAttribute("informedConsent", informedConsent);
-        request.setAttribute("privateConsentEnabled", privateConsentEnabled);
-        request.setAttribute("pNames", pNames);
-        request.setAttribute("dateString", dateString);
-        request.setAttribute("noteReason", noteReason);
-        request.setAttribute("currentProgram", currentProgram);
-        request.setAttribute("isMobileOptimized", isMobileOptimized);
-        request.setAttribute("prov", prov);
-        request.setAttribute("curProvider_no", curProvider_no);
-        request.setAttribute("userfirstname", session.getAttribute("userfirstname"));
-        request.setAttribute("userlastname", session.getAttribute("userlastname"));
-        request.setAttribute("apptProvider", request.getParameter("apptProvider"));
-        request.setAttribute("appointment", appointmentForChart(request, canonicalDemographicNo));
-        request.setAttribute("oscarProps", oscarProps);
-        request.setAttribute("firstNationCommunities", firstNationCommunities);
-        request.setAttribute("phuLookupList", phuLookupList);
-        request.setAttribute("lookupListManager", lookupListManager);
-
-        // Computed intermediate values shared across fragments
-        request.setAttribute("rd", rd);
-        request.setAttribute("rdohip", rdohip);
-        request.setAttribute("family_doc", family_doc);
-        request.setAttribute("resident", resident);
-        request.setAttribute("nurse", nurse);
-        request.setAttribute("alert", alert);
-        request.setAttribute("notes", notes);
-        request.setAttribute("midwife", midwife);
-        // The care-team lists offer active providers only. Each one also carries the provider the
-        // patient is assigned to now, so saving the form cannot clear an assignment (#7003).
-        request.setAttribute("mrpOptions",
+        List<Provider> midwives = providerDao.getActiveProvidersByRole("midwife");
+        model.addAttribute("providers", providerDao.getActiveProviders());
+        model.addAttribute("doctors", doctors);
+        model.addAttribute("nurses", nurses);
+        model.addAttribute("midwifes", midwives);
+        model.addAttribute("mrpOptions",
                 CareTeamProviderOptions.of(doctors, demographic.getProviderNo(), providerDao::getProvider));
-        request.setAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, nurse, providerDao::getProvider));
-        request.setAttribute("midwifeOptions",
-                CareTeamProviderOptions.of(midwifes, midwife, providerDao::getProvider));
-        request.setAttribute("residentOptions",
-                CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
-        request.setAttribute("enrolledToOptions",
+        model.addAttribute("nurseOptions", CareTeamProviderOptions.of(nurses, nurse, providerDao::getProvider));
+        model.addAttribute("midwifeOptions", CareTeamProviderOptions.of(midwives, midwife, providerDao::getProvider));
+        model.addAttribute("residentOptions", CareTeamProviderOptions.of(doctors, resident, providerDao::getProvider));
+        model.addAttribute("enrolledToOptions",
                 CareTeamProviderOptions.of(doctors, demographic.getRosterEnrolledTo(), providerDao::getProvider));
-        try {
-            request.setAttribute("masterRecord", pages.assemble(loggedInInfo, demographic, request.getLocale(),
-                    String.join("-", birthYear, birthMonth, birthDate), privateConsentEnabled,
-                    oscarProps.getProperty("privateConsentPrograms", "")));
-        } catch (MasterRecordViewModelAssembler.UnresolvedChartException conflict) {
-            return refuse(response,
-                    messages,
-                    HttpServletResponse.SC_CONFLICT, "Patient record unavailable. The linked charts require review.");
-        }
-        request.setAttribute("birthYear", birthYear);
-        request.setAttribute("birthMonth", birthMonth);
-        request.setAttribute("birthDate", birthDate);
+    }
 
-        // DAOs/managers needed by fragments for inline queries
-        request.setAttribute("scheduleTemplateCodeDao", scheduleTemplateCodeDao);
-        request.setAttribute("waitingListDao", waitingListDao);
-        request.setAttribute("waitingListNameDao", waitingListNameDao);
-
-        // Waiting-list availability is decided here, once, by the same service the
-        // save path re-checks; edit.jsp shows the Waiting List link from the first
-        // attribute and edit-form-clinical.jsp offers (and enables) exactly the second.
-        request.setAttribute("waitingListLinkVisible", waitingListAvailabilityService.hasCurrentLists());
-        request.setAttribute("selectableWaitingLists", waitingListAvailabilityService.findSelectableLists(
-                (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
+    // FindSecBugs IMPROPER_UNICODE: compares settings of the clinic and of the user; decides about no right.
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "compares settings of the clinic and of the user; decides about no right")
+    private void addSettings(Model model, CarlosProperties settings, String provider) {
+        model.addAttribute("oscarProps", settings);
+        model.addAttribute("prov", StringUtils.trimToEmpty(settings.getProperty("billregion", "")).toUpperCase(Locale.ROOT));
+        model.addAttribute("pNames", ProvinceNames.getInstance());
+        model.addAttribute("dateString", LocalDate.now().toString());
         UserProperty tab = null;
         try {
-            tab = userPropertyDAO.getProp(curProvider_no, UserProperty.ENCOUNTER_OPEN_IN_TAB);
-        } catch (org.springframework.dao.DataAccessException unavailable) {
-            logger.warn("Encounter tab preference unavailable. Using the default window.", unavailable);
+            tab = userPropertyDAO.getProp(provider, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+        } catch (DataAccessException unavailable) {
+            logger.warn("Encounter tab preference unavailable. Using the default window: {}", LogSafe.exceptionTrace(unavailable));
         }
-        request.setAttribute("recordScripts", MasterRecordScriptOptions.from(oscarProps,
+        model.addAttribute("recordScripts", MasterRecordScriptOptions.from(settings,
                 tab != null && "yes".equalsIgnoreCase(tab.getValue())));
-        request.setAttribute("demographicDao", demographicDao);
-        request.setAttribute("demographicExtDao", demographicExtDao);
-        request.setAttribute("demographicArchiveDao", demographicArchiveDao);
-        request.setAttribute("demographicExtArchiveDao", demographicExtArchiveDao);
-        request.setAttribute("demographicManager", demographicManager);
-        request.setAttribute("programManager", programManager);
-        request.setAttribute("programDao", programDao);
-        request.setAttribute("admissionManager", admissionManager);
-        request.setAttribute("providerDao", providerDao);
+    }
 
-        if (request.getAttribute("phoneMessagesByInput") != null) {
-            request.setAttribute("patientPhoneEdit", true);
-            String submitted = request.getParameter(DemographicEditVersion.PARAMETER);
-            if (DemographicEditVersion.isPresent(submitted)) {
-                // A concurrent change after the initial refusal still requires a stale-edit decision.
-                request.setAttribute("demographicEditVersion", submitted);
-            }
-            return "phonePostback";
+    private void addUser(Model model, HttpServletRequest request, LoggedInInfo user) {
+        HttpSession session = request.getSession();
+        model.addAttribute("curProvider_no", user.getLoggedInProviderNo());
+        model.addAttribute("userfirstname", session.getAttribute("userfirstname"));
+        model.addAttribute("userlastname", session.getAttribute("userlastname"));
+        model.addAttribute("isMobileOptimized", session.getAttribute("mobileOptimized") != null);
+        model.addAttribute("currentProgram", nameOfProgram(user, (String) session.getAttribute(SessionConstants.CURRENT_PROGRAM_ID)));
+        boolean hasNoReason = "yes".equals(CarlosProperties.getInstance().getProperty("disableTelProgressNoteTitleInEncouterNotes"));
+        model.addAttribute("noteReason", hasNoReason ? ""
+                : ResourceBundle.getBundle("oscarResources", request.getLocale()).getString("encounter.noteReason.TelProgress"));
+    }
+
+    private String nameOfProgram(LoggedInInfo user, String number) {
+        if (StringUtils.isEmpty(number)) {
+            return "";
         }
-        return SUCCESS;
+        int program = NumberUtils.toInt(number, 0);
+        if (program == 0) {
+            logger.warn("DemographicEditController: the program of the session is no number");
+            return "";
+        }
+        Program current = programManager2.getProgram(user, program);
+        return current == null ? "" : current.getName();
+    }
+
+    private void addConsents(Model model, CarlosProperties settings, LoggedInInfo user, int patient,
+            Map<String, String> extensions) {
+        for (String name : List.of("usSigned", "privacyConsent", "informedConsent")) {
+            model.addAttribute(name, StringUtils.defaultString(extensions.get(name)));
+        }
+        if (settings.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")) {
+            model.addAttribute("consentTypes", patientConsentManager.getActiveConsentTypes());
+            model.addAttribute("patientConsents", patientConsentManager.getAllConsentsByDemographic(user, patient));
+        }
+    }
+
+    private void addLookupLists(Model model, LoggedInInfo user, Map<String, String> extensions) {
+        LookupList communities = lookupListManager.findLookupListByName(user, "firstNationCommunity");
+        LookupListItem community = itemOf(user, communities, extensions.get("fNationCom"));
+        if (community != null) {
+            model.addAttribute("fncommunity", community.getLabel());
+        }
+        LookupList healthUnits = lookupListManager.findLookupListByName(user, "phu");
+        LookupListItem healthUnit = itemOf(user, healthUnits, extensions.get("PHU"));
+        if (healthUnit != null && healthUnit.isActive()) {
+            model.addAttribute("phuName", healthUnit.getLabel());
+        }
+        model.addAttribute("firstNationCommunities", communities);
+        model.addAttribute("phuLookupList", healthUnits);
+        model.addAttribute("lookupListManager", lookupListManager);
+    }
+
+    private LookupListItem itemOf(LoggedInInfo user, LookupList list, String value) {
+        return list == null ? null : lookupListManager.findLookupListItemByLookupListIdAndValue(user, list.getId(), value);
+    }
+
+    /** What the page shows of the waiting lists is decided by the service that a save asks again. */
+    private void addWaitingLists(Model model, HttpSession session) {
+        model.addAttribute("waitingListLinkVisible", waitingListAvailabilityService.hasCurrentLists());
+        model.addAttribute("selectableWaitingLists", waitingListAvailabilityService.findSelectableLists(
+                (ProviderPreference) session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE)));
+    }
+
+    /** The parts of the page read some rows themselves. */
+    private void addCollaborators(Model model) {
+        model.addAttribute("scheduleTemplateCodeDao", scheduleTemplateCodeDao);
+        model.addAttribute("waitingListDao", waitingListDao);
+        model.addAttribute("waitingListNameDao", waitingListNameDao);
+        model.addAttribute("demographicDao", demographicDao);
+        model.addAttribute("demographicExtDao", demographicExtDao);
+        model.addAttribute("demographicCustDao", demographicCustDao);
+        model.addAttribute("demographicArchiveDao", demographicArchiveDao);
+        model.addAttribute("demographicExtArchiveDao", demographicExtArchiveDao);
+        model.addAttribute("demographicManager", demographicManager);
+        model.addAttribute("programManager", programManager);
+        model.addAttribute("programDao", programDao);
+        model.addAttribute("admissionManager", admissionManager);
+        model.addAttribute("providerDao", providerDao);
     }
 }

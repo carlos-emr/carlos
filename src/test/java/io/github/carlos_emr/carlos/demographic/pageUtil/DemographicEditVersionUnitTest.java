@@ -71,7 +71,7 @@ class DemographicEditVersionUnitTest {
 
         assertThat(version).matches("[0-9a-f]{64}");
         assertThat(DemographicEditVersion.of(patient(), extensions("555-0100"), cust("none"))).isEqualTo(version);
-        assertThat(DemographicEditVersion.isPresent(version)).isTrue();
+        assertThat(version).matches("[0-9a-f]{64}");
     }
 
     @Test
@@ -153,12 +153,11 @@ class DemographicEditVersionUnitTest {
     }
 
     @Test
-    void shouldAcceptOnlyWellFormedVersions_asPresent() {
-        assertThat(DemographicEditVersion.isPresent(null)).isFalse();
-        assertThat(DemographicEditVersion.isPresent("")).isFalse();
-        assertThat(DemographicEditVersion.isPresent("abc")).isFalse();
-        assertThat(DemographicEditVersion.isPresent("A".repeat(64))).isFalse();
-        assertThat(DemographicEditVersion.isPresent("a".repeat(64))).isTrue();
+    void shouldTakeAnyTextForAVersion_exceptNone() {
+        assertThat(DemographicEditVersion.submitted(null)).isNull();
+        assertThat(DemographicEditVersion.submitted(" ")).isNull();
+        assertThat(DemographicEditVersion.submitted("abc")).isEqualTo("abc");
+        assertThat(DemographicEditVersion.submitted(" " + "a".repeat(64) + " ")).isEqualTo("a".repeat(64));
     }
 
     @Test

@@ -98,7 +98,7 @@ async function workflow(s) {
     await box.blur();
     let sent = 0;
     const watch = request => {
-      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/waitinglist/SetupDisplayWaitingList')) sent++;
+      if (request.method() === 'POST' && h.pathOnly(request.url()).endsWith('/waitinglist/WaitingListEntryUpdate')) sent++;
     };
     f.manager.on('request', watch);
     try {
@@ -119,13 +119,12 @@ async function workflow(s) {
     // As a hand-made request would: the page's own row selection, then a submit that skips its checks.
     const [response] = await Promise.all([
       f.manager.waitForResponse(r => r.request().method() === 'POST'
-        && h.pathOnly(r.url()).endsWith('/waitinglist/SetupDisplayWaitingList'), { timeout: 20000 }),
+        && h.pathOnly(r.url()).endsWith('/waitinglist/WaitingListEntryUpdate'), { timeout: 20000 }),
       f.patientRow(s.patient).locator('textarea').evaluate((box, { list, value, date }) => {
         box.value = value;
         box.closest('tr').querySelector('input[name$="].onListSince"]').value = date;
         setParameters(box);
         box.form.waitingListId.value = list;
-        box.form.update.value = 'Y';
         HTMLFormElement.prototype.submit.call(box.form);
       }, { list: String(f.list.id), value: draft, date: submittedDate }),
     ]);
@@ -148,7 +147,7 @@ async function workflow(s) {
     // The refusal is this step's expected result, not a page defect. The browser logs the refused load after the
     // page has loaded, so give it a moment before claiming the 400 and its console line.
     await f.manager.waitForTimeout(1000);
-    consumeExpectedFailure(s.recorder, mark, { status: 400, path: /\/waitinglist\/SetupDisplayWaitingList$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 400, path: /\/waitinglist\/WaitingListEntryUpdate$/ });
     const corrected = draft.slice(0, -1);
     await update(corrected, undefined);
     const [saved] = current(s.patient);
@@ -192,14 +191,14 @@ async function workflow(s) {
     await row.locator('textarea').fill(lockedNote);
     const [response] = await Promise.all([
       f.manager.waitForResponse(r => r.request().method() === 'POST'
-        && h.pathOnly(r.url()).endsWith('/waitinglist/SetupDisplayWaitingList'), { timeout: 20000 }),
+        && h.pathOnly(r.url()).endsWith('/waitinglist/WaitingListEntryUpdate'), { timeout: 20000 }),
       row.locator('input[name^="update_"]').click(),
     ]);
     await f.manager.waitForLoadState('domcontentloaded');
     h.assert(response.status() === 403, `An update for a locked patient was answered ${response.status()}, not 403`);
     h.assert(all() === before, 'An update for a locked patient changed the list');
     await f.manager.waitForTimeout(1000);
-    consumeExpectedFailure(s.recorder, mark, { status: 403, path: /\/waitinglist\/SetupDisplayWaitingList$/ });
+    consumeExpectedFailure(s.recorder, mark, { status: 403, path: /\/waitinglist\/WaitingListEntryUpdate$/ });
   });
   await s.step('while the lock holds, the reopened manager lists the control patient but not the locked one', async () => {
     await reopen();

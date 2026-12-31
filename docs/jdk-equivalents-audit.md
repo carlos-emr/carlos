@@ -35,8 +35,7 @@ changing that algorithm would stop matching stored rows.
 - **MeasurementFlowSheet.ListOrderedMap:** uses indexed insertion and
   `mapIterator`; a `LinkedHashMap` is not a drop-in equivalent.
 - **closeQuietly sites:** AddEditDocumentController, MeasurementFlowSheet,
-  CreateBillingReportController, FHIRCommunicationRequestHandler, RxWebService,
-  ISO36612 and ISO36612DaoImpl silently swallow only close-time IOExceptions.
+  FHIRCommunicationRequestHandler, RxWebService, ISO36612 and ISO36612DaoImpl silently swallow only close-time IOExceptions.
   Plain try-with-resources propagates or suppresses them, and moving a catch
   changes logging or return paths. Some scopes also close both a wrapper and
   its underlying stream. No direct JDK substitution preserves these contracts;

@@ -73,6 +73,8 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService;
 import io.github.carlos_emr.carlos.test.base.CarlosRestTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
+import io.github.carlos_emr.carlos.waitinglist.service.WaitingListService;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicSearchResult;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.DemographicTo1;
@@ -145,6 +147,9 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         injectDependency(service, "measurementManager", mockMeasurementManager);
         injectDependency(service, "waitingListDao", mockWaitingListDao);
         injectDependency(service, "waitingListNameDao", mockWaitingListNameDao);
+        // The real service, so that "nothing was written" covers the waiting list too.
+        injectDependency(service, "waitingListService", new WaitingListService(
+                new WaitingListAvailabilityService(mockWaitingListNameDao), mockWaitingListNameDao, mockWaitingListDao));
         injectDependency(service, "noteManager", mockNoteManager);
         injectDependency(service, "providerDao", mockProviderDao);
         injectDependency(service, "rxManager", mockRxManager);
@@ -405,9 +410,6 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
                 "alert,Alert,😀", "waitingListNote,Waiting list note,A", "waitingListNote,Waiting list note,😀"})
         void shouldRejectOverlongCustomFieldsAndNote_beforeAnyWrite(String field, String label, String character) {
             // Issue #5869: these VARCHAR(255) fields were cut silently under an empty sql_mode.
-            // WLWaitingListUtil reaches the DAO through SpringUtils, so register it there too: the
-            // no-interaction check below then covers the waiting-list write, not only the service field.
-            registerMock(WaitingListDao.class, mockWaitingListDao);
             DemographicTo1 data = payload("PUT");
             int limit = "alert".equals(field) ? io.github.carlos_emr.carlos.commn.model.DemographicCust.ALERT_MAX_LENGTH : 255;
             String invalid = character.repeat(limit + 1);
@@ -431,7 +433,6 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(strings = {"A", "😀"})
         void shouldKeepCustomFieldsAndNoteWhole_whenTheyAreAtTheLimit(String character) {
-            registerMock(WaitingListDao.class, mockWaitingListDao);
             // The patient is on list 7, so the note is written and can be read back.
             io.github.carlos_emr.carlos.commn.model.WaitingList onTheList = new io.github.carlos_emr.carlos.commn.model.WaitingList();
             onTheList.setListId(7);
@@ -461,14 +462,13 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
             assertThat(cust.getValue().getMidwife()).isEqualTo(exact);
             ArgumentCaptor<io.github.carlos_emr.carlos.commn.model.WaitingList> note =
                     ArgumentCaptor.forClass(io.github.carlos_emr.carlos.commn.model.WaitingList.class);
-            verify(mockWaitingListDao).saveEntity(note.capture());
+            verify(mockWaitingListDao).persist(note.capture());
             assertThat(note.getValue().getNote()).isEqualTo(exact);
             assertThat(note.getValue().getListId()).isEqualTo(7);
         }
 
         @Test
         void shouldRefuseUpdate_whenWaitingListEntryDisappeared() {
-            registerMock(WaitingListDao.class, mockWaitingListDao);
             when(mockWaitingListDao.findByWaitingListIdForUpdate(7)).thenReturn(List.of());
             var data = payload("PUT");
             data.setWaitingListID(7);
@@ -496,7 +496,6 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         @ParameterizedTest
         @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
         void shouldReportOnlyWaitingListLockConflicts_asRetryable(boolean lockConflict) {
-            registerMock(WaitingListDao.class, mockWaitingListDao);
             var data = payload("PUT");
             data.setWaitingListID(7);
             data.setWaitingListNote("Synthetic note");
@@ -521,7 +520,6 @@ class DemographicServiceEndpointTest extends CarlosRestTestBase {
         @org.junit.jupiter.params.provider.ValueSource(ints = 0)
         void shouldNotCheckTheNote_whenNoWaitingListIsNamed(Integer noList) {
             // The note is written only with a list, so without one a long note is not a reason to refuse.
-            registerMock(WaitingListDao.class, mockWaitingListDao);
             DemographicTo1 data = payload("PUT");
             data.setWaitingListID(noList);
             data.setWaitingListNote("A".repeat(256));

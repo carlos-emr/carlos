@@ -498,7 +498,7 @@
         "src/test/java/io/github/carlos_emr/carlos/report/export/SpreadsheetExportsUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/SpreadsheetCsvUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporterCsvUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/BcCsvDownloadUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/AccountReportControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/ReportEvaluatorUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/report/ClinicalReports/PageUtil/ClinicalReportControllerUnitTest.java",
         "docs/testing/release-2026.08-main-release-browser-findings.json"
@@ -20202,7 +20202,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/WaitingListDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListConcurrencyUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/service/WaitingListServiceDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -20218,7 +20218,7 @@
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/dao/WaitingListDaoIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/managers/DemographicUpdateDaoTransactionIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListConcurrencyUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/service/WaitingListServiceDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all",
@@ -20310,8 +20310,8 @@
       "reason": "Pins the waiting-list note limit: 255 code points are accepted, 256 are refused by field and limit without echoing the note, and the add/edit saves write no row for a refused note (#5869).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/commn/model/DemographicCustFieldLengthUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListUtilNoteLengthUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLWaitingListNoteLengthActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/service/WaitingListServiceDaoIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WaitingListControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -22018,10 +22018,10 @@
         "T21"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLAdd2WaitingListController.java": {
-      "reason": "Pins #6141: a direct POST of a waiting-list note over the column limit is answered 400 with the limit message and writes nothing, while a note that fills the column is saved whole.",
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WaitingListController.java": {
+      "reason": "Pins #6141/#6139: an over-long note on the waiting-list page is refused with 400 and no row changes, the page receives the message plus the typed note and date, and a note that fills the column saves whole; an added entry with such a note is answered 400 as well.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLWaitingListNoteLengthActionUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WaitingListControllerUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -22030,25 +22030,10 @@
         "T27"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLSetupDisplayWaitingListController.java": {
-      "reason": "Pins #6141/#6139: an over-long note on the waiting-list page is refused with 400 and no row changes, the page receives the message plus the typed note and date, and a note that fills the column saves whole.",
+    "src/main/java/io/github/carlos_emr/carlos/waitinglist/service/WaitingListService.java": {
+      "reason": "Pins the waiting-list writers: an over-long note is refused before any row is read, a note-only edit keeps its position and start date, removal and reposition run in order under the lock of the list, and an update reports when nothing was written.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLWaitingListNoteLengthActionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WLMutationControllersTest.java"
-      ],
-      "checks": [
-        "java-all"
-      ],
-      "workstreams": [
-        "T27"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListUtil.java": {
-      "reason": "Pins the waiting-list writers: an over-long note is refused before any row is read, a note-only edit keeps its position and start date, removal and reposition run in order under the shared lock, and an update reports when nothing was written.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListUtilNoteLengthUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListUpdateRecordUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/util/WLWaitingListConcurrencyUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/service/WaitingListServiceDaoIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -23721,11 +23706,11 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp": {
-      "reason": "Renders the waiting-list manager: rows keep their own note, the note box enforces its limit in the browser, a crafted over-long note returns 400 with the message above the list and by its row while keeping what was typed, and each row's Master Record button opens that patient; the page source takes the note limit from WaitingList.NOTE_MAX_LENGTH in code points with each line break counted as CR LF, checks the selected note before its script submits the form, and shows the action's refusal encoded above the list and by the refused row, whose note box is refilled from the action's request attributes rather than raw parameters.",
+      "reason": "Renders the waiting-list manager: rows keep their own note, the note box enforces its limit in the browser, a crafted over-long note returns 400 with the message above the list and by its row while keeping what was typed, and each row's Master Record button opens that patient; the page source takes the note limit from WaitingList.NOTE_MAX_LENGTH in code points with each line break counted as CR LF, checks the selected note before its script submits the form, and shows the action's refusal encoded above the list and by the refused row, whose note box is refilled from the model of the page rather than raw parameters.",
       "tests": [
         "scripts/waiting-list-row-actions-playwright-checks.js",
         "scripts/waiting-list-row-links-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WaitingListNoteLimitJspRegressionTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/waitinglist/pageUtil/WaitingListPagesJspIntegrationTest.java"
       ],
       "checks": [
         "packaged-full",

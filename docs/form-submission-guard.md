@@ -307,9 +307,9 @@ and failed on `uk_demo_ext` with HTTP 500.
   patient row, the `demographicExt` rows the form writes (`editedExtensionKeys()`) and the
   `demographiccust` row. A hash is used rather than `lastUpdateDate` because that column is stored
   to the second.
-- `DemographicUpdateController` runs every write in one transaction after
-  `DemographicDao.findForUpdate()` locks the patient row. A posted version that no longer matches
-  is refused before anything is written: HTTP 409 with
+- `MasterRecordService.save()` runs every write in one transaction, the one to a waiting list
+  included, after `DemographicDao.findForUpdate()` locks the patient row. A posted version that no
+  longer matches, or that is no version at all, is refused before anything is written: HTTP 409 with
   `/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp`. That page lists each field where the
   refused entry differs from the current value and links to the current record. It also offers
   to save the same entries again deliberately, after a confirmation, bound to the current version.

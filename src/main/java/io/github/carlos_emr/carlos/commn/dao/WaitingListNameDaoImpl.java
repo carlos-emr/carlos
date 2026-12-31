@@ -31,11 +31,9 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 
 import jakarta.persistence.Query;
-import java.util.ArrayList;
 import java.util.List;
 
 import org.springframework.stereotype.Repository;
@@ -67,25 +65,6 @@ public class WaitingListNameDaoImpl extends AbstractDaoImpl<WaitingListName> imp
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, name);
         query.setParameter(2, group);
-
-        @SuppressWarnings("unchecked")
-        List<WaitingListName> results = query.getResultList();
-        return results;
-    }
-
-    public List<WaitingListName> findByMyGroups(String providerNo, List<MyGroup> myGroups) {
-        List<String> groupIds = new ArrayList<String>();
-        for (MyGroup mg : myGroups) {
-            groupIds.add(mg.getId().getMyGroupNo());
-        }
-        if (!groupIds.contains(providerNo)) {
-            groupIds.add(providerNo);
-        }
-        groupIds.add(".default");
-
-        String sql = "select x from WaitingListName x where x.groupNo IN (?1) and x.isHistory='N' order by x.name ASC";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, groupIds);
 
         @SuppressWarnings("unchecked")
         List<WaitingListName> results = query.getResultList();

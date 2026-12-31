@@ -25,7 +25,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.CountryCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
@@ -100,7 +99,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             String key = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
             setSessionAttribute(key, null);
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeActionMethod(action, "show"))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_demographic)");
         }
@@ -110,7 +109,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         void shouldThrowSecurityException_whenUserLacksWritePrivilege() {
             denyPrivilege("_demographic", "w");
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeActionMethod(action, "show"))
                     .isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required sec object (_demographic)");
 
@@ -124,7 +123,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             allowPrivilege("_demographic", "r");
             denyPrivilege("_demographic", "w");
 
-            assertThatThrownBy(() -> executeAction(action))
+            assertThatThrownBy(() -> executeActionMethod(action, "show"))
                     .isInstanceOf(SecurityException.class);
 
             // Verify it checked for "w", not "r"
@@ -147,7 +146,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         void shouldRefuse_whenNobodyIsSignedIn() throws Exception {
             mockSession.clearAttributes();
 
-            assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> executeActionMethod(action, "show")).isInstanceOf(SecurityException.class);
         }
     }
 
@@ -217,15 +216,15 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should return SUCCESS when user has write privilege")
         void shouldReturnSuccess_whenUserHasWritePrivilege() throws Exception {
-            String result = executeAction(action);
+            String result = executeActionMethod(action, "show");
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(result).isEqualTo("demographic/add");
         }
 
         @Test
         void shouldKeepTheScriptAndDirectoryOptionsOnPhonePostback() throws Exception {
             mockRequest.setAttribute("phoneMessagesByInput", java.util.Map.of("phone", "Invalid phone"));
-            assertThat(executeAction(action)).isEqualTo("phonePostback");
+            assertThat(executeActionMethod(action, "show")).isEqualTo("demographic/phonePostback");
             assertThat(mockRequest.getAttribute("recordScripts")).isInstanceOf(MasterRecordScriptOptions.class);
             assertThat(mockRequest.getAttribute("countryList")).isEqualTo(java.util.List.of());
         }
@@ -233,7 +232,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set curMonth and curDay as two-digit zero-padded strings")
         void shouldSetZeroPaddedMonthAndDay_asTwoDigitStrings() throws Exception {
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             String curMonth = (String) mockRequest.getAttribute("curMonth");
             String curDay = (String) mockRequest.getAttribute("curDay");
@@ -245,7 +244,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set curYear to the actual current year")
         void shouldSetCurYear_toActualCurrentYear() throws Exception {
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             String curYear = (String) mockRequest.getAttribute("curYear");
             assertThat(curYear).isEqualTo(String.valueOf(Year.now().getValue()));
@@ -254,7 +253,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set today attribute as yyyy-MM-dd formatted date matching curYear")
         void shouldSetToday_asYyyyMmDdFormattedDateMatchingCurYear() throws Exception {
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             String today = (String) mockRequest.getAttribute("today");
             String curYear = (String) mockRequest.getAttribute("curYear");
@@ -266,7 +265,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("should set prov as uppercase billregion from configuration")
         void shouldSetProv_asUppercaseBillregionFromConfiguration() throws Exception {
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             // billregion=ON is set in carlos.properties
             assertThat(mockRequest.getAttribute("prov")).isEqualTo("ON");
@@ -276,7 +275,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @DisplayName("should set defaultCity to empty string when billing centre is not N")
         void shouldSetDefaultCityToEmpty_whenBillingCentreIsNotN() throws Exception {
             // billcenter=G in carlos.properties (not "N"), so defaultCity is empty
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             assertThat(mockRequest.getAttribute("defaultCity")).isEqualTo("");
         }
@@ -289,7 +288,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             try {
                 props.setProperty("billcenter", "N");
 
-                executeAction(action);
+                executeActionMethod(action, "show");
 
                 assertThat(mockRequest.getAttribute("defaultCity")).isEqualTo("Toronto");
             } finally {
@@ -308,7 +307,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             hcTypeProp.setValue("AB");
             when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.HC_TYPE))).thenReturn(hcTypeProp);
 
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             assertThat(mockRequest.getAttribute("HCType")).isEqualTo("AB");
             assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("AB");
@@ -328,7 +327,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             try {
                 props.setProperty("defaultsex", "F");
 
-                executeAction(action);
+                executeActionMethod(action, "show");
 
                 // billregion=ON is set in carlos.properties and hctype is not
                 assertThat(mockRequest.getAttribute("HCType")).isEqualTo("ON");
@@ -350,7 +349,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             chosen.setValue("M");
             when(mockUserPropertyDAO.getProp(anyString(), eq(UserProperty.DEFAULT_SEX))).thenReturn(chosen);
 
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             assertThat(mockRequest.getAttribute("defaultSex")).isEqualTo("M");
         }
@@ -363,7 +362,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             try {
                 props.setProperty("hctype", "BC");
 
-                executeAction(action);
+                executeActionMethod(action, "show");
 
                 assertThat(mockRequest.getAttribute("HCType")).isEqualTo("BC");
                 assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("BC");
@@ -391,7 +390,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
                 settings.set("hctype", hctype);
                 settings.set("billregion", region);
 
-                executeAction(action);
+                executeActionMethod(action, "show");
 
                 assertThat(((MasterRecordScriptOptions) mockRequest.getAttribute("recordScripts")).defaultProvince())
                         .isEqualTo(expected);
@@ -409,7 +408,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
                 settings.set("phoneprefix", setting);
                 settings.set("billregion", region);
 
-                executeAction(action);
+                executeActionMethod(action, "show");
 
                 assertThat(mockRequest.getAttribute("phonePrefix")).isEqualTo(expected);
             }
@@ -432,7 +431,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             // mockUserPropertyDAO.getProp(...) returns null (from setUp)
             // hctype is not set in carlos.properties, so it falls back to billregion=ON
 
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             assertThat(mockRequest.getAttribute("HCType")).isEqualTo("ON");
             assertThat(mockRequest.getAttribute("defaultProvince")).isEqualTo("ON");
@@ -446,7 +445,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             var retired = new io.github.carlos_emr.carlos.commn.model.ConsentType();
             retired.setType(" PROVIDER_CONSENT_FILTER ");
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(java.util.List.of(active, retired));
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             verify(mockPatientConsentManager).getActiveConsentTypes();
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
@@ -464,7 +463,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
             when(mockPatientConsentManager.getConsentTypes()).thenReturn(java.util.List.of(switchedOff, active));
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(java.util.List.of(active));
 
-            executeAction(action);
+            executeActionMethod(action, "show");
 
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of(active));
         }
@@ -472,7 +471,7 @@ class DemographicAddControllerTest extends CarlosWebTestBase {
         @Test
         void shouldRenderAnEmptyConsentListWhenThereAreNoConfiguredTypes() throws Exception {
             when(mockPatientConsentManager.getActiveConsentTypes()).thenReturn(null);
-            executeAction(action);
+            executeActionMethod(action, "show");
             assertThat(mockRequest.getAttribute("consentTypes")).isEqualTo(java.util.List.of());
         }
     }

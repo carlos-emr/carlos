@@ -23,7 +23,6 @@ import java.util.zip.ZipOutputStream;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.AfterEach;
@@ -100,9 +99,9 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     }
 
     @Test
-    void unavailableIndexReturnsAnExplicitFailureAndCanBeRetried() throws IOException {
+    void unavailableIndexReturnsAnExplicitFailureAndCanBeRetried() throws Exception {
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        PageRequests.call(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         create(Map.of("G1A", "missing version"));
         assertThatThrownBy(() -> directory.search("G1A1A1", null)).isInstanceOf(IOException.class);
@@ -116,27 +115,27 @@ class MasterRecordAddressUnitTest extends CarlosWebTestBase {
     @Test
     void lookupRequiresPostSessionAndWritePermission() throws Exception {
         mockRequest.setMethod("GET");
-        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
+        DeclaredMethods.refuse(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         mockRequest.setMethod("POST");
         denyPrivilege("_demographic", "w");
-        assertThatThrownBy(() -> PageRequests.answer(action, "execute", mockSecurityInfoManager, mockRequest, mockResponse))
+        assertThatThrownBy(() -> PageRequests.answer(action, "suggest", mockSecurityInfoManager, mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class);
         allowPrivilege("_demographic", "w");
         mockSession.clearAttributes();
-        assertThatThrownBy(() -> PageRequests.answer(action, "execute", mockSecurityInfoManager, mockRequest, mockResponse))
+        assertThatThrownBy(() -> PageRequests.answer(action, "suggest", mockSecurityInfoManager, mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class);
         assertThat(mockResponse.getContentAsString()).isEmpty();
     }
 
     @Test
-    void lookupReturnsOnlyStructuredAddressDataAndBlocksCaching() throws IOException {
+    void lookupReturnsOnlyStructuredAddressDataAndBlocksCaching() throws Exception {
         sample();
-        action.execute(mockRequest, mockResponse);
+        PageRequests.call(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         mockResponse.reset();
         mockRequest.setParameter("term", "G1A1A1");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        PageRequests.call(action, "suggest", mockRequest, mockResponse);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
         assertThat(mockResponse.getContentAsString()).isEqualTo(

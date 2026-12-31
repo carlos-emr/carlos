@@ -146,3 +146,23 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.
 - demographic-38 `/oscarReport/reportByTemplate/{uploadNewTemplate,uploadChangedTemplate}` (report templates). After a refused file the page shows its text to be put right and saved. Before, it showed the message and the box for the next
   file. Test: `ReportTemplateLibraryControllerUnitTest`, `ReportByTemplateLayoutJspIntegrationTest`.
+- demographic-39 `/waitinglist/…` (waiting lists).
+  - A list name that is empty, too long, in use or gone is answered with 400 or 409 (before: 200), with the same page, the reason and what was typed. A user without a schedule group reads that nothing was stored; before, "created
+    successfully" stood there although nothing was. A name is compared within the group of the user, as before.
+  - The two pages `SetupDisplayWaitingList` and `WLEditWaitingListNameAction` answer GET only. Their writes have addresses of their own (see `moved-operations.tsv`); the old form of a write on the page address is refused with 400 or 405.
+  - An unknown patient on `SetupDisplayPatientWaitingList` is answered with 404, a text instead of a number with 400; before, both showed the error page with 200.
+  - Two changes of one list wait for each other through a lock on the row of the list, for as long as the transaction lasts. Before, most of them waited for each other within one server only.
+  Test: `WaitingListControllerUnitTest`, `WaitingListNameControllerUnitTest`, `WaitingListServiceDaoIntegrationTest`.
+- demographic-40 `/demographic/View…`, `/demographic/print…LabelAction`, `/demographic/DemographicApptHistory`, `/demographic/DemographicLinkMsg` (labels, envelope, audit, enrolment and appointment history, First Nations, care team, contact rows,
+  search windows). They answer GET and HEAD only, as everything in CARLOS calls them; POST gets 405. The printed label sheet (`/demographic/ViewDemographicPrintDemographic`) answers POST only. The patient sheet, the search field that other pages
+  include and the patient search of the reports keep both. A patient number that is missing or cannot be read gets the page for a bad request (400); before, some of them answered 500 and others an empty 400.
+  Test: `PatientLabelControllerUnitTest`, `DemographicPatientGateUnitTest`, `DemographicSearchControllerUnitTest`, `PatientContactsControllerUnitTest`.
+- demographic-41 `/demographic/printDemoChartLabelAction`. A label name other than the two of the clinic gets 400; before, 500. Test: `PatientLabelControllerUnitTest`.
+- demographic-42 `/demographic/DemographicUpdate` (master record). The waiting list is stored in the same transaction as the record. When it cannot be stored, nothing is, and the form can be sent again. Before, the record had been saved and the
+  error page came. Test: `PatientRecordTransactionIntegrationTest`.
+- demographic-43 `/demographic/DemographicUpdate`. A field `demographicVersion` with a text that is no version is refused as too old (409), with the page that shows the differences. Before, the check was left out for it and the record was
+  overwritten. A form without the field, or with an empty one, is saved without the check, as before. Test: `DemographicUpdateControllerStaleFormUnitTest`, `DemographicEditVersionUnitTest`.
+- demographic-44 `/demographic/DemographicUpdate`. A number that is none is answered with 400, a patient who does not exist with 404, both with the error page and its text as before. Before, the status was 200.
+  Test: `DemographicUpdateControllerStaleFormUnitTest`.
+- demographic-45 `/demographic/DemographicAddRecord` (registration). A date of the patient's status that is no day of the calendar brings the form back with the reason (400). Before, today's date was stored without a word; an empty field still
+  means today. Test: `DemographicAddRecordControllerSubmissionUnitTest`.

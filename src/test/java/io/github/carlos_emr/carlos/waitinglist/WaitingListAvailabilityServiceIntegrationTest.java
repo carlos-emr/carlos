@@ -102,28 +102,17 @@ class WaitingListAvailabilityServiceIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldOnlyRunMembershipChangesForCurrentListsOfTheSelectedGroup() {
+    void shouldAcceptOnlyCurrentListsOfTheGroup_forTheRowItIsGiven() {
         var current = persistList("Physio", GROUP, "N");
         var retired = persistList("Old", GROUP, "Y");
-        var writes = new java.util.concurrent.atomic.AtomicInteger();
-        assertThat(service.mutateIfSelectable(preferenceFor(GROUP), current.getId(), writes::incrementAndGet)).isTrue();
-        assertThat(service.mutateIfSelectable(preferenceFor(OTHER_GROUP), current.getId(), writes::incrementAndGet)).isFalse();
-        assertThat(service.mutateIfSelectable(preferenceFor(GROUP), retired.getId(), writes::incrementAndGet)).isFalse();
-        assertThat(writes.get()).isOne();
-    }
-
-    /** The patient page offers Remove on every list it shows, including another group's and retired ones. */
-    @Test
-    void shouldRunRemoval_forAnyExistingListWhateverItsGroupOrHistory() {
-        var otherGroup = persistList("Physio", OTHER_GROUP, "N");
-        var retired = persistList("Old", GROUP, "Y");
-        var writes = new java.util.concurrent.atomic.AtomicInteger();
-        assertThat(service.removeIfListExists(otherGroup.getId(), writes::incrementAndGet)).isTrue();
-        assertThat(service.removeIfListExists(retired.getId(), writes::incrementAndGet)).isTrue();
-        assertThat(service.removeIfListExists(Integer.MAX_VALUE, writes::incrementAndGet)).isFalse();
+        assertThat(service.offers(preferenceFor(GROUP), current)).isTrue();
+        assertThat(service.offers(preferenceFor(OTHER_GROUP), current)).isFalse();
+        assertThat(service.offers(preferenceFor(GROUP), retired)).isFalse();
+        assertThat(service.offers(preferenceFor(GROUP), null)).isFalse();
+        assertThat(service.offers(preferenceFor(""), persistList("No group", "", "N"))).isFalse();
+        assertThat(service.offers(null, current)).isFalse();
         CarlosProperties.getInstance().setProperty(WaitingListAvailabilityService.FEATURE_PROPERTY, "false");
-        assertThat(service.removeIfListExists(otherGroup.getId(), writes::incrementAndGet)).isFalse();
-        assertThat(writes.get()).isEqualTo(2);
+        assertThat(service.offers(preferenceFor(GROUP), current)).isFalse();
     }
 
     @Test

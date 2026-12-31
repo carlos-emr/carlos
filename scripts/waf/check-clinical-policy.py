@@ -849,7 +849,7 @@ def body_smuggling_targets(repo):
         "encounter/Measurements": ("comments-1", ()),
         "demographic/ContactSaveList": ("contact_1.note", ()),
         "oscarMDS/SaveManualLab": ("test_1.labnotes", ()),
-        "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
+        "waitinglist/WaitingListEntryUpdate": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
         "form/nativeSave": ("json.set.note", ()),
         "form/nativeDraft": ("json.set.note", ()),
@@ -1196,7 +1196,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
                                   SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
         if route not in ("encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/ContactSaveList",
-                         "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
+                         "waitinglist/WaitingListEntryUpdate", "documentManager/SaveAnnotatedDocument",
                          "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke"):
             cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
                                       SMUGGLING_SHAPES[1][1], "GET", extra=extra, **smuggling))

@@ -275,7 +275,7 @@ async function workflow(s) {
   });
 
   await s.step('an update naming a waiting list the patient was taken off does not put them back', async () => {
-    // The application's removal (WLWaitingListUtil.removeFromWaitingList) keeps the entry as
+    // The application's removal (WaitingListService.remove) keeps the entry as
     // history. It happens after the form that names the list was loaded.
     s.sql.execute("UPDATE waitingList SET is_history='Y' WHERE listID=? AND demographic_no=?", [list, patient]);
     h.assert(count('SELECT COUNT(*) FROM waitingList WHERE listID=? AND demographic_no=?', [list, patient]) > 0

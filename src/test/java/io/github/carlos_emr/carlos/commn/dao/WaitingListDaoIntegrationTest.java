@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -41,7 +40,7 @@ import static org.assertj.core.api.Assertions.*;
 /**
  * Integration tests for {@link WaitingListDao} covering
  * create, findByDemographic, findWaitingListsAndDemographics,
- * findAppointmentFor, findByWaitingListIdAndDemographicId, and getMaxPosition.
+ * findByWaitingListIdAndDemographicId and findByWaitingListId.
  *
  * <p>Migrated from legacy {@code WaitingListDaoTest} (JUnit 4 / DaoTestFixtures).</p>
  *
@@ -121,18 +120,6 @@ public class WaitingListDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should return empty appointments when no appointments match waiting list")
-        void shouldReturnEmptyList_whenNoAppointmentsForWaitingList() throws Exception {
-            WaitingList w = new WaitingList();
-            w.setDemographicNo(1);
-            w.setOnListSince(new Date());
-
-            List<Appointment> appts = dao.findAppointmentFor(w);
-            assertThat(appts).isEmpty();
-        }
-
-        @Test
-        @Tag("query")
         @DisplayName("should return empty list when no entries match waiting list ID and demographic ID")
         void shouldReturnEmptyList_whenNoMatchByWaitingListIdAndDemographicId() throws Exception {
             List<WaitingList> wls = dao.findByWaitingListIdAndDemographicId(999999, 999999);
@@ -165,57 +152,6 @@ public class WaitingListDaoIntegrationTest extends CarlosTestBase {
             assertThat(results).hasSize(1);
             assertThat(results.get(0).getDemographicNo()).isEqualTo(100);
             assertThat(results.get(0).getListId()).isEqualTo(50);
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return zero max position when no entries exist for list")
-        void shouldReturnZero_whenNoEntriesForMaxPosition() throws Exception {
-            Integer maxPos = dao.getMaxPosition(999999);
-            assertThat(maxPos).isEqualTo(0);
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return correct max position for waiting list")
-        void shouldReturnCorrectMaxPosition_whenEntriesExist() throws Exception {
-            WaitingList w1 = new WaitingList();
-            w1.setDemographicNo(10);
-            w1.setListId(77);
-            w1.setOnListSince(new Date());
-            w1.setPosition(3);
-            w1.setIsHistory("N");
-            dao.persist(w1);
-
-            WaitingList w2 = new WaitingList();
-            w2.setDemographicNo(20);
-            w2.setListId(77);
-            w2.setOnListSince(new Date());
-            w2.setPosition(7);
-            w2.setIsHistory("N");
-            dao.persist(w2);
-
-            WaitingList w3 = new WaitingList();
-            w3.setDemographicNo(30);
-            w3.setListId(77);
-            w3.setOnListSince(new Date());
-            w3.setPosition(5);
-            w3.setIsHistory("N");
-            dao.persist(w3);
-
-            // This entry is history, so should be excluded from max position
-            WaitingList wHistory = new WaitingList();
-            wHistory.setDemographicNo(40);
-            wHistory.setListId(77);
-            wHistory.setOnListSince(new Date());
-            wHistory.setPosition(99);
-            wHistory.setIsHistory("Y");
-            dao.persist(wHistory);
-
-            hibernateTemplate.flush();
-
-            Integer maxPos = dao.getMaxPosition(77);
-            assertThat(maxPos).isEqualTo(7);
         }
 
         @Test

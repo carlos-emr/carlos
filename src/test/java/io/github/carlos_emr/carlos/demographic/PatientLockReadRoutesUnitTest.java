@@ -9,8 +9,7 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.web.BillingPatientLookupController;
-import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSettingController;
-import io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistoryController;
+import io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -23,11 +22,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.server.ResponseStatusException;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @Tag("unit") @Tag("security")
 class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
@@ -40,6 +40,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MockedStatic<LoggedInInfo> sessions;
+    private final ExtendedModelMap model=new ExtendedModelMap();
 
     @BeforeEach void setup() {
         security=mock(SecurityInfoManager.class);demographics=mock(DemographicDao.class);
@@ -60,8 +61,13 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     private String execute(Route route)throws Exception{return switch(route){
         case BILLING->{var lookup=new BillingPatientLookupController(demographics,security);
             DeclaredRights.check(lookup,"patient",security,request);lookup.patient(request,user,response);yield PageSupport.NONE;}
-        case ENROLLMENT->PageRequests.answer(newController(ViewEnrollmentHistoryController.class), "execute", security, request, response);
-        case LABEL->PageRequests.answer(newController(ViewDemographicLabelPrintSettingController.class), "execute", security, request, response);};}
+        case ENROLLMENT->page(new MasterRecordWindowController(security),"showEnrolments");
+        case LABEL->page(new PatientLabelController(null,null,security),"askForLabelSheet");};}
+    /** The answer of the page servlet: the handler after the declared right, and the status of a refused number. */
+    private String page(Object controller,String handler)throws Exception{
+        try{return PageRequests.answer(controller,handler,security,request,response,model);}
+        catch(ResponseStatusException refused){response.setStatus(refused.getStatusCode().value());return PageSupport.NONE;}
+    }
     private void selected(String patient){request.setParameter("demographicNo",patient);request.setParameter("demographic_no",patient);}
     private void locks(){when(security.isAllowedAccessToPatientRecord(user,7)).thenReturn(false);
         when(security.getSecurityObjects(user)).thenReturn(List.of(new Secobjprivilege("doctor","_eChart$7","|o|",0,"999998")));}
@@ -70,7 +76,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     void lockedPatientCannotReachAnyNativePatientReadOrView(Route route)throws Exception{
         locks();assertThatThrownBy(()->execute(route)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(demographics,ticklers,attachments);assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isNull();
+        assertThat(model.get(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isNull();
     }
     @ParameterizedTest @EnumSource(Route.class)
     void headCannotBypassTheSamePatientReadGate(Route route)throws Exception{
@@ -84,7 +90,7 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
         String result=execute(route);verify(security).isAllowedAccessToPatientRecord(user,8);
         if(route==Route.BILLING){assertThat(result).isEqualTo(PageSupport.NONE);verify(demographics).getDemographic("8");
             assertThat(response.getContentAsString()).contains("FAKE-OPEN-PATIENT");assertThat(response.getContentType()).startsWith("application/json");}
-        else{assertThat(result).isEqualTo(PageSupport.SUCCESS);assertThat(request.getAttribute(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isEqualTo("8");}
+        else{assertThat(result).startsWith("demographic/");assertThat(model.get(PatientReadAccess.AUTHORIZED_PATIENT_ATTRIBUTE)).isEqualTo("8");}
     }
     @ParameterizedTest @EnumSource(Route.class)
     void conflictingPatientAliasCannotAuthorizeOnePatientAndRenderAnother(Route route)throws Exception{

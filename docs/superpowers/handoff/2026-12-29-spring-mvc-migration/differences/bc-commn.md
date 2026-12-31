@@ -21,6 +21,13 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Giving a slot back answers 204 without a body (before: 200 and an empty body). The page sends the slot and the time only.
   - Tests: `AppointmentSlotLockServiceUnitTest`, `PageMonitoringControllerUnitTest`.
   - Recordings: the story `flows.txt` (lines 94-98) sends `page=FAKEpage&pageId=1`, which is no slot: the answer is `[]` or 204 and no row is written. It should send a slot such as `pageId=999998|2026-10-19|10:00|10:15&timeout=30`.
+- bc-commn-3 The files of the accounting reports (`/billing/CA/BC/createBillingReportAction`, address and fields unchanged).
+  - A PDF of one remittance without a readable `rano`, or "Billed" without `selPayee`, is answered with 400, as the spreadsheet always was (before: 500). A spreadsheet for a chosen provider without a practitioner number is answered with 400 and the
+    sentence "Select a provider with a practitioner number.", as the PDF was (before: 500). No link and no choice on the pages leads there, except a provider without that number.
+  - A failure shows the error page with an incident number. Its trace in the log names the place in the code (before: only the type of the exception).
+  - An installation of another province answers 404.
+  - The reports of write-offs, invoices and rejections print the whole name of the account, the payee and the provider. Their boxes had room for one line, and what did not fit was missing, mostly the last name.
+  - Tests: `AccountReportControllerUnitTest`, `AccountReportComposerUnitTest`; the content of a real remittance in `BcBillingNativeMariaDbIntegrationTest`.
 
 ## Found, not changed
 

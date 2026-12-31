@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -163,6 +164,16 @@ class PatientContactsControllerUnitTest extends CarlosUnitTestBase {
     @Nested
     @DisplayName("The window")
     class Window {
+
+        @ParameterizedTest
+        @CsvSource({"/demographic/ViewContact, contact", "/demographic/ViewProContact, procontact"})
+        void shouldGiveTheScriptAnEmptyRow_toWhoeverMayReadPatients(String address, String page) throws Exception {
+            open("GET", address);
+            assertThat(send().getStatus()).isEqualTo(403);
+
+            when(rights.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            assertThat(send().getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/" + page + ".jsp");
+        }
 
         private DemographicContact shown(int type, String contactId) {
             DemographicContact link = new DemographicContact();

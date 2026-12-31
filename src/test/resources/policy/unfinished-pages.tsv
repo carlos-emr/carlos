@@ -975,9 +975,9 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 1	0	0	0	0	0	0	0	WEB-INF/jsp/tickler/ticklerRecipientRefused.jsp
 11	0	1	0	0	0	0	0	WEB-INF/jsp/tickler/ticklerStaleSelection.jspf
 19	1	1	6	0	0	0	1	WEB-INF/jsp/tickler/ticklerSuggestedText.jsp
-5	0	1	2	0	0	2	1	WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp
-32	0	2	8	0	0	6	1	WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
-22	0	1	4	0	0	2	1	WEB-INF/jsp/waitinglist/EditWaitingListName.jsp
+4	0	1	2	0	0	2	1	WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp
+15	0	2	8	0	0	6	1	WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
+0	0	0	1	0	0	2	1	WEB-INF/jsp/waitinglist/EditWaitingListName.jsp
 0	0	1	0	0	0	0	1	WEB-INF/jsp/waitinglist/removeFromWaitingListResult.jsp
 5	0	0	0	0	0	1	1	WEB-INF/jsp/web/dashboard/admin/DashboardManager.jsp
 1	0	1	0	1	0	10	1	WEB-INF/jsp/web/dashboard/display/DashboardDisplay.jsp
