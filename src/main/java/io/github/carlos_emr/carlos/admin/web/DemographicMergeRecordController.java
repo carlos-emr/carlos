@@ -58,7 +58,7 @@ public class DemographicMergeRecordController {
      * @param pageSize   how many records the page lists
      * @param mergedOnly lists only the records that are merged into another one
      */
-    @GetOrPostMapping(value = "/admin/DemographicMergeRecord", params = "!dboperation")
+    @GetOrPostMapping("/admin/DemographicMergeRecord")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String show(@RequestParam(name = "search_mode", required = false) String mode,
                        @RequestParam(required = false) String keyword,

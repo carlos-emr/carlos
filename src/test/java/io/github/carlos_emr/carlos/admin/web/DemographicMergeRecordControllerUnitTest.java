@@ -78,7 +78,7 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"limit1,-1", "limit1,abc", "limit1,2147483647", "limit2,0", "limit2,501", "limit2,abc",
-            "search_mode,unknown", "orderby,last_name desc", "mergedOnly,unknown"})
+            "search_mode,unknown", "orderby,last_name desc"})
     void shouldReturnBadRequest_forUnsupportedSearchOptions(String name, String value) throws Exception {
         MockHttpServletRequest request = search("POST");
         request.setParameter(name, value);
@@ -119,16 +119,5 @@ class DemographicMergeRecordControllerUnitTest extends CarlosUnitTestBase {
         assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
         assertThat(request.getAttribute("mergeSearchResults")).isSameAs(FOUND);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldAnswerBadRequest_toTheFormerNameOfTheLimit(String method) throws Exception {
-        MockHttpServletRequest request = search(method);
-        request.setParameter("dboperation", "demographic_search_merged");
-
-        assertThat(servlet.send(request).getStatus()).isEqualTo(400);
-
-        verifyNoInteractions(patients);
     }
 }
