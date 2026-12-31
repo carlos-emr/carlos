@@ -52,8 +52,7 @@ class EmailComposeSendResultJspIntegrationTest {
         String source = Files.readString(COMPOSE);
         String panel = between(source, "<%-- the confirmation tags. --%>", "<script type=\"text/javascript\">");
         String closing = between(source, "// After sending email", "// Convert attachment size into kb/mb");
-        String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">",
-                "<label class=\"col-form-label\" for=\"emailPDFPasswordClue\">");
+        String passwordNote = between(source, "<div class=\"error-message\" id=\"emailPDFPasswordError\">", "</c:otherwise>");
         String consent = "<form>" + between(source, "<div class=\"card-footer\">", "</div>");
         server = JspRenderServer.builder(directory)
                 .file(FORM_MESSAGES, HEADER + between(source, "<c:if test=\"${requestScope.recipientCheckUnavailable}\">",
@@ -62,7 +61,7 @@ class EmailComposeSendResultJspIntegrationTest {
                 .file(PAGE, HEADER + """
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
                         <div><div>""" + panel + "<script>" + closing + "</script>")
-                .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</div></div></form>")
+                .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</form>")
                 .file(BUTTONS, HEADER + """
                         <fmt:message key="email.compose.btn.close" var="emailComposeClose"/>
                         <fmt:message key="email.compose.btn.cancel" var="emailComposeCancel"/>
