@@ -52,7 +52,7 @@
 /admin/LotNrSearchResults	GET,POST	io.github.carlos_emr.carlos.admin.web.LotNrSearchResultsController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/lotnrsearchresults.jsp
 /admin/ManageBillingReferral	GET,POST	io.github.carlos_emr.carlos.commn.web.BillingreferralEditController#execute	right:_billing:r	list=view:/WEB-INF/jsp/admin/billingreferralAdmin.jsp
 /admin/ManageClinic	GET,POST	io.github.carlos_emr.carlos.commn.web.ClinicManageController#execute	right:_admin:r	input=status:400 phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp success=view:/WEB-INF/jsp/admin/clinicAdmin.jsp
-/admin/ManageEmails	GET,POST	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#execute	right:_email:r	compose=view:/WEB-INF/jsp/email/emailCompose.jsp emailstatus=view:/WEB-INF/jsp/admin/emailStatusResults.jspf show=view:/WEB-INF/jsp/admin/manageEmails.jsp
+/admin/ManageEmails	GET,POST	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#execute	right:_admin.email:r	compose=view:/WEB-INF/jsp/email/emailCompose.jsp emailstatus=view:/WEB-INF/jsp/admin/emailStatusResults.jspf show=view:/WEB-INF/jsp/admin/manageEmails.jsp
 /admin/ManageFax	GET,POST	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#execute	sign-in	-
 /admin/ManageFaxes	GET,POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#execute	sign-in	faxstatus=view:/WEB-INF/jsp/admin/faxStatusResults.jspf
 /admin/ManageFlowsheets	GET,POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#execute	right:_admin,_admin.misc,_admin.flowsheet:r	success=view:/WEB-INF/jsp/admin/manageFlowsheets.jsp
@@ -262,7 +262,7 @@
 /billing/CA/ON/BillingDigUpdate	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingDiagUpdateController#execute	right:_billing:w	success=view:/WEB-INF/jsp/billing/CA/ON/billingDigUpdate.jsp
 /billing/CA/ON/BillingEditWithApptNo	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingEditWithApptNoController#execute	right:_billing:w	success=view:/WEB-INF/jsp/billing/CA/ON/billingEditWithApptNo.jsp
 /billing/CA/ON/BillingONCorrection	GET	io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionController#execute	right:_billing:w	success=view:/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp
-/billing/CA/ON/BillingONPayment	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentController#execute	right:_tasks:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp
+/billing/CA/ON/BillingONPayment	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentController#execute	right:_admin,_admin.billing,_admin.invoices:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp
 /billing/CA/ON/BillingONSave	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnSaveController#execute	right:_billing:w	addAnother=view:/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp backToEdit=forward:/billing/CA/ON/billingView failure=view:/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp printInvoice=view:/WEB-INF/jsp/billing/CA/ON/billingONSavePrintInvoice.jsp submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/billing/CA/ON/billingONSave.jsp workloadRedirect=view:/WEB-INF/jsp/billing/CA/ON/billingONSaveWorkloadRedirect.jsp
 /billing/CA/ON/BillingONStatusERUpdateStatus	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnStatusErUpdateStatusController#execute	right:_billing:w	-
 /billing/CA/ON/BillingONUpload	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnUploadController#execute	right:_admin.billing:w	success=view:/WEB-INF/jsp/billing/CA/ON/billingONUpload.jsp
@@ -305,7 +305,7 @@
 /billing/CA/ON/ViewBillingONDxDesc	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnDiagDescController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingON_dx_desc.jsp
 /billing/CA/ON/ViewBillingONEditPrivateCode	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnEditPrivateCodeController#execute	right:_admin.billing:w	success=view:/WEB-INF/jsp/billing/CA/ON/billingONEditPrivateCode.jsp
 /billing/CA/ON/ViewBillingONFavourite	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnFavouriteController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONfavourite.jsp
-/billing/CA/ON/ViewBillingONHistory	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistoryController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp
+/billing/CA/ON/ViewBillingONHistory	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistoryController#execute	sign-in	success=view:/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp
 /billing/CA/ON/ViewBillingONHistorySpec	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONHistorySpec.jsp
 /billing/CA/ON/ViewBillingONMRI	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMriController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONMRI.jsp
 /billing/CA/ON/ViewBillingONNewReport	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnNewReportController#execute	right:_billing:r	success=view:/WEB-INF/jsp/billing/CA/ON/billingONNewReport.jsp
@@ -398,8 +398,8 @@
 /carlosrx/addFavoriteStaticScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#addFavoriteStaticScript	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/StaticScript2.jsp
 /carlosrx/addFavoriteWriteScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#addFavoriteWriteScript	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/addPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#addPharmacy	right:_rx:w	-
-/carlosrx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#addReaction	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
-/carlosrx/addReaction2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#addReaction	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
+/carlosrx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#addReaction	right:_allergy:w	success=view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
+/carlosrx/addReaction2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#addReaction	right:_allergy:w	success=view:/WEB-INF/jsp/carlosrx/AddReaction2.jsp
 /carlosrx/allergies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController#allergies	right:_allergy:r	failure=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
 /carlosrx/chooseDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController#chooseDrug	right:_rx:w	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/clearPending	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController#clearPending	right:_rx:w	close=view:/carlosrx/close.html success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
@@ -547,7 +547,7 @@
 /demographic/printDemoAddressLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabelController#execute	right:_demographic:r	-
 /demographic/printDemoChartLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoChartLabelController#execute	right:_demographic:r	-
 /demographic/printDemoLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoLabelController#execute	right:_demographic:r	-
-/demographicSupport	GET,POST	io.github.carlos_emr.carlos.commn.web.DemographicController#execute	right:_demographic:r	-
+/demographicSupport	GET,POST	io.github.carlos_emr.carlos.commn.web.DemographicController#execute	sign-in	-
 /dhdr/consentContext	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContextController#execute	sign-in	-
 /dhdr/consentDecision	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecisionController#execute	sign-in	-
 /dhdr/consentSession	POST	io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController#execute	sign-in	-
@@ -1220,8 +1220,8 @@
 /rx/addFavoriteStaticScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#rxAddFavoriteStaticScript	right:_rx:w	success=view:/WEB-INF/jsp/rx/StaticScript2.jsp
 /rx/addFavoriteWriteScript	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController#rxAddFavoriteWriteScript	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/addPharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#addPharmacy	right:_rx:w	-
-/rx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#rxAddReaction	right:_rx:w	success=view:/WEB-INF/jsp/rx/AddReaction2.jsp
-/rx/addReaction2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#rxAddReaction	right:_rx:w	success=view:/WEB-INF/jsp/rx/AddReaction2.jsp
+/rx/addReaction	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#rxAddReaction	right:_allergy:w	success=view:/WEB-INF/jsp/rx/AddReaction2.jsp
+/rx/addReaction2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAddReactionController#rxAddReaction	right:_allergy:w	success=view:/WEB-INF/jsp/rx/AddReaction2.jsp
 /rx/chooseDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController#rxChooseDrug	right:_rx:w	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/choosePatient	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatientController#choosePatient	right:_demographic:r	patientUnavailable=view:/WEB-INF/jsp/rx/PatientUnavailable.jsp success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/clearPending	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController#rxClearPending	right:_rx:w	close=view:/rx/close.html success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp

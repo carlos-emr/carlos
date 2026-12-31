@@ -442,4 +442,26 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
             assertThat(routing.constructed()).isEmpty();
         }
     }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {0, 101})
+    void shouldForwardBothVersions_whenAnEligibleCorrectionIsStillOnTheSameChartOrUnmatched(int correctionChart) {
+        var selected = new ArrayList<String[]>();
+        selected.add(new String[]{"42", "HL7"});
+        when(patientRoutingDao.findDemographicNosByLabTypeAndLabNos("HL7", java.util.List.of(41, 42)))
+                .thenReturn(java.util.Map.of(41, java.util.Set.of(101), 42, java.util.Set.of(correctionChart)));
+        when(patientRoutingDao.findByLabNoAndLabTypeForUpdate(anyInt(), eq("HL7"))).thenAnswer(inv -> {
+            int id = inv.getArgument(0);
+            return java.util.List.of(new io.github.carlos_emr.carlos.commn.model.PatientLabRouting(
+                    id, "HL7", id == 41 ? 101 : correctionChart));
+        });
+        when(security.isAllowedAccessToPatientRecord(info, 101)).thenReturn(true);
+        try (var lookup = mockConstruction(CommonLabResultData.class,
+                (bean, context) -> when(bean.getMatchingLabs("42", "HL7")).thenReturn("41,42"));
+             var routing = mockConstruction(io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting.class)) {
+            assertThat(CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, info)).isTrue();
+            verify(routing.constructed().getFirst()).routeMagic(41, "991002", "HL7");
+            verify(routing.constructed().getFirst()).routeMagic(42, "991002", "HL7");
+        }
+    }
 }

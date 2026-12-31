@@ -63,7 +63,7 @@ final class CdsExportSavedFormXml {
             xml.writeEndDocument();
             xml.close();
             return output.toByteArray();
-        } catch (XMLStreamException failure) {
+        } catch (XMLStreamException _) {
             throw new IOException("CDS_EXPORT_SAVED_FORM_XML_WRITE_FAILED");
         }
     }
@@ -115,7 +115,8 @@ final class CdsExportSavedFormXml {
             // original UTF-16 code units in big-endian order, without a byte order mark. Each
             // full block has a multiple of three bytes, so only the last can have Base64 padding.
             xml.writeAttribute("encoding", "base64-utf16be");
-            for (int start = 0; start < value.length(); ) {
+            int start = 0;
+            while (start < value.length()) {
                 int end = start + Math.min(3072, value.length() - start);
                 byte[] units = new byte[(end - start) * Character.BYTES];
                 ByteBuffer.wrap(units).asCharBuffer().put(value, start, end);

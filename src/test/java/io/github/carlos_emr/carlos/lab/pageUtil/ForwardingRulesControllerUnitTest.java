@@ -220,4 +220,19 @@ class ForwardingRulesControllerUnitTest extends CarlosUnitTestBase {
         assertThat(item.getValue().getProviderNo()).isEqualTo(PROVIDER);
         assertThat(item.getValue().getStatus()).isEqualTo(ProviderInboxItem.FILE);
     }
+
+    @Test
+    void shouldPersistOnlyADirectFilingRule_whenUpdatingWithoutRecipients() throws Exception {
+        request.setMethod("POST");
+        request.addParameter("providerNo", PROVIDER);
+        request.addParameter("operation", "update");
+        request.addParameter("status", "F");
+
+        assertThat(newController(ForwardingRulesController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
+        var saved = ArgumentCaptor.forClass(IncomingLabRules.class);
+        verify(dao).persist(saved.capture());
+        assertThat(saved.getValue().getProviderNo()).isEqualTo(PROVIDER);
+        assertThat(saved.getValue().getFrwdProviderNo()).isEqualTo("0");
+        assertThat(saved.getValue().getStatus()).isEqualTo("F");
+    }
 }

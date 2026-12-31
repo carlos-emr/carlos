@@ -47,6 +47,7 @@ io.github.carlos_emr.carlos.commn.web.DxresearchReportController	quickListName:S
 io.github.carlos_emr.carlos.commn.web.EpisodeController	episode.code:String episode.codingSystem:String episode.demographicNo:int episode.description:String episode.endDateStr:String episode.id:Integer episode.lastUpdateUser:String episode.notes:String episode.startDateStr:String episode.status:String	-
 io.github.carlos_emr.carlos.commn.web.PageMonitoringController	pageId:String timeout:int	-
 io.github.carlos_emr.carlos.commn.web.SitesManageController	site.address:String site.bgColor:String site.city:String site.fax:String site.name:String site.phone:String site.postal:String site.providerIdFrom:Integer site.providerIdTo:Integer site.province:String site.shortName:String site.siteId:Integer site.siteLogoDesc:String site.siteLogoId:Integer site.siteUrl:String site.status:byte	site
+io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController	id:String keyword:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportControlController	expectedRevision:Long operation:String runId:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportDownloadController	artifact:String runId:String	-
 io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController	runId:String	-

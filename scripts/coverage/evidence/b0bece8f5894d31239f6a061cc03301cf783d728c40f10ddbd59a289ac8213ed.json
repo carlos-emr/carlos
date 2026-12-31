@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9fa25d73f7d1cf7ec6dbffbc870e820a74f218f5",
+  "comparisonSha256": "ba650a995749fd55048ae4560362c3cb95ba9f2233d5e54497eb54c9f0f7e053",
+  "baselineCommit": "f4af768528289f655fcd0c42a82004310538504e",
+  "baselineSourceTree": "9fa25d73f7d1cf7ec6dbffbc870e820a74f218f5",
+  "baselineReportSha256": "05316ed24c8e0831cbda2f4ca82c273ffaf15eb0624292f331caf5ed82287400",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 prescribing and CDS medication suites, 9211 tests in focused Ubuntu 26.04 checkout excluding OpenSAML. Retain stronger historical thresholds. #7898",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 348,
+      "lines": 99.71264367816092,
+      "instructions": 99.49612403100775,
+      "branches": 95.09803921568627,
+      "sourceBlob": "5a6e9085aa83d91fadbc77c8b50277763dc64ecd"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SupplyParser.java": {
+      "executableLines": 248,
+      "lines": 100.0,
+      "instructions": 99.90566037735849,
+      "branches": 95.1501154734411,
+      "sourceBlob": "65e1dbf61f493c7b54d7adc603525d330d0c41e2"
+    }
+  }
+}

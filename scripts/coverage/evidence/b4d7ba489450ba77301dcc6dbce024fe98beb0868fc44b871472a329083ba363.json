@@ -1,0 +1,142 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "883322ad5f19a4ab55cf1a8b172364ef9a719c43",
+  "comparisonSha256": "41629b1e1a9b64f0168bcdf47f9d210e22fef61205e49b5389667ee02d52ff1c",
+  "baselineCommit": "16ea06f9ef935090f27016bfe04370b383f2675f",
+  "baselineSourceTree": "883322ad5f19a4ab55cf1a8b172364ef9a719c43",
+  "baselineReportSha256": "5cc94cdc04b173b93a0bda603fbee9770e9187bd8edc5b814c45e3df6969ea8d",
+  "baselineLane": "Focused Java 25 lab, inbox and document regression suites on the merged release. JUnit and Spring/H2 4172 passed, 6 skipped. MariaDB 11.8 126 passed, 0 skipped. JaCoCo 0.8.16 union against currentMain. Local Maven runs excluded unrelated OpenSAML dependencies.",
+  "testResults": {
+    "JUnit and Spring/H2": {
+      "tests": 4178,
+      "passed": 4172,
+      "skipped": 6,
+      "failures": 0,
+      "errors": 0,
+      "executionDataSha256": "9c547128c30225012c55a0dfa168c6262a48ca8b9fa2a60b6f6b70a74d95c71e"
+    },
+    "MariaDB 11.8": {
+      "tests": 126,
+      "passed": 126,
+      "skipped": 0,
+      "failures": 0,
+      "errors": 0,
+      "executionDataSha256": "1f7500991cc5b8504e962fd0c335254011578e3e115b484b6f95cd6c8686483f"
+    }
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "executableLines": 5,
+      "sourceBlob": "754cc7e9eab20d9fba53562da91532d64ef186f8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/Hl7TextInfoDaoImpl.java": {
+      "lines": 89.0625,
+      "instructions": 88.27225130890052,
+      "branches": 85.05747126436782,
+      "executableLines": 192,
+      "sourceBlob": "446e01821b97745be7b857b6b87a24df8be8aac3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderInboxRoutingDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.85714285714286,
+      "executableLines": 14,
+      "sourceBlob": "f24afed3e373c15e38501f92e671ad555ef44534"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/EDocUtil.java": {
+      "lines": 89.39393939393939,
+      "instructions": 89.90825688073394,
+      "branches": 60.0,
+      "executableLines": 66,
+      "sourceBlob": "c237bb05c141c2ebe03c16e6d71045c26afc22ff"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/Hl7textResultsData.java": {
+      "lines": 97.31012658227849,
+      "instructions": 96.26459143968872,
+      "branches": 89.79933110367892,
+      "executableLines": 632,
+      "sourceBlob": "c6bb463c2a390ac8a896352703b9e99da163a8ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabPDFCreator.java": {
+      "lines": 100.0,
+      "instructions": 97.24349157733538,
+      "branches": 84.21052631578948,
+      "executableLines": 94,
+      "sourceBlob": "c5aa603470f89f7587fdf709c7d41403e97eebe6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/BioTestHandler.java": {
+      "lines": 95.23809523809524,
+      "instructions": 94.95798319327731,
+      "branches": 100.0,
+      "executableLines": 21,
+      "sourceBlob": "4bb68f1854fa5062b8435bc739f20305523246d0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/EpsilonHandler.java": {
+      "lines": 100.0,
+      "instructions": 98.9247311827957,
+      "branches": 78.125,
+      "executableLines": 24,
+      "sourceBlob": "cbc791935a6197feada30bb216ad124860886395"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/ExcellerisOntarioHandler.java": {
+      "lines": 89.53488372093024,
+      "instructions": 90.3409090909091,
+      "branches": 85.55555555555556,
+      "executableLines": 86,
+      "sourceBlob": "220b89beddc38724912bbc625bd6621522443534"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "lines": 91.72932330827068,
+      "instructions": 90.09584664536742,
+      "branches": 82.72727272727273,
+      "executableLines": 133,
+      "sourceBlob": "c7d10593e157c41ea0546058ae5c28e1d057e6a1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MDSHandler.java": {
+      "lines": 46.666666666666664,
+      "instructions": 47.03557312252964,
+      "branches": 83.33333333333333,
+      "executableLines": 45,
+      "sourceBlob": "cb0fa9f2df7db9eae1fe0dfd4255f7eb53097257"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/SpireHandler.java": {
+      "lines": 92.85714285714286,
+      "instructions": 94.44444444444444,
+      "branches": 85.0,
+      "executableLines": 14,
+      "sourceBlob": "87bced16f770c2009b24872feab16b1c6ae0bae0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/MessageUploader.java": {
+      "lines": 98.26589595375722,
+      "instructions": 97.81529294935451,
+      "branches": 87.34177215189874,
+      "executableLines": 173,
+      "sourceBlob": "01783ea7efee3dd4bba85a8277cb9cd50fb2a144"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabResultData.java": {
+      "lines": 93.61702127659575,
+      "instructions": 92.28571428571429,
+      "branches": 79.59183673469387,
+      "executableLines": 235,
+      "sourceBlob": "0121bfe5cb0e884fc1730a26a9e8c42f2b65f329"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/ForwardingRules2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 88.46153846153847,
+      "executableLines": 26,
+      "sourceBlob": "1b50b8c2f85a3b8681f62392cf6020e91ec234d7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DocumentService.java": {
+      "lines": 40.476190476190474,
+      "instructions": 44.01544401544402,
+      "branches": 50.0,
+      "executableLines": 42,
+      "sourceBlob": "8429e3f3b1e574534ff9012c19a057f6ba8cf682"
+    }
+  }
+}

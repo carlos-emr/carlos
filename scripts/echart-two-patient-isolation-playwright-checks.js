@@ -1692,7 +1692,8 @@ async function run(s) {
       h.assert(submitted.get(`value(${RETAINED_VT_FIELDS[index]})`) === tampered[index],
         'The native Save & Exit did not submit the tampered hidden fields to the retention guard');
     }
-    h.assert(await editor.inputValue() === `${draft}\nSee Vascular Tracker Template`,
+    const completedNote = `${draft}\nSee Vascular Tracker Template`;
+    h.assert(await editor.inputValue() === completedNote,
       'Save & Exit did not append literal completion text to A\'s current note');
     for (const [id, pending] of refreshes) {
       const response = await pending;
@@ -1716,6 +1717,9 @@ async function run(s) {
     'Save & Exit accepted tampered retained fields or changed the historical NULL date');
     h.assert(sql.rows(retainedMeasurements).length === 0,
       'Save & Exit fabricated a measurement from a retained iEx or WHR value');
+    // Save the appended text while B is still protected by the snapshot. Otherwise the
+    // next step can reach beforeunload before autosave acknowledges A's new text.
+    await saveCurrentChartNote(chartA, sql, A, completedNote);
   });
 
   await s.step('A form saved after its opener navigates to B retains its reference without changing B\'s current note or clinical rows', async () => {

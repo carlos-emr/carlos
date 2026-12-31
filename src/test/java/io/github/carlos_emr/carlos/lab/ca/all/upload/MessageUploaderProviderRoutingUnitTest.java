@@ -274,4 +274,19 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
                 "Dr. Alice A First MD, Dr Bob Second M.D.", "Alice First"))).containsExactly("101", "102");
         verify(providers, never()).getProviderLikeFirstLastName("%Alice%", "Second");
     }
+
+    @Test
+    void shouldUseTheLegacyTitleLookupOnlyForAUniqueProvider_whenSpireNamesHaveNoDirectMatch() {
+        var dao = createAndRegisterMock(ProviderDao.class);
+        Provider recipient = new Provider();
+        recipient.setProviderNo("101");
+        Provider another = new Provider();
+        another.setProviderNo("102");
+        when(dao.getProviderLikeFirstLastName("dr Alice", "First")).thenReturn(List.of(recipient));
+        when(dao.getProviderLikeFirstLastName("dr Bob", "Second")).thenReturn(List.of(recipient, another));
+
+        var names = java.util.Arrays.asList(null, "Dr. Alice First MD, Bob Second, Dr.");
+        assertThat(MessageUploader.findProvidersForSpireLab(names)).containsExactly("101");
+        verify(dao).getProviderLikeFirstLastName("dr Bob", "Second");
+    }
 }

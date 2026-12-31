@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "be9d31d63ba3d67be9d6e9d86d274ab29f1e00e7",
+  "comparisonSha256": "c1d4afe565d461f270a83b19c3274cb0e99158592ceec2b3eb1d65a89e2c6651",
+  "baselineCommit": "ebd51a06a54aa3564812aa726f1b832ffcb2bac8",
+  "baselineSourceTree": "be9d31d63ba3d67be9d6e9d86d274ab29f1e00e7",
+  "baselineReportSha256": "c9c082c5e3d0d828d676d29329fce9f6d7e7fffd104e3f67dbe8c2a5a97b9988",
+  "baselineLane": "Focused provincial billing regressions, 32 test classes, 1077 passed, JDK 25, JaCoCo 0.8.16, temporary POM excludes unavailable OpenSAML transitives",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/BillingHistoryDao.java": {
+      "executableLines": 59,
+      "lines": 77.96610169491525,
+      "instructions": 73.9938080495356,
+      "branches": 64.28571428571429,
+      "sourceBlob": "b02665eaa8d33f0e0073925d772cbe6c85835605"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/BillingHistory.java": {
+      "executableLines": 36,
+      "lines": 91.66666666666667,
+      "instructions": 91.66666666666667,
+      "branches": 100.0,
+      "sourceBlob": "2285b1dcbc247949710d5b0027f267ed34eb9827"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/TeleplanClaimFields.java": {
+      "executableLines": 120,
+      "lines": 99.16666666666667,
+      "instructions": 99.29577464788733,
+      "branches": 95.77464788732394,
+      "sourceBlob": "663a3859b9b6c41352be0fa21173ad633b2983b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionActionWCB2Action.java": {
+      "executableLines": 424,
+      "lines": 80.89622641509433,
+      "instructions": 89.55392433653303,
+      "branches": 99.00990099009901,
+      "sourceBlob": "5fb8b4b80e6bd5e241df1dc8441192416666f02f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/administration/TeleplanCorrectionFormWCB.java": {
+      "executableLines": 398,
+      "lines": 14.07035175879397,
+      "instructions": 22.315592903828197,
+      "branches": 0.0,
+      "sourceBlob": "f68b65f1cc9fd32e66bd3679b840ae2fba80c432"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/data/BillingHistoryDAO.java": {
+      "executableLines": 106,
+      "lines": 91.50943396226415,
+      "instructions": 93.0715935334873,
+      "branches": 86.11111111111111,
+      "sourceBlob": "7e7b4605f3c562b54c5adc54245025f5ce1353ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBilling2Action.java": {
+      "executableLines": 455,
+      "lines": 48.13186813186813,
+      "instructions": 48.297872340425535,
+      "branches": 34.883720930232556,
+      "sourceBlob": "562e2eefe134366ca4d1b91a9685b714882efb8c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingReProcessBill2Action.java": {
+      "executableLines": 688,
+      "lines": 84.73837209302326,
+      "instructions": 85.31420765027322,
+      "branches": 91.78082191780823,
+      "sourceBlob": "6ff9187c5ad81af2ea27a739c1128cee429f807d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingView2Action.java": {
+      "executableLines": 132,
+      "lines": 71.96969696969697,
+      "instructions": 72.29862475442043,
+      "branches": 41.1764705882353,
+      "sourceBlob": "1976b768a983df3e295094b4a758e254311441db"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/quickbilling/QuickBillingBCHandler.java": {
+      "executableLines": 240,
+      "lines": 94.58333333333333,
+      "instructions": 93.22916666666667,
+      "branches": 63.1578947368421,
+      "sourceBlob": "c84e981499740b17c12c2203e7e7227d53897719"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnFormViewModelAssembler.java": {
+      "executableLines": 373,
+      "lines": 75.60321715817695,
+      "instructions": 73.79835873388042,
+      "branches": 53.07017543859649,
+      "sourceBlob": "f66476c3584021ae7f0202e9bba7e7b30187f5d6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnReviewViewModelAssembler.java": {
+      "executableLines": 417,
+      "lines": 80.0959232613909,
+      "instructions": 75.12363996043521,
+      "branches": 57.69230769230769,
+      "sourceBlob": "21fbc522695dc417684fc8c9c83a27c5d4022440"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnStatusViewModelAssembler.java": {
+      "executableLines": 384,
+      "lines": 77.60416666666667,
+      "instructions": 72.41590214067278,
+      "branches": 44.73684210526316,
+      "sourceBlob": "decaf3d6ca48b140782eb32a32519d72aa64081d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimsErrorReportImportService.java": {
+      "executableLines": 169,
+      "lines": 98.81656804733728,
+      "instructions": 99.05325443786982,
+      "branches": 97.91666666666667,
+      "sourceBlob": "eeb3b8f79b2a11fbe0bd2a30942c248218bd3afc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimsErrorReportParser.java": {
+      "executableLines": 125,
+      "lines": 98.4,
+      "instructions": 98.79310344827586,
+      "branches": 93.33333333333333,
+      "sourceBlob": "9858b934ebce1f526c6757a335abd814ce86409d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionService.java": {
+      "executableLines": 518,
+      "lines": 80.5019305019305,
+      "instructions": 84.16458852867831,
+      "branches": 85.14150943396227,
+      "sourceBlob": "c5133dde954fb13747fec046062132e76d908691"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java": {
+      "executableLines": 496,
+      "lines": 87.09677419354838,
+      "instructions": 85.62426152028358,
+      "branches": 75.87412587412588,
+      "sourceBlob": "b72d174bc517c77a119d420aa106883a57ba4f24"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/BillingOnRequestParameters.java": {
+      "executableLines": 10,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4fba10a2d1fdb41aa609aae90cd33e7c2047ad22"
+    }
+  }
+}

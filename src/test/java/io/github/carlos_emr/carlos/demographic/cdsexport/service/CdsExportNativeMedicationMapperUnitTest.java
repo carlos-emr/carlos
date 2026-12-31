@@ -33,11 +33,15 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.util.RxUtil;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.w3c.dom.Document;
 
 @Tag("unit")
 @Tag("cds-export")
@@ -268,13 +272,9 @@ class CdsExportNativeMedicationMapperUnitTest {
                                             == io.github.carlos_emr.carlos.demographic.cdsexport
                                                     .dto.CdsExportFieldAssessmentDto.Outcome
                                                     .REQUIRES_REVIEW);
-            String xml =
-                    new String(
-                            render(
-                                    CdsCategory.MEDICATIONS_AND_TREATMENTS,
-                                    x -> mapper.write(result, x)),
-                            StandardCharsets.UTF_8);
-            assertThat(xml).doesNotContain("<cds:Strength>").contains("0.0mg 125.0mg");
+            var document = medicationXml(result);
+            assertThat(values(document, "Strength")).isEmpty();
+            assertThat(values(document, "DrugDescription")).containsExactly("0.0mg 125.0mg");
         }
         // A positive decimal amount with its unit is still the Strength (Guide 10.5).
         var fields = catalogued("2.5mg");
@@ -433,15 +433,33 @@ class CdsExportNativeMedicationMapperUnitTest {
         var row = new CdsExportCapturedTextRowDto("drugs", CdsExportPatientTableSourceReader.key(51),
                 fields, Map.of("takemin", zero, "takemax", zero));
         var result = mapper.map(27, row, List.of(), Map.of());
-        String xml = new String(render(CdsCategory.MEDICATIONS_AND_TREATMENTS,
-                writer -> mapper.write(result, writer)), StandardCharsets.UTF_8);
-        assertThat(xml).contains("<cds:PrescriptionInstructions>" + text + "</cds:PrescriptionInstructions>")
-                .doesNotContain("<cds:Dosage>");
+        var document = medicationXml(result);
+        assertThat(values(document, "PrescriptionInstructions")).containsExactly(text);
+        assertThat(values(document, "Dosage")).isEmpty();
         if (frequency == null) {
-            assertThat(xml).doesNotContain("<cds:Frequency>");
+            assertThat(values(document, "Frequency")).isEmpty();
         } else {
-            assertThat(xml).contains("<cds:Frequency>" + frequency + "</cds:Frequency>");
+            assertThat(values(document, "Frequency")).containsExactly(frequency);
         }
+    }
+
+    private Document medicationXml(CdsExportNativeMedicationMapper.Result result) throws Exception {
+        byte[] xml = render(CdsCategory.MEDICATIONS_AND_TREATMENTS, writer -> mapper.write(result, writer));
+        var factory = DocumentBuilderFactory.newDefaultNSInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        factory.setAttribute(XMLConstants.ACCESS_EXTERNAL_SCHEMA, "");
+        return factory.newDocumentBuilder().parse(new ByteArrayInputStream(xml));
+    }
+
+    /** The writer can bind the CDS namespace as the default or with a prefix. */
+    private static List<String> values(Document document, String name) {
+        var nodes = document.getElementsByTagNameNS("cds", name);
+        List<String> result = new ArrayList<>();
+        for (int i = 0; i < nodes.getLength(); i++) {
+            result.add(nodes.item(i).getTextContent());
+        }
+        return result;
     }
 
     @Test
@@ -469,24 +487,18 @@ class CdsExportNativeMedicationMapperUnitTest {
         assertThat(json.path("regionalIdentifierAuthority").textValue()).isEqualTo("UNQUALIFIED");
         new CdsExportNativeFieldAssessmentValidator()
                 .requireRepresentable(List.of(medication(fields)), result.fields(), () -> {});
-        String xml =
-                new String(
-                        render(
-                                CdsCategory.MEDICATIONS_AND_TREATMENTS,
-                                x -> mapper.write(result, x)),
-                        StandardCharsets.UTF_8);
-        assertThat(xml)
+        var document = medicationXml(result);
+        assertThat(document.getDocumentElement().getTextContent())
                 .contains(
                         "CARLOS.Medication.Source.v1",
                         "CARLOS.Medication.Archived.v1",
                         "5 mg / 10 mL");
-        assertThat(xml.indexOf("ResidualInfo>")).isLessThan(xml.indexOf("DrugName>"));
-        assertThat(xml)
-                .doesNotContain(
-                        "<cds:DrugIdentificationNumber>",
-                        "<cds:Strength>",
-                        "<cds:Dosage>",
-                        "<cds:PastMedications>");
+        var residual = document.getElementsByTagNameNS("cds", "ResidualInfo").item(0);
+        var name = document.getElementsByTagNameNS("cds", "DrugName").item(0);
+        assertThat(residual.compareDocumentPosition(name)).isEqualTo(org.w3c.dom.Node.DOCUMENT_POSITION_FOLLOWING);
+        for (String absent : List.of("DrugIdentificationNumber", "Strength", "Dosage", "PastMedications")) {
+            assertThat(values(document, absent)).as(absent).isEmpty();
+        }
     }
 
     @Test
