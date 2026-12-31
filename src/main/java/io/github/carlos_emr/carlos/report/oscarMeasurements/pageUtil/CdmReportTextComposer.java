@@ -42,8 +42,6 @@ import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmTestFrequ
 /** Puts the counts of a chronic disease report into sentences in the language of the user. */
 final class CdmReportTextComposer {
 
-    private static final String ANSWER = "oscarReport.CDMReport.msgNbOfPatientsIs";
-
     private CdmReportTextComposer() {
     }
 
@@ -51,8 +49,8 @@ final class CdmReportTextComposer {
         return shares.stream().map(share -> {
             String result = counts(share.met(), share.patients()) + " " + share.percentage();
             return share.answers()
-                    ? messages.text(ANSWER, row.startDate(), row.endDate(), row.type(), share.instruction(),
-                            row.asked().value(), result)
+                    ? messages.text("oscarReport.CDMReport.msgNbOfPatientsIs", row.startDate(), row.endDate(), row.type(),
+                            share.instruction(), row.asked().value(), result)
                     : messages.text("oscarReport.CDMReport.msgNbOfPatientsMetGuideline", row.startDate(),
                             row.endDate(), row.type(), share.instruction(), result, row.asked().comparator(),
                             row.asked().value());
@@ -63,8 +61,8 @@ final class CdmReportTextComposer {
         return shares.stream().map(share -> {
             String result = counts(share.met(), share.patients()) + share.percentage();
             return share.answers()
-                    ? messages.text(ANSWER, row.startDate(), row.endDate(), row.type(), share.instruction(),
-                            row.asked().upper(), result)
+                    ? messages.text("oscarReport.CDMReport.msgNbOfPatientsIs", row.startDate(), row.endDate(), row.type(),
+                            share.instruction(), row.asked().upper(), result)
                     : messages.text("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", row.startDate(),
                             row.endDate(), row.type(), share.instruction(), row.asked().lower(), row.asked().upper(),
                             result);
@@ -75,17 +73,20 @@ final class CdmReportTextComposer {
                                   PageMessages messages) {
         List<String> lines = new ArrayList<>();
         for (CdmTestFrequency found : frequencies) {
-            lines.add(times("Exact", row, found, found.exactly(), row.asked().exactly(), messages));
-            lines.add(times("MoreThan", row, found, found.moreThan(), row.asked().moreThan(), messages));
-            lines.add(times("LessThan", row, found, found.lessThan(), row.asked().lessThan(), messages));
+            lines.add(times("oscarReport.CDMReport.msgFrequencyOfRelevantTestsExact", row, found, found.exactly(),
+                    row.asked().exactly(), messages));
+            lines.add(times("oscarReport.CDMReport.msgFrequencyOfRelevantTestsMoreThan", row, found, found.moreThan(),
+                    row.asked().moreThan(), messages));
+            lines.add(times("oscarReport.CDMReport.msgFrequencyOfRelevantTestsLessThan", row, found, found.lessThan(),
+                    row.asked().lessThan(), messages));
             lines.add("");
         }
         return lines;
     }
 
-    private static String times(String kind, CdmReportRow<Frequency> row, CdmTestFrequency found, int count,
+    private static String times(String key, CdmReportRow<Frequency> row, CdmTestFrequency found, int count,
                                 int asked, PageMessages messages) {
-        return messages.text("oscarReport.CDMReport.msgFrequencyOfRelevantTests" + kind, row.startDate(),
+        return messages.text(key, row.startDate(),
                 row.endDate(), row.type(), found.instruction(),
                 (double) count + "/" + (double) found.patients() + " (" + found.percentage(count) + "%)",
                 Integer.toString(asked));

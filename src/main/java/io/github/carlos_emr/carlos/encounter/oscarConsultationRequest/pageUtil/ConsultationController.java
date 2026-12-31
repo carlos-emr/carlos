@@ -115,7 +115,8 @@ public class ConsultationController {
         try {
             return new SimpleDateFormat("yyyy-MM-dd").parse(text);
         } catch (ParseException _) {
-            messages.addError(LIST_TEXTS + "msgDateNotRead", messages.text(LIST_TEXTS + label));
+            messages.addError("encounter.oscarConsultationRequest.ViewConsultationRequests.msgDateNotRead",
+                    messages.text(LIST_TEXTS + label));
             return null;
         }
     }

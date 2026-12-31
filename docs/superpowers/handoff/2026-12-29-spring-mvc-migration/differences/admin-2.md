@@ -23,6 +23,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Missing or unreadable `year`, `month` or `delta`: 400, before 500. The recordings show the 500.
   - Missing `type`: the date goes into the field for the service date, as with an unknown one; before 500.
   Tests: `CalendarPopupJspIntegrationTest`.
+- admin-2-5 `/admin/ProviderUpdate`. If the save fails, nothing is stored and the general error page with an incident number appears; before, the page "update failed" with the provider number, status 200. With shared sites on, a request without the field
+  `sites` is a 400; before, it took every site from the provider that the administrator may assign. The page always sends the field, also when every box is cleared. The billing centre, the official names and the sites are stored together with
+  the record or not at all. Recordings: not seen.
+- admin-2-6 The names of the roles. In English, the message for a name that cannot be saved is "You can NOT save the role" without the red colour of "NOT", as in the other four languages. A text that Java code names has no markup.
+  Test: `RoleJspIntegrationTest`, `MessageMarkupUnitTest`.
 
 ## Found, not changed
 
