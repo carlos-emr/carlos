@@ -81,10 +81,11 @@ public class BcFeeScheduleService {
         return Optional.ofNullable(fees.find(id));
     }
 
-    /** @return the fees that the code had, has and will have, by their first day */
+    /** @return the fees that exactly this code had, has and will have, by their first day */
     @Transactional(readOnly = true)
     public List<BillingService> feesOf(String code) {
-        return fees.findBillingCodesByCode(code, BillingServiceDao.BC);
+        return fees.findByServiceCode(code).stream().filter(fee -> BillingServiceDao.BC.equals(fee.getRegion())).toList()
+                .reversed();
     }
 
     /**
@@ -93,7 +94,7 @@ public class BcFeeScheduleService {
      * @return {@code false} if the code is in use; nothing is stored then
      */
     public boolean add(String code, String description, String price) {
-        if (!codesBeginningWith(code, true).isEmpty()) {
+        if (!feesOf(code).isEmpty()) {
             return false;
         }
         BillingService fee = new BillingService();

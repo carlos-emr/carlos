@@ -173,6 +173,10 @@ public class FeeScheduleController {
     }
 
     private boolean add(String code, ServiceCodeForm form, PageMessages messages, Model model) {
+        if (form.code().isEmpty()) {
+            model.addAttribute(MESSAGE, messages.text("billing.bc.fee.codeMissing"));
+            return false;
+        }
         if (!BcFeeScheduleService.isPrice(form.value())) {
             model.addAttribute(MESSAGE, messages.text("billing.bc.fee.invalidPrice"));
             return false;

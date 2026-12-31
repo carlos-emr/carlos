@@ -105,6 +105,26 @@ class BcFeeScheduleServiceIntegrationTest {
         assertThat(stored()).hasSize(1);
     }
 
+    /** "A1" is free although "A10" exists, and the page of "A1" must not offer the price of "A10" for a change. */
+    @Test
+    void shouldTellACode_fromTheCodesThatBeginWithIt() {
+        store("AFAKE10", "10.00", TODAY, "BC");
+        store("AFAKE1", "99.00", TODAY, "ON");
+
+        assertThat(schedule.add("AFAKE1", "FAKE service", "12.34")).isTrue();
+
+        assertThat(codes(schedule.feesOf("AFAKE1"))).containsExactly("AFAKE1 12.34");
+    }
+
+    @Test
+    void shouldAddNothing_whenTheCodeHasAFeeThatBeginsLater() {
+        store("AFAKE", "10.00", TODAY.plusDays(1), "BC");
+
+        assertThat(schedule.add("AFAKE", "FAKE other", "12.34")).isFalse();
+
+        assertThat(stored()).hasSize(1);
+    }
+
     @Test
     void shouldChangeOneFeeOnly_whenTheCodeHasSeveral() {
         store("00100", "10.00", LocalDate.of(2024, 1, 1), "BC");

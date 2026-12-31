@@ -221,6 +221,16 @@ class FeeScheduleControllerUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"billingAddCode", "billingAddPrivateCode"})
+    void shouldAskForACode_whenNoneWasTyped(String address) throws Exception {
+        send("POST", address, "code", " ", "desc", "FAKE service", "value", "1.00");
+
+        assertPage(address);
+        assertThat(request.getAttribute("returnMessage")).isEqualTo("Enter a service code.");
+        verifyNoInteractions(schedule);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"billingAddCode", "billingAddPrivateCode"})
     void shouldSayThatTheCodeIsInUse_whenItWasNotAdded(String address) throws Exception {
         send("POST", address, "code", "FAKE1", "desc", "FAKE service", "value", "1.00");
 
