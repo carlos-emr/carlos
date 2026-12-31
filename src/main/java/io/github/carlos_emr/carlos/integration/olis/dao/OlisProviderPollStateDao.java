@@ -89,6 +89,16 @@ public class OlisProviderPollStateDao extends AbstractDaoImpl<OlisProviderPollSt
     }
 
     /**
+     * Reads a polling target and locks its row until the transaction ends. Whoever writes a target writes the whole row,
+     * so without the lock a change that somebody else stores in between would be undone.
+     *
+     * @return OlisProviderPollState the target, or {@code null} if it is gone
+     */
+    public OlisProviderPollState findForUpdate(Long id) {
+        return entityManager.find(OlisProviderPollState.class, id, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    /**
      * Locks the row of a polling target until the transaction ends and reads it anew, because a poll may have moved its
      * start and its continuation pointer since the target was read.
      *

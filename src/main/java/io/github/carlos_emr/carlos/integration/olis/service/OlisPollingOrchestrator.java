@@ -621,7 +621,7 @@ public class OlisPollingOrchestrator {
     private boolean saveProgress(
             Long targetId, Instant knownStart, Instant newStart, boolean finished, String trouble, String actor) {
         return Boolean.TRUE.equals(requiresNewTx.execute(status -> {
-            OlisProviderPollState fresh = pollStateDao.find(targetId);
+            OlisProviderPollState fresh = pollStateDao.findForUpdate(targetId);
             if (fresh == null || !knownStart.equals(fresh.getLastPollTimestamp())) {
                 return false;
             }
@@ -673,7 +673,7 @@ public class OlisPollingOrchestrator {
     private void markTargetFailed(Long targetId, String errorCategory) {
         String safeCategory = sanitizeErrorCategory(errorCategory);
         requiresNewTx.executeWithoutResult(status -> {
-            OlisProviderPollState fresh = pollStateDao.find(targetId);
+            OlisProviderPollState fresh = pollStateDao.findForUpdate(targetId);
             if (fresh != null) {
                 fresh.setLastRunStatus("FAILED");
                 fresh.setLastErrorCategory(safeCategory);
