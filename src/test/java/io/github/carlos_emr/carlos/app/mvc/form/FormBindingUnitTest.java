@@ -18,6 +18,8 @@ import java.util.Locale;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -92,6 +94,7 @@ class FormBindingUnitTest {
         }
 
         /** No request may reach what is behind this. */
+        @Valid
         public Inner getInner() {
             return INNER;
         }
@@ -99,6 +102,7 @@ class FormBindingUnitTest {
 
     /** Something the form can lead to. */
     public static class Inner {
+        @Size(max = 9)
         private String secret;
 
         public void setSecret(String secret) {
@@ -127,7 +131,7 @@ class FormBindingUnitTest {
         }
 
         @PostMapping("/changeable")
-        public void changeable(@ModelAttribute ChangeableForm form, HttpServletResponse response) {
+        public void changeable(@Valid @ModelAttribute ChangeableForm form, HttpServletResponse response) {
             seen = form;
         }
 
@@ -374,7 +378,7 @@ class FormBindingUnitTest {
     void shouldFindNothing_forMissingText() throws Exception {
         ChangeableForm form = new ChangeableForm();
         form.setName(null);
-        WebDataBinder binder = new FormDataBinderFactory(List.of())
+        WebDataBinder binder = new FormDataBinderFactory(List.of(), null)
                 .createBinder(new ServletWebRequest(new MockHttpServletRequest()), form, "form");
 
         assertThat(binder.getBindingResult().getFieldValue("name")).isNull();
@@ -386,7 +390,7 @@ class FormBindingUnitTest {
             Locale.class, StringBuilder.class, Inner.class, Object.class, MultipartFile.class, char.class, double.class})
     @DisplayName("should make nothing else of a text")
     void shouldRefuse_otherTypes(Class<?> type) throws Exception {
-        WebDataBinder binder = new FormDataBinderFactory(List.of())
+        WebDataBinder binder = new FormDataBinderFactory(List.of(), null)
                 .createBinder(new ServletWebRequest(new MockHttpServletRequest()), null, "value");
 
         for (Object source : new Object[] {"java.lang.String", new String[] {"java.lang.String"}, ""}) {

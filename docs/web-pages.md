@@ -47,9 +47,10 @@ public class ClinicNoticesController {
 
     @PostMapping("/admin/ClinicNoticesSave")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String save(@ModelAttribute ClinicNoticeForm form, LoggedInInfo user, PageMessages messages, Model model) {
-        if (StringUtils.isBlank(form.title())) {
-            messages.addFieldError("title", "admin.clinicNotices.msgTitleMissing");
+    public String save(@Valid @ModelAttribute ClinicNoticeForm form, BindingResult problems, LoggedInInfo user,
+                       PageMessages messages, Model model) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
             return page(model);
         }
         notices.save(user, form.title(), form.urgent());
@@ -65,7 +66,13 @@ public class ClinicNoticesController {
 
 ```java
 /** What the form sends. */
-public record ClinicNoticeForm(String title, boolean urgent) {
+public record ClinicNoticeForm(
+        @Label("encounter.guidelinelist.title")
+        @NotBlank(message = "errors.required")
+        @Size(max = 60, message = "errors.maxlength")
+        String title,
+
+        boolean urgent) {
 }
 ```
 
@@ -75,7 +82,7 @@ public record ClinicNoticeForm(String title, boolean urgent) {
 - Each handler says [who may use it](#who-may-use-a-page). The right is checked before the handler is called.
 - Each operation has an address of its own. What changes something is a [`@PostMapping`](#http-methods-and-operations).
 - [The form class](#form-objects) has exactly the fields of the form. Whoever sends a request can fill in all of them,
-  so it is never an entity.
+  so it is never an entity. [The rules](#rules-for-the-values) on its fields are checked before the handler runs.
 - After a write the browser is redirected, so that a reload does not write again.
 - Nothing else uses a controller, not even another controller. What they share is in a service or a class of its own.
 
@@ -95,7 +102,7 @@ public record ClinicNoticeForm(String title, boolean urgent) {
 <body>
 <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ClinicNoticesSave" method="post">
     <carlos:messages value="${fieldErrors.title}" cssClass="errorMessage"/>
-    <label for="title"><fmt:message key="admin.clinicNotices.labelTitle"/></label>
+    <label for="title"><fmt:message key="encounter.guidelinelist.title"/></label>
     <input id="title" name="title" type="text" value="${carlos:forHtmlAttribute(clinicNoticeForm.title)}">
     <input id="urgent" name="urgent" type="checkbox" value="true"<c:if test="${clinicNoticeForm.urgent}"> checked</c:if>>
     <label for="urgent"><fmt:message key="admin.clinicNotices.labelUrgent"/></label>
@@ -124,15 +131,26 @@ this page and these tests, ready to run:
 private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
 private final ClinicNoticeService notices = mock(ClinicNoticeService.class);
 private final ClinicNoticesController controller = new ClinicNoticesController(notices);
+private MockHttpServletRequest sent;
 
 @Test
-void shouldShowTheFormAgain_whenTheTitleIsMissing() {
-    PageMessages messages = PageRequests.messageKeys();     // shows the key of a text in place of the text
+void shouldGoBackToTheList_afterSaving() {
+    BindingResult problems = PageRequests.noProblems();
+    PageMessages messages = PageRequests.messages();
 
-    String answer = controller.save(new ClinicNoticeForm(" ", true), new LoggedInInfo(), messages, new ConcurrentModel());
+    String answer = controller.save(new ClinicNoticeForm("FAKE Closed on Friday", true), problems, new LoggedInInfo(),
+            messages, new ConcurrentModel());
 
-    assertThat(answer).isEqualTo("admin/clinicNotices");
-    assertThat(messages.fieldErrors()).containsEntry("title", List.of("admin.clinicNotices.msgTitleMissing"));
+    assertThat(answer).isEqualTo("redirect:/admin/ClinicNotices");
+}
+
+@Test
+void shouldShowTheFormAgain_whenTheTitleIsMissing() throws Exception {
+    when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+
+    assertThat(sendForm(" ").getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/clinicNotices.jsp");
+
+    assertThat(sent.getAttribute("fieldErrors")).isEqualTo(Map.of("title", List.of("Title is required")));
     verify(notices, never()).save(any(), any(), anyBoolean());
 }
 
@@ -140,7 +158,7 @@ void shouldShowTheFormAgain_whenTheTitleIsMissing() {
 void shouldSaveWhatTheFormSends_whenTheUserMayWrite() throws Exception {
     when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
 
-    assertThat(sendForm().getRedirectedUrl()).isEqualTo("/carlos/admin/ClinicNotices");
+    assertThat(sendForm("FAKE Closed on Friday").getRedirectedUrl()).isEqualTo("/carlos/admin/ClinicNotices");
 
     verify(notices).save(any(), eq("FAKE Closed on Friday"), eq(true));
 }
@@ -149,24 +167,24 @@ void shouldSaveWhatTheFormSends_whenTheUserMayWrite() throws Exception {
 void shouldSaveNothing_whenTheUserMayOnlyRead() throws Exception {
     when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
 
-    assertThat(sendForm().getStatus()).isEqualTo(403);
+    assertThat(sendForm("FAKE Closed on Friday").getStatus()).isEqualTo(403);
 
     verifyNoInteractions(notices);
 }
 
-private MockHttpServletResponse sendForm() throws Exception {
+private MockHttpServletResponse sendForm(String title) throws Exception {
     try (PageServletFixture pages = PageServletFixture.with(rights, ClinicNoticesController.class, () -> controller)) {
-        MockHttpServletRequest request = pages.signedIn("POST", "/admin/ClinicNoticesSave");
-        request.setParameter("title", "FAKE Closed on Friday");
-        request.setParameter("urgent", "true");
-        return pages.send(request);
+        sent = pages.signedIn("POST", "/admin/ClinicNoticesSave");
+        sent.setParameter("title", title);
+        sent.setParameter("urgent", "true");
+        return pages.send(sent);
     }
 }
 ```
 
-- A handler is an ordinary method. Call it to test what it does.
+- A handler is an ordinary method. Call it to test what it does. Nothing checks the rules of the form then.
 - `PageServletFixture` is the real page servlet without a container. Send a request through it to test what the
-  annotations say: the address, the right and the form.
+  annotations say: the address, the right, the form and its rules.
 - [Testing a page](#testing-a-page) has the tools for the JSP, for a container and for a browser.
 
 ## What a handler can take
@@ -179,8 +197,8 @@ private MockHttpServletResponse sendForm() throws Exception {
 | `Locale` | The language of the page |
 | `Model` | The values for the JSP. Each becomes a request attribute |
 | `PageMessages` | [Messages](#messages) for the user |
-| `@ModelAttribute XxxForm` | [The form object](#form-objects) |
-| `BindingResult` | Directly after the form object: the values that could not be read |
+| `@ModelAttribute XxxForm` | [The form object](#form-objects). With `@Valid` if its fields have [rules](#rules-for-the-values) |
+| `BindingResult` | Directly after the form object: the values that could not be read or break a rule |
 | `@RequestParam("name")`, `@PathVariable("name")` | One value of the request or of the address |
 | `@RequestParam("file") MultipartFile`, `List<MultipartFile>` | [Uploaded files](#uploads) |
 
@@ -210,18 +228,8 @@ contains an entity: a sender could then also set what the page does not show.
   field is an empty text.
 - Nothing is guessed. `7 mg`, `7.5` for a whole number, two texts for one number and `12,5` on an English page are not
   readable.
-- An unreadable value is a 400. To show the page again instead, take a `BindingResult` directly after the form:
-
-  ```java
-  public String save(@ModelAttribute ClinicNoticeForm form, BindingResult problems, PageMessages messages, Model model) {
-      messages.addErrors(problems);
-      if (messages.hasErrors()) {
-          return page(model);
-      }
-      …
-  }
-  ```
-
+- An unreadable value is a 400. To show the page again instead, take a `BindingResult` directly after the form, as
+  [the controller above](#the-controller) does, and give it to `messages.addErrors(problems)`.
 - There is no type for a date. Take a `String` and let the service read it.
 - The component of a record has exactly the name that the form sends. With setters the first letter can have either
   case. Names such as `patient.name` or `rows[3]` lead nowhere.
@@ -259,6 +267,80 @@ sender adds, and an `HttpSession` hides what is read from the session. CARLOS do
   [The test](../src/test/java/io/github/carlos_emr/carlos/report/pageUtil/DbManageProviderControllerUnitTest.java) shows these
   requests. A single box that is missing still means "off", and for a caller outside CARLOS a missing field keeps the meaning
   that it has today.
+
+### Rules for the values
+
+What a value has to look like is written on the field of the form class, with the annotations of Bean Validation
+(`jakarta.validation.constraints`), and the handler takes the form with `@Valid`. A value that breaks a rule is treated
+like one that cannot be read: a 400, or the page again if the handler takes a `BindingResult`.
+
+```java
+public record ReminderForm(
+        @Label("admin.reminders.labelFirst") @NotNull(message = "errors.required") Integer firstDay,
+        @Label("admin.reminders.labelLast") @NotNull(message = "errors.required") @Max(value = 365, message = "errors.max")
+        Integer lastDay,
+        @NotEmpty(message = "admin.reminders.msgNobody")
+        List<@Pattern(regexp = "[^,]+,[^,]+", message = "admin.reminders.msgNobody") String> checked) {  // "nurse,3"
+
+    @AssertTrue(message = "admin.reminders.msgOrder")       // a rule between two fields
+    public boolean isInOrder() {
+        return firstDay <= lastDay;
+    }
+
+    public List<@Valid Recipient> getRecipients() {         // the parts of a text have rules of their own
+        return checked.stream().map(text -> text.split(",")).map(part -> new Recipient(part[0], part[1])).toList();
+    }
+}
+
+public record Recipient(
+        @NotBlank(message = "admin.reminders.msgNobody") String role,
+        @WholeNumber(min = 1, max = 9, message = "admin.reminders.msgTeam") String team) {
+}
+```
+
+- The rules are checked in three steps, and a step with an error is the last one: the fields of the form; the fields of
+  its parts; the rules between fields. So a method of the form never meets a value that cannot be read or breaks a rule,
+  and may calculate with it as above. The getters of parts are asked together, and so are the rules between fields;
+  none can rely on another.
+- The user therefore reads about the fields first, and about a rule between fields only when all fields are in order. An
+  existing page that shows both at once needs an entry in [the differences](spring-mvc-migration.md#differences) when
+  its checks become rules of the form.
+- Except for `@NotNull`, `@NotBlank` and `@NotEmpty`, a rule accepts `null`. A method of the form meets `null` for a
+  missing field that has none of these three.
+- `@NotBlank` also refuses a text of wide or unusual spaces, which `trim()` leaves over.
+- A number is an `Integer`, a `Long` or a `BigDecimal` field, with `@Min`, `@Max` or `@Positive`. If the page tells a
+  missing number from an unreadable one, or if it is a part of a text, it is a text with `@WholeNumber`, which reads
+  what `Integer.parseInt` reads. The number rules of the library stop the start there: they calculate with all digits
+  that somebody sends, and twice as many take four times as long.
+- `message` is a key of the `oscarResources` files. The user reads the text in the language of the page. It is needed
+  only if the handler takes `BindingResult` and `PageMessages`, because nobody sees it otherwise.
+- `{0}` in a text is the name of the field: the text of its `@Label`, which is the key that the page uses for the
+  field. The attributes of the rule follow in alphabetical order. `@Size` and `@WholeNumber` have `{1}` for `max` and
+  `{2}` for `min`, `@Max` has `{1}` for `value`. The texts `errors.range` and `errors.minlength` have the smaller number
+  as `{1}` and say something wrong with `@Size`; `errors.maxlength` is right.
+- A field has one error at a time: that it cannot be read, or else the first broken rule in the order in which they are
+  written. So `@NotBlank` comes first, then `@WholeNumber`, and then `@WholeNumber(min = 1)` with a text of its own.
+  All rules of a field are asked, though: a rule of your own has to stand any text.
+- An error of a field is in `fieldErrors`. That of a part or of a rule between fields is in `actionErrors`. A page that
+  shows all in one list uses `<carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="…"/>`.
+- [The right](#who-may-use-a-page) is checked before the form is filled in. A right that the handler checks itself also
+  comes first: ask for it, then look at `problems`.
+- What needs the database or another service, such as whether a name is taken, is checked by the service.
+- A second operation that accepts less or more has a form class of its own. There are no groups.
+
+What a form can have is a closed list. It goes for the fields and the getters of the form and of its parts:
+
+- text, numbers, booleans, enums, dates and uploaded files, alone, in an array or in a `List`. A field that the request
+  fills in has one of [the types above](#form-objects);
+- its parts, which are other classes made for a form and with rules of their own: `@Valid Row` or `List<@Valid Row>`.
+
+A method that is no getter, such as `rowsByName()`, can give anything else, and nothing checks that.
+
+A rule is on a field, and a rule between fields on a `boolean isX()`. `@Valid` is on a field, or on a `getX()` of the
+form itself, which can have another rule such as `@NotEmpty` beside it. There must be no field with the name `x` then,
+because the library asks for both together. Every other shape and place stops the start, and the message names it. So
+does a rule on a `@RequestParam` or behind `@FormField`, `@Valid` on a class without rules, a class with rules without
+`@Valid`, a rule that does not fit the type of its field, and a missing text or label.
 
 ## What a handler answers
 
@@ -344,7 +426,7 @@ the headers against caches and guessed types. Some older addresses still send a 
 | `addError(key, values…)`, `addNote(key, values…)` | A message from the `oscarResources` files, with values for `{0}`, `{1}` |
 | `addErrorText(text)`, `addNoteText(text)` | A sentence that is complete already |
 | `addFieldError(field, key, values…)` | An error that belongs to a field |
-| `addErrors(problems)`, `addErrors(refused)` | The unreadable values of a form object, or the reasons why an upload was refused |
+| `addErrors(problems)`, `addErrors(refused)` | The unreadable and refused values of a form object, or the reasons why an upload was refused |
 | `text(key, values…)` | Only the translated text |
 | `hasErrors()` | Whether an error was added |
 
@@ -802,11 +884,12 @@ this list. An operation that moved to an address of its own needs the entries of
 The classes are in `src/test/java/io/github/carlos_emr/carlos/app/mvc/`, `JspRenderServer` in
 `src/test/java/io/github/carlos_emr/carlos/test/web/`.
 
-Cover at least: the page for a user with the right, the refusal without it, the values that are missing or unreadable,
-and that nothing was saved in the refused cases. The route table already holds the HTTP methods. A family of pages also
-needs the 404 for an unknown name. With `JspRenderServer` check that a page shows its values encoded. For browser checks
-read [Clinical workflow browser checks](ui-tests/clinical-workflow-browser-checks.md); `scripts/playwright-suite.json`
-lists them.
+Cover at least: the page for a user with the right, the refusal without it, the values that are missing, unreadable or
+against a rule, and that nothing was saved in the refused cases. `PageRequests.call(controller, "save", request,
+response)` calls a handler with a form from the request and checks its rules, but not the right. The route table
+already holds the HTTP methods. A family of pages also needs the 404 for an unknown name. With `JspRenderServer` check
+that a page shows its values encoded. For browser checks read [Clinical workflow browser
+checks](ui-tests/clinical-workflow-browser-checks.md); `scripts/playwright-suite.json` lists them.
 
 Four tests look at all controllers. `PageControllerWiringUnitTest` finds a constructor argument that no bean fits, or
 more than one; without it, the page would only fail when somebody opens it. For a bean that may be missing or is made
@@ -857,7 +940,7 @@ A medical form that is installed as a package needs no controller. The addresses
 | `@EnableWebMvc` | The lists of arguments and answers are written out in `app/mvc`, and nothing else is accepted | With `@EnableWebMvc` an application can add kinds of arguments, but take none away. The last one in Spring's list fills in any object from the request |
 | `MultipartResolver` | CARLOS reads [the uploads](#uploads) itself | Spring stores all files before it looks for the handler, also those of a user without the right. The container and Spring accept empty files, and they answer a refused form themselves, where the user should read the reason on the page |
 | Spring Security's proxies, `@PreAuthorize` on a controller | An interceptor has Spring Security check [the three marks](#who-may-use-a-page) | A proxy is called with the finished arguments. A user without the right would first get answers about the values of the form |
-| `@Valid` | The handler or the service checks the values | No validator is set up, so `@Valid` and `@NotNull` check nothing |
+| `@Valid` | It works on form objects only. [The message of a rule](#rules-for-the-values) is a key of the text files, and a field gets one error at a time. Methods of the form are asked after its fields. `@Validated` and groups are refused | The library would evaluate expressions in a message and put the refused value into the error, which can be about a patient. The user corrects one thing at a time in a field. The library checks in no order, and a method would have to expect every text |
 | `ResponseEntity`, `@ResponseBody` | [`JsonResponseWriter` and `ReportPdfResponse`](#downloads-and-json) | Spring would choose the format by the header `Accept` and refuse a request for it. For an address such as `x.do` it would also add a file name to the answer |
 | `MockMvc` | [`PageServletFixture`](#testing-a-page) | `MockMvc` always creates a `DispatcherServlet` of its own, so the page servlet would not be tested |
 

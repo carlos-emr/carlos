@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,7 +41,7 @@ import org.springframework.web.util.ServletRequestPathUtils;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
-import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
+import io.github.carlos_emr.carlos.app.mvc.form.FormRules;
 
 /**
  * Finds the one handler method that declares an address.
@@ -58,7 +59,12 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             new ConcurrentHashMap<>(Map.of(AddressAnswer.HANDLER, PageRoute.of(AddressAnswer.HANDLER)));
     private final Map<RequestMappingInfo, Set<RequestMethod>> accepted = new ConcurrentHashMap<>();
     private final Map<RequestMappingInfo, Province> provinces = new ConcurrentHashMap<>();
+    private final FormRules rules;
     private Set<String> exactAddresses = Set.of();
+
+    PageHandlerMapping(FormRules rules) {
+        this.rules = rules;
+    }
 
     @Override
     public void afterPropertiesSet() {
@@ -117,7 +123,7 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
             return null;
         }
         RequestMapping declared = annotation.synthesize();
-        PageDeclaration.check(method, handlerType, declared);
+        PageDeclaration.check(method, handlerType, declared, rules);
         routes.put(method, PageRoute.of(method));
         RequestMappingInfo address = RequestMappingInfo.paths(declared.path()).methods(declared.method())
                 .options(options).build();
@@ -148,9 +154,12 @@ final class PageHandlerMapping extends RequestMappingInfoHandlerMapping {
         });
         exactAddresses = Set.copyOf(exact);
         // Read once now, so that a mistake in a declaration stops the start instead of a request.
-        for (HandlerMethod handler : handlers.values()) {
-            FormShape.of(handler.getBeanType());
-            PageAttributes.names(handler.getBeanType());
+        for (Class<?> controller : handlers.values().stream().map(HandlerMethod::getBeanType).collect(Collectors.toSet())) {
+            List<String> mistakes = FormRules.mistakes(controller);
+            if (!mistakes.isEmpty()) {
+                throw new InvalidPageException(controller.getName(), String.join("; ", mistakes));
+            }
+            PageAttributes.names(controller);
         }
         super.handlerMethodsInitialized(handlers);
     }

@@ -71,6 +71,12 @@ a fallback.
   EL resolver of its own. The EL functions
   in `carlos-tag.tld` and `integration-tags.tld` are static `String` methods (`SafeEncode`) and do
   not touch the EL API. displaytag, removed in #5472, used no EL classes either.
+- **Hibernate Validator** checks [the rules on form objects](web-pages.md#rules-for-the-values). It uses EL only to
+  build the text of a broken rule. `FormValidator` replaces that part: the message of a rule is a key of the text files
+  and is never evaluated. So the library needs no EL implementation in the WAR, and nothing that a user typed reaches
+  one. Hibernate ORM finds the library as well and would create a validator that builds texts with EL. Every
+  `LocalContainerEntityManagerFactoryBean` therefore has the validation mode `NONE`, which `EntityValidationUnitTest`
+  checks.
 - **Run-time behaviour is unchanged:** because of the class-loader filter, JSPs were already
   evaluated by Tomcat's EL 6 before this change.
 
