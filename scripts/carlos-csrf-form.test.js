@@ -389,8 +389,7 @@ function settle() {
 test('carlosPostForm submits the fields and the page token in one task', async () => {
   const helper = loadHelper({ pageToken: 'PAGE-TOKEN' });
 
-  // No await: a click handler that builds and submits a form must already
-  // have sent it with the token before any observer could run.
+  // The click handler must submit with the token before an observer can run.
   helper.window.carlosPostForm('/carlos/billing/CA/ON/BillingDeleteNoAppt',
     { billing_no: '42', demographic_no: '700052', dboperation: 'delete_bill', hotclick: 0 },
     { target: 'unbill_popup' });
