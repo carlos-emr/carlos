@@ -1,4 +1,7 @@
 name: Publish Release
+# Qualification checks the latest build for this tag. A promotion checks that
+# same evidence while it is running, so distinguish the two in the Actions API.
+run-name: ${{ inputs.qualification_run_id != '' && 'Promote' || 'Build' }} release ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
