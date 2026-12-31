@@ -333,14 +333,25 @@ function findForms(root, includeStandards) {
   return { forms, distinct: seen.size };
 }
 
-/** Per-bucket form counts, split into overlay forms and the rest (flow layouts). */
-function summarise(results) {
+/** Only counts and fixed bucket labels belong on stdout. Paths and errors stay in the --out report. */
+function publicSummary(distinct, results) {
+  let errors = 0, unstableRepeatRenders = 0;
+  const declaredDoctype = { controls: 0, moved: 0, incomparable: 0 };
   const tables = { overlay: new Map(), other: new Map() };
   for (const result of results) {
-    if (result.error) continue;
     // A form whose script lays it out differently on two renders of the same HTML says nothing
     // about the document mode; count it apart rather than as a mode change.
-    const unstable = result.repeat && result.repeat.moved > 0;
+    const unstable = result.repeat?.moved > 0;
+    if (unstable) unstableRepeatRenders++;
+    if (result.error) {
+      errors++;
+      continue;
+    }
+    if (!result.changed) {
+      declaredDoctype.controls += result.emulated.controls || 0;
+      declaredDoctype.moved += result.emulated.moved || 0;
+      if (result.emulated.domMismatch) declaredDoctype.incomparable++;
+    }
     const table = tables[result.carlos && result.carlos.overlay ? 'overlay' : 'other'];
     for (const [variant, key] of [['Doctype alone (B)', 'carlos'], ['Compatibility layer (C)', 'emulated']]) {
       const label = unstable ? 'unstable between two authored renders' : bucket(result[key]);
@@ -349,7 +360,9 @@ function summarise(results) {
       table.set(label, row);
     }
   }
-  return Object.fromEntries(Object.entries(tables).map(([name, rows]) => [name, Object.fromEntries([...rows.entries()].sort())]));
+  const forms = Object.fromEntries(Object.entries(tables).map(([name, rows]) =>
+    [name, Object.fromEntries([...rows.entries()].sort())]));
+  return { distinct, rendered: results.length, errors, declaredDoctype, unstableRepeatRenders, forms };
 }
 
 async function main(argv) {
@@ -363,7 +376,7 @@ async function main(argv) {
     else if (arg === '--limit') args.limit = Number(argv[++i]);
     else if (arg === '--all') args.all = true;
     else if (!args.dir && !arg.startsWith('--')) args.dir = arg;
-    else throw new Error('unexpected survey argument: ' + arg);
+    else throw new Error('Unexpected survey argument');
   }
   if (!Number.isSafeInteger(args.workers) || args.workers < 1 || !args.dir
       || (args.limit !== Infinity && (!Number.isSafeInteger(args.limit) || args.limit < 1))
@@ -379,22 +392,17 @@ async function main(argv) {
   console.error(`${distinct} distinct forms; ${forms.filter((f) => f.changed).length} get CARLOS's doctype; rendering ${selected.length}`);
   const results = await survey(selected, { javaScript, media: args.media, workers: args.workers,
     onProgress: (done, total) => { if (done % 50 === 0 || done === total) console.error(`${done}/${total}`); } });
-  const noisy = results.filter((r) => r.repeat && r.repeat.moved > 0).length;
-  console.log(JSON.stringify({ distinct, rendered: results.length, errors: results.filter((r) => r.error).length,
-    declaredDoctype: results.filter((r) => !r.changed && !r.error).reduce((totals, r) => ({
-      controls: totals.controls + (r.emulated.controls || 0), moved: totals.moved + (r.emulated.moved || 0),
-      incomparable: totals.incomparable + (r.emulated.domMismatch ? 1 : 0)
-    }), { controls: 0, moved: 0, incomparable: 0 }),
-    unstableBetweenTwoAuthoredRenders: noisy, forms: summarise(results) }, null, 2));
+  console.log(JSON.stringify(publicSummary(distinct, results), null, 2));
   if (args.out) fs.writeFileSync(args.out, JSON.stringify(results, null, 1));
   if (!distinct || results.some((r) => r.error)) process.exitCode = 1;
 }
 
-module.exports = { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket, compare, QUIRKS_UA_RULES };
+module.exports = { readForm, carlosDocumentString, addPxToUnitlessLengths, quirksEmulation, bucket, compare,
+  publicSummary, QUIRKS_UA_RULES };
 
 if (require.main === module) {
-  main(process.argv.slice(2)).catch((error) => {
-    console.error(error.message || error);
+  main(process.argv.slice(2)).catch(() => {
+    console.error('eForm survey failed. Check the arguments, Chromium installation and access to the input and output files.');
     process.exitCode = 1;
   });
 }

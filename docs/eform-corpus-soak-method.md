@@ -42,6 +42,12 @@ the [compatibility layer](eform-oscar19-compatibility.md#document-mode) (C).
 It models the CSS changes and shares the production stylesheet. It does not
 run jsoup, populate patient values or produce PDF files.
 
+The JSON summary on standard output reports counts by layout and movement.
+`unstableRepeatRenders` replaces `unstableBetweenTwoAuthoredRenders`. It counts
+each form once if a control moved between two renders of the original HTML.
+The detailed `--out` file is unchanged. Keep it private because it includes
+form paths and rendering errors.
+
 For overlays, compare field positions relative to the scanned page. A change
 over 2 CSS pixels in position, width or height counts as movement. Review the
 paths with movement in `emulated`, especially `far` (over 10 pixels), and
