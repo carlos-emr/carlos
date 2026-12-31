@@ -1773,7 +1773,7 @@
 <fmt:message key="provider.providerpreference.signatureStamp.msgDeleteError" var="_sigDeleteError"/>
 <fmt:message key="provider.providerpreference.signatureStamp.noSigUploaded" var="_sigNoSigUploaded"/>
 <fmt:message key="provider.providerpreference.signatureStamp.btnDelete" var="_sigBtnDelete"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-VVrg88lm/MExnUeRanV1V79k6N7mKDMV/74F573LKqlFeQWrsaWSov4g5nPN6Ihd"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerSignatureStamp.js" integrity="sha384-fAyEuAWBS/W1Kjq649PWEFR7BBr8xNlcS8e5MaGy470KQxKif5jUxj1M5A71sSkM"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-select-first="${carlos:forHtmlAttribute(_sigSelectFirst)}"
         data-upload-success="${carlos:forHtmlAttribute(_sigUploadSuccess)}"

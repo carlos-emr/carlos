@@ -256,16 +256,16 @@ async function workflow(s) {
     const response = await api.get(stampUrl);
     try { return response.status(); } finally { await response.dispose(); }
   }
-  async function stampAction(method, extra = {}) {
-    const response = await api.post(h.appUrl(config.baseUrl, '/provider/providerSignatureStamp'), {
-      headers: {'CSRF-TOKEN': csrf}, form: {method, 'CSRF-TOKEN': csrf, ...extra},
+  async function stampAction(address, extra = {}) {
+    const response = await api.post(h.appUrl(config.baseUrl, address), {
+      headers: {'CSRF-TOKEN': csrf}, form: {'CSRF-TOKEN': csrf, ...extra},
     });
     try {
-      h.assert(response.status() === 200 && (await response.json()).success === true, `Stamp ${method} failed`);
+      h.assert(response.status() === 200 && (await response.json()).success === true, `${address} failed`);
     } finally { await response.dispose(); }
   }
   async function deleteStamp() {
-    await stampAction('delete');
+    await stampAction('/provider/providerSignatureStampDelete');
     h.assert(await stampStatus() === 204, 'The owned provider stamp was not removed');
     stampClean = true;
   }
@@ -301,7 +301,7 @@ async function workflow(s) {
   });
   await s.step('provider stamp loads on the request and is embedded in the preview', async () => {
     stampClean = false;
-    await stampAction('saveDrawn', {signatureData: `data:image/png;base64,${stampPng(STAMP_WIDTH, STAMP_HEIGHT).toString('base64')}`});
+    await stampAction('/provider/providerSignatureStampSaveDrawn', {signatureData: `data:image/png;base64,${stampPng(STAMP_WIDTH, STAMP_HEIGHT).toString('base64')}`});
     h.assert(await stampStatus() === 200, 'The uploaded provider stamp is unavailable');
     const state = await runScenario(context, config, {name: 'provider-stamp', requestId, demographicNo: patient,
       expectSignature: true, source: 'providerSignatureImage'}, fixture);

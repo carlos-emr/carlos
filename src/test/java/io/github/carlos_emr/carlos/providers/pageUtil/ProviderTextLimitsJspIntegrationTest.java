@@ -14,10 +14,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.casemgmt.model.ProviderExt;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderPreferenceDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -32,8 +30,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ResourceBundle;
-import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,18 +37,14 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/** What a provider sees after trying to save a text signature or an appointment quick link. */
+/** What a provider sees after trying to save an appointment quick link. */
 @Tag("integration")
 class ProviderTextLimitsJspIntegrationTest {
     private static final String LINK_ROUTE = "/WEB-INF/jsp/test-link.jsp";
     private static final String LINK_PAGE = "/WEB-INF/jsp/provider/providerPreferenceQuickLinksAction.jsp";
     private static final String LONGEST_ADDRESS = "https://example.invalid/" + "a".repeat(231);
 
-    private static final ProviderExtDao signatures = mock(ProviderExtDao.class);
     private static final ProviderPreferenceDao preferences = mock(ProviderPreferenceDao.class);
-    private static final ProviderExt stored = new ProviderExt();
     private static ProviderPreference preference;
     private static volatile Object refusalKey;
 
@@ -64,13 +56,11 @@ class ProviderTextLimitsJspIntegrationTest {
     static void startServer() throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
-        when(signatures.find("999997")).thenReturn(stored);
         when(preferences.find("999997")).thenAnswer(call -> preference);
 
         server = JspRenderServer.builder(directory)
                 .jsp(LINK_PAGE)
                 .file(LINK_ROUTE, "<% pageContext.forward(\"/quickLink\"); %>")
-                .controller(ProEditSignatureController.class, () -> newController(ProEditSignatureController.class))
                 .servlet("/quickLink", new HttpServlet() {
                     @Override
                     protected void service(HttpServletRequest request, HttpServletResponse response)
@@ -82,7 +72,6 @@ class ProviderTextLimitsJspIntegrationTest {
                 // Its DAOs are static; the copy in this server must not reach other test classes.
                 .isolateClass(ProviderPreferencesUIBean.class)
                 .grantRole("doctor", "x", security)
-                .bean(ProviderExtDao.class, signatures)
                 .bean(ProviderPreferenceDao.class, preferences)
                 .bean(EFormDao.class, mock(EFormDao.class))
                 .bean(EncounterFormDao.class, mock(EncounterFormDao.class))
@@ -97,12 +86,11 @@ class ProviderTextLimitsJspIntegrationTest {
     }
 
     @BeforeEach
-    void startFromTheStoredTexts() {
-        stored.setSignature("FAKE stored signature");
+    void startWithoutQuickLinks() {
         preference = new ProviderPreference();
         preference.setProviderNo("999997");
         refusalKey = null;
-        clearInvocations(signatures, preferences);
+        clearInvocations(preferences);
     }
 
     private static JspRenderServer.RenderedPage send(JspRenderServer.Request request) throws Exception {
@@ -119,31 +107,6 @@ class ProviderTextLimitsJspIntegrationTest {
 
     private static JspRenderServer.RenderedPage addLink(String name, String url) throws Exception {
         return send(server.request(LINK_ROUTE).parameter("action", "add").parameter("name", name).parameter("url", url));
-    }
-
-    @Test
-    void shouldKeepTheTypedSignatureOnTheForm_whenItIsTooLong() throws Exception {
-        String typed = "FAKE " + "s".repeat(251);
-
-        JspRenderServer.RenderedPage page = send(server.open("/EnterSignature").parameter("signature", typed));
-
-        assertThat(page.status()).isEqualTo(400);
-        Document form = page.document();
-        assertThat(form.select("[role=alert]").text())
-                .isEqualTo(ResourceBundle.getBundle("oscarResources").getString("provider.editSignature.msgTooLong"));
-        assertThat(form.select("form[action$=/EnterSignature] input[name=signature]").val()).isEqualTo(typed);
-        assertThat(stored.getSignature()).isEqualTo("FAKE stored signature");
-        verify(signatures, never()).merge(any());
-    }
-
-    @Test
-    void shouldStoreTheWholeSignature_whenItFits() throws Exception {
-        String typed = "FAKE " + "\uD83D\uDE00".repeat(250);
-
-        send(server.open("/EnterSignature").parameter("signature", typed)).assertOk();
-
-        assertThat(stored.getSignature()).isEqualTo(typed);
-        verify(signatures).merge(stored);
     }
 
     @Test

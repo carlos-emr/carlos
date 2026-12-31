@@ -9,15 +9,17 @@ const assert = require('node:assert/strict');
 const ROOT = path.join(__dirname, '..');
 const read = relPath => fs.readFileSync(path.join(ROOT, relPath), 'utf8');
 
-test('#2766 providerSignature.jsp encodes stored provider signature and returns on null session', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp');
-  assert.match(source, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
-  assert.match(source, /response\.sendRedirect\(request\.getContextPath\(\)\s*\+\s*"\/logout\.htm"\);\s*return;/);
-  assert.match(source, /<carlos:encode\s+value='<%=\s*sig\.getSignature\(curUser_no\)\s*%>'\s+context="html"\s*\/>/);
-  assert.doesNotMatch(
-    source.replace(/<carlos:encode[^]*?\/>/g, ''),
-    /<%=\s*sig\.getSignature\(curUser_no\)\s*%>/
-  );
+test('#2766 providerSignature.jsp and editSignature.jsp encode the text signature of the provider', () => {
+  const shown = read('src/main/webapp/WEB-INF/jsp/provider/providerSignature.jsp');
+  assert.match(shown, /<%@\s*taglib\s+uri="carlos"\s+prefix="carlos"\s*%>/);
+  assert.match(shown, /<carlos:encode\s+value="\$\{signature\}"\s*\/>/);
+  const form = read('src/main/webapp/WEB-INF/jsp/provider/editSignature.jsp');
+  assert.match(form, /<carlos:encode\s+value="\$\{signature\}"\s+context="htmlAttribute"\s*\/>/);
+  for (const page of [shown, form]) {
+    assert.doesNotMatch(page.replace(/<carlos:encode[^]*?\/>/g, ''), /<%=|\$\{signature\}/);
+  }
+  assert.match(read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderSignatureController.java'),
+    /@Controller\s*@RequiresPrivilege\(value = "_pref", level = SecurityInfoManager\.WRITE\)\s*public class/);
 });
 
 test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and keep safe rich text', () => {

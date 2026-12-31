@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMe
 import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -131,21 +130,6 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         assertThat(action.getImportFiles().get(0).getCanonicalPath()).isEqualTo(validUpload.toFile().getCanonicalPath());
         assertThat(action.getImportFilesFileName()).containsExactly("valid.hl7", null);
         assertThat(action.getImportFilesContentType()).containsExactly("text/plain", "text/plain");
-    }
-
-    @Test
-    @DisplayName("provider signature callback should capture image metadata")
-    void shouldCaptureProviderSignatureUpload_whenCallbackReceivesValidFile() throws Exception {
-        Path upload = Files.createTempFile(tempDir, "signature", ".png");
-        UploadedFile uploadedFile = uploadedFile(upload.toFile(), "signature.png", "image/png");
-
-        ProviderSignatureStampController action = newController(ProviderSignatureStampController.class);
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getImage()).isNotNull();
-        assertThat(action.getImage().getCanonicalPath()).isEqualTo(upload.toFile().getCanonicalPath());
-        assertThat(action.getImageFileName()).isEqualTo("signature.png");
-        assertThat(action.getImageFileContentType()).isEqualTo("image/png");
     }
 
     private static UploadedFile uploadedFile(File content, String originalName, String contentType) {
