@@ -29,31 +29,27 @@
 
 --%>
 
-<%
+<%--
+    The checklist of the pregnancy for the printer, with what was ticked in the plan that was saved last.
 
-    String demographic_no = request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : ("null");
-    String form_no = request.getParameter("formId") != null ? request.getParameter("formId") : ("0");
-    String curUser_no = (String) session.getAttribute("user");
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*, java.lang.*"
-        errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
-<jsp:useBean id="risks"
-             class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
-<jsp:useBean id="checklist"
-             class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
-<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlanner" %>
-<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao" %>
-
+    demographicNo, formId  the patient, checked by AntenatalPlannerController, and the antenatal record (0: not saved yet)
+--%>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp"
+         import="java.util.Properties,
+                 io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao,
+                 io.github.carlos_emr.carlos.commn.dao.DesapriskDao,
+                 io.github.carlos_emr.carlos.commn.model.Desaprisk,
+                 io.github.carlos_emr.carlos.decision.AntenatalConfigLocation,
+                 io.github.carlos_emr.carlos.decision.AntenatalPlanner,
+                 io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields,
+                 io.github.carlos_emr.carlos.decision.PlannerSelections,
+                 io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
+<jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
 <%
+    int patient = (Integer) request.getAttribute("demographicNo");
+    int formId = (Integer) request.getAttribute("formId");
     DesapriskDao desapriskDao = SpringUtils.getBean(DesapriskDao.class);
 %>
 
@@ -63,18 +59,15 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <title>Antenatal Planner</title>
     <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
-    <script type="text/javascript" language="Javascript">
-
-    </script>
 </head>
 <body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
 <%
     AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
-            Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+            formId, patient);
     String finalEDB = AntenatalPlanner.deliveryDate(plannerRow);
     String patientName = plannerRow == null ? null : plannerRow.patientName();
     //get the risk data from table desaprisk for other risk factors
-    Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+    Desaprisk darp = desapriskDao.search(formId, patient);
     Properties riskDataBean = new Properties();
     String checkedFieldsJson = "[]";
 
@@ -87,8 +80,6 @@
                 AntenatalConfigLocation.RISK_FILE_NAME,
                 application.getResource(
                         "/decision/antenatal/" + AntenatalConfigLocation.RISK_FILE_NAME));
-
-
         riskDataBean = PlannerSelections.savedRisks(risks.getRiskName(riskFileLocation), risk_content);
     }
 %>
@@ -97,10 +88,9 @@
     <tr>
         <td><font color='blue'><carlos:encode value='<%= patientName %>' context="html"/> | EDB: <carlos:encode value='<%= finalEDB %>' context="html"/>
         </font></td>
-        <td align="right"><input type="button" name="submit"
-                                 value="Print" onclick="window.print();"/> <input type="button"
-                                                                                  value="  Exit  "
-                                                                                  onclick="javascript:window.close();"/>
+        <td align="right">
+            <input type="button" value="Print" onclick="window.print();"/>
+            <input type="button" value="  Exit  " onclick="window.close();"/>
         </td>
     </tr>
 </table>

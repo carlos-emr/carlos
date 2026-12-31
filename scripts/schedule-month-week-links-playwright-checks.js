@@ -5,8 +5,8 @@
  * docs/ui-tests/app-findings-log.md).
  *
  * THE DEFECT. appointmentprovideradminmonth.jsp rendered every week number as a link to
- * providercontrol?...&displaymode=week&dboperation=searchapptweek. `week` has never been in
- * providercontrol.jsp's dispatch table, so since #4381 closed unknown display modes with
+ * providercontrol?...&displaymode=week&dboperation=searchapptweek. `week` has never been a
+ * page of the schedule, so since #4381 closed unknown display modes with
  * sendError(404) a click on a week number landed on "CARLOS Error: 404". The week view that does
  * exist is the day sheet with weekView=true for ONE provider (the "W" button of a provider
  * column), so a month showing one provider now links there, and a month showing several (All
@@ -226,7 +226,7 @@ async function workflow(s) {
   async function assertMonthWeekNumbers(providerNo, label) {
     const cells = await weekNumberCells().count();
     h.assert(cells >= 8 && cells <= 12, `${label}: expected 8 to 12 week numbers on the month view, found ${cells}`);
-    h.assert(await retiredLinks().count() === 0, `${label}: a week number links to displaymode=week / searchapptweek, a mode providercontrol.jsp answers with 404`);
+    h.assert(await retiredLinks().count() === 0, `${label}: a week number links to displaymode=week / searchapptweek, a mode the schedule answers with 404`);
     if (!linksExpectedFor(providerNo)) {
       h.assert(await weekLinks().count() === 0,
         `${label}: the viewer's saved schedule view is provider ${pinnedTo}, which the day sheet shows whatever the URL asks for, so week numbers for ${providerNo} must be plain text`);

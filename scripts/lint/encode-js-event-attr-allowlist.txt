@@ -5,8 +5,6 @@
 # inside double-quoted HTML event attributes (Class E, #6878 / #6644).
 # Remove entries as files are migrated to forJavaScriptAttribute; never add new entries.
 
-src/main/webapp/WEB-INF/jsp/appointment/appointmenteditrepeatbooking.jsp
-src/main/webapp/WEB-INF/jsp/appointment/appointmentgrouprecords.jsp
 src/main/webapp/WEB-INF/jsp/billing/CA/BC/quickBillingBC.jsp
 src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp
 src/main/webapp/WEB-INF/jsp/billing/CA/ON/billingShortcutPg1.jsp
@@ -24,7 +22,6 @@ src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
 src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp
 src/main/webapp/WEB-INF/jsp/rx/FavoriteGroups.jsp
-src/main/webapp/WEB-INF/jsp/schedule/scheduletemplatecodesetting.jsp
 src/main/webapp/WEB-INF/jsp/waitinglist/DisplayPatientWaitingList.jsp
 src/main/webapp/WEB-INF/jsp/waitinglist/DisplayWaitingList.jsp
 src/main/webapp/WEB-INF/jsp/web/inboxhub/InboxhubListMode.jsp

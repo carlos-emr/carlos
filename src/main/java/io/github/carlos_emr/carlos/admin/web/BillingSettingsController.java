@@ -21,45 +21,68 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.admin.service.BillingSettings;
+import io.github.carlos_emr.carlos.admin.service.BillingSettingsService;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
+import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Security gate for the Billing Settings admin page.
- *
- * <p>Requires {@code _admin} read privilege before forwarding to the JSP.
- * POST enforcement for save operations is handled by the JSP itself.</p>
+ * What a clinic in British Columbia sets for its bills. In Ontario the page says that there is nothing to set.
  *
  * @since 2026-04-05
  */
-@PageController
-public class BillingSettingsController extends PageSupport {
+@Controller
+public class BillingSettingsController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final BillingSettingsService billingSettings;
+    private final SecurityInfoManager rights;
 
-    public BillingSettingsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public BillingSettingsController(BillingSettingsService billingSettings, SecurityInfoManager rights) {
+        this.billingSettings = billingSettings;
+        this.rights = rights;
     }
 
-    @GetOrPostMapping("/admin/BillingSettings")
+    @GetMapping(value = "/admin/BillingSettings", params = "!dboperation")
     @RequiresPrivilege("_admin")
-    @Outcome(view = "/WEB-INF/jsp/admin/billingSettings.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String operation = request.getParameter("dboperation");
-        if (operation != null && !operation.isEmpty()
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-            throw new SecurityException("missing required sec object (_admin)");
+    public String show(LoggedInInfo user, Model model) {
+        if (hasSettings()) {
+            BillingFormData lists = new BillingFormData();
+            model.addAttribute("settings", billingSettings.load());
+            model.addAttribute("serviceLocations", lists.getVisitType("BC"));
+            model.addAttribute("billingForms", lists.getFormList());
+            model.addAttribute("clinicAddress", new ClinicData().getLabel());
+            model.addAttribute("maySave", rights.hasPrivilege(user, "_admin", "w", null));
         }
+        return "admin/billingSettings";
+    }
 
-        return SUCCESS;
+    @PostMapping("/admin/BillingSettingsSave")
+    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+    public String save(@RequestParam(name = "auto_populate_refer", required = false) boolean autoPopulateReferrer,
+            @RequestParam(name = "bc_default_service_location", required = false) String serviceLocation,
+            @RequestParam(name = "default_billing_form", required = false) String billingForm,
+            @RequestParam(name = "invoice_use_custom_clinic_info", required = false) boolean customClinicInfo,
+            @RequestParam(name = "invoice_custom_clinic_info", required = false) String clinicInfo,
+            LoggedInInfo user, Model model) {
+        if (hasSettings()) {
+            billingSettings.save(new BillingSettings(autoPopulateReferrer, serviceLocation, billingForm,
+                    customClinicInfo, clinicInfo));
+            model.addAttribute("saved", true);
+        }
+        return show(user, model);
+    }
+
+    private static boolean hasSettings() {
+        return CarlosProperties.getInstance().isBritishColumbiaBillingRegion();
     }
 }

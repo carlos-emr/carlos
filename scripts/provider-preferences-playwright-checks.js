@@ -89,7 +89,7 @@ async function workflow(s) {
   await s.step('opening document description settings does not save preferences', async () => {
     const before = JSON.stringify(sql.rows(snapshotQuery));
     let writes = 0;
-    const listener = req => { if (req.method() === 'POST' && /saveDocumentDescriptionTemplatePreference/.test(req.postData() || '')) writes++; };
+    const listener = req => { if (req.method() === 'POST' && req.url().includes('/DocumentDescriptionTemplateSavePreference')) writes++; };
     s.context.on('request', listener);
     try {
       const editor = await openPreference('a[href$="/admin/DisplayDocumentDescriptionTemplate"]', 'document-description');
@@ -102,8 +102,7 @@ async function workflow(s) {
     const editor = templateEditor;
     if (await editor.locator('#useclinicdefault').isChecked()) {
       await Promise.all([
-        editor.waitForResponse(r => r.url().includes('/DocumentDescriptionTemplate')
-          && (r.request().postData() || '').includes('saveDocumentDescriptionTemplatePreference')),
+        editor.waitForResponse(r => r.url().includes('/DocumentDescriptionTemplateSavePreference')),
         editor.locator('#useclinicdefault').uncheck(),
       ]);
     }

@@ -168,7 +168,7 @@ async function workflow(s) {
         await Promise.all(pages.map(page=>page.close()));
         h.assert(messageIds().length===0&&sql.value(`SELECT COUNT(*) FROM tickler WHERE demographic_no=${patient}`)==='0','Fresh-sender probe wrote a message or task');
         const prefs=await popup(sender.schedule,sender.schedule.getByTitle(/Edit your personal setting/i).first(),'recall-owned-preferences');
-        const link=prefs.locator('a[href*="method=viewTicklerTaskAssignee"]').first();await revealAuditLink(prefs,link,20000);
+        const link=prefs.locator('a[href$="/viewTicklerTaskAssignee"]').first();await revealAuditLink(prefs,link,20000);
         const settings=await popup(prefs,link,'recall-owned-MRP-preference');
         await settings.locator('#taskAssigneeMRP').check();
         await ui.clickAndAwaitReload(settings,settings.locator('form input[type="submit"]'));

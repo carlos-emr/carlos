@@ -670,4 +670,28 @@ class ProviderPropertyActionFullFormUnitTest {
         Mockito.verify(dao, Mockito.never()).saveProp(legacy);
     }
 
+    @Test
+    void shouldForgetThatTheCardPhoneWasCleared_whenANewOneIsEntered() {
+        var cleared = property(1, "appointmentCardPhoneLegacySuppressed", "true");
+        when(dao.getProp("999998", "appointmentCardPhoneLegacySuppressed")).thenReturn(cleared);
+        when(dao.getProp("999998", "APPT_CARD_PHONE")).thenReturn(property(2, "APPT_CARD_PHONE", "legacy desk"));
+        request.setParameter("rx_page_size", "full");
+        request.setParameter("appointmentCardPhone", "6045550123");
+
+        save();
+
+        verify(dao).delete(cleared);
+    }
+
+    @Test
+    void shouldKeepTheCardPhoneUnderItsOlderName_whenItIsPostedAsShown() {
+        when(dao.getProp("999998", "APPT_CARD_PHONE")).thenReturn(property(2, "APPT_CARD_PHONE", "legacy desk"));
+        request.setParameter("rx_page_size", "full");
+        request.setParameter("appointmentCardPhone", "legacy desk");
+
+        save();
+
+        verify(dao, never()).saveProp(ArgumentMatchers.any(UserProperty.class));
+    }
+
 }

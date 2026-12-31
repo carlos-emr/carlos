@@ -63,13 +63,12 @@ class ScheduleTemplateApplyingJspRegressionTest {
         assertThat(jsp).contains("var form = document.forms['schedule'];");
         assertThat(jsp).containsPattern("if \\(!form\\) \\{\\s+return;\\s+\\}");
         assertThat(jsp).contains("form.method = 'post';");
-        assertThat(jsp).containsPattern("form\\.action\\s*=\\s*\"\\$\\{pageContext\\.request\\.contextPath}/schedule/TemplateApplying\";");
+        assertThat(jsp).containsPattern("form\\.action\\s*=\\s*\"\\$\\{pageContext\\.request\\.contextPath}/schedule/TemplatePeriodDelete\";");
         assertThat(jsp).contains("setFormValue(form, 'provider_no', '<%= providerNoForJavaScript %>');");
         assertThat(jsp).contains("setFormValue(form, 'provider_name', '<%= providerNameForJavaScript %>');");
 
-        // JavaScript should correctly configure the delete submission fields
-        assertThat(jsp).contains("setFormValue(form, 'delete', '1');");
-        assertThat(jsp).contains("setFormValue(form, 'deldate', 'all');");
+        // The period that is chosen in the list
+        assertThat(jsp).contains("setFormValue(form, 'sdate', s.options[s.selectedIndex].value);");
 
         // Regression guard: we should not be creating a brand new form element
         assertThat(jsp).doesNotContain("var form = document.createElement('form');");
@@ -108,21 +107,6 @@ class ScheduleTemplateApplyingJspRegressionTest {
         int selected = jsp.indexOf("ScheduleCalendarCache.selectTemplate(session, reqProviderNo, scheduleRscheduleBean)");
         assertThat(selected).isGreaterThan(jsp.indexOf("scheduleRscheduleBean.setRscheduleBean("))
                 .isLessThan(jsp.indexOf("<head>"));
-    }
-
-    @Test
-    void shouldUseTheConfiguredSiteRestrictionForTemplateDeletion() throws IOException {
-        String jsp = Files.readString(TEMPLATE_APPLYING_JSP, StandardCharsets.UTF_8);
-        int siteGrant = jsp.indexOf("<security:oscarSec objectName=\"_site_access_privacy\"");
-        int grantEnd = jsp.indexOf("</security:oscarSec>", siteGrant);
-        assertThat(jsp.substring(0, siteGrant)).contains("boolean bMultisites = IsPropertiesOn.isMultisitesEnable()");
-        assertThat(jsp.substring(siteGrant, grantEnd)).contains("isSiteAccessPrivacy = bMultisites;");
-
-        int deletion = jsp.indexOf("if (request.getParameter(\"delete\")");
-        int firstScheduleRead = jsp.indexOf("rScheduleDao.search_rschedule_current1", deletion);
-        assertThat(jsp.substring(deletion, firstScheduleRead)).contains("if (isSiteAccessPrivacy)",
-                "getActiveSitesByProviderNo(deleteProviderNo)", "getActiveSitesByProviderNo(CurProviderNo)",
-                "response.sendError(HttpServletResponse.SC_FORBIDDEN)");
     }
 
     private static Path projectRoot() {

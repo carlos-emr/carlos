@@ -29,13 +29,8 @@
 
 --%>
 <!DOCTYPE HTML>
-<%@ page import="io.github.carlos_emr.carlos.scratch.ScratchData" %>
-<%@ page import="java.util.Map" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.ScratchPadDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScratchPad" %>
-<%@ page import="java.util.List" %>
-<%@ page import="java.util.Date" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.DateUtils" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -44,30 +39,10 @@
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:url var="scratchUrl" value="/Scratch"/>
+<c:url var="showVersionUrl" value="/ScratchShowVersion"/>
+<c:url var="listVersionsUrl" value="/ScratchListVersions"/>
 
-<%
-  String user_no = (String) request.getSession().getAttribute("user");
-  String userfirstname = (String) request.getSession().getAttribute("userfirstname");
-  String userlastname = (String) request.getSession().getAttribute("userlastname");
-
-  ScratchData scratchData = new ScratchData();
-  Map<String, String> hashtable = scratchData.getLatest(user_no);
-
-  String text = "";
-  String id = "0";
-  
-  if (hashtable != null){
-      text = hashtable.get("text");
-      id   = hashtable.get("id");
-  }
-
-  int pageSize = ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE;
-  ScratchPadDao.ScratchPadHistoryPage initialVersionsPage = scratchData.getDateSummaryPage(user_no, 0, pageSize);
-  boolean hasMoreVersions = initialVersionsPage.hasMore();
-  List<ScratchPadDao.ScratchPadVersionSummary> dateIdList = initialVersionsPage.versions();
-%>
-
-<html lang="${pageContext.request.locale.language}">
+<html lang="${pageContext.response.locale.language}">
 
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -85,6 +60,8 @@
         let lastSavedText = "";
         let nextVersionsOffset = null;
         const scratchSaveUrl = "${carlos:forJavaScript(scratchUrl)}";
+        const showVersionUrl = "${carlos:forJavaScript(showVersionUrl)}";
+        const listVersionsUrl = "${carlos:forJavaScript(listVersionsUrl)}";
         const utf8Encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
 
         function scratchDatasetValue(key, fallback) {
@@ -257,7 +234,7 @@
 
         function showVersion(id) {
             if (!/^[1-9]\d*$/.test(id)) return;
-            const win = window.open(scratchSaveUrl + '?method=showVersion&id=' + encodeURIComponent(id),
+            const win = window.open(showVersionUrl + '?id=' + encodeURIComponent(id),
                 'scratchPadVersion', 'width=' + window.innerWidth + ',height=' + window.innerHeight + ',toolbar=no,scrollbars=yes');
             if (win) win.focus();
         }
@@ -272,9 +249,9 @@
             const offset = currentVersionsOffset();
             const versionsPageSize = scratchDatasetValue('versionsPageSize', 50);
             $.ajax({
-                url: scratchSaveUrl,
+                url: listVersionsUrl,
                 type: 'GET',
-                data: { method: 'listVersions', offset: offset, limit: versionsPageSize, historyDay: form.dataset.historyDay },
+                data: { offset: offset, limit: versionsPageSize, historyDay: form.dataset.historyDay },
                 dataType: 'json',
                 timeout: 30000,
                 success: function(result) {
@@ -392,7 +369,7 @@
             </h2>
         </div>
           <div class="user-name" >
-              <h4><carlos:encode value='<%= userfirstname %>' context="html"/> <carlos:encode value='<%= userlastname %>' context="html"/></h4>
+              <h4><carlos:encode value="${sessionScope.userfirstname}"/> <carlos:encode value="${sessionScope.userlastname}"/></h4>
           </div>
     </div>
 
@@ -405,18 +382,11 @@
             <label for="scratchVersions">Select Version to Display</label>
 			<select id="scratchVersions" class="form-select" onChange="showVersion(this.options[this.selectedIndex].value)">
 				<option value="showVersion">Select Version to Display</option>
-				<% 
-				for( ScratchPadDao.ScratchPadVersionSummary summary : dateIdList ) {
-				    String strId = summary.id() + "";
-				    Date date = summary.dateTime();
-				    
-				%>
-					<option value="<carlos:encode value='<%= strId %>' context="htmlAttribute"/>"><%=DateUtils.formatDateTime(date, request.getLocale())%></option>
-				<%
-				}
-				%>
+				<c:forEach items="${versions}" var="version">
+					<option value="${carlos:forHtmlAttribute(version.id)}"><carlos:encode value="${version.label}"/></option>
+				</c:forEach>
 			</select>
-            <button type="button" id="loadMoreVersions" class="btn btn-outline-secondary btn-sm" style="margin-top: 6px;" onclick="loadOlderVersions()"<% if (!hasMoreVersions) { %> hidden<% } %>>Load older versions</button>
+            <button type="button" id="loadMoreVersions" class="btn btn-outline-secondary btn-sm" style="margin-top: 6px;" onclick="loadOlderVersions()"${hasMoreVersions ? '' : ' hidden'}>Load older versions</button>
 
             <div id="lastSavedTimestamp" style="color: #666; margin-top: 8px; min-height: 20px;"></div>
             <div id="byteCounter" style="color: #666; margin-top: 4px;"></div>
@@ -434,15 +404,15 @@
         <form id="scratch" action="${carlos:forHtmlAttribute(scratchUrl)}" method="post"
               data-max-request-bytes="16777216"
               data-max-bytes="<carlos:encode value='<%= Integer.toString(ScratchPad.MAX_TEXT_UTF8_BYTES) %>' context="htmlAttribute"/>"
-              data-versions-offset="<carlos:encode value='<%= Integer.toString(dateIdList.size()) %>' context="htmlAttribute"/>"
-              data-history-day="<carlos:encode value='<%= initialVersionsPage.historyDay() %>' context="htmlAttribute"/>"
-              data-versions-page-size="<carlos:encode value='<%= Integer.toString(pageSize) %>' context="htmlAttribute"/>">
-            <input type="hidden" name="id" id="curr_id" value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" />
+              data-versions-offset="${versions.size()}"
+              data-history-day="${carlos:forHtmlAttribute(historyDay)}"
+              data-versions-page-size="<carlos:encode value='<%= Integer.toString(ScratchPadDao.DEFAULT_HISTORY_PAGE_SIZE) %>' context="htmlAttribute"/>">
+            <input type="hidden" name="id" id="curr_id" value="${empty scratchPad ? 0 : scratchPad.id}" />
             <input type="hidden" name="windowId" id="windowId" value="<%=String.valueOf(System.nanoTime())%>" />
             <input type="hidden" name="dirty" value=false id="dirty" />
             <label for="thetext"><fmt:message key="ScratchPad.title"/></label>
             <textarea name="scratchpad" id="thetext" rows="50"
-			cols="50" oninput="setDirty();" onpaste="setDirty();" ><carlos:encode value='<%= text %>' context="html"/></textarea>
+			cols="50" oninput="setDirty();" onpaste="setDirty();" ><carlos:encode value="${scratchPad.text}"/></textarea>
 
         </form>
 		</td>

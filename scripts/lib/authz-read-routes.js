@@ -37,7 +37,6 @@ const DENIED = {
   er_clerk: [
     'BillingONReview',
     'OscarChartPrint',
-    'Provider/showPersonal',
     'admin/SecuritySearchResults',
     'admin/ViewAddQueue',
     'admin/ViewConfigureEmail',

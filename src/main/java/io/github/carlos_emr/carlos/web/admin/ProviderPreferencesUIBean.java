@@ -351,47 +351,4 @@ public final class ProviderPreferencesUIBean {
 
         return (providerPreference.getAppointmentScreenQuickLinks());
     }
-
-    /** Apply the same link policy as the provider settings API. */
-    public static boolean allowedQuickLink(String url) {
-        return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.allowed(url);
-    }
-
-    /** Whether the name and the address can be stored whole. */
-    public static boolean quickLinkFits(String name, String url) {
-        return io.github.carlos_emr.carlos.utility.AppointmentQuickLinks.fits(name, url);
-    }
-
-    public static void addQuickLink(String providerNo, String name, String url) {
-        if (!allowedQuickLink(url) || !quickLinkFits(name, url)) {
-            throw new IllegalArgumentException("Invalid appointment quick link");
-        }
-        ProviderPreference providerPreference = getProviderPreference(providerNo);
-
-        Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();
-
-        ProviderPreference.QuickLink quickLink = new ProviderPreference.QuickLink();
-        quickLink.setName(name);
-        quickLink.setUrl(url);
-
-        quickLinks.add(quickLink);
-
-        providerPreferenceDao.merge(providerPreference);
-    }
-
-    public static void removeQuickLink(String providerNo, String name) {
-        ProviderPreference providerPreference = getProviderPreference(providerNo);
-
-        Collection<ProviderPreference.QuickLink> quickLinks = providerPreference.getAppointmentScreenQuickLinks();
-
-        for (ProviderPreference.QuickLink quickLink : quickLinks) {
-            if (name.equals(quickLink.getName())) {
-                // it should be okay to modify the list while we're iterating through it, as long as we don't touch it after it's modified.
-                quickLinks.remove(quickLink);
-                break;
-            }
-        }
-
-        providerPreferenceDao.merge(providerPreference);
-    }
 }

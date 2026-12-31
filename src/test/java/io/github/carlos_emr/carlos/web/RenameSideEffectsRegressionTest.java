@@ -102,9 +102,6 @@ class RenameSideEffectsRegressionTest {
         String billing = read(JSP.resolve("billing/CA/BC/billingPreferences.jsp"));
         assertThat(billing).contains("<div id=\"default-provider-alert\"").contains("getElementById(\"default-provider-alert\")")
                 .doesNotContain("default-providers-alert");
-        String prefs = read(JSP.resolve("provider/UserPreferences.jsp"));
-        assertThat(prefs).contains("<div id=\"rx\" class=\"pref_pane\">").contains("jQuery(\"#rx\").hide();")
-                .doesNotContain("#prescript");
     }
 
     @Test

@@ -114,7 +114,6 @@ class ScheduleGroupControllerUnitTest {
         }
     }
 
-    /** The container ignores a redirect of a page that {@code providercontrol.jsp} includes, and the user sees a blank page. */
     @Test
     void shouldPostToTheirOwnAddresses_insteadOfThroughTheSchedulePage() throws IOException {
         String groups = Files.readString(PAGES.resolve("providerdisplaymygroup.jsp"));
@@ -137,6 +136,5 @@ class ScheduleGroupControllerUnitTest {
         // The save must run, and redirect, before the page writes any markup.
         assertThat(savedGroup.indexOf("sendRedirect(request.getContextPath() + \"/provider/ViewProviderDisplayMyGroup\")"))
                 .isBetween(0, savedGroup.indexOf("<html>"));
-        assertThat(Files.readString(PAGES.resolve("providercontrol.jsp"))).doesNotContain("\"savemygroup\"");
     }
 }

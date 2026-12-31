@@ -21,61 +21,143 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleDayTemplateService;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Gate action for the schedule template editor (scheduleedittemplate.jsp).
- * Enforces schedule admin write privilege. Previously this JSP had zero authentication.
- * <p>
- * Every operation but the read-only Edit is POST-only; GET requests for the initial display
- * (popup open) and step-size changes, which name no operation, are allowed.
+ * The window in which the day templates of a provider, or those for everybody, are written.
+ *
+ * <p>The right is asked before the site: who works at one site only cannot open the templates of a provider of another
+ * one.</p>
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleEditTemplateController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
+public class ScheduleEditTemplateController {
+    private static final int DEFAULT_STEP = 15;
+    private static final int MINUTES_OF_AN_HOUR = 60;
+    private static final int HOURS = 24;
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final ScheduleTemplateDao templates;
+    private final ScheduleTemplateCodeDao codes;
+    private final ScheduleDayTemplateService dayTemplates;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
 
-    public ScheduleEditTemplateController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleEditTemplateController(ScheduleTemplateDao templates, ScheduleTemplateCodeDao codes,
+                                          ScheduleDayTemplateService dayTemplates, SecurityInfoManager rights,
+                                          SiteDao sites) {
+        this.templates = templates;
+        this.codes = codes;
+        this.dayTemplates = dayTemplates;
+        this.rights = rights;
+        this.sites = sites;
     }
 
-    /**
-     * Validates schedule admin write privilege and POST-only enforcement for mutations.
-     *
-     * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a mutation arrived via non-POST
-     * @throws Exception if writing the 405 response fails
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/EditTemplate")
-    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduleedittemplate.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    /** @param step the minutes between two fields of the day */
+    @GetOrPostMapping(value = "/schedule/EditTemplate", params = "!dboperation")
+    public String show(@ModelAttribute("form") ScheduleTemplateForm form,
+                       @RequestParam(name = "step", required = false) Integer step, LoggedInInfo user, Model model) {
+        requireSite(form, user);
+        return emptyPage(form, step == null ? defaultStep() : step, model);
+    }
 
-        String op = request.getParameter("dboperation");
-        // Opening the page and its Edit only read. Any other value may write, so it is refused by what it
-        // is not: a list of the writing words is wrong as soon as the page names one of them differently.
-        boolean reads = op == null || op.isBlank() || "Edit".equals(op);
-        if (!reads && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    /** Shows the chosen template in the form. */
+    @GetOrPostMapping("/schedule/EditTemplateOpen")
+    public String open(@ModelAttribute("form") ScheduleTemplateForm form, LoggedInInfo user, Model model) {
+        requireSite(form, user);
+        List<ScheduleTemplate> chosen = templates.findByProviderNoAndName(form.providerid(), form.name());
+        if (chosen.isEmpty()) {
+            return emptyPage(form, defaultStep(), model);
         }
+        ScheduleTemplate template = chosen.getLast();
+        return page(form, template.getId().getName(), template.getSummary(), template.getTimecode(), model);
+    }
 
-        ScheduleSiteAccessValidator.requireProviderAccess(
-                securityInfoManager, loggedInInfo, request.getParameter("providerid"), true);
+    /** Stores the template under its name, in the place of an earlier one. */
+    @PostMapping("/schedule/EditTemplateSave")
+    public String save(@ModelAttribute("form") ScheduleTemplateForm form, HttpServletRequest request, LoggedInInfo user,
+                       Model model) {
+        requireSite(form, user);
+        String timecode = timecode(request);
+        if (form.name() != null && !dayTemplates.save(form.providerid(), form.name(), form.summary(), timecode)) {
+            // The form keeps what was typed, so that only the name has to be changed.
+            model.addAttribute("nameRefused", true);
+            return page(form, form.name(), form.summary(), timecode, model);
+        }
+        return emptyPage(form, defaultStep(), model);
+    }
 
-        return SUCCESS;
+    @PostMapping("/schedule/EditTemplateDelete")
+    public String delete(@ModelAttribute("form") ScheduleTemplateForm form, LoggedInInfo user, Model model) {
+        requireSite(form, user);
+        if (form.name() != null) {
+            dayTemplates.delete(form.providerid(), form.name());
+        }
+        return emptyPage(form, defaultStep(), model);
+    }
+
+    private void requireSite(ScheduleTemplateForm form, LoggedInInfo user) {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, form.providerid(), true);
+    }
+
+    private static int defaultStep() {
+        String configured = CarlosProperties.getInstance().getProperty("template_time", "");
+        return configured.isEmpty() ? DEFAULT_STEP : Integer.parseInt(configured);
+    }
+
+    /** One letter for each field of the day; {@code _} stands for an empty one. */
+    private static String timecode(HttpServletRequest request) {
+        StringBuilder timecode = new StringBuilder();
+        for (String letter = request.getParameter("timecode0"); letter != null;
+                letter = request.getParameter("timecode" + timecode.length())) {
+            timecode.append(StringUtils.isBlank(letter) ? '_' : letter.charAt(0));
+        }
+        return timecode.toString();
+    }
+
+    private String emptyPage(ScheduleTemplateForm form, int step, Model model) {
+        return page(form, "", "", step, "", model);
+    }
+
+    private String page(ScheduleTemplateForm form, String name, String summary, String timecode, Model model) {
+        int step = StringUtils.isEmpty(timecode) ? defaultStep() : HOURS * MINUTES_OF_AN_HOUR / timecode.length();
+        return page(form, name, summary, step, timecode, model);
+    }
+
+    private String page(ScheduleTemplateForm form, String name, String summary, int step, String timecode, Model model) {
+        int fieldsOfAnHour = MINUTES_OF_AN_HOUR / Math.clamp(step, 1, MINUTES_OF_AN_HOUR);
+        List<String> letters = new ArrayList<>();
+        for (int i = 0; i < HOURS * fieldsOfAnHour; i++) {
+            letters.add(timecode != null && i < timecode.length() ? timecode.substring(i, i + 1) : "");
+        }
+        model.addAttribute("name", name);
+        model.addAttribute("summary", summary);
+        model.addAttribute("step", step);
+        model.addAttribute("letters", letters);
+        model.addAttribute("fieldsOfAnHour", fieldsOfAnHour);
+        model.addAttribute("isPublic", ScheduleDayTemplateService.PUBLIC.equals(form.providerid()));
+        model.addAttribute("templates", templates.findByProviderNo(form.providerid()));
+        model.addAttribute("codes", codes.findAll().stream().sorted(ScheduleTemplateCode.CodeComparator).toList());
+        return "schedule/scheduleedittemplate";
     }
 }

@@ -201,7 +201,7 @@ class JspBaseHrefPolicyUnitTest {
                 "<%@ include file=\"../includes/header.jspf\" %>",
                 "<jsp:include page=\"../includes/footer.jsp\"/>",
                 "<!-- <img src=\"../images/old.png\"> -->",
-                "<a href=\"#\" onclick=\"popupPage(230,860,'../setProviderStaleDate');\">",
+                "<a href=\"#\" onclick=\"popupPage(230,860,'../viewRxProfileView');\">",
                 "<img src=\"../images/expander.png\">"), SERVER_SIDE_INCLUDE), HTML_COMMENT);
 
         Matcher url = PARENT_RELATIVE_URL.matcher(clientSide);

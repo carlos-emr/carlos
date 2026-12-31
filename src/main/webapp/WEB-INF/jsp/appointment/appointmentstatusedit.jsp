@@ -69,9 +69,8 @@
 </table>
 
 
-<form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting" method="post">
+<form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSettingSave" method="post">
     <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-    <input type="hidden" name="dispatch" value="update"/>
     <input type="hidden" name="id" value="${carlos:forHtmlAttribute(id)}"/>
     <table role="presentation">
         <tr>
@@ -112,7 +111,7 @@
             <td colspan="2">
                 <input type="submit"
                        value="<fmt:message key="io.github.carlos_emr.carlos.appt.status.mgr.label.submit"/>"/>
-                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting?dispatch=view"><fmt:message key="global.btnCancel"/></a>
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/appointment/apptStatusSetting"><fmt:message key="global.btnCancel"/></a>
             </td>
         </tr>
     </table>

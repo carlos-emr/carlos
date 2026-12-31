@@ -344,7 +344,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					</a></li>
 					
 					<li>
-						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAction?method=manageSingle&listName=consultApptInst" >
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerSingle?listName=consultApptInst" >
 							<fmt:message key="admin.admin.encounter.consult.appointmentIntructions"/>
 						</a>
 					</li>
@@ -502,7 +502,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<%-- Absent ENABLE_EDIT_APPT_STATUS means enabled; see CarlosProperties.isAppointmentStatusEditingEnabled(). --%>
 					<% if (CarlosProperties.getInstance().isAppointmentStatusEditingEnabled()) { %>
 						<li><a href="javascript:void(0);"
-							class="xlink" rel='${ctx}/appointment/apptStatusSetting?dispatch=view'
+							class="xlink" rel='${ctx}/appointment/apptStatusSetting'
 							title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
 					<% } %>
 		
@@ -609,7 +609,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<fmt:message key="admin.admin.addRole"/></a></li>
 				</security:oscarSec>
 
-				<%-- Same rule as DisplayDocumentDescriptionTemplateController for the clinic-wide list: read on
+				<%-- Same rule as DocumentDescriptionTemplateController for the clinic-wide list: read on
 				     either object, each checked alone so one object's row cannot mask the other (#5057). --%>
 				<c:set var="canOpenDocumentDescriptionTemplates" value="${false}" />
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
@@ -624,7 +624,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 				</c:if>
 						
 						
-				<%-- Same gate as ProviderPrivilegeController and providerPrivilege.jsp: write on either object. --%>
+				<%-- Same gate as RoleController#showPrivileges and providerPrivilege.jsp: write on either object. --%>
 				<c:set var="canManageRoleRights" value="${false}" />
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
 					<c:set var="canManageRoleRights" value="${true}" />
@@ -733,7 +733,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewJobTypes"><fmt:message key="admin.jobtypes.title"/></a></li>
 					
 					<li>
-						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAction?method=manage" >
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAll" >
 							<fmt:message key="admin.admin.lookUpLists"/>
 						</a>
 					</li>
@@ -839,7 +839,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 				<security:oscarSec roleName="<%=roleName$%>"
 					objectName="_admin,_admin.securityLogReport" rights="r">
 					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/admin/LogReport?keyword=admin">
+						class="xlink" rel="${ctx}/admin/LogReport">
 					<fmt:message key="admin.admin.securityLogReport"/></a></li>
 				</security:oscarSec>
 				

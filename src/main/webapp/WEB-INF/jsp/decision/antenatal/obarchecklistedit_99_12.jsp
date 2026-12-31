@@ -29,32 +29,22 @@
 
 --%>
 
-<%
+<%--
+    Editor of the clinic's antenatal checklist. The list is drawn on every antenatal planner, so it
+    belongs to the clinic and not to one patient. SaveAntenatalChecklistConfig stores it.
 
-    String user_no = (String) session.getAttribute("user");
-%>
-<%@ page import="java.util.*, java.io.*, io.github.carlos_emr.*"
-         errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.CarlosProperties" %>
-<%@ page import="org.owasp.encoder.Encode" %>
-<%@ page import="javax.xml.parsers.SAXParser" %>
-<%@ page import="javax.xml.parsers.ParserConfigurationException" %>
-<%@ page import="org.xml.sax.InputSource" %>
-<%@ page import="org.xml.sax.SAXException" %>
-<%@ page import="org.xml.sax.helpers.DefaultHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.XmlUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
+    Request attributes:
+      xml             the list in use, or the text that was refused
+      refusal         why the text was not stored
+      readOnlyReason  why this server cannot store a list; there is no Save button then
+--%>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<% java.util.Properties oscarVariables = CarlosProperties.getInstance(); %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
     <title>ANTENATAL CHECK LIST</title>
     <link rel="stylesheet" href="antenatalrecord.css">
     <script language="JavaScript">
@@ -70,38 +60,7 @@
 </head>
 <body onLoad="setfocus()" bgcolor="#c4e9f6" bgproperties="fixed"
       topmargin="0" leftmargin="1" rightmargin="1">
-<form name="checklistedit" action="<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12"
-      method="POST">
-    <%
-        char sep = oscarVariables.getProperty("file_separator").toCharArray()[0];
-        String saveError = null;
-        if (request.getParameter("submit") != null && request.getParameter("submit").compareTo(" Save ") == 0) {
-            // Security check — only admins may overwrite the shared checklist template
-            LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-            SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)) {
-                throw new SecurityException("missing required sec object (_admin w)");
-            }
-
-            String checklist = request.getParameter("checklist");
-            if (checklist != null) {
-                // Validate submitted XML with a hardened SAX parser.
-                // Parsing ensures the document is well-formed before it is written to disk
-                // and later consumed by DesAntenatalPlannerChecklist_99_12.
-                try {
-                    SAXParser saxParser = XmlUtils.createSecureSAXParserFactory().newSAXParser();
-                    saxParser.parse(new InputSource(new StringReader(checklist)), new DefaultHandler());
-
-                    // XML is well-formed and safe — write the raw (un-encoded) document to disk
-                    try (FileWriter inf = new FileWriter(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR") + "desantenatalplannerchecklist_99_12.xml")) {
-                        inf.write(checklist);
-                    }
-                } catch (SAXException | ParserConfigurationException e) {
-                    saveError = "Save failed: submitted content is not valid XML or contains unsafe constructs. Please correct the XML and try again.";
-                }
-            }
-        }
-    %>
+<form name="checklistedit" action="${pageContext.request.contextPath}/decision/antenatal/SaveAntenatalChecklistConfig" method="POST">
     <table border="0" cellspacing="0" cellpadding="0" width="100%">
         <tr bgcolor="#486ebd">
             <th align=CENTER><font face="Arial, Helvetica, sans-serif"
@@ -109,58 +68,48 @@
             <th width="25%" nowrap>
                 <div align="right"><a href=#
                                       onClick="popupPage(450,900,'ar1risk_99_12.htm')"><font
-                        color="#FFFF66">View Risk Number</font></a> <input type='submit'
-                                                                           name='submit' value=' Save '> <input
-                        type="button"
-                        name="Button"
-                        value="&nbsp;<%=request.getParameter("submit")!=null?" Exit ":"Cancel"%>&nbsp;"<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
-                        onClick="onExit();">&nbsp;
+                        color="#FFFF66">View Risk Number</font></a>
+                    <c:if test="${empty readOnlyReason}">
+                    <input type="submit" value=" Save ">
+                    </c:if>
+                    <input type="button" name="Button" value=" ${empty refusal ? 'Cancel' : 'Exit'} " onClick="onExit();">&nbsp;
                 </div>
             </th>
         </tr>
-        <% if (saveError != null) { %>
+        <c:choose>
+            <c:when test="${not empty refusal or not empty readOnlyReason}">
         <tr>
-            <td colspan="2" style="color: red; padding: 4px;"><carlos:encode value='<%= saveError %>' context="html"/></td>
+            <td colspan="2" style="padding: 0.5em;">
+                <div role="alert" style="color: #a00; font-weight: bold;">
+                    <carlos:encode value="${not empty refusal ? refusal : readOnlyReason}"/>
+                </div>
+            </td>
         </tr>
-        <% } %>
+            </c:when>
+            <c:when test="${param.saved eq 'true'}">
+        <tr>
+            <td colspan="2" style="padding: 0.5em;">
+                <output style="color: #063; font-weight: bold;">
+                    The antenatal checklist was saved.
+                </output>
+            </td>
+        </tr>
+            </c:when>
+        </c:choose>
         <tr>
             <td align=CENTER colspan="2"><font
                     face="Times New Roman, Times, serif"> <textarea
-                    name="checklist" cols="100" rows="38" style="width: 100%">
-<%
-    boolean fileFound = true;
-    File file = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR") + "desantenatalplannerchecklist_99_12.xml");
-    if (!file.isFile() || !file.canRead()) {
-        file = new File(".." + sep + "webapps" + sep + oscarVariables.getProperty("project_home") + sep + "decision" + sep + "antenatal" + sep + "desantenatalplannerchecklist_99_12.xml");
-        if (!file.isFile() || !file.canRead()) {
-            fileFound = false; //throw new IOException();
-        }
-    }
-
-    if (fileFound) {
-        RandomAccessFile raf = new RandomAccessFile(file, "r");
-        String aline = "";
-        while (true) {
-            aline = raf.readLine();
-            if (aline != null) {
-                // Encode for HTML context to prevent textarea-breakout XSS
-                out.println(SafeEncode.forHtml(aline));
-            } else {
-                break;
-            }
-        }
-        raf.close();
-    }
-%>
-</textarea> </font></td>
+                    name="checklist" cols="100" rows="38" style="width: 100%" ${empty readOnlyReason ? '' : 'readonly'}><carlos:encode value="${xml}"/></textarea> </font></td>
         </tr>
         <TR>
             <td><b>Note:</b> The XML document is validated on save. Malformed XML or documents containing DOCTYPE declarations will be rejected.
             </td>
         </tr>
     </table>
-    <input type='submit' name='submit' value=' Save '> <input
-        type="button" name="Button" value=" Exit " onClick="onExit();">
+    <c:if test="${empty readOnlyReason}">
+    <input type="submit" value=" Save ">
+    </c:if>
+    <input type="button" name="Button" value=" Exit " onClick="onExit();">
 </form>
 </body>
 </html>

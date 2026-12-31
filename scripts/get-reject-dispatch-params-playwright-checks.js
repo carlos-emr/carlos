@@ -1,29 +1,29 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * GET-rejection sweep, writes named by a parameter other than `method` (issue #3394).
+ * GET-rejection sweep, writes that the name of the route does not show (issue #3394).
  *
  * WHY. HttpMethodGuardFilter refuses a GET when the route name starts with a mutator verb or
- * the `method` value names one. The first two and the last of these routes do neither: each picks
- * its write from a parameter of its own, so until #3394 a GET (which CSRFGuard never checks) wrote
- * with the clinician's session from a link or an <img>:
- *   - admin/ProviderPrivilege   buttonUpdate rewrote a role's privilege bits (#2862's exploit);
- *   - admin/ProviderRole        submit (Add/Delete), buttonUpdate and
- *                               buttonSetPrimaryRole changed a provider's role;
+ * the `method` value names one. These routes do neither, so until #3394 a GET (which CSRFGuard
+ * never checks) wrote with the clinician's session from a link or an <img>:
  *   - messenger/DeleteMessage   the Delete of a message, an address that answers POST alone;
  *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
  *                               names no verb the filter knew).
- * Each controller refuses such a request itself and the filter lists the parameters per route.
+ * The controllers refuse such a request themselves. The changes of a provider's role and of a
+ * role's privileges (#2862's exploit) have an address each, which takes nothing but a POST
+ * (admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete, ProviderRoleSetPrimary,
+ * ProviderPrivilegeAdd, ProviderPrivilegeUpdate, ProviderPrivilegeDelete); the pages of the lists
+ * (admin/ProviderRole, admin/ProviderPrivilege) refuse the names their buttons once sent.
  *
  * User path, per route: the real page performs the write by POST (captured), and the captured
  * request is replayed as GET then HEAD against a second row the run owns. Probes are asserted
  * together in the LAST step, so one open route does not hide the others:
  *   1. Administration's "Assign Role/Rights to Object" (admin/ProviderPrivilege): filter by the
  *      owned object prefix, tick Write on row A and press its Update. Replays: that Update for
- *      row B with other bits, and the row's Delete for row B.
+ *      row B with other bits, the row's Delete for row B, and that Update at the address of the list.
  *   2. "Assign Role to Provider" (admin/ProviderRole): filter by the throwaway provider, add a
- *      second role, then change the first with Update. Replays: Add, Update and Delete, and the
- *      Primary EMR Role form's buttonSetPrimaryRole.
+ *      second role, then change the first with Update. Replays: Add, Update, Delete and the
+ *      Primary EMR Role form, each at its address, and an Add at the address of the list.
  *   3. Messenger (from the schedule) ▸ owned message A ▸ Delete deletes it. Replay: the Delete for
  *      owned message B.
  *   4. The Dx registry's code-description editor (oscarReport/ViewEditCodeDesc) saves an owned
@@ -46,7 +46,7 @@ const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const NAME = 'get-reject-dispatch-params';
 const TIMEOUT = 20000;
 const STEP = {
-  privilege: 'Assign Role/Rights to Object ▸ a row\'s Update posts its new privilege bits (buttonUpdate)',
+  privilege: 'Assign Role/Rights to Object ▸ a row\'s Update posts its new privilege bits',
   role: 'Assign Role to Provider ▸ Add and Update change the throwaway provider\'s roles by POST',
   message: 'a message\'s Delete deletes the owned message by POST',
   dx: 'the Dx code-description editor saves the owned code\'s description by POST',
@@ -142,6 +142,15 @@ async function workflow(s) {
   h.assert(sql.value(`SELECT COUNT(*) FROM icd9 WHERE icd9=${q(code)}`) === '0', 'The marker ICD-9 code already exists');
   sql.execute(`INSERT INTO icd9 (icd9, description) VALUES (${q(code)}, ${q(`${marker} original`)})`);
 
+  /** The address of a list answers GET, so it refuses the old name of a button with 400 and not with 405. */
+  const probeOldName = async (probe) => {
+    await ledger.probe(s, { ...probe, requireStatus: false });
+    const answer = await s.context.request.get(
+      new URL(`${probe.path}?${probe.params}`, s.config.baseUrl.origin).href, { maxRedirects: 0 });
+    h.assert(answer.status() === 400, `${probe.label} answered HTTP ${answer.status()} to the old name of its button`);
+    await answer.dispose();
+  };
+
   // ── 1. Provider Privilege ─────────────────────────────────────────────────────────────────
   let privilegeUpdate;
   await s.step(STEP.privilege, async () => {
@@ -154,11 +163,11 @@ async function workflow(s) {
     h.assert(await page.locator(`input[name="objectName"][value="${objectB}"]`).count() === 1,
       'The privilege filter does not list owned row B');
     await row.locator('input[name="privilegew"]').check();
-    privilegeUpdate = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderPrivilege'),
-      () => clickAndAwaitReload(page, row.locator('input[name="buttonUpdate"]'), { label: 'privilege Update' }));
+    privilegeUpdate = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderPrivilegeUpdate'),
+      () => clickAndAwaitReload(page, row.locator('input.update-privilege'), { label: 'privilege Update' }));
     h.assert(privilegeUpdate.status === 200, `The privilege Update answered HTTP ${privilegeUpdate.status}`);
-    h.assert(privilegeUpdate.params.has('buttonUpdate') && privilegeUpdate.params.get('objectName') === objectA,
-      'The Update did not post buttonUpdate for row A');
+    h.assert(privilegeUpdate.params.get('objectName') === objectA && privilegeUpdate.params.has('privilegew'),
+      'The Update did not post the ticked bits for row A');
     assertTokenPosted(privilegeUpdate, 'The privilege Update');
     await h.assertNotErrorPage(page, 'privilege list after Update');
     const [bits] = privilegeRow(objectA).split('|');
@@ -167,11 +176,14 @@ async function workflow(s) {
     await page.close();
 
     const forB = (overrides) => replayParams(privilegeUpdate.params, { objectName: objectB, ...overrides });
-    await ledger.probe(s, { label: 'admin/ProviderPrivilege buttonUpdate (row B, write and delete bits)',
+    await ledger.probe(s, { label: 'admin/ProviderPrivilegeUpdate (row B, all bits)',
       path: privilegeUpdate.path, params: forB({ privilegew: null, privileger: null, privilegex: 'on' }),
       snapshot: () => privilegeRow(objectB) });
-    await ledger.probe(s, { label: 'admin/ProviderPrivilege submit=Delete (row B)',
-      path: privilegeUpdate.path, params: forB({ buttonUpdate: null, submit: 'Delete' }),
+    const listPath = privilegeUpdate.path.replace(/Update$/, '');
+    await ledger.probe(s, { label: 'admin/ProviderPrivilegeDelete (row B)',
+      path: `${listPath}Delete`, params: forB({}), snapshot: () => privilegeRow(objectB) });
+    await probeOldName({ label: 'admin/ProviderPrivilege buttonUpdate (the address of the list)', path: listPath,
+      params: forB({ buttonUpdate: 'Update', privilegew: null, privileger: null, privilegex: 'on' }),
       snapshot: () => privilegeRow(objectB) });
   });
 
@@ -194,9 +206,9 @@ async function workflow(s) {
 
     const before = rolesOf();
     await rows().first().locator('select[name="roleNew"]').selectOption(added);
-    roleAdd = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRole'),
-      () => clickAndAwaitReload(page, rows().first().locator('button[name="submit"]').first(), { label: 'role Add' }));
-    h.assert(roleAdd.status === 200 && roleAdd.params.get('roleNew') === added && roleAdd.params.get('providerId') === throwawayNo,
+    roleAdd = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRoleAdd'),
+      () => clickAndAwaitReload(page, rows().first().locator('button.add-role'), { label: 'role Add' }));
+    h.assert(roleAdd.status === 302 && roleAdd.params.get('roleNew') === added && roleAdd.params.get('providerId') === throwawayNo,
       `The role Add did not post the chosen role for the throwaway (HTTP ${roleAdd.status})`);
     assertTokenPosted(roleAdd, 'The role Add');
     await h.assertNotErrorPage(page, 'role list after Add');
@@ -209,10 +221,10 @@ async function workflow(s) {
       .filter({ has: page.locator('input[name="roleOld"][value="doctor"]') });
     h.assert(await doctorRow.count() === 1, 'The role list does not show the throwaway\'s doctor row');
     await doctorRow.locator('select[name="roleNew"]').selectOption(changed);
-    roleUpdate = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRole'),
-      () => clickAndAwaitReload(page, doctorRow.locator('input[name="buttonUpdate"]'), { label: 'role Update' }));
-    h.assert(roleUpdate.status === 200 && roleUpdate.params.has('buttonUpdate') && roleUpdate.params.get('roleOld') === 'doctor',
-      `The role Update did not post buttonUpdate for the doctor row (HTTP ${roleUpdate.status})`);
+    roleUpdate = await captureRequest(page, (url) => url.pathname.endsWith('/admin/ProviderRoleUpdate'),
+      () => clickAndAwaitReload(page, doctorRow.locator('button.update-role'), { label: 'role Update' }));
+    h.assert(roleUpdate.status === 302 && roleUpdate.params.get('roleNew') === changed && roleUpdate.params.get('roleOld') === 'doctor',
+      `The role Update did not post the chosen role for the doctor row (HTTP ${roleUpdate.status})`);
     assertTokenPosted(roleUpdate, 'The role Update');
     await h.assertNotErrorPage(page, 'role list after Update');
     await expectValue(sql, `SELECT COUNT(*) FROM secUserRole WHERE provider_no=${q(throwawayNo)} AND role_name=${q(changed)}`, '1',
@@ -222,20 +234,20 @@ async function workflow(s) {
     const roleId = roleUpdate.params.get('roleId');
     h.assert(/^[1-9]\d*$/.test(roleId || ''), 'The Update posted no role id');
     // `doctor` is gone now: a GET that wrote would bring it back, add it, or remove the row.
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Add',
+    const roleAddress = (step) => roleAdd.path.replace(/Add$/, step);
+    await ledger.probe(s, { label: 'admin/ProviderRoleAdd',
       path: roleAdd.path, params: replayParams(roleAdd.params, { roleNew: 'doctor' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Ajouter (a translated label)',
-      path: roleAdd.path, params: replayParams(roleAdd.params, { roleNew: 'doctor', submit: 'Ajouter' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole buttonUpdate',
+    await probeOldName({ label: 'admin/ProviderRole submit=Add (the address of the list)', path: roleAddress(''),
+      params: replayParams(roleAdd.params, { roleNew: 'doctor', submit: 'Add' }), snapshot: rolesOf });
+    await ledger.probe(s, { label: 'admin/ProviderRoleUpdate',
       path: roleUpdate.path, params: replayParams(roleUpdate.params, { roleOld: changed, roleNew: 'doctor' }), snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole submit=Delete',
-      path: roleUpdate.path,
-      params: replayParams(roleUpdate.params, { buttonUpdate: null, roleOld: changed, roleNew: null, submit: 'Delete' }),
+    await ledger.probe(s, { label: 'admin/ProviderRoleDelete',
+      path: roleAddress('Delete'),
+      params: replayParams(roleUpdate.params, { roleOld: changed, roleNew: null }),
       snapshot: rolesOf });
-    await ledger.probe(s, { label: 'admin/ProviderRole buttonSetPrimaryRole',
-      path: roleUpdate.path,
-      params: new URLSearchParams({ primaryRoleProvider: throwawayNo, primaryRoleRole: changed,
-        buttonSetPrimaryRole: 'Update Primary EMR Role' }),
+    await ledger.probe(s, { label: 'admin/ProviderRoleSetPrimary',
+      path: roleAddress('SetPrimary'),
+      params: new URLSearchParams({ primaryRoleProvider: throwawayNo, primaryRoleRole: changed }),
       snapshot: () => `${rolesOf()}#${programRolesOf()}` });
   });
 

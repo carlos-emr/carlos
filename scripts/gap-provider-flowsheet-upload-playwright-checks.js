@@ -160,11 +160,11 @@ async function body(s, state) {
 
   await s.step('Disable and Enable flip the stored flag and the list', async () => {
     const row = () => rowFor(display).first();
-    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('a', { hasText: /disable/i }).click()]);
+    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('button', { hasText: /disable/i }).click()]);
     await expectValue(sql, `SELECT enabled FROM Flowsheet WHERE name=${nameSql}`, '0', 'Disable did not reach the Flowsheet row');
     await row().waitFor();
     h.assert((await row().locator('td').allInnerTexts()).map(text => text.trim()).includes('false'), 'The list does not show the flowsheet disabled');
-    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('a', { hasText: /enable/i }).click()]);
+    await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), row().locator('button', { hasText: /enable/i }).click()]);
     await expectValue(sql, `SELECT enabled FROM Flowsheet WHERE name=${nameSql}`, '1', 'Enable did not reach the Flowsheet row');
   });
 

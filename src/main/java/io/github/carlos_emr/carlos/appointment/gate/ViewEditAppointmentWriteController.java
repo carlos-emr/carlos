@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.appointment.web.AppointmentPatientNumber;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -49,6 +50,7 @@ public class ViewEditAppointmentWriteController {
     @GetOrPostMapping("/appointment/editappointment")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
     public String show(@RequestParam(name = "appointment_no", required = false) String appointmentNo,
+                       @RequestParam(name = "demographic_no", required = false) String patientNo,
                        LoggedInInfo user, HttpServletResponse response) throws IOException {
         if (appointmentNo == null || appointmentNo.isBlank()) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "missing appointment_no");
@@ -59,6 +61,7 @@ public class ViewEditAppointmentWriteController {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "invalid appointment_no");
             return null;
         }
+        AppointmentPatientNumber.require(patientNo);
         Appointment appointment = appointments.find(number);
         if (appointment == null) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND, "appointment not found");

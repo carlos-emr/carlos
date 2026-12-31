@@ -38,13 +38,11 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.lang.reflect.Field;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TimeZone;
@@ -62,10 +60,8 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /** Exercises the real shared schedule search through the quick-search JSON action. */
-@Isolated // The shared helper caches DAO references; the ordinal and the time zone are global.
+@Isolated // The ordinal and the time zone are global.
 @DisplayName("FindNextAvailableSlotController shared schedule search")
 @Tag("integration")
 @Tag("appointment")
@@ -75,7 +71,6 @@ class FindNextAvailableSlotControllerTest extends CarlosWebTestBase {
     private final ScheduleTemplateDao templates = mock(ScheduleTemplateDao.class);
     private final ScheduleTemplateCodeDao codes = mock(ScheduleTemplateCodeDao.class);
     private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
-    private final Map<Field, Object> originalDaos = new HashMap<>();
     private final TimeZone originalZone = TimeZone.getDefault();
     private FindNextAvailableSlotController action;
     private LocalDate scheduledDay;
@@ -93,13 +88,6 @@ class FindNextAvailableSlotControllerTest extends CarlosWebTestBase {
         setSessionAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", mockLoggedInInfo);
         previousOrdinal = CarlosProperties.getInstance().getProperty("TARGET_SLOT_ORDINAL");
         CarlosProperties.getInstance().setProperty("TARGET_SLOT_ORDINAL", "1");
-        // Replace and restore the helper's actual collaborators: the old action-local
-        // timecode/time parsing algorithm no longer exists.
-        replaceHelperDao("providerDao", mock(ProviderDao.class));
-        replaceHelperDao("scheduleDateDao", schedules);
-        replaceHelperDao("scheduleTemplateDao", templates);
-        replaceHelperDao("scheduleTemplateCodeDao", codes);
-        replaceHelperDao("oscarAppointmentDao", appointments);
         scheduledDay = LocalDate.now().plusDays(2);
         schedule = new ScheduleDate();
         schedule.setHour("fixture");
@@ -113,21 +101,14 @@ class FindNextAvailableSlotControllerTest extends CarlosWebTestBase {
         code.setDuration("15");
         when(codes.getByCode('A')).thenReturn(code);
         when(appointments.getByProviderAndDay(any(Date.class), anyString())).thenReturn(List.of());
-        action = newController(FindNextAvailableSlotController.class);
+        action = new FindNextAvailableSlotController(
+                new NextAppointmentSearchHelper(mock(ProviderDao.class), schedules, templates, codes, appointments));
         addRequestParameter("providerNos", PROVIDER);
-    }
-
-    private void replaceHelperDao(String name, Object value) throws Exception {
-        Field field = NextAppointmentSearchHelper.class.getDeclaredField(name);
-        field.setAccessible(true);
-        originalDaos.put(field, field.get(null));
-        field.set(null, value);
     }
 
     @AfterEach
     void restoreSharedState() throws Exception {
         TimeZone.setDefault(originalZone);
-        for (var entry : originalDaos.entrySet()) entry.getKey().set(null, entry.getValue());
         if (previousOrdinal == null) CarlosProperties.getInstance().remove("TARGET_SLOT_ORDINAL");
         else CarlosProperties.getInstance().setProperty("TARGET_SLOT_ORDINAL", previousOrdinal);
     }

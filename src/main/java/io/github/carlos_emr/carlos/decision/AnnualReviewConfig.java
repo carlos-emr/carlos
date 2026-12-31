@@ -14,6 +14,7 @@ package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -77,7 +78,8 @@ public enum AnnualReviewConfig {
         if (bytes.length > AntenatalRiskConfigService.MAX_XML_BYTES) {
             throw new IOException("Annual review configuration exceeds the editor limit");
         }
-        return new String(bytes, StandardCharsets.UTF_8);
+        // A file in another encoding fails here; decoded with replacement characters it would lose letters at the next save.
+        return StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
     }
 
     /** Identifies exactly the XML used to populate an editor, including bundled defaults. */

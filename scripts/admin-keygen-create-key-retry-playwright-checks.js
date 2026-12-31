@@ -26,6 +26,7 @@ const {runWorkflow} = require('./lib/workflow-session');
 
 const TIMEOUT = 20000;
 const ROUTE = '/admin/ViewKeygenCreateKey';
+const CREATE_ROUTE = '/admin/KeygenCreateKey';
 const CARLOS_KEY = `SELECT COUNT(*) FROM oscarKeys WHERE name='oscar'`;
 
 async function preflight({sql}) {
@@ -35,7 +36,7 @@ async function preflight({sql}) {
   }
 }
 
-// keyPair.key, section by section in the order createKey.jsp writes them. "Oscar Public Key" is the
+// keyPair.key, section by section in the order LabKeyController writes them. "Oscar Public Key" is the
 // file's own title for the CARLOS public key: lab upload clients read it, so the page keeps it.
 const KEY_FILE = /^-+ Service Name -+\r?\n([\s\S]*?)\r?\n-{30}\r?\n-+ Client Private Key -+\r?\n([\s\S]*?)\r?\n-{30}\r?\n-+ Oscar Public Key -+\r?\n([\s\S]*?)\r?\n-{30}\s*$/;
 
@@ -50,7 +51,7 @@ const der = base64 => Buffer.from(base64, 'base64');
 
 async function workflow(s) {
   const {sql, marker, config} = s;
-  // createKey.jsp accepts letters, digits, '.', '_' and '-'; the marker is FAKE-PW<hex>.
+  // The page accepts letters, digits, '.', '_' and '-'; the marker is FAKE-PW<hex>.
   const service = `${marker}.lab`;
   const owned = 'service = ?';
   const ownedParams = [service];
@@ -86,7 +87,7 @@ async function workflow(s) {
     await fillForm(name);
     const [response] = await Promise.all([
       page.waitForResponse(item => item.request().method() === 'POST'
-        && new URL(item.url()).pathname === `${contextPath}${ROUTE}`, {timeout: TIMEOUT}),
+        && new URL(item.url()).pathname === `${contextPath}${CREATE_ROUTE}`, {timeout: TIMEOUT}),
       createButton().click(),
     ]);
     // 'load', not just the document: the CSRF client that tokens the next submission is a script.

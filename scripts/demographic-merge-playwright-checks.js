@@ -124,7 +124,7 @@ async function workflow(s, {prepare, afterMerge, afterUnmerge, beforeCleanup} = 
     const form = merge.locator('form[name="titlesearch"]');
     await form.locator('#merge-mode-name').check();
     await form.locator('#merge-keyword').fill(marker);
-    await navigateFrame(merged ? form.locator('button[name="dboperation"][value="demographic_search_merged"]')
+    await navigateFrame(merged ? form.locator('button[name="mergedOnly"][value="true"]')
       : form.locator('input[type="submit"][name="button"]'), merged ? 'Search Merged Records' : 'the merge search');
   }
   const rows = () => merge.locator('form[name="mergeform"] table tr').filter({hasText: marker});

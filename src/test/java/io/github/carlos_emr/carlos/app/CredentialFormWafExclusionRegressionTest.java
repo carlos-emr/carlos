@@ -98,8 +98,6 @@ class CredentialFormWafExclusionRegressionTest {
                 Arguments.of("1326", "login", "login/index", List.of("password")),
                 Arguments.of("1327", "forcepasswordresetSubmit", "login/forcepasswordreset",
                         List.of("oldPassword", "newPassword", "confirmPassword")),
-                Arguments.of("1328", "provider/UserPreference", "provider/UserPreferences",
-                        List.of("current_password", "new_password", "confirm_password")),
                 Arguments.of("1329", "provider/ViewProviderUpdatePassword", "provider/providerchangepassword",
                         List.of("oldpassword", "mypassword", "confirmpassword")),
                 Arguments.of("1330", "admin/SecurityAddSecurity", "admin/securityaddarecord",
@@ -115,7 +113,7 @@ class CredentialFormWafExclusionRegressionTest {
                         List.of("password", "conPassword")),
                 Arguments.of("1337", "billing/CA/BC/ManageTeleplan", "billing/CA/BC/teleplan/ManageTeleplan",
                         List.of("pass", "newpass", "confpass")),
-                Arguments.of("1338", "setProviderStaleDate", "provider/setGenProperty", List.of("dateProperty2.value")));
+                Arguments.of("1338", "saveOntarioMDId", "provider/ontarioMdAccount", List.of("dateProperty2.value")));
     }
 
     @ParameterizedTest(name = "rule {0}: POST /carlos/{1}")

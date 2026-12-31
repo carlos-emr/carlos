@@ -409,7 +409,7 @@
                 // post into it. carlosPostForm attaches the CSRF token, which
                 // CSRFGuard cannot inject into a runtime-built form in time (#4130).
                 var popup = window.open('', 'oscar_appt', 'height=10,width=10,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0');
-                carlosPostForm("${carlos:forJavaScript(pageContext.request.contextPath)}/provider/providercontrol?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference<%=eformIds.toString()%><%=ectFormNames.toString()%>", fields, {target: 'oscar_appt', popup: popup});
+                carlosPostForm(parts[0], fields, {target: 'oscar_appt', popup: popup});
             }
 
             //<!--messenger code block-->
@@ -430,7 +430,7 @@
             function selectprovider(s) {
                 if (s.options[s.selectedIndex].value.indexOf("_grp_") != -1) {
                     var newGroupNo = s.options[s.selectedIndex].value.substring(5);
-                    postViaFormPopup("<%= request.getContextPath() %>/provider/providercontrol?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference&mygroup_no=" + newGroupNo + "<%=eformIds.toString()%><%=ectFormNames.toString()%>");
+                    postViaFormPopup("<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&mygroup_no=" + encodeURIComponent(newGroupNo) + "<%=eformIds.toString()%><%=ectFormNames.toString()%>");
                 } else {
                     if (self.location.href.lastIndexOf("&providerview=") > 0)
                         a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));

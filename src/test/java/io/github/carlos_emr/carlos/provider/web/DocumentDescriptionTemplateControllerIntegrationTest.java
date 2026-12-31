@@ -21,18 +21,19 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDescriptionTemplateDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.DocumentDescriptionTemplate;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.DocumentDescriptionTemplateService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +49,6 @@ import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -70,7 +70,7 @@ import static org.mockito.Mockito.when;
 @Tag("security")
 class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBase {
 
-    private static final String SELF = "910001";
+    private static final String SELF = "999998";
     private static final String OTHER = "910002";
     private static final String DOC_TYPE = "itest-5057";
 
@@ -84,34 +84,25 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
     private EntityManager entityManager;
 
     private SecurityInfoManager security;
-    private LoggedInInfo user;
-    private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<LoggedInInfo> loggedInInfoStatic;
     private MockedStatic<LogAction> logAction;
 
     @BeforeEach
     void setUp() {
         security = mock(SecurityInfoManager.class);
-        user = mock(LoggedInInfo.class);
-        when(user.getLoggedInProviderNo()).thenReturn(SELF);
-        loggedInInfoStatic = mockStatic(LoggedInInfo.class);
-        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(user);
         logAction = mockStatic(LogAction.class);
     }
 
     @AfterEach
     void tearDown() {
         logAction.close();
-        loggedInInfoStatic.close();
     }
 
     /** Grants a right the way SecurityInfoManagerImpl reads it: write includes read. */
     private void grant(String object, String right) {
-        when(security.hasPrivilege(eq(user), eq(object), eq(right), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq(object), eq(right), isNull())).thenReturn(true);
         if ("w".equals(right)) {
-            when(security.hasPrivilege(eq(user), eq(object), eq("r"), isNull())).thenReturn(true);
+            when(security.hasPrivilege(any(), eq(object), eq("r"), isNull())).thenReturn(true);
         }
     }
 
@@ -121,16 +112,19 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
         grant("_edoc", "r");
     }
 
-    private void post(String method, String... params) throws Exception {
-        request = new MockHttpServletRequest("POST", "/carlos/DocumentDescriptionTemplate");
-        response = new MockHttpServletResponse();
-        request.addParameter("method", method);
-        for (int i = 0; i < params.length; i += 2) {
-            request.addParameter(params[i], params[i + 1]);
+    private int post(String operation, String... params) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, DocumentDescriptionTemplateController.class,
+                () -> new DocumentDescriptionTemplateController(
+                        new DocumentDescriptionTemplateService(templateDao, userPropertyDAO, mock(CtlDocTypeDao.class)), security))) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/DocumentDescriptionTemplate" + operation);
+            for (int i = 0; i < params.length; i += 2) {
+                request.addParameter(params[i], params[i + 1]);
+            }
+            response = pages.send(request);
         }
-        new DocumentDescriptionTemplateController(security, templateDao, userPropertyDAO).execute(request, response);
         entityManager.flush();
         entityManager.clear();
+        return response.getStatus();
     }
 
     private DocumentDescriptionTemplate saved(String owner, String shortcut, String description) {
@@ -150,7 +144,7 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
     void shouldStoreOwnEntry_forDoctorWithoutAdministration() throws Exception {
         signInAsDoctor();
 
-        post("addDocumentDescription", "providerNo", SELF, "doctype", DOC_TYPE,
+        post("Add", "providerNo", SELF, "doctype", DOC_TYPE,
                 "description", "O'Neil \"A&B+\"", "shortcut", "own");
 
         List<DocumentDescriptionTemplate> own = templateDao.findByDocTypeAndProviderNo(DOC_TYPE, SELF);
@@ -168,7 +162,7 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
         saved(OTHER, "theirs", "their entry");
         saved(null, "clinic", "clinic entry");
 
-        post("getDocumentDescriptionFromDocType", "doctype", DOC_TYPE,
+        post("ByDocType", "doctype", DOC_TYPE,
                 "useDocumentDescriptionTemplateType", UserProperty.USER, "providerNo", SELF);
 
         assertThat(response.getContentAsString())
@@ -186,7 +180,7 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
         entityManager.createQuery("update DocumentDescriptionTemplate t set t.lastUpdated = :d where t.id = :id")
                 .setParameter("d", before).setParameter("id", own.getId()).executeUpdate();
 
-        post("updateDocumentDescription", "id", String.valueOf(own.getId()), "providerNo", SELF,
+        post("Update", "id", String.valueOf(own.getId()), "providerNo", SELF,
                 "doctype", DOC_TYPE, "description", "after", "shortcut", "own2");
 
         DocumentDescriptionTemplate stored = templateDao.find((Object) own.getId());
@@ -198,17 +192,16 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
 
     @Test
     @DisplayName("should leave a clinic-wide entry unchanged when an administrator posts it as their own")
-    void shouldLeaveClinicEntryUnchanged_whenUpdateNamesAnotherOwner() {
+    void shouldLeaveClinicEntryUnchanged_whenUpdateNamesAnotherOwner() throws Exception {
         grant("_admin", "r");
         grant("_admin", "w");
         grant("_pref", "w");
         DocumentDescriptionTemplate clinic = saved(null, "clinic", "clinic entry");
         String clinicId = String.valueOf(clinic.getId());
 
-        assertThatThrownBy(() -> post("updateDocumentDescription", "id", clinicId,
+        assertThat(post("Update", "id", clinicId,
                 "providerNo", SELF, "doctype", DOC_TYPE, "description", "taken", "shortcut", "taken"))
-                .isInstanceOf(SecurityException.class);
-        entityManager.clear();
+                .isEqualTo(403);
 
         DocumentDescriptionTemplate stored = templateDao.find((Object) clinic.getId());
         assertThat(stored.getProviderNo()).isNull();
@@ -224,10 +217,8 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
 
         String clinicId = String.valueOf(clinic.getId());
 
-        post("deleteDocumentDescription", "id", String.valueOf(own.getId()));
-        assertThatThrownBy(() -> post("deleteDocumentDescription", "id", clinicId))
-                .isInstanceOf(SecurityException.class);
-        entityManager.clear();
+        post("Delete", "id", String.valueOf(own.getId()));
+        assertThat(post("Delete", "id", clinicId)).isEqualTo(403);
 
         assertThat(templateDao.find((Object) own.getId())).isNull();
         assertThat(templateDao.find((Object) clinic.getId())).isNotNull();
@@ -238,7 +229,7 @@ class DocumentDescriptionTemplateControllerIntegrationTest extends CarlosTestBas
     void shouldStorePreference_forDoctor() throws Exception {
         signInAsDoctor();
 
-        post("saveDocumentDescriptionTemplatePreference", "defaultShortcut", UserProperty.USER);
+        post("SavePreference", "defaultShortcut", UserProperty.USER);
 
         UserProperty preference = userPropertyDAO.getProp(SELF, UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE);
         assertThat(preference).isNotNull();

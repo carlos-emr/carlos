@@ -17,7 +17,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 /**
  * Resolves a provider's Schedule Workspace choices (#7452) from Preferences &gt; Schedule.
  *
- * <p>Read on every legacy schedule request (the routing seam in {@code ViewProviderControlController})
+ * <p>Read on every legacy schedule request (the routing in {@code ProviderScheduleController})
  * and on every workspace render, so it reads just the two workspace properties in one query.</p>
  *
  * <ul>

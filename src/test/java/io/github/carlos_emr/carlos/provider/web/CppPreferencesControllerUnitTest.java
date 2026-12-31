@@ -1,101 +1,108 @@
 /*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
- * Copyright (C) 2026 CARLOS Contributors
  */
 package io.github.carlos_emr.carlos.provider.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
+/** Who may change the summary of the chart, and whose. */
 @Tag("unit")
-class CppPreferencesControllerUnitTest extends CarlosUnitTestBase {
-    private static final String OWNER = "999991";
-    private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final LoggedInInfo login = new LoggedInInfo();
-    private UserPropertyDAO properties;
-    private SecurityInfoManager security;
-    private CppPreferencesController action;
+@Tag("provider")
+@DisplayName("Preferences for the summary of the chart")
+class CppPreferencesControllerUnitTest {
+    private final StoredPreferences stored = new StoredPreferences();
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private MockedStatic<LogAction> audit;
+    private PageServletFixture pages;
 
     @BeforeEach
-    void openSession() {
-        properties = createAndRegisterMock(UserPropertyDAO.class);
-        security = createAndRegisterMock(SecurityInfoManager.class);
-        login.setLoggedInProvider(new Provider(OWNER));
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-        action = newController(CppPreferencesController.class);
+    void startServlet() {
+        when(rights.hasPrivilege(any(), eq("_pref"), anyString(), any())).thenReturn(true);
+        audit = mockStatic(LogAction.class);
+        pages = PageServletFixture.with(rights, CppPreferencesController.class, () -> new CppPreferencesController(stored.dao));
+    }
+
+    @AfterEach
+    void stopServlet() {
+        pages.close();
+        audit.close();
+    }
+
+    /** The form as the page sends it before anything is changed. */
+    private MockHttpServletRequest form(String method, String address) {
+        MockHttpServletRequest request = pages.signedIn(method, address);
+        new CppPreferencesUIBean(StoredPreferences.PROVIDER, stored.dao).serialize().forEach(request::setParameter);
+        return request;
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, /provider/CppPreferences", "POST, /provider/CppPreferencesSave"})
+    void shouldRefuse_whenTheUserMayOnlyReadPreferences(String method, String address) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_pref"), eq(SecurityInfoManager.WRITE), any())).thenReturn(false);
+
+        assertThat(pages.send(form(method, address)).getStatus()).isEqualTo(403);
+
+        assertThat(stored.values).isEmpty();
+        audit.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, /provider/CppPreferences", "POST, /provider/CppPreferencesSave"})
+    void shouldRefuse_whenNobodyIsSignedIn(String method, String address) throws Exception {
+        MockHttpServletRequest request = pages.request(method, address);
+        request.setParameter("cpp.pref.enable", "on");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+
+        assertThat(stored.values).isEmpty();
+        audit.verifyNoInteractions();
     }
 
     @Test
-    void shouldRefusePreferenceAccess_whenTheProviderLacksWritePermission() {
+    void shouldRefuseTheOperation_atTheAddressOfThePage() throws Exception {
+        MockHttpServletRequest request = form("GET", "/provider/CppPreferences");
         request.setParameter("method", "save");
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(properties);
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+
+        assertThat(stored.values).isEmpty();
+        audit.verifyNoInteractions();
     }
 
     @Test
-    void shouldRefusePreferenceAccess_whenNobodyIsSignedIn() {
-        when(security.hasPrivilege(null, "_pref", "w", null)).thenReturn(true);
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, new MockHttpServletRequest()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_pref");
-        verifyNoInteractions(security, properties);
-    }
+    void shouldStoreAndRecordTheChoice_ofTheUserAlone() throws Exception {
+        MockHttpServletRequest request = form("POST", "/provider/CppPreferencesSave");
+        request.setParameter("providerNo", "101");
+        request.setParameter("cpp.pref.enable", "on");
 
-    @Test
-    void shouldRefusePreferenceAccess_whenTheSessionEndsAfterAuthorization() {
-        when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
-        DeclaredRights.check(action, "execute", security, request);
-        request.getSession().invalidate();
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/encounter/close.jsp");
 
-        assertThatThrownBy(() -> action.execute(request)).isInstanceOf(SecurityException.class);
-        assertThat(request.getSession(false)).isNull();
-        verifyNoInteractions(properties);
-    }
-
-    @Test
-    void shouldReadCurrentPreferences_whenOpeningTheForm() throws Exception {
-        when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
-        when(properties.getProviderPropertiesAsMap(OWNER)).thenReturn(Map.of(CppPreferencesUIBean.ENABLE, "on"));
-        assertThat(action.execute(request)).isEqualTo("form");
-        assertThat(((CppPreferencesUIBean) request.getAttribute("bean")).getEnable()).isEqualTo("on");
-        verify(properties).getProviderPropertiesAsMap(OWNER);
-    }
-
-    @Test
-    void shouldSaveReloadAndAuditTheAuthenticatedProvider_whenSubmittingTheForm() throws Exception {
-        when(security.hasPrivilege(login, "_pref", "w", null)).thenReturn(true);
-        request.setMethod("POST");
-        new CppPreferencesUIBean(OWNER).serialize().forEach((key, value) -> request.setParameter(key, value == null ? "" : value));
-        request.setParameter("method", "save");
-        request.setParameter("providerNo", "999992");
-        request.setParameter(CppPreferencesUIBean.ENABLE, "on");
-        when(properties.getProviderPropertiesAsMap(OWNER)).thenReturn(Map.of(CppPreferencesUIBean.ENABLE, "on"));
-        assertThat(action.execute(request)).isEqualTo("exit");
-        verify(properties).saveProperties(eq(OWNER), argThat(values -> "on".equals(values.get(CppPreferencesUIBean.ENABLE))));
-        verify(properties).getProviderPropertiesAsMap(OWNER);
-        logActionMock.verify(() -> LogAction.addLogSynchronous(argThat((OscarLog item) ->
-                OWNER.equals(item.getProviderNo()) && "SAVE_CUSTOM_CPP".equals(item.getAction()))));
-        assertThat(((CppPreferencesUIBean) request.getAttribute("bean")).getEnable()).isEqualTo("on");
+        assertThat(stored.values).containsEntry("cpp.pref.enable", "on").containsEntry("cpp.social_hx.position", "R1I1");
+        audit.verify(() -> LogAction.addLogSynchronous(
+                argThat(user -> user.getLoggedInProviderNo().equals(StoredPreferences.PROVIDER)), eq("SAVE_CUSTOM_CPP"),
+                eq(""), isNull(), isNull(), contains("cpp.pref.enable=on")));
     }
 }

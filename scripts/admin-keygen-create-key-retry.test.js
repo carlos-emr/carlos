@@ -3,8 +3,8 @@
 'use strict';
 /*
  * Static guards for Key Pair Creation (issue #6009), run without a deployment:
- *  - the client-key branch of createKey.jsp goes through KeyPairGen.createClientKeys, which stores
- *    nothing until the CARLOS key exists, and never stores a client key itself first;
+ *  - LabKeyPairService.createClientKeys stores nothing until the CARLOS key exists, and the page has
+ *    no other way to store a client key;
  *  - the key file the page writes and the parser admin-keygen-create-key-retry relies on agree,
  *    so a change to either cannot leave the browser check reading the wrong section.
  */
@@ -15,29 +15,35 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {workflow, parseKeyFile} = require('./admin-keygen-create-key-retry-playwright-checks');
 
-const jsp = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/admin/keygen/createKey.jsp'), 'utf8');
+const admin = path.join(__dirname, '../src/main/java/io/github/carlos_emr/carlos/admin');
+const controller = fs.readFileSync(path.join(admin, 'web/LabKeyController.java'), 'utf8');
+const service = fs.readFileSync(path.join(admin, 'service/LabKeyPairService.java'), 'utf8');
 
 test('the client key branch asks createClientKeys and never stores the client key first', () => {
-  assert.match(jsp, /KeyPairGen\.createClientKeys\(name, type\)/);
-  assert.doesNotMatch(jsp, /KeyPairGen\.createKeys\(name, type\)/,
-    'createKeys stores the client key before the CARLOS key is known to exist');
-  assert.doesNotMatch(jsp, /KeyPairGen\.getPublic\(\)/, 'the CARLOS key is read by createClientKeys, before anything is stored');
-  assert.match(jsp, /ClientKeyStatus\.CARLOS_KEY_MISSING[\s\S]*?The CARLOS key pair has not been created yet/);
+  assert.match(controller, /keys\.createClientKeys\(name, /);
+  const create = service.match(/public ClientKeys createClientKeys\([\s\S]*?\n    \}\n/)[0];
+  assert.equal(service.match(/clientKeys\.persist\(/g).length, 1, 'only createClientKeys stores a client key');
+  const stored = create.indexOf('clientKeys.persist(');
+  for (const refusal of ['NAME_TAKEN', 'CARLOS_KEY_MISSING', 'CARLOS_KEY_UNUSABLE']) {
+    const at = create.lastIndexOf(`ClientKeyStatus.${refusal}`);
+    assert.ok(at >= 0 && at < stored, `${refusal} is answered before the client key is stored`);
+  }
+  assert.match(controller, /case CARLOS_KEY_MISSING[\s\S]*?The CARLOS key pair has not been created yet/);
 });
 
 test('the oscar branch tolerates a failed creation instead of dereferencing null', () => {
-  assert.match(jsp, /"success"\.equals\(KeyPairGen\.createKeys\(name, null\)\)/);
-  assert.doesNotMatch(jsp, /createKeys\(name, null\)\.equals/);
+  assert.match(service, /public boolean createCarlosKeys\(\)/, 'the answer is a boolean, which is never null');
+  assert.match(controller, /if \(!keys\.createCarlosKeys\(\)\)/);
 });
 
 test('the key file the page writes is the one the browser check parses', () => {
-  const template = jsp.match(/String keyPairOut = ([\s\S]*?);\n/);
-  assert.ok(template, 'createKey.jsp no longer builds keyPairOut');
+  const template = controller.match(/return ("-------- Service Name[\s\S]*?);\n/);
+  assert.ok(template, 'LabKeyController no longer builds the key file');
   // Readable placeholders in the base64 alphabet (+, / and = included), not key material.
   const clientKey = 'FAKEclientPrivateKey==';
-  const oscarKey = 'FAKE+CARLOS/publicKey=';
-  const text = vm.runInNewContext(template[1], {name: 'fake-lab.client', clientKey, oscarKey});
-  assert.deepEqual(parseKeyFile(text), {service: 'fake-lab.client', clientPrivate: clientKey, carlosPublic: oscarKey});
+  const carlosKey = 'FAKE+CARLOS/publicKey=';
+  const text = vm.runInNewContext(template[1], {name: 'fake-lab.client', clientKey, carlosKey});
+  assert.deepEqual(parseKeyFile(text), {service: 'fake-lab.client', clientPrivate: clientKey, carlosPublic: carlosKey});
 });
 
 test('the parser joins base64 that a client wrapped over several lines', () => {

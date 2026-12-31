@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * Administration ▸ Manage Clinic NBR Codes (admin/ViewClinicNbrManage, clinicNbrManage.jsp, posting
- * to admin/clinicNbrManage): the clinic's RMA "NBR" codes. No browser check opened the page; it is
+ * Administration ▸ Manage Clinic NBR Codes (admin/ViewClinicNbrManage, clinicNbrManage.jsp, posting to
+ * admin/clinicNbrManageAdd and admin/clinicNbrManageRemove): the clinic's RMA "NBR" codes. No browser check opened the page; it is
  * in the menu only with rma_enabled=true.
  *
  * User path: Schedule ▸ Administration ▸ Manage Clinic NBR Codes ▸ value + description ▸ Add New
  * Code; then the page opened again ▸ choose the code ▸ Remove Selected.
  * Asserted: Add stores the code as a new active clinic_nbr row and lists it; after the page is
  * opened again, Remove Selected marks exactly that row deleted (status D) and it leaves the list;
- * a GET carrying an add (method=add) is refused with 405 and stores nothing.
+ * a GET carrying an add is refused with 405 and stores nothing.
  *
  * Fixtures: none created by hand; the code the run adds is its own (value and description carry
  * the marker). clinic_nbr is snapshotted byte-exact before the first click; cleanup deletes the
@@ -21,7 +21,8 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { openAdminPage, reopenAdminPage } = require('./lib/admin-frame');
 
 const VIEW = 'admin/ViewClinicNbrManage';
-const ACTION = 'admin/clinicNbrManage';
+const ADD = 'admin/clinicNbrManageAdd';
+const REMOVE = 'admin/clinicNbrManageRemove';
 const COLUMNS = ['nbr_id', 'nbr_value', 'nbr_string', 'nbr_status'];
 
 async function workflow(s) {
@@ -47,9 +48,9 @@ async function workflow(s) {
 
   let admin;
   let frame;
-  async function post(button) {
+  async function post(button, address) {
     const [response] = await Promise.all([
-      admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/${ACTION}`), { timeout: 30000 }),
+      admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith(`/${address}`), { timeout: 30000 }),
       button.click(),
     ]);
     const body = await response.json();
@@ -61,7 +62,7 @@ async function workflow(s) {
       skipReason: 'Administration shows Manage Clinic NBR Codes only with rma_enabled=true in the CARLOS properties' }));
     await frame.locator('#nbr_value').fill(code);
     await frame.locator('#nbr_string').fill(description);
-    await post(frame.locator('#nbr_value').locator('xpath=ancestor::form[1]').locator('input[type="submit"]'));
+    await post(frame.locator('#nbr_value').locator('xpath=ancestor::form[1]').locator('input[type="submit"]'), ADD);
     const row = added();
     h.assert(/^\d+:(A|)$/.test(row), `Add did not store exactly one active row for the code (got "${row}")`);
     await frame.locator('#xml_p_nbr option', { hasText: description }).first().waitFor({ state: 'attached', timeout: 10000 });
@@ -74,7 +75,7 @@ async function workflow(s) {
     await frame.locator('#xml_p_nbr').selectOption(id);
     const others = sql.value(`SELECT COALESCE(GROUP_CONCAT(CONCAT(nbr_id, ':', COALESCE(nbr_status, '')) ORDER BY nbr_id), '')
       FROM clinic_nbr WHERE nbr_id<>${id}`);
-    await post(frame.locator('#xml_p_nbr').locator('xpath=ancestor::form[1]').locator('input[type="submit"]'));
+    await post(frame.locator('#xml_p_nbr').locator('xpath=ancestor::form[1]').locator('input[type="submit"]'), REMOVE);
     await expectValue(sql, `SELECT nbr_status FROM clinic_nbr WHERE nbr_id=${id}`, 'D', 'Remove did not mark the code deleted');
     h.assert(sql.value(`SELECT COALESCE(GROUP_CONCAT(CONCAT(nbr_id, ':', COALESCE(nbr_status, '')) ORDER BY nbr_id), '')
       FROM clinic_nbr WHERE nbr_id<>${id}`) === others, 'Remove changed another code');
@@ -83,8 +84,8 @@ async function workflow(s) {
 
   await s.step('a GET carrying an add is refused with 405 and stores nothing', async () => {
     const count = sql.value('SELECT COUNT(*) FROM clinic_nbr');
-    const params = new URLSearchParams({ method: 'add', nbr: `${code}9`, nbrDesc: `${marker} via GET` });
-    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/${ACTION}?${params}`), { maxRedirects: 0 });
+    const params = new URLSearchParams({ nbr: `${code}9`, nbrDesc: `${marker} via GET` });
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, `/${ADD}?${params}`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `A GET add answered ${response.status()}, not 405`);
     h.assert(sql.value('SELECT COUNT(*) FROM clinic_nbr') === count, 'A refused GET stored a code');
   });

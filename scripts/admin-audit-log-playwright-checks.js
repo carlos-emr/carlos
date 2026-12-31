@@ -101,7 +101,7 @@ async function workflow(s) {
   h.assert(providerName, 'The test provider has no name to appear in the report');
   const logTuples = where => sql.rows(`SELECT CONCAT_WS('|', DATE_FORMAT(dateTime,'%Y-%m-%d %H:%i:%s'), COALESCE(action,''), COALESCE(content,''),
     COALESCE(contentId,''), COALESCE(ip,''), COALESCE(demographic_no,'')) FROM log WHERE ${where} ORDER BY dateTime DESC, id DESC`).map(row => row[0]);
-  // The same tuples prefixed with the provider's full name as LogReportController builds it
+  // The same tuples prefixed with the provider's full name as LogReportLoader builds it
   // (first + ' ' + last, trimmed; empty when no provider row matches), for the
   // all-providers layout's per-row label, with the row's provider number for scoping.
   const labelledLogTuples = where => sql.rows(`SELECT COALESCE(log.provider_no,''),
@@ -173,7 +173,7 @@ async function workflow(s) {
 
   const report = await openSection('Security Log Report', '/admin/LogReport', 'select[name="providerNo"]');
   await s.step('the report refuses empty dates in the browser without a request', async () => {
-    const counter = countPosts('/admin/LogReport');
+    const counter = countPosts('/admin/LogReportRun');
     try {
       const dialogs = await h.withExpectedDialogs(admin, async () => {
         await report.locator('select[name="providerNo"]').selectOption(provider);

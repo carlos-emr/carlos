@@ -81,9 +81,9 @@ async function workflow(s) {
     h.assert(token, 'The blocked appointment form has no CSRF token');
     const [date, start, end] = sql.rows(`SELECT appointment_date,start_time,end_time FROM appointment WHERE appointment_no=${blockId}`)[0];
     const [year, month, day] = date.split('-');
-    const denied = await context.request.post(`${config.baseUrl}/appointment/appointmenteditrepeatbooking`, {
+    const denied = await context.request.post(`${config.baseUrl}/appointment/appointmenteditrepeatbookingAdd`, {
       headers: { 'CSRF-TOKEN': token }, form: { 'CSRF-TOKEN': token,
-        groupappt: 'Add Group Appointment', provider_no: fixture.providerNo, appointment_date: date,
+        provider_no: fixture.providerNo, appointment_date: date,
         start_time: start, end_time: end, demographic_no: '0', keyword: `${marker} blocked probe`,
         reason: marker, notes: marker, status: 't', reasonCode: '-1',
         everyNum: '1', everyUnit: 'day', endDate: `${day}/${month}/${year}` },

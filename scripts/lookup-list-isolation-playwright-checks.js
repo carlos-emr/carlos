@@ -78,7 +78,7 @@ async function workflow(s) {
   }
   const manager=()=>section('Manage Lookup Lists','#lookupListItems_'+lists[0].id);
   async function post(frame,action) {
-    const pending=admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/lookupListManagerAction')&&r.request().frame()===frame);
+    const pending=admin.waitForResponse(r=>r.request().method()==='POST'&&/\/lookupListManager(Add|Remove)Item$/.test(new URL(r.url()).pathname)&&r.request().frame()===frame);
     const [,response]=await settleOperations([Promise.resolve().then(action),pending]);
     h.assert(response.status()===200,'Native lookup mutation failed');
     await frame.waitForFunction(()=>window.jQuery&&window.jQuery.active===0);
@@ -227,10 +227,10 @@ async function workflow(s) {
     const options=await optionRows(add.locator('#practitionerNoType'));
     h.assert(!options.some(o=>[items[2].value,duplicate.value].includes(o.value)||o.retired),'New provider offers an inactive identity type');
   });}catch(error){failures.push(error);}
-  if(items[1]&&!failures.some(error=>error.message.includes('Native removal')))try{await s.step('tokenless POST and authenticated GET cannot reorder a lookup row',async()=>{
-    const item=items[1], before=JSON.stringify(rows(lists[1]));
-    const params={method:'order',lookupListItemId:item.id,lookupListItemDisplayOrder:'9000'};
-    const url=h.appUrl(s.config.baseUrl,'/lookupListManagerAction');
+  if(items[1]&&!failures.some(error=>error.message.includes('Native removal')))try{await s.step('tokenless POST and authenticated GET cannot add a lookup row',async()=>{
+    const before=JSON.stringify(rows(lists[1]));
+    const params={lookupListId:lists[1].id,lookupListItemLabel:marker+' probe'};
+    const url=h.appUrl(s.config.baseUrl,'/lookupListManagerAddItem');
     const tokenless=await s.context.request.post(url,{form:params,maxRedirects:0});
     try{h.assert(tokenless.status()===403,'Tokenless lookup POST was not refused');}finally{await tokenless.dispose();}
     h.assert(JSON.stringify(rows(lists[1]))===before,'Tokenless lookup POST changed state');

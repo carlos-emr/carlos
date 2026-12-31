@@ -53,16 +53,14 @@
                 var data = new Object();
                 data.lookupListId = this.id.split("_")[1];
                 data.lookupListItemLabel = $("#lookupListItemLabel_" + data.lookupListId).val();
-                data.method = "add";
-                postData(data, "#lookupListItems_" + data.lookupListId);
+                postData("${ pageContext.request.contextPath }/lookupListManagerAddItem", data, "#lookupListItems_" + data.lookupListId);
             });
 
             $(".removeLookupListItem").on("click", function () {
                 var lookupListId = this.id.split("_")[2];
                 var data = new Object();
                 data.lookupListItemId = this.id.split("_")[1];
-                data.method = "remove";
-                postData(data, "#lookupListItems_" + lookupListId);
+                postData("${ pageContext.request.contextPath }/lookupListManagerRemoveItem", data, "#lookupListItems_" + lookupListId);
             });
 
             $(".showHideEdit").on("click", function () {
@@ -77,10 +75,10 @@
             });
         }
 
-        function postData(data, target) {
+        function postData(address, data, target) {
             $.ajax({
                 method: "POST",
-                url: "${ pageContext.request.contextPath }/lookupListManagerAction",
+                url: address,
                 data: data,
                 success: function (data) {
                     $(".lookupListItemLabel").val("");
@@ -236,7 +234,7 @@
 </header>
 
 <security:oscarSec roleName="${ sessionScope.userrole },${ sessionScope.user }"
-                   objectName="_admin.*" rights="w" reverse="${ true }">
+                   objectName="_admin" rights="w">
 
     <div id="lookUpListWrapper">
         <c:import url="/WEB-INF/jsp/admin/lookUpLists/manageLookUpLists.jsp"/>

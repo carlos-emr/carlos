@@ -95,9 +95,9 @@ public class CppPreferencesUIBean {
 
     public static final String ENABLE = "cpp.pref.enable";
 
-    protected UserPropertyDAO userPropertyDao = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
+    private final UserPropertyDAO userPropertyDao;
 
-    private String providerNo;
+    private final String providerNo;
 
     private String socialHxPosition = "R1I1";
     private String medicalHxPosition = "R1I2";
@@ -428,7 +428,12 @@ public class CppPreferencesUIBean {
     }
 
     public CppPreferencesUIBean(String providerNo) {
+        this(providerNo, SpringUtils.getBean(UserPropertyDAO.class));
+    }
+
+    CppPreferencesUIBean(String providerNo, UserPropertyDAO userPropertyDao) {
         this.providerNo = providerNo;
+        this.userPropertyDao = userPropertyDao;
     }
 
     public void loadValues() {

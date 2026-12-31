@@ -204,12 +204,12 @@ async function selectProviderFromLastNameSearch(context, schedulePage) {
   // that normal close once the click has settled.
   const providerResponsePromise = context.waitForEvent('response', {
     predicate: response => response.request().method() === 'POST'
-      && /\/provider\/providercontrol(?:\?|$)/.test(response.url()),
+      && /\/provider\/ViewProviderUpdatePreference(?:\?|$)/.test(response.url()),
     timeout: 30000,
   }).catch(() => null);
   const requestPromise = context.waitForEvent('request', {
     predicate: (request) => request.method() === 'POST'
-      && /\/provider\/providercontrol(?:\?|$)/.test(request.url()),
+      && /\/provider\/ViewProviderUpdatePreference(?:\?|$)/.test(request.url()),
     timeout: 30000,
   }).catch(() => null);
   const providerSearchPath = new URL(appUrl('/provider/ViewReceptionistFindProvider')).pathname;

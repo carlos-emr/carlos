@@ -56,21 +56,20 @@ function checkTypeInAll() {
 }
 
 /**
- * Submits a quick link action (add/remove) via POST form.
- * @param {string} action - The action to perform ('add' or 'remove')
- * @param {string} name - The quick link name
- * @param {string} url - The quick link URL; always submitted, or an empty string when falsy
+ * Fills one of the two quick link forms of the page and submits it.
+ * @param {string} formId - The form to submit
+ * @param {Object<string, string>} values - The value of each field, by its name
  */
-function submitQuickLinkAction(action, name, url) {
-    var form = document.getElementById('quickLinkActionForm');
-    form.elements.namedItem('action').value = action;
-    form.elements.namedItem('name').value = name;
-    form.elements.namedItem('url').value = url || '';
+function submitQuickLinkForm(formId, values) {
+    var form = document.getElementById(formId);
+    Object.keys(values).forEach(function(name) {
+        form.elements.namedItem(name).value = values[name];
+    });
     form.submit();
 }
 
 /**
- * Adds a quick link by submitting to the quick links action JSP via POST.
+ * Adds a quick link by submitting its form via POST.
  * Quick links appear on the appointment screen for fast access to URLs.
  */
 function addQuickLink() {
@@ -91,7 +90,7 @@ function addQuickLink() {
     if (!confirm(_i18n.quickLinkNavigate)) {
         return;
     }
-    submitQuickLinkAction('add', name, url);
+    submitQuickLinkForm('quickLinkAddForm', { name: name, url: url });
 }
 
 /**
@@ -218,7 +217,7 @@ document.forms.UPDATEPRE.addEventListener('submit', function (event) {
     if (!checkTypeInAll()) event.preventDefault();
 });
 document.querySelectorAll('[data-remove-quick-link]').forEach(button => {
-    button.addEventListener('click', () => submitQuickLinkAction('remove', button.dataset.removeQuickLink, ''));
+    button.addEventListener('click', () => submitQuickLinkForm('quickLinkRemoveForm', { name: button.dataset.removeQuickLink }));
 });
 document.querySelector('[data-pref-action="addQuickLink"]')?.addEventListener('click', addQuickLink);
 document.querySelector('[data-pref-action="closePreferences"]')?.addEventListener('click', closePreferences);

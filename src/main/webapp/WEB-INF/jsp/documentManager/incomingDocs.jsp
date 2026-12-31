@@ -927,8 +927,8 @@
                     docDescriptionList.removeChild(docDescriptionList.lastChild);
                 }
 
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
-                var data = 'method=getDocumentDescriptionFromDocType&doctype=' + encodeURIComponent(docType) + "&providerNo=<carlos:encode value='<%= StringUtils.noNull(user_no) %>' context="javaScript"/>&useDocumentDescriptionTemplateType=<carlos:encode value='<%= useDocumentDescriptionTemplateType %>' context="javaScript"/>";
+                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplateByDocType";
+                var data = 'doctype=' + encodeURIComponent(docType) + "&providerNo=<carlos:encode value='<%= StringUtils.noNull(user_no) %>' context="javaScript"/>&useDocumentDescriptionTemplateType=<carlos:encode value='<%= useDocumentDescriptionTemplateType %>' context="javaScript"/>";
                 var csrfEl = document.querySelector('input[name="CSRF-TOKEN"]');
                 var csrfToken = csrfEl ? csrfEl.value : '';
                 fetch(url, {

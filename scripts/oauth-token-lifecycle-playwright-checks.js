@@ -158,8 +158,7 @@ async function workflow(s) {
     const controlsBefore=JSON.stringify(sql.rows(`SELECT id,name,clientKey,uri,lifetime FROM ServiceClient WHERE id IN (${expiry.id},${control.id}) ORDER BY id`));
     await positive(deleted,deleteToken);
     const [response]=await Promise.all([
-      admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/admin/api/clientManage')
-        &&new URLSearchParams(r.request().postData()||'').get('method')==='delete'),
+      admin.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/admin/api/clientManageDelete')),
       row.getByRole('img',{name:'Delete'}).click(),
     ]);
     h.assert(response.status()===200&&(await response.json()).success===true,'Native client deletion did not succeed');

@@ -31,15 +31,12 @@
 
 <%@ include file="/WEB-INF/jsp/casemgmt/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
-<%@ page import="java.util.ResourceBundle, io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+<%@ page import="java.util.ResourceBundle" %>
 <%@ page import="io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
-    String curUser_no;
-    curUser_no = (String) session.getAttribute("user");
-    ResourceBundle bundle = LocaleUtils.getBundle(request.getLocale());
-
-    boolean bFirstLoad = request.getAttribute("status") == null;
+    ResourceBundle bundle = LocaleUtils.getBundle(LocaleUtils.resolveBundleLocale(request));
 
     CppPreferencesUIBean bean = (CppPreferencesUIBean) request.getAttribute("bean");
 %>
@@ -70,7 +67,7 @@
             <td class="MainTableLeftColumn">&nbsp;</td>
             <td class="MainTableRightColumn">
                 <!-- form starts here -->
-                <form id="cppPreferences" action="${carlos:forHtmlAttribute(ctx)}/provider/CppPreferences?method=save" method="post">
+                <form id="cppPreferences" action="${carlos:forHtmlAttribute(ctx)}/provider/CppPreferencesSave" method="post">
                     <table width="100%" border="1">
                         <tr>
                             <td colspan="2">

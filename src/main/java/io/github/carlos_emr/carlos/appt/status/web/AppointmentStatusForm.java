@@ -24,55 +24,10 @@
 package io.github.carlos_emr.carlos.appt.status.web;
 
 /**
- * The fields of a request to {@link AppointmentStatusController}.
+ * The editor of one appointment status.
  *
+ * @param replaceLegacyColor whether the user chose a colour in place of a stored one that no colour field can show
  * @since 2026-12-29
  */
-public class AppointmentStatusForm {
-
-    private Integer id;
-    private Integer active;
-    private String apptDesc;
-    private String apptColor;
-    private boolean replaceLegacyColor;
-
-    public Integer getId() {
-        return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public Integer getActive() {
-        return active;
-    }
-
-    public void setActive(Integer active) {
-        this.active = active;
-    }
-
-    public String getApptDesc() {
-        return apptDesc;
-    }
-
-    public void setApptDesc(String apptDesc) {
-        this.apptDesc = apptDesc;
-    }
-
-    public String getApptColor() {
-        return apptColor;
-    }
-
-    public void setApptColor(String apptColor) {
-        this.apptColor = apptColor;
-    }
-
-    public boolean isReplaceLegacyColor() {
-        return replaceLegacyColor;
-    }
-
-    public void setReplaceLegacyColor(boolean replaceLegacyColor) {
-        this.replaceLegacyColor = replaceLegacyColor;
-    }
+public record AppointmentStatusForm(Integer id, String apptDesc, String apptColor, boolean replaceLegacyColor) {
 }

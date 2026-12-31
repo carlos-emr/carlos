@@ -39,8 +39,7 @@ async function openTemplateAdmin(s) {
   const frame = await (await iframe.elementHandle()).contentFrame();
   h.assert(frame, 'The template administration iframe did not load');
   await frame.locator('form[name="template"] input[name="name"]').waitFor();
-  // The page's buttons submit their form with form.submit(); wait for the frame
-  // itself to navigate so the next assertion reads the re-rendered document.
+  // Wait for the frame itself to navigate so the next assertion reads the re-rendered document.
   async function submit(action) {
     const navigated = admin.waitForEvent('framenavigated', {predicate: candidate => candidate === frame, timeout: 20000});
     navigated.catch(() => {});
@@ -148,10 +147,10 @@ async function workflow(s) {
 
   await s.step('GET and HEAD cannot delete the owned template', async () => {
     for (const method of ['GET', 'HEAD']) {
-      const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/ProviderTemplate'), {
-        method, params: {dboperation: 'Delete', name}, maxRedirects: 0,
+      const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/admin/ProviderTemplateDelete'), {
+        method, params: {name}, maxRedirects: 0,
       });
-      h.assert(response.status() < 500, `${method} deletion probe returned HTTP ${response.status()}`);
+      h.assert(response.status() === 405, `${method} deletion probe returned HTTP ${response.status()}`);
       h.assert(count() === '1', `${method} deleted the template`);
     }
   });

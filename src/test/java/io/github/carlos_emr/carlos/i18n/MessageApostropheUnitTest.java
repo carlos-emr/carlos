@@ -57,7 +57,13 @@ class MessageApostropheUnitTest {
 
     /** Keys the scan cannot see because the caller holds them in a variable. */
     private static final Set<String> FORMATTED_THROUGH_A_VARIABLE = Set.of("errors.billing.ca.on.database",
-            "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName");
+            "error.billingReport.invalidPatientName", "error.billingReport.notSelectivePatientName",
+            "admin.providerrole.msgAdded", "admin.providerrole.msgNotAdded", "admin.providerrole.msgUpdated",
+            "admin.providerrole.msgNotUpdated", "admin.providerrole.msgDeleted", "admin.providerrole.msgNotDeleted",
+            "admin.providerPrivilege.msgAdded", "admin.providerPrivilege.msgUpdated", "admin.providerPrivilege.msgUpdateFailed",
+            "admin.providerPrivilege.msgDeleted", "admin.providerPrivilege.msgDeleteFailed",
+            "admin.manageFlowsheets.msgFileName", "admin.manageFlowsheets.msgInvalid", "admin.manageFlowsheets.msgUnverified",
+            "admin.manageFlowsheets.msgPending", "admin.manageFlowsheets.msgUploadFailed", "admin.manageFlowsheets.msgChangeFailed");
     private static final Set<String> SHOWN_AS_TYPED_THROUGH_A_VARIABLE = Set.of(
             "oscarMDS.patientSearch.errorInvalidDate", "oscarMDS.patientSearch.errorDatabase",
             "oscarMDS.patientSearch.errorInvalidParams");
@@ -170,7 +176,7 @@ class MessageApostropheUnitTest {
         assertThat(SHOWN_AS_TYPED).contains("smart.denied.msgPaused", "admin.jobs.saveUnconfirmed",
                 "provider.appointmentProviderAdminDay.confirmOnCall");
         assertThat(FORMATTED).contains("errors.range", "admin.providerrole.msgNotUpdated",
-                "admin.providerPrivilege.msgDeleteFailed", "eform.submitUnavailable", "appointment.type.oper.error",
+                "admin.providerPrivilege.msgDeleteFailed", "eform.submitUnavailable", "appointment.type.notfound.error",
                 "encounter.oscarConsultationRequest.config.AddInstitution.msgInstitutionAdded",
                 "oscarReport.CDMReport.msgNbOfPatientsIs");
         assertThat(FORMATTED).doesNotContain("smart.denied.msgPaused");

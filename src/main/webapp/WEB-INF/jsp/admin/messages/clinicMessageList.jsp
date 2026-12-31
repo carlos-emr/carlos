@@ -23,7 +23,7 @@
 --%>
 <%--
     Clinic Messages Administration: list view (Administration > System Management > Clinic Messages).
-    Rendered by ClinicMessageController as its "list" result. Full HTML5 document so
+    Shown by ClinicMessageController. Full HTML5 document so
     CsrfGuardScriptInjectionFilter injects the CSRFGuard token handler before </head>/</body>.
 
     @since 2026-12-13
@@ -61,7 +61,7 @@
             <small class="text-muted">Announcements displayed on the clinic schedule banner until expiry.</small>
         </div>
         <c:if test="${canWriteClinicMessages}">
-            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/ClinicMessage?method=edit">
+            <a class="btn btn-primary btn-sm" href="${pageContext.request.contextPath}/ClinicMessageEdit">
                 Add Clinic Message
             </a>
         </c:if>
@@ -88,7 +88,7 @@
                 <thead class="table-light">
                 <tr>
                     <th>Message</th>
-                    <c:if test="${multisiteEnabled}">
+                    <c:if test="${siteNames != null}">
                         <th style="width: 160px;">Site</th>
                     </c:if>
                     <th style="width: 155px;">Created</th>
@@ -103,7 +103,7 @@
                 <c:choose>
                     <c:when test="${empty clinicMessages}">
                         <tr>
-                            <td colspan="${multisiteEnabled ? (canWriteClinicMessages ? 6 : 5) : (canWriteClinicMessages ? 5 : 4)}"
+                            <td colspan="${siteNames != null ? (canWriteClinicMessages ? 6 : 5) : (canWriteClinicMessages ? 5 : 4)}"
                                 class="text-center text-muted py-4">
                                 No clinic messages have been posted.
                             </td>
@@ -113,7 +113,7 @@
                         <c:forEach var="item" items="${clinicMessages}">
                             <tr>
                                 <td class="text-break" style="white-space: pre-wrap;">${carlos:forHtml(item.message)}</td>
-                                <c:if test="${multisiteEnabled}">
+                                <c:if test="${siteNames != null}">
                                     <td>
                                         <c:choose>
                                             <c:when test="${empty item.siteId}">
@@ -140,19 +140,17 @@
                                 <c:if test="${canWriteClinicMessages}">
                                     <td class="text-end text-nowrap">
                                         <a class="btn btn-outline-primary btn-sm"
-                                           href="${pageContext.request.contextPath}/ClinicMessage?method=edit&amp;id=${carlos:forHtmlAttribute(item.id)}">
+                                           href="${pageContext.request.contextPath}/ClinicMessageEdit?id=${carlos:forHtmlAttribute(item.id)}">
                                             Edit
                                         </a>
                                         <c:if test="${item.active}">
-                                            <form action="${pageContext.request.contextPath}/ClinicMessage" method="post" class="d-inline">
-                                                <input type="hidden" name="method" value="expire"/>
+                                            <form action="${pageContext.request.contextPath}/ClinicMessageExpire" method="post" class="d-inline">
                                                 <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}"/>
                                                 <button type="submit" class="btn btn-outline-warning btn-sm">Expire Now</button>
                                             </form>
                                         </c:if>
-                                        <form action="${pageContext.request.contextPath}/ClinicMessage" method="post" class="d-inline"
+                                        <form action="${pageContext.request.contextPath}/ClinicMessageDelete" method="post" class="d-inline"
                                               onsubmit="return confirm('Delete this clinic message?');">
-                                            <input type="hidden" name="method" value="delete"/>
                                             <input type="hidden" name="id" value="${carlos:forHtmlAttribute(item.id)}"/>
                                             <button type="submit" class="btn btn-outline-danger btn-sm">Delete</button>
                                         </form>

@@ -35,7 +35,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
  * ({@code goWeekView} in {@code appointmentprovideradminday.jsp}). It shows one provider, and
  * the day sheet snaps any date inside the week to the start of that week. The month view used
  * to link its week numbers to {@code displaymode=week&dboperation=searchapptweek}, a mode that
- * has never been in the {@code providercontrol.jsp} dispatch table, so every click answered
+ * the schedule has never had, so every click answered
  * the 404 error page (issue #4540).
  *
  * <p>Two properties of the day sheet shape the link:

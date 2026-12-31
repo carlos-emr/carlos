@@ -77,7 +77,7 @@ public interface SystemPreferencesDao extends AbstractDao<SystemPreferences> {
      *   <li>on an empty table both scans can hold the shared supremum gap lock, and the two
      *       inserts then deadlock: InnoDB rolls one back rather than letting both insert. The
      *       caller owns that recovery and must retry the whole transaction from outside it, as
-     *       {@code LabDisplaySettingsController} does with a bounded retry.</li>
+     *       {@code LabPdfPreviewSettingsService#save} does with a bounded retry.</li>
      * </ul>
      * <p>At READ COMMITTED those gap locks are off and duplicates are possible; callers therefore
      * request REPEATABLE READ explicitly (see {@code LabPdfPreviewSettingsService#save}) instead

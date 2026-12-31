@@ -5,18 +5,15 @@
  *
  * User path (as a throwaway login whose My Group is an owned group): Schedule ▸ Month
  * (displaymode=month) ▸ provider selector ▸ "GRP: <second owned group>". selectprovider()
- * in provider/appointmentprovideradminmonth.jsp calls postViaFormPopup(), which creates a
- * <form> with document.createElement, opens the `oscar_appt` popup and submits the form into
- * it at once (provider/providercontrol, dboperation=updatepreference). Unlike the day sheet's
- * postViaForm(), it copies no CSRF-TOKEN into the form, and CSRFGuard's client script cannot
- * tokenise a form submitted synchronously after it is appended. Pattern sweep
- * `csrf-runtime-form` (issue #4130).
+ * in provider/appointmentprovideradminmonth.jsp calls postViaFormPopup(), which opens the
+ * `oscar_appt` popup and posts a form made at runtime into it (provider/ViewProviderUpdatePreference).
+ * Pattern sweep `csrf-runtime-form` (issue #4130).
  *
  * Asserts: the month view lists both owned groups with the current one selected; choosing the
- * other group sends a POST carrying a CSRF-TOKEN that is accepted (not 403) and the
- * throwaway's ProviderPreference.myGroupNo becomes the chosen group. Expected to fail at the
- * second step while the month view posts without a token.
- * Fixtures: a throwaway login (lib/throwaway-login-fixture.js), two owned groups PW<hex8>/PX<hex8>
+ * other group sends a POST carrying a CSRF-TOKEN and each value once, that is accepted (not
+ * 403), and the throwaway's ProviderPreference.myGroupNo becomes the chosen group. The second
+ * group's name holds a space and an ampersand.
+ * Fixtures: a throwaway login (lib/throwaway-login-fixture.js), two owned groups PW<hex8>/PX <hex5>&
  * holding only the throwaway provider, and the throwaway's ProviderPreference (myGroupNo = the
  * first group). Cleanup deletes both groups and the throwaway (which removes its preference
  * rows) and asserts they are gone. The shared test login's preferences are never touched.
@@ -30,7 +27,7 @@ async function workflow(s) {
   const { sql, marker, config, recorder } = s;
   const fixture = throwawayLoginFixture({ sql, marker, provider: s.provider, testUser: config.testUser });
   const first = 'PW' + marker.slice(-8);
-  const second = 'PX' + marker.slice(-8);
+  const second = `PX ${marker.slice(-5)}&`;
   const groups = [first, second].map(h.sqlString).join(',');
   s.cleanup(() => fixture.cleanup());
   s.cleanup(() => {
@@ -68,15 +65,15 @@ async function workflow(s) {
   });
 
   await s.step('choosing the other group posts with a CSRF token, is accepted and saves My Group', async () => {
-    const isPost = r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/provider/providercontrol');
+    const isPost = r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/provider/ViewProviderUpdatePreference');
     const request = context.waitForEvent('request', { predicate: isPost, timeout: 20000 });
     const response = context.waitForEvent('response', { predicate: r => isPost(r.request()), timeout: 20000 });
     request.catch(() => {});
     response.catch(() => {});
     await selector.selectOption(`_grp_${second}`);
     const sent = new URLSearchParams((await request).postData() || '');
-    h.assert(sent.get('mygroup_no') === second && sent.get('dboperation') === 'updatepreference',
-      'The group switch did not post the chosen group to updatepreference');
+    const groupsSent = [...new URL((await request).url()).searchParams.getAll('mygroup_no'), ...sent.getAll('mygroup_no')];
+    h.assert(groupsSent.length === 1 && groupsSent[0] === second, 'The group switch did not post the chosen group once');
     const status = (await response).status();
     h.assert((sent.get('CSRF-TOKEN') || '').length > 0 && status !== 403,
       `The month-view group switch was refused (HTTP ${status}): postViaFormPopup() builds its form at runtime without a CSRF-TOKEN`);

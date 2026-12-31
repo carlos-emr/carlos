@@ -93,7 +93,7 @@ async function workflow(s) {
   /** Set the owned author's assignee preference through the native Preferences form. */
   async function setPreference(value) {
     const prefs=await popup(author.schedule,author.schedule.getByTitle(/Edit your personal setting/i).first(),'MRP-preferences');
-    const link=prefs.locator('a[href*="method=viewTicklerTaskAssignee"]').first();await revealAuditLink(prefs,link,20000);
+    const link=prefs.locator('a[href$="/viewTicklerTaskAssignee"]').first();await revealAuditLink(prefs,link,20000);
     const form=await popup(prefs,link,'MRP-default-assignee');
     await form.locator(value==='mrp'?'#taskAssigneeMRP':'#taskAssigneeDefault').check();
     await ui.clickAndAwaitReload(form,form.locator('form input[type="submit"]'));await form.locator('#AlertBanner').waitFor();

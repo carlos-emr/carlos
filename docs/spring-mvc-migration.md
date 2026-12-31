@@ -97,6 +97,15 @@ These answer 404 now. No page of CARLOS led to them, or it uses the other addres
 | `/oscarResearch/dxresearch/dxResearchUpdate` | `/oscarResearch/oscarDxResearch/dxResearchUpdate`, which does the same |
 | `/rx/managePharmacy2` | `/rx/managePharmacy`, the same page. Its operations stand in the list of moved operations |
 | `/carlosrx/managePharmacy2` | `/carlosrx/managePharmacy`, in the same way |
+| `/provider/UserPreference` | `/provider/ViewProviderPreference`. Nothing read what the old page stored |
+| `/Provider/showPersonal` | `/provider/ViewProviderPreference`. The mark that it set in the session was read by nothing |
+| `/EditAddress` | `/provider/ViewProviderPreference`, which shows and stores the address |
+| `/EditFaxNum` | `/provider/ViewProviderPreference`, which shows and stores the fax number |
+| `/EditPhoneNum` | `/provider/ViewProviderPreference`, which shows and stores the telephone number |
+| `/provider/ViewProviderFaxErr` | `/provider/ViewProviderPreference`, which says itself that a fax number is refused |
+| `/provider/ViewProviderColourErr` | `/setProviderColour`, which says itself that a colour is refused |
+| `/provider/providerSignatureStamp?method=check` | `/provider/ViewProviderPreference`, which shows the stored signature image. The other operations of this address stand in the list of moved operations |
+| `/setProviderStaleDate`, alone and with `method` = `view`, `save`, `remove` or the `view…` and `save…` of one setting of the main preference page, for example `viewDefaultSex`, `saveRxPageSize` or `viewPatientNameLength` | `/provider/ViewProviderPreference`, which shows and stores all these settings. The operations with a window of their own stand in the list of moved operations |
 
 An address whose operations have all moved can be gone as well. Then it stands in the list of moved operations only.
 
@@ -172,6 +181,33 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-11 | In Ontario billing a referral doctor whose name has `&`, `#` or `+` could not be found from the billing page and from the consultation form. A new specialty was missing in the suggestions until the next restart | Both are found |
 | Dnew-on-billing-12 | In the report of rejected claims the picture of a record had plus signs and codes such as `%20` instead of its text | It shows the record |
 | Dnew-on-billing-13 | A remittance advice whose file name has `%` or `+` could not be imported from the list of Ministry files | It is imported |
+| Dnew-admin-1 | After a change in the administration, the settings of the schedule or the preferences, a reload of the page often sent the change again | The page is opened anew after a change, so a reload only shows it |
+| Dnew-admin-2 | On the page of the preferences, a stored value that its list does not offer was replaced by the first entry of the list when anything else was saved. This concerned the province of the health card, the consultation team, the billing forms and the favourite group of eForms | The stored value has an entry of its own and stays |
+| Dnew-admin-3 | In the preferences, a default quantity for prescriptions that was cleared came back | It stays cleared |
+| Dnew-admin-4 | The boxes for printing without asking, in the window for the printers, could be ticked but were never stored | They are stored |
+| Dnew-admin-5 | The window for the default document queue always opened with "None". Pressing "Submit" without a choice removed the stored queue | It opens with the stored queue |
+| Dnew-admin-6 | In the window for recalls after a laboratory result, a refused form lost what was typed, and the settings could not be deleted once the chosen colleague had left | The form keeps the values, and Delete always works |
+| Dnew-admin-7 | The lists of colleagues in the windows for laboratory recalls and for tasks of ticklers also offered providers who have left | They offer active providers only |
+| Dnew-admin-8 | When the picture of a signature could not be deleted, the page said that it was deleted, and the picture stayed in use | The page says that the deletion failed |
+| Dnew-admin-9 | A quick link of the appointment screen that was stored without a name could not be removed | It can |
+| Dnew-admin-10 | A new template code of the schedule started with the booking limit "On-Call Urgent", although nobody had chosen it | It starts without a limit |
+| Dnew-admin-11 | "Edit" in the window for day templates of the schedule led to an error page if there was no template to choose | The empty form comes |
+| Dnew-admin-12 | In the window for day templates, the list of steps showed the usual step, whatever the opened template had | It shows the step of the template |
+| Dnew-admin-13 | After a change, a cancellation or a deletion for a group of appointments the window said that an appointment was added. In Portuguese, a successful booking said that a deletion had failed | It says what was done |
+| Dnew-admin-14 | "Group Cancel" led to an error page and cancelled nothing if one of the ticked providers had no appointment at that time | The appointments of the others are cancelled. If the first ticked provider has none, nothing is cancelled, as before |
+| Dnew-admin-15 | Booking for a group or in repeats led to an error page if the appointment had no reason code, or if the user had no program | The appointment is stored without it |
+| Dnew-admin-16 | In the windows for groups, repeats, day templates, template codes and holidays, the Enter key was refused or did not save | It presses the first button, such as "Create" or "Save" |
+| Dnew-admin-17 | A group whose name has `&` or `%` could not be chosen on the month sheet of the schedule | It can |
+| Dnew-admin-18 | A user who may see appointments but not the sheet of the day got a blank page | The page that says so comes |
+| Dnew-admin-19 | When "Access Control" could not store one of the restrictions of a schedule, the schedule was left open to everyone | All are stored or none. "Save" appears once a schedule has been chosen |
+| Dnew-admin-20 | The editor for the checklist of the pregnancy planner always led to an error page | It opens and saves, and the audit log records a change |
+| Dnew-admin-23 | "Unlock Account" was offered to administrators who may only look, and pressing it was refused | Only those who may unlock see it |
+| Dnew-admin-24 | Pressing "Save" twice for a new clinic message stored it twice, and the schedule showed it twice | It is stored once |
+| Dnew-admin-25 | Pressing "Save" twice for a new issue said that the code already exists, although the issue had just been stored | The list with the new issue comes |
+| Dnew-admin-26 | An administrator whose role has an entry for `_admin.*` saw no lookup lists | Every administrator sees them |
+| Dnew-admin-27 | When the primary role of a provider was deleted, the same role could become the primary role again | The next stored role becomes the primary one |
+| Dnew-admin-28 | Pressing "Add" twice for the role of a provider stored it twice. After one deletion the provider still had its rights | It is stored once |
+| Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 
 ### Administrators and packagers
 
@@ -201,6 +237,10 @@ refer to the 1,284 of the old version.
 | 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
 | Dnew-on-billing-14 | The setting `RA_FORWORD` in `carlos.properties` named the page that came after the upload of a remittance advice and behind the entry "Billing Reconciliation" | CARLOS no longer reads it. The page is always `/billing/CA/ON/ViewGenRA`, which was the value in the packages |
 | Dnew-on-billing-15 | A claim file was downloaded from `/servlet/OscarDownload`, and a remittance advice was sent to `/servlet/io.github.carlos_emr.DocumentUploadServlet` | The addresses are `/billing/CA/ON/OhipFileDownload` and `/billing/CA/ON/RaUpload`. A rule of your own firewall or proxy that names the old ones has to be changed |
+| Dnew-admin-21 | With the packaged firewall, no list of the pregnancy planner or the annual review planner could be saved, not even an unchanged one | They can be saved. Script elements and addresses of other servers in a list are still refused |
+| Dnew-admin-22 | A planner list in another encoding than UTF-8 lost its accents when it was saved in the editor, or could not be opened there | The editor shows it without "Save" and says that the file has to be converted first. The planners read it as before |
+| Dnew-admin-31 | "Database/Document Download" led to an error page if `backup_path` was not set or its directory was empty | The page says which of the two it is, or that the directory does not exist |
+| Dnew-admin-32 | A backup with a space or an accent in its name was listed but could not be downloaded | It can |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
@@ -240,6 +280,11 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | 78 | After "Cancel", the page for MCEDT downloads got the name of a service that nothing asked for. The page for a new message wrote an empty patient number, or the word `null`, back into its form | Neither happens |
 | 79 | With the packaged firewall, a chart opened from an appointment came without its notes when the reason for the visit held a semicolon or `&` before certain everyday words ("DM2; start insulin"), `../`, or a link to a numeric address at its beginning. ChartSpace did not open at all | Both open, with the notes |
 | 40 | On a few refused requests and unknown addresses, `Vary`, `Content-Language` or `Cross-Origin-Embedder-Policy-Report-Only` was missing from the answer | On a few others. Nothing reads these headers there |
+| Dnew-admin-33 | About 100 operations of the administration, the preferences, the schedule and the planners were chosen by a parameter such as `method`, `dboperation` or the text of a button, and many ran on GET as well | Each has an address of its own, which answers POST only if it changes something. The old address shows the page. It refuses the parameter with 400, and a POST with 405 if the page is only read. A number or a date that cannot be read is a 400, often a 500 before |
+| Dnew-admin-34 | `/appointment/appointmentviewrecordcard` with a number that no appointment has was a 500 | 404. A patient number that is no number is a 400 there and on the form of an appointment |
+| Dnew-admin-35 | `/provider/providercontrol` with `displaymode=addstatus` or `updatepreference` stored a value | 400. The addresses are `POST /provider/AddStatus` and `POST /provider/ViewProviderUpdatePreference` |
+| Dnew-admin-36 | `/admin/UpdateDemographicProvider?update=UpdateMrp` and three more values, with field names that began with this word | `POST /admin/UpdateDemographicProviderMrp`, `…Nurse`, `…Midwife` and `…Resident`, all with the fields `oldcust` and `newcust` |
+| Dnew-admin-37 | `dboperation=demographic_search_merged` at `/admin/DemographicMergeRecord` listed the merged records | `mergedOnly=true` does. The former parameter has no effect |
 
 ## Where things are now
 
@@ -281,7 +326,6 @@ renamed with their class. These classes have a name that the rule does not give:
 | `DemographicExportAction42Action` | `DemographicExportController` |
 | `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
 | `EctDisplayLabAction22Action` | `EctDisplayLabController` |
-| `JSONAction` | `JsonController` |
 | `MeasurementGraphAction22Action` | `MeasurementGraphController` |
 | `MfaActions2Action` | `MfaController` |
 | `OneIdActionSupport` | `OneIdControllerSupport` |
