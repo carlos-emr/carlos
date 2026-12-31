@@ -1,5 +1,7 @@
-/**
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -19,7 +21,8 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  *
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * Modifications by CARLOS Contributors, 2026.
+ * The stored text of a favourite comes from BillingOnLookupService.java.
  */
 package io.github.carlos_emr.carlos.billings.ca.on.dto;
 

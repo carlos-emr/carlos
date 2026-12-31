@@ -632,6 +632,7 @@ path = [
   "test/resources/htmlpdf/messenger/letter.html",
   "test/resources/htmlpdf/scripts/all-scripts.html",
   "test/resources/jdbc/compatibility-server-cert.pem",
+  "test/resources/mvc/moved-operations.tsv",
   "test/resources/olis/conformance/fhir-chemistry-final.json",
   "test/resources/olis/conformance/fhir-comment-method-order.json",
   "test/resources/olis/conformance/fhir-consent-block-320.json",

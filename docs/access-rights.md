@@ -1,3 +1,6 @@
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
+
 # Who may see and do what
 
 The rights model of CARLOS EMR as it is, how OpenEMR and FHIR handle the same question, and what could be added later. Decided by the owner on 31 December 2026: access

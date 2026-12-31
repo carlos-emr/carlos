@@ -58,6 +58,18 @@ The [root](REUSE.toml), [database](database/mysql/REUSE.toml) and
 [source](src/REUSE.toml) annotations record that choice for CI files, published
 migrations and sealed eForm scripts whose original headers remain in place.
 
+Truly new work is under AGPL-3.0-or-later, and new pages in `docs/` are under CC BY 4.0. A
+file derived from a GPL file, technically or in its creative expression, is under
+GPL-3.0-or-later and keeps the original copyright notice in full. The
+[header guide](docs/copyright-header-carlos.md#which-licence-a-new-file-gets)
+explains the rule with examples.
+
+The page framework in `io.github.carlos_emr.carlos.app.mvc` is new work under
+AGPL-3.0-or-later. The files there that continue older classes or settings are under
+GPL-3.0-or-later, as their headers say: they answer failures, choose the language, apply the
+browser policies and read forms with files. Controllers, services and form classes that continue
+older GPL code are under GPL-3.0-or-later too. Their headers name the original copyright holders.
+
 Files that CARLOS wrote for the Schedule Workspace are under AGPL-3.0-or-later.
 Files inherited from OSCAR or OpenO and code contributed under the GPL keep
 their original copyright notices under GPL-3.0-or-later. Three Schedule Workspace

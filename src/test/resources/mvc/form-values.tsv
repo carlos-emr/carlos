@@ -1,4 +1,5 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # What became of the texts of one request parameter, by the type of the form field.
 # Recorded from Struts 7.5.1 on 2026-12-28 with one setter per type; the last column is filled in

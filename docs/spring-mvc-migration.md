@@ -1,5 +1,5 @@
-<!-- SPDX-FileCopyrightText: 2026 CARLOS Contributors -->
-<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
 
 # From Struts to Spring MVC
 

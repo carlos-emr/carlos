@@ -1,3 +1,11 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2024 Colcamex Resources Inc.
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ *
+ * Modifications by CARLOS Contributors, 2026.
+ * The code comes from EformLogError2Action.java.
+ */
 package io.github.carlos_emr.carlos.eform;
 
 
