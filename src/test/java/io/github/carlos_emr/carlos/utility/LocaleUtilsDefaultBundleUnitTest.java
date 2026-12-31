@@ -77,6 +77,16 @@ class LocaleUtilsDefaultBundleUnitTest {
     }
 
     @Test
+    void shouldPreserveTheProvinceList_whenAnotherRequestModifiesItsCopy() throws IOException {
+        assertThat(LocaleUtils.getProvinceStateList(null)).isNull();
+        assertThat(LocaleUtils.getProvinceStateList("no-such-country")).isNull();
+        var first = LocaleUtils.getProvinceStateList("test-country");
+        assertThat(first).containsEntry("FA", "FAKE province");
+        first.clear();
+        assertThat(LocaleUtils.getProvinceStateList("test-country")).containsEntry("FA", "FAKE province");
+    }
+
+    @Test
     @DisplayName("should keep direct ResourceBundle lookups out of JSPs and their fragments")
     void shouldUseApplicationClassLoader_forJspBundles() throws IOException {
         Path webapp = Path.of(System.getProperty("basedir", "."), "src/main/webapp");

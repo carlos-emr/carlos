@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "9b8bdfba43ec62c38487eb82f0b4dc43f941898c",
+  "comparisonSha256": "dd581cbb5a25b3aabae11f94430e21df45e3d4f3a15be0b351492a863463e5af",
+  "baselineCommit": "3195b153ee263760401c6ffa8b55b8a119b76b41",
+  "baselineSourceTree": "9b8bdfba43ec62c38487eb82f0b4dc43f941898c",
+  "baselineReportSha256": "4c3f0512295d8d94966a597fa9521d70954ba3f3e9dba2c087e9a531d4697814",
+  "baselineTestReportsSha256": "ba2c54c65fa6b1af600301859d6da6bf616b01c8d58ef67dbd7a81d88a493b18",
+  "baselineLane": "PR #7921 focused prescription checks after restoring the GPL notice, Surefire tests on Ubuntu 26.04, OpenJDK 25, JaCoCo 0.8.16. 30 test cases in 3 reports, 0 skipped, zero failures or errors. Local build excluded unavailable OpenSAML dependencies from WSS4J. Higher prior floors retained. This run covers source freshness only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPreloads.java": {
+      "lines": 75.0,
+      "instructions": 90.625,
+      "branches": 100.0,
+      "executableLines": 8,
+      "sourceBlob": "cc84fbdeec2ecbb20ca43ade975612eafde39f0c"
+    }
+  }
+}

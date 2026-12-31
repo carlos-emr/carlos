@@ -392,3 +392,26 @@ test('the run refuses to report success having computed nothing', () => {
   assert.ok(INVALID_AGE_CASES.length + 1 >= 6 && INVALID_AGE_CASES.length >= 5, 'the floor must be reachable');
   assert.ok(ARITHMETIC_CASES.length >= 4, 'the floor must be reachable');
 });
+
+test("men's coronary scores agree across the risk message, LDL target and chart colour", () => {
+  const start = CORONARY_JSP.lastIndexOf('if (document.calCorArDi.sex[0].checked)', CORONARY_JSP.indexOf('if (Total > 22)'));
+  const end = CORONARY_JSP.indexOf('setChart(Total);', start);
+  const chart = CORONARY_JSP.slice(CORONARY_JSP.indexOf('function setChart(Total)'), CORONARY_JSP.indexOf('function resetAverageChart()'));
+  assert.ok(start >= 0 && end > start);
+  for (const [Total, level, target, colour] of [
+    [11, 'LOW', '5.0', '#99FF00'], [12, 'MODERATE', '3.5', '#FFFF00'],
+    [14, 'MODERATE', '3.5', '#FFFF00'], [15, 'HIGH', '2.0', '#ff0000'],
+  ]) {
+    const cells = {};
+    const context = {
+      Total, resetAverageChart() {},
+      document: { calCorArDi: { sex: [{ checked: false }] }, getElementById: id => cells[id] ??= { style: {} } },
+    };
+    vm.runInNewContext(CORONARY_JSP.slice(start, end) + 'setChart(Total);\n' + chart, context);
+    assert.equal(context.riskLvl, level);
+    assert.ok(context.lipidLvl.includes('LDL-C Level(mmol/L) - < ' + target));
+    for (const column of ['L', 'C', 'R']) {
+      assert.equal(cells['cell' + column + context.cellID].style.background, colour);
+    }
+  }
+});

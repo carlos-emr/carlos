@@ -239,29 +239,36 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @Test
-    void shouldExcludeSupersededRevisions_whenAutofillingTodaysNotes() throws Exception {
+    @ParameterizedTest
+    @ValueSource(strings = {"today_notes", "today_notes_ext"})
+    void shouldExcludeSupersededRevisions_whenAutofillingTodaysNotes(String field) throws Exception {
         EForm form = new EForm();
         form.setDemographicNo("7");
-        ParameterizedSql query = form.parameterizeAllFields(definition("today_notes").getApSQL());
+        ParameterizedSql query = form.parameterizeAllFields(definition(field).getApSQL());
         try (var connection = DriverManager.getConnection("jdbc:h2:mem:today_notes;MODE=MySQL");
              var statement = connection.createStatement()) {
             statement.execute("CREATE TABLE casemgmt_note (note_id int, uuid varchar(32), demographic_no int, "
-                    + "note varchar(32), archived int, update_date timestamp DEFAULT CURRENT_TIMESTAMP, "
+                    + "note varchar(32), archived int, position int, observation_date timestamp, "
+                    + "update_date timestamp DEFAULT CURRENT_TIMESTAMP, "
                     + "encounter_type varchar(64) DEFAULT 'face to face encounter with client')");
             statement.execute("""
                     INSERT INTO casemgmt_note (note_id, uuid, demographic_no, note, archived) VALUES
                     (1, 'archived', 7, 'first', 0), (2, 'archived', 7, 'removed', 1),
                     (3, 'moved', 7, 'second', 0), (4, 'moved', 8, 'other patient', 0),
                     (5, 'changed', 7, 'third', 0), (6, 'changed', 7, 'telephone', 0),
-                    (7, 'current', 7, 'old', 0), (8, 'current', 7, 'latest', 0)
+                    (7, 'current', 7, 'old', 0), (8, 'current', 7, 'latest', 0),
+                    (9, '', 7, 'blank1', 0), (10, '', 7, 'blank2', 0),
+                    (11, NULL, 7, 'null1', 0), (12, NULL, 7, 'null2', 0),
+                    (13, 'flag', 7, 'prior', 0), (14, 'flag', 7, 'unknown', NULL)
                     """);
             statement.execute("UPDATE casemgmt_note SET encounter_type = 'phone' WHERE note_id = 6");
             try (var prepared = connection.prepareStatement(query.getSql())) {
                 for (int i = 0; i < query.getParams().size(); i++) prepared.setObject(i + 1, query.getParams().get(i));
                 try (var rows = prepared.executeQuery()) {
                     assertThat(rows.next()).isTrue();
-                    assertThat(rows.getString("notes")).isEqualTo("latest\n");
+                    String separator = "today_notes".equals(field) ? "\n " : "<br/>";
+                    assertThat(rows.getString(1).strip().split(separator))
+                            .containsExactlyInAnyOrder("latest", "blank1", "blank2", "null1", "null2");
                     assertThat(rows.next()).isFalse();
                 }
             }

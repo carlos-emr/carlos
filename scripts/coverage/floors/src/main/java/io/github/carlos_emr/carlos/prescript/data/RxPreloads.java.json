@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPreloads.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 75.0,
+    "instructions": 90.625,
+    "branches": 100.0,
+    "executableLines": 8,
+    "sourceBlob": "cc84fbdeec2ecbb20ca43ade975612eafde39f0c"
+  },
+  "evidenceSha256": "71481f99349dda9f431e696b0ed2fa22d49f2f20801b372c372b569791c22e17"
+}
