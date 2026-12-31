@@ -234,7 +234,7 @@
 </header>
 
 <security:oscarSec roleName="${ sessionScope.userrole },${ sessionScope.user }"
-                   objectName="_admin.*" rights="w" reverse="${ true }">
+                   objectName="_admin" rights="w">
 
     <div id="lookUpListWrapper">
         <c:import url="/WEB-INF/jsp/admin/lookUpLists/manageLookUpLists.jsp"/>
