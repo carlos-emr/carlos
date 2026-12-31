@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOnHistoryViewModelAssembler.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 69,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 1,
-    "sourceBlob": "5e12df4396edae781c7cbd54e73cc53d8b0b7ec2"
+    "sourceBlob": "7c6d413401a3cb72c0f5cd5161d2e6fa2ea1a854"
   },
-  "evidenceSha256": "e7d6f51bc779bb73f49eacdf6032228453b8d099129f4d5a3a6593e28a04f097"
+  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
 }

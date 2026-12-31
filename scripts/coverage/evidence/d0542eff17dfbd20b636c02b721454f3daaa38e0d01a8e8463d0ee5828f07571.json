@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eaca521b21acc4269786a05a8bf099a0a07fe609",
+  "comparisonSha256": "a0814902234ff0eef448eddb3532afcc032e46fc0b0e1e95e8b1ca80bd3bc0eb",
+  "baselineCommit": "f8b21e54511255f84c314cd57fb2e23304645d9e",
+  "baselineSourceTree": "eaca521b21acc4269786a05a8bf099a0a07fe609",
+  "baselineReportSha256": "0f2f9a45aa0f4f04f8a58f0ea43dd643bc0a0faeb990b7393a61f07448e6ea83",
+  "baselineLane": "RxInteractionDataUnitTest, 3 passing tests, JaCoCo 0.8.16.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPreloads.java": {
+      "executableLines": 8,
+      "lines": 75.0,
+      "instructions": 90.625,
+      "branches": 100.0,
+      "sourceBlob": "cc84fbdeec2ecbb20ca43ade975612eafde39f0c"
+    }
+  }
+}

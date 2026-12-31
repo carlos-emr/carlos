@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfRenderGrantScanner.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 330,
+    "executableLines": 329,
     "lines": 87.27272727272727,
     "instructions": 93.77510040160642,
     "branches": 70.05649717514125,
-    "sourceBlob": "91c128144015434d96209a2ce73fd3ecb06e9a14"
+    "sourceBlob": "50a037f3baf92e2043306c13c67aed0d07d67e42"
   },
-  "evidenceSha256": "49bde5d81e263fe7f98754ff0a48342ad02cce7fcfe8e404dd02ed08fed071fe"
+  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
 }

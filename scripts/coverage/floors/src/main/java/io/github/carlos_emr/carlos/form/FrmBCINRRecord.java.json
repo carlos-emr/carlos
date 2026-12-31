@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmBCINRRecord.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 99,
+    "executableLines": 100,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "19d37d69d72080e42bd3eeddd0ac079e1e37a55e"
+    "sourceBlob": "e1d4eef2a82559064f0c075de27eb6dae770a57b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
 }

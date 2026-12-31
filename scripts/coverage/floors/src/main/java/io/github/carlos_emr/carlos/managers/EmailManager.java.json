@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/EmailManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 231,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "executableLines": 59,
-    "sourceBlob": "6f48c55db69d154691855cb2ab33168cacae091a"
+    "sourceBlob": "37db7d3b40f66567fa4b4c9be8fdd28b2b36ce24"
   },
-  "evidenceSha256": "ee6e4be7e30ec776acd8a50a327cae3ce69e2991d9cc580a61bc65fca529eabd"
+  "evidenceSha256": "810f3237a52e69021e144af3e3cbd2ae59abaaa977c5e1209b80a1d46c48011a"
 }
