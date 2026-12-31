@@ -224,7 +224,7 @@ public class EmbeddedLabDocumentController {
             case PDF -> { /* the only kind of content that is served */ }
             case EMPTY -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             case TOO_LARGE -> throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE);
-            case NOT_PDF, TEXT -> {
+            default -> {
                 logger.warn("Refused embedded lab document that is not a PDF: labNo={}", place.report());
                 throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE);
             }

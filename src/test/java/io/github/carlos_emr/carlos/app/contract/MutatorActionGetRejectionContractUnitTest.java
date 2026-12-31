@@ -230,6 +230,8 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController",
                         "_edoc", "w"),
+                // Signing out ends the session with every request. It needs no right, so the fields for it stay empty.
+                Arguments.of("io.github.carlos_emr.carlos.login.LogoutController", "", ""),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileForColleagues",
                         "_lab",

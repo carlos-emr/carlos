@@ -154,7 +154,7 @@ dashboard	Dashboard	2		-
 dataexport	DataExport	2		-
 default_issue		0		-
 default_role_access	DefaultRoleAccess	8		-
-demographic	Demographic	99	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
+demographic	Demographic	103	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
 demographic_merged	DemographicMerged	11		-
 demographicaccessory	DemographicAccessory	1		-
 demographicarchive	DemographicArchive	4		-
@@ -335,7 +335,7 @@ hrm_poll_lock	HrmPollLock	0		bulk:update:integration/hrm/dao/HrmPollLockDao#rele
 hrm_poll_run	HrmPollRun	5		-
 hrm_sftp_config	HrmSftpConfig	0		-
 hrmcategory	HRMCategory	5		-
-hrmdocument	HRMDocument	15	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
+hrmdocument	HRMDocument	16	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
 hrmdocumentcomment	HRMDocumentComment	1		-
 hrmdocumentsubclass	HRMDocumentSubClass	2		bulk:update:hospitalReportManager/dao/HrmReportSubClassAssignmentRepository#deactivateAllForDocument
 hrmdocumenttodemographic	HRMDocumentToDemographic	8		bulk:delete:hospitalReportManager/dao/HRMDocumentToDemographicDao#deleteByHrmDocumentId
@@ -399,7 +399,7 @@ measurementcsslocation	MeasurementCSSLocation	1		-
 measurementgroup	MeasurementGroup	4		-
 measurementgroupstyle	MeasurementGroupStyle	2		-
 measurementmap	MeasurementMap	12		-
-measurements	Measurement	46		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
+measurements	Measurement	45		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
 measurementsdeleted	MeasurementsDeleted	4		-
 measurementsext	MeasurementsExt	11		-
 measurementtype	MeasurementType	12		-
@@ -419,8 +419,8 @@ native_form_answer	NativeFormAnswer	1		-
 native_form_binding		2		sql:insert:form/engine/store/WriterBindings#activate
 native_form_delivery	NativeFormDelivery	2		-
 native_form_draft	NativeFormDraft	2		bulk:delete:form/engine/store/DraftDao#delete sql:insert:form/engine/store/DraftDao#keep sql:insert:form/engine/store/DraftDao#keep
-native_form_instance	NativeFormInstance	5		-
-native_form_ledger	NativeFormLedger	5		-
+native_form_instance	NativeFormInstance	6		-
+native_form_ledger	NativeFormLedger	6		-
 native_form_note	NativeFormNote	1		-
 native_form_release	NativeFormRelease	10		sql:insert:form/engine/store/ReleaseDao#register
 native_form_revision	NativeFormRevision	5		-
