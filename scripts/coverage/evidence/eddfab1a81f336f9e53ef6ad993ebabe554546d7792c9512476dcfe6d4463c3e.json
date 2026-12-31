@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "4a91f9f93edf863bb6b4221ea14d0fdd58809be2",
+  "comparisonSha256": "d78966b3d228922282d5996df772fc6d01b29419896ca05267224c459c55756c",
+  "baselineCommit": "7d09293418b0da17a7dbb429459f44c7bd9b628a",
+  "baselineSourceTree": "4a91f9f93edf863bb6b4221ea14d0fdd58809be2",
+  "baselineReportSha256": "ec12d6c3fd1cea0335b4fc7bc55eb7ed27f486ff5c0bb5ec4d9ec8ea0e924cc8",
+  "baselineLane": "JDK 25 JaCoCo 0.8.16 SIG package and focused interpretation and architecture tests for #7898. Retain stronger historical thresholds.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/ScheduleRules.java": {
+      "executableLines": 317,
+      "lines": 97.79179810725552,
+      "instructions": 95.73748308525033,
+      "branches": 86.06811145510837,
+      "sourceBlob": "5c024416112fcf49fcedf89fea5f2998f336792e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigPhraseParser.java": {
+      "executableLines": 343,
+      "lines": 99.70845481049562,
+      "instructions": 99.49436017113963,
+      "branches": 92.57425742574257,
+      "sourceBlob": "4fc374332407d44ed0708bdfa15b993c12c79b95"
+    }
+  }
+}
