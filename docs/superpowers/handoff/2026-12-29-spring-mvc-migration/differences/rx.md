@@ -10,7 +10,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Deleting a pharmacy takes it off the lists of its patients one by one, as before, and then deletes it together with the links of those who have chosen it meanwhile.
     After a failure the pharmacy is still active and in the list, for fewer patients, and the same button goes on. This deletion leaves no link to the pharmacy; before, one that was added meanwhile stayed.
     No patient keeps the pharmacy, also not one who had it twice in the list, and the places of the others have no gap; before, a gap could stay if a list already had one.
-    A patient who had taken the pharmacy off earlier is left out, and taking off a pharmacy that is not in the list only numbers the others from 1; before, both wrote the error "UNKNOWN PHARMACY TO UNLINK" to the log (finding 139, issue 4542).
     A patient who had taken the pharmacy off earlier is left out, and taking off a pharmacy that is not in the list takes nothing off (the places of the others are counted anew); before, both wrote the error "UNKNOWN PHARMACY TO UNLINK" to the log (finding 139, issue 4542).
   - Every change of the pharmacies of a patient (add, move, take off, delete for all, and the two writes of `PharmacyManager`) locks the row of the patient first and reads the list only then (READ COMMITTED).
     Two users no longer undo each other's change, and a pharmacy that two add at the same moment is stored once; before, whole rows from before the other change were written back, or one of the two got an error.
@@ -86,8 +85,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - Defects that are older than the migration, prescriptions and messages:
   - The notes of a printed prescription and the form of a stored drug are saved only when the request says what the user has read (`originalVersion`, `originalComment` or `originalCommentHash`), 400 without it; before, such a request wrote over
     a change that somebody else had just made. The pages of CARLOS always send it. Two pages below `WEB-INF` that no address showed (`rx/AddRxComment.jsp`, `carlosrx/AddRxComment.jsp`) and the write without the comparison are gone.
-    Tests: `ViewAddRxCommentControllerUnitTest`, `ViewUpdateFormControllerUnitTest`.
-  - A drug that is discontinued without a comment gets an empty comment in the note of the chart, before "Discontinued comment: null". The page always sends the field. Test: `RxDeleteRxControllerDoctorRoleUnitTest`.
+    Tests: `ViewAddRxCommentControllerUnitTest`, `DrugRecordControllerUnitTest`.
+  - A drug that is discontinued without a comment gets an empty comment in the note of the chart, before "Discontinued comment: null". The page always sends the field. Test: `RxSavedDrugControllerUnitTest`.
   - A recipient of a message who is named with place and group (`999998-1-145-7`) keeps the place; before, only the group was read and the place was 0. Test: `ContactIdentifierUnitTest`.
   - "All messages" below the messages of a patient leads to all messages of this patient, before to the mailbox of the user. Test: `scripts/messenger-mailbox-navigation.test.js`.
   - `/rx/RxReason`, `/carlosrx/RxReason`: a POST that names neither `addDrugReason` nor `archiveReason` is refused with 400; before, it filed a reason for the drug. Test: `RxPatientWriteAuthorizationUnitTest`.
