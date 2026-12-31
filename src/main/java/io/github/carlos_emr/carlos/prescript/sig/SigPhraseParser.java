@@ -360,6 +360,7 @@ final class SigPhraseParser {
             scan.recordWithheld(SigDoubt.UNCONFIRMED_AMOUNT, tokens.productConflict());
         }
         int started = tokens.size();
+        boolean rescueLimit = false;
         while (!tokens.isEnd(i)) {
             scan.moveTo(i);
             // “En cas de besoin” is already a single PRN token. Preserve a symptom condition
@@ -374,6 +375,7 @@ final class SigPhraseParser {
                         i = end + 4;
                         continue;
                     }
+                    rescueLimit |= scan.lastBeforeJoint() instanceof SigPhrase.Maximum && tokens.is(symptom, "pain");
                     scan.add(new SigPhrase.OnCondition(SigPhrase.OnCondition.Target.UNRESOLVED, tokens.span(i, end)));
                 }
             }
@@ -388,6 +390,10 @@ final class SigPhraseParser {
         borders.endSentence(last);
         if (tokens.text().contains("...") || tokens.text().indexOf('\u2026') >= 0) {
             scan.doubt(SigDoubt.UNFINISHED, Math.max(0, last));
+        }
+        // A ceiling for pain alone describes optional use. It supplies neither a dose nor an interval.
+        if (rescueLimit && !scan.has(Dose.class) && !scan.has(Schedule.class)) {
+            scan.add(new SigPhrase.AsNeeded(false));
         }
         addUnreadSteps(scan);
         passed.settle();
@@ -456,9 +462,19 @@ final class SigPhraseParser {
      * of the drug, unless it is known to be about the dose, as in {@code commencer par 1 co die}.
      */
     private static void addUnknownWord(SigPhraseScan scan, int started) {
+        // A phase label is meaningful only inside the maximum that consumed it.
+        List<SigText.Span> phases = scan.phraseSnapshot().stream()
+                .filter(phrase -> phrase instanceof SigPhrase.Maximum limit && limit.perPhase())
+                .map(phrase -> ((SigPhrase.Maximum) phrase).scope().source()).toList();
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
             boolean translated = !word.equals(SigText.lowerLetters(scan.tokens.at(i).text()));
+            if (word.equals("phase")) {
+                int start = scan.tokens.span(i, i + 1).start();
+                if (phases.stream().anyMatch(span -> span.start() <= start && start < span.end())) {
+                    continue;
+                }
+            }
             if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
                     && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
                 scan.doubt(SigDoubt.UNKNOWN_WORD, i);

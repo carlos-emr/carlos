@@ -433,6 +433,8 @@ async function workflow(s) {
     await waitForCalculation(rx, card, changed);
     h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '' && changed.quantityNotice.includes('pendant 10 jours')
       && !Number(changed.duration), 'The previous duration or quantity survived a disputed ending');
+    h.assert(await rx.locator(`#rxCalculationStatus_${card} mark`).textContent() === 'pendant 10 jours',
+      'The disputed duration was not highlighted');
     await typeQuantity(rx, card, '15');
     await waitForQuantityReview(rx, card);
     await saveOnly(rx);

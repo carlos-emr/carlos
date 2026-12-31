@@ -157,7 +157,8 @@ final class ComposerState {
         return asNeeded || onCondition;
     }
 
-    boolean hasOverallPeriodMaximum() {
+    /** Only a shared period cap needs a separate review of parallel steps. */
+    boolean hasPeriodMaximum() {
         return maxima.stream().anyMatch(maximum -> maximum.days() != Maximum.ONE_DOSE && maximum.perSite() == null);
     }
 
@@ -508,7 +509,7 @@ final class ComposerState {
     }
 
     SigReading toReading(List<SigReading.Step> read) {
-        List<Maximum> applicable = new ArrayList<>();
+        List<Maximum> applicable = new ArrayList<>(maxima.size());
         for (Maximum maximum : maxima) {
             if (maximum.scope() != null && !hasScope(maximum, read)) {
                 addDoubt(new Doubtful(SigDoubt.UNCONFIRMED_AMOUNT, maximum.scope().source().words()));

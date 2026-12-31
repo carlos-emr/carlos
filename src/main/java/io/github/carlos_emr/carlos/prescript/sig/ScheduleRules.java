@@ -64,7 +64,7 @@ final class ScheduleRules {
             ScheduleRules::longestCourse, SupplyParser.MAX_LEADERS);
     static final Spec MAXIMUM_SPEC = PhraseRuleTable.specWordsAnd("ScheduleRules.maximum",
             ScheduleRules::maximum, PhraseRuleTable.NUMBER_ONLY,
-            PhraseRuleTable.union(AmountParser.RANGE_WORDS, SupplyParser.MAX_LEADERS, "up"));
+            PhraseRuleTable.union(AmountParser.RANGE_WORDS, SupplyParser.MAX_LEADERS, "up", "at"));
     static final Spec WHOLE_DOSE_SPEC = PhraseRuleTable.specWords("ScheduleRules.wholeDose",
             ScheduleRules::wholeDose, PhraseRuleTable.union(WHOLE_DOSE_SPLIT, WHOLE_DOSE_TOTAL, "same", "in"));
     static final Spec AS_NEEDED_SPEC = PhraseRuleTable.specWords("ScheduleRules.asNeeded",

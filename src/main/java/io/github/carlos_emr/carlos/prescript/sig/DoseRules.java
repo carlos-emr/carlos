@@ -197,14 +197,17 @@ final class DoseRules {
             }
         }
         // A numbered final day can omit the count unit only when the preceding course supplies it.
-        if (scan.isAfterThen() && scan.hasOneDose() && scan.lastBeforeJoint() instanceof Course previous
+        if (scan.isAfterThen() && scan.tokens.is(i - 1, "then") && scan.hasOneDose()
+                && scan.lastBeforeJoint() instanceof Course previous && previous.counted() == Course.Counted.TIME
                 && scan.tokens.isNumber(i) && scan.tokens.is(i + 1, "on") && scan.tokens.is(i + 2, "day")
-                && scan.tokens.isNumber(i + 3) && previous.days().wholeValue() > 0
+                && scan.tokens.isNumber(i + 3) && (scan.tokens.isEnd(i + 4) || scan.tokens.endsSentence(i + 4))
+                && previous.days().wholeValue() > 0
                 && scan.tokens.at(i + 3).value().wholeValue() == previous.days().wholeValue() + 1) {
             Dose prior = scan.last(Dose.class);
             ExactAmount amount = scan.tokens.at(i).value();
-            if (prior.strength() == null && (prior.unit() == DoseUnit.TABLET || prior.unit() == DoseUnit.CAPSULE)
-                    && amount.wholeValue() > 0) {
+            Schedule schedule = scan.last(Schedule.class);
+            if (schedule != null && schedule.isOnceADay() && prior.strength() == null
+                    && (prior.unit() == DoseUnit.TABLET || prior.unit() == DoseUnit.CAPSULE) && amount.wholeValue() > 0) {
                 scan.endThen();
                 return scan.dosing(Dose.of(amount, amount, prior.unit(), false), i + 1);
             }

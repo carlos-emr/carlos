@@ -89,6 +89,9 @@ final class SupplyParser {
                 return scopedMaximum(i, i + 3, tokens.at(i).value().times(unit.scale()), unit.unit(), false);
             }
         }
+        if (tokens.is(i, "at") && tokens.is(i + 1, "most")) {
+            return dosesInTime(i + 2);                                            // "at most twice per day"
+        }
         boolean upTo = tokens.is(i, "up") && tokens.is(i + 1, "to");
         int at = upTo ? i + 2 : afterMaximumWords(i);
         AmountParser.Range range = at < 0 ? null : amounts.range(at);
@@ -102,8 +105,7 @@ final class SupplyParser {
         }
         boolean times = unit == null && tokens.is(next, "times", "time", "x");
         next = afterDrugName(times ? next + 1 : next);
-        ScheduleParser.Period period = schedules.period(next);
-        if (upTo && (period == null || times || unit != null && unit.unit() == DoseUnit.DOSE)) {
+        if (upTo && (schedules.period(next) == null || times || unit != null && unit.unit() == DoseUnit.DOSE)) {
             // "up to 3 times a day" is a schedule, "up to 2 tabs" a dose
             return null;
         }
@@ -126,9 +128,11 @@ final class SupplyParser {
                 ? new PhraseMatch<>(new SigPhrase.Maximum(amount, unit, 0), at + 2)
                 : window(at, amount, unit, daily);
         int end = window.next();
-        if (site == null && siteAt(end) != null) {
+        if (site == null) {
             site = siteAt(end);
-            end += 2;
+            if (site != null) {
+                end += 2;
+            }
         }
         if (site == null && !phase) {
             return window;
