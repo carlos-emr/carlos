@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MessageMarkupUnitTest {
 
     /** Any tag except the {@code <u>} of a menu entry's access key, which {@code ScheduleMessages} takes out. */
-    private static final Pattern TAG = Pattern.compile("<\\s*/?\\s*(?!u\\s*>)[a-zA-Z]");
+    private static final Pattern TAG = Pattern.compile("<\\s*+(?:/\\s*+)?+(?!u\\s*+>)[a-zA-Z]");
 
     private static final Set<String> READ_BY_JAVA = new TreeSet<>();
 

@@ -62,7 +62,7 @@ class JspMessageListEncodingPolicyUnitTest {
     private static final Set<String> WRITING_TAGS = Set.of("c:out", "fmt:param");
 
     private static final Pattern ASSIGNMENT = Pattern.compile("(\\w+)\\s*=(?!=)([^;]*);");
-    private static final Pattern LOOP = Pattern.compile("\\bfor\\s*\\([^:;]*?(\\w+)\\s*:([^;{]*)");
+    private static final Pattern LOOP = Pattern.compile("\\bfor\\s*+\\([^:;]*?\\b(\\w++)\\s*+:([^;{]*)");
     private static final Pattern COLLECTING_CALL =
             Pattern.compile("(\\w+)\\s*\\.\\s*(?:append|add|addAll|put|putAll)\\s*\\(([^;]*);");
     private static final Pattern WRITTEN_VALUE = Pattern.compile(WRITER_CALL.pattern() + "([^;]*)");

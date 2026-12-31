@@ -113,6 +113,8 @@ class DocumentRefileControllerTest extends CarlosUnitTestBase {
         form.put("refileDocumentNo", "42");
         form.put("queueId", "1");
         DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
+        assertThat(mockResponse.getStatus()).isEqualTo(405);
+        assertThat(action.refileCalls).isEmpty();
     }
 
     @Test
