@@ -72,7 +72,8 @@ class RehabStudyFormsUnitTest extends CarlosUnitTestBase {
             java.nio.file.Path page = java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/form", type.view() + ".jsp");
             assertThat(page).as("page of %s", type.formClass()).isRegularFile();
             assertThat(java.nio.file.Files.readString(page)).as(page.toString())
-                    .contains("String formClass = \"" + type.formClass() + "\";");
+                    .containsAnyOf("String formClass = \"" + type.formClass() + "\";",
+                            "<input type=\"hidden\" name=\"form_class\" value=\"" + type.formClass() + "\"/>");
             // The view gate allowlists form/<view> and routes it to exactly this page.
             assertThat(io.github.carlos_emr.carlos.form.gate.FormViewRoutes.resolveInternalViewFromFormLink(type.view()))
                     .isEqualTo("/WEB-INF/jsp/form/" + type.view() + ".jsp");

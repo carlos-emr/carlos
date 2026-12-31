@@ -92,7 +92,7 @@
                value="<carlos:encode value="${page.values.getOrDefault('demographic_no', '0')}" context="htmlAttribute"/>"/>
         <input type="hidden" name="formCreated"
                value="<carlos:encode value="${page.values.formCreated}" context="htmlAttribute"/>"/>
-        <input type="hidden" name="form_class" value="${carlos:forHtmlAttribute(page.formClass)}"/>
+        <input type="hidden" name="form_class" value="SF36"/>
         <input type="hidden" name="form_link" value="${carlos:forHtmlAttribute(page.link)}"/>
         <input type="hidden" name="formId" value="${carlos:forHtmlAttribute(page.formId)}"/>
         <input type="hidden" name="submit" value="exit"/>

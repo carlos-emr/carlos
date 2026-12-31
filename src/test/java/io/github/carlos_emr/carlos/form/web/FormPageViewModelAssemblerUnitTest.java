@@ -42,7 +42,6 @@ class FormPageViewModelAssemblerUnitTest {
         when(questionnaires.load(any(), any(), anyInt(), anyInt())).thenReturn(new Properties());
 
         assertThat(pages.assemble(user, "formSF36", 42, formId, false)).get()
-                .returns("SF36", FormPageViewModel::formClass)
                 .returns("formSF36.jsp", FormPageViewModel::link)
                 .returns(0, FormPageViewModel::formId);
         verify(questionnaires).load(user, RehabStudyForms.forView("formSF36").orElseThrow(), 42, 0);

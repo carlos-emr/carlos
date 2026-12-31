@@ -73,7 +73,7 @@ public class FormPageViewModelAssembler {
 
     private FormPageViewModel questionnaire(LoggedInInfo user, String view, int patient, int formId, boolean viewOnly) {
         RehabStudyFormType<?> type = RehabStudyForms.forView(view).orElseThrow();
-        return new FormPageViewModel(type.formClass(), view + ".jsp", formId, viewOnly,
+        return new FormPageViewModel(view + ".jsp", formId, viewOnly,
                 questionnaires.load(user, type, patient, formId).entrySet().stream()
                         .collect(Collectors.toMap(value -> (String) value.getKey(), value -> (String) value.getValue())));
     }

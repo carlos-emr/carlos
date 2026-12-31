@@ -34,14 +34,13 @@ import java.util.Map;
  * What the page of a medical form draws. A form that shows more has a record of its own with the same {@code values} and
  * {@code checked}, so that its page is written in the same way.
  *
- * @param formClass the name under which the form is saved
- * @param link      the name of the page, to come back to after saving
- * @param formId    the saved version, 0 for a new form
- * @param viewOnly  whether the page offers no save
- * @param values    the stored values by their column names, as texts; the state of a box is {@value #CHECKED}
+ * @param link     the name of the page, to come back to after saving
+ * @param formId   the saved version, 0 for a new form
+ * @param viewOnly whether the page offers no save
+ * @param values   the stored values by their column names, as texts; the state of a box is {@value #CHECKED}
  * @since 2026-12-31
  */
-public record FormPageViewModel(String formClass, String link, int formId, boolean viewOnly, Map<String, String> values) {
+public record FormPageViewModel(String link, int formId, boolean viewOnly, Map<String, String> values) {
 
     /** How the readers of the form records hand over a box that is ticked. */
     private static final String CHECKED = "checked='checked'";

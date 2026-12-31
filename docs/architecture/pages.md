@@ -504,7 +504,14 @@ window.refreshLabs = () => carlosPage.load(list, list.dataset.address);
 ```
 
 The same holds for the ids and field names that somebody else reads or fills in. Without a caller, the function gets no
-global name. The content of an installed eForm is not a page of CARLOS. These rules do not apply to it, and the pages that
+global name.
+
+A medical form also writes its `form_class` as a fixed text: `<input type="hidden" name="form_class" value="SF36"/>`. The
+rules of the firewall for the fields in which people write text are made from the source of the forms. A form whose name is
+not found there gets no rule, and the firewall can refuse such a text. After a change of a form run
+`python3 scripts/waf/generate-form-prose-exclusions.py --check`.
+
+The content of an installed eForm is not a page of CARLOS. These rules do not apply to it, and the pages that
 show it (`efmshowform_data.jsp`, `efmformadd_data.jsp`) have [their own policy](../security/content-security-policy.md).
 The script `library/eforms/signatureControl.jsp` belongs to the eForms as well.
 
