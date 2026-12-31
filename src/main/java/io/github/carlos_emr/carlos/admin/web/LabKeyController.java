@@ -54,7 +54,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
 public class LabKeyController {
 
-    private static final String CREATE_ADDRESS = "/admin/ViewKeygenCreateKey";
     private static final String CREATE_PAGE = "admin/keygen/createKey";
     private static final Pattern NAME = Pattern.compile("[a-zA-Z0-9._-]+");
     /** The entry of the list of lab types that asks for a type of its own. */
@@ -66,13 +65,13 @@ public class LabKeyController {
         this.keys = keys;
     }
 
-    @GetMapping(value = CREATE_ADDRESS, params = "!name")
+    @GetMapping(value = "/admin/ViewKeygenCreateKey", params = "!name")
     public String showCreateKey() {
         return CREATE_PAGE;
     }
 
     /** Answers with the file for the program of the lab, or with the page and the reason why there is none. */
-    @PostMapping(CREATE_ADDRESS)
+    @PostMapping("/admin/KeygenCreateKey")
     public String createKey(@RequestParam("name") String name, @RequestParam("type") String type,
                             @RequestParam(name = "otherType", defaultValue = "") String otherType,
                             HttpServletResponse response, Model model) throws IOException {

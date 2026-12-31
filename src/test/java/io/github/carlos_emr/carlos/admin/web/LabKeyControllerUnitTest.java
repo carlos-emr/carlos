@@ -87,7 +87,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("New key pairs for the programs of the labs")
 class LabKeyControllerUnitTest {
 
-    private static final String ADDRESS = "/admin/ViewKeygenCreateKey";
+    private static final String SHOW = "/admin/ViewKeygenCreateKey";
+    private static final String CREATE = "/admin/KeygenCreateKey";
     private static final String PAGE = "/WEB-INF/jsp/admin/keygen/createKey.jsp";
     private static final String SERVICE = "fake-lab.client";
 
@@ -106,8 +107,12 @@ class LabKeyControllerUnitTest {
         servlet.close();
     }
 
-    private MockHttpServletRequest request(String method, String... parameters) {
-        MockHttpServletRequest request = servlet.signedIn(method, ADDRESS);
+    private MockHttpServletRequest post(String... parameters) {
+        return request("POST", CREATE, parameters);
+    }
+
+    private MockHttpServletRequest request(String method, String address, String... parameters) {
+        MockHttpServletRequest request = servlet.signedIn(method, address);
         for (int i = 0; i < parameters.length; i += 2) {
             request.setParameter(parameters[i], parameters[i + 1]);
         }
@@ -124,7 +129,7 @@ class LabKeyControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldShowTheEmptyForm_withoutAName(String method) throws Exception {
-        MockHttpServletRequest request = request(method);
+        MockHttpServletRequest request = request(method, SHOW);
 
         assertThat(messageFor(request)).isNull();
 
@@ -133,10 +138,11 @@ class LabKeyControllerUnitTest {
 
     /** A key pair keeps its name for good (#6321). */
     @ParameterizedTest
-    @CsvSource({"GET, 400", "HEAD, 400", "PUT, 405", "DELETE, 405"})
-    void shouldCreateNothing_forARequestThatIsNoPost(String method, int status) throws Exception {
+    @CsvSource({"GET, " + SHOW + ", 400", "HEAD, " + SHOW + ", 400", "POST, " + SHOW + ", 405", "GET, " + CREATE + ", 405",
+            "HEAD, " + CREATE + ", 405", "PUT, " + CREATE + ", 405", "DELETE, " + CREATE + ", 405"})
+    void shouldCreateNothing_forARequestThatIsNoPostOfTheForm(String method, String address, int status) throws Exception {
         for (String name : new String[]{SERVICE, "oscar", ""}) {
-            MockHttpServletResponse response = servlet.send(request(method, "name", name, "type", "CML"));
+            MockHttpServletResponse response = servlet.send(request(method, address, "name", name, "type", "CML"));
 
             assertThat(response.getStatus()).isEqualTo(status);
         }
@@ -144,14 +150,13 @@ class LabKeyControllerUnitTest {
         verifyNoInteractions(keys);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldAskForTheRightOfAdministrators_forEveryMethod(String method) throws Exception {
+    @Test
+    void shouldAskForTheRightOfAdministrators_forThePageAndTheForm() throws Exception {
         when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(false);
         when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
 
-        assertThat(servlet.send(request(method)).getStatus()).isEqualTo(403);
-        assertThat(servlet.send(request("POST", "name", SERVICE, "type", "CML")).getStatus()).isEqualTo(403);
+        assertThat(servlet.send(request("GET", SHOW)).getStatus()).isEqualTo(403);
+        assertThat(servlet.send(post("name", SERVICE, "type", "CML")).getStatus()).isEqualTo(403);
 
         verifyNoInteractions(keys);
     }
@@ -162,7 +167,7 @@ class LabKeyControllerUnitTest {
         when(keys.createClientKeys(SERVICE, "CML"))
                 .thenReturn(new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient+/=", "FAKEcarlos+/="));
 
-        MockHttpServletResponse response = servlet.send(request("POST", "name", SERVICE, "type", "CML", "otherType", ""));
+        MockHttpServletResponse response = servlet.send(post("name", SERVICE, "type", "CML", "otherType", ""));
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isNull();
@@ -188,7 +193,7 @@ class LabKeyControllerUnitTest {
         when(keys.createClientKeys(SERVICE, "FAKE type"))
                 .thenReturn(new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient", "FAKEcarlos"));
 
-        servlet.send(request("POST", "name", SERVICE, "type", "OTHER", "otherType", "FAKE type"));
+        servlet.send(post("name", SERVICE, "type", "OTHER", "otherType", "FAKE type"));
 
         verify(keys).createClientKeys(SERVICE, "FAKE type");
     }
@@ -197,7 +202,7 @@ class LabKeyControllerUnitTest {
     @EnumSource(value = ClientKeyStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "CREATED")
     void shouldSayWhyThereIsNoKeyFile_onThePage(ClientKeyStatus reason) throws Exception {
         when(keys.createClientKeys(SERVICE, "CML")).thenReturn(new ClientKeys(reason, null, null));
-        MockHttpServletRequest request = request("POST", "name", SERVICE, "type", "CML");
+        MockHttpServletRequest request = post("name", SERVICE, "type", "CML");
 
         String message = messageFor(request);
 
@@ -214,8 +219,8 @@ class LabKeyControllerUnitTest {
     @Test
     void shouldCreateTheKeyPairOfCarlos_forItsOwnName() throws Exception {
         when(keys.createCarlosKeys()).thenReturn(true, false);
-        MockHttpServletRequest first = request("POST", "name", "oscar", "type", "ALPHA");
-        MockHttpServletRequest second = request("POST", "name", "oscar", "type", "ALPHA");
+        MockHttpServletRequest first = post("name", "oscar", "type", "ALPHA");
+        MockHttpServletRequest second = post("name", "oscar", "type", "ALPHA");
 
         assertThat(messageFor(first)).isEqualTo("CARLOS key pair created successfully");
         assertThat(first.getAttribute("failed")).isNull();
@@ -226,7 +231,7 @@ class LabKeyControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "FAKE lab", "FAKE/lab", "FAKE'lab", "FAKE\nlab", "FAKElab\n", "FAKÉ"})
     void shouldRefuseAName_withOtherCharacters(String name) throws Exception {
-        assertThat(messageFor(request("POST", "name", name, "type", "CML"))).isEqualTo("Failed: Service name contains invalid"
+        assertThat(messageFor(post("name", name, "type", "CML"))).isEqualTo("Failed: Service name contains invalid"
                 + " characters. Only letters, numbers, periods, hyphens and underscores are allowed.");
 
         verifyNoInteractions(keys);
@@ -235,7 +240,7 @@ class LabKeyControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"", " "})
     void shouldAskForTheType_whenAnotherTypeWasChosen(String otherType) throws Exception {
-        assertThat(messageFor(request("POST", "name", SERVICE, "type", "OTHER", "otherType", otherType)))
+        assertThat(messageFor(post("name", SERVICE, "type", "OTHER", "otherType", otherType)))
                 .isEqualTo("Failed: Please specify the other message type");
 
         verifyNoInteractions(keys);
@@ -243,8 +248,8 @@ class LabKeyControllerUnitTest {
 
     @Test
     void shouldAnswerBadRequest_whenAFieldOfTheFormIsMissing() throws Exception {
-        assertThat(servlet.send(request("POST", "type", "CML")).getStatus()).isEqualTo(400);
-        assertThat(servlet.send(request("POST", "name", SERVICE)).getStatus()).isEqualTo(400);
+        assertThat(servlet.send(post("type", "CML")).getStatus()).isEqualTo(400);
+        assertThat(servlet.send(post("name", SERVICE)).getStatus()).isEqualTo(400);
 
         verifyNoInteractions(keys);
     }

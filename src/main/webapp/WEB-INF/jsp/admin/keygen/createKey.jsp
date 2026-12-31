@@ -66,7 +66,7 @@
     </script>
 </head>
 <body>
-<form method="POST" action="${pageContext.request.contextPath}/admin/ViewKeygenCreateKey">
+<form method="POST" action="${pageContext.request.contextPath}/admin/KeygenCreateKey">
     <table align="center" class="MainTable">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn" width="175">Key Pair

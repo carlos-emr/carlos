@@ -26,6 +26,7 @@ const {runWorkflow} = require('./lib/workflow-session');
 
 const TIMEOUT = 20000;
 const ROUTE = '/admin/ViewKeygenCreateKey';
+const CREATE_ROUTE = '/admin/KeygenCreateKey';
 const CARLOS_KEY = `SELECT COUNT(*) FROM oscarKeys WHERE name='oscar'`;
 
 async function preflight({sql}) {
@@ -86,7 +87,7 @@ async function workflow(s) {
     await fillForm(name);
     const [response] = await Promise.all([
       page.waitForResponse(item => item.request().method() === 'POST'
-        && new URL(item.url()).pathname === `${contextPath}${ROUTE}`, {timeout: TIMEOUT}),
+        && new URL(item.url()).pathname === `${contextPath}${CREATE_ROUTE}`, {timeout: TIMEOUT}),
       createButton().click(),
     ]);
     // 'load', not just the document: the CSRF client that tokens the next submission is a script.

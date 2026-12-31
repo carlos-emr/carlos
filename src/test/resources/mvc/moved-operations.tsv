@@ -42,6 +42,7 @@ old address	parameter=value	new address	old address	firewall
 /admin/UpdateDemographicProvider	update=UpdateMrp	/admin/UpdateDemographicProviderMrp	-	-
 /admin/UpdateDemographicProvider	update=UpdateNurse	/admin/UpdateDemographicProviderNurse	-	-
 /admin/UpdateDemographicProvider	update=UpdateResident	/admin/UpdateDemographicProviderResident	-	-
+/admin/ViewKeygenCreateKey	name=(a name)	/admin/KeygenCreateKey	-	-
 /admin/api/clientManage	method=add	/admin/api/clientManageAdd	-	-
 /admin/api/clientManage	method=delete	/admin/api/clientManageDelete	-	-
 /admin/api/clientManage	method=list	/admin/api/clientManageList	-	-
@@ -125,11 +126,11 @@ old address	parameter=value	new address	old address	firewall
 /provider/CppPreferences	method=save	/provider/CppPreferencesSave	-	-
 /provider/ViewProviderPreferenceQuickLinks	action=add	/provider/ProviderPreferenceQuickLinkAdd	-	-
 /provider/ViewProviderPreferenceQuickLinks	action=remove	/provider/ProviderPreferenceQuickLinkRemove	-	-
-/provider/providercontrol	displaymode=addstatus	/provider/AddStatus	-	-
-/provider/providercontrol	displaymode=updatepreference	/provider/ViewProviderUpdatePreference	-	-
 /provider/providerSignatureStamp	method=delete	/provider/providerSignatureStampDelete	-	sends no text
 /provider/providerSignatureStamp	method=saveDrawn	/provider/providerSignatureStampSaveDrawn	-	rule 1080
 /provider/providerSignatureStamp	method=upload	/provider/providerSignatureStampUpload	-	sends a picture, no text
+/provider/providercontrol	displaymode=addstatus	/provider/AddStatus	-	-
+/provider/providercontrol	displaymode=updatepreference	/provider/ViewProviderUpdatePreference	-	-
 /rx/managePharmacy	method=add	/rx/addPharmacy	-	rule 1115
 /rx/managePharmacy	method=delete	/rx/deletePharmacy	-	-
 /rx/managePharmacy	method=getPharmacyFromDemographic	/rx/patientPharmacies	-	-
@@ -153,10 +154,10 @@ old address	parameter=value	new address	old address	firewall
 /schedule/TemplateCodeSetting	dboperation=Save	/schedule/TemplateCodeSettingSave	-	rule 1179
 /setProviderStaleDate	method=saveDefaultDocQueue	/saveDefaultDocumentQueue	-	sends the name of a queue only, no rule names its field
 /setProviderStaleDate	method=saveDefaultDocQueue&chooseMode=new	/createDefaultDocumentQueue	-	sends the name of a queue only, no rule names its field
-/setProviderStaleDate	method=saveLabMacroPrefs	/saveLabMacroPreferences	-	same
-/setProviderStaleDate	method=saveLabRecallPrefs	/saveLabRecallPreferences	-	same
-/setProviderStaleDate	method=saveLabRecallPrefs&labRecallDelegate.value=	/deleteLabRecallPreferences	-	same
-/setProviderStaleDate	method=saveOntarioMDId	/saveOntarioMDId	-	same
+/setProviderStaleDate	method=saveLabMacroPrefs	/saveLabMacroPreferences	-	rules 1087 and 1099
+/setProviderStaleDate	method=saveLabRecallPrefs	/saveLabRecallPreferences	-	rules 1099 and 1169
+/setProviderStaleDate	method=saveLabRecallPrefs&labRecallDelegate.value=	/deleteLabRecallPreferences	-	rules 1099 and 1169
+/setProviderStaleDate	method=saveOntarioMDId	/saveOntarioMDId	-	rule 1338
 /setProviderStaleDate	method=saveRxProfileView	/saveRxProfileView	-	sends no text
 /setProviderStaleDate	method=setAllowOthersFileForYouPref	/saveAllowOthersFileForYou	-	sends no text
 /setProviderStaleDate	method=setOfferFileForOthersPref	/saveOfferFileForOthers	-	sends no text
