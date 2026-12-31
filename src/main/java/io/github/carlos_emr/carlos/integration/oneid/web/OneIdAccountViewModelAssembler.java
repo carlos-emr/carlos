@@ -44,6 +44,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 /** Finds out what the ONE ID link and the connections of this session allow the user to do next. */
@@ -59,7 +60,7 @@ public class OneIdAccountViewModelAssembler {
 
     public OneIdAccountViewModelAssembler(ObjectProvider<OneIdProfileRuntimeLoader> profiles,
             ObjectProvider<OneIdAccountLinkDao> links, ObjectProvider<OneIdBrowserGrantDao> grants,
-            ObjectProvider<OneIdUaoService> organisations, Clock clock) {
+            ObjectProvider<OneIdUaoService> organisations, @Qualifier("oneIdClock") Clock clock) {
         this.profiles = profiles;
         this.links = links;
         this.grants = grants;

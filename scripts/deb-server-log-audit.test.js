@@ -70,12 +70,12 @@ test('should take the frame from a LogSafe.exceptionTrace line, which has no par
   // LogSafe.exceptionTrace prints "  at pkg.Class.method:N"; the matcher once required "(", so every
   // LogSafe-logged event lost its @Frame and frame-pinned baseline entries explained nothing.
   const r = audit(t, [
-    '2026-12-08 04:40:11,612 ERROR pageUtil.DownloadPatientLettersController (DownloadPatientLettersController.java:88) - Download failed:',
-    'java.lang.NumberFormatException',
-    '  at io.github.carlos_emr.carlos.report.data.ManageLetters.getReportData:62',
-    '  at io.github.carlos_emr.carlos.report.pageUtil.DownloadPatientLettersController.execute:88',
+    '2026-12-08 04:40:11,612 ERROR pageUtil.RhImmuneGlobulinController (RhImmuneGlobulinController.java:114) - The form was not stored:',
+    'java.sql.SQLException',
+    '  at io.github.carlos_emr.carlos.form.FrmRecordHelp.saveFormRecord:62',
+    '  at io.github.carlos_emr.carlos.form.pageUtil.RhImmuneGlobulinController.save:112',
   ], { baseline: fs.readFileSync(BASELINE, 'utf8') });
-  assert.match(r.out, /KNOWN +1 +ERROR pageUtil\.DownloadPatientLettersController \(DownloadPatientLettersController\.java:88\) @ManageLetters\.getReportData :: java\.lang\.NumberFormatException\n/);
+  assert.match(r.out, /KNOWN +1 +ERROR pageUtil\.RhImmuneGlobulinController \(RhImmuneGlobulinController\.java:114\) @FrmRecordHelp\.saveFormRecord :: java\.sql\.SQLException\n/);
   assert.equal(r.status, 0, r.out);
 });
 

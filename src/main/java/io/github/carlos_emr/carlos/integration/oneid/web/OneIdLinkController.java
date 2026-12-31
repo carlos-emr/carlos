@@ -57,6 +57,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -93,7 +94,7 @@ public class OneIdLinkController {
     private final ObjectProvider<OneIdSecurityAuditService> audit;
 
     public OneIdLinkController(OneIdFeatureAvailability availability, SecurityDao accounts,
-            OneIdLinkProofService proofs, Clock clock, ObjectProvider<OneIdProfileRuntimeLoader> profiles,
+            OneIdLinkProofService proofs, @Qualifier("oneIdClock") Clock clock, ObjectProvider<OneIdProfileRuntimeLoader> profiles,
             ObjectProvider<OneIdAuthorizationFlowService> flows, ObjectProvider<OneIdAccountLinkService> links,
             ObjectProvider<OneIdSecurityAuditService> audit) {
         this.availability = availability;

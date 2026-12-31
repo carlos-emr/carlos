@@ -43,7 +43,7 @@ public class NativeHandlersController {
         this.reports = reports;
     }
 
-    @GetMapping(value = AvailabilityPage.ROUTE, params = "!format")
+    @GetMapping(value = "/form/nativeHandlers", params = "!format")
     @RequiresPrivilege({"_admin", "_admin.eform"})
     public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
         PageHeaders.send(response);
@@ -51,7 +51,7 @@ public class NativeHandlersController {
         return "form/engine/handlers";
     }
 
-    @GetMapping(AvailabilityPage.FILE)
+    @GetMapping("/form/nativeHandlersExport")
     @RequiresPrivilege({"_admin", "_admin.eform"})
     public void export(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) throws IOException {
         Locale locale = PageTexts.locale(user, request);

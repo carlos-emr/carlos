@@ -103,8 +103,15 @@ class FormProseWafExclusionRegressionTest {
     private static final Pattern OWN_ACTION = Pattern.compile("[\\w.$\\[\\]()\"']+\\.action");
     private static final Pattern SCRIPT_FILE = Pattern.compile(
             "\\bsrc\\s*=\\s*[\"'][^\\n]*?([\\w./-]+\\.js)(?:\\?[^\"'\\n]*)?[\"']");
-    /** Addresses that a script puts together, read by hand: each is the address that saves the form. */
+    /**
+     * Addresses that a script puts together or that stand on a button, read by hand. Each is the address that saves the
+     * form. {@code formselect.jsp} is no form of a patient: it sends the names of the forms that are ticked, and no text.
+     */
     private static final Map<String, Set<String>> SAVE_ADDRESSES = Map.of(
+            "WEB-INF/jsp/form/formselect.jsp", Set.of("formaction=\"${pageContext.request.contextPath}/form/ShowForms\"",
+                    "formaction=\"${pageContext.request.contextPath}/form/HideForms\"",
+                    "formaction=\"${pageContext.request.contextPath}/form/MoveFormsUp\"",
+                    "formaction=\"${pageContext.request.contextPath}/form/MoveFormsDown\"", "button.formAction"),
             "WEB-INF/jsp/form/formlabreq07.jsp", Set.of("\"${formAction}\""),
             "js/formBCAR2020Record.js", Set.of("bcarFormAction()", "bcarFormAction() + \"?method=print\""));
     private static final String[] EMBEDDED_TAGS = {"<carlos:encode", "<fmt:message"};
@@ -355,13 +362,15 @@ class FormProseWafExclusionRegressionTest {
      */
     private static List<String> scriptedRoutes(String source, String name) {
         String script = SCRIPT_LINE_COMMENT.matcher(JSP_COMMENT.matcher(source).replaceAll(" ")).replaceAll(" ");
-        List<String> unread = new ArrayList<>(OTHER_ACTION.matcher(script).results().map(MatchResult::group).toList());
+        Set<String> readByHand = SAVE_ADDRESSES.getOrDefault(name, Set.of());
+        List<String> unread = new ArrayList<>(OTHER_ACTION.matcher(script).results().map(MatchResult::group)
+                .filter(found -> !readByHand.contains(found.strip())).toList());
         Set<String> routes = new LinkedHashSet<>();
         for (String value : ACTION_ASSIGN.matcher(script).results().map(found -> found.group(1).strip()).toList()) {
             Matcher route = ACTION_ROUTE.matcher(value);
             if (route.lookingAt()) {
                 routes.add("/carlos/" + route.group(2));
-            } else if (!SAVE_ADDRESSES.getOrDefault(name, Set.of()).contains(value) && !putsBack(script, value)) {
+            } else if (!readByHand.contains(value) && !putsBack(script, value)) {
                 unread.add(value);
             }
         }

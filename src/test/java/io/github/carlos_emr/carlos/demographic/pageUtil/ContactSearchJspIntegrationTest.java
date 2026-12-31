@@ -143,7 +143,7 @@ class ContactSearchJspIntegrationTest {
         Document window = draw(asked == null ? request : request.parameter("contactType", asked));
 
         assertThat(window.select("form[name=titlesearch] input[name=contactType]").eachAttr("value")).containsExactly(offered);
-        String link = window.select("a[href*=addProContact]").attr("href");
+        String link = window.select("a[href*=/demographic/ContactAddProfessional]").attr("href");
         assertThat(URI.create(link).getQuery().split("&")).contains("contactType=" + offered, "keyword=FAKE",
                 "parentForm=contactForm", "parentElementName=contact_1.contactName", "parentElementId=contact_1.contactId");
     }

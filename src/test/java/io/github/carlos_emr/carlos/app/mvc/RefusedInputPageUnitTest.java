@@ -149,9 +149,8 @@ class RefusedInputPageUnitTest {
             }
         }
         assertThat(routes).as("addresses to try").hasSizeGreaterThan(20);
-        // Elsewhere the pages of BC billing do not exist: 404 for everybody.
+        // A page of one province does not exist in the other: 404 for everybody.
         CarlosProperties properties = mock(CarlosProperties.class);
-        when(properties.getProperty("billregion", "")).thenReturn("BC");
 
         List<String> open = new ArrayList<>();
         for (Class<?> controller : new LinkedHashSet<>(routes.values())) {
@@ -160,6 +159,8 @@ class RefusedInputPageUnitTest {
                 configuration.when(CarlosProperties::getInstance).thenReturn(properties);
                 for (Map.Entry<PageRoutes.Route, Class<?>> route : routes.entrySet()) {
                     if (route.getValue() == controller) {
+                        when(properties.getProperty("billregion", ""))
+                                .thenReturn(route.getKey().flags().contains("only:ONTARIO") ? "ON" : "BC");
                         MockHttpServletRequest request = pages.signedIn(method(route.getKey()), route.getKey().address());
                         request.setContentType(PostedForm.TYPE);
                         MockHttpServletResponse response = pages.send(unread(request));

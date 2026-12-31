@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const {
-  CONTRACT_SOURCE, mutatorRoutes, routesForClass, unconditionalMutatorClasses,
+  CONTRACT_SOURCE, mutatorRoutes, readingHandlers, routesForClass, unconditionalMutatorClasses,
 } = require('./lib/mutator-routes');
 const { pageRoutes } = require('./lib/page-routes');
 const {
@@ -160,12 +160,27 @@ test('405 is what the contract actually does, not a guess', () => {
   assert.equal(EXPECTED_STATUS, 405);
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
   // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
-  // address does not declare. No address of these classes declares GET.
+  // address does not declare. No address of these classes declares GET, but for the pages that the contract names.
   const mutators = new Set(unconditionalMutatorClasses());
+  const reading = readingHandlers();
   const alsoGet = pageRoutes()
-    .filter(({ controller, methods }) => mutators.has(controller) && methods.join() !== 'POST')
+    .filter(({ controller, handler, methods }) => mutators.has(controller)
+      && !reading.has(`${controller}#${handler}`) && methods.join() !== 'POST')
     .map(({ address }) => address);
   assert.deepEqual(alsoGet, []);
+});
+
+test('a page that the contract excepts is not driven, and the writes beside it are', () => {
+  const table = [
+    { address: '/x/Editor', methods: ['GET'], controller: 'io.example.FlowSheetController', handler: 'showEditor' },
+    { address: '/x/Save', methods: ['POST'], controller: 'io.example.FlowSheetController', handler: 'save' },
+  ];
+  assert.deepEqual(routesForClass('io.example.FlowSheetController', table), ['x/Editor', 'x/Save']);
+
+  const custom = 'io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController';
+  assert.ok(readingHandlers().has(`${custom}#showEditor`));
+  const driven = routesForClass(custom);
+  assert.ok(driven.length > 3 && !driven.some((route) => route.endsWith('/FlowSheetCustomEditor')), driven.join());
 });
 
 test('each wrong status is explained as what it means, not just as "not 405"', () => {

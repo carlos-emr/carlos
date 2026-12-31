@@ -123,6 +123,7 @@
 
 <script src="${ctx}/library/jquery/jquery-3.7.1.min.js"></script>
 <script src="${ctx}/library/dompurify/purify.min.js"></script>
+<carlos:script src="/js/carlosPage.js"/>
 <script src="${ctx}/library/toastui/toastui-editor-all.min.js"></script>
 
 <script>
@@ -136,7 +137,7 @@
         hideModeSwitch: true,
         toolbarItems: [['bold', 'italic', 'strike'], ['ul', 'ol'], ['link']],
         customHTMLSanitizer: function(html) {
-            return DOMPurify.sanitize(html);
+            return carlosPage.clean(html);
         }
     });
     <c:if test="${not empty details}">

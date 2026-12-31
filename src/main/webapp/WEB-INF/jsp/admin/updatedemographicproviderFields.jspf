@@ -51,13 +51,13 @@
         <fmt:message key="admin.updatedemographicprovider.formCondition"/>
         <select name="last_name_from">
             <c:forTokens var="letter" items="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z" delims=",">
-            <option value="${letter}">${letter}</option>
+            <option value="${carlos:forHtmlAttribute(letter)}">${carlos:forHtmlContent(letter)}</option>
             </c:forTokens>
         </select>
         <fmt:message key="admin.updatedemographicprovider.formTo"/>
         <select name="last_name_to">
             <c:forTokens var="letter" items="A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z" delims=",">
-            <option value="${letter}">${letter}</option>
+            <option value="${carlos:forHtmlAttribute(letter)}">${carlos:forHtmlContent(letter)}</option>
             </c:forTokens>
         </select>
         <br>

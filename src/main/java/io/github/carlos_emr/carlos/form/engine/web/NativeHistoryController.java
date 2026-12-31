@@ -43,7 +43,7 @@ public class NativeHistoryController {
         this.audit = audit;
     }
 
-    @GetMapping(FormUrls.HISTORY)
+    @GetMapping("/form/nativeHistory")
     @RequiresSignIn("checks _demographic and the right of the form for the patient")
     public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
         PageHeaders.send(response);

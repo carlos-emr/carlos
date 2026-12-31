@@ -137,10 +137,27 @@ function conditionalMutatorClasses(source = fs.readFileSync(CONTRACT_SOURCE, 'ut
   return registeredClasses(rest.slice(open + 'Set.of('.length, end), source, REGISTERED_CLASS);
 }
 
-/** The addresses of a controller, or of its handler in `className#handler`, without the leading slash. */
+/** The handlers, as `className#handler`, that only show a page although their controller is a registered mutator. */
+function readingHandlers(source = fs.readFileSync(CONTRACT_SOURCE, 'utf8')) {
+  const list = /private static final Set<String> READING_HANDLERS =\s*Set\.of\(([^;]*)\);/.exec(source);
+  if (!list) {
+    throw new Error(
+      'MutatorActionGetRejectionContractUnitTest no longer declares READING_HANDLERS as a Set.of(...). Without it '
+      + 'the live check would take the pages of a writing controller for writes that answer GET.',
+    );
+  }
+  return new Set([...list[1].matchAll(/"([^"]+)"/g)].map((found) => found[1]));
+}
+
+/**
+ * The addresses of a controller, or of its handler in `className#handler`, without the leading slash. The pages
+ * that the contract excepts from a whole controller are left out.
+ */
 function routesForClass(className, routes = pageRoutes()) {
   const [controller, handler] = className.split('#');
-  return routes.filter((route) => route.controller === controller && (!handler || route.handler === handler))
+  const reading = readingHandlers();
+  return routes.filter((route) => route.controller === controller
+      && (handler ? route.handler === handler : !reading.has(`${controller}#${route.handler}`)))
     .map((route) => route.address.slice(1));
 }
 
@@ -168,5 +185,5 @@ function mutatorRoutes(options = {}) {
 }
 
 module.exports = {
-  CONTRACT_SOURCE, conditionalMutatorClasses, mutatorRoutes, routesForClass, unconditionalMutatorClasses,
+  CONTRACT_SOURCE, conditionalMutatorClasses, mutatorRoutes, readingHandlers, routesForClass, unconditionalMutatorClasses,
 };

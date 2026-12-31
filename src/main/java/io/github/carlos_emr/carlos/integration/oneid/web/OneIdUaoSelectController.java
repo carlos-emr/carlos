@@ -45,6 +45,7 @@ import java.time.Clock;
 import java.util.List;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -91,7 +92,7 @@ public class OneIdUaoSelectController {
     private final ObjectProvider<PrimarySessionCompletionService> sessions;
 
     public OneIdUaoSelectController(SecurityInfoManager rights, OneIdFeatureAvailability availability,
-            OneIdPickerGrantResolver pickerGrants, Clock clock, ObjectProvider<OneIdProfileRuntimeLoader> profiles,
+            OneIdPickerGrantResolver pickerGrants, @Qualifier("oneIdClock") Clock clock, ObjectProvider<OneIdProfileRuntimeLoader> profiles,
             ObjectProvider<OneIdUaoService> organisations, ObjectProvider<OneIdDirectLoginService> signIns,
             ObjectProvider<OneIdAuthorizationFlowService> flows,
             ObjectProvider<PrimarySessionCompletionService> sessions) {

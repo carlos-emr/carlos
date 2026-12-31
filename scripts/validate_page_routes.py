@@ -18,6 +18,10 @@ METHODS = re.compile(r"(?:DELETE|GET|HEAD|PATCH|POST|PUT)(?:,(?:DELETE|GET|HEAD|
 ACCESS = re.compile(r"right:[\w.]+(?:,[\w.]+)*:[rwud]|sign-in|public")
 TARGET = re.compile(r"(?:[\w.-]+=)?(?:view:(/[^? ]+)\S*|forward:/\S+|redirect:/\S*|(?:status|error):\d{3})\Z")
 
+# Answers that the code chooses from a closed list. PageRouteTableUnitTest (CHOSEN_FROM_A_LIST) names each list.
+CHOSEN = {("/form/*", "computed:Optional.orElse"), ("/form/SetupForm", "view:/WEB-INF/jsp/form/form*.jsp"),
+          ("/form/forwardshortcutname", "redirect:*"), ("/form/native", "redirect:*")}
+
 
 def problems(table, java_root, web_root, fewest=FEWEST_ROUTES):
     """Every mistake in the table, one line each, and the number of addresses."""
@@ -64,6 +68,8 @@ def problems(table, java_root, web_root, fewest=FEWEST_ROUTES):
                 found.append(f"{address}: {source.name} has no public method {handler}")
 
         for outcome in [] if outcomes == "-" else outcomes.split(" "):
+            if (address, outcome) in CHOSEN:
+                continue
             match = TARGET.match(outcome)
             if match is None:
                 found.append(f"{address}: cannot read the outcome {outcome}")

@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,8 +64,8 @@ public class ServiceCodeAssociationService {
     private final BillingServiceDao serviceCodes;
     private final DiagnosticCodeDao diagnoses;
 
-    public ServiceCodeAssociationService(CtlServiceCodesDxCodesDao associations, SupServiceCodeAssocDAO trayFees,
-            BillingServiceDao serviceCodes, DiagnosticCodeDao diagnoses) {
+    public ServiceCodeAssociationService(CtlServiceCodesDxCodesDao associations,
+            @Qualifier("supServiceCodeAssocDAO") SupServiceCodeAssocDAO trayFees, BillingServiceDao serviceCodes, DiagnosticCodeDao diagnoses) {
         this.associations = associations;
         this.trayFees = trayFees;
         this.serviceCodes = serviceCodes;

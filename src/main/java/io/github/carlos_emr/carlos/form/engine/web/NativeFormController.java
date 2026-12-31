@@ -82,7 +82,7 @@ public class NativeFormController {
         this.audit = audit;
     }
 
-    @GetMapping(FormUrls.FORM)
+    @GetMapping("/form/native")
     @RequiresSignIn("checks _demographic and the right of the form for the patient")
     public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
         PageHeaders.send(response);

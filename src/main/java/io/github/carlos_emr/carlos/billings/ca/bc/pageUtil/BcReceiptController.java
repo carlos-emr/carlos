@@ -143,7 +143,7 @@ public class BcReceiptController {
         switch (receipts.update(user, form.billingNo(), form.receiptBillingNo(), form.recipient(), form.messageNotes())) {
             case UNKNOWN_INVOICE -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             case SEVERAL_PATIENTS -> throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-            case UPDATED -> { /* shown below */ }
+            default -> { /* updated: shown below */ }
         }
         Set<Integer> numbers = new LinkedHashSet<>();
         numbers.add(form.billingNo());

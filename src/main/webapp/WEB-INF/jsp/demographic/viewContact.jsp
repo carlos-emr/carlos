@@ -111,7 +111,7 @@
         </tr>
         <tr>
             <td align="center" bgcolor="#CCCCFF" colspan="2">
-                <a href="${pageContext.request.contextPath}/demographic/ContactEdit?id=${contact.id}"><fmt:message key="global.btnEdit"/></a>
+                <a href="${pageContext.request.contextPath}/demographic/ContactEdit?id=${carlos:forUriComponent(contact.id)}"><fmt:message key="global.btnEdit"/></a>
                 <input type="button" name="Cancel" value="<fmt:message key="admin.resourcebaseurl.btnExit"/>"
                        data-record-click="close">
             </td>

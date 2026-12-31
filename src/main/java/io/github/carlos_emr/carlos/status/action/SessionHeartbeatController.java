@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 @Controller
 public class SessionHeartbeatController {
 
-    @GetMapping(SessionHeartbeat.PATH)
+    @GetMapping("/status/SessionHeartbeat")
     @PublicPage
     public void answer(HttpServletRequest request, HttpServletResponse response) throws IOException {
         HttpSession session = request.getSession(false);
