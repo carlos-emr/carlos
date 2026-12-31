@@ -109,7 +109,7 @@ The joined controllers are `BillingEntryController`, `BillingHistoryController`,
 | `on/service/OhipClaimFileService.java:563,595` | links inside the generated report | stay (address unchanged) |
 | `on/service/BillingShortcutPg2Service.java:904-930` | address of page 1 for the next bill | stays |
 | `ON/billingONMRI.jsp:87,239`, `ON/onGenRA.jsp:184-204`, `ON/billingONHistory.jsp:72-73` | `carlosPostForm`/form action by script | stay; `dboperation: 'delete_bill'` goes |
-| `jsp/admin/admin.jsp:377`, `jsp/administration/leftNav.jspf:240`, `ON/onGenRAsettle.jsp:45`, `ON/onGenRAsettle35.jsp:44` | property `RA_FORWORD` | stays (frozen) |
+| `jsp/admin/admin.jsp:377`, `jsp/administration/leftNav.jspf:240`, `ON/onGenRAsettle.jsp:45`, `ON/onGenRAsettle35.jsp:44` | property `RA_FORWORD` | done: they name `/billing/CA/ON/ViewGenRA`, and the property is not read any more |
 
 Shared with pages of other modules: the window `ViewSearchRefDoc` is opened by `jsp/form/formConsultant.jsp:440` (sends `submit=Search`), `js/demographic/record-navigation.js:235`,
 `js/demographic/registration.js:180`, `jsp/demographic/demographiceditdemographic.js.jsp:224`; `ViewBillingDigSearch` by `js/providerPreferences.js:207`, `jsp/provider/providerDefaultDxCode.jsp:56`,
@@ -158,7 +158,7 @@ rule 1134 `…/(?:BillingONSave|BillingONSaveAddAnother|BillingONSavePrint|Billi
   (`documentBean`), DocumentErrorReportUpload → billingLreport (`filename`), ViewGenReport → ViewGenGroupReport → ViewBillingONMRI (`skippedProviders`). The last three stay forwards.
 - **Targets of a forward keep the method of the request**, so they need GET and POST: `billingView`, `billingShortcutPg1View`, `billingLreport`, `ViewBillingONMRI`, `ViewBillingONNewReport`,
   `ViewBillingONStatus`, `ViewOnGenRA`, `BillingONCorrection`, `billingON3rdPayments`, `ViewBillingOHIPsimulation`; `ViewGenRADesc` (from `ApplyPractitionerPremium`, British Columbia) stays POST.
-- **Session attribute for a servlet:** `ohipdownload` (`web/ViewBillingOnMriController.java:125`), read by `OscarDownload`: stays.
+- **Session attribute for a servlet:** `ohipdownload`, read by `OscarDownload`: gone, the download has the address `OhipFileDownload`.
 - **Writes by DAO in a controller** (against the layer rule; into the service that exists): CreatePaymentType, UpdatePaymentType, RemovePaymentType, BillingDeleteNoAppt, BillingDeleteWithoutNo,
   BillingDeleteWithBillNo, ViewInrBillingGeneration (also writes `<script>self.close()` itself), ViewOnInrBillingGeneration, BatchBill `add`.
 - **JSON written by hand:** the three payment-type controllers and the three `…Ajax` controllers. **Unused collaborators:** `demographicCustDao` (:91) and `errorReportService` (:94) of the report upload.

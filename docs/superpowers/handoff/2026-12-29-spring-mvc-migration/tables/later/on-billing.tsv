@@ -47,3 +47,13 @@ admin/ViewAdmin|administration|administration/|administration/index	*	body	S~/bi
 billing|billing/CA/ON/billingView|billing/CA/ON/ViewBillingON	*	body	S~'&submit=Search&keyword='~'&keyword='~	on-billing-16	the search needs no submit
 form/formConsultant	*	body	S~&submit=Search&keyword=~&keyword=~	on-billing-16	the search needs no submit
 billing/CA/ON/ViewSearchRefDoc	*	body	S~\.replace\(/\(\\\?\|\\&\)\(submit\)\(\[\^&\]\*\)/, ''\)~~	on-billing-16	the search needs no submit
+billing/CA/ON/ViewBillingONReview	*	body	.*quickCodeList.*	on-billing-17	the boxes of the disease registry only with the right to it
+billing/CA/ON/billingShortcutPg2View|billing/CA/ON/BillingShortcutPg2Save	*	body	^[+]<input type="hidden" name="carlosFormSubmission"	on-billing-18	one bill for each rendering
+billing/CA/ON/ManageBillingLocation	*	body	^[-+](?:<div class="alert alert-danger"|<input style="width:40px" type="text" name="location[0-9]"|name="location[0-9]desc"|size="30"> <br>|value="[^"]*"> <(?:br>|input type="text")|<tr><td colspan="3">)	on-billing-19	the fields keep what was typed; the text for an empty list
+billing/CA/ON/ManageBillingform	*	body	^[-+](?:maxlength="3"(?: value="[^"]*")?></td>|<td class="white"><input type="text" name="(?:type|group[123])"|value=(?:'[^']*'|"[^"]*")>$|<option value="(?:no|[A-Z]{3})" ?(?:selected)?>|<tr><td colspan="2">)	on-billing-19	the fields keep what was typed; the text for an empty list
+billing/CA/ON/benefitScheduleUpload	*	body	^[-+](?:for \(i = 0; i < f\.change\.length|f\.change\[i\]\.checked|\}$|f\.querySelectorAll|box\.checked|\}\);$)	on-billing-20	"check all" also with one change
+billing|billing/CA/ON/billingView|billing/CA/ON/ViewBillingON	*	body	S~encodeURIComponent\((document\.forms\[0\]\.elements\[name2\]\.value)\)~\1~	on-billing-20	the name of the doctor is encoded for the address
+form/formConsultant	*	body	S~encodeURIComponent\((document\.forms\[0\]\.elements\[toname\]\.value)\)~\1~	on-billing-20	the name of the doctor is encoded for the address
+billing/CA/ON/ViewGenRA|billing/CA/ON/ViewOnGenRA	*	*	. && ^new 405 POST$	on-billing-24	only the upload posted to it, and it has an address of its own
+billing/CA/ON/BillingONUpload	*	body	S~/(?:servlet/io\.github\.carlos_emr\.DocumentUploadServlet|billing/CA/ON/RaUpload)"~/RA-UPLOAD"~	on-billing-24	the upload has an address of its own
+billing/CA/ON/ViewBillingONMRI|billing/CA/ON/ViewBillingOHIPreport	*	body	S~/(?:servlet/OscarDownload\?homepath=ohipdownload&|billing/CA/ON/OhipFileDownload\?)(?:amp;)?filename=~/OHIP-FILE?filename=~	on-billing-25	the claim files have an address of their own

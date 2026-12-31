@@ -332,14 +332,16 @@ For the owner, not for the repository (rule 14 of `modules/ANSWERS.md`). Read in
 - on-billing-s1 `/billing/CA/ON/ViewBillingONStatus` (list of invoices with patient names). Repaired. Before, the handler set `Cache-Control` four times, and only `max-stale=0` was left of it: it also replaced the
   `no-store` of `ResponseDefaultsFilter`, so a browser was allowed to keep the list. Now the page has the headers of every other page. Test: `ViewBillingOnStatusControllerUnitTest`. Recordings: header lines of this address and of its alias `ViewBillStatus`.
   In patch 1 of `on-billing`.
-- on-billing-s2 `/billing/CA/ON/benefitScheduleUpload` (upload of the schedule of benefits). Open. The handler reads the numbers of the form before it asks for its right (`_admin.billing w`): with an unreadable
-  number a user without the right gets the empty upload page with 200 (recorded). Nothing is stored. The declared right alone decides as soon as the class is converted: then 403. `ScheduleOfBenefitsUploadController`.
-- on-billing-s3 `/billing/DbManageBillingform{Add,Delete,Dx,Premium,PremiumDelete,Service}` (package `billing.web`). Open. Older copies of the addresses below `/billing/CA/ON/`, without their checks of the values and
-  without their transaction. Nothing calls them. Cure: remove the six addresses and classes, which is decided; `BillingFormServiceCodeInput` stays.
-- on-billing-s4 `/billing/CA/ON/ManageBillingform` (page of the billing forms). Open. `manageBillingform_add.jspf:100-105` shows any text that stands in `errorMessage=` of the address (encoded, so no script runs):
-  a link can put words into the page. Cure: `PageMessages` in `DbManageBillingformAdd`, no text in the address.
+- on-billing-s2 `/billing/CA/ON/benefitScheduleUpload` (upload of the schedule of benefits). Repaired with the declared right. Before, the handler read the numbers of the form before it asked for its right (`_admin.billing w`): with
+  an unreadable number a user without the right got the empty upload page with 200 (recorded). Nothing was stored. Now the answer is 403. `ScheduleOfBenefitsUploadController`.
+- on-billing-s3 `/billing/DbManageBillingform{Add,Delete,Dx,Premium,PremiumDelete,Service}` (package `billing.web`). Repaired: the six are removed. They were older copies of the addresses below `/billing/CA/ON/`, without their checks of
+  the values and without their transaction. Nothing called them.
+- on-billing-s4 `/billing/CA/ON/ManageBillingform` (page of the billing forms). Repaired (on-billing-19): the page takes no text from the address. Before, it showed any text
+  that stood in `errorMessage=` (encoded, so no script ran): a link could put words into the page.
 - on-billing-s5 `/billing/CA/ON/{createPaymentType,updatePaymentType}`. Open, finding only (rights stay as they are). They ask `_billing w`; the form that sends them, `EditBillingPaymentType`, asks `_admin.billing w`.
 - on-billing-s6 `/billing/CA/ON/AddEditServiceCode`, #7101. Repaired in patch 1 of `on-billing`: saving is a POST by declaration, a GET with the old parameters is refused.
+- on-billing-s7 Upload of a remittance advice (`DocumentUploadServlet`). Repaired: the second right, `_billing` w, is asked before the file is stored, no longer before the import. No role may more or less than before.
+  Test: `RaUploadControllerUnitTest`.
 
 Not looked for: whether other pages of the module check a single patient; the calculation of claims, the claim file and the remittance import were not read for it.
 

@@ -86,6 +86,34 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   preventions. `/billing?billRegion=on` opens the page of Ontario; before, only `ON` did. Test: `ClaimUnbillControllerUnitTest`, `ClaimUnbillServiceUnitTest`, `ClaimUnbillTransactionIntegrationTest`,
   `ClaimUnbillPagesJspIntegrationTest`, `ReferralDoctorSearchControllerUnitTest`, `BillingReportControllerUnitTest`, `FluBillingAddControllerUnitTest`, `BillingControllerUnitTest`. Recordings: a script of the billing page, of
   the consultation form and of the search window.
+- on-billing-17 `/billing/CA/ON/ViewBillingONReview` (review of a bill). A user without the right to the disease registry got an empty page and could not save the bill. Now the page comes without the two boxes of the
+  registry. Test: `BillingOnReviewJspIntegrationTest`, `BillingEntryControllerUnitTest`. Recordings: none with such a user.
+- on-billing-18 `/billing/CA/ON/BillingShortcutPg2Save` and `BillingShortcutPg2SaveAndBack` (hospital bill). A double click or a reload saves the claims once: the confirmation carries a token (`carlosFormSubmission`), and a
+  repeat gets the answer of the first request. A request without the token is saved, as before. Test: `HospitalBillControllerUnitTest`, `FormSubmissionGuardWiringRegressionTest`. Recordings: the hidden field of the confirmation.
+- on-billing-19 `/billing/CA/ON/ManageBillingLocation` and `ManageBillingform` (places and forms). A place without a number or without a name, and one that is longer than its column, is named on the page, and nothing of the
+  form is stored; before, it was dropped without a word or ended on the failure page. The page keeps what was typed. A refused billing form no longer goes through the address: the page itself comes back with the reason, and
+  `errorMessage=` in an address shows nothing. An empty list says that there is no place or form, no longer "Unable to load". Test: `BillingLocationControllerUnitTest`, `ServiceCodeFormControllerUnitTest`,
+  `BillingConfigurationPagesJspIntegrationTest`. Recordings: the fields of both pages; the answer to a refused form (200 with the page, before a 302).
+- on-billing-20 Small repairs. `createPaymentType` and `updatePaymentType` answer an empty name with "Payment type can not be empty!" instead of nothing. The billing page and the consultation form search a referral doctor whose
+  name has `&`, `#` or `+` for that name. A claim that the Ministry rejected with a picture of its record shows the record instead of its web encoding. A billed item that cannot be deleted says why. The name of a new specialty is in
+  the suggestions for a referral doctor at once, no longer after a restart. "Check all" on the schedule of benefits also works with one change in the list. Test: `PaymentTypeControllerUnitTest`,
+  `BillingDocumentErrorReportUploadControllerUnitTest`, `ClaimUnbillControllerUnitTest`, `ReferralDoctorSuggestionLoaderUnitTest`, `scripts/ontario-billing-form-regressions.test.js`. Recordings: a script of three pages, the
+  answers of the payment types without a name, the page "cannot delete".
+- on-billing-21 Numbers that are missing or cannot be read answer 400 instead of 500: the number of the claim file on `ViewOnregenreport`, of the line on `BillingONStatusERUpdateStatus`, of the patient on the bill history and the
+  bill review. The report at the end of the year no longer fails for a provider who does not exist. Test: `OhipClaimFileControllerUnitTest`, `InvoiceStatusControllerUnitTest`, `BillingHistoryControllerUnitTest`,
+  `BillingPatientContextUnitTest`, `BillingOnLookupServiceUnitTest`. Recordings: the status of these requests.
+- on-billing-22 The dates and refusals of a correction, of the payments and of the invoice follow the language of the page, no longer the first language of the browser. The refusal of a date after today names the right date field
+  in every language. Test: `BillingCorrectionServiceValidationThrowsUnitTest`, `BillingOnPaymentViewModelAssemblerUnitTest`. Recordings: none, they ask for English.
+- on-billing-23 `/billing/CA/ON/BillingDeleteNoAppt` (taking back the bill of an appointment) with the older bills of the table `billing`. All open bills of the appointment are taken back, as with the claims; before, only the last one.
+  The number 0, with which every bill without an appointment is stored, takes back nothing. Test: `ClaimUnbillServiceUnitTest`. Recordings: none.
+- on-billing-24 Upload of a remittance advice. The page "Upload MOH files" sends it to `/billing/CA/ON/RaUpload`, and the page of the Ministry files opens one from the inbox with `/billing/CA/ON/RaImportFromInbox`. The rights are
+  the ones from before, `_admin.billing` w and `_billing` w, and both are asked before the file is stored. A file name with `%` or `+` is found. When the directories of the Ministry files are not set, the page says that the import
+  failed; before, a failure page came. `/billing/CA/ON/ViewGenRA` answers GET only: it shows the list. Test: `RaUploadControllerUnitTest`, `RaUploadImportServiceUnitTest`, `OnRaImportServiceUnitTest`, `RaUploadJspIntegrationTest`.
+  Recordings: the address in the script of the upload page; POST on `ViewGenRA` (405).
+- on-billing-25 Download of a claim file. The page of the claim files links to `/billing/CA/ON/OhipFileDownload?filename=`. The right (`_billing` r), the check of the file against the sites of the user, the headers and the entry in
+  the audit log are the same. The page no longer has to be opened first in the session. A missing directory is a 404 like a missing file, no longer a 400 or 403. A file that is refused because its sites are not confirmed is no longer
+  entered in the audit log as read. Test: `OhipFileDownloadControllerUnitTest`, `OhipFileDownloadServiceUnitTest`, `StoredFileDownloadUnitTest`, `BillingOnSiteVisibilityIntegrationTest`. Recordings: four links of
+  `ViewBillingONMRI`.
 
 ## Nothing reaches it
 
@@ -106,3 +134,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/billing/CA/ON/ViewBillStatus` | opened `ViewBillingONStatus` | the entry "Invoice Reports" of the Administration | `/billing/CA/ON/ViewBillingONStatus` with the same parameters | a bookmark; the two links are changed |
 | `/billing/CA/ON/ViewBillingOHIPreport` | opened `ViewBillingONMRI` | the entry "Generate OHIP Diskette" of the Administration | `/billing/CA/ON/ViewBillingONMRI` with the same parameters | a bookmark; the two links are changed |
 | `/billing/CA/ON/ViewBillingONReport` | opened `ViewBillingONNewReport` | the form of that page | `/billing/CA/ON/ViewBillingONNewReport` with the same parameters | a bookmark; the form is changed |
+| `/servlet/io.github.carlos_emr.DocumentUploadServlet` | stored and imported a remittance advice | the page "Upload MOH files", the page of the Ministry files | `/billing/CA/ON/RaUpload`, `/billing/CA/ON/RaImportFromInbox` | a page that was open during the upgrade: reload it |
+| `/servlet/OscarDownload?homepath=ohipdownload` | sent a claim file or its report | the page of the claim files | `/billing/CA/ON/OhipFileDownload?filename=` | a stored link; it worked only after the page had been opened in the same session |

@@ -29,7 +29,8 @@ Both patches are in the branch, with their conflicts resolved on `release/xray`.
 | `ThirdPartyInvoiceController` | ViewBillingOnThirdPartyInvoice `show`, AddThirdPartyPayment `addPayment` |
 | `BillingOnCodeSearchController` | ViewBillingCodeSearch `showServiceCodes`, ViewBillingDiagSearch `showDiagnoses`, ViewBillingOnDiagDesc `describeDiagnosis`, ViewBillingCodeSearchAjax `searchServiceCodes`, ViewBillingDiagSearchAjax `searchDiagnoses`, ViewBillingResearchCodeSearch `showResearchCodes` |
 | `OhipClaimFileController` | ViewBillingOnMri `show`, ViewOnReportRegeneration `createAgain`, ViewOnReportGeneration `create`, ViewGenSimulation gone, ViewGenGroupReport `createForGroup`, ViewGenReport `createReport` |
-| `RemittanceAdviceController` | ViewOnGenRa `show`, ViewOnGenRaError `showErrors`, ViewOnGenRaSettle `settle`, ViewOnGenRaSettle35 `settleWithErrorCode35`, ViewGenRaSummary `showSummary`, ViewGenRaSummaryDetail `showSummaryInDetail`, ViewGenRaDesc `showMessages`, ViewOnGenRaSummary `showSummaryOfProvider` |
+| `RemittanceAdviceController` | ViewOnGenRa `show`, ViewOnGenRaError `showErrors`, ViewOnGenRaSettle `settle`, ViewOnGenRaSettle35 `settleWithErrorCode35` |
+| `RemittanceAdviceSummaryController` | ViewGenRaSummary `showSummary`, ViewGenRaSummaryDetail `showSummaryInDetail`, ViewGenRaDesc `showMessages`, ViewOnGenRaSummary `showSummaryOfProvider` |
 | `BillingClipboardController` | ViewBillingClipboard `show`, ViewPrintBillingClipboard `print` |
 | `MinistryFileUploadController` | BillingOnUpload `show`, ViewBillingOBECEA `showEligibilityForm` |
 | `InrBillingController` | InrBillingUpdate `showEditForm`, ViewInrReport `showReport`, InrBillingCreate `create`, ViewInrBillingGeneration `generate`, ViewOnInrBillingGeneration `generateForOhip` |
