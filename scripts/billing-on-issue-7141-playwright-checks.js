@@ -71,7 +71,8 @@ const NAME = 'billing-on-issue-7141';
 const STEP_COUNT = 10;
 const CODE = 'A007A';
 const DX = '250';
-const SAVE_ROUTE = /\/billing\/CA\/ON\/BillingShortcutPg2Save/;
+const FIRST_PAGE = /\/billing\/CA\/ON\/billingShortcutPg1View/;
+const CONFIRMATION = /\/billing\/CA\/ON\/billingShortcutPg2View/;
 const DEFAULT_DISK_DIR = '/var/lib/carlos-emr/CarlosDocument/carlos/billing/download';
 const DEFAULT_DOCUMENT_DIR = '/var/lib/carlos-emr/CarlosDocument/carlos/document';
 const DEFAULT_EDT_INBOX = '/var/lib/carlos-emr/CarlosDocument/carlos/onEDTDocs/inbox';
@@ -138,7 +139,7 @@ async function frameNavigation(page, frame, action) {
 /* ---------- A4: hospital (shortcut) billing confirmation ---------- */
 
 async function nextToConfirmation(page) {
-  await navigation(page, () => page.locator('form[name="titlesearch"] [type="submit"][name="submit"]').click(), SAVE_ROUTE);
+  await navigation(page, () => page.locator('form[name="titlesearch"] [type="submit"]').click(), CONFIRMATION);
   await h.assertNotErrorPage(page, 'shortcut confirmation');
   check(/Confirmation/.test(await page.locator('body').innerText()), 'Next did not show the Confirmation page');
 }
@@ -172,7 +173,7 @@ async function stepA4(s) {
 
     // Back to Edit, choose N/A (the clinic number), Next: only now is it "Not Applicable".
     const dialogs = await h.withExpectedDialogs(page, async () => {
-      await navigation(page, () => page.locator('input[type="submit"][name="button"][value="Back to Edit"]').click(), SAVE_ROUTE);
+      await navigation(page, () => page.locator('input[type="submit"][value="Back to Edit"]').click(), FIRST_PAGE);
     });
     check(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Back to Edit did not ask once before returning');
     await page.locator('form[name="titlesearch"]').waitFor();

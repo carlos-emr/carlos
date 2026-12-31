@@ -5,7 +5,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService.Payment;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
@@ -96,7 +95,7 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         var proxy=new ProxyFactory(new ReplacedBillRemovalService(bills,claims));proxy.setProxyTargetClass(true);
         proxy.addAdvice(new TransactionInterceptor(transactions,new AnnotationTransactionAttributeSource()));
         var controller=new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
-                mock(BillingEditWithApptNoViewModelAssembler.class),mock(BillingShortcutPg1ViewModelAssembler.class),
+                mock(BillingEditWithApptNoViewModelAssembler.class),
                 mock(BillingOnReviewDiagPersister.class),mock(BillingOnReviewViewModelAssembler.class),
                 new ReviewedBillService(service,(ReplacedBillRemovalService)proxy.getProxy(),transactions),mock(UserPropertyDAO.class));
         try(var properties=mockStatic(CarlosProperties.class)) {

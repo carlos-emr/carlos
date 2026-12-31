@@ -49,7 +49,6 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService.BillingClaimSubmission;
@@ -101,8 +100,8 @@ class BillingEntryControllerSaveUnitTest extends CarlosUnitTestBase {
     private final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final BillingEntryController controller = new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
-            mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingShortcutPg1ViewModelAssembler.class),
-            mock(BillingOnReviewDiagPersister.class), mock(BillingOnReviewViewModelAssembler.class),
+            mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingOnReviewDiagPersister.class),
+            mock(BillingOnReviewViewModelAssembler.class),
             new ReviewedBillService(claims, new ReplacedBillRemovalService(mock(BillingDao.class), corrections), transactions),
             preferences);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/ON/BillingONSave");

@@ -870,7 +870,7 @@ async function hospitalPremium(s) {
   await field(page, 'serviceDate1').fill(premium);
   await field(page, 'serviceUnit1').fill('3');
   const nextPage = page.waitForEvent('framenavigated', {predicate: frame => frame === page.mainFrame()});
-  await Promise.all([nextPage, page.locator('form[name="titlesearch"] [type=submit][name="submit"]').click()]);
+  await Promise.all([nextPage, page.locator('form[name="titlesearch"] [type=submit]').click()]);
   await page.waitForLoadState('domcontentloaded');
   const warned = (await text(page)).includes('is billed once; its unit count was ignored');
   const feeRows = await page.locator('td').evaluateAll(premiumConfirmationRows, premium);
@@ -878,7 +878,7 @@ async function hospitalPremium(s) {
   const amounts = feeRows[0].match(/\b\d+\.\d{2}\b/g) || [];
   check(amounts.length > 0, 'Confirmation did not show a percentage line fee');
   const shown = amounts.at(-1);
-  const [answer, dialogs] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/BillingShortcutPg2Save'), h.withExpectedDialogs(page, () => page.locator('input[type="submit"][name="button"][value="Save"]').click({
+  const [answer, dialogs] = await Promise.all([awaitResponse(s.context, '/billing/CA/ON/BillingShortcutPg2Save'), h.withExpectedDialogs(page, () => page.locator('input[type="submit"][value="Save"]').click({
     noWaitAfter: true
   }))]);
   await answer.finished();

@@ -364,7 +364,7 @@
     </table>
 </div>
 
-<form method="post" name="titlesearch" action="${ctx}/billing/CA/ON/BillingShortcutPg2Save"
+<form method="post" name="titlesearch" action="${ctx}/billing/CA/ON/billingShortcutPg2View"
       onsubmit="return onNext();">
     <table border="0" cellpadding="0" cellspacing="2" width="100%"
            bgcolor="#CCCCFF">
@@ -373,11 +373,7 @@
                 <table border="0" cellspacing="0" cellpadding="0" width="100%">
                     <tr>
                         <td><b><fmt:message key="billing.hospitalBilling.formOscarBilling"/> </b></td>
-                        <%-- A <button>, so the label is translated while the value posted stays
-                             "Next": BillingShortcutPg2Service only calculates and saves for that
-                             value, and an <input> posted its label ("Suivant", ...) (#5055). --%>
-                        <td style="text-align: right;"><button type="submit" name="submit" value="Next"
-                                                  style="width: 120px;"><fmt:message key="billing.hospitalBilling.btnNext"/></button> <input type="button"
+                        <td style="text-align: right;"><button type="submit" style="width: 120px;"><fmt:message key="billing.hospitalBilling.btnNext"/></button> <input type="button"
                                                                                 name="button"
                                                                                 value="<fmt:message key="global.btnExit"/>"
                                                                                 style="width: 120px;"

@@ -40,7 +40,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService.Payment;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
@@ -59,8 +58,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
- * A new bill: the form, the bill of an appointment once more, the first page of a hospital bill, the review of a bill,
- * and the four ways to save it.
+ * A new bill: the form, the bill of an appointment once more, the review of a bill, and the four ways to save it.
  *
  * @since 2026-12-29
  */
@@ -72,7 +70,6 @@ public class BillingEntryController {
 
     private final BillingOnFormViewModelAssembler form;
     private final BillingEditWithApptNoViewModelAssembler billOfAppointment;
-    private final BillingShortcutPg1ViewModelAssembler hospitalBill;
     private final BillingOnReviewDiagPersister diagnoses;
     private final BillingOnReviewViewModelAssembler review;
     private final ReviewedBillService bills;
@@ -80,12 +77,10 @@ public class BillingEntryController {
 
     public BillingEntryController(BillingOnFormViewModelAssembler form,
                                   BillingEditWithApptNoViewModelAssembler billOfAppointment,
-                                  BillingShortcutPg1ViewModelAssembler hospitalBill,
                                   BillingOnReviewDiagPersister diagnoses, BillingOnReviewViewModelAssembler review,
                                   ReviewedBillService bills, UserPropertyDAO preferences) {
         this.form = form;
         this.billOfAppointment = billOfAppointment;
-        this.hospitalBill = hospitalBill;
         this.diagnoses = diagnoses;
         this.review = review;
         this.bills = bills;
@@ -105,14 +100,6 @@ public class BillingEntryController {
     public String showForAppointment(HttpServletRequest request, LoggedInInfo user, Model model) {
         model.addAttribute("editApptModel", billOfAppointment.assemble(request, user));
         return "billing/CA/ON/billingEditWithApptNo";
-    }
-
-    /** A link opens the page; its second page forwards back to it with POST. */
-    @GetOrPostMapping("/billing/CA/ON/billingShortcutPg1View")
-    @RequiresPrivilege("_billing")
-    public String showHospitalBill(HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute("shortcutPg1Model", hospitalBill.assemble(request, user));
-        return "billing/CA/ON/billingShortcutPg1";
     }
 
     /** Also adds the diagnosis of the bill to the patient's register if the form asks for it. */

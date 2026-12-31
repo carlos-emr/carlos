@@ -64,7 +64,8 @@ Order: batch → save and review → hospital bill → correction → files → 
 
 | class | goes to |
 |---|---|
-| BillingOnSave, BillingShortcutPg2Save | `BillingEntryController.save`, `.saveHospitalBill` |
+| BillingOnSave | `BillingEntryController.save` (done) |
+| BillingShortcutPg2Save | `HospitalBillController` (done) |
 | BillingCorrection, BillingCorrectionReview, -Valid, -Submit, UpdateBillingOnCorrection | `BillingCorrectionController`: show, review, validate, submit, update |
 | BillingCodeUpdate, BillingDiagUpdate, BillingResearchCodeUpdate | `BillingOnCodeSearchController.updateServiceCodes`, `.updateDiagnoses`, … |
 | ViewBillingOhipSimulation | `OhipClaimFileController.showSimulation` |

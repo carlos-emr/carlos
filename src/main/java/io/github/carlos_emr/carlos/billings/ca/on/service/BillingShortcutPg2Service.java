@@ -24,13 +24,9 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnRequestParameters;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
-import java.util.Calendar;
 import java.util.Enumeration;
-import java.util.GregorianCalendar;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,46 +58,24 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Multi-step service for {@code billingShortcutPg2.jsp}, the fast-track
- * confirmation page that:
+ * The hospital bill: one claim for each service date that the user has picked in the calendar.
  *
- * <ol>
- *   <li>Reads provider + demographic context to render the patient header.</li>
- *   <li>On page 1's Next: prices each selected service date at the fees in force that day
- *       and renders the Confirmation, which shows every date's charge and names any date a
- *       requested code has no fee on (#7283, #7300).</li>
- *   <li>On submit ({@code addition=Confirm}): prices the dates again, refuses the save
- *       before anything is written when any date cannot be priced, persists one claim per
- *       date, each with its own date's per-line and percent-code totals, as
- *       {@code Billing} + {@code BillingDetail} rows (or through
- *       {@code BillingClaimSubmissionService} for the new-billing pipeline), and
- *       hands the JSP a navigation directive (close window / redirect to pg1).</li>
- * </ol>
+ * <p>{@link #review} prices each date at the fees in force that day, shows every date's charge and names a date on which a
+ * code has no fee (#7283, #7300). {@link #save} prices the dates again and refuses the bill, before anything is written, if
+ * one of them cannot be priced. All claims of a bill are stored, or none.
  *
- * <p>Owns the 6 inline {@code SpringUtils.getBean} lookups the JSP body used to
- * perform: BillingDao, BillingDetailDao, ProviderDao, DemographicDao,
- * BillingServiceDao, BillingPercLimitDao.</p>
- *
- * <p>Class is named {@code *Service} (not {@code *ViewModelAssembler}) because
- * it both reads view-state AND persists Billing/BillingDetail rows on the
- * confirm path — see {@code docs/architecture/layer-names.md} decision rule 4
- * (anything that writes / mutates state / calls across DAOs as the main verb
- * of a single business op is a {@code *Service}). A future split into
- * read-only assembler + write-only persister is tracked separately.</p>
- *
- * <p>All write paths run under a single {@code @Transactional} boundary
- * declared on the class — persistence + validation rollback together if
- * any step throws after the {@code Confirm} branch is entered.</p>
+ * <p>Without the Ontario billing ({@code isNewONbilling}) the claims go into the older tables {@code billing} and
+ * {@code billingdetail}.
  *
  * @since 2026-04-26
  */
 @org.springframework.stereotype.Service
-@org.springframework.transaction.annotation.Transactional
+@Transactional
 public class BillingShortcutPg2Service {
     private static final String BILL_TYPE_PARAMETER = "xml_billtype";
     /** A service date as page 1's calendar writes it. */
@@ -119,13 +93,6 @@ public class BillingShortcutPg2Service {
     private static final String FORM_CODE_PARAMETER = "code_xml_";
     /** The unit count beside a grid code: this prefix, then the code as the checkbox names it. */
     private static final String FORM_UNIT_PARAMETER = "unit_xml_";
-
-    // The whole class runs read-write because the persist branch needs it.
-    // The read-only no-save / calculate-only exits in {@link #assemble} get
-    // the tx wrapper too, which is harmless but misses Hibernate's
-    // read-only optimisations. A future refactor should extract
-    // {@code persistBills(...)} into a sibling {@code *Persister} bean and
-    // mark this class {@code @Transactional(readOnly = true)}.
 
     private final BillingDao billingDao;
     private final BillingDetailDao billingDetailDao;
@@ -151,52 +118,22 @@ public class BillingShortcutPg2Service {
         this.saveObj = saveObj;
     }
 
+    /** The confirmation of a hospital bill: what each service date costs, and what refuses the bill. Writes nothing. */
+    public BillingShortcutPg2ViewModel review(HttpServletRequest request) {
+        return confirmation(request, providerDao.getProvider(request.getParameter("xml_provider")),
+                loadDemographic(request.getParameter("demographic_no")), priceDates(request));
+    }
+
     /**
-     * Build the confirmation-page view model.
+     * Saves one claim for each service date.
      *
-     * @param request in-flight request — provides patient/provider IDs,
-     *                bill-line params, submit-button decision
-     * @param loggedInInfo logged-in user — provider-no derived locally as
-     *                     {@code userNo} for the {@code creator} field on
-     *                     persisted {@code Billing} rows
-     * @return populated view model. The {@code postSaveAction} field tells the
-     *         JSP what to render after the form body (close popup, redirect).
+     * @param providerNo who saves the bill
+     * @return the confirmation of the claims that were saved
+     * @throws BillingValidationException if a date cannot be billed; nothing was saved
      */
-    public BillingShortcutPg2ViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        String userNo = loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
-                ? "" : loggedInInfo.getLoggedInProviderNo();
-        BillingShortcutPg2ViewModel.Builder b = BillingShortcutPg2ViewModel.builder();
-
-        Provider provider = providerDao.getProvider(request.getParameter("xml_provider"));
-        if (provider != null) {
-            b.providerOhipNo(provider.getOhipNo()).providerRmaNo(provider.getRmaNo());
-        }
-
-        DemoContext demo = loadDemographic(request.getParameter("demographic_no"));
-        applyDemoToBuilder(b, demo);
-        applyJspViewFieldsToBuilder(b, request);
-
-        if (!shouldSave(request)) {
-            return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
-        }
-
-        // Page 1's Next posts here without addition=Confirm, and this renders the Confirmation page;
-        // its Save and Save and Back post back with addition=Confirm. Each selected service date is
-        // saved as its own claim at the fees in force that day, so each is priced on its own: the
-        // Confirmation shows every date's charge (#7283), and names a date that cannot be priced,
-        // which stops the save before any claim is written (#7300).
-        Review review = review(request);
-        b.calculationHtml(review.html).totalAmount(review.total);
-        b.warningMsg(demo.warningMsg + String.join("", review.warnings));
-        b.errorMsg(demo.errorMsg + String.join("", review.errors));
-        b.saveRefused(!review.errors.isEmpty());
-
-        if (!"Confirm".equals(trim(request.getParameter("addition")))) {
-            return b.postSaveAction(BillingShortcutPg2ViewModel.PostSaveAction.NONE).build();
-        }
-
-        // The Confirmation offers no Save while it names an error, so these refuse a stale or
-        // replayed save, before anything is written.
+    public BillingShortcutPg2ViewModel save(HttpServletRequest request, String providerNo) {
+        // The confirmation offers no Save while it names an error, so these refuse a stale or replayed save.
+        Review review = priceDates(request);
         if (review.unitRefused) {
             throw new BillingValidationException(
                     BillingReviewServiceParam.isMinistryBillType(request.getParameter(BILL_TYPE_PARAMETER))
@@ -205,37 +142,25 @@ public class BillingShortcutPg2Service {
         if (!review.errors.isEmpty()) {
             throw new BillingValidationException(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
         }
-
-        persistBills(request, review.claims, demo, provider, userNo);
-
-        BillingShortcutPg2ViewModel.PostSaveAction action = postSaveAction(request);
-        String redirectUrl = action == BillingShortcutPg2ViewModel.PostSaveAction.REDIRECT_TO_PG1
-                ? buildPg1RedirectUrl(request, demo, userNo) : "";
-        return b.calculationHtml(review.html + "<br>Billing records were added.<br>")
-                .postSaveAction(action)
-                .redirectUrl(redirectUrl)
-                .build();
+        Provider provider = providerDao.getProvider(request.getParameter("xml_provider"));
+        DemoContext patient = loadDemographic(request.getParameter("demographic_no"));
+        persistBills(request, review.claims, patient, provider, providerNo);
+        return confirmation(request, provider, patient, review);
     }
 
-    /**
-     * Where the Confirmation window goes once its bills are saved: Save closes it, Save and
-     * Back reopens page 1 for the next bill.
-     *
-     * <p>The Confirmation page names its buttons {@code button}. {@code submit} is page 1's
-     * Next, which the page echoes back as a hidden field, so it reads "Next" whichever button
-     * was pressed; deciding from it sent Save back to page 1 too, which looks like an unsaved
-     * bill and invites a second save (#5055). A post without {@code button} still decides from
-     * {@code submit}, as before.</p>
-     *
-     * @param request the Confirmation page's save post
-     * @return {@code CLOSE_WINDOW} for Save, otherwise {@code REDIRECT_TO_PG1}
-     */
-    static BillingShortcutPg2ViewModel.PostSaveAction postSaveAction(HttpServletRequest request) {
-        String button = request.getParameter("button");
-        String choice = button == null || button.isEmpty() ? request.getParameter("submit") : button;
-        return "Save".equals(choice)
-                ? BillingShortcutPg2ViewModel.PostSaveAction.CLOSE_WINDOW
-                : BillingShortcutPg2ViewModel.PostSaveAction.REDIRECT_TO_PG1;
+    private BillingShortcutPg2ViewModel confirmation(HttpServletRequest request, Provider provider, DemoContext patient,
+                                                     Review review) {
+        BillingShortcutPg2ViewModel.Builder b = BillingShortcutPg2ViewModel.builder();
+        if (provider != null) {
+            b.providerOhipNo(provider.getOhipNo()).providerRmaNo(provider.getRmaNo());
+        }
+        applyDemoToBuilder(b, patient);
+        applyJspViewFieldsToBuilder(b, request);
+        return b.calculationHtml(review.html).totalAmount(review.total)
+                .warningMsg(patient.warningMsg + String.join("", review.warnings))
+                .errorMsg(patient.errorMsg + String.join("", review.errors))
+                .saveRefused(!review.errors.isEmpty())
+                .build();
     }
 
     /**
@@ -250,7 +175,7 @@ public class BillingShortcutPg2Service {
     @SuppressFBWarnings(
             value = "POTENTIAL_XML_INJECTION",
             justification = "serviceDate is LocalDate.toString(), rowsHtml is built by calculate() with SafeEncode.forHtml, and totals are BigDecimal amounts")
-    private Review review(HttpServletRequest request) {
+    private Review priceDates(HttpServletRequest request) {
         Review review = new Review();
         List<String> serviceDates = Arrays.stream(nullToEmpty(request.getParameter("billDate")).split("\\s+"))
                 .filter(text -> !text.isEmpty()).toList();
@@ -323,11 +248,6 @@ public class BillingShortcutPg2Service {
 
     private static String totalRow(String label, String total) {
         return "<tr><td align='right' colspan='2'>" + label + total + "</td></tr>";
-    }
-
-    private static boolean shouldSave(HttpServletRequest request) {
-        String submit = request.getParameter("submit");
-        return "Next".equals(submit) || "Save".equals(submit) || "Save and Back".equals(submit);
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -783,7 +703,7 @@ public class BillingShortcutPg2Service {
     }
 
     /**
-     * Saves one claim per service date, each at its own date's fees. {@link #review} has priced and
+     * Saves one claim per service date, each at its own date's fees. {@link #priceDates} has priced and
      * checked every date first, so a date that cannot be priced never leaves the earlier dates'
      * claims behind.
      */
@@ -805,7 +725,7 @@ public class BillingShortcutPg2Service {
                 BillingClaimSubmissionService.BillingClaimSubmission submission =
                         saveObj.getHospitalSubmission(request, dateStr, calc.total, claimLines);
                 if (!saveObj.addBillingRecord(submission).saved()) {
-                    // Throw under the class @Transactional, so the earlier dates' claims roll back
+                    // Throw inside the transaction, so the earlier dates' claims roll back
                     // too, rather than the page reporting a bill that was not saved.
                     throw new BillingValidationException(
                             "Bill save rolled back: a hospital claim header was not written");
@@ -877,7 +797,7 @@ public class BillingShortcutPg2Service {
             billingDetailDao.persist(bd);
 
             if (bd.getId() == 0) {
-                // Throw under the class @Transactional so rollback covers
+                // Throw inside the transaction so rollback covers
                 // BOTH the parent Billing AND every successfully-persisted
                 // detail in this loop. Marking the parent "D" + break would
                 // leave earlier detail rows pointing at a now-deleted bill.
@@ -900,34 +820,6 @@ public class BillingShortcutPg2Service {
         content += "<hctype>" + demo.hcType + "</hctype>";
         content += "<demosex>" + demo.sex + "</demosex>";
         return content;
-    }
-
-    private String buildPg1RedirectUrl(HttpServletRequest request, DemoContext demo, String userNo) {
-        GregorianCalendar now = new GregorianCalendar();
-        int curYear = now.get(Calendar.YEAR);
-        int curMonth = now.get(Calendar.MONTH) + 1;
-        int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-        CarlosProperties props = CarlosProperties.getInstance();
-        String hospitalView = props.getProperty("hospital_view", props.getProperty("default_view"));
-
-        StringBuilder url = new StringBuilder();
-        url.append(request.getContextPath())
-                .append("/billing/CA/ON/billingShortcutPg1View?billRegion=&billForm=")
-                .append(URLEncoder.encode(hospitalView == null ? "" : hospitalView, StandardCharsets.UTF_8))
-                .append("&hotclick=&appointment_no=0&demographic_no=")
-                .append(URLEncoder.encode(nullToEmpty(request.getParameter("demographic_no")), StandardCharsets.UTF_8))
-                .append("&providerview=1&user_no=")
-                .append(URLEncoder.encode(nullToEmpty(userNo), StandardCharsets.UTF_8))
-                .append("&apptProvider_no=none&appointment_date=")
-                // Zero-pad month/day so the value matches the canonical
-                // yyyy-MM-dd shape consumed by Pg1's calendar widget and any
-                // downstream DateUtils.parseDate caller. Single-digit M / d
-                // are visually wrong even when SimpleDateFormat is lenient,
-                // and round-trip into form input echoes as e.g. "2026-4-7".
-                .append(String.format("%d-%02d-%02d", curYear, curMonth, curDay))
-                .append("&start_time=0:00:00&bNewForm=1&status=t");
-        return url.toString();
     }
 
     private static String splitOnPipeFirst(String s) {
@@ -955,12 +847,11 @@ public class BillingShortcutPg2Service {
         }
     }
 
-    private static String trim(String s) { return s == null ? "" : s.trim(); }
     private static String nullToEmpty(String s) { return s == null ? "" : s; }
 
     /**
      * Mutable scratch context populated by the demographic-resolution
-     * stage and read by every subsequent stage of {@link #assemble}. Kept
+     * stage and read by every later stage. Kept
      * as a class with package-private fields rather than a record because
      * the staged pipeline mutates fields incrementally — the alternative
      * (a builder per stage) would require seven copies of nearly the same

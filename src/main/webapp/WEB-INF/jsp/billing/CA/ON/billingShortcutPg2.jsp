@@ -22,7 +22,7 @@
 --%>
 <%--
   Purpose: Supports billingShortcutPg2 in the Ontario billing workflow.
-  Expected request model data includes: shortcutPg2Model.
+  Expected request model data includes: shortcutPg2Model, and hospitalBillSaved after a save.
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
@@ -64,8 +64,7 @@
                 <table border="0" cellspacing="0" cellpadding="0" width="100%">
                     <tr>
                         <td><b>Confirmation </b></td>
-                        <td align="right"><input type="hidden" name="addition"
-                                                 value="Confirm"/></td>
+                        <td></td>
                     </tr>
                 </table>
             </td>
@@ -188,19 +187,22 @@
                          percent-code vectors. Output unescaped to preserve the
                          legacy table markup. --%>
                     ${shortcutPg2Model.calculationHtml}
+                    <c:if test="${hospitalBillSaved}"><br>Billing records were added.<br></c:if>
 
                     <tr>
 
                         <td colspan='2' align='center' bgcolor="silver">
-                            <input type="submit" name="button" value="Back to Edit"
+                            <input type="submit" value="Back to Edit"
+                                   formaction="${pageContext.request.contextPath}/billing/CA/ON/billingShortcutPg1View"
                                    onclick="document.forms[0].submitType.value='Back to Edit'" style="width: 120px;"/>
                             <%-- No Save while the page names an error (a service date a code has no
                                  fee on, a missing date, a unit Ministry claims cannot carry): the save
                                  would be refused, and Back to Edit keeps the entries (#7300). --%>
-                            <c:if test="${not shortcutPg2Model.saveRefused}">
-                            <input type="submit" name="button" value="Save"
+                            <c:if test="${not shortcutPg2Model.saveRefused and not hospitalBillSaved}">
+                            <input type="submit" value="Save"
                                    onclick="document.forms[0].submitType.value='Save'" style="width: 120px;"/>
-                            <input type="submit" name="button" value="Save and Back"
+                            <input type="submit" value="Save and Back"
+                                   formaction="${pageContext.request.contextPath}/billing/CA/ON/BillingShortcutPg2SaveAndBack"
                                    onclick="document.forms[0].submitType.value='Save and Back'" style="width: 120px;"/>
                             </c:if>
                         </td>
@@ -209,10 +211,7 @@
             </td>
         </tr>
 
-        <%-- Hidden-input echo loop — preserves every request parameter so
-             a self-post round-trip retains form state. The assembler captures
-             these into requestParamEchoes; the c:forEach below mirrors the
-             legacy Enumeration walk over request.getParameterNames(). --%>
+        <%-- Everything that the first page has sent: the save reads the bill from it, and Back to Edit shows it again. --%>
         <c:forEach var="__echo" items="${shortcutPg2Model.requestParamEchoes}">
         <input type="hidden" name="<carlos:encode value='${__echo.key}' context='htmlAttribute'/>"
                value="<carlos:encode value='${__echo.value}' context='htmlAttribute'/>">
@@ -225,17 +224,9 @@
 
 </table>
 
-<%-- Post-save navigation: the controller decides between "close popup"
-     (Save button), redirect to pg1 (Save and Back / Next), or no-op
-     (initial render or Back-to-Edit which is routed elsewhere). --%>
-<c:choose>
-    <c:when test="${shortcutPg2Model.postSaveAction == 'CLOSE_WINDOW'}">
+<c:if test="${hospitalBillSaved}">
 <script language="JavaScript"> self.close();</script>
-    </c:when>
-    <c:when test="${shortcutPg2Model.postSaveAction == 'REDIRECT_TO_PG1'}">
-<script language="JavaScript">window.location = '<carlos:encode value="${shortcutPg2Model.redirectUrl}" context="javaScript"/>';</script>
-    </c:when>
-</c:choose>
+</c:if>
 
 </body>
 </html>

@@ -34,13 +34,11 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingEditWithApptNoViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersister;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingEditWithApptNoViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg1ViewModel;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -62,17 +60,16 @@ class BillingEntryControllerUnitTest extends CarlosUnitTestBase {
     private final BillingOnFormViewModelAssembler form = mock(BillingOnFormViewModelAssembler.class);
     private final BillingEditWithApptNoViewModelAssembler billOfAppointment =
             mock(BillingEditWithApptNoViewModelAssembler.class);
-    private final BillingShortcutPg1ViewModelAssembler hospitalBill = mock(BillingShortcutPg1ViewModelAssembler.class);
     private final BillingOnReviewDiagPersister diagnoses = mock(BillingOnReviewDiagPersister.class);
     private final BillingOnReviewViewModelAssembler review = mock(BillingOnReviewViewModelAssembler.class);
     private final BillingEntryController controller =
-            new BillingEntryController(form, billOfAppointment, hospitalBill, diagnoses, review,
+            new BillingEntryController(form, billOfAppointment, diagnoses, review,
                     mock(ReviewedBillService.class), mock(UserPropertyDAO.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final Model model = new ExtendedModelMap();
 
     @ParameterizedTest
-    @CsvSource({"show,r", "showForAppointment,w", "showHospitalBill,r", "review,w"})
+    @CsvSource({"show,r", "showForAppointment,w", "review,w"})
     void shouldNeedTheRightForBills_forEveryPage(String handler, String level) {
         DeclaredRights.assertNeeds(controller, handler, level, "_billing");
     }
@@ -95,17 +92,6 @@ class BillingEntryControllerUnitTest extends CarlosUnitTestBase {
         assertThat(controller.showForAppointment(request, user, model)).isEqualTo("billing/CA/ON/billingEditWithApptNo");
 
         assertThat(model.getAttribute("editApptModel")).isSameAs(shown);
-    }
-
-    @Test
-    void shouldShowAHospitalBill_withItsModel() {
-        BillingShortcutPg1ViewModel shown =
-                BillingShortcutPg1ViewModel.builder().userProviderNo("999998").providerView("999998").build();
-        when(hospitalBill.assemble(request, user)).thenReturn(shown);
-
-        assertThat(controller.showHospitalBill(request, user, model)).isEqualTo("billing/CA/ON/billingShortcutPg1");
-
-        assertThat(model.getAttribute("shortcutPg1Model")).isSameAs(shown);
     }
 
     @Test

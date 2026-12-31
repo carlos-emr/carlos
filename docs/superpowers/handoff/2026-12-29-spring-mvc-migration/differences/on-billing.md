@@ -44,6 +44,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   it is at that moment (`READ_COMMITTED`): before, a correction that a colleague had saved in the same second could be written over.
   Addresses: `/billing/CA/ON/BillingONSave`, `BillingONSaveAddAnother`, `BillingONSavePrint`, `BillingONSettlePrint`. Test: `BillingEntryControllerSaveUnitTest`, `BillingOnSaveTransactionIntegrationTest`,
   `ReplacedBillRemovalServiceUnitTest`, `BillingClaimSubmissionServiceUnitTest`, `BillingOnClaimPersisterIntegrationTest`. Recordings: the review page (buttons, one hidden field).
+- on-billing-9 `/billing/CA/ON/billingShortcutPg1View` and `BillingShortcutPg2Save` (hospital bill: one claim for each service date). The confirmation has an address of its own and each of its buttons sends the form to its own address. "Save and
+  Back" answers with a redirect to the first page; before, a page that said "Billing records were added." and moved on by script. After "Save" the page that closes the window no longer offers "Save" and "Save and Back".
+  A request to `BillingShortcutPg2Save` with one of the fields `button` or `submit` (a page that was open during the update) is refused with 400: before, `submit` decided between the confirmation and the save. The claims are the same.
+  Addresses: `/billing/CA/ON/billingShortcutPg2View`, `BillingShortcutPg2Save`, `BillingShortcutPg2SaveAndBack`. Test: `HospitalBillControllerUnitTest`, `BillingShortcutPg2DatedClaimsUnitTest`,
+  `BillingShortcutPg2ServiceCalculationUnitTest`, `BillingShortcutPg2JspIntegrationTest`. Recordings: the first page (address of the form, button), the confirmation (buttons, no field `addition`).
 
 ## Nothing reaches it
 

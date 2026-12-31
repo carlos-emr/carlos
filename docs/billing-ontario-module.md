@@ -886,7 +886,7 @@ known operation.
 | `BillingRaLookupService` | Service | RA detail lookup, error-code checks, and typed amount-paid totals |
 | `BillingRaReportService` | Service | RA summary/desc report data prep |
 | `BillingReviewLoader` | Loader | Review-page service-code + percentage/dx queries |
-| `BillingShortcutPg2Service` | Service | Shortcut page 2 assembly, validation, and persistence workflow |
+| `BillingShortcutPg2Service` | Service | Hospital bill: prices each service date, checks the bill and saves one claim per date |
 | `BillingSiteIdService` | Service | Site-list and suggested-site lookup helpers |
 | `BillingSpecialistClaimService` | Service | Specialist-billing workflow |
 | `BillingStatusLoader` | Loader | Param-normalising facade over `BillingOnClaimLoader` for the status page |
