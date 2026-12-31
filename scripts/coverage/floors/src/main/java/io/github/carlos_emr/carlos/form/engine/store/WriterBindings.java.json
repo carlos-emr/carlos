@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/WriterBindings.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 134,
+    "lines": 96.26865671641791,
+    "instructions": 88.51148851148851,
+    "branches": 68.42105263157895,
+    "sourceBlob": "688ae998f2e330f331d2666faaf85e78b828020c"
+  },
+  "evidenceSha256": "d7fa489608f0ccd447539e0c764e83828f6a23b4c706fedf48af282f9b6a1439"
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportIndirectPatientScopeReadSupport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 271,
+    "executableLines": 278,
     "lines": 95.65217391304348,
     "instructions": 96.875,
-    "branches": 88.79310344827586,
-    "sourceBlob": "f77497cc7dfd2006986d928c8d43ec991c6ada2d"
+    "branches": 88.88888888888889,
+    "sourceBlob": "47b90d679af6e4b45627cc16e50aa1822aaf2a41"
   },
-  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+  "evidenceSha256": "d7fa489608f0ccd447539e0c764e83828f6a23b4c706fedf48af282f9b6a1439"
 }
