@@ -64,8 +64,8 @@ public final class ViewBillingCorrectionReviewController extends PageSupport {
     public String execute(HttpServletRequest request) throws Exception {
         BcCorrectionStaging.StagedCorrection correction = BcCorrectionStaging.find(request);
         if (correction == null) {
-            request.setAttribute(BillingCorrectionSubmitController.EXPIRED_ATTRIBUTE, Boolean.TRUE);
-            request.setAttribute("correctionError", Boolean.TRUE);
+            request.setAttribute(BcCorrectionStaging.EXPIRED_ATTRIBUTE, Boolean.TRUE);
+            request.setAttribute(BcCorrectionStaging.ERROR_ATTRIBUTE, Boolean.TRUE);
             return ERROR;
         }
         BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),

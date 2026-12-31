@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -134,13 +135,14 @@ class BcCorrectionStagingUnitTest {
                 .isEqualTo(Integer.toString(100 + BcCorrectionStaging.MAX_ENTRIES));
     }
 
-    @Test
-    void shouldReadTheInvoiceNumber_whenTheTextIsOne() {
-        assertThat(BcCorrectionStaging.invoiceNumber(" 4242 ")).isEqualTo(4242);
-        assertThat(BcCorrectionStaging.invoiceNumber("2147483647")).isEqualTo(Integer.MAX_VALUE);
+    @ParameterizedTest
+    @CsvSource(ignoreLeadingAndTrailingWhitespace = false,
+            value = {"4242,4242", " 4242 ,4242", "0042,42", "0,0", "2147483647,2147483647"})
+    void shouldReadTheInvoiceNumber_whenTheTextIsOne(String text, int number) {
+        assertThat(BcCorrectionStaging.invoiceNumber(text)).isEqualTo(number);
     }
 
-    /** The seventh is 42 in Arabic digits, which {@code Long.parseLong} would read. */
+    /** {@code Long.parseLong} alone would read the Arabic digits as 42. */
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", " ", "-5", "+7", "1.5", "12a", "\u0664\u0662", "2147483648", "10000000000"})

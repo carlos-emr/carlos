@@ -213,7 +213,7 @@ class BillingCorrectionSubmitControllerUnitTest extends CarlosUnitTestBase {
         post(key, review(key));
 
         assertThat(newController(BillingCorrectionSubmitController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.ERROR);
-        assertThat(mockRequest.getAttribute(BillingCorrectionSubmitController.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        assertThat(mockRequest.getAttribute(BcCorrectionStaging.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         verifyNoInteractions(mockSubmitService);
     }
@@ -246,7 +246,7 @@ class BillingCorrectionSubmitControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(mockRequest.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         assertThat(mockRequest.getAttribute(BillingCorrectionSubmitController.STALE_ATTRIBUTE)).isNull();
-        assertThat(mockRequest.getAttribute(BillingCorrectionSubmitController.EXPIRED_ATTRIBUTE)).isNull();
+        assertThat(mockRequest.getAttribute(BcCorrectionStaging.EXPIRED_ATTRIBUTE)).isNull();
     }
 
     @Test

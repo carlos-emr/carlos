@@ -277,7 +277,8 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setParameter(BcCorrectionStaging.KEY_PARAMETER, "AAAAAAAAAAAAAAAAAAAAAA");
 
         assertThat(newController(ViewBillingCorrectionReviewController.class).execute(request)).isEqualTo(PageSupport.ERROR);
-        assertThat(request.getAttribute(BillingCorrectionSubmitController.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute(BcCorrectionStaging.EXPIRED_ATTRIBUTE)).isEqualTo(Boolean.TRUE);
+        assertThat(request.getAttribute("correctionError")).isEqualTo(Boolean.TRUE);
         assertThat(request.getAttribute("billingDataBean")).isNull();
     }
 }

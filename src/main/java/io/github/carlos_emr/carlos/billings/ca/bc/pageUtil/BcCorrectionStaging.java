@@ -78,6 +78,12 @@ public final class BcCorrectionStaging {
     /** Form field and request attribute carrying the invoice's state from the entry page. */
     public static final String ROW_STATE_ATTRIBUTE = "correctionRowState";
 
+    /** Request attribute telling the result page that the correction was not applied. */
+    static final String ERROR_ATTRIBUTE = "correctionError";
+
+    /** Request attribute telling the result page that the correction was no longer staged. */
+    static final String EXPIRED_ATTRIBUTE = "correctionExpired";
+
     /** Open corrections per session; staging another drops the oldest. */
     public static final int MAX_ENTRIES = 8;
 

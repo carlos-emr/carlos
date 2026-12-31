@@ -6,7 +6,6 @@
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetupController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBillingController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingSaveBillingController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ReceivePaymentController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewReceivePaymentController
-io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingCorrectionReviewController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCorrectionSubmitController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingCreateBillingController
 io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/WcbFormController uses io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingBCSetupController
 io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnPaymentsController uses io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnHistoryController

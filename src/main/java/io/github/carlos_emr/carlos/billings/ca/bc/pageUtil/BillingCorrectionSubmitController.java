@@ -57,14 +57,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 @PageController
 public final class BillingCorrectionSubmitController extends PageSupport {
 
-    /** Request attribute telling the result page that the correction was no longer staged. */
-    static final String EXPIRED_ATTRIBUTE = "correctionExpired";
-
     /** Request attribute telling the result page that the invoice changed after the correction started. */
     static final String STALE_ATTRIBUTE = "correctionStale";
-
-    /** Request attribute telling the result page that the correction was not applied. */
-    private static final String ERROR_ATTRIBUTE = "correctionError";
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
@@ -106,8 +100,8 @@ public final class BillingCorrectionSubmitController extends PageSupport {
             BcCorrectionStaging.StagedCorrection correction = BcCorrectionStaging.find(request);
             if (correction == null) {
                 MiscUtils.getLogger().warn("BC billing correction submitted with no staged correction");
-                request.setAttribute(EXPIRED_ATTRIBUTE, Boolean.TRUE);
-                request.setAttribute(ERROR_ATTRIBUTE, Boolean.TRUE);
+                request.setAttribute(BcCorrectionStaging.EXPIRED_ATTRIBUTE, Boolean.TRUE);
+                request.setAttribute(BcCorrectionStaging.ERROR_ATTRIBUTE, Boolean.TRUE);
                 return ERROR;
             }
             BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService,
@@ -120,15 +114,15 @@ public final class BillingCorrectionSubmitController extends PageSupport {
                 MiscUtils.getLogger().warn("BC billing correction refused: the invoice changed after the correction was started");
                 BcCorrectionStaging.remove(request);
                 request.setAttribute(STALE_ATTRIBUTE, Boolean.TRUE);
-                request.setAttribute(ERROR_ATTRIBUTE, Boolean.TRUE);
+                request.setAttribute(BcCorrectionStaging.ERROR_ATTRIBUTE, Boolean.TRUE);
                 return ERROR;
             } catch (ArrayIndexOutOfBoundsException e) {
                 MiscUtils.getLogger().warn("ArrayIndexOutOfBoundsException during BC billing correction submit", e);
-                request.setAttribute(ERROR_ATTRIBUTE, Boolean.TRUE);
+                request.setAttribute(BcCorrectionStaging.ERROR_ATTRIBUTE, Boolean.TRUE);
                 return ERROR;
             } catch (NumberFormatException e) {
                 MiscUtils.getLogger().warn("Invalid billing number format during BC billing correction submit", e);
-                request.setAttribute(ERROR_ATTRIBUTE, Boolean.TRUE);
+                request.setAttribute(BcCorrectionStaging.ERROR_ATTRIBUTE, Boolean.TRUE);
                 return ERROR;
             }
             claim.saved(correction.data().getBilling_no());
