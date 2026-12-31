@@ -323,8 +323,9 @@ public class ManageEmails2Action extends ActionSupport {
      * Opens a sent email from its note in the chart.
      *
      * <p>The link in the chart is shown to everyone with {@code _email} READ, so this asks for the same. Whoever
-     * also has {@code _email} WRITE can send the email again from here. For anyone else the page only shows it:
-     * nothing is staged for a send, and without a staging key {@code EmailSend2Action} sends nothing.</p>
+     * also has {@code _email} WRITE can send the email again from here. For anyone else the page only shows it,
+     * without the encrypted message and the password: nothing is staged for a send, and without a staging key
+     * {@code EmailSend2Action} sends nothing.</p>
      *
      * @return String Struts2 result name "compose", or as {@link #resendEmail()} for a log that cannot be opened
      * @throws SecurityException if the user lacks {@code _email} READ privilege or may not open the patient's record
@@ -407,16 +408,20 @@ public class ManageEmails2Action extends ActionSupport {
         request.setAttribute("senderEmail", emailLog.getFromEmail());
         request.setAttribute("subjectEmail", emailLog.getSubject());
         request.setAttribute("bodyEmail", emailLog.getBody());
-        request.setAttribute("encryptedMessageEmail", emailLog.getEncryptedMessage());
         boolean replacePassword = EmailComposeManager.clueGivesPasswordAway(emailLog.getPasswordClue());
-        // A new password is for a new email; it would not open the one that is only looked at.
-        boolean proposePassword = replacePassword && !viewOnly;
-        request.setAttribute("emailPDFPassword", proposePassword ? emailComposeManager.createEmailPDFPassword()
-                : replacePassword ? null : emailLog.getPassword());
-        request.setAttribute("emailPDFPasswordClue", proposePassword
-                ? LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "email.compose.text.passwordClue")
-                : emailLog.getPasswordClue());
-        request.setAttribute("emailPasswordProposed", proposePassword);
+        if (viewOnly) {
+            // What was encrypted is for those who may write email: the message, the password, and a clue that
+            // says how to work the password out. The page tells the user so.
+            request.setAttribute("emailPDFPasswordClue", replacePassword ? null : emailLog.getPasswordClue());
+        } else {
+            request.setAttribute("encryptedMessageEmail", emailLog.getEncryptedMessage());
+            request.setAttribute("emailPDFPassword",
+                    replacePassword ? emailComposeManager.createEmailPDFPassword() : emailLog.getPassword());
+            request.setAttribute("emailPDFPasswordClue", replacePassword
+                    ? LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "email.compose.text.passwordClue")
+                    : emailLog.getPasswordClue());
+        }
+        request.setAttribute("emailPasswordProposed", replacePassword && !viewOnly);
         request.setAttribute("isEmailEncrypted", emailLog.getIsEncrypted());
         request.setAttribute("isEmailAttachmentEncrypted", emailLog.getIsAttachmentEncrypted());
         request.setAttribute("emailPatientChartOption", emailLog.getChartDisplayOption().getValue());

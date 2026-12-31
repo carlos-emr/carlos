@@ -34,6 +34,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
@@ -43,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.DemographicManagerImpl;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.FormsManager;
@@ -318,6 +320,8 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         prepareResend(true);
         when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(7)))
                 .thenReturn(Path.of("/FAKE-temp/carlos-temp/FAKE-letter.pdf"));
+        when(emailLog.getEncryptedMessage()).thenReturn("FAKE-encrypted message");
+        when(emailLog.getPassword()).thenReturn("FAKE-own password");
 
         assertThat(openFromTheChart(true)).isEqualTo("compose");
 
@@ -326,6 +330,8 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("emailAttachmentsLeftOut")).isEqualTo(false);
         assertThat((List<?>) request.getAttribute("emailAttachmentList")).hasSize(1);
         assertThat(request.getAttribute("emailAttachmentKey")).isNotNull();
+        assertThat(request.getAttribute("encryptedMessageEmail")).isEqualTo("FAKE-encrypted message");
+        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-own password");
     }
 
     @Test
@@ -335,6 +341,7 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         Path pdf = Path.of("/FAKE-temp/carlos-temp/FAKE-letter.pdf");
         when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(7))).thenReturn(pdf);
         when(emailLog.getSubject()).thenReturn("FAKE-subject");
+        when(emailLog.getEncryptedMessage()).thenReturn("FAKE-encrypted message");
         when(emailLog.getPassword()).thenReturn("FAKE-own password");
         when(emailLog.getPasswordClue()).thenReturn("FAKE-own clue");
 
@@ -343,24 +350,26 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("emailViewOnly")).isEqualTo(true);
         assertThat(request.getAttribute("subjectEmail")).isEqualTo("FAKE-subject");
-        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-own password");
+        assertThat(java.util.Collections.list(request.getAttributeNames())).as("the encrypted message and the password")
+                .noneMatch(name -> List.of("FAKE-encrypted message", "FAKE-own password").contains(request.getAttribute(name)));
+        assertThat(request.getAttribute("emailPDFPasswordClue")).isEqualTo("FAKE-own clue");
         assertThat((List<?>) request.getAttribute("emailAttachmentList")).hasSize(1);
         assertThat(request.getAttribute("emailAttachmentKey")).isNull();
         assertThat(java.util.Collections.list(request.getSession().getAttributeNames())).isEmpty();
     }
 
     @Test
-    void shouldNotProposeAPassword_whenTheSentEmailIsOnlyViewed() throws Exception {
+    void shouldNotShowTheClue_whenItGivesAwayThePasswordOfAViewedEmail() throws Exception {
         prepareResend(true);
         when(emailLog.getEmailAttachments()).thenReturn(List.of());
         when(emailLog.getPassword()).thenReturn("198003041234567890");
-        String clue = "FAKE clue: your date of birth in the format YYYYMMDD followed by your health number";
-        when(emailLog.getPasswordClue()).thenReturn(clue);
+        when(emailLog.getPasswordClue())
+                .thenReturn("FAKE clue: your date of birth in the format YYYYMMDD followed by your health number");
 
         assertThat(openFromTheChart(false)).isEqualTo("compose");
 
         assertThat(request.getAttribute("emailPDFPassword")).isNull();
-        assertThat(request.getAttribute("emailPDFPasswordClue")).isEqualTo(clue);
+        assertThat(request.getAttribute("emailPDFPasswordClue")).isNull();
         assertThat(request.getAttribute("emailPasswordProposed")).isEqualTo(false);
     }
 
@@ -390,6 +399,20 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> openFromTheChart(true)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_email)");
         verify(emailComposeManager, never()).prepareEmailForResend(any(), anyInt());
+    }
+
+    /** The shipped role admin may read and write email, but has no {@code _demographic}: the page names the patient. */
+    @Test
+    void shouldRefuseTheChartLink_withoutTheRightToReadDemographics() throws Exception {
+        prepareResend(true);
+        when(emailLog.getEmailAttachments()).thenReturn(List.of());
+        when(securityInfoManager.hasPrivilege(any(), eq("_demographic"), anyString(), nullable(String.class))).thenReturn(false);
+        DemographicManagerImpl patients = new DemographicManagerImpl();
+        ReflectionTestUtils.setField(patients, "securityInfoManager", securityInfoManager);
+        registerMock(DemographicManager.class, patients);
+
+        assertThatThrownBy(() -> openFromTheChart(true)).isInstanceOf(SecurityException.class)
+                .hasMessageContaining("_demographic");
     }
 
     @Test

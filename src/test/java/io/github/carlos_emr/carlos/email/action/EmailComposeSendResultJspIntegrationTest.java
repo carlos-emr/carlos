@@ -44,6 +44,7 @@ class EmailComposeSendResultJspIntegrationTest {
     private static final String FORM_MESSAGES = "/WEB-INF/jsp/test/emailFormMessages.jsp";
     private static final String CONSENT = "/WEB-INF/jsp/test/emailConsent.jsp";
     private static final String BUTTONS = "/WEB-INF/jsp/test/emailButtons.jsp";
+    private static final String ENCRYPTION = "/WEB-INF/jsp/test/emailEncryption.jsp";
     private static JspRenderServer server;
 
     @BeforeAll
@@ -67,7 +68,10 @@ class EmailComposeSendResultJspIntegrationTest {
                         <fmt:message key="email.compose.btn.cancel" var="emailComposeCancel"/>
                         <fmt:message key="email.compose.btn.send" var="emailComposeSend"/>
                         <form>""" + between(source, "<div class=\"container mt-4\" id=\"form-control-buttons\">", "</form>") + "</form>")
-                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT, BUTTONS)
+                .file(ENCRYPTION, HEADER + "<form>" + between(source,
+                        "<div class=\"card-body ${ isEmailEncrypted ? '' : 'd-none' }\" id=\"encryptionOptions\">",
+                        "<div class=\"card mt-4\">") + "</form>")
+                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT, BUTTONS, ENCRYPTION)
                 .start();
     }
 
@@ -211,6 +215,29 @@ class EmailComposeSendResultJspIntegrationTest {
         var chosen = server.render(PASSWORD_PAGE, request -> request.setAttribute("emailPasswordProposed", false))
                 .assertOk().document();
         assertThat(chosen.select("#emailPDFPasswordProposed, input[name=emailPasswordProposed]")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should show the encrypted message and the password only to those who may write email")
+    void shouldSayWhoSeesTheEncryptedPart_whenTheEmailIsOnlyViewed() throws Exception {
+        var composed = server.render(ENCRYPTION, request -> {
+            request.setAttribute("isEmailEncrypted", true);
+            request.setAttribute("encryptedMessageEmail", "FAKE-encrypted message");
+            request.setAttribute("emailPDFPassword", "FAKE-own password");
+        }).assertOk().document();
+        assertThat(composed.select("#encryptedMessage").val()).isEqualTo("FAKE-encrypted message");
+        assertThat(composed.select("#emailPDFPassword").val()).isEqualTo("FAKE-own password");
+        assertThat(composed.select("#encryptedPartNotShownMessage")).isEmpty();
+
+        var viewed = server.render(ENCRYPTION, request -> {
+            request.setAttribute("isEmailEncrypted", true);
+            request.setAttribute("emailViewOnly", true);
+            request.setAttribute("emailPDFPasswordClue", "FAKE-own clue");
+        }).assertOk().document();
+        assertThat(viewed.select("#encryptedPartNotShownMessage").text())
+                .isEqualTo("The encrypted message and the password are shown only to users who may write email.");
+        assertThat(viewed.select("#encryptedMessage, #emailPDFPassword")).isEmpty();
+        assertThat(viewed.select("#emailPDFPasswordClue").val()).isEqualTo("FAKE-own clue");
     }
 
     @Test

@@ -543,6 +543,11 @@
                     </div>
                     <div class="card-body ${ isEmailEncrypted ? '' : 'd-none' }" id="encryptionOptions">
                         <div class="container">
+                            <c:choose>
+                            <c:when test="${ emailViewOnly }">
+                            <p id="encryptedPartNotShownMessage"><fmt:message key="email.compose.msg.encryptedPartNotShown"/></p>
+                            </c:when>
+                            <c:otherwise>
                             <div class="row">
                                 <div class="col-sm-12 mb-3">
                                     <label for="encryptedMessage">${emailComposeEncryptedMessageLabel} <span id="encryptedMessageInfo" class="fa-solid fa-circle-info"
@@ -569,6 +574,8 @@
                                     </c:if>
                                 </div>
                             </div>
+                            </c:otherwise>
+                            </c:choose>
                             <div class="row mt-3 mb-3 align-items-center">
                                 <div class="col-sm-3">
                                     <label class="col-form-label" for="emailPDFPasswordClue">${emailComposeClueLabel} <span id="clueInfo" class="fa-solid fa-circle-info" data-bs-toggle="tooltip"
@@ -767,6 +774,12 @@
 
 <script type="text/javascript">
     document.addEventListener("DOMContentLoaded", function () {
+        // Lock a sent email that is only viewed first: nothing below can then leave its fields open.
+        const isViewOnly = document.getElementById('isEmailViewOnly').value === 'true';
+        if (isViewOnly) {
+            lockEmailFields();
+        }
+
         // Initialize BS5 tooltips
         document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(function (el) {
             new bootstrap.Tooltip(el);
@@ -800,7 +813,6 @@
         convertAttachmentSize();
 
         // Display an error if there are 0 senders, 0 recipients, or if the recipients' addresses are invalid.
-        const isViewOnly = document.getElementById('isEmailViewOnly').value === 'true';
         if (!isViewOnly) {
             displayErrorOnInvalidEmail();
         }
@@ -818,7 +830,6 @@
 	toggleInternalTextArea();
 
         if (isViewOnly) {
-            lockEmailFields();
             return;
         }
 
