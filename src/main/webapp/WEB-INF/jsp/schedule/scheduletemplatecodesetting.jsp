@@ -211,11 +211,11 @@
 					<%=(bEdit? (dataBean.getProperty("confirm").startsWith("Str")? "checked" : "") : "checked")%>>Strict
 				not implimented --> <br>
                     <input type="radio" name="confirm" value="Day"
-                            <%=(bEdit? (dataBean.getProperty("confirm").equals("Day")? "checked" : "") : "checked")%>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitSameDay"/>
+                            <%=((bEdit && dataBean.getProperty("confirm").equals("Day"))? "checked" : "")%>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitSameDay"/>
                     <input type="radio" name="confirm" value="Wk"
-                            <%=(bEdit? (dataBean.getProperty("confirm").equals("Wk")? "checked" : "") : "checked")%>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitSameWeek"/>
+                            <%=((bEdit && dataBean.getProperty("confirm").equals("Wk"))? "checked" : "")%>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitSameWeek"/>
                     <input type="radio" name="confirm" value="Onc"
-                            <%=(bEdit? (dataBean.getProperty("confirm").equals("Onc")? "checked" : "") : "checked")%>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitOnCallUrgent"/>
+                            <%=((bEdit && dataBean.getProperty("confirm").equals("Onc"))? "checked" : "")%>><fmt:message key="schedule.scheduletemplatecodesetting.formLimitOnCallUrgent"/>
 
                 </div>
                 <div style="text-align:right">
