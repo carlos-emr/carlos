@@ -840,12 +840,13 @@ public class ExcellerisOntarioHandler implements MessageHandler {
 
 
         String orderStatus = getOrderStatus();
-        // add extra so final reports are always the ordered as the latest except
-        // if the report has been changed in which case that report should be the latest
-        if (orderStatus.equalsIgnoreCase("F"))
-            count = count + 100;
-        else if (orderStatus.equalsIgnoreCase("C"))
-            count = count + 150;
+        // getOrderStatus returns descriptions, including "Partial/Corrected".
+        String corrected = OrderStatus.CORRECTED.getDescription();
+        if (corrected.equals(orderStatus) || orderStatus.endsWith("/" + corrected)) {
+            count += 150;
+        } else if (OrderStatus.COMPLETED.getDescription().equals(orderStatus)) {
+            count += 100;
+        }
 
         return count;
     }

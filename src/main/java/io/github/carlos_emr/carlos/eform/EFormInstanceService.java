@@ -408,7 +408,7 @@ public class EFormInstanceService {
         ConsultationLinks links = lockConsultationLinks(loggedInInfo, previous.getDemographicId(), fdid,
                 grantedChartWriteScopes);
         EFormData revision = saveFromTemplate(loggedInInfo, template, previous.getDemographicId(), effectiveSubject,
-                new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl, grantedChartWriteScopes));
+                new SaveInputs(values, previousValues, previous, false, applicationUrl, grantedChartWriteScopes));
 
         previous.retireForRevision(revision.getId());
         eFormDataDao.merge(previous);
@@ -566,14 +566,14 @@ public class EFormInstanceService {
      *
      * @param values the caller's values, or {@code null}
      * @param previousValues the stored values of the row a revision replaces; empty on create
-     * @param previousHtml the saved HTML of the row a revision replaces; {@code null} on create
+     * @param previous the saved row a revision replaces; {@code null} on create
      * @param prefill whether fields the caller leaves out get the template's {@code oscarDB=} values,
      *                as on the new-form page (create only: a browser re-save does not refresh them)
      * @param applicationUrl the application base URL or origin-relative context path, for chart-write links
      * @param grantedChartWriteScopes granted OAuth chart-write scopes for scoped requests, or {@code null} when unscoped
      */
     private record SaveInputs(Map<String, String> values, Map<String, String> previousValues,
-                              String previousHtml, boolean prefill, String applicationUrl,
+                              EFormData previous, boolean prefill, String applicationUrl,
                               Set<String> grantedChartWriteScopes) {
     }
 
@@ -594,7 +594,7 @@ public class EFormInstanceService {
             form.setImagePath(contextPath);
         }
         ValuePlan plan = planValues(template.getFormHtml(), inputs.values(), inputs.previousValues(),
-                inputs.previousHtml());
+                inputs.previous() == null ? null : inputs.previous().getFormData());
         ArrayList<String> names = new ArrayList<>();
         ArrayList<String> fieldValues = new ArrayList<>();
         collectSubmittedValues(inputs.values(), plan, names, fieldValues);
@@ -608,6 +608,11 @@ public class EFormInstanceService {
         form.applyCheckboxSelections(plan.checkboxClears(), plan.checkboxSelections(), plan.checkboxIndexSelections());
         removeBlankValues(names, fieldValues);
         appendUnrenderedCarriedAndPrefilled(plan, prefilled, names, fieldValues);
+        int signerIndex = names.indexOf(EFormStampSigner.FIELD);
+        if (signerIndex >= 0) {
+            form.setStampSigner(EFormStampSigner.verify(fieldValues.get(signerIndex), providerNo, inputs.previous(),
+                    inputs.previousValues().get(EFormStampSigner.FIELD)));
+        }
         form.setAction();
         form.setNowDateTime();
 

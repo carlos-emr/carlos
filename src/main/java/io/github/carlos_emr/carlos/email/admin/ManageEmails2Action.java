@@ -75,7 +75,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * requests via the "method" parameter to different handler methods. The main entry
  * point {@link #execute()} delegates to specialized methods based on the requested operation.</p>
  *
- * <p>Security: All operations respect the _email security privilege and maintain
+ * <p>Security: All operations require _admin.email and _email and maintain
  * audit trails through the LoggedInInfo context.</p>
  *
  * @see EmailManager
@@ -126,10 +126,6 @@ public class ManageEmails2Action extends ActionSupport {
      * @see #showEmailManager()
      */
     public String execute() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
-            throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
-        }
         String mtd = request.getParameter("method");
         if ("fetchEmails".equals(mtd)) {
             return fetchEmails();
@@ -141,6 +137,19 @@ public class ManageEmails2Action extends ActionSupport {
         }
 
         return showEmailManager();
+    }
+
+    private LoggedInInfo requireManagementAccess(boolean write) {
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(login, "_admin.email", SecurityInfoManager.READ, null)
+                || (write && !securityInfoManager.hasPrivilege(login, "_admin.email", SecurityInfoManager.WRITE, null))) {
+            throw new SecurityException("missing required sec object (_admin.email)");
+        }
+        if (!securityInfoManager.hasPrivilege(login, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)
+                || (write && !securityInfoManager.hasPrivilege(login, EMAIL_SECURITY_OBJECT, SecurityInfoManager.WRITE, null))) {
+            throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
+        }
+        return login;
     }
 
     /**
@@ -159,6 +168,7 @@ public class ManageEmails2Action extends ActionSupport {
      * @see EmailConfig
      */
     public String showEmailManager() {
+        requireManagementAccess(false);
         request.setAttribute("emailStatusList", EmailStatus.values());
         request.setAttribute("senderAccountList", emailComposeManager.getAllSenderAccounts());
         return "show";
@@ -188,7 +198,7 @@ public class ManageEmails2Action extends ActionSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public String fetchEmails() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireManagementAccess(false);
         String emailStatus = request.getParameter("emailStatus");
         String senderEmailAddress = request.getParameter("senderEmailAddress");
         String dateBeginStr = request.getParameter("dateBegin");
@@ -236,10 +246,7 @@ public class ManageEmails2Action extends ActionSupport {
      * @see EmailStatus#RESOLVED
      */
     public void setResolved() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.WRITE, null)) {
-            throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
-        }
+        LoggedInInfo loggedInInfo = requireManagementAccess(true);
         if (!"POST".equals(request.getMethod())) {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             response.setHeader("Allow", "POST");
@@ -300,7 +307,12 @@ public class ManageEmails2Action extends ActionSupport {
      * @see TransactionType#DIRECT
      */
     public String resendEmail() {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = requireManagementAccess(true);
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
         String emailLogId = request.getParameter("logId");
         if (!StringUtils.isInteger(emailLogId)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -316,6 +328,10 @@ public class ManageEmails2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_NOT_FOUND);
             JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, EMAIL_LOG_NOT_FOUND_MESSAGE);
             return null;
+        }
+        if (emailLog.getDemographic() == null || !securityInfoManager.isAllowedAccessToPatientRecord(
+                loggedInInfo, emailLog.getDemographic().getDemographicNo())) {
+            throw new SecurityException("Email patient access denied");
         }
         if (emailLog.isStillSending()) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);

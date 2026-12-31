@@ -237,6 +237,26 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(NoteObservationDate.format(form.getCaseNote().getObservation_date())).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSaveAnUnsignedDraft_whenSwitchingAwayFromASignedNote(boolean includeIssues) throws Exception {
+        note.setSigned(true);
+        note.setSigning_provider_no("999997");
+        note.setIncludeissue(includeIssues);
+        when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
+            CaseManagementNote draft = call.getArgument(1);
+            assertThat(draft.isSigned()).isFalse();
+            assertThat(draft.getSigning_provider_no()).isEmpty();
+            assertThat(draft.isIncludeissue()).isEqualTo(includeIssues);
+            draft.setId(600L);
+            return new CaseManagementManager.CompactSaveResult(draft, call.getArgument(2));
+        });
+
+        assertThat(action.ajaxsave()).isEqualTo("issueList_ajax");
+        assertThat(note.isSigned()).isTrue();
+        assertThat(note.getSigning_provider_no()).isEqualTo("999997");
+    }
+
     @Test
     void shouldPreserveUnknownEncounterDate_whenCompactImportedNoteIsSavedWithBlankDate() throws Exception {
         note.setObservation_date(null);

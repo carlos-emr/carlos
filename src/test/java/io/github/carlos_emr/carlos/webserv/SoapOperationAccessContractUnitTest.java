@@ -41,7 +41,6 @@ import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -60,10 +59,6 @@ class SoapOperationAccessContractUnitTest {
             PrescriptionWs.class, DocumentWs.class, ScheduleWs.class, BookingWs.class,
             ProgramWs.class, ProviderWs.class, DemographicWs.class);
 
-    private static final Map<String, String> EXEMPT = Map.of(
-            "ProviderWs.getProviders", "AUTH-HIGH-14 directory scope",
-            "ProviderWs.getProviders2", "AUTH-HIGH-14 directory scope");
-
     static Stream<Method> guardedOperations() {
         return IN_SCOPE.stream()
                 .filter(type -> type.isAnnotationPresent(WebService.class))
@@ -72,8 +67,7 @@ class SoapOperationAccessContractUnitTest {
                 .filter(method -> {
                     WebMethod annotation = method.getAnnotation(WebMethod.class);
                     return annotation == null || !annotation.exclude();
-                })
-                .filter(method -> !EXEMPT.containsKey(method.getDeclaringClass().getSimpleName() + "." + method.getName()));
+                });
     }
 
     @ParameterizedTest(name = "{0}")

@@ -137,6 +137,11 @@ public class EmailComposeManager {
         }
 
         EmailLog emailLog = emailLogDao.find(emailLogId);
+        // The log is the authority for the patient. No attachment or message may leave this lookup first.
+        if (emailLog != null && (emailLog.getDemographic() == null
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, emailLog.getDemographic().getDemographicNo()))) {
+            throw new SecurityException("Email patient access denied");
+        }
         return emailLog;
     }
 

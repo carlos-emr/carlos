@@ -122,10 +122,8 @@
     List<BillingFormData.BillingVisit> billvisit = billform.getVisitType(billRegion);
     request.setAttribute("billvisit", billvisit);
     int bFlag = 0;
-    String billingmasterNo = request.getParameter("billingmaster_no");
-    if (billingmasterNo == null) {
-        billingmasterNo = (String) request.getAttribute("billingmaster_no");
-    }
+    // The action authorized this exact claim for both display and save.
+    String billingmasterNo = (String) request.getAttribute("billingmaster_no");
     MSPReconcile msp = new MSPReconcile();
     Billingmaster billingmaster = billingMasterDao.getBillingMasterByBillingMasterNo(billingmasterNo);
     Properties allFields = MSPReconcile.claimFields(billingmaster);

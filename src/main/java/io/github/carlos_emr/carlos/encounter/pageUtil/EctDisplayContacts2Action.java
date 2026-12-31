@@ -155,8 +155,7 @@ public class EctDisplayContacts2Action extends EctDisplayAction {
                         name = c.getLastName() + "," + c.getFirstName();
                         //specialty = c.getSpecialty();
                         workPhone = c.getWorkPhone();
-                    } else {
-                        Contact c = (Contact) o;
+                    } else if (o instanceof Contact c) {
                         name = c.getLastName() + "," + c.getFirstName();
                         workPhone = c.getWorkPhone();
                     }
@@ -206,9 +205,9 @@ public class EctDisplayContacts2Action extends EctDisplayAction {
 
                     if (contact.getType() == DemographicContact.TYPE_CONTACT) {
                         url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/demographic/Contact?method=editProContact&pcontact.id=" + contact.getContactId() + "'); return false;";
-                    } else if (contact.getType() == DemographicContact.TYPE_CONTACT) {
+                    } else if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
                         String roles = (String) request.getSession().getAttribute("userrole");
-                        if (roles.indexOf("admin") != -1)
+                        if (roles != null && roles.contains("admin"))
                             url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/admin/ViewProviderUpdateProvider?keyword=" + contact.getContactId() + "'); return false;";
                         else
                             url = "alert('Cannot Edit');return false;";

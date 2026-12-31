@@ -2753,7 +2753,9 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         String history = newNote ? "" : "---------History Record---------" + StringUtils.defaultString(source.getHistory());
         note.setNote(noteTxt);
         note.setHistory(noteTxt + "[[" + now + "]]" + history);
-        note.setSigning_provider_no(note.isSigned() ? providerNo : "");
+        // Switching editors saves a draft, even when the previous revision was signed.
+        note.setSigned(false);
+        note.setSigning_provider_no("");
         note.setProviderNo(providerNo);
         Provider provider = loggedInInfo.getLoggedInProvider();
         if (provider != null) note.setProvider(provider);
@@ -2788,7 +2790,6 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
             stagedCheckboxes.set(i, checkbox);
         }
         note.setIssues(selectedIssues);
-        note.setIncludeissue(false);
         note.setUpdate_date(now);
         if (note.getCreate_date() == null) note.setCreate_date(now);
         note.setEncounter_type(request.getParameter("caseNote.encounter_type"));
@@ -4021,6 +4022,7 @@ public class CaseManagementEntry2Action extends ActionSupport implements Session
         // Scoped grants and locks use the same canonical patient key as the database.
         String patient = demographicId.toString();
         if (!securityInfoManager.hasPrivilege(login, "_demographic", "r", patient)
+                || !securityInfoManager.hasPrivilege(login, "_eChart", "r", patient)
                 || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
                 || !securityInfoManager.isAllowedAccessToPatientRecord(login, demographicId.intValue())) {
             return null;

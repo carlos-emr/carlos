@@ -61,7 +61,7 @@ class RxAddReaction2ActionUnitTest extends CarlosUnitTestBase {
     void setUp() {
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("w"), isNull())).thenReturn(true);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(loggedInInfo);
@@ -115,11 +115,11 @@ class RxAddReaction2ActionUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should refuse a user without Rx write access")
-    void shouldThrowSecurityException_whenRxWriteIsMissing() {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_rx"), eq("w"), isNull())).thenReturn(false);
+    void shouldThrowSecurityException_whenAllergyWriteIsMissing() {
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_allergy"), eq("w"), isNull())).thenReturn(false);
 
         assertThatThrownBy(() -> new RxAddReaction2Action().execute())
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
+                .hasMessage("missing required sec object (_allergy)");
     }
 }

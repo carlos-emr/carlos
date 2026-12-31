@@ -278,7 +278,8 @@ public final class ProviderTransfer {
 
         ProviderTransfer providerTransfer = new ProviderTransfer();
 
-        BeanUtils.copyProperties(provider, providerTransfer);
+        // Provider comments can contain legacy SLP credentials. Keep the SOAP field unset.
+        BeanUtils.copyProperties(provider, providerTransfer, "comments");
 
         return (providerTransfer);
     }

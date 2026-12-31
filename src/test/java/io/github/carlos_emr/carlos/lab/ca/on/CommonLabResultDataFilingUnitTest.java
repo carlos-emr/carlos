@@ -393,4 +393,19 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
         }
         assertThat(routing(42, "HL7")).isEqualTo("N");
     }
+
+    @Test
+    void shouldRefuseForwardBeforeWriting_whenAReportMovedChartsWhileWaitingForTheLock() {
+        var selected = new ArrayList<String[]>();
+        selected.add(new String[]{"42", "HL7"});
+        when(patientRoutingDao.findDemographicNosByLabTypeAndLabNos("HL7", java.util.List.of(41, 42)))
+                .thenReturn(java.util.Map.of(41, java.util.Set.of(101), 42, java.util.Set.of(202)));
+        try (var lookup = mockConstruction(CommonLabResultData.class,
+                (bean, context) -> when(bean.getMatchingLabs("42", "HL7")).thenReturn("41,42"));
+             var routing = mockConstruction(io.github.carlos_emr.carlos.lab.ca.all.upload.ProviderLabRouting.class)) {
+            assertThatThrownBy(() -> CommonLabResultData.updateLabRouting(selected, new String[]{"991002"}, info))
+                    .isInstanceOf(io.github.carlos_emr.carlos.lab.service.LabAssignmentReviewService.Changed.class);
+            assertThat(routing.constructed()).isEmpty();
+        }
+    }
 }

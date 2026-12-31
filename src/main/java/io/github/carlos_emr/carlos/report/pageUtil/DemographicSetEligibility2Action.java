@@ -30,6 +30,10 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
+import java.util.Set;
+import java.util.LinkedHashSet;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import io.github.carlos_emr.carlos.report.data.ReportCohortAccessResolver;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -60,30 +64,36 @@ public class DemographicSetEligibility2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request), "_report", "w", null)) {
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(actor, "_report", "w", null)) {
             throw new SecurityException("missing required sec object (_report)");
         }
 
-        String[] s = request.getParameterValues("demoNo");
+        String[] selection = request.getParameterValues("demoNo");
+        if (selection == null) return SUCCESS;
+        Set<Integer> patients = new LinkedHashSet<>();
+        for (String raw : selection) {
+            String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(raw);
+            if (patient == null || !securityInfoManager.hasPrivilege(actor, "_report", "w", patient)) {
+                throw new SecurityException("Invalid or inaccessible patient");
+            }
+            patients.add(Integer.valueOf(patient));
+        }
+        // Check the entire selection, including chart locks and active site/team scope, before any write.
+        if (!ReportCohortAccessResolver.withSecurityManager(securityInfoManager)
+                .filterAllowedDemographics(actor, patients, "_demographic", "w").containsAll(patients)) {
+            throw new SecurityException("Patient outside reporting scope");
+        }
         String setName = request.getParameter("setName");
         DemographicSets dsets = new DemographicSets();
-
-        if (request.getParameter("delete") != null && request.getParameter("delete").equals("Delete")) {
-            if (s != null) {
-                for (int i = 0; i < s.length; i++) {
-                    dsets.setDemographicDelete(setName, s[i]);
-                }
+        boolean delete = "Delete".equals(request.getParameter("delete"));
+        for (Integer patient : patients) {
+            if (delete) {
+                dsets.setDemographicDelete(setName, patient.toString());
+            } else {
+                dsets.setDemographicIneligible(setName, patient.toString());
             }
-        } else {
-
-            if (s != null) {
-                for (int i = 0; i < s.length; i++) {
-                    dsets.setDemographicIneligible(setName, s[i]);
-                }
-            }
-
         }
-
         return SUCCESS;
     }
 

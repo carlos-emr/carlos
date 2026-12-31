@@ -31,6 +31,12 @@
 package io.github.carlos_emr.carlos.util;
 
 import java.text.ParseException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -162,52 +168,34 @@ public class UtilDateUtilities {
         if (DOB == null) return (null);
         Locale resolvedLocale = dlocal != null ? dlocal : Locale.getDefault();
         ResourceBundle bundle = ResourceBundle.getBundle("oscarResources", resolvedLocale);
-        
-        // If as of date is before birth, return "Not born"
-        if (pointInTime.before(DOB)) {
+
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate birth = Instant.ofEpochMilli(DOB.getTime()).atZone(zone).toLocalDate();
+        LocalDate event = Instant.ofEpochMilli(pointInTime.getTime()).atZone(zone).toLocalDate();
+        if (event.isBefore(birth)) {
             return bundle.getString("global.notBorn");
         }
-
-        GregorianCalendar now = new GregorianCalendar();
-        now.setTime(pointInTime);
-        int curYear = now.get(Calendar.YEAR);
-        int curMonth = now.get(Calendar.MONTH) + 1;
-        int curDay = now.get(Calendar.DAY_OF_MONTH);
-
-        GregorianCalendar birthDate = new GregorianCalendar();
-        birthDate.setTime(DOB);
-        int birthYear = birthDate.get(Calendar.YEAR);
-        int birthMonth = birthDate.get(Calendar.MONTH) + 1;
-        int birthDay = birthDate.get(5);
-
-        int ageInYears = curYear - birthYear;
-        
-        if (curMonth > birthMonth || (curMonth == birthMonth && curDay >= birthDay)) {
-            ageInYears = curYear - birthYear;
-        } else {
-            ageInYears = curYear - birthYear - 1;
+        long days = ChronoUnit.DAYS.between(birth, event);
+        if (days < 14) {
+            return days + " " + bundle.getString("global.days");
         }
-        String result = ageInYears + " " + bundle.getString("global.years");
-
-        if (ageInYears < 2) {
-            int yearDiff = curYear - birthYear;
-            int ageInDays;
-            if (yearDiff == 2) {
-                ageInDays = (birthDate.getActualMaximum(Calendar.DAY_OF_YEAR) - birthDate.get(Calendar.DAY_OF_YEAR)) + now.get(Calendar.DAY_OF_YEAR) + 365;
-            } else if (yearDiff == 1) {
-                ageInDays = (birthDate.getActualMaximum(Calendar.DAY_OF_YEAR) - birthDate.get(Calendar.DAY_OF_YEAR)) + now.get(Calendar.DAY_OF_YEAR);
-            } else {
-                ageInDays = now.get(Calendar.DAY_OF_YEAR) - birthDate.get(Calendar.DAY_OF_YEAR);
-            }
-            if (ageInDays / 7 > 9) {
-                result = ageInDays / 30 + " " + bundle.getString("global.months");
-            } else if (ageInDays >= 14) {
-                result = ageInDays / 7 + " " + bundle.getString("global.weeks");
-            } else {
-                result = ageInDays + " " + bundle.getString("global.days");
-            }
+        if (days < 70) {
+            return days / 7 + " " + bundle.getString("global.weeks");
         }
-        return result;
+        long months = ChronoUnit.MONTHS.between(YearMonth.from(birth), YearMonth.from(event));
+        if (birth.plusMonths(months).isAfter(event)) {
+            months--;
+        }
+        return months < 24 ? months + " " + bundle.getString("global.months")
+                : months / 12 + " " + bundle.getString("global.years");
+    }
+
+    /** Inclusive upper bound for a date-only filter, including short and long DST days. */
+    public static Date endOfDay(Date date) {
+        if (date == null) return null;
+        ZoneId zone = ZoneId.systemDefault();
+        LocalDate day = Instant.ofEpochMilli(date.getTime()).atZone(zone).toLocalDate();
+        return Date.from(day.plusDays(1).atStartOfDay(zone).toInstant().minusMillis(1));
     }
 
 
@@ -277,20 +265,14 @@ public class UtilDateUtilities {
      * @return the number of months
      */
     public static int getNumMonths(Date dStart, Date dEnd) {
-        if (dStart == null || dEnd == null) return (0);
+        if (dStart == null || dEnd == null || dEnd.before(dStart)) return 0;
 
-        int i = 0;
-        Calendar calendar = Calendar.getInstance();
-        calendar.setTime(dStart);
-        while (calendar.getTime().before(dEnd) || calendar.getTime().equals(dEnd)) {
-            calendar.add(Calendar.MONTH, 1);
-            i++;
-        }
-        i--;
-        if (i < 0) {
-            i = 0;
-        }
-        return i;
+        ZoneId zone = ZoneId.systemDefault();
+        ZonedDateTime start = Instant.ofEpochMilli(dStart.getTime()).atZone(zone);
+        ZonedDateTime end = Instant.ofEpochMilli(dEnd.getTime()).atZone(zone);
+        long months = ChronoUnit.MONTHS.between(YearMonth.from(start), YearMonth.from(end));
+        // Clamp a missing anniversary to month end only for that month. Retain the time for lab intervals.
+        return Math.toIntExact(start.plusMonths(months).isAfter(end) ? months - 1 : months);
     }
 
 

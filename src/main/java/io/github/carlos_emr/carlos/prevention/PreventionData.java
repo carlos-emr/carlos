@@ -319,6 +319,12 @@ public class PreventionData {
         return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
     }
 
+    /** An edit with no selected status must not silently turn an imported unknown into a dose. */
+    public static boolean hasUnknownStatus(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention != null && prevention.getRefusedRawValue() < 0;
+    }
+
     /** Whether an authorized edit retains the recorded vaccine, lot and date at its original precision. */
     public static boolean matchesRecordedLot(String id, String generic, String brand, String lot, String day) {
         Prevention prevention = preventionDao.find(Integer.parseInt(id));
@@ -511,6 +517,10 @@ public class PreventionData {
             String preventionType, Integer demographicId) {
         ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
         requireExactDateMaps(rows);
+        // Reports that assume a known status must not count an unclassified import as a dose.
+        if (rows.stream().anyMatch(row -> "-1".equals(row.get("refused")))) {
+            throw new PreventionSourceUnavailableException(new IllegalStateException("Unknown prevention status"));
+        }
         return rows;
     }
 
@@ -602,7 +612,7 @@ public class PreventionData {
         for (Prevention prevention : preventions) {
             Map<String, Object> h = new HashMap<String, Object>();
             h.put("id", prevention.getId().toString());
-            h.put("refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+            h.put("refused", String.valueOf(prevention.getRefusedRawValue()));
             h.put("type", prevention.getPreventionType());
             h.put("provider_no", prevention.getProviderNo());
             if (!StringUtils.isEmpty(prevention.getProviderNo())) {
@@ -818,7 +828,7 @@ public class PreventionData {
                 h.put("cds_imported", imported);
                 addToHashIfNotNull(h, "preventionType", prevention.getPreventionType());
                 addToHashIfNotNull(h, "deleted", prevention.isDeleted() ? "1" : "0");
-                addToHashIfNotNull(h, "refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+                addToHashIfNotNull(h, "refused", String.valueOf(prevention.getRefusedRawValue()));
                 addToHashIfNotNull(h, "next_date", UtilDateUtilities.DateToString(prevention.getNextDate(), "yyyy-MM-dd"));
                 addToHashIfNotNull(h, "never", prevention.isNever() ? "1" : "0");
                 addToHashIfNotNull(h, "creator", prevention.getCreatorProviderNo());
