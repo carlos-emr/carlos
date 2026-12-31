@@ -676,8 +676,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only POST, as the page sends them. Covered by
                     // QuickBillingBCSessionFormUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    // Document manager: read methods permit GET; addIncomingDocument is POST-only.
-                    "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",
@@ -909,18 +907,6 @@ class MutatorActionGetRejectionContractUnitTest {
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "HEAD");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("ManageDocumentController should reject unsafe methods for addIncomingDocument")
-    void shouldRejectUnsafeMethod_forManageDocumentAddIncomingDocumentDispatch(String httpMethod)
-            throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                "_edoc",
-                "w",
-                httpMethod,
-                Map.of("method", "addIncomingDocument"));
-    }
 
     @ParameterizedTest
     @ValueSource(strings = {"update", "copy"})

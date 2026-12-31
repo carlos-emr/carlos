@@ -73,7 +73,7 @@
 
   /** Only the server's own document links are drawn: a path within the application. */
   function safePath(path) {
-    return typeof path === 'string' && /^\/documentManager\/ManageDocument\?/.test(path) ? path : '';
+    return typeof path === 'string' && /^\/documentManager\/ManageDocumentDisplay\?/.test(path) ? path : '';
   }
 
   /**

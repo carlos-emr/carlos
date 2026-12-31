@@ -482,10 +482,10 @@ test('shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument', asyn
             document.querySelector('#document_100 #labdoc_100').appendChild(form);
         });
         const requests = [];
-        await page.route('**/documentManager/ManageDocument', route => {
+        await page.route('**/documentManager/ManageDocumentRemoveProviderLink', route => {
             const data = new URLSearchParams(route.request().postData());
             const provider = data.get('providerNo');
-            requests.push([route.request().method(), data.get('method'), data.get('docType'), data.get('docId'), provider]);
+            requests.push([route.request().method(), data.get('docType'), data.get('docId'), provider]);
             if (provider === '999998') leave(state, 'DOC:100');
             return route.fulfill({json: {success: true, accepted: true, document: 100,
                 linkedProviders: provider === '999998' ? [] : [{providerNo: '999998', status: 'N'}]}});
@@ -504,8 +504,8 @@ test('shouldRemoveOnlyTheSelectedProvidersPreview_afterUnlinkingADocument', asyn
         state.answer = ({page, query}) => { replay.push([page, query.get('searchProviderNo'), query.get('status')]); };
         await unlink('#unlink-selected');
         assert.deepEqual(requests, [
-            ['POST', 'removeLinkFromDocument', 'DOC', '100', '999997'],
-            ['POST', 'removeLinkFromDocument', 'DOC', '100', '999998']
+            ['POST', 'DOC', '100', '999997'],
+            ['POST', 'DOC', '100', '999998']
         ]);
         assert.deepEqual(replay[0], [1, '999998', 'N']);
         assert.deepEqual(await shownItems(page), ['DOC:101', 'HL7:100']);

@@ -51,7 +51,7 @@ public class EconsultBlockLoader implements ChartSpaceBlockLoader {
                 consultationManager.getEconsultDocuments(info, demographicNo))) {
             rows.add(new RowBlockDto.Row(EconsultReports.reportTitle(report), "",
                     RowBlockDto.isoDay(EconsultReports.reportDate(report)), "",
-                    "/documentManager/ManageDocument?method=display&doc_no=" + report.getDocumentNo(), List.of()));
+                    "/documentManager/ManageDocumentDisplay?doc_no=" + report.getDocumentNo(), List.of()));
         }
         return RowBlockDto.of(rows);
     }

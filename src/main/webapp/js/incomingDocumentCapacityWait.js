@@ -6,13 +6,13 @@
     // a mutation. Leaving/changing the preview disposes its outstanding timer.
     if (!document.getElementById('incomingDocumentCapacityWait')) return;
     var url = new URL(window.location.href);
-    if (!/\/documentManager\/ManageDocument$/.test(url.pathname)
-            || !['viewIncomingDocPageAsPdf', 'viewIncomingDocPageAsImage'].includes(url.searchParams.get('method'))
+    var preview = /\/documentManager\/ManageDocumentViewIncomingPage(Pdf|Image)$/.exec(url.pathname);
+    if (!preview
             || !/^\d+$/.test(url.searchParams.get('queueId') || '')
             || !/^[1-9]\d*$/.test(url.searchParams.get('curPage') || '1')
             || !url.searchParams.get('pdfName') || !url.searchParams.has('pdfDir')) return;
     // One bounded key per preview mode, never a patient/file name or request URL.
-    var key = 'carlos.incomingPreview.capacity.' + url.searchParams.get('method');
+    var key = 'carlos.incomingPreview.capacity.' + preview[1];
     var attempt = 0;
     try {
         attempt = Math.min(3, Math.max(0, Number(window.sessionStorage.getItem(key)) || 0));

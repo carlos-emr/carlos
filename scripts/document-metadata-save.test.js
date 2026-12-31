@@ -33,7 +33,7 @@ function fixture(host = 'inbox') {
             const input = node('INPUT', elementId); Object.assign(input, {name, value, type});
             form.elements.push(input); form.elements[name] = input; form.appendChild(input); return input;
         };
-        add('documentId', id); add('method', host === 'multipage' ? 'documentUpdate' : 'documentUpdateAjax');
+        add('documentId', id);
         add('demog', '77', 'hidden', 'demofind' + id);
         add('demofindName', 'FAKE-Patient, Pat', 'hidden', 'demofindName' + id);
         add('observationDate', '2026-01-20', 'text'); add('documentDescription', 'Original draft', 'text');
@@ -129,10 +129,10 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
     test(host + ': actual save handler waits for confirmed JSON, preserves payload and initial disabled controls', async () => {
         const f = fixture(host); assert.equal(f.save(), false); assert.equal(f.requests.length, 1); unchanged(f);
         const data = new URLSearchParams(f.requests[0].options.body);
-        assert.equal(data.get('documentId'), '42'); assert.equal(data.get('method'), 'documentUpdateAjax');
+        assert.equal(data.get('documentId'), '42');
         assert.equal(data.get('demog'), '77'); assert.equal(data.get('documentDescription'), 'Original draft');
         assert.equal(f.requests[0].options.headers['CSRF-TOKEN'], f.csrf.value);
-        assert.equal(f.requests[0].url, '/carlos/documentManager/ManageDocument');
+        assert.equal(f.requests[0].url, '/carlos/documentManager/ManageDocumentUpdate');
         assert(f.nodes.get('save42').disabled); assert(f.nodes.get('readonly42').disabled);
         await f.answer(0); assert.equal(f.nodes.get('saved42').value, 'true');
         assert.equal(f.nodes.get('saveSucessMsg_42').style.display, ''); assert.equal(f.nodes.get('save42').disabled, false);
@@ -299,7 +299,7 @@ test('explicit queue rejection offers queue-only retry with the exact original b
     f.save(true); assert.equal(f.requests.length, 3);
     assert.equal(f.requests[2].options.body, f.requests[1].options.body);
     assert.equal(f.requests[2].options.headers['CSRF-TOKEN'], f.csrf.value);
-    assert.equal(f.requests.filter(request => request.url.endsWith('/ManageDocument')).length, 1);
+    assert.equal(f.requests.filter(request => request.url.endsWith('/ManageDocumentUpdate')).length, 1);
     await f.answer(2, {body: {success: true, accepted: true, document: 42}}); assert(f.calls.length > 0);
 });
 for (const change of ['network', 'HTML', 'patient', 'token', 'pagehide']) {

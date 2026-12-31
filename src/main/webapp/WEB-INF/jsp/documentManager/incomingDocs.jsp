@@ -567,8 +567,8 @@
             if (totalPage == 0) {
                 alert("<fmt:message key="dms.incomingDocs.selectDocumentFirst"/>");
             } else {
-                var url = '${carlos:forJavaScript(ctx)}/documentManager/ManageDocument?method=displayIncomingDocs'
-                    + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
+                var url = '${carlos:forJavaScript(ctx)}/documentManager/ManageDocumentDisplayIncoming'
+                    + '?pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
                 popupPage(700, 960, url);
             }
         }
@@ -679,11 +679,11 @@
                 document.getElementById('pgnum').innerHTML = pn + ' of <span class="<%= numOfPage > 1 ? "multiPage" : "singlePage" %>">' + totalPage + '</span>';
 
                 if (document.PdfInfoForm.imageType.value === "Pdf") {
-                    url = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewIncomingDocPageAsPdf'
-                        + '&curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName) + "#view=fitV";
+                    url = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentViewIncomingPagePdf'
+                        + '?curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName) + "#view=fitV";
                 } else {
-                    url = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewIncomingDocPageAsImage'
-                        + '&curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
+                    url = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentViewIncomingPageImage'
+                        + '?curPage=' + pn + '&pdfDir=' + encodeURIComponent(pdfDir) + '&queueId=' + queueId + '&pdfName=' + encodeURIComponent(pdfName);
                 }
                 document.getElementById('docdisp').innerHTML = '<iframe	src="' + url + '"  width="' + (width) + '" height="' + (height) + '" ></iframe>';
             }
@@ -1138,11 +1138,10 @@
                     <fmt:message key="faxAnnotateViewer.status.documentServerBusy" var="incomingWaitMessage"/>
                     <fmt:message key="faxAnnotateViewer.alert.saveUnconfirmed" var="incomingUnconfirmedMessage"/>
                     <fmt:message key="faxAnnotateViewer.status.saving" var="incomingSavingMessage"/>
-                    <form id="forms_" method="post" action="ManageDocument" data-incoming-filing="true"
+                    <form id="forms_" method="post" action="ManageDocumentAddIncoming" data-incoming-filing="true"
                           data-saving-message="<carlos:encode value='${incomingSavingMessage}' context="htmlAttribute"/>"
                           data-wait-message="<carlos:encode value='${incomingWaitMessage}' context="htmlAttribute"/>"
                           data-unconfirmed-message="<carlos:encode value='${incomingUnconfirmedMessage}' context="htmlAttribute"/>">
-                        <input type="hidden" name="method" value="addIncomingDocument"/>
                         <input type="hidden" name="pdfDir" value="<carlos:encode value='<%= pdfDir %>' context="htmlAttribute"/>">
                         <input type="hidden" name="pdfName" value="<carlos:encode value='<%= pdfName %>' context="htmlAttribute"/>">
                     <input type="hidden" name="sourceRevision" value="<carlos:encode value='<%= sourceRevision %>' context="htmlAttribute"/>">

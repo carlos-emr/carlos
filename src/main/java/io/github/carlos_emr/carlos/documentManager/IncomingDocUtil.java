@@ -88,6 +88,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public final class IncomingDocUtil {
     private static final String INCOMING_DOCUMENT_DIR_PROPERTY = "INCOMINGDOCUMENT_DIR";
+    private static final Set<String> FOLDERS = Set.of("Fax", "Mail", "File", "Refile");
     private static final Logger logger = MiscUtils.getLogger();
     /**
      * Validates that a request-controlled path segment is exactly one path
@@ -98,12 +99,14 @@ public final class IncomingDocUtil {
         return PathValidationUtils.validatePathComponent(pathComponent, label);
     }
 
+    /** Whether a queue has a folder of this name. */
+    public static boolean isFolder(String pdfDir) {
+        return pdfDir != null && FOLDERS.contains(pdfDir);
+    }
+
     private static String validateIncomingDocumentDir(String pdfDir) {
         String validatedPdfDir = validatePathComponent(pdfDir, "pdfDir");
-        if (validatedPdfDir.equals("Fax")
-                || validatedPdfDir.equals("Mail")
-                || validatedPdfDir.equals("File")
-                || validatedPdfDir.equals("Refile")) {
+        if (isFolder(validatedPdfDir)) {
             return validatedPdfDir;
         }
         throw new IllegalArgumentException("Invalid pdfDir: must be one of Fax, Mail, File, or Refile");

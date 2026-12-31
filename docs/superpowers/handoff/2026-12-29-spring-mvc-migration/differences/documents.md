@@ -22,6 +22,10 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   Recordings: none.
 - documents-8 The button "File" of the list of a patient's reports (`/lab/ViewDemographicLab` without a patient) files the ticked reports and documents, and says so when it is refused. Before, every try ended with 400 (DEF-084).
   Test: `scripts/lab-list-file.test.js`. Recordings: the script of the page.
+- documents-9 Reading a stored document. Each view has its own address below `/documentManager/ManageDocument…`; `ManageDocument?method=display` stays for other programs. They answer GET only, `/documentManager/PatientName` also POST.
+  A missing or unreadable number answers 400, a page that the document does not have 404 (both 500 before), and a document whose file is gone 500 instead of an empty page (DEF-086). In the preview of incoming documents a name with
+  parts of a path answers 403. The name of a patient that the inbox adds to its list is shown as text. Test: `DocumentDisplayControllerUnitTest`, `DocumentInformationControllerUnitTest`, `IncomingDocumentPreviewControllerUnitTest`,
+  `StoredDocumentAccessUnitTest`. Recordings: the addresses in lists of documents, notes, ticklers and the inbox; POST on these addresses (405).
 
 ## Found, not changed
 

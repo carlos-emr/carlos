@@ -39,7 +39,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 /**
  * POST-only endpoint that refiles a document to a different queue. Replaces
  * the GET-triggerable scriptlet in the legacy {@code documentBrowser.jsp}.
- * {@code ManageDocumentController.refileDocumentAjax} handles the AJAX-from-UI
+ * {@code /documentManager/ManageDocumentRefile} handles the AJAX-from-UI
  * path; this action is the redirect-after-post equivalent used by
  * documentBrowser's full-page submit flow.
  *

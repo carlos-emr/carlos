@@ -100,8 +100,8 @@ async function workflow(s) {
     `rx/ViewPrint?${patientQuery(patient)}`,
     `rx/ViewPrintDrugProfile2?${patientQuery(patient)}`,
     `encounter/oscarConsultationRequest/printPdf2?requestId=${ids.consult}&${patientQuery(patient)}`,
-    `documentManager/ManageDocument?method=viewDocPage&doc_no=${ids.doc}&curPage=1`,
-    `documentManager/ManageDocument?method=display&doc_no=${ids.doc}`,
+    `documentManager/ManageDocumentViewPage?doc_no=${ids.doc}&curPage=1`,
+    `documentManager/ManageDocumentDisplay?doc_no=${ids.doc}`,
     'hospitalReportManager/PrintHRMReport?hrmReportId=1',
     'report/DownloadLetter',
     'report/DownloadStarterLetter',
@@ -111,14 +111,14 @@ async function workflow(s) {
 
   await s.step('control: the full-privilege login is served the PDF routes that have data (including the stored document\'s own file and page image), and the label/chart PDFs are served to _demographic holders', async () => {
     const unserved = [];
-    for (const route of [`documentManager/ManageDocument?method=viewDocumentInfo&doc_no=${ids.doc}`, preventionPrint(),
+    for (const route of [`documentManager/ManageDocumentViewInformation?doc_no=${ids.doc}`, preventionPrint(),
       `encounter/oscarConsultationRequest/printPdf2?requestId=${ids.consult}&${patientQuery(patient)}`, `lab/CA/ALL/PrintPDF?segmentID=${labNo}&providerNo=${provider}`]) {
       if (classify(await get('full', route)) !== 'served') unserved.push(route.split('?')[0]);
     }
     // The binary document routes the restricted logins are refused on below: the same URLs must deliver the file to the full login.
-    const file = await get('full', `documentManager/ManageDocument?method=display&doc_no=${ids.doc}`);
+    const file = await get('full', `documentManager/ManageDocumentDisplay?doc_no=${ids.doc}`);
     if (!(file.pdf && file.found.includes(`${tag}-doc`))) unserved.push(`document file (display) -> ${file.status}`);
-    const image = await get('full', `documentManager/ManageDocument?method=viewDocPage&doc_no=${ids.doc}&curPage=1`);
+    const image = await get('full', `documentManager/ManageDocumentViewPage?doc_no=${ids.doc}&curPage=1`);
     if (!(image.status === 200 && /^image\//.test(image.type) && image.length > 0)) unserved.push(`document page image (viewDocPage) -> ${image.status}`);
     // Every URL the restricted logins must be refused on is NOT refused to the full login, so an always-403 route
     // (HRM print, letter download: their gate runs before any record lookup) cannot pass the sweep below.

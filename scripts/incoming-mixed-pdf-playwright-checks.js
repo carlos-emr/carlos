@@ -82,7 +82,7 @@ async function workflow(s) {
   if(await page.locator('#imageTypeList').inputValue()!=='Image')await reload(()=>page.locator('#imageTypeList').selectOption('Image'));
   async function preview(number,id,turns=0) {
     const awaitedName=await page.locator('form[name="PdfInfoForm"] input[name="pdfName"]').inputValue();
-    const ready=page.waitForResponse(response=>{const url=new URL(response.url());return url.pathname.endsWith('/documentManager/ManageDocument')&&url.searchParams.get('method')==='viewIncomingDocPageAsImage'&&url.searchParams.get('pdfName')===awaitedName&&url.searchParams.get('curPage')===String(number);},{timeout:45000});
+    const ready=page.waitForResponse(response=>{const url=new URL(response.url());return url.pathname.endsWith('/documentManager/ManageDocumentViewIncomingPageImage')&&url.searchParams.get('pdfName')===awaitedName&&url.searchParams.get('curPage')===String(number);},{timeout:45000});
     ready.catch(()=>{});
     await page.locator('#SelectPageList').selectOption(String(number));const response=await ready;
     h.assert(response.status()===200&&response.headers()['content-type']?.startsWith('image/png'),'Native incoming preview failed');

@@ -108,13 +108,13 @@ async function workflow(s) {
   const routes = ids => ({
     master: `demographic/DemographicEdit?demographic_no=${ids.demo}`,
     docReport: `documentManager/ViewDocumentReport?function=demographic&functionid=${ids.demo}`,
-    docPage: `documentManager/ManageDocument?method=viewDocumentInfo&doc_no=${ids.doc}`,
+    docPage: `documentManager/ManageDocumentViewInformation?doc_no=${ids.doc}`,
     docShow: `documentManager/ViewShowDocument?segmentID=${ids.doc}&providerNo=${provider}`,
     rxPatient: `rx/choosePatient?${patientQuery(ids.demo)}`,
     rxScript: `rx/ViewStaticScript2?${patientQuery(ids.demo)}`,
     chartPrint: `OscarChartPrint?demographicNo=${ids.demo}`,
     label: `demographic/printDemoLabelAction?demographic_no=${ids.demo}`,
-    demoName: `documentManager/ManageDocument?method=getDemoNameAjax&demo_no=${ids.demo}`,
+    demoName: `documentManager/PatientName?demo_no=${ids.demo}`,
     pharmacy: `rx/patientPharmacies?demographicNo=${ids.demo}`,
   });
   const pinned = ['master', 'docReport', 'docPage', 'docShow', 'rxPatient', 'rxScript', 'chartPrint', 'label', 'demoName', 'pharmacy'];
@@ -160,7 +160,7 @@ async function workflow(s) {
     ['label print settings (patient name)', (ids, demoNo) => `demographic/ViewDemographicLabelPrintSetting?${patientQuery(demoNo)}`, 'name'],
     ['patient search results (name, DOB, address, HIN, chart no.)', (ids, demoNo) => `demographic/DemographicSearch?search_mode=search_name&keyword=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&ptstatus=active&orderby=last_name&limit1=0&limit2=20`, 'search'],
     ['note revision history by note id', (ids, demoNo) => `CaseManagementEntry?method=history&noteId=${ids.note}&${patientQuery(demoNo)}`, 'note'],
-    ['document description search (all patients)', () => `documentManager/ManageDocument?method=searchDocumentDescriptions&term=${encodeURIComponent(marker)}`, 'doc'],
+    ['document description search (all patients)', () => `documentManager/ManageDocumentSearchDescriptions?term=${encodeURIComponent(marker)}`, 'doc'],
     ['patient tickler list page', (ids, demoNo) => `tickler/ViewTicklerDemoMain?demoview=${demoNo}`, 'tickler'],
     ['schedule quick search (JSON name, DOB, HIN, phone, address)', (ids, demoNo) => `demographic/SearchDemographic?query=${encodeURIComponent(demoNo === openIds.demo ? marker : lockedName)}&outofdomain=true`, 'search'],
   ];

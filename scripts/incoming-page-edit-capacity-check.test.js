@@ -35,7 +35,7 @@ test('wait fixture encodes frozen fields and loads the installed script from its
   assert.equal((html.match(/name="provider"/g) || []).length, 2);
   assert.ok(html.includes('&quot;&gt;&lt;script&gt;untrusted&lt;/script&gt;'));
   assert.match(html, /id="incoming-page-edit-cancel" href="\/carlos\/documentManager\/ViewIncomingDocs\?queueId=1&amp;pdfDir=File&amp;pdfNo=2&amp;pdfPageNumber=1"/);
-  assert.throws(() => waitingPage(fields, 'https://local/carlos/documentManager/ManageDocument'));
+  assert.throws(() => waitingPage(fields, 'https://local/carlos/documentManager/ManageDocumentAddIncoming'));
 });
 
 for (const [key, value] of [['pdfNo', '0'], ['pdfNo', '1&pdfAction=DeletePDF'], ['queueList', '2'], ['pdfDir', 'Fax']]) {

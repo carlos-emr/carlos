@@ -650,7 +650,7 @@
 
                                 <td>
                                     <%
-                                        String url = "ManageDocument?method=display&doc_no=" + curdoc.getDocId() + "&providerNo=" + user_no;
+                                        String url = "ManageDocumentDisplay?doc_no=" + curdoc.getDocId() + "&providerNo=" + user_no;
                                     %>
                                     <a <%=curdoc.getStatus() == 'D' ? "style='text-decoration:line-through'" : ""%>
                                             href="javascript:void(0);"

@@ -341,6 +341,9 @@ class ConsultationWebServiceRegressionTest extends io.github.carlos_emr.carlos.t
             List<ConsultationAttachmentTo1> attachments = service.getRequestAttachments(456, 999, true);
 
             assertThat(attachments).extracting(ConsultationAttachmentTo1::getDocumentNo).containsExactly(10);
+            // Other programs open this address, so it stays to the letter.
+            assertThat(attachments).extracting(ConsultationAttachmentTo1::getUrl)
+                    .containsExactly("documentManager/ManageDocument?method=display&doc_no=10");
             eDocUtil.verify(() -> EDocUtil.listDocs(any(), eq("999"), any(), anyBoolean()), never());
         }
     }

@@ -122,7 +122,7 @@ class DocumentWordBoxesUnitTest {
      * numbers, and because those numbers were derived from the same mistaken assumption as the
      * code, the test certified a real defect as correct behaviour for as long as it existed.
      * The renderer used here is the one that produces the page images the viewer displays
-     * (see {@code ManageDocumentController} showPage), so agreement with it is the property that
+     * (see {@code DocumentPagePictureService}), so agreement with it is the property that
      * actually matters — a wrong box means a highlight snapping onto unrelated text, which is
      * then composed into a filed and faxed copy.
      */

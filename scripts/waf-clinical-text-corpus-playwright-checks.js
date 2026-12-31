@@ -994,7 +994,7 @@ function rows(s, ctx) {
   };
 
   all['manage-document'] = () => {
-    // The stored-document viewer's Save rewrites the document's description (documentUpdateAjax).
+    // The stored-document viewer's Save rewrites the document's description (ManageDocumentUpdate).
     let docs = null;
     const { route } = FACTS['manage-document'];
     // The description is a single-line <input> over a 255-character column.

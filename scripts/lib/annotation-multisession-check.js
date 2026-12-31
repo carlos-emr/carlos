@@ -35,7 +35,7 @@ async function checkAnnotationSessions(browser, config, fixtureFile) {
       const page = await h.login(context, users[index], h.createRecorder());
       const session = {page, document: Number(documents[index]), active: new Set(), peak: 0, failures: [], busy: 0};
       sessions.push(session);
-      const resource = request => /\/DocumentTextBoxes\?|method=showPage/.test(request.url());
+      const resource = request => /\/DocumentTextBoxes\?|\/ManageDocumentShowPage\?/.test(request.url());
       page.on('request', request => {
         if (!resource(request)) return;
         const url = new URL(request.url());
@@ -85,7 +85,7 @@ async function checkAnnotationSessions(browser, config, fixtureFile) {
     // annotation opening and fax staging. The active UI-only fax account prerequisite
     // prevents the earlier no-account refusal from hiding a missing patient guard.
     const forbidden = [
-      ['cached image', `/documentManager/ManageDocument?method=showPage&doc_no=${fixture.deniedDocumentId}&page=1&dpi=96`],
+      ['cached image', `/documentManager/ManageDocumentShowPage?doc_no=${fixture.deniedDocumentId}&page=1&dpi=96`],
       ['text boxes', `/documentManager/DocumentTextBoxes?docId=${fixture.deniedDocumentId}&page=1`],
       ['annotation viewer', `/documentManager/AnnotateDocument?docId=${fixture.deniedDocumentId}`],
       ['Split viewer', `/oscarMDS/ViewSplit?document=${fixture.deniedDocumentId}&queueID=0&demoName=`],

@@ -254,8 +254,8 @@
     else
         numOfPageStr = (new Integer(numOfPage)).toString();
     String cp = request.getContextPath();
-    String url = cp + "/documentManager/ManageDocument?method=viewDocPage&doc_no=" + docId + "&curPage=1";
-    String url2 = cp + "/documentManager/ManageDocument?method=display&doc_no=" + docId;
+    String url = cp + "/documentManager/ManageDocumentViewPage?doc_no=" + docId + "&curPage=1";
+    String url2 = cp + "/documentManager/ManageDocumentDisplay?doc_no=" + docId;
     String currentDate = new SimpleDateFormat("yyyy-MM-dd").format(new Date());
 
     SecurityInfoManager securityInfoManager = SpringUtils.getBean(SecurityInfoManager.class);
@@ -664,7 +664,6 @@
                     </table>
 
                     <form id="forms_<carlos:encode value='<%= docId %>' context="htmlAttribute"/>" method="post" onsubmit="return updateDocument('forms_<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>');">
-                        <input type="hidden" name="method" value="documentUpdateAjax">
                         <input type="hidden" name="documentId" value="<carlos:encode value='<%= docId %>' context="htmlAttribute"/>">
                         <input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>">
                         <input type="hidden" name="curPage_<%=docId%>" id="curPage_<%=docId%>" value="1">

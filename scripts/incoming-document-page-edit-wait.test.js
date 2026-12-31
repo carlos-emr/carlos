@@ -42,7 +42,7 @@ test('pagehide cancels pending POST and restored history cannot replay it', () =
 for (const [name, options] of [
   ['unknown acceptance', {accepted: 'true'}],
   ['external endpoint', {action: 'https://external/carlos/documentManager/ViewIncomingDocs'}],
-  ['wrong endpoint', {action: 'https://local/carlos/documentManager/ManageDocument'}],
+  ['wrong endpoint', {action: 'https://local/carlos/documentManager/ManageDocumentAddIncoming'}],
   ['query endpoint', {action: 'https://local/carlos/documentManager/ViewIncomingDocs?pdfAction=DeletePDF'}],
   ['missing revision', {fields: [['CSRF-TOKEN', 'token'], ['pdfAction', 'DeletePDF']]}],
   ['duplicate revision', {fields: [['sourceRevision', 'a'.repeat(64)], ['sourceRevision', 'b'.repeat(64)], ['CSRF-TOKEN', 'token'], ['pdfAction', 'DeletePDF']]}],

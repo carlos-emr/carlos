@@ -53,7 +53,7 @@ import static org.mockito.Mockito.when;
  * {@link EDocUtil#getHtmlAnnotation(String)} (issue #3057, leaf #2656).
  *
  * <p>Both fragments are written into the page as HTML by
- * {@code ManageDocumentController#doViewDocumentInfo}, so each stored value in them must be
+ * {@code actions.DocumentInformationController}, so each stored value in them must be
  * HTML-encoded, and a value that is missing must print as nothing: the raw OWASP encoder turns
  * {@code null} into the four characters {@code null}, which then showed as a provider name, a
  * date or an annotation.</p>

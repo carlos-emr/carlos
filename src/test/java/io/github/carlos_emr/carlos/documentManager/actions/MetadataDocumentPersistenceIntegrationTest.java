@@ -95,7 +95,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
     }
 
     private MockHttpServletResponse save(MetadataFixture fixture, String providerNo, String description,
-                                         DocumentDao documentBean, PatientLabRoutingDao patientBean, boolean ajax, boolean routeProvider) {
+                                         DocumentDao documentBean, PatientLabRoutingDao patientBean, boolean routeProvider) {
         MockHttpServletRequest request = new MockHttpServletRequest(); request.setMethod("POST");
         request.setParameter("documentId", String.valueOf(fixture.documentId()));
         request.setParameter("demog", String.valueOf(fixture.patientId()));
@@ -115,13 +115,21 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
                 Class<?> type = call.getArgument(0);
                 if (type == DocumentDao.class) return documentBean;
                 if (type == PatientLabRoutingDao.class) return patientBean;
+                if (type == ProviderInboxRoutingDao.class) return withoutTheLockOfMariaDb(inbox);
                 if (type == SecurityInfoManager.class) return security;
                 return applicationContext.getBean(type);
             });
             ManageDocumentController action = newController(ManageDocumentController.class);
-            if (ajax) action.documentUpdateAjax(request, response); else action.documentUpdate(request, response);
+            action.documentUpdateAjax(request, response);
             return response;
         }
+    }
+
+    /** Removing the placeholder of an unassigned document takes a lock with a statement that H2 does not know. */
+    private static ProviderInboxRoutingDao withoutTheLockOfMariaDb(ProviderInboxRoutingDao inbox) {
+        ProviderInboxRoutingDao routes = mock(ProviderInboxRoutingDao.class, org.mockito.AdditionalAnswers.delegatesTo(inbox));
+        doReturn(true).when(routes).removeLinkFromDocument(anyString(), anyInt(), eq("0"));
+        return routes;
     }
 
     @Test void failureAfterRealProviderAndPatientRoutingRollsBackMetadataAndBothRoutes() throws Exception {
@@ -138,7 +146,7 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
                 throw new IllegalStateException("Injected failure after real route persistence");
             } : null);
         try {
-            MockHttpServletResponse response = save(fixture, "991811", "would roll back", documents, failing, false, true);
+            MockHttpServletResponse response = save(fixture, "991811", "would roll back", documents, failing, true);
             assertThat(response.getStatus()).isEqualTo(500); assertThat(persisted).isTrue();
             assertThat(new com.fasterxml.jackson.databind.ObjectMapper().readTree(response.getContentAsString()).path("accepted").asBoolean()).isFalse();
             transaction().executeWithoutResult(status -> {
@@ -166,9 +174,9 @@ class MetadataDocumentPersistenceIntegrationTest extends CarlosTestBase {
             return null;
         });
         try {
-            Future<MockHttpServletResponse> a = workers.submit(() -> save(fixture, "991811", "first session", first, patients, true, false));
+            Future<MockHttpServletResponse> a = workers.submit(() -> save(fixture, "991811", "first session", first, patients, false));
             assertThat(firstLocked.await(5, TimeUnit.SECONDS)).isTrue();
-            Future<MockHttpServletResponse> b = workers.submit(() -> save(fixture, "991812", "second session", second, patients, true, false));
+            Future<MockHttpServletResponse> b = workers.submit(() -> save(fixture, "991812", "second session", second, patients, false));
             assertThat(secondAttempt.await(5, TimeUnit.SECONDS)).isTrue();
             assertThatThrownBy(() -> b.get(150, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             releaseFirst.countDown();

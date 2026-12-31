@@ -31,17 +31,17 @@ async function recoveredPreviewBytes(context, response, mode) {
 
 /** Exercise both native incoming-preview modes using the workflow's owned PDF. */
 async function checkIncomingPreviewCapacity(session, page, ownedName, {onCaptured}={}) {
-  const pattern = '**/documentManager/ManageDocument?*';
+  const pattern = '**/documentManager/ManageDocumentViewIncomingPage*';
   const targets = new Set();
   const forwarded=new Set(),forwardFailures=[];
-  let method, attempts,captured;
+  let kind, attempts,captured;
   const matches = value => {
     const url = new URL(value);
-    return url.pathname.endsWith('/documentManager/ManageDocument')
-      && url.searchParams.get('method') === method && url.searchParams.get('pdfName') === ownedName;
+    return url.pathname.endsWith('/documentManager/ManageDocumentViewIncomingPage' + kind)
+      && url.searchParams.get('pdfName') === ownedName;
   };
   // Match the server's GET503 contract; production markup/encoding is separately
-  // verified by ManageDocument action tests. The script and final bytes are real.
+  // verified by IncomingDocumentPreviewControllerUnitTest. The script and final bytes are real.
   const scriptPath = new URL(`${session.config.baseUrl}/js/incomingDocumentCapacityWait.js`).pathname;
   const escapedPath = scriptPath.replace(/[&<>"']/g, char => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[char]));
   const busyHtml = '<!doctype html><html><body><p id="incomingDocumentCapacityWait" role="status">Waiting for document capacity.</p>'
@@ -58,7 +58,7 @@ async function checkIncomingPreviewCapacity(session, page, ownedName, {onCapture
           response=await route.fetch({maxRedirects:0,maxRetries:0,timeout:120000});
           const body=await response.body();acknowledged=true;
           captured={body,status:response.status(),headers:response.headers(),request:route.request()};
-          if(onCaptured&&method==='viewIncomingDocPageAsImage')onCaptured(route.request(),captured);
+          if(onCaptured&&kind==='Image')onCaptured(route.request(),captured);
           await route.fulfill({response,body});
         }catch(error){
           if(!acknowledged)retainFixtures(session.context);forwardFailures.push(error);
@@ -74,7 +74,7 @@ async function checkIncomingPreviewCapacity(session, page, ownedName, {onCapture
   let primary;
   try {
     for (const [mode, suffix, contentType] of [['Pdf', 'Pdf', 'application/pdf'], ['Image', 'Image', 'image/png']]) {
-      method = `viewIncomingDocPageAs${suffix}`; attempts = 0;captured=undefined;
+      kind = suffix; attempts = 0;captured=undefined;
       const ready = page.waitForResponse(response => matches(response.url()) && response.status() === 200
         && response.headers()['content-type']?.startsWith(contentType), {timeout: 120000});
       ready.catch(() => {}); // keep a failed UI action from leaving an unhandled waiter

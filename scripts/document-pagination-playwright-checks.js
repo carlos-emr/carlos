@@ -107,7 +107,7 @@ async function main() {
         for (const [action, pageNo] of [['next', 2], ['last', total], ['prev', total - 1], ['first', 1]]) {
           const responsePromise = viewer.waitForResponse((response) => {
             const url = new URL(response.url());
-            return response.status() === 200 && url.searchParams.get('method') === 'viewDocPage'
+            return response.status() === 200 && url.pathname.endsWith('/ManageDocumentViewPage')
               && url.searchParams.get('doc_no') === id
               && url.searchParams.get('curPage') === String(pageNo);
           }, { timeout: 120000 });

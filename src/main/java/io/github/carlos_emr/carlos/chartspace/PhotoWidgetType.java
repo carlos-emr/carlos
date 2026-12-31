@@ -47,7 +47,7 @@ import java.util.function.BiFunction;
  * <p>The photo shown is the newest of the patient's active "photo" documents that this widget filed
  * (source {@link ChartSpacePhotoPersister#SOURCE}) and that is stored as a JPEG, PNG or WebP image;
  * a photo filed elsewhere (a scanned photo in the document manager) is not taken for it. The page
- * draws it from the legacy document display ({@code documentManager/ManageDocument?method=display}),
+ * draws it from the document display ({@code documentManager/ManageDocumentDisplay}),
  * which checks the provider's access to the document's patient and audits every view, as opening it
  * from Documents does. Seeing it needs {@code _edoc r} for the patient; the bar's buttons need
  * {@code _edoc w}, which the page is told separately. No settings; at most one per layout. The stored

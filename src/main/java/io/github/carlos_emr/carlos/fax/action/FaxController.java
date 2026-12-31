@@ -275,7 +275,7 @@ public class FaxController extends PageSupport {
         if (TransactionType.DOCUMENT.name().equalsIgnoreCase(form.getTransactionType())) {
             try {
                 response.sendRedirect(request.getContextPath()
-                        + "/documentManager/ManageDocument?method=display&doc_no=" + form.getTransactionId());
+                        + "/documentManager/ManageDocumentDisplay?doc_no=" + form.getTransactionId());
             } catch (IOException e) {
                 throw new RuntimeException(e);
             }

@@ -557,8 +557,8 @@ async function workflow(s) {
     const unissued = await get('reportOnly', FILES.obec.url(seeds.obec.name), 'ObecDownload (unissued)');
     h.assert(unissued.status === 403 && unissued.fromApp, `Unissued OBEC marker answered HTTP ${unissued.status}, expected 403`);
     D.assertNothingServed(unissued, { label: '_report-only login: unissued OBEC marker', forbidden: [seeds.obec.bytes] });
-    // And the document manager refuses the login: it holds no _edoc (ManageDocument.display checks _edoc r first).
-    await expectRefused('reportOnly', 'documentManager/ManageDocument?method=display&doc_no=1', 'document manager display');
+    // And the document manager refuses the login: it holds no _edoc.
+    await expectRefused('reportOnly', 'documentManager/ManageDocumentDisplay?doc_no=1', 'document manager display');
   });
 
   // The ONLY assertion the finding breaks: this step carries no control or precondition (they are above).

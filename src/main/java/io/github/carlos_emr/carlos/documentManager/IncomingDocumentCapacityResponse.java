@@ -19,7 +19,6 @@ public final class IncomingDocumentCapacityResponse {
     public static final String CONTRACT_HEADER = "X-Carlos-Incoming-Filing";
     public static final String CONTRACT_VERSION = "bounded-v1";
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Set<String> QUEUES = Set.of("Fax", "Mail", "File", "Refile");
 
     private IncomingDocumentCapacityResponse() { }
 
@@ -33,7 +32,7 @@ public final class IncomingDocumentCapacityResponse {
     /** No submitted method, file name, clinical content or mutation parameters enter this GET. */
     public static String readOnlyUrl(HttpServletRequest request, String queue, String directory,
                                      String documentIndex, String page) {
-        if (!positiveId(queue) || directory == null || !QUEUES.contains(directory)) {
+        if (!positiveId(queue) || !IncomingDocUtil.isFolder(directory)) {
             throw new IllegalArgumentException("Invalid incoming queue location");
         }
         String next = request.getContextPath() + "/documentManager/ViewIncomingDocs?queueId=" + queue
@@ -365,7 +364,7 @@ public final class IncomingDocumentCapacityResponse {
         Writer out = response.getWriter();
         out.write("<!DOCTYPE html><html><body><p role=\"status\">" + Encode.forHtml(message)
                 + "</p><form method=\"post\" action=\""
-                + Encode.forHtmlAttribute(request.getContextPath() + "/documentManager/ManageDocument") + "\">");
+                + Encode.forHtmlAttribute(request.getContextPath() + "/documentManager/ManageDocumentAddIncoming") + "\">");
         for (Map.Entry<String, String[]> field : request.getParameterMap().entrySet()) {
             for (String value : field.getValue()) {
                 out.write("<input type=\"hidden\" name=\"" + Encode.forHtmlAttribute(field.getKey())

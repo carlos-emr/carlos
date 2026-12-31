@@ -62,7 +62,7 @@ async function workflow(s) {
   const f = new Findings(s.recorder);
   const step = f.stepper(s);
   // The seeded document row has no file behind it, so its viewer legitimately answers 500: fixture limit, not a finding.
-  f.ignoredPaths.push('/documentManager/ManageDocument');
+  f.ignoredPaths.push('/documentManager/ManageDocumentDisplay', '/documentManager/ManageDocumentViewPage');
   const E = (...names) => fieldIds(fields, ...names);
   const patient = E('patient last name', 'patient first name');
   let master;

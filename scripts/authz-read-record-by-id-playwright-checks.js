@@ -44,7 +44,7 @@ async function workflow(s) {
     ...(lab ? [[`lab/CA/ALL/ViewLabDisplay?segmentID=${lab[0]}&providerNo=${provider}`, lab[2]],
       [`lab/ViewDemographicLab?demographicNo=${lab[1]}`, null], [`lab/CA/ALL/ViewLabDisplayAjax?segmentID=${lab[0]}&providerNo=${provider}`, lab[2]]] : []),
     ...(hrm ? [[`hospitalReportManager/ViewDocList?demographic_no=${hrm[1]}`, null], [`hospitalReportManager/Display?id=${hrm[0]}`, null]] : []),
-    [`documentManager/ManageDocument?method=viewDocumentInfo&doc_no=${ids.doc}`, `${tag}-doc`],
+    [`documentManager/ManageDocumentViewInformation?doc_no=${ids.doc}`, `${tag}-doc`],
     [`documentManager/ViewShowDocument?segmentID=${ids.doc}&providerNo=${provider}`, `${tag}-doc`],
     [`documentManager/ViewDocumentReport?function=demographic&functionid=${patient}`, `${tag}-doc`],
     [`encounter/ViewConsultation?${patientQuery(patient)}`, null],

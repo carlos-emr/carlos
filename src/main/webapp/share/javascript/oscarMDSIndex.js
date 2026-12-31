@@ -735,7 +735,7 @@ function quickDocumentMutation(id, method) {
                 if (display && display.value === 'PDF') showPDF(id, contextpath);
                 else {
                     const image = document.getElementById('docImg_' + id);
-                    if (image) CarlosDocumentImages.load(image, contextpath + '/documentManager/ManageDocument?method=viewDocPage&doc_no=' + id + '&curPage=1&rand=' + Date.now());
+                    if (image) CarlosDocumentImages.load(image, contextpath + '/documentManager/ManageDocumentViewPage?doc_no=' + id + '&curPage=1&rand=' + Date.now());
                 }
                 message('saved', false);
             }
@@ -1516,8 +1516,8 @@ function getPatientNameFromPatientId(patientId) {
     if (pn && pn != null) {
         return pn;
     } else {
-        const url = contextpath + "/documentManager/ManageDocument";
-        const data = 'method=getDemoNameAjax&demo_no=' + patientId;
+        const url = contextpath + "/documentManager/PatientName";
+        const data = 'demo_no=' + patientId;
 
         postForm(url, data)
             .then(response => response.json())
@@ -1981,13 +1981,13 @@ function updatePatientDocLabNav(num, patientId) {
 }
 
 function createPatientDocLabEle(patientId, doclabid) {
-    const url = ctx + "/documentManager/ManageDocument";
+    const url = ctx + "/documentManager/PatientName";
     var safeId = parseInt(patientId, 10);
     if (isNaN(safeId)) {
         console.error('Invalid patientId passed to createPatientDocLabEle:', patientId);
         return;
     }
-    const data = 'method=getDemoNameAjax&demo_no=' + safeId;
+    const data = 'demo_no=' + safeId;
 
     postForm(url, data)
         .then(response => response.json())
@@ -2422,8 +2422,8 @@ function handleQueueListChange(queueListSelectElement, refileBtnElement) {
 function refileDoc(id) {
     const queueListEl = document.getElementById('queueList_' + id);
     const queueId = queueListEl.options[queueListEl.selectedIndex].value;
-    const url = contextpath + "/documentManager/ManageDocument";
-    const data = 'method=refileDocumentAjax&documentId=' + id + "&queueId=" + queueId;
+    const url = contextpath + "/documentManager/ManageDocumentRefile";
+    const data = 'documentId=' + id + "&queueId=" + queueId;
 
     postForm(url, data)
         .then(response => {
@@ -2575,7 +2575,7 @@ function showPDF(docid, cp) {
     //     width=getWidth()-650;
     // }
 
-    const url = cp + '/documentManager/ManageDocument?method=display&doc_no=' + encodeURIComponent(docid) + '&rand=' + Math.random() + '#view=fitV&page=1';
+    const url = cp + '/documentManager/ManageDocumentDisplay?doc_no=' + encodeURIComponent(docid) + '&rand=' + Math.random() + '#view=fitV&page=1';
 
     const container = document.getElementById('docDispPDF_' + docid);
     if (container) {
@@ -2605,7 +2605,7 @@ function showPageImg(docid, pn, cp) {
         showPDF(docid, cp);
     } else if (docid && pn && cp) {
         const e = document.getElementById('docImg_' + docid);
-        const url = cp + '/documentManager/ManageDocument?method=viewDocPage&doc_no=' + docid + '&curPage=' + pn;
+        const url = cp + '/documentManager/ManageDocumentViewPage?doc_no=' + docid + '&curPage=' + pn;
         if (e) CarlosDocumentImages.load(e, url);
     }
 }

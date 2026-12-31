@@ -740,7 +740,22 @@
 /documentManager/DocumentTextBoxes	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController#execute	right:_edoc:r	-
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
 /documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#execute	right:_edoc:r	noFax=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp prepareFax=view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
-/documentManager/ManageDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#execute	sign-in on-failure:error	displaySingleDoc=view:/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp error=view:/WEB-INF/jsp/error/failure.jsp nextIncomingDoc=view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
+/documentManager/ManageDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#displayForOtherPrograms	right:_edoc:r	forward:/documentManager/ManageDocumentDisplay
+/documentManager/ManageDocumentAddIncoming	POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#addIncomingDocument	right:_edoc:w	-
+/documentManager/ManageDocumentDisplay	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#display	right:_edoc:r	-
+/documentManager/ManageDocumentDisplayIncoming	GET	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController#display	right:_edoc:r	-
+/documentManager/ManageDocumentRefile	POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#refileDocumentAjax	right:_edoc:w	-
+/documentManager/ManageDocumentRemoveProviderLink	POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#removeLinkFromDocument	sign-in	-
+/documentManager/ManageDocumentSearchDescriptions	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#searchDescriptions	right:_edoc:w	-
+/documentManager/ManageDocumentShowPage	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#showPage	right:_edoc:r	-
+/documentManager/ManageDocumentUpdate	POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#documentUpdateAjax	sign-in	-
+/documentManager/ManageDocumentViewAnnotations	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#viewAnnotations	right:_edoc:r	-
+/documentManager/ManageDocumentViewDescription	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#viewDescription	right:_edoc:r	-
+/documentManager/ManageDocumentViewIncomingPageImage	GET	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController#viewPageAsImage	right:_edoc:r	-
+/documentManager/ManageDocumentViewIncomingPagePdf	GET	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController#viewPageAsPdf	right:_edoc:r	-
+/documentManager/ManageDocumentViewInformation	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#viewInformation	right:_edoc:r	-
+/documentManager/ManageDocumentViewPage	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentDisplayController#viewPage	right:_edoc:r	-
+/documentManager/PatientName	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationController#patientName	sign-in	-
 /documentManager/SaveAnnotatedDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController#execute	sign-in	-
 /documentManager/SplitDocument	POST	io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutationController#execute	sign-in	-
 /documentManager/ViewAddEditHtml	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentEditorController#editHtml	right:_edoc:w	view:/WEB-INF/jsp/documentManager/addedithtmldocument.jsp

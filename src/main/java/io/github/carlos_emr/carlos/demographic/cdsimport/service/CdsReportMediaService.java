@@ -52,7 +52,7 @@ import java.util.Locale;
  * other formats or to text, so it only confirms a declaration.
  *
  * <p>HTML is recognised but never published as HTML. The document viewer
- * ({@code ManageDocumentController.display}) renders a {@code text/html} document as a live page in
+ * ({@code DocumentDisplayController}) renders a {@code text/html} document as a live page in
  * the CARLOS origin, which is how a clinician's own upload is shown. Bytes from another system
  * must not run script there, so an HTML file stays an opaque document requiring review
  * ({@code CDS_REPORT_HTML_RETAINED_OPAQUE}), served as {@code application/octet-stream}, and HTML

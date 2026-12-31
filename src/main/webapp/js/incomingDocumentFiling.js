@@ -7,7 +7,7 @@
     if (!status) return;
     var endpoint = new URL(form.action, window.location.href);
     var context = window.location.pathname.split('/documentManager/')[0];
-    if (endpoint.origin !== window.location.origin || endpoint.pathname !== context + '/documentManager/ManageDocument'
+    if (endpoint.origin !== window.location.origin || endpoint.pathname !== context + '/documentManager/ManageDocumentAddIncoming'
             || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return;
     form.dataset.filingBound = 'true';
     var running = false, uncertain = false, inactive = false, cancelWait = null, pendingNavigation = null;

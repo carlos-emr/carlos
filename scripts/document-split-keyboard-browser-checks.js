@@ -67,7 +67,7 @@ async function withSplitter(body, {holdPictures = false, realClose = false} = {}
         const url = new URL(req.url, 'http://fixture');
         const send = (content, type, status = 200) => { res.writeHead(status, {'Content-Type': type}); res.end(content); };
         if (url.pathname === '/oscarMDS/ViewSplit') return send(splitHtml(), 'text/html; charset=UTF-8');
-        if (url.pathname === '/documentManager/ManageDocument') {
+        if (url.pathname === '/documentManager/ManageDocumentViewPage') {
             Promise.resolve(picturesShown).then(() => send(PAGE_IMAGE, 'image/gif'));
             return;
         }

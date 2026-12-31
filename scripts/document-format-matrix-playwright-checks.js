@@ -166,7 +166,7 @@ async function workflow(s) {
     record(sql.value(`SELECT COUNT(*) FROM providerLabRouting WHERE lab_type='DOC' AND lab_no=${stored.id}`)==='0',item.key+': eDoc upload unexpectedly routed to a provider');
     // Only PDFs have docNo checkboxes (they select files for PDF combining).
     // Every supported format has its own native display link instead.
-    const opener=report.locator('a[onclick*="ManageDocument"][onclick*="doc_no='+stored.id+'"]');
+    const opener=report.locator('a[onclick*="ManageDocumentDisplay"][onclick*="doc_no='+stored.id+'"]');
     await opener.waitFor({state:'visible'});
     h.assert(await opener.count()===1,'Stored upload has an ambiguous native display/download link');
     await closeOutputs();
@@ -280,8 +280,8 @@ async function workflow(s) {
     const mark=failureMark(s.recorder),previews=[];
     const observe=response=>{
       const url=new URL(response.url());
-      if(url.origin===new URL(s.config.baseUrl).origin&&url.pathname.endsWith('/documentManager/ManageDocument')
-          &&url.searchParams.get('method')==='viewDocPage'&&url.searchParams.get('doc_no')===stored.id&&url.searchParams.get('curPage')==='1')previews.push(response);
+      if(url.origin===new URL(s.config.baseUrl).origin&&url.pathname.endsWith('/documentManager/ManageDocumentViewPage')
+          &&url.searchParams.get('doc_no')===stored.id&&url.searchParams.get('curPage')==='1')previews.push(response);
     };
     s.context.on('response',observe);
     try {
@@ -298,7 +298,7 @@ async function workflow(s) {
         // This is an asserted failure to render deliberately malformed opaque
         // bytes, with a visible native fallback and the original still available.
         // It is neither an upload rejection nor content-validation evidence.
-        consumeExpectedFailure(s.recorder,mark,{status:500,method:'GET',path:/\/documentManager\/ManageDocument$/});
+        consumeExpectedFailure(s.recorder,mark,{status:500,method:'GET',path:/\/documentManager\/ManageDocumentViewPage$/});
       } else {
         h.assert(previews[0].status()===200&&await image.evaluate(node=>node.complete&&node.naturalWidth>0&&node.naturalHeight>0),'Valid Inbox PDF preview did not decode');
       }
@@ -312,7 +312,7 @@ async function workflow(s) {
     console.log('  Observed Inbox '+item.key+': native reopen/download and exact stored bytes checked');
   }
   await readInbox.close();
-  const previewErrors=s.recorder.badResponses.filter(entry=>entry.label==='matrix-inbox-output'&&new URL(entry.url).pathname.endsWith('/documentManager/ManageDocument'));
+  const previewErrors=s.recorder.badResponses.filter(entry=>entry.label==='matrix-inbox-output'&&/\/documentManager\/ManageDocument/.test(new URL(entry.url).pathname));
   record(previewErrors.length===0,'Inbox document preview returned HTTP errors: '+previewErrors.map(entry=>entry.status).join(','));
   h.assert(defects.length===0,'Document matrix failures: '+defects.join('; '));
 }

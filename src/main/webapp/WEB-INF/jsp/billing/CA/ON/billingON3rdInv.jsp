@@ -88,7 +88,7 @@
                 <c:when test="${invoiceModel.multisiteEnabled}">
                     <c:choose>
                         <c:when test="${invoiceModel.siteLogoAvailable}">
-            <img src="${pageContext.request.contextPath}/documentManager/ManageDocument?method=display&doc_no=<carlos:encode value="${invoiceModel.siteLogoId}" context="uriComponent"/>"/>
+            <img src="${pageContext.request.contextPath}/documentManager/ManageDocumentDisplay?doc_no=<carlos:encode value="${invoiceModel.siteLogoId}" context="uriComponent"/>"/>
                         </c:when>
                         <c:otherwise>
             <b><carlos:encode value="${invoiceModel.siteName}" context="html"/></b><br/>

@@ -143,7 +143,7 @@ async function workflow(s) {
   });
 
   await s.step('the template document opens with the template\'s content', async () => {
-    // The title link opens ManageDocument?method=display for the row's document in a popup.
+    // The title link opens ManageDocumentDisplay for the row's document in a popup.
     const title = report.locator(`a[onclick*="doc_no=${mineId}"][title]`).filter({ hasText: mine }).first();
     // Since #6970 the viewer renders stored HTML only in a sandboxed iframe#storedDocument (srcdoc), so
     // the viewer page has no body text of its own and the blank-page rule applies to the frame instead
@@ -152,7 +152,7 @@ async function workflow(s) {
       { context: s.context, recorder: s.recorder, label: 'provider-document', timeout: 20000, checkErrorPage: false });
     try {
       h.assert(isPopup, 'The template document did not open in its own viewer window');
-      h.assert(new URL(shown.url()).pathname.endsWith('/documentManager/ManageDocument'),
+      h.assert(new URL(shown.url()).pathname.endsWith('/documentManager/ManageDocumentDisplay'),
         'The template document opened outside the document viewer');
       const viewer = shown.locator('iframe#storedDocument');
       if (await viewer.count() !== 1) {

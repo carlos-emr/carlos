@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {recoveredPreviewBytes, capacityTarget, expectedCapacityConsole} = require('./lib/incoming-preview-capacity-check');
 const {checkIncomingPreviewCapacity}=require('./lib/incoming-preview-capacity-check');
-const destination = 'https://127.0.0.1/carlos/documentManager/ManageDocument?method=viewIncomingDocPageAsPdf&pdfName=owned.pdf';
+const destination = 'https://127.0.0.1/carlos/documentManager/ManageDocumentViewIncomingPagePdf?pdfName=owned.pdf';
 const pdf = Buffer.from('%PDF-1.7\n' + 'x'.repeat(120) + '\n%%EOF\n');
 function fixture({status = 200, mime = 'application/pdf', bytes = pdf, failBody = false} = {}) {
   let disposed = 0;
@@ -38,7 +38,7 @@ for (const [name, values] of [
 });
 const {PNG}=require('pngjs');const image=new PNG({width:20,height:30});image.data.fill(255);const png=PNG.sync.write(image);
 test('compatibility image read avoids the charset-corrupted CDP body and verifies the authorized PNG destination', async () => {
-  const f=fixture({mime:'image/png;charset=UTF-8',bytes:png});f.navigation.url=()=>destination.replace('AsPdf','AsImage');
+  const f=fixture({mime:'image/png;charset=UTF-8',bytes:png});f.navigation.url=()=>destination.replace('PagePdf','PageImage');
   f.navigation.body=async()=>Buffer.from(png.toString('utf8'),'utf8');
   assert.deepEqual(await recoveredPreviewBytes(f.context,f.navigation,'Image'),png);
   assert.equal(f.gets.length,1);assert.equal(f.gets[0].url,f.navigation.url());assert.equal(f.disposed(),1);

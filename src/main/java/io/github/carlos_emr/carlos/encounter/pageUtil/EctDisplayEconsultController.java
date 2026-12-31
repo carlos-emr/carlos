@@ -124,7 +124,7 @@ public class EctDisplayEconsultController extends EctDisplayController {
             String dateLabel = obsDate != null ? DateUtils.formatDate(obsDate, request.getLocale()) : "";
 
             String docUrl = "popupPage(700, 960, 'eConsultDoc" + doc.getDocumentNo() + "', '"
-                    + contextPath + "/documentManager/ManageDocument?method=display&doc_no="
+                    + contextPath + "/documentManager/ManageDocumentDisplay?doc_no="
                     + doc.getDocumentNo() + "'); return false;";
             item.setURL(docUrl);
             item.setDate(obsDate);

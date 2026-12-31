@@ -14,7 +14,7 @@ const root = path.join(__dirname, '..');
 const read = relative => fs.readFileSync(path.join(root, relative), 'utf8');
 const inboxScript = read('src/main/webapp/share/javascript/oscarMDSIndex.js');
 const queuePage = read('src/main/webapp/WEB-INF/jsp/oscarMDS/documentsInQueues.jsp');
-const DISPLAY = /^\/carlos\/documentManager\/ManageDocument\?method=display&doc_no=42&rand=[0-9.e-]+#view=fitV&page=1$/;
+const DISPLAY = /^\/carlos\/documentManager\/ManageDocumentDisplay\?doc_no=42&rand=[0-9.e-]+#view=fitV&page=1$/;
 
 /** One named function from a page, delimited by brace matching. */
 function functionSource(source, name) {

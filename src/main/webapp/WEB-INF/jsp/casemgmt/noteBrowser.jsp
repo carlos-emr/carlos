@@ -299,20 +299,20 @@
             var docinfo = document.getElementById('docinfo');
             if (curdocid != "0") {
                 var encodedId = encodeURIComponent(curdocid);
-                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=display&doc_no=' + encodedId;
+                var url2 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentDisplay?doc_no=' + encodedId;
                 docdisp.replaceChildren(buildPreviewIframe(url2, {
                     width: getWidth() - 40,
                     height: getHeight() - 50,
                     title: 'Document preview'
                 }));
 
-                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewDocumentDescription&doc_no=' + encodedId;
+                var url4 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentViewDescription?doc_no=' + encodedId;
                 docextrainfo.replaceChildren(buildPreviewIframe(url4, {
                     style: 'height:250px;width:100%;border:0;',
                     title: 'Document details'
                 }));
 
-                var url5 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocument?method=viewAnnotationAcknowledgementTickler&doc_no=' + encodedId;
+                var url5 = '<%=request.getContextPath()%>' + '/documentManager/ManageDocumentViewAnnotations?doc_no=' + encodedId;
                 docinfo.replaceChildren(buildPreviewIframe(url5, {
                     style: 'height:100px;width:100%;border:0;',
                     title: 'Document annotations, acknowledgements and ticklers'

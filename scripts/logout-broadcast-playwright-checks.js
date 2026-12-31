@@ -129,7 +129,7 @@ async function openStoredDocumentPopup(s) {
     documentList.waitForEvent('popup', { timeout: 20000 }),
     documentList.getByRole('link', { name: marker, exact: true }).click(),
   ]);
-  await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocument')
+  await popup.waitForURL(url => url.pathname.endsWith('/documentManager/ManageDocumentDisplay')
     && url.searchParams.get('doc_no') === documentNo, { timeout: 20000 });
   await popup.waitForLoadState('domcontentloaded');
   await assertAuthenticatedPage(popup, 'standalone HTML document viewer');

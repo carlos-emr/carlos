@@ -76,13 +76,13 @@ async function workflow(s) {
   });
   await s.step('Public does not bypass document-read privilege or the actual patient lock',async()=>{
     const paths=[new URL(otherReport.url()).pathname.replace(s.config.baseUrl.pathname,'')+new URL(otherReport.url()).search,
-      `/documentManager/ManageDocument?method=display&doc_no=${primary.id}`,
+      `/documentManager/ManageDocumentDisplay?doc_no=${primary.id}`,
       `/documentManager/ViewShowDocument?segmentID=${primary.id}`];
     for(const path of paths) {
       const result=await R.probe(denied.context,h.appUrl(s.config.baseUrl,path),{baseUrl:s.config.baseUrl});
       h.assert(R.refusedByApp(result),'A login without document-read rights accessed a Public list/view/download');
     }
-    for(const path of [`/documentManager/ManageDocument?method=display&doc_no=${patientDoc.id}`,`/documentManager/ViewShowDocument?segmentID=${patientDoc.id}`]) {
+    for(const path of [`/documentManager/ManageDocumentDisplay?doc_no=${patientDoc.id}`,`/documentManager/ViewShowDocument?segmentID=${patientDoc.id}`]) {
       const result=await R.probe(who.context,h.appUrl(s.config.baseUrl,path),{baseUrl:s.config.baseUrl});
       h.assert(R.refusedByApp(result),'A Public flag exposed a locked patient document');
     }
