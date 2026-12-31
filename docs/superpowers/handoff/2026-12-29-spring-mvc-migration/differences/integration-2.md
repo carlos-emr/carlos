@@ -32,3 +32,23 @@ Form of `differences.md`. "Before" is the page with its older controller; its wo
   Tests: `LabPatientControllerUnitTest`, `LabPatientUnlinkUnitTest`.
 - Dnew-integration-2-6 "Send to MRP" (`/oscarMDS/SendMRP`): when the database does not confirm the change, the log has the types and the places of the exceptions, not their texts, which can name a report. The status is 500 as before.
   Test: `MrpDeliveryServiceUnitTest.shouldAnswerServerError_whenTheRoutingCommitIsNotConfirmed`.
+
+## Macros, filing for colleagues, fax recipients
+
+- Dnew-integration-2-7 A macro that files a tickler for a report (`/oscarMDS/RunMacro`).
+  - What was wrong: the tickler was stored first and the report attached to it afterwards. When that failed, a tickler stayed that did not say which report it was about. The provider saw an error, ran the macro again and
+    had a second tickler.
+  - What is right now: both are stored together or not at all.
+  - A macro without a name in the preferences is passed over; before, it stopped every macro of the provider with an error. A failed audit is logged with the places of the exceptions, and the texts of the log lines are new.
+  - Tests: `TicklerWithAttachmentIntegrationTest`, `TicklerAttachmentServiceUnitTest`, `LabMacroServiceUnitTest`.
+- Dnew-integration-2-8 Filing a report for colleagues (`/oscarMDS/FileLabsOnBehalf`). Another method than POST gets the page for a wrong method, with the status 405 as before; it was a line of JSON. The script of the page only
+  posts. A failure is logged with the types and the places of the exceptions. Test: `FileLabsForColleaguesUnitTest`.
+- Dnew-integration-2-9 The search for fax recipients (`/fax/SearchFaxRecipient`) logs a failure of the database with the types and the places of the exceptions. Answers stay the same. Test: `FaxRecipientSearchControllerUnitTest`.
+
+## Files with laboratory reports from outside (`/lab/newLabUpload`, `/lab/CMLlabUpload`, `/lab/labUpload`)
+
+- Dnew-integration-2-10 The file is taken from the field `importFile`. Before, the first file of the form was taken, whatever its field was called. `importFile` is the name that OSCAR 19 asks for and that
+  `docs/excelleris-pull.md` states, so programs that worked with OSCAR 19 send it. A file in another field is answered like a missing one. Everything else that a program sends or reads stays: the
+  addresses, `service`, `key`, `signature`, `use_http_response_code`, the XML answers, their words and the statuses. A GET stores nothing, as before.
+  - The file of a signed report has another generated middle part in its name (`LabUpload.LabUploadVerify….tmp.<time>`). Nothing reads that name.
+  - Tests: `LabUploadAddressesUnitTest`, `SignedLabImportServiceUnitTest`, `SignedLabFeedUnitTest`, `CmlLabImportServiceUnitTest`, `PathNetLabImportServiceUnitTest`.
