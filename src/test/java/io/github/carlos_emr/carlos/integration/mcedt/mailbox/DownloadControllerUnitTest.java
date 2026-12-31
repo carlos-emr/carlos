@@ -131,6 +131,16 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldKnowTheFileTypes_evenWhenTheFirstListIsRefused() throws Exception {
+        when(service.list(null, ResourceStatus.DOWNLOADABLE, BigInteger.ONE)).thenReturn(new Detail());
+
+        open(1);
+
+        assertThat(request.getSession().getAttribute("mcedtTypeList")).as("the filter of the Sent tab offers them")
+                .isInstanceOf(TypeListResult.class);
+    }
+
+    @Test
     void shouldStartAtTheFirstPage_whenAnotherBillingNumberIsChosen() throws Exception {
         when(service.list(null, ResourceStatus.DOWNLOADABLE, BigInteger.ONE)).thenReturn(reply(4));
         when(service.list(null, ResourceStatus.DOWNLOADABLE, BigInteger.valueOf(4))).thenReturn(reply(4, file()));

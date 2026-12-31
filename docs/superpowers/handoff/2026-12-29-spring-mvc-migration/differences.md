@@ -75,7 +75,7 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/filters.md](differences/filters.md) | filters-1 to filters-5: what changes when `HttpMethodGuardFilter` goes |
 | [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
 | [differences/group-2.md](differences/group-2.md) | GR2-1, Dnew-group-2-1, Dnew-group-2-2 |
-| [differences/integration.md](differences/integration.md) | integration-1 to integration-48 |
+| [differences/integration.md](differences/integration.md) | integration-1 to integration-49; -14 and -16 to -46 come with the hospital reports, SMART, ONE ID, eReferral, DHDR, OLIS and the sign-in |
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
 | [differences/rx-2.md](differences/rx-2.md) | rx-2-1 |

@@ -76,9 +76,9 @@ public final class AutomaticUpload implements Serializable {
         return complete;
     }
 
-    /** Whether the Ministry has answered for every file. */
+    /** Whether the Ministry has answered for every file, and none of those that it has is left in the outbox. */
     public boolean isFinished() {
-        return !files.isEmpty() && files.stream().noneMatch(Entry::isOpen);
+        return !stopped && !files.isEmpty() && files.stream().noneMatch(Entry::isOpen);
     }
 
     /** After this the page does not ask for another step. */

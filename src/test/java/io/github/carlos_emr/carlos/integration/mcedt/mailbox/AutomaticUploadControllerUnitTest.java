@@ -39,6 +39,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -192,6 +193,24 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(run().getCurrent()).as("the page asks for no further step").isNull();
         assertThat(names(outbox)).containsExactly("HA123456.001", "OBECE123.TXT");
         assertThat(names(sent)).isEmpty();
+    }
+
+    @Test
+    void shouldNotSayThatTheOutboxIsClear_whenTheLastFileCannotBeMoved() throws Exception {
+        Files.delete(outbox.resolve("OBECE123.TXT"));
+        doAnswer(_ -> {
+            Files.delete(outbox.resolve("HA123456.001"));
+            return answer(FIRST_ID, ACCEPTED);
+        }).when(service).submit(anyList());
+        start();
+        upload();
+
+        assertThat(submit()).containsExactly(State.SUBMITTED);
+
+        assertThat(messages.errors()).singleElement().asString().startsWith("HA123456.001 was sent,")
+                .endsWith("Do not send it again.");
+        assertThat(run().getCurrent()).isNull();
+        assertThat(run().isFinished()).isFalse();
     }
 
     @Test

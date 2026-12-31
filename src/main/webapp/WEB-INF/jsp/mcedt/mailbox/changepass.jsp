@@ -36,12 +36,12 @@
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages the script shows in alert() boxes. Each is captured here (var= writes nothing)
      and encoded for the JavaScript string it is used in, never written raw into one: a
-     translation may contain a quote (French "Vous n'avez pas confirmé votre mot de passe"),
-     which ended the string and stopped the whole script from parsing, so every check on the
-     page was silently skipped in that language. --%>
+     translation may contain a quote, as French often does, which ended the string and
+     stopped the whole script from parsing, so every check on the page was silently skipped
+     in that language. --%>
 <fmt:message key="admin.securityrecord.formPassword" var="passwordLabel"/>
 <fmt:message key="admin.securityrecord.msgIsRequired" var="isRequiredMessage"/>
-<fmt:message key="admin.securityrecord.msgPasswordNotConfirmed" var="passwordNotConfirmedMessage"/>
+<fmt:message key="provider.providerchangepassword.errorConfirmPasswordMismatch" var="passwordNotConfirmedMessage"/>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

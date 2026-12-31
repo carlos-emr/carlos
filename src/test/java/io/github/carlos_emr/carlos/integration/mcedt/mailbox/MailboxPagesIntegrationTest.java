@@ -11,6 +11,7 @@ import ca.ontario.health.edt.ResponseResult;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.integration.mcedt.ResourceFilterForm;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.File;
 import java.math.BigInteger;
 import java.nio.file.Files;
@@ -175,6 +176,9 @@ class MailboxPagesIntegrationTest {
         assertThat(page.select("input.readonly").eachAttr("value")).containsExactly("FAKE-user");
         assertThat(page.selectFirst("form").attr("action")).isEqualTo("/carlos/mcedt/kaichpassChangePassword");
         assertThat(page.html()).doesNotContain("changed successfully");
+        assertThat(page.html()).as("the server refuses it with the same text")
+                .contains("alert('" + SafeEncode.forJavaScript(
+                        "Your new password does not match the confirmed password. Please try again.") + "')");
         assertThat(page("changepass.jsp", Map.of("passwordChanged", true), Map.of()).html())
                 .contains("changed successfully");
     }
