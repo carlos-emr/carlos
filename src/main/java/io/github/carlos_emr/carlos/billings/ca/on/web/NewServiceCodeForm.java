@@ -23,22 +23,22 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.List;
-import java.util.Set;
-import java.util.regex.Pattern;
+
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
 /** The fields for a new form of service codes. A field that is not sent counts as an empty one. */
-public record NewServiceCodeForm(String typeid, String type, String group1, String group2, String group3, String billtype) {
+public record NewServiceCodeForm(
+        // The id is stored in a short column and is shown in addresses.
+        @Pattern(regexp = "[A-Za-z0-9]{1,3}", message = "billing.manageBillingform_add.msgInvalidId") String typeid,
+        String type, String group1, String group2, String group3,
+        @Pattern(regexp = "no|ODP|WCB|NOT|IFH|PAT|OCF|ODS|CPP|STD",
+                message = "billing.manageBillingform_add.msgInvalidBillType") String billtype) {
 
-    /** The id is stored in a short column and is shown in addresses. */
-    private static final Pattern TYPE_ID = Pattern.compile("[A-Za-z0-9]{1,3}");
-    private static final Pattern CONTROL_CHARACTER = Pattern.compile("\\p{Cntrl}");
     private static final int MAX_TYPE_DESCRIPTION_LENGTH = 150;
     private static final int MAX_GROUP_DESCRIPTION_LENGTH = 30;
-    /** "no" means none. */
-    private static final Set<String> BILL_TYPES =
-            Set.of("no", "ODP", "WCB", "NOT", "IFH", "PAT", "OCF", "ODS", "CPP", "STD");
 
     public NewServiceCodeForm {
         typeid = StringUtils.defaultString(typeid);
@@ -49,19 +49,15 @@ public record NewServiceCodeForm(String typeid, String type, String group1, Stri
         billtype = StringUtils.defaultString(billtype);
     }
 
-    /** @return the first thing that is wrong, or {@code null} */
-    public String problem() {
-        if (type.isBlank() || group1.isBlank() || group2.isBlank() || group3.isBlank()) {
-            return "Error: Type Description, Groups Description must be entered.";
-        }
-        if (!TYPE_ID.matcher(typeid).matches()) {
-            return "Error: Service Type ID must be 1 to 3 letters or digits.";
-        }
-        if (!fits(type, MAX_TYPE_DESCRIPTION_LENGTH) || !groups().stream().allMatch(group -> fits(group, MAX_GROUP_DESCRIPTION_LENGTH))) {
-            return "Error: Type Description must be at most 150 characters and "
-                    + "Group Descriptions at most 30, without line breaks or other control characters.";
-        }
-        return BILL_TYPES.contains(billtype) ? null : "Error: Invalid bill type.";
+    @AssertTrue(message = "billing.manageBillingform_add.msgNoDescription")
+    public boolean isDescribed() {
+        return !type.isBlank() && groups().stream().noneMatch(String::isBlank);
+    }
+
+    @AssertTrue(message = "billing.manageBillingform_add.msgInvalidDescription")
+    public boolean isStorable() {
+        return fits(type, MAX_TYPE_DESCRIPTION_LENGTH)
+                && groups().stream().allMatch(group -> fits(group, MAX_GROUP_DESCRIPTION_LENGTH));
     }
 
     public List<String> groups() {
@@ -69,6 +65,6 @@ public record NewServiceCodeForm(String typeid, String type, String group1, Stri
     }
 
     private static boolean fits(String value, int maxLength) {
-        return value.length() <= maxLength && !CONTROL_CHARACTER.matcher(value).find();
+        return value.length() <= maxLength && value.matches("\\P{Cntrl}*");
     }
 }

@@ -23,6 +23,9 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
 
+import org.springframework.mock.web.MockHttpServletRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -35,6 +38,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCalendarPopup
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCalendarPopupViewModel;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.mock;
+import static org.mockito.ArgumentMatchers.any;
 
 /** The calendar window of billing, the age and sex report and the ticklers. */
 @Tag("unit")
@@ -71,5 +77,21 @@ class BillingCalendarControllerUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getErrorMessage()).isEqualTo(reason);
         assertThat(model).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"'','','',200", "bad-year,4,0,400", "2026,April,0,400", "2026,4,next,400"})
+    void shouldAnswerBadRequest_onlyWhenAMonthCannotBeRead(String year, String month, String delta, int status)
+            throws Exception {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(rights, BillingCalendarController.class, () -> controller)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/billing/CA/ON/ViewBillingCalendarPopup");
+            request.setParameter("year", year);
+            request.setParameter("month", month);
+            request.setParameter("delta", delta);
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(status);
+        }
     }
 }

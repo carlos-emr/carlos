@@ -40,7 +40,7 @@
 			</tr>
 			<c:forEach var="slot" items="${manageBillingformModel.premiumAddSlots}">
 			<tr>
-				<td><input type="text" name="service<carlos:encode value='${slot}' context='htmlAttribute'/>"></td>
+				<td><input type="text" name="service"></td>
 			</tr>
 			</c:forEach>
 			<tr>
@@ -62,15 +62,15 @@
 			<c:forEach var="row" items="${manageBillingformModel.premiumDeleteRows}">
 			<tr class="list">
 				<td class="topRightBorder"><input type="checkbox"
-					name="service<carlos:encode value='${row.code1}' context='htmlAttribute'/>"
+					name="service"
 					value="<carlos:encode value='${row.code1}' context='htmlAttribute'/>"><carlos:encode value='${row.code1}' context='html'/>
 					<carlos:encode value='${row.desc1}' context='html'/></td>
 				<td class="topRightBorder"><c:if test="${not empty row.code2}"><input type="checkbox"
-					name="service<carlos:encode value='${row.code2}' context='htmlAttribute'/>"
+					name="service"
 					value="<carlos:encode value='${row.code2}' context='htmlAttribute'/>"><carlos:encode value='${row.code2}' context='html'/>
 					<carlos:encode value='${row.desc2}' context='html'/></c:if></td>
 				<td class="topBorder"><c:if test="${not empty row.code3}"><input type="checkbox"
-					name="service<carlos:encode value='${row.code3}' context='htmlAttribute'/>"
+					name="service"
 					value="<carlos:encode value='${row.code3}' context='htmlAttribute'/>"><carlos:encode value='${row.code3}' context='html'/>
 					<carlos:encode value='${row.desc3}' context='html'/></c:if></td>
 			</tr>

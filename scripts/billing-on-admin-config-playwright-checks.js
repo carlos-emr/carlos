@@ -250,9 +250,10 @@ async function workflow(s) {
   await s.step('dx codes saved on the form replace its seeded dx row', async () => {
     await manageForm(admin, frame, typeId, 'dxcode');
     const grid = frame.locator('form[action$="/DbManageBillingformDx"]');
-    h.assert(await grid.locator('input[name="diagcode0"]').inputValue() === '000', 'The dx grid did not load the seeded dx');
-    await grid.locator('input[name="diagcode0"]').fill(dxA);
-    await grid.locator('input[name="diagcode1"]').fill(dxB);
+    const codes = grid.locator('input[name="diagcode"]');
+    h.assert(await codes.first().inputValue() === '000', 'The dx grid did not load the seeded dx');
+    await codes.nth(0).fill(dxA);
+    await codes.nth(1).fill(dxB);
     await navigates(admin, frame, grid.locator('input[type="submit"][name="submit"]'));
     await expectValue(sql, `SELECT GROUP_CONCAT(diagnostic_code ORDER BY diagnostic_code) FROM ctl_diagcode
       WHERE servicetype=${h.sqlString(typeId)}`, [dxA, dxB].sort().join(','), 'The dx grid save did not replace the dx codes');
@@ -262,7 +263,7 @@ async function workflow(s) {
     await manageForm(admin, frame, '***');
     // The premium forms sit inside a <table>, so the parser leaves their inputs outside
     // the <form> element (still form-owned): address the controls directly.
-    await frame.locator('input[name="service1"]').fill(codeA);
+    await frame.locator('input[type="text"][name="service"]').first().fill(codeA);
     await navigates(admin, frame, frame.locator('input[type="submit"][value="Add Code"]'));
     await expectValue(sql, `SELECT CONCAT_WS('|', COUNT(*), MAX(status), MAX(servicetype_name)) FROM ctl_billingservice_premium
       WHERE service_code=${h.sqlString(codeA)}`, '1|A|Office', 'The premium add did not write one active row');

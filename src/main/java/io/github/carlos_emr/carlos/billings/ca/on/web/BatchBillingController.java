@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BatchBillingViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BatchBillingRow;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingEntryPersister;
@@ -38,12 +37,9 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
-import java.util.Date;
 import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
@@ -93,15 +89,8 @@ public class BatchBillingController {
     @PostMapping("/billing/CA/ON/BatchBillGenerate")
     public String generate(@ModelAttribute BatchBillingForm form, LoggedInInfo user, PageMessages messages, Model model) {
         List<BatchBillingRow> rows = form.rows();
-        Date serviceDate;
         try {
-            serviceDate = startOfDay(BillingDates.normalizeIsoDateText(form.BillDate(), "BillDate"));
-        } catch (IllegalArgumentException _) {
-            messages.addError("billing.batchbilling.badDate");
-            return showAgain(form, model);
-        }
-        try {
-            submission.submitAll(rows, form.clinic_view(), serviceDate, user.getLoggedInProviderNo());
+            submission.submitAll(rows, form.clinic_view(), form.serviceDate(), user.getLoggedInProviderNo());
         } catch (BatchRefusedException refused) {
             LOGGER.warn("Batch billing refused, {}: rows {} of {}{}", refused.reason(), refused.rowNumbers(), refused.rowCount(),
                     LogSafe.exceptionTrace(refused.getCause()));
@@ -139,10 +128,6 @@ public class BatchBillingController {
         return "billing/CA/ON/batchsaved";
     }
 
-    private static Date startOfDay(String isoDate) {
-        return Date.from(LocalDate.parse(isoDate).atStartOfDay(ZoneId.systemDefault()).toInstant());
-    }
-
     private static LocalDateTime entryCreated(String text) {
         try {
             return LocalDateTime.parse(text, ENTRY_CREATED);
@@ -165,6 +150,10 @@ public class BatchBillingController {
         int refusedRows = refused.rowNumbers().size();
         int allRows = refused.rowCount();
         return switch (refused.reason()) {
+            case UNREADABLE_DATE -> {
+                messages.addError("billing.batchbilling.badDate");
+                yield "";
+            }
             case PATIENT_NOT_FOUND -> {
                 messages.addError("billing.batchbilling.rowsNotFound", refusedRows, allRows);
                 yield "billing.batchbilling.rowNotFound";

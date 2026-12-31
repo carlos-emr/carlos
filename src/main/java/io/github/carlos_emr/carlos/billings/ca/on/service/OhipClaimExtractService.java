@@ -365,13 +365,18 @@ public class OhipClaimExtractService implements Serializable {
 
     /**
      * Loads the open claims of the configured provider, builds the extract content
-     * in this instance and marks the claims as billed.
+     * in this instance and marks the claims as billed in one transaction.
      */
+    @Transactional
     public void dbQuery() {
         loadClaims(null);
     }
 
-    /** A restricted batch must not pick up another provider's claims under a reused OHIP number. */
+    /**
+     * Runs the same transaction as {@link #dbQuery()}, restricted to one provider.
+     * A reused OHIP number must not include another provider's claims.
+     */
+    @Transactional
     public void dbQueryForProvider(String billingProviderNo) {
         if (billingProviderNo == null || billingProviderNo.isBlank()) {
             throw new IllegalArgumentException("Missing internal billing provider");

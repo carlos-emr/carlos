@@ -8,6 +8,10 @@ State of 31 December 2026, 22:00 UTC, code at 432b1b74b98. Written for somebody 
 
 **What you need to know first:** on the owner's word finished work is pushed first and checked afterwards. So the last parts were compiled and tested with their own classes and the tests over all pages, and not every part has been read a second time. [review.md](review.md) names what the readers found and what nobody has read. The complete Java suite runs on GitHub: read its result before you build on this.
 
+## 31 December 2026, after 46794c1a99
+
+The first push fixed the seven H2 cases locally and restarted CI. GitHub cancelled the preceding MariaDB run before it finished. [Ontario billing](billing-on.md) records the forms and OHIP transaction changes and the negative controls for the fourteen earlier repairs. The next archived change is the older document inbox. Read the current GitHub checks before taking up the next part.
+
 ## 31 December 2026, after 488432bfa2
 
 The H2 job failed seven cases. Its aggregate check also failed. All seven reproduced locally. The WorkSafeBC correction page now encodes its context path in the base URL. The tests cover the rendered base, complete encoded consultation preview links, committed APCache refusals including a role-restricted form, and a replacement diagnosis retaining its own resolution. No role rule changed.

@@ -58,6 +58,14 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 class OhipClaimExtractServiceUnitTest {
 
     @Test
+    void shouldOpenOneTransaction_forEitherExtractEntryPoint() throws Exception {
+        assertThat(OhipClaimExtractService.class.getMethod("dbQuery")
+                .getAnnotation(Transactional.class)).isNotNull();
+        assertThat(OhipClaimExtractService.class.getMethod("dbQueryForProvider", String.class)
+                .getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
     void shouldMarkSet_asBilledTransactional() throws Exception {
         assertThat(OhipClaimExtractService.class
                 .getMethod("setAsBilled", String.class)

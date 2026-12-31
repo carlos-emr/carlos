@@ -8,6 +8,8 @@ The owner, 31 December 2026: "post the notes on branch this is all development I
 
 **Update on 31 December after 488432bfa2.** The earlier status of DEF-109 and DEF-110 below predates `07856cd37b`. See [#7914](https://github.com/carlos-emr/carlos/issues/7914) for the release. Note saves preserve replacements and the manager locks the patient for status changes, deletions and replacements. The H2 checks in `CaseManagementIssueUpdateDateIntegrationTest`, `CaseManagementCompactSaveTransactionIntegrationTest` and `ChartIssueTwoEditorsIntegrationTest` passed, including both possible resolutions of a replacement. MariaDB remains to be verified.
 
+**Ontario billing after 46794c1a99.** See [billing-on.md](billing-on.md) for the negative controls covering DEF-148, 149, 153, 159, 160 and 163 through 171. The form checks and rendered pages also cover DEF-150, DEF-152 and DEF-157. For DEF-161 the old bill lookup continues to reject invalid numbers, including signs and ten-digit inputs. The release and other entry points still require separate verification.
+
 ### Defects that were found and not repaired: one list
 
 State: 31 December 2026, from about 05:20 UTC. Read only: nothing was run. `Release` = `release/2026.08` at 4fd5efbe2b8 has it too (yes, no, ? = not compared).

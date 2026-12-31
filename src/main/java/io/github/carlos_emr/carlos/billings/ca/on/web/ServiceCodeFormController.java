@@ -24,17 +24,17 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
-import java.util.stream.IntStream;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormBillTypeViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
-import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -60,9 +59,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 @Controller
 @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
 public class ServiceCodeFormController {
-
-    private static final int DIAGNOSES = 45;
-    private static final int NEW_PREMIUMS = 10;
 
     private static final String FORMS = "/billing/CA/ON/ManageBillingform";
     private static final String TO_FORMS = "redirect:" + FORMS;
@@ -91,46 +87,24 @@ public class ServiceCodeFormController {
 
     /** Shows the page again with what was typed if the form is refused. */
     @PostMapping("/billing/CA/ON/DbManageBillingformAdd")
-    public String add(@ModelAttribute NewServiceCodeForm form, PageMessages messages, Model model) {
-        String problem = form.problem();
-        if (problem == null && !configuration.add(form.typeid(), form.type(), form.groups(), form.billtype())) {
-            problem = "Error: Service Type ID '" + form.typeid() + "' already exists.";
-        }
-        if (problem == null) {
+    public String add(@Valid @ModelAttribute NewServiceCodeForm form, BindingResult problems, PageMessages messages,
+                      Model model) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
+        } else if (configuration.add(form.typeid(), form.type(), form.groups(), form.billtype())) {
             return TO_FORMS;
+        } else {
+            messages.addError("billing.manageBillingform_add.msgIdExists", form.typeid());
         }
-        messages.addErrorText(problem);
         model.addAttribute("newForm", form);
         model.addAttribute("manageBillingformModel", pages.assemble(NEW_FORM, null));
         return PAGE;
     }
 
-    /**
-     * Replaces the service codes of a form. One order that is no number refuses the whole form: with the other rows alone
-     * the group would lose codes, and with a zero in its place it would lose its order.
-     */
+    /** Replaces the service codes of a form with those that are filled in. */
     @PostMapping("/billing/CA/ON/DbManageBillingformService")
-    public String saveServices(@RequestParam(name = "typeid", required = false) String form,
-                               @RequestParam(name = "type", defaultValue = "") String name,
-                               HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (isMissing(form, "typeid", response)) {
-            return null;
-        }
-        List<CtlBillingService> services = new ArrayList<>();
-        List<String> wrongOrders = new ArrayList<>();
-        for (BillingFormServiceCodeInput input : BillingFormServiceCodeInput.read(request)) {
-            try {
-                services.add(input.toRow(form, name,
-                        StringUtils.isEmpty(input.order()) ? 0 : Integer.parseInt(input.order())));
-            } catch (NumberFormatException _) {
-                wrongOrders.add(input.parameterName() + "=" + input.order());
-            }
-        }
-        if (!wrongOrders.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid service order: " + String.join(", ", wrongOrders));
-            return null;
-        }
-        configuration.replaceServiceCodes(form, services);
+    public String saveServices(@Valid @ModelAttribute BillingFormServicesForm form, HttpServletRequest request) {
+        configuration.replaceServiceCodes(form.typeid(), form.rows(request));
         return TO_FORMS;
     }
 
@@ -141,14 +115,9 @@ public class ServiceCodeFormController {
     }
 
     @PostMapping("/billing/CA/ON/DbManageBillingformBilltype")
-    public String saveBillType(@RequestParam(name = "servicetype", required = false) String form,
-                               @RequestParam(name = "billtype", defaultValue = "") String billType,
-                               @RequestParam(name = "billtype_old", defaultValue = "") String oldBillType,
-                               HttpServletResponse response) throws IOException {
-        if (isMissing(form, "servicetype", response)) {
-            return null;
-        }
-        if (!configuration.updateBillingTypeAssociation(form, billType, oldBillType)) {
+    public String saveBillType(@Valid @ModelAttribute DefaultBillTypeForm form, HttpServletResponse response)
+            throws IOException {
+        if (!configuration.updateBillingTypeAssociation(form.servicetype(), form.billtype(), form.billtype_old())) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND,
                     "Billing type entry not found for the specified service type");
             return null;
@@ -156,30 +125,26 @@ public class ServiceCodeFormController {
         return "billing/CA/ON/dbManageBillingform_billtype";
     }
 
-    /** Replaces the diagnoses of a form with those in the fields {@code diagcode0} to {@code diagcode44}. */
+    /** Replaces the diagnoses of a form with those that are filled in. */
     @PostMapping("/billing/CA/ON/DbManageBillingformDx")
-    public String saveDiagnoses(@RequestParam(name = "typeid", required = false) String form,
-                                HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (isMissing(form, "typeid", response)) {
-            return null;
-        }
+    public String saveDiagnoses(@Valid @ModelAttribute BillingFormDiagnosesForm form) {
         List<CtlDiagCode> diagnoses = new ArrayList<>();
-        for (String code : filledIn(request, "diagcode", 0, DIAGNOSES)) {
+        for (String code : filledIn(form.diagcode())) {
             CtlDiagCode diagnosis = new CtlDiagCode();
-            diagnosis.setServiceType(form);
+            diagnosis.setServiceType(form.typeid());
             diagnosis.setDiagnosticCode(code);
             diagnosis.setStatus("A");
             diagnoses.add(diagnosis);
         }
-        configuration.replaceDiagCodes(form, diagnoses);
+        configuration.replaceDiagCodes(form.typeid(), diagnoses);
         return TO_FORMS;
     }
 
-    /** Adds a premium for the service codes in the fields {@code service1} to {@code service10}. */
+    /** Adds a premium for each service code that is filled in. */
     @PostMapping("/billing/CA/ON/DbManageBillingformPremium")
-    public String savePremium(HttpServletRequest request) {
+    public String savePremium(@RequestParam List<String> service) {
         List<CtlBillingServicePremium> premiums = new ArrayList<>();
-        for (String code : filledIn(request, "service", 1, NEW_PREMIUMS)) {
+        for (String code : filledIn(service)) {
             CtlBillingServicePremium premium = new CtlBillingServicePremium();
             premium.setServiceTypeName("Office");
             premium.setServiceCode(code);
@@ -191,35 +156,22 @@ public class ServiceCodeFormController {
         return TO_FORMS;
     }
 
-    /** Each code has a check box of its own, with {@code service} in its name. */
+    /** @param service the codes with a tick; {@code null} if there is none */
     @PostMapping("/billing/CA/ON/DbManageBillingformPremiumDelete")
-    public String deletePremium(HttpServletRequest request) {
-        configuration.removePremiumServiceCodes(Collections.list(request.getParameterNames()).stream()
-                .filter(name -> name.contains("service")).map(request::getParameter).toList());
+    public String deletePremium(@RequestParam(required = false) List<String> service) {
+        if (service != null) {
+            configuration.removePremiumServiceCodes(service);
+        }
         return TO_FORMS;
     }
 
     @PostMapping("/billing/CA/ON/DbManageBillingformDelete")
-    public String delete(@RequestParam(name = "servicetype", required = false) String form, HttpServletResponse response)
-            throws IOException {
-        if (isMissing(form, "servicetype", response)) {
-            return null;
-        }
-        configuration.deleteServiceTypeAndCascade(form);
+    public String delete(@Valid @ModelAttribute BillingFormDeletionForm form) {
+        configuration.deleteServiceTypeAndCascade(form.servicetype());
         return "billing/CA/ON/dbManageBillingform_delete";
     }
 
-    private static boolean isMissing(String form, String parameter, HttpServletResponse response) throws IOException {
-        if (StringUtils.isEmpty(form)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Missing " + parameter + " parameter");
-            return true;
-        }
-        return false;
-    }
-
-    /** @return the texts of the numbered fields that are not empty */
-    private static List<String> filledIn(HttpServletRequest request, String name, int first, int count) {
-        return IntStream.range(first, first + count).mapToObj(number -> request.getParameter(name + number))
-                .filter(StringUtils::isNotEmpty).toList();
+    private static List<String> filledIn(List<String> codes) {
+        return codes.stream().filter(StringUtils::isNotEmpty).toList();
     }
 }

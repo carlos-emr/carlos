@@ -42,9 +42,9 @@
 
     <h3><fmt:message key="admin.admin.manageGSTControl"/></h3>
 
-    <c:if test="${not empty actionErrors}">
+    <c:if test="${not empty fieldErrors}">
         <div class="alert alert-danger" role="alert" id="gstControlErrors">
-            <c:forEach var="error" items="${actionErrors}">
+            <c:forEach var="error" items="${fieldErrors.gstPercent}">
                 <p class="mb-0"><carlos:encode value="${error}" context="html"/></p>
             </c:forEach>
         </div>

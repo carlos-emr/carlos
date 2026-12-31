@@ -21,14 +21,13 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import java.io.IOException;
-
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
@@ -107,13 +106,8 @@ public class BillingHistoryController {
 
     /** A bill of the older billing table. OB stands for OHIP billing here, not for obstetrics. */
     @GetMapping("/billing/CA/ON/ViewBillingOB2")
-    public String showRetiredBill(@RequestParam(name = "billing_no", required = false) String billingNo,
-                                  HttpServletResponse response, Model model) throws IOException {
-        if (billingNo == null || !billingNo.matches("\\d{1,9}")) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return null;
-        }
-        model.addAttribute("ob2Model", retiredBill.assemble(billingNo));
+    public String showRetiredBill(@Valid @ModelAttribute RetiredBillForm form, Model model) {
+        model.addAttribute("ob2Model", retiredBill.assemble(form.billingNo()));
         return "billing/CA/ON/billingOB2";
     }
 

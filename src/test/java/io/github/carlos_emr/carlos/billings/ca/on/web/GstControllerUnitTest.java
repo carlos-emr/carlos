@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
@@ -94,8 +95,8 @@ class GstControllerUnitTest {
 
     @ParameterizedTest
     @CsvSource({"0,0", "13,13", "100,100", "' 13 ',13"})
-    void shouldSaveTheRate_whenItIsAWholeNumberUpToHundred(String typed, String saved) {
-        assertThat(controller.changeRate(typed, messages, model)).isEqualTo("admin/gstControl");
+    void shouldSaveTheRate_whenItIsAWholeNumberUpToHundred(String typed, String saved) throws Exception {
+        assertThat(change(typed)).isEqualTo("admin/gstControl");
 
         verify(settings).setCurrentPercent(new BigDecimal(saved));
         assertThat(messages.hasErrors()).isFalse();
@@ -104,12 +105,18 @@ class GstControllerUnitTest {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {"101", "-1", "5.5", "100.5", " 13.5", "1000", "1e2", "\u0663", "not-a-number"})
-    void shouldSaveNothingAndSaySo_whenTheRateIsAnythingElse(String typed) {
-        controller.changeRate(typed, messages, model);
+    void shouldSaveNothingAndSaySo_whenTheRateIsAnythingElse(String typed) throws Exception {
+        change(typed);
 
         verify(settings, never()).setCurrentPercent(any());
-        assertThat(messages.errors())
+        assertThat(messages.fieldErrors().get("gstPercent"))
                 .containsExactly("Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.");
         assertThat(model.getAttribute("gstControlModel")).isEqualTo(new GstControlViewModel("13.00"));
+    }
+
+    /** As the page servlet does it: the rules of the form are checked before the handler runs. */
+    private String change(String typed) throws Exception {
+        return PageRequests.call(controller, "changeRate", new MockHttpServletRequest(), new MockHttpServletResponse(),
+                new GstRateForm(typed), messages, model);
     }
 }

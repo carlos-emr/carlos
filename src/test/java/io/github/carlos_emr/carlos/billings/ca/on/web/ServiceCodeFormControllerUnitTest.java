@@ -22,10 +22,10 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.List;
+import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletResponse;
 
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -35,10 +35,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -53,6 +56,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -109,13 +113,13 @@ class ServiceCodeFormControllerUnitTest {
     void shouldSaveTheTypeOfBill_ofAForm() throws Exception {
         when(forms.updateBillingTypeAssociation("ABC", "PAT", "no")).thenReturn(true);
 
-        assertThat(controller.saveBillType("ABC", "PAT", "no", response))
+        assertThat(call("saveBillType", new DefaultBillTypeForm("ABC", "PAT", "no")))
                 .isEqualTo("billing/CA/ON/dbManageBillingform_billtype");
     }
 
     @Test
     void shouldAnswerNotFound_whenTheFormHasNoTypeToChange() throws Exception {
-        assertThat(controller.saveBillType("ABC", "PAT", "HCP", response)).isNull();
+        assertThat(call("saveBillType", new DefaultBillTypeForm("ABC", "PAT", "HCP"))).isNull();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
@@ -125,16 +129,16 @@ class ServiceCodeFormControllerUnitTest {
     class Added {
 
         @Test
-        void shouldBeStored_withItsGroupsAndTypeOfBill() {
+        void shouldBeStored_withItsGroupsAndTypeOfBill() throws Exception {
             when(forms.add("Z01", "x".repeat(150), List.of("y".repeat(30), "Two", "Three"), "PAT")).thenReturn(true);
 
-            assertThat(controller.add(new NewServiceCodeForm("Z01", "x".repeat(150), "y".repeat(30), "Two", "Three", "PAT"),
-                    messages, model)).isEqualTo(FORMS);
+            assertThat(call("add", new NewServiceCodeForm("Z01", "x".repeat(150), "y".repeat(30), "Two", "Three", "PAT")))
+                    .isEqualTo(FORMS);
         }
 
         @Test
         @DisplayName("should be refused with what was typed if there is a form with this id")
-        void shouldBeRefused_whenTheIdIsTaken() {
+        void shouldBeRefused_whenTheIdIsTaken() throws Exception {
             assertRefused(new NewServiceCodeForm("Z01", "A&B #1", "One", "Two", "Three", "no"),
                     "Error: Service Type ID 'Z01' already exists.");
         }
@@ -151,7 +155,8 @@ class ServiceCodeFormControllerUnitTest {
                 Z01, Name, One, '',  Invalid bill type
                 Z01, Name, One, pat, Invalid bill type
                 """)
-        void shouldBeRefused_whenAFieldIsWrong(String id, String name, String group, String billType, String problem) {
+        void shouldBeRefused_whenAFieldIsWrong(String id, String name, String group, String billType, String problem)
+                throws Exception {
             String tooLongIfANumber = name.equals("151") ? "x".repeat(151) : name;
 
             assertRefused(new NewServiceCodeForm(id, tooLongIfANumber, "One", group.equals("31") ? "y".repeat(31) : group,
@@ -159,35 +164,44 @@ class ServiceCodeFormControllerUnitTest {
             verifyNoInteractions(forms);
         }
 
-        private void assertRefused(NewServiceCodeForm form, String problem) {
+        private void assertRefused(NewServiceCodeForm form, String problem) throws Exception {
             ManageBillingFormViewModel shown = mock(ManageBillingFormViewModel.class);
             when(pages.assemble("000", null)).thenReturn(shown);
 
-            assertThat(controller.add(form, messages, model)).isEqualTo(PAGE);
+            assertThat(call("add", form)).isEqualTo(PAGE);
 
-            assertThat(messages.errors()).singleElement().asString().contains(problem);
+            assertThat(Stream.concat(messages.errors().stream(), messages.fieldErrors().values().stream().flatMap(List::stream)))
+                    .singleElement().asString().contains(problem);
             assertThat(model.getAttribute("newForm")).isEqualTo(form);
             assertThat(model.getAttribute("manageBillingformModel")).isSameAs(shown);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"Bad\tName", "Bad\nName"})
-        void shouldBeRefused_whenANameHasAControlCharacter(String name) {
-            assertThat(new NewServiceCodeForm("Z01", name, "One", "Two", "Three", "no").problem())
-                    .contains("without line breaks or other control characters");
-            assertThat(new NewServiceCodeForm("Z01", "Name", "One", "Two", name, "no").problem())
-                    .contains("without line breaks or other control characters");
+        void shouldBeRefused_whenANameHasAControlCharacter(String name) throws Exception {
+            assertRefused(new NewServiceCodeForm("Z01", name, "One", "Two", "Three", "no"),
+                    "without line breaks or other control characters");
+        }
+
+        @Test
+        void shouldBeRefused_whenANameOfAGroupHasAControlCharacter() throws Exception {
+            assertRefused(new NewServiceCodeForm("Z01", "Name", "One", "Two", "Bad\nName", "no"),
+                    "without line breaks or other control characters");
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"no", "ODP", "WCB", "NOT", "IFH", "PAT", "OCF", "ODS", "CPP", "STD"})
-        void shouldBeAccepted_withEachTypeOfBillOfThePage(String billType) {
-            assertThat(new NewServiceCodeForm("Z01", "Name", "One", "Two", "Three", billType).problem()).isNull();
+        void shouldBeAccepted_withEachTypeOfBillOfThePage(String billType) throws Exception {
+            when(forms.add("Z01", "Name", List.of("One", "Two", "Three"), billType)).thenReturn(true);
+
+            assertThat(call("add", new NewServiceCodeForm("Z01", "Name", "One", "Two", "Three", billType))).isEqualTo(FORMS);
         }
 
         @Test
-        void shouldBeRefused_whenNoFieldIsSent() {
-            assertThat(new NewServiceCodeForm(null, null, null, null, null, null).problem()).isNotNull();
+        void shouldBeRefused_whenNoFieldIsSent() throws Exception {
+            assertThat(call("add", new NewServiceCodeForm(null, null, null, null, null, null))).isEqualTo(PAGE);
+
+            verifyNoInteractions(forms);
         }
     }
 
@@ -207,7 +221,7 @@ class ServiceCodeFormControllerUnitTest {
             request.setParameter("group3_service19_order", "");
             request.setParameter("group3_service20", "K130A");
 
-            assertThat(controller.saveServices("42", "Family Medicine", request, response)).isEqualTo(FORMS);
+            assertThat(call("saveServices", new BillingFormServicesForm("42", "Family Medicine"))).isEqualTo(FORMS);
 
             ArgumentCaptor<List<CtlBillingService>> saved = ArgumentCaptor.captor();
             verify(forms).replaceServiceCodes(eq("42"), saved.capture());
@@ -221,28 +235,32 @@ class ServiceCodeFormControllerUnitTest {
 
         @Test
         @DisplayName("should all stay as they are if one order is no number")
-        void shouldStay_whenAnOrderIsNoNumber() throws Exception {
+        void shouldStay_whenAnOrderIsNoNumber() {
             request.setParameter("group1_service0", "A007A");
             request.setParameter("group1_service0_order", "1");
             request.setParameter("group1_service1", "K005A");
             request.setParameter("group1_service1_order", "1,2");
 
-            assertThat(controller.saveServices("42", "Family Medicine", request, response)).isNull();
+            assertThatThrownBy(() -> call("saveServices", new BillingFormServicesForm("42", "Family Medicine")))
+                    .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
+                        assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(refused.getReason()).isEqualTo("Invalid service order: group1_service1=1,2");
+                    });
+            verifyNoInteractions(forms);
+        }
 
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(response.getErrorMessage()).isEqualTo("Invalid service order: group1_service1=1,2");
+        /** Otherwise it would delete them all. */
+        @Test
+        void shouldStay_whenARequestHasNoFieldForThem() {
+            assertThatThrownBy(() -> call("saveServices", new BillingFormServicesForm("42", "Family Medicine")))
+                    .isInstanceOf(ResponseStatusException.class);
             verifyNoInteractions(forms);
         }
     }
 
     @Test
     void shouldReplaceTheDiagnoses_withThoseThatAreFilledIn() throws Exception {
-        request.setParameter("diagcode0", "250");
-        request.setParameter("diagcode1", "");
-        request.setParameter("diagcode44", "401");
-        request.setParameter("diagcode45", "780");
-
-        assertThat(controller.saveDiagnoses("ABC", request, response)).isEqualTo(FORMS);
+        assertThat(call("saveDiagnoses", new BillingFormDiagnosesForm("ABC", List.of("250", "", "401")))).isEqualTo(FORMS);
 
         ArgumentCaptor<List<CtlDiagCode>> saved = ArgumentCaptor.captor();
         verify(forms).replaceDiagCodes(eq("ABC"), saved.capture());
@@ -251,13 +269,18 @@ class ServiceCodeFormControllerUnitTest {
                 .containsExactly(tuple("ABC", "250", "A"), tuple("ABC", "401", "A"));
     }
 
+    /** Otherwise it would delete them all. */
+    @Test
+    void shouldKeepTheDiagnoses_whenARequestHasNoFieldForThem() {
+        assertThatThrownBy(() -> call("saveDiagnoses", new BillingFormDiagnosesForm("ABC", null)))
+                .isInstanceOfSatisfying(MethodArgumentNotValidException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(forms);
+    }
+
     @Test
     void shouldAddAPremium_forEachCodeThatIsFilledIn() {
-        request.setParameter("service1", "K130A");
-        request.setParameter("service2", "");
-        request.setParameter("service10", "Q012A");
-
-        assertThat(controller.savePremium(request)).isEqualTo(FORMS);
+        assertThat(controller.savePremium(List.of("K130A", "", "Q012A"))).isEqualTo(FORMS);
 
         ArgumentCaptor<List<CtlBillingServicePremium>> added = ArgumentCaptor.captor();
         verify(forms).addPremiumServiceCodes(added.capture());
@@ -269,54 +292,47 @@ class ServiceCodeFormControllerUnitTest {
 
     @Test
     void shouldDeleteThePremiums_ofTheCheckedCodes() {
-        request.setParameter("serviceK130A", "K130A");
-        request.setParameter("serviceQ012A", "Q012A");
-        request.setParameter("submit", "Delete");
-
-        assertThat(controller.deletePremium(request)).isEqualTo(FORMS);
+        assertThat(controller.deletePremium(List.of("K130A", "Q012A"))).isEqualTo(FORMS);
 
         verify(forms).removePremiumServiceCodes(List.of("K130A", "Q012A"));
     }
 
     @Test
+    void shouldDeleteNoPremium_whenNoCodeIsChecked() {
+        assertThat(controller.deletePremium(null)).isEqualTo(FORMS);
+
+        verifyNoInteractions(forms);
+    }
+
+    @Test
     void shouldDeleteTheForm_withEverythingThatBelongsToIt() throws Exception {
-        assertThat(controller.delete("ABC", response)).isEqualTo("billing/CA/ON/dbManageBillingform_delete");
+        assertThat(call("delete", new BillingFormDeletionForm("ABC"))).isEqualTo("billing/CA/ON/dbManageBillingform_delete");
 
         verify(forms).deleteServiceTypeAndCascade("ABC");
     }
 
-    @Nested
-    @DisplayName("A request that names no form")
-    class WithoutAForm {
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldChangeNothing_whenTheRequestNamesNoForm(String form) {
+        request.setParameter("group1_service0", "A007A");
 
-        @AfterEach
-        void nothingIsChanged() {
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            verifyNoInteractions(forms);
-        }
+        assertThatThrownBy(() -> call("saveBillType", new DefaultBillTypeForm(form, "PAT", "HCP")))
+                .isInstanceOfSatisfying(MethodArgumentNotValidException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> call("saveDiagnoses", new BillingFormDiagnosesForm(form, List.of("250"))))
+                .isInstanceOfSatisfying(MethodArgumentNotValidException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> call("saveServices", new BillingFormServicesForm(form, "")))
+                .isInstanceOfSatisfying(MethodArgumentNotValidException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> call("delete", new BillingFormDeletionForm(form)))
+                .isInstanceOfSatisfying(MethodArgumentNotValidException.class,
+                        failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        verifyNoInteractions(forms);
+    }
 
-        @ParameterizedTest
-        @NullAndEmptySource
-        void shouldChangeNothing_whenATypeOfBillIsSent(String form) throws Exception {
-            assertThat(controller.saveBillType(form, "PAT", "HCP", response)).isNull();
-        }
-
-        @ParameterizedTest
-        @NullAndEmptySource
-        void shouldChangeNothing_whenDiagnosesAreSent(String form) throws Exception {
-            assertThat(controller.saveDiagnoses(form, request, response)).isNull();
-        }
-
-        @ParameterizedTest
-        @NullAndEmptySource
-        void shouldChangeNothing_whenServiceCodesAreSent(String form) throws Exception {
-            assertThat(controller.saveServices(form, "", request, response)).isNull();
-        }
-
-        @ParameterizedTest
-        @NullAndEmptySource
-        void shouldDeleteNothing_whenAFormIsToBeDeleted(String form) throws Exception {
-            assertThat(controller.delete(form, response)).isNull();
-        }
+    /** As the page servlet does it: the rules of the form are checked before the handler runs. */
+    private String call(String handler, Object form) throws Exception {
+        return PageRequests.call(controller, handler, request, response, form, messages, model);
     }
 }

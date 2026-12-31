@@ -27,10 +27,11 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -151,12 +152,11 @@ public class OhipClaimFileController {
 
     @PostMapping("/billing/CA/ON/ViewGenGroupReport")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String createForGroup(@RequestParam(required = false) String monthCode,
-                                 @RequestParam(required = false) String providers, HttpServletRequest request,
-                                 HttpServletResponse response, LoggedInInfo user, Model model) throws IOException {
-        String problem = invalidGroupReport(monthCode, StringUtils.trimToEmpty(providers));
-        if (problem != null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, problem);
+    public String createForGroup(@Valid @ModelAttribute GroupReportForm form, BindingResult problems,
+                                 HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+                                 Model model) throws IOException {
+        if (problems.hasErrors()) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST, form.refusal(problems));
             return null;
         }
         List<Object> skipped = new ArrayList<>();
@@ -167,16 +167,6 @@ public class OhipClaimFileController {
         skipped.addAll(reports.generateReport(user, request, OhipReportGenerationService.Mode.GROUP_REPORT));
         model.addAttribute(SKIPPED_PROVIDERS, skipped);
         return TO_CLAIM_FILES;
-    }
-
-    private static String invalidGroupReport(String monthCode, String providers) {
-        if (monthCode == null || !monthCode.matches("[A-Za-z0-9]{1,10}")) {
-            return "Invalid monthCode parameter";
-        }
-        if (providers.isEmpty()) {
-            return "Missing providers parameter";
-        }
-        return providers.matches("all|[A-Za-z0-9]{6}") ? null : "Invalid providers parameter";
     }
 
     /** The report has an address of its own, so {@code submit} is refused here. */

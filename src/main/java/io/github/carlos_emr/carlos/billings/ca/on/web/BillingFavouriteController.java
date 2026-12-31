@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFavouriteVi
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
+import jakarta.validation.Valid;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -66,13 +67,13 @@ public class BillingFavouriteController {
 
     @PostMapping("/billing/CA/ON/BillingONFavouriteSave")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String saveFavourite(@ModelAttribute BillingFavouriteForm favourite, LoggedInInfo user, Model model) {
+    public String saveFavourite(@Valid @ModelAttribute BillingFavouriteForm favourite, LoggedInInfo user, Model model) {
         return page(editor.afterChange(favourites.save(favourite, user.getLoggedInProviderNo())), model);
     }
 
     @PostMapping("/billing/CA/ON/BillingONFavouriteAdd")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String addFavourite(@ModelAttribute BillingFavouriteForm favourite, LoggedInInfo user, Model model) {
+    public String addFavourite(@Valid @ModelAttribute BillingFavouriteForm favourite, LoggedInInfo user, Model model) {
         return page(editor.afterChange(favourites.add(favourite, user.getLoggedInProviderNo())), model);
     }
 

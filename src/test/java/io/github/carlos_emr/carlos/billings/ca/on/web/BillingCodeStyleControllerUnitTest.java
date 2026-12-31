@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
@@ -78,20 +80,20 @@ class BillingCodeStyleControllerUnitTest {
 
     @Test
     @DisplayName("should store the declarations as they were typed and empty the editor")
-    void shouldAddAStyle_asItWasTyped() {
+    void shouldAddAStyle_asItWasTyped() throws Exception {
         String typed = " color:ReBeccaPurple; background-color:#abc; text-decoration:underline ";
 
-        assertThat(controller.save(new BillingCodeStyleForm("-1", "Owned style", typed), model, messages)).isEqualTo(PAGE);
+        assertThat(save(new BillingCodeStyleForm("-1", "Owned style", typed))).isEqualTo(PAGE);
 
         verify(styles).add("Owned style", typed);
         assertThat(model.asMap()).containsEntry("success", "true").containsEntry("styleText", "").containsEntry("styleName", "");
     }
 
     @Test
-    void shouldChangeTheChosenStyle_byItsId() {
+    void shouldChangeTheChosenStyle_byItsId() throws Exception {
         when(styles.change(28, "Owned style", "color:blue;")).thenReturn(true);
 
-        assertThat(controller.save(new BillingCodeStyleForm("28", "Owned style", "color:blue;"), model, messages)).isEqualTo(PAGE);
+        assertThat(save(new BillingCodeStyleForm("28", "Owned style", "color:blue;"))).isEqualTo(PAGE);
 
         assertThat(model.asMap()).containsEntry("success", "true").containsEntry("selectedStyle", "-1");
         verify(styles, never()).add(any(), any());
@@ -100,32 +102,35 @@ class BillingCodeStyleControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"color:red;position:fixed;", "color:not-a-colour;", "background-color:url(https://example.invalid);",
             "font-weight:expression(alert(1));", "font-size:huge;", "color:#12345;", "color:red;broken", ""})
-    void shouldChangeNothing_whenADeclarationIsNotSupported(String typed) {
+    void shouldChangeNothing_whenADeclarationIsNotSupported(String typed) throws Exception {
         for (String style : List.of("-1", "28")) {
-            assertThat(controller.save(new BillingCodeStyleForm(style, "Owned style", typed), model, messages)).isEqualTo(PAGE);
+            assertThat(save(new BillingCodeStyleForm(style, "Owned style", typed))).isEqualTo(PAGE);
         }
 
-        assertThat(messages.errors()).contains("admin.manageCodeStyles.invalidDeclarations");
+        assertThat(messages.errors()).containsExactly(
+                "admin.manageCodeStyles.invalidDeclarations:", "admin.manageCodeStyles.invalidDeclarations:");
         assertThat(model.asMap()).containsEntry("styleText", typed).containsEntry("selectedStyle", "28").doesNotContainKey("success");
         verify(styles, never()).add(any(), any());
         verify(styles, never()).change(any(), any(), any());
     }
 
     @Test
-    void shouldChangeNothing_whenTheNameIsMissingOrTooLong() {
+    void shouldChangeNothing_whenTheNameIsMissingOrTooLong() throws Exception {
         for (String name : new String[] {null, "  ", "x".repeat(256)}) {
-            controller.save(new BillingCodeStyleForm("-1", name, "color:red;"), model, messages);
+            save(new BillingCodeStyleForm("-1", name, "color:red;"));
         }
 
-        assertThat(messages.errors()).hasSize(3).containsOnly("admin.manageCodeStyles.invalidName");
+        assertThat(messages.fieldErrors().get("styleName")).containsExactly(
+                "admin.manageCodeStyles.invalidName:styleName", "admin.manageCodeStyles.invalidName:styleName",
+                "admin.manageCodeStyles.invalidName:styleName,255,0");
         verify(styles, never()).add(any(), any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"color:red;", "-2", "27 OR 1=1", "missing", "", "99999999999"})
-    void shouldSayThatThereIsNoSuchStyle_forWhatIsNoId(String identity) {
-        controller.save(new BillingCodeStyleForm(identity, "Owned style", "color:blue;"), model, messages);
-        controller.delete(new BillingCodeStyleForm(identity, "", ""), model, messages);
+    void shouldSayThatThereIsNoSuchStyle_forWhatIsNoId(String identity) throws Exception {
+        save(new BillingCodeStyleForm(identity, "Owned style", "color:blue;"));
+        controller.delete(identity, "", "", model, messages);
 
         assertThat(messages.errors()).containsExactly("CSS style not found.", "CSS style not found.");
         assertThat(model.asMap()).doesNotContainKey("success");
@@ -145,9 +150,15 @@ class BillingCodeStyleControllerUnitTest {
     void shouldDeleteTheChosenStyle_byItsId() {
         when(styles.delete(28)).thenReturn(true);
 
-        assertThat(controller.delete(new BillingCodeStyleForm("28", "", ""), model, messages)).isEqualTo(PAGE);
+        assertThat(controller.delete("28", "", "", model, messages)).isEqualTo(PAGE);
 
         assertThat(messages.errors()).isEmpty();
         assertThat(model.asMap()).containsEntry("success", "true");
+    }
+
+    /** As the page servlet does it: the rules of the form are checked before the handler runs. */
+    private String save(BillingCodeStyleForm typed) throws Exception {
+        return PageRequests.call(controller, "save", new MockHttpServletRequest(), new MockHttpServletResponse(), typed,
+                messages, model);
     }
 }

@@ -17,17 +17,23 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService.Failure;
+import io.github.carlos_emr.carlos.billings.ca.on.service.PatientEndYearStatementService.Reason;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,6 +43,28 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("billing")
 class PatientEndYearStatementServiceUnitTest extends io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2026-01-05", "2026-1-5"})
+    void shouldReadADay_withOrWithoutZeros(String typed) {
+        assertThat(PatientEndYearStatementService.day(typed, Reason.UNREADABLE_TO_DATE)).isEqualTo("2026-01-05");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " "})
+    void shouldSetNoLimit_whenADayIsLeftEmpty(String typed) {
+        assertThat(PatientEndYearStatementService.day(typed, Reason.UNREADABLE_TO_DATE)).isNull();
+    }
+
+    /** With the first characters alone, a typing error would widen the statement. */
+    @ParameterizedTest
+    @ValueSource(strings = {"2025-01-01x", "31/12/2025", "2025-02-30"})
+    void shouldRefuseADay_thatIsNoDate(String typed) {
+        assertThatThrownBy(() -> PatientEndYearStatementService.day(typed, Reason.UNREADABLE_TO_DATE))
+                .isInstanceOfSatisfying(Failure.class,
+                        refused -> assertThat(refused.reason()).isEqualTo(Reason.UNREADABLE_TO_DATE));
+    }
 
     @Test
     void shouldUseOneDetachedSnapshot_forHtmlTotalsAndPdfRows() throws Exception {

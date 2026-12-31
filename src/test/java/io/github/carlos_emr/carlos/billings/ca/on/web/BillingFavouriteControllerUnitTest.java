@@ -90,6 +90,17 @@ class BillingFavouriteControllerUnitTest {
         assertShown(form("Add"));
     }
 
+    /** The page sends all its rows, empty ones as well. Without them the favourite would lose its codes. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Save", "Add"})
+    void shouldAnswer400_whenTheRowsAreMissing(String operation) throws Exception {
+        MockHttpServletRequest request = form(operation);
+        request.removeParameter("serviceCode");
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        verifyNoInteractions(editor, favourites);
+    }
+
     @Test
     void shouldDeleteTheFavourite_inTheNameOfTheUser() throws Exception {
         when(favourites.delete("Morning", "999998")).thenReturn(result);

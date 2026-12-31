@@ -69,7 +69,7 @@ io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionController	admin
 io.github.carlos_emr.carlos.billings.ca.on.web.BillingCorrectionReviewController	correctionVersion:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController	file1:MultipartFile filename:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.BillingFavouriteController	dx1:String dx2:String dx:String name:String searchedName:String serviceAt:List serviceCode:List serviceUnit:List	-
-io.github.carlos_emr.carlos.billings.ca.on.web.BillingHistoryController	billing_no:String day:String demographic_no:String serviceCode:String	-
+io.github.carlos_emr.carlos.billings.ca.on.web.BillingHistoryController	billingNo:String day:String demographic_no:String serviceCode:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.BillingLocationController	location1:String location1desc:String location2:String location2desc:String location3:String location3desc:String location4:String location4desc:String location5:String location5desc:String location_no:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnCodeSearchController	code:String codedesc:String coderange:String description:String diagnostic_code:String name1:String name2:String name:String nameF:String selected:List term:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController	billPaymentId:int billingNo:Integer carlosFormSubmission:String discount:List itemId:List payment:List paymentDate:String paymentId:int paymentType:Integer sel:List status:String	-
@@ -92,7 +92,7 @@ io.github.carlos_emr.carlos.billings.ca.on.web.RemittanceAdviceController	proNo:
 io.github.carlos_emr.carlos.billings.ca.on.web.RemittanceAdviceSummaryController	proNo:String rano:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController	change:List forceUpdate:String importFile:MultipartFile showChangedCodes:String showNewCodes:String updateAnaesthetistFees:String updateAnaesthetistFeesValue:String updateAssistantFees:String updateAssistantFeesValue:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeController	billingservice_date:String billingservice_no:Integer description:String entryNo:int max:String min:String percentage:String searchedCode:String serviceCode:String service_code:String servicecode_style:String sliFlag:boolean termination_date:String value:String	-
-io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeFormController	billingform:String billtype:String billtype_old:String group1:String group2:String group3:String reportAction:String servicetype:String type:String typeid:String	-
+io.github.carlos_emr.carlos.billings.ca.on.web.ServiceCodeFormController	billingform:String billtype:String billtype_old:String diagcode:List group1:String group2:String group3:String reportAction:String service:List servicetype:String type:String typeid:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyAddressController	company_name:String id:Integer keyword:String limit1:Integer param:String search_mode:String searchedName:String	-
 io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyInvoiceController	billing_no:String	-
 io.github.carlos_emr.carlos.billings.ca.pageUtil.BillingController	billRegion:String	-

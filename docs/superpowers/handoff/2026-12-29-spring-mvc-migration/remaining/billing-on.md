@@ -4,11 +4,22 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Ontario billing: what is done and what is left
 
-Final commit: `52d1dba0c2e` (on top of `fee9d651630`, which is joined already). Patches: `billing-on-forms.patch` and `billing-on-undo-fourteen-repairs.patch`; both apply to `52d1dba0c2e`.
+The earlier work through `52d1dba0c2e` is on the branch. The following checks were made after `46794c1a99` on 31 December 2026.
+
+## Forms and claim extraction
+
+The forms patch has been integrated with changes. Both OHIP extraction entry points now join a transaction. With the old service, failure on the second read left the first claim billed in both paths. The tests check that both stay open on failure and that a restricted extraction leaves a second provider's claims alone even with the same OHIP number. The caller still owns the transaction for the provider's files.
+
+The form rules cover location pairs, style declarations, service codes and orders, favourites, claim reports, old bill numbers and statements. The nine-digit limit and leading zeros survive binding of `billing_no`. The calendar retains its specific 400 reasons. The diagnosis and premium grids submit repeated fields. The two changes to the field inventory were reviewed. The route table and role requirements are unchanged.
+
+- 603 affected and common Java cases, 19 on Ontario MariaDB 11.8.8 with Flyway, and 165 Node cases passed. No skips.
+- Chromium exercised diagnosis submission, premium add and delete, invalid form ID, missing style name and invalid declarations. These used embedded Tomcat, FAKE fixtures, mocked persistence and a FAKE CSRF response. Packaged and Struts comparisons remain open.
+- The undo patch ran only in a scratch copy. Reintroducing DEF-148, 149, 159, 160 and 163 through 171 produced 23 test failures. The missing upload privilege also stopped route registration. Restoring only the obsolete add address (DEF-153) separately failed the route table check on that address. All 369 cases passed on the intact branch. These overlap the 603 above.
+- The four later repairs in the next section still need their own negative controls. The larger browser run, release qualification and independent review remain open.
 
 **Converted:** every class of the module (`billings/ca/on`, Ontario parts of `billing`): each operation has its own address, declared right and service; the servlet that uploads the remittance advice is a controller. Differences for users: `docs/spring-mvc-migration.md` (Dnew-on-billing-1 to 15) and `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/differences/on-billing.md` (on-billing-1 to 26).
 
-## The last commit (compiled and tested, see the last section; not in a browser)
+## Earlier repairs through 52d1dba0c2e
 
 1. "Unbill" in the billing history always takes the claim, and only one of the patient of the page (`ClaimUnbillService.unbill`, `BillingCorrectionRecordService.unbillClaimOfPatient`).
 2. The bill that "=B" replaces is always a claim (`ReplacedBillRemovalService`); the older table is searched by appointment only.
@@ -22,12 +33,9 @@ Final commit: `52d1dba0c2e` (on top of `fee9d651630`, which is joined already). 
 
 ## Open, the most important first
 
-1. **Browser checks:** 139 checks need Ontario billing pages (names begin with `billing-on-`, `gap-billing-`, `authz-`). None has run on this line. First: `billing-on-correction-delete`, `billing-on-hospital-shortcut`, `gap-billing-bill-form-validations`. Failed before this work too: `billing-on-7154-claims` (A5, A18), `billing-on-7154-setup` (D8).
-2. **Repairs whose tests were never seen failing.** The four of the last commit, and fourteen older ones: DEF-148 (delete an INR record with an old code), 149 (success text although nothing was written), 153 (six old addresses `/billing/DbManageBillingform…` are gone), 159 (right before the numbers of the schedule upload), 160 (title of the diagnosis change), 163 (refused batch called "Batch Saved"), 164 (batch entry locked), 165 (replaced bill read committed), 166 (payments window), 167 (MOH files unpacked by GET), 168 (invoice list not cached), 169 (percentage fee stored as `.00`), 170 (service code saved by GET), 171 (review mark and region of a bill from an appointment). To do it: apply `billing-on-undo-fourteen-repairs.patch` in a scratch copy and run the tests of the changed classes. A test that stays green proves nothing and has to be corrected.
-3. **Validation on the forms:** `billing-on-forms.patch` (62 files, never compiled) moves the checks of 13 forms onto their form classes, with eight texts in five languages, and puts `OhipClaimExtractService` into one transaction with `OhipClaimExtractTransactionIntegrationTest`. It needs the common validation part (`docs/web-pages.md`, "validation") in the branch first.
-4. **List of unfinished writes:** `InrBillPersister.persist` needs `@Transactional`. These store in several steps on purpose and need an entry with a reason in `ControllerWritesUnitTest.IN_STEPS`: `BillingDiskCreationService.createNewGrpDiskName`/`createNewSoloDiskName`, `BillingOnDiskService.generateNewDisk`/`regenerateDisk`, `MohReportImportService.importStored`.
-5. `docs/web-pages.md` and `rules.md` link to `BillingFormServiceCodeInput` below `billing/web`; the class is in `billings/ca/on/web`.
-6. Two corrections of earlier commit messages: `f130fa9f6ab` ("nobody set") is true for `BillingDeleteWithBillNo` only; `27168a5f29b` means the creation of a claim file, not the report at the end of the year.
+1. **Browser checks:** 139 checks need Ontario billing pages (names begin with `billing-on-`, `gap-billing-`, `authz-`). The packaged comparison is still needed. Start with `billing-on-correction-delete`, `billing-on-hospital-shortcut`, `gap-billing-bill-form-validations`. Failed before this work too: `billing-on-7154-claims` (A5, A18), `billing-on-7154-setup` (D8).
+2. **List of unfinished writes** — `InrBillPersister.persist` needs `@Transactional`. These store in several steps on purpose and need an entry with a reason in `ControllerWritesUnitTest.IN_STEPS`: `BillingDiskCreationService.createNewGrpDiskName`/`createNewSoloDiskName`, `BillingOnDiskService.generateNewDisk`/`regenerateDisk`, `MohReportImportService.importStored`.
+3. Two corrections of earlier commit messages: `f130fa9f6ab` ("nobody set") is true for `BillingDeleteWithBillNo` only; `27168a5f29b` means the creation of a claim file, not the report at the end of the year.
 
 ## Faults that are known and not repaired
 

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import jakarta.validation.constraints.Pattern;
+
 /**
  * The form of the statement. Its last three fields name the statement that the page shows.
  *
@@ -29,8 +31,8 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
  * @since 2026-12-29
  */
 public record EndYearStatementForm(String firstNameParam, String lastNameParam, String demographicNoParam,
-        String demographic_no, String fromDateParam, String toDateParam, String statementDemographicNo,
-        String statementFromDate, String statementToDate) {
+        String demographic_no, String fromDateParam, String toDateParam,
+        @Pattern(regexp = "\\d{0,9}") String statementDemographicNo, String statementFromDate, String statementToDate) {
 
     /** Names no value: it carries the name of a patient. */
     @Override

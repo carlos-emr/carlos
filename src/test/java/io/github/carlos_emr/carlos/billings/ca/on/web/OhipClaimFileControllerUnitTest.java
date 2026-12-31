@@ -27,6 +27,7 @@ import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletResponse;
 
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -43,6 +44,7 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
@@ -260,7 +262,7 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
             request.setAttribute("skippedProviders", List.of(ALONE));
             when(reports.generateReport(user, request, Mode.GROUP_REPORT)).thenReturn(List.of(IN_A_GROUP));
 
-            assertThat(controller.createForGroup("A", "all", request, response, user, model)).isEqualTo(REPORT);
+            assertThat(createForGroup("A", "all")).isEqualTo(REPORT);
 
             assertThat(model.getAttribute("skippedProviders")).isEqualTo(List.of(ALONE, IN_A_GROUP));
         }
@@ -268,7 +270,7 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @CsvSource({"all", "' all '", "123456"})
         void shouldCreateTheReport_forAllGroupsOrOne(String providers) throws Exception {
-            assertThat(controller.createForGroup("APR2026", providers, request, response, user, model)).isEqualTo(REPORT);
+            assertThat(createForGroup("APR2026", providers)).isEqualTo(REPORT);
 
             verify(reports).generateReport(user, request, Mode.GROUP_REPORT);
         }
@@ -276,14 +278,20 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @CsvSource({",all,Invalid monthCode parameter", "../A,all,Invalid monthCode parameter",
                 "A,,Missing providers parameter", "A,' ',Missing providers parameter",
-                "A,12345,Invalid providers parameter"})
+                "A,12345,Invalid providers parameter", "A,../../x,Invalid providers parameter"})
         void shouldWriteNothing_whenTheMonthOrTheGroupIsInvalid(String month, String providers, String problem)
                 throws Exception {
-            assertThat(controller.createForGroup(month, providers, request, response, user, model)).isNull();
+            assertThat(createForGroup(month, providers)).isNull();
 
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getErrorMessage()).isEqualTo(problem);
             verifyNoInteractions(reports);
+        }
+
+        /** As the page servlet does it: the rules of the form are checked before the handler runs. */
+        private String createForGroup(String month, String providers) throws Exception {
+            return PageRequests.call(controller, "createForGroup", request, response, new GroupReportForm(month, providers),
+                    user, model);
         }
     }
 

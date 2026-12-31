@@ -21,8 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import jakarta.servlet.http.HttpServletResponse;
 
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -31,7 +31,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
@@ -199,25 +198,39 @@ class BillingHistoryControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowABillOfTheOldTable_byItsNumber() throws Exception {
+    void shouldShowABillOfTheOldTable_byItsNumber() {
         BillingOhipBillingHistoryViewModel shown = mock(BillingOhipBillingHistoryViewModel.class);
         when(retiredBill.assemble("123456789")).thenReturn(shown);
 
-        assertThat(controller.showRetiredBill("123456789", new MockHttpServletResponse(), model))
-                .isEqualTo("billing/CA/ON/billingOB2");
+        assertThat(controller.showRetiredBill(new RetiredBillForm("123456789"), model)).isEqualTo("billing/CA/ON/billingOB2");
 
-        assertThat(model.getAttribute("ob2Model")).isNotNull();
+        assertThat(model.getAttribute("ob2Model")).isSameAs(shown);
+    }
+
+    @Test
+    void shouldPreserveLeadingZeros_whenTheOldBillNumberIsBound() throws Exception {
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(retiredBill.assemble("000001234")).thenReturn(mock(BillingOhipBillingHistoryViewModel.class));
+        try (PageServletFixture pages = PageServletFixture.with(rights, BillingHistoryController.class, () -> controller)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/billing/CA/ON/ViewBillingOB2");
+            request.setParameter("billing_no", "000001234");
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(200);
+        }
+        verify(retiredBill).assemble("000001234");
     }
 
     @ParameterizedTest
     @NullSource
-    @ValueSource(strings = {"", "12a", "-1", "1234567890"})
+    @ValueSource(strings = {"", "12a", "-1", "+1", "1234567890", "99999999999"})
     void shouldAnswerBadRequest_whenNoBillCanHaveTheNumber(String billingNo) throws Exception {
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        try (PageServletFixture pages = PageServletFixture.with(rights, BillingHistoryController.class, () -> controller)) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/billing/CA/ON/ViewBillingOB2");
+            Optional.ofNullable(billingNo).ifPresent(sent -> request.setParameter("billing_no", sent));
 
-        assertThat(controller.showRetiredBill(billingNo, response, model)).isNull();
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        }
         verifyNoInteractions(retiredBill);
     }
 

@@ -97,12 +97,12 @@
 				<td class="white">&nbsp;</td>
 			</tr>
 
-			<c:if test="${not empty actionErrors}">
+			<c:if test="${not empty actionErrors or not empty fieldErrors}">
 				<tr>
 				    <td class="white">&nbsp;</td>
 					<td width="50%" class="white">
 					<font color="red" size="2">
-						<carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
+						<carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="errorMessage"/>
 					</font></td>
 
 				</tr>

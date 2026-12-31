@@ -260,7 +260,7 @@ sender adds, and an `HttpSession` hides what is read from the session. CARLOS do
 - **Numbered names** are for rows in which several fields belong together. One small static method of a record takes the
   `HttpServletRequest` and returns the rows. Its comment names the pattern of the names, and it is tested. The handler calls it
   and reads no such field itself.
-  [BillingFormServiceCodeInput](../src/main/java/io/github/carlos_emr/carlos/billing/web/BillingFormServiceCodeInput.java) reads
+  [BillingFormServiceCodeInput](../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingFormServiceCodeInput.java) reads
   `group1_service0` with `group1_service0_order` this way.
 - **A form of a CARLOS page changes its field names together with its page.** An old name is kept only for a proven caller
   outside CARLOS, such as an installed eForm, and then with a contract test that sends what this caller sends.

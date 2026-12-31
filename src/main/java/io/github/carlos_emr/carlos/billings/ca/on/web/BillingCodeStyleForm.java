@@ -26,13 +26,19 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.Objects;
 
+import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
 /**
  * The editor of a style.
  *
  * @param selectedStyle the id of the style that is changed or deleted, {@value #NEW} for a new one
  * @param styleText     the declarations, for example {@code color:red;}
  */
-public record BillingCodeStyleForm(String selectedStyle, String styleName, String styleText) {
+public record BillingCodeStyleForm(String selectedStyle,
+        @NotBlank(message = "admin.manageCodeStyles.invalidName")
+        @Size(max = 255, message = "admin.manageCodeStyles.invalidName") String styleName, String styleText) {
 
     static final String NEW = "-1";
     static final BillingCodeStyleForm EMPTY = new BillingCodeStyleForm(NEW, "", "");
@@ -41,6 +47,11 @@ public record BillingCodeStyleForm(String selectedStyle, String styleName, Strin
         selectedStyle = Objects.toString(selectedStyle, NEW);
         styleName = Objects.toString(styleName, "");
         styleText = Objects.toString(styleText, "");
+    }
+
+    @AssertTrue(message = "admin.manageCodeStyles.invalidDeclarations")
+    public boolean isSupported() {
+        return BillingCodeStyleValidator.isSupported(styleText);
     }
 
     boolean isNew() {

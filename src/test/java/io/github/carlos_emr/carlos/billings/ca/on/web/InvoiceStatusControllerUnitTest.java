@@ -96,7 +96,7 @@ class InvoiceStatusControllerUnitTest {
     void shouldAnswerWhichTheClaimIsNow_afterTheChange(String val, String answer) throws Exception {
         when(rejectedClaims.updateErrorReportStatus(42, val)).thenReturn(true);
 
-        controller.updateRejectedClaim(42, val, response);
+        controller.updateRejectedClaim(new RejectedClaimForm(42, val), response);
 
         assertThat(response.getContentAsString()).isEqualTo(answer);
         assertThat(response.getContentType()).startsWith("text/plain");
@@ -104,7 +104,7 @@ class InvoiceStatusControllerUnitTest {
 
     @Test
     void shouldAnswerNotFound_whenThereIsNoSuchClaim() throws Exception {
-        controller.updateRejectedClaim(42, "Y", response);
+        controller.updateRejectedClaim(new RejectedClaimForm(42, "Y"), response);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }

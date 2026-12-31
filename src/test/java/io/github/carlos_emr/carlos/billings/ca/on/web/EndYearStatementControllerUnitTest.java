@@ -31,12 +31,14 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -52,6 +54,7 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -227,12 +230,21 @@ class EndYearStatementControllerUnitTest {
             verify(statements).writePdfResponse(any(), any(), same(onTheScreen), eq("2025-01-01"), eq("2025-12-31"));
         }
 
-        @ParameterizedTest
-        @CsvSource({"statementDemographicNo,101 OR 1=1", "toDateParam,31/12/2025"})
-        void shouldBeRefused_whenAFieldCannotBeRight(String field, String text) throws Exception {
-            controller.print(form(Map.of(field, text)), user, messages, response);
+        @Test
+        void shouldBeRefused_whenADateIsNoDate() throws Exception {
+            controller.print(form(Map.of("toDateParam", "31/12/2025")), user, messages, response);
 
             assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getErrorMessage()).isEqualTo("Invalid to date. Use yyyy-MM-dd.");
+            verifyNoInteractions(statements);
+        }
+
+        @Test
+        void shouldBeRefused_whenTheShownStatementHasNoNumberOfAPatient() {
+            assertThatThrownBy(() -> PageRequests.call(controller, "print", new MockHttpServletRequest(), response,
+                    form(Map.of("statementDemographicNo", "101 OR 1=1")), user, messages))
+                    .isInstanceOfSatisfying(MethodArgumentNotValidException.class,
+                            failure -> assertThat(failure.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
             verifyNoInteractions(statements);
         }
 

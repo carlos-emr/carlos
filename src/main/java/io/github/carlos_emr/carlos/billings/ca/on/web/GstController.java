@@ -25,13 +25,14 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import java.math.BigDecimal;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -70,13 +71,12 @@ public class GstController {
     }
 
     @PostMapping("/admin/GstControl")
-    public String changeRate(@RequestParam(required = false) String gstPercent, PageMessages messages, Model model) {
-        String percent = StringUtils.trimToEmpty(gstPercent);
-        // 5.5, -1, 101 and 1e2 are refused as they are typed, never saved as another number.
-        if (percent.matches("\\d{1,3}") && Integer.parseInt(percent) <= 100) {
-            settings.setCurrentPercent(new BigDecimal(percent));
+    public String changeRate(@Valid @ModelAttribute GstRateForm form, BindingResult problems, PageMessages messages,
+                             Model model) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
         } else {
-            messages.addErrorText("Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.");
+            settings.setCurrentPercent(new BigDecimal(form.gstPercent()));
         }
         return ratePage(model);
     }

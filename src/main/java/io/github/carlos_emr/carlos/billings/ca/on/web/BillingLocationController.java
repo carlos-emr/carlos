@@ -24,8 +24,11 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 
 
+import jakarta.validation.Valid;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -75,9 +78,10 @@ public class BillingLocationController {
 
     /** Adds all places that were typed, or none of them. */
     @PostMapping("/billing/CA/ON/DbManageBillingLocation")
-    public String add(@ModelAttribute NewBillingLocationsForm form, PageMessages messages, Model model) {
-        form.problems().forEach(messages::addError);
-        if (messages.hasErrors()) {
+    public String add(@Valid @ModelAttribute NewBillingLocationsForm form, BindingResult problems, PageMessages messages,
+                      Model model) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
             return page(form, model);
         }
         configuration.saveLocations(form.places().stream().map(BillingLocationController::location).toList());

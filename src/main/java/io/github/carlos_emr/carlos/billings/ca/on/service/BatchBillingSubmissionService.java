@@ -74,6 +74,8 @@ public class BatchBillingSubmissionService {
 
     /** Why nothing in a batch was billed. */
     public enum Reason {
+        /** The service date is no date. No single row is to blame. */
+        UNREADABLE_DATE,
         /** The patient record is gone. */
         PATIENT_NOT_FOUND,
         /** The entry left the batch list after the page was shown. */

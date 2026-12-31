@@ -272,8 +272,8 @@
 
 <h3><fmt:message key="admin.admin.manageCodeStyles"/></h3>
 
-<c:if test="${not empty actionErrors}">
-    <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="errorMessage"/></div>
+<c:if test="${not empty actionErrors or not empty fieldErrors}">
+    <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" fields="${fieldErrors}" cssClass="errorMessage"/></div>
 </c:if>
 
 <div class="container-fluid d-flex flex-wrap align-items-center gap-2">

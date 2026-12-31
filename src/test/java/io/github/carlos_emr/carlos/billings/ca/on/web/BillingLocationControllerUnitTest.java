@@ -30,6 +30,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
@@ -97,8 +99,8 @@ class BillingLocationControllerUnitTest {
     }
 
     @Test
-    void shouldAddThePlaces_withNumberAndDescription() {
-        assertThat(controller.add(typed("1234", "Downtown", "", "", "", "", "", "", "1236", "Harbour"), messages, model)).isEqualTo(LIST);
+    void shouldAddThePlaces_withNumberAndDescription() throws Exception {
+        assertThat(add(typed("1234", "Downtown", "", "", "", "", "", "", "1236", "Harbour"))).isEqualTo(LIST);
 
         ArgumentCaptor<List<ClinicLocation>> added = ArgumentCaptor.captor();
         verify(configuration).saveLocations(added.capture());
@@ -115,23 +117,30 @@ class BillingLocationControllerUnitTest {
             1234567890123456, Uptown,                                    billing.manageBillingLocation.msgTooLong
             1235,             12345678901234567890123456789012345678901, billing.manageBillingLocation.msgTooLong
             """)
-    void shouldAddNothing_whenOneOfThePlacesCannotBeStored(String number, String description, String problem) {
+    void shouldAddNothing_whenOneOfThePlacesCannotBeStored(String number, String description, String problem)
+            throws Exception {
         NewBillingLocationsForm typed = typed("1234", "Downtown", number, description, "", "", "", "", "", "");
 
-        assertThat(controller.add(typed, messages, model)).isEqualTo("billing/CA/ON/manageBillingLocation");
+        assertThat(add(typed)).isEqualTo("billing/CA/ON/manageBillingLocation");
 
-        assertThat(messages.errors()).containsExactly(problem);
+        assertThat(messages.errors()).containsExactly(problem + ":");
         assertThat(model.getAttribute("newLocations")).isEqualTo(typed.lines());
         verifyNoInteractions(configuration);
     }
 
     @Test
-    void shouldStoreAPlace_whoseTextsFillTheColumns() {
+    void shouldStoreAPlace_whoseTextsFillTheColumns() throws Exception {
         NewBillingLocationsForm typed = typed("1".repeat(15), "x".repeat(40), "", "", "", "", "", "", "", "");
 
-        assertThat(controller.add(typed, messages, model)).isEqualTo(LIST);
+        assertThat(add(typed)).isEqualTo(LIST);
 
         verify(configuration).saveLocations(any());
+    }
+
+    /** As the page servlet does it: the rules of the form are checked before the handler runs. */
+    private String add(NewBillingLocationsForm typed) throws Exception {
+        return PageRequests.call(controller, "add", new MockHttpServletRequest(), new MockHttpServletResponse(), typed,
+                messages, model);
     }
 
     private static NewBillingLocationsForm typed(String... fields) {

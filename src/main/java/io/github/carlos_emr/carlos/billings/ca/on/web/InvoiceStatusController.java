@@ -25,13 +25,13 @@ import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler;
@@ -67,16 +67,13 @@ public class InvoiceStatusController {
     /** Ticks a rejected claim off, or takes the tick away again, and tells the script of the page which of the two. */
     @PostMapping("/billing/CA/ON/BillingONStatusERUpdateStatus")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public void updateRejectedClaim(@RequestParam(required = false) Integer id,
-                                    @RequestParam(required = false) String val, HttpServletResponse response)
+    public void updateRejectedClaim(@Valid @ModelAttribute RejectedClaimForm form, HttpServletResponse response)
             throws IOException {
-        if (id == null || StringUtils.isEmpty(val)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "id and val parameters are required");
-        } else if (!rejectedClaims.updateErrorReportStatus(id, val)) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "error-report record not found");
-        } else {
+        if (rejectedClaims.updateErrorReportStatus(form.id(), form.val())) {
             response.setContentType("text/plain");
-            response.getWriter().print("Y".equals(val) ? "checked" : "uncheck");
+            response.getWriter().print("Y".equals(form.val()) ? "checked" : "uncheck");
+        } else {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "error-report record not found");
         }
     }
 }

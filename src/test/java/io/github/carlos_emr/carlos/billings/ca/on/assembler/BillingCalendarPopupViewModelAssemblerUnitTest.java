@@ -67,4 +67,12 @@ class BillingCalendarPopupViewModelAssemblerUnitTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("delta");
     }
+
+    @Test
+    void shouldGoOnFromTheGivenMonth_byTheDelta() {
+        BillingCalendarPopupViewModel model = new BillingCalendarPopupViewModelAssembler().assemble("2026", "1", "-1", "");
+
+        assertThat(model.getYear()).isEqualTo(2025);
+        assertThat(model.getMonth()).isEqualTo(12);
+    }
 }

@@ -24,11 +24,15 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import jakarta.validation.Valid;
+
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
@@ -41,7 +45,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 public class BillingCodeStyleController {
 
     private static final String PAGE = "admin/manageCSSStyles";
-    private static final int NAME_LENGTH = 255;
 
     private final BillingCodeStyleService styles;
 
@@ -57,14 +60,10 @@ public class BillingCodeStyleController {
     /** Keeps what was typed if it is refused; the editor is empty after a save. */
     @PostMapping("/admin/manageCSSStylesSave")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String save(@ModelAttribute BillingCodeStyleForm form, Model model, PageMessages messages) {
-        if (form.styleName().isBlank() || form.styleName().length() > NAME_LENGTH) {
-            messages.addError("admin.manageCodeStyles.invalidName");
-        }
-        if (!BillingCodeStyleValidator.isSupported(form.styleText())) {
-            messages.addError("admin.manageCodeStyles.invalidDeclarations");
-        }
-        if (messages.hasErrors()) {
+    public String save(@Valid @ModelAttribute BillingCodeStyleForm form, BindingResult problems, Model model,
+                       PageMessages messages) {
+        if (problems.hasErrors()) {
+            messages.addErrors(problems);
             return page(form, model);
         }
         if (form.isNew()) {
@@ -76,14 +75,18 @@ public class BillingCodeStyleController {
         return page(BillingCodeStyleForm.EMPTY, model);
     }
 
+    /** What stands in the editor may be wrong here, and stays there. */
     @PostMapping("/admin/manageCSSStylesDelete")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    public String delete(@ModelAttribute BillingCodeStyleForm form, Model model, PageMessages messages) {
-        if (!styles.delete(form.styleId())) {
-            return notFound(form, model, messages);
+    public String delete(@RequestParam(required = false) String selectedStyle,
+                         @RequestParam(required = false) String styleName,
+                         @RequestParam(required = false) String styleText, Model model, PageMessages messages) {
+        BillingCodeStyleForm editor = new BillingCodeStyleForm(selectedStyle, styleName, styleText);
+        if (!styles.delete(editor.styleId())) {
+            return notFound(editor, model, messages);
         }
         model.addAttribute("success", "true");
-        return page(form, model);
+        return page(editor, model);
     }
 
     private String notFound(BillingCodeStyleForm form, Model model, PageMessages messages) {

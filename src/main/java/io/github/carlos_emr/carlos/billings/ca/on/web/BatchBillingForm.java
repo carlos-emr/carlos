@@ -23,8 +23,14 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.BillingDates;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BatchBillingRow;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionService.BatchRefusedException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BatchBillingSubmissionService.Reason;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 
@@ -43,6 +49,19 @@ public record BatchBillingForm(String providers, String service_code, String cli
 
     public BatchBillingForm {
         bill = Objects.requireNonNullElse(bill, List.of());
+    }
+
+    /**
+     * @return the start of the service date
+     * @throws BatchRefusedException if the text is no date
+     */
+    Date serviceDate() {
+        try {
+            return Date.from(LocalDate.parse(BillingDates.normalizeIsoDateText(BillDate, "BillDate"))
+                    .atStartOfDay(ZoneId.systemDefault()).toInstant());
+        } catch (IllegalArgumentException unreadable) {
+            throw new BatchRefusedException(Reason.UNREADABLE_DATE, List.of(), bill.size(), unreadable);
+        }
     }
 
     public List<BatchBillingRow> rows() {

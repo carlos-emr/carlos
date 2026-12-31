@@ -23,12 +23,11 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.IOException;
-import java.text.ParsePosition;
-import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
@@ -70,14 +69,14 @@ public class EndYearStatementController {
     }
 
     @GetMapping("/billing/CA/ON/endYearStatement")
-    public String show(@ModelAttribute EndYearStatementForm form, Model model) {
+    public String show(@Valid @ModelAttribute EndYearStatementForm form, Model model) {
         fillIn(form, model);
         return PAGE;
     }
 
     /** The search for patients leads here with the one who was chosen. */
     @GetOrPostMapping("/billing/CA/ON/endYearStatement/demosearch")
-    public String findPatient(@ModelAttribute EndYearStatementForm form, LoggedInInfo user, PageMessages messages,
+    public String findPatient(@Valid @ModelAttribute EndYearStatementForm form, LoggedInInfo user, PageMessages messages,
                               Model model) {
         fillIn(form, model);
         try {
@@ -100,7 +99,7 @@ public class EndYearStatementController {
 
     /** The form posts. A GET shows the same statement and writes nothing. */
     @GetOrPostMapping("/billing/CA/ON/endYearStatement/search")
-    public String search(@ModelAttribute EndYearStatementForm form, LoggedInInfo user, PageMessages messages,
+    public String search(@Valid @ModelAttribute EndYearStatementForm form, LoggedInInfo user, PageMessages messages,
                          Model model) {
         fillIn(form, model);
         model.addAttribute("fromDateParam", form.fromDateParam());
@@ -114,8 +113,6 @@ public class EndYearStatementController {
             model.addAttribute("statementDemographicNo", statement.summary().getPatientNo());
             model.addAttribute("statementFromDate", StringUtils.defaultIfBlank(form.fromDateParam(), ""));
             model.addAttribute("statementToDate", StringUtils.defaultIfBlank(form.toDateParam(), ""));
-        } catch (InvalidDateException invalid) {
-            messages.addErrorText(invalid.getMessage());
         } catch (Failure failure) {
             log(failure, form.demographicNoParam());
             messages.addError(failure.reason().i18nKey());
@@ -128,13 +125,9 @@ public class EndYearStatementController {
      * a GET gives the same file and writes nothing.
      */
     @GetOrPostMapping("/billing/CA/ON/endYearStatement/pdf")
-    public void print(@ModelAttribute EndYearStatementForm form, LoggedInInfo user, PageMessages messages,
+    public void print(@Valid @ModelAttribute EndYearStatementForm form, LoggedInInfo user, PageMessages messages,
                       HttpServletResponse response) throws IOException {
         boolean shown = StringUtils.isNotEmpty(form.statementDemographicNo());
-        if (shown && !form.statementDemographicNo().matches("\\d{1,9}")) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return;
-        }
         String patientNo = shown ? form.statementDemographicNo() : form.demographicNoParam();
         String from = shown ? form.statementFromDate() : form.fromDateParam();
         String to = shown ? form.statementToDate() : form.toDateParam();
@@ -142,12 +135,9 @@ public class EndYearStatementController {
         try {
             statement = statement(user, patientNo, shown ? null : form.firstNameParam(),
                     shown ? null : form.lastNameParam(), from, to);
-        } catch (InvalidDateException invalid) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalid.getMessage());
-            return;
         } catch (Failure failure) {
             log(failure, patientNo);
-            response.sendError(isAboutThePatient(failure) ? HttpServletResponse.SC_BAD_REQUEST
+            response.sendError(failure.reason().isRefusal() ? HttpServletResponse.SC_BAD_REQUEST
                     : HttpServletResponse.SC_INTERNAL_SERVER_ERROR, messages.text(failure.reason().i18nKey()));
             return;
         }
@@ -177,47 +167,20 @@ public class EndYearStatementController {
 
     private Result statement(LoggedInInfo user, String patientNo, String firstName, String lastName, String from,
                              String to) {
-        Date fromDate = date(from, "from date");
-        Date toDate = date(to, "to date");
+        Date fromDate = PatientEndYearStatementService.day(from, Reason.UNREADABLE_FROM_DATE);
+        Date toDate = PatientEndYearStatementService.day(to, Reason.UNREADABLE_TO_DATE);
         return statements.aggregateInvoices(statements.findUniquePatient(user, patientNo, firstName, lastName),
                 fromDate, toDate);
     }
 
-    /** @return {@code null}, which is no limit, if the field is blank */
-    private static Date date(String text, String field) {
-        if (StringUtils.isBlank(text)) {
-            return null;
-        }
-        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd");
-        format.setLenient(false);
-        ParsePosition position = new ParsePosition(0);
-        Date date = format.parse(text, position);
-        // The format stops at the first character that it cannot read, and a typing error must not widen the statement.
-        if (date == null || position.getIndex() != text.length()) {
-            throw new InvalidDateException(field);
-        }
-        return date;
-    }
-
-    /** @return whether the request names no patient, or more than one, and nothing went wrong here */
-    private static boolean isAboutThePatient(Failure failure) {
-        return failure.reason() == Reason.PATIENT_NOT_FOUND || failure.reason() == Reason.PATIENT_NOT_UNIQUE;
-    }
-
     private static void log(Failure failure, String patientNo) {
         String patient = LogSafe.sanitize(patientNo);
-        if (isAboutThePatient(failure)) {
+        if (failure.reason().isRefusal()) {
             logger.info("End-of-year statement for demographicNo={}: {}", patient, failure.reason());
         } else {
             // The trace without its messages: that of a database failure can contain the values of the query.
             logger.error("End-of-year statement for demographicNo={} failed: {}, trace={}", patient, failure.reason(),
                     LogSafe.exceptionTrace(failure.getCause()));
-        }
-    }
-
-    private static final class InvalidDateException extends RuntimeException {
-        InvalidDateException(String field) {
-            super("Invalid " + field + ". Use yyyy-MM-dd.");
         }
     }
 }

@@ -154,6 +154,20 @@ class BillingConfigurationPagesJspIntegrationTest {
     }
 
     @Test
+    void shouldSayWhatIsWrong_withTheIdOfANewForm() throws Exception {
+        Document page = page(FORMS, "billingform", "000");
+        page.selectFirst("[name=typeid]").val("A&B");
+
+        Document answer = press(server, page.selectFirst("[name=addForm]"), BillingConfigurationPagesJspIntegrationTest::asDoctor)
+                .assertOk().document();
+
+        verifyNoInteractions(configuration);
+        assertThat(answer.select(".errorMessage li").eachText())
+                .containsExactly("Error: Service Type ID must be 1 to 3 letters or digits.");
+        assertThat(answer.selectFirst("[name=typeid]").val()).isEqualTo("A&B");
+    }
+
+    @Test
     void shouldReplaceTheServiceCodes_ofTheChosenForm() throws Exception {
         press(server, submitOf(page(FORMS, "billingform", "MFP", "reportAction", "servicecode"), "DbManageBillingformService"),
                 BillingConfigurationPagesJspIntegrationTest::asDoctor);
@@ -179,7 +193,7 @@ class BillingConfigurationPagesJspIntegrationTest {
     @Test
     void shouldDeleteThePremium_thatIsTicked() throws Exception {
         Document page = page(FORMS, "billingform", "***");
-        page.selectFirst("[name=serviceK130A]").attr("checked", "checked");
+        page.selectFirst("[name=service][value=K130A]").attr("checked", "checked");
 
         press(server, submitOf(page, "DbManageBillingformPremiumDelete"), BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
@@ -189,7 +203,7 @@ class BillingConfigurationPagesJspIntegrationTest {
     @Test
     void shouldAddAPremium_forACodeThatIsTyped() throws Exception {
         Document page = page(FORMS, "billingform", "***");
-        page.selectFirst("[name=service10]").val("Q012A");
+        page.select("[type=text][name=service]").last().val("Q012A");
 
         press(server, submitOf(page, "DbManageBillingformPremium"), BillingConfigurationPagesJspIntegrationTest::asDoctor);
 
@@ -285,6 +299,18 @@ class BillingConfigurationPagesJspIntegrationTest {
         assertThat(answer.selectFirst("[name=styleText]").text()).isEqualTo("position:fixed;");
         assertThat(answer.select(".alert-danger")).hasSize(1);
         assertThat(answer.select(".alert-success")).isEmpty();
+    }
+
+    @Test
+    void shouldSayThatTheNameIsMissing_whenAStyleHasNone() throws Exception {
+        Document page = page("/admin/manageCSSStyles");
+        page.selectFirst("[name=styleText]").text("color:blue;");
+
+        Document answer = press(server, page.selectFirst("[type=submit]:not([formaction])"), BillingConfigurationPagesJspIntegrationTest::asDoctor)
+                .assertOk().document();
+
+        assertThat(answer.select(".alert-danger li")).hasSize(1);
+        verify(styles, never()).add(any(), any());
     }
 
     private static Element submitOf(Document page, String address) {

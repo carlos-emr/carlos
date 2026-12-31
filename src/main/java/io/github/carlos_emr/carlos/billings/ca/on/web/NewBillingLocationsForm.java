@@ -24,7 +24,9 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.List;
-import java.util.stream.Stream;
+
+import jakarta.validation.constraints.AssertTrue;
+
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -66,13 +68,14 @@ public record NewBillingLocationsForm(String location1, String location1desc, St
         return lines().stream().filter(line -> !line.isEmpty()).toList();
     }
 
-    /** @return the message keys of what is wrong; empty if every place can be stored */
-    List<String> problems() {
-        Stream<String> incomplete = places().stream().anyMatch(line -> line.number().isEmpty() || line.description().isEmpty())
-                ? Stream.of("billing.manageBillingLocation.msgIncomplete") : Stream.empty();
-        Stream<String> tooLong = places().stream().anyMatch(line -> line.number().length() > MAX_NUMBER_LENGTH
-                || line.description().length() > MAX_DESCRIPTION_LENGTH)
-                ? Stream.of("billing.manageBillingLocation.msgTooLong") : Stream.empty();
-        return Stream.concat(incomplete, tooLong).toList();
+    @AssertTrue(message = "billing.manageBillingLocation.msgIncomplete")
+    public boolean isComplete() {
+        return places().stream().noneMatch(line -> line.number().isEmpty() || line.description().isEmpty());
+    }
+
+    @AssertTrue(message = "billing.manageBillingLocation.msgTooLong")
+    public boolean isShortEnough() {
+        return places().stream().allMatch(line -> line.number().length() <= MAX_NUMBER_LENGTH
+                && line.description().length() <= MAX_DESCRIPTION_LENGTH);
     }
 }
