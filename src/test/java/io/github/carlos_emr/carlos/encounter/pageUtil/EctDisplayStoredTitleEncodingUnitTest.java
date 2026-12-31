@@ -372,6 +372,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("storedTexts")
     void shouldEncodeMeasurementTypeName_insideItsColumn(String typeName) {
+        when(security.hasPrivilege(user, "_measurement", "r", "101")).thenReturn(true);
         registerMock(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class));
         var measurementDao = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
         var latestMeasurement = new io.github.carlos_emr.carlos.commn.model.Measurement();

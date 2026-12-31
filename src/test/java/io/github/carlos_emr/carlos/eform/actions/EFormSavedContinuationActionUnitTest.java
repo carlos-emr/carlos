@@ -61,6 +61,7 @@ class EFormSavedContinuationActionUnitTest {
         request.setParameter("autoClose", "true");
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
         EFormData saved = new EFormData();
         saved.setDemographicId(123);
         when(forms.find(42)).thenReturn(saved);
