@@ -819,7 +819,7 @@ class OneIdAdminSettingsControllerUnitTest {
 
             OneIdRegistrationProfile draft = savedDraft(scenario);
 
-            assertThat(draft.getProvisionalFields()).doesNotContain("clientId");
+            assertThat(draft.getProvisionalFields()).isNotEmpty().doesNotContain("clientId");
         }
     }
 

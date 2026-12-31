@@ -275,7 +275,7 @@ class FaxControllerCancelUnitTest extends CarlosUnitTestBase {
                     action, "consumeClaimedFaxFilePathFromSession", request, form)).isNull();
             assertThat(action.cancel(request, response, form, new ExtendedModelMap())).isEqualTo(FaxController.NONE);
             assertThat(claims).containsOnlyKeys("other-owned-preview");
-            assertThat(logs.events()).allSatisfy(event -> {
+            assertThat(logs.events()).isNotEmpty().allSatisfy(event -> {
                 assertThat(event.getMessage().getFormattedMessage()).doesNotContain("PRIVATE_CLINICAL_TEXT");
                 assertThat(event.getThrown()).isNull();
             });
