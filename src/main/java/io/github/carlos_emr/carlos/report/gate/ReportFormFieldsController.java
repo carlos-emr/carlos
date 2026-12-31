@@ -87,7 +87,7 @@ public class ReportFormFieldsController {
     @PostMapping("/report/ReportFormConfigAddField")
     @RequiresPrivilege(value = {"_report", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
     public String addFormField(@RequestParam int id, @RequestParam String tableName,
-            @RequestParam(required = false) String selField, Model model) {
+            @RequestParam(required = false) List<String> selField, Model model) {
         add(id, tableName, selField);
         return formFields(id, tableName, model);
     }
@@ -108,7 +108,7 @@ public class ReportFormFieldsController {
 
     @PostMapping("/report/ReportFormDemoConfigAddField")
     @RequiresPrivilege(value = {"_report", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
-    public String addPatientField(@RequestParam int id, @RequestParam(required = false) String selField, Model model) {
+    public String addPatientField(@RequestParam int id, @RequestParam(required = false) List<String> selField, Model model) {
         add(id, ReportFieldService.PATIENT_TABLE, selField);
         return patientFields(id, model);
     }
@@ -188,19 +188,22 @@ public class ReportFormFieldsController {
         model.addAttribute("tableName", table);
     }
 
-    private void add(int reportId, String table, String column) {
+    /** Adds nothing if the table does not offer one of the columns. */
+    private void add(int reportId, String table, List<String> columns) {
         ReportItem report = report(reportId);
-        if (column == null) {
+        if (columns == null) {
             return;
         }
-        Field field = field(table, column);
-        ReportConfig added = new ReportConfig();
-        added.setReportId(report.getId());
-        added.setTableName(table);
-        added.setName(field.name());
-        added.setCaption(field.caption());
-        added.setSave(SAVED_AS);
-        configuration.insertWithOrder(added);
+        List<Field> chosen = columns.stream().map(column -> field(table, column)).toList();
+        for (Field field : chosen) {
+            ReportConfig added = new ReportConfig();
+            added.setReportId(report.getId());
+            added.setTableName(table);
+            added.setName(field.name());
+            added.setCaption(field.caption());
+            added.setSave(SAVED_AS);
+            configuration.insertWithOrder(added);
+        }
     }
 
     /** Takes out a field of the list, whichever table it belongs to. One that is gone already needs no more. */
