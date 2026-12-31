@@ -92,17 +92,15 @@
 
         function onPrintPDF() {
             var form = document.forms[0];
-            var url = 'form/createpdf' +
-                    '?__title=Position+Hazard' +
-                    '&__cfgfile=PositionHazardPrint_pg1' +
-                    '&__cfgfile=PositionHazardPrint_pg2' +
-                    '&__template=PositionHazardForm';
-            
-            var params = new URLSearchParams(new FormData(form));
-            
-            var printWindow = window.open(url + '&' + params.toString(), '_blank');
-            printWindow.focus();
-            
+            var action = form.action;
+            var target = form.target;
+            form.action = "<%= request.getContextPath() %>/form/createpdf?__title=Position+Hazard&__cfgfile=PositionHazardPrint_pg1&__cfgfile=PositionHazardPrint_pg2&__template=PositionHazardForm";
+            form.target = "_blank";
+            // The hidden input named "submit" shadows the form's own submit() method.
+            HTMLFormElement.prototype.submit.call(form);
+            // Leave the form as Save expects to find it.
+            form.action = action;
+            form.target = target;
             return false;
         }
 
