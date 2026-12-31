@@ -121,6 +121,16 @@ class FlowSheetCustomizationPersisterIntegrationTest {
         assertThat(current()).containsExactly("delete /0", "delete 101/0");
     }
 
+    @Test
+    void shouldShowAMeasurementAgain_whenTheClinicHadHiddenIt() {
+        changes.hide(CLINIC, "WT");
+        assertThat(current()).containsExactly("delete /0");
+
+        assertThat(changes.restore(CLINIC, "WT").isBlocked()).isFalse();
+
+        assertThat(current()).isEmpty();
+    }
+
     static class RefusingCustomizations extends FlowSheetCustomizationDaoImpl {
         private volatile int allowed = Integer.MAX_VALUE;
 

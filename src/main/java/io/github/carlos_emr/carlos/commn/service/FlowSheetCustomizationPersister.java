@@ -25,9 +25,11 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from FlowSheetCustom2Action.java.
  */
 package io.github.carlos_emr.carlos.commn.service;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -91,7 +93,7 @@ public class FlowSheetCustomizationPersister {
         CascadeCheckResult check = checkHigherLevels(target, measurement, FlowSheetCustomization.ADD);
         if (!check.isBlocked()) {
             FlowSheetCustomization added = change(target, FlowSheetCustomization.ADD, after, item);
-            added.setCreateDate(new Date());
+            added.setCreateDate(Date.from(Instant.now()));
             customizations.persist(added);
         }
         return check;
@@ -160,7 +162,7 @@ public class FlowSheetCustomizationPersister {
     }
 
     private CascadeCheckResult checkHigherLevels(Target target, String measurement, String action) {
-        return rules.checkCascadingBlocked(target.flowsheet(), measurement, action, target.userNo(), target.demographicNo());
+        return rules.checkCascadingBlocked(target.flowsheet(), measurement, action, target.providerNo(), target.demographicNo());
     }
 
     /** All rows are checked before the first one changes: a page must not report as undone what still applies. */
@@ -182,7 +184,7 @@ public class FlowSheetCustomizationPersister {
 
     private void archive(FlowSheetCustomization row) {
         row.setArchived(true);
-        row.setArchivedDate(new Date());
+        row.setArchivedDate(Date.from(Instant.now()));
         customizations.merge(row);
     }
 
