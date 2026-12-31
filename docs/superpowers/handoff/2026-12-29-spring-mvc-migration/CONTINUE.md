@@ -8,24 +8,22 @@ SPDX-License-Identifier: CC-BY-4.0
 
 **Keep this PR in draft.** The Struts runtime has been removed. The comparison and application redesign are unfinished. The 29 December [README](README.md) is the original plan. This checkpoint supersedes its old counts, release position and prompt. Read the PR body, README, [rules](rules.md), [decisions](answers.md), [recorded access findings](security-findings.md), then [Web pages](../../../web-pages.md). Use this file with [validation](VALIDATION.md), [design acceptance](DESIGN.md), [the architecture guide](../../../architecture/mvc.md) and [the differences register](differences.md).
 
-## Where the work stands, 31 December 2026, 16:59 UTC
+## Where the work stands, 31 December 2026, 18:16 UTC
 
-1e3d7883e6e is the last pushed state of the code. The text of the pull request has the exact numbers, what was checked and what is open; it is brought up to date with every push. This section names what a newcomer cannot see there.
+fbd86cf202e is the last state of the code. The text of the pull request has the exact numbers, what was checked and what is open; it is brought up to date with every push.
 
-**Order of the owner since 31 December, 15:05 UTC:** finished work is pushed first, and reviews and browser checks go on beside ("might be good to push and then keep checking"). A line goes up when it compiles, its own tests and the tests over all pages pass, and the local gates are green. Findings are repaired on top.
+**Read [remaining/README.md](remaining/README.md) next.** It lists what is still to be done, in order, with a note for each part, the unfinished patches and the tools. Where an older text here says something else, that folder is right.
+
+**Orders of the owner on 31 December, the newest last:** "might be good to push and then keep checking"; "landing on the branch with notes on what is needed to still be done needs to be the priority"; "we need to keep clearing sonarcloud unless it is wrong"; "you can keep working on unfinished but get the finished in". So a part goes up when it compiles, its own tests and the tests over all pages pass, and the local gates are green. Reviews and browser checks go on beside, and findings are repaired on top.
 
 | Part | State |
 | --- | --- |
-| Release | `release/2026.08` up to 3baad377503 is merged, `release/xray` stands there too |
+| Release | `release/2026.08` up to 9fef412d2de is merged, `release/xray` stands there too |
 | Prepared patches of the table in [README](README.md) | All but `filter-out`, the last step, are on the branch or worked into the line of their module. Do not apply them again |
 | Review threads of the first round | Answered in the threads; the owner closes them |
-| Modules on the branch | MCEDT (both interfaces) and Ontario billing |
-| Modules converted, not on the branch yet | Chart, prescriptions with messenger and ticklers, administration, British Columbia billing with the common pages, demographics with the reports, and the other integrations. Chart, prescriptions, administration, demographics and the integrations are reviewed; their repairs are written or on the way. Of British Columbia billing the repairs of the review are in work |
-| Common parts | Validation, tracing and the test for writes are finished and reviewed, and wait for their join. The page standard with tools and three examples is in its last repairs |
-| Not begun | The complete comparison on the converted controllers, the other pages and scripts, the old servlets and most helper classes, the steps of Spring Security, coverage records of renamed classes |
-| Access repairs for the release | A pull request of their own, #7945. What it changes comes here with the next merge of the release |
-
-What is not on the branch exists only in the worktrees of the running session. The owner gets a copy of it as a Git bundle after larger steps. Do not count it as done.
+| Modules on the branch | Every module, with the converted parts of each: billing in both provinces, chart, prescriptions with messenger and ticklers, administration, demographics with the reports, laboratory, and the connections to other systems. Also the common parts (validation, tracing, the test for writes) and the standard for pages with its tools |
+| Still in the transitional form | 186 controllers; 410 have the finished form. [remaining/README.md](remaining/README.md) names what each module has left |
+| Not begun | The complete comparison on the converted controllers, nearly all pages and scripts, most helper classes, the steps of Spring Security, coverage records of renamed classes |
 
 ## Where to start
 

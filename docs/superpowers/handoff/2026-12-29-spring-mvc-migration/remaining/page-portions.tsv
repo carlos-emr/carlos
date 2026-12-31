@@ -1,0 +1,1148 @@
+# SPDX-FileCopyrightText: 2026 CARLOS Contributors
+# SPDX-License-Identifier: CC-BY-4.0
+portion	page	controller	module	lines	java	java after finish-page.js	inline lines	handlers	tags with an old look	fields without a name	tables	weight	checks in scripts/	shares with others	outside callers	on the list: java access inline handlers addresses eval unpinned policy
+done	admin/securitysearchresults.jsp	LoginRecordController	admin	107	0	0	0	0	0	0	1	3	2			not on the list
+done	demographic/record-policy.jspf		demographic	29	0	0	0	0	0	0	0	0	2	part of 12 pages		not on the list
+done	form/formSF36.jsp	ViewFormController(/form/<name>)	form	1427	0	0	0	0	0	0	7	5	0		address: rows of encounterForm (../form/formXxx.jsp)	not on the list
+done	oscarMDS/SelectProvider.jsp	ViewSelectProviderController	oscarMDS	60	0	0	0	0	0	0	0	3	6			not on the list
+done	oscarMDS/forwardRecipients.jsp	ViewSelectProviderController	oscarMDS	92	0	0	0	0	0	0	0	3	5	part of 1 pages		not on the list
+0-shared-1	WEB-INF/jspf/administration-menu-gate.jspf		shared	59	13	13	0	0	0	0	0	16	0	part of 2 pages		13 25 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/bootstrap-css.jspf		shared	43	0	0	0	0	0	0	0	0	1	part of 2 pages		0 0 0 0 0 0 1 0
+0-shared-1	WEB-INF/jspf/carlos-phone-input.jspf		shared	5	0	0	0	0	0	0	0	0	2	part of 25 pages; includes carlos-phone-messages.jspf		not on the list: only what SonarCloud finds
+0-shared-1	WEB-INF/jspf/carlos-phone-messages.jspf		shared	34	0	0	0	0	0	0	0	0	0	part of 2 pages		not on the list: only what SonarCloud finds
+0-shared-1	WEB-INF/jspf/csrf-token.jspf		shared	62	0	0	0	0	0	0	0	0	16	part of 27 pages		not on the list: only what SonarCloud finds
+0-shared-1	WEB-INF/jspf/demographic-field-length-limits.jspf		shared	66	23	23	0	0	0	0	0	11	3	part of 2 pages		23 0 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/lab-blocked-marker.jspf		shared	10	2	2	0	1	0	0	0	5	0	part of 1 pages		2 0 0 1 0 0 0 0
+0-shared-1	WEB-INF/jspf/lab-embedded-pdf-preview.jspf		shared	86	11	11	0	0	0	0	0	7	0	part of 2 pages		11 0 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/login-brand-panel.jspf		shared	30	0	0	0	0	0	0	0	0	0	part of 6 pages		not on the list: only what SonarCloud finds
+0-shared-1	WEB-INF/jspf/login-shell-head.jspf		shared	21	0	0	0	0	0	0	0	0	0	part of 6 pages		0 0 0 0 0 0 1 0
+0-shared-1	WEB-INF/jspf/rx-card-calculation.jspf		shared	253	2	1	0	0	0	0	0	4	0	part of 2 pages		2 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-custom-name.jspf		shared	70	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-history.jspf		shared	34	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-policy.jspf		shared	17	4	4	0	0	0	0	0	5	0	part of 2 pages		4 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-properties.jspf		shared	367	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-recovery.jspf		shared	181	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-resources.jspf		shared	82	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-save.jspf		shared	117	4	4	0	0	0	0	0	5	0	part of 2 pages		4 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-card-search.jspf		shared	94	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-medication-status.jspf		shared	26	12	12	0	0	0	0	0	8	1	part of 2 pages		12 0 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-script-entered-date.jspf		shared	16	4	4	0	0	0	0	0	5	0	part of 2 pages		4 0 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-timeline-graphs.jspf		shared	22	9	8	0	1	0	0	0	7	0	part of 2 pages		9 0 0 1 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-timeline-omissions.jspf		shared	51	22	22	0	0	0	0	0	11	0	part of 2 pages		23 0 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/rx-timeline-products.jspf		shared	38	26	26	0	0	0	0	0	12	0	part of 2 pages		26 0 0 0 0 0 0 0
+0-shared-1	WEB-INF/jspf/server-table-page.jspf		shared	56	0	0	0	0	0	0	0	0	0	part of 2 pages		0 0 0 0 0 0 2 0
+0-shared-1	admin/dbconnection.jsp		admin	33	1	1	0	0	0	0	0	10	0	part of 9 pages		2 0 0 0 0 0 0 0
+0-shared-1	billing/CA/BC/billTransactions.jsp		billing/CA/BC	113	20	12	0	0	2	0	1	15	0	part of adjustBill.jsp (billing-BC-2) and billingTeleplanCorrectionWCB.jsp (billing-BC-6); before in billing-BC-3		25 1 0 0 0 0 2 0
+0-shared-1	billing/CA/BC/billType_frag.jsp		billing/CA/BC	90	3	3	7	2	1	0	1	13	0	part of adjustBill.jsp (billing-BC-2) and billingTeleplanCorrectionWCB.jsp (billing-BC-6); before in billing-BC-3		6 0 1 1 0 0 0 0
+0-shared-1	carlosrx/activeAllergies.jspf		carlosrx	37	19	19	0	0	0	0	0	10	0	part of 3 pages; before in carlosrx-1		19 0 0 0 0 0 0 0
+0-shared-1	carlosrx/allergyDialog.jspf		carlosrx	77	0	0	19	0	0	0	0	5	1	part of 2 pages; before in carlosrx-5		0 0 1 0 0 0 0 0
+0-shared-1	casemgmt/taglibs.jsp	ViewClinicalController	casemgmt	43	0	0	0	0	0	0	0	3	0	part of 49 pages		not on the list: only what SonarCloud finds
+0-shared-1	common/carlosTableAssets.jspf		common	45	0	0	0	0	0	0	0	0	0	part of 9 pages		0 0 0 0 0 0 2 0
+0-shared-1	common/rxAllergySubmit.jspf		common	27	0	0	0	0	0	0	0	0	2	part of 2 pages		0 0 1 0 0 0 0 0
+0-shared-1	common/rxRecordDetails.jspf		common	407	81	81	0	1	0	0	0	29	1	part of 2 pages		81 0 0 1 0 0 0 0
+0-shared-1	demographic/manageFirstNationsModule.jsp	ViewManageFirstNationsModuleController	demographic	154	9	3	0	0	0	0	0	11	3	part of 2 pages; before in demographic-2		16 1 0 0 0 0 0 0
+0-shared-1	demographic/record-calendar-language.jspf		demographic	53	0	0	0	0	0	0	0	0	1	part of 2 pages; before in demographic-6		not on the list: only what SonarCloud finds
+0-shared-1	demographic/record-extension.jspf		demographic	29	0	0	0	0	0	0	0	0	1	part of 2 pages; before in demographic-2		not on the list: only what SonarCloud finds
+0-shared-1	demographic/record-labels.jspf		demographic	71	0	0	0	0	0	0	0	0	1	part of 2 pages; before in demographic-6		not on the list: only what SonarCloud finds
+0-shared-1	documentManager/documentMutationScripts.jspf		documentManager	28	17	17	20	0	0	0	0	10	1	part of 7 pages		17 0 1 0 0 0 2 0
+0-shared-1	encounter/oscarConsultationRequest/attachmentsNotIncludedNotice.jspf		encounter	39	0	0	0	0	0	0	0	0	0	part of 3 pages		not on the list: only what SonarCloud finds
+0-shared-1	includes/about-license-links.jspf		includes	14	3	0	0	0	0	0	0	4	0	part of 9 pages		not on the list: only what SonarCloud finds
+0-shared-1	includes/global-head.jspf		includes	59	0	0	0	0	0	0	0	0	3	part of 106 pages		0 0 0 0 0 0 6 0
+0-shared-1	includes/spinner.jspf		includes	79	1	0	0	0	0	0	0	4	3	part of 17 pages		1 0 0 0 0 0 0 0
+0-shared-1	js/checkDate.js		js	416	0	0	0	0	0	0	0	16		script of pages in appointment, carlosrx, oscarMDS, rx		0 0 0 0 0 3 0 0
+0-shared-1	layouts/html_bottom.jspf		layouts	25	0	0	0	0	0	0	0	0	0	part of 1 pages; before in small-4		not on the list: only what SonarCloud finds
+0-shared-1	layouts/html_top.jspf		layouts	55	7	3	0	0	0	0	0	5	0	part of 1 pages; before in small-4		7 0 0 0 0 0 7 0
+0-shared-1	mcedt/messages.jsp		mcedt	54	0	0	0	0	0	0	0	3	1	part of 11 pages		not on the list: only what SonarCloud finds
+0-shared-1	oscarResearch/oscarDxResearch/dxJSONCodeSearch.jsp		oscarResearch	92	4	0	0	0	0	0	1	10	0	part of 2 pages		4 0 0 0 0 0 5 0
+0-shared-1	oscarResearch/oscarDxResearch/quickCodeList.jsp	ViewDxResearchController	oscarResearch	135	17	11	0	0	0	1	2	14	4	part of 1 pages; before in oscarResearch-1		19 1 0 0 0 0 0 0
+0-shared-1	provider/mainMenu.jsp	ViewMainMenuController	provider	431	67	64	0	0	0	0	0	36	11	part of 13 pages; includes administration-menu-gate.jspf		87 22 0 0 0 0 0 0
+0-shared-1	rx/SideLinksNoEditFavorites2.jsp	ViewSideLinksNoEditFavorites2Controller	rx	109	20	17	8	2	1	0	0	17	2	part of 3 pages; 98% the same as SideLinksNoEditFavorites.jsp; before in rx-2		27 1 1 1 1 0 2 0
+0-shared-1	rx/TopLinks.jsp	ViewTopLinksController	rx	110	2	2	0	1	0	0	0	11	1	part of 10 pages		2 1 0 1 0 0 1 0
+0-shared-1	rx/activeAllergies.jspf		rx	22	11	11	0	0	0	0	0	7	0	part of 3 pages; before in rx-2		12 0 0 0 0 0 0 0
+0-shared-1	rx/allergyDialog.jspf		rx	77	0	0	19	0	0	0	0	5	1	part of 2 pages; before in rx-5		0 0 1 0 0 0 0 0
+0-shared-1	share/javascript/oscarMDSIndex.js		share	2819	0	0	0	5	0	0	0	14		script of the Inbox, the documents, the lab pages and more; its getCsrfToken() and its own requests become carlosPage.send		0 0 0 5 4 1 0 0
+0-shared-1	share/templates/patient.jspf		share	110	24	24	0	0	0	0	0	11	0	part of 3 pages		30 1 0 0 0 0 0 0
+0-shared-1	taglibs.jsp		(root)	38	0	0	0	0	0	0	0	3	0	part of 26 pages		not on the list: only what SonarCloud finds
+admin-1	admin/UsageReport.jsp	ViewUsageReportController	admin	398	44	38	23	0	0	3	2	23	1	includes taglibs.jsp		64 1 1 0 0 0 2 0
+admin-1	admin/addQueue.jsp	ViewAddQueueController	admin	208	10	3	86	0	0	1	0	15	4			11 1 1 0 0 0 1 1
+admin-1	admin/admin.jsp	ViewAdminController	admin	871	123	111	52	106	0	0	0	102	14			130 85 1 100 5 0 6 1
+admin-1	admin/adminbackupdownload.jsp	ViewAdminBackupDownloadController	admin	165	11	9	0	0	0	0	1	14	1			13 1 0 0 0 0 3 1
+admin-1	admin/admindisplaymygroup.jsp	ScheduleGroupController	admin	167	13	10	22	0	1	1	1	16	5			18 1 1 0 0 0 3 1
+admin-1	admin/adminnewgroup.jsp	AdminNewGroupController	admin	204	21	18	44	2	1	2	1	20	3			27 1 2 2 0 0 3 1
+admin-1	admin/adminsavemygroup.jsp	ScheduleGroupController	admin	141	7	4	19	1	0	0	0	12	6			13 0 2 1 0 0 3 1
+admin-1	admin/api/clients.jsp	ViewApiClientsController	admin	296	24	0	144	3	1	0	3	20	5			24 1 2 1 2 0 13 1
+admin-1	admin/billingSettings.jsp	BillingSettingsController	admin	302	33	22	16	2	1	1	1	20	1			44 6 1 2 0 0 6 1
+admin-2	admin/billingreferralAdmin.jsp	BillingreferralEditController	admin	253	23	16	31	4	3	4	4	20	4	includes carlosTableAssets.jspf, server-table-page.jspf, taglibs.jsp		27 1 1 3 1 0 6 1
+admin-2	admin/clinicAdmin.jsp	ClinicManageController	admin	190	20	13	0	0	0	0	0	14	4	includes carlos-phone-input.jspf		22 4 0 0 0 0 3 1
+admin-2	admin/clinicNbrManage.jsp	ViewClinicNbrManageController	admin	131	0	0	0	2	0	0	0	11	2	includes csrf-token.jspf		0 1 0 2 0 0 2 1
+admin-2	admin/configureEmail.jsp	ViewConfigureEmailController	admin	113	6	0	0	0	0	0	0	10	2			6 1 0 0 0 0 1 1
+admin-2	admin/configureFax.jsp	ViewConfigureFaxController	admin	530	59	51	0	0	0	4	2	27	5	includes spinner.jspf		71 3 0 0 0 0 2 1
+admin-2	admin/demographicmergerecord.jsp	DemographicMergeRecordController	admin	351	57	49	62	6	22	2	1	31	4			62 1 5 5 1 0 2 1
+admin-2	admin/dhdr/auditFilterField.jspf		admin	44	0	0	0	0	0	0	0	0	0	part of 2 pages		not on the list: only what SonarCloud finds
+admin-2	admin/dhdr/auditPagerLinks.jspf		admin	52	0	0	0	0	0	0	0	0	0	part of 1 pages		not on the list: only what SonarCloud finds
+admin-2	admin/dhdr/consentReport.jsp	ViewDhdrConsentReportController	admin	192	0	0	0	0	0	0	1	3	1	includes global-head.jspf		0 0 0 0 0 0 0 1
+admin-2	admin/dhdr/settings.jsp	SaveDhdrSettingsController ViewDhdrSettingsController	admin	248	0	0	0	0	0	0	0	3	0	includes global-head.jspf		0 0 0 0 0 0 0 1
+admin-2	admin/dhdr/settingsField.jspf		admin	46	0	0	0	0	0	0	0	0	0	part of 1 pages		not on the list: only what SonarCloud finds
+admin-2	admin/dhdr/transactionLog.jsp	ViewDhdrTransactionLogController	admin	228	0	0	0	0	0	0	2	4	1	includes global-head.jspf		0 0 0 0 0 0 0 1
+admin-2	admin/displayDocumentDescriptionTemplate.jsp	DisplayDocumentDescriptionTemplateController	admin	356	25	17	195	6	2	2	2	30	3	includes csrf-token.jspf		33 0 1 7 0 0 1 1
+admin-2	admin/echartDisplaySettings.jsp	EchartDisplaySettingsController	admin	170	13	2	0	0	0	0	0	11	2			14 1 0 0 0 0 1 1
+admin-2	admin/eformReportTool/eformReportTool.jsp	ViewEformReportToolController	admin	402	19	1	230	3	0	0	1	23	2			21 1 2 0 3 0 11 1
+admin-2	admin/emailStatusResults.jspf	ManageEmailsController	admin	97	0	0	0	2	0	0	2	5	4			0 0 0 2 0 0 0 0
+admin-2	admin/faxStatusResults.jspf	ManageFaxesController	admin	238	36	31	0	0	0	0	1	14	4			44 2 0 0 0 0 0 0
+admin-2	admin/fixRolesOnNotes.jsp	FixRolesOnNotesController	admin	123	15	8	0	0	0	1	0	14	2			20 1 0 0 0 0 0 1
+admin-2	admin/groupPreferences.jsp	GroupPreferenceController	admin	180	23	14	11	2	15	2	4	20	2			28 1 1 2 0 0 3 1
+admin-2	admin/manageEmails.jsp	ManageEmailsController	admin	384	6	0	122	2	0	0	0	17	5	includes spinner.jspf		6 1 2 2 0 0 9 1
+admin-3	admin/groupnoacl.jsp	GroupNoAclController	admin	224	20	19	11	3	19	2	4	22	2			28 0 1 3 0 0 1 1
+admin-3	admin/gstControl.jsp	GstControlController	admin	66	0	0	0	0	0	0	0	3	4			0 0 0 0 0 0 1 1
+admin-3	admin/gstreport.jsp	GstReportController	admin	155	0	0	4	1	17	3	1	12	3			0 0 1 1 0 0 6 1
+admin-3	admin/issues/issueAdminForm.jsp	IssueAdminController	admin	133	0	0	0	0	0	0	0	11	1			0 4 0 0 0 0 1 1
+admin-3	admin/issues/issueAdminList.jsp	IssueAdminController	admin	138	0	0	0	0	0	0	1	12	0			0 6 0 0 0 0 1 1
+admin-3	admin/jobTypes.jsp	ViewJobTypesController	admin	354	19	1	214	2	0	0	1	22	4			21 1 1 1 1 0 10 1
+admin-3	admin/jobs.jsp	ViewJobsController	admin	874	36	11	545	1	0	16	2	43	6			39 1 1 1 0 0 9 1
+admin-3	admin/keygen/createKey.jsp	ViewKeygenCreateKeyController	admin	264	16	7	22	2	2	0	3	16	4			17 2 1 2 0 0 2 1
+admin-3	admin/keygen/keyManager.jsp	ViewKeygenKeyManagerController	admin	176	16	9	51	3	0	2	1	17	3			19 1 3 3 0 0 0 1
+admin-3	admin/keygen/updateMatchingProfessionalSpecialist.jsp	ViewKeygenUpdateMatchingProfessionalSpecialistController	admin	62	7	1	0	0	0	0	0	10	2			10 1 0 0 0 0 0 0
+admin-3	admin/labDisplaySettings.jsp	LabDisplaySettingsController	admin	137	8	2	0	2	0	0	0	11	2			10 1 0 2 0 0 5 1
+admin-3	admin/labforwardingrules.jsp	ForwardingRulesController ViewLabForwardingRulesController	admin	324	43	37	84	3	0	4	1	29	7			44 1 2 3 0 0 5 1
+admin-3	admin/logReport.jsp	LogReportController	admin	270	45	32	23	2	2	4	1	23	3			47 1 2 2 0 0 7 1
+admin-3	admin/lookUpLists/index.jsp	LookupListManagerController ViewLookupListsIndexController	admin	250	0	0	54	0	0	0	0	13	22			0 3 1 0 0 0 2 1
+admin-3	admin/lookUpLists/lookupList.jsp	ViewLookupListsLookupListController	admin	78	0	0	0	1	0	1	0	10	0	part of 1 pages		0 0 0 0 1 0 0 0
+admin-3	admin/lookUpLists/manageLookUpLists.jsp	ViewLookupListsManageLookupListsController	admin	51	0	0	0	0	0	0	0	3	1	part of 1 pages		not on the list: only what SonarCloud finds
+admin-4	admin/lotnraddrecord.jsp	VaccineLotController	admin	90	14	12	0	0	5	0	1	17	3			15 1 0 0 0 0 2 1
+admin-4	admin/lotnraddrecordhtm.jsp	VaccineLotController	admin	156	17	15	15	2	11	2	2	21	3	51% the same as lotnrdeleterecordhtm.jsp		22 2 1 2 0 0 2 1
+admin-4	admin/lotnrdeleterecord.jsp	VaccineLotController	admin	85	12	10	0	0	5	0	1	17	3			13 2 0 0 0 0 2 1
+admin-4	admin/lotnrdeleterecordhtm.jsp	VaccineLotController	admin	146	14	12	18	2	11	2	2	20	3	51% the same as lotnraddrecordhtm.jsp		17 2 2 2 0 0 2 1
+admin-4	admin/lotnrsearchrecordshtm.jsp	VaccineLotController	admin	142	10	8	22	3	13	2	2	19	3	includes csrf-token.jspf		10 2 1 3 0 0 2 1
+admin-4	admin/lotnrsearchresults.jsp	VaccineLotController	admin	198	33	25	14	3	19	2	4	23	3			43 1 1 3 0 0 2 1
+admin-4	admin/manageCSSStyles.jsp	ManageCssController	admin	429	11	2	207	15	0	6	0	26	3	includes taglibs.jsp		11 1 1 15 0 0 3 1
+admin-4	admin/manageFaxes.jsp	ViewManageFaxesController	admin	259	28	13	0	0	0	6	0	14	5	includes spinner.jspf, carlos-phone-input.jspf		33 1 0 0 0 0 4 1
+admin-4	admin/manageFlowsheets.jsp	ManageFlowsheetsController	admin	223	36	26	9	5	0	1	1	20	4			40 2 1 2 3 0 8 1
+admin-4	admin/messages/clinicMessageForm.jsp	ClinicMessageController	admin	131	0	0	0	0	0	0	0	11	0			0 4 0 0 0 0 1 1
+admin-4	admin/messages/clinicMessageList.jsp	ClinicMessageController	admin	172	0	0	0	1	0	0	1	13	0			0 6 0 1 0 0 1 1
+admin-4	admin/olis/consentReport.jsp	ViewOlisConsentReportController	admin	134	0	0	0	0	0	0	1	3	1	includes global-head.jspf		0 0 0 0 0 0 1 1
+admin-4	admin/olis/settings.jsp	ViewOlisSettingsController	admin	662	0	0	0	0	0	0	3	4	0	includes global-head.jspf		0 0 0 0 0 0 1 1
+admin-4	admin/olis/transactionLog.jsp	ViewOlisTransactionLogController	admin	128	0	0	0	0	0	0	1	3	1	includes global-head.jspf		0 0 0 0 0 0 1 1
+admin-4	admin/oneid/audit.jsp	OneIdAdminAuditController	admin	149	0	0	0	0	0	0	1	3	1			0 0 0 0 0 0 1 1
+admin-4	admin/oneid/gatewayLog.jsp	OneIdAdminGatewayLogController	admin	176	0	0	0	0	0	0	1	3	1			0 0 0 0 0 0 1 1
+admin-4	admin/oneid/recovery.jsp	OneIdAdminRecoveryController	admin	249	0	0	0	0	0	0	2	4	1			1 1 0 0 0 0 1 1
+admin-4	admin/oneid/settings.jsp	OneIdAdminSettingsController	admin	414	0	0	0	0	0	0	1	3	1			0 0 0 0 0 0 1 1
+admin-4	admin/oneid/uao.jsp	OneIdAdminUaoController	admin	124	0	0	0	0	0	0	1	3	1			0 0 0 0 0 0 1 1
+admin-4	admin/oscarLogging.jsp	ViewOscarLoggingController	admin	213	17	8	19	0	0	2	0	14	1	includes taglibs.jsp		23 1 1 0 0 0 3 1
+admin-4	admin/phoneReview.jsp	PhoneReviewController	admin	165	0	0	0	0	0	0	1	3	1			0 0 0 0 0 0 1 1
+admin-5	admin/providerAddRecordSaved.jsp	ProviderAddARecordController	admin	36	0	0	0	0	2	0	1	4	1			0 0 0 0 0 0 1 1
+admin-5	admin/providerAddRole.jsp	ProviderAddRoleController	admin	197	6	0	90	5	0	0	0	16	3			6 1 1 3 0 0 6 1
+admin-5	admin/providerLinkingRules.jsp	ProviderLinkingRulesController	admin	112	0	0	0	0	0	0	0	3	2			0 0 0 0 0 0 2 1
+admin-5	admin/providerPrivilege.jsp	ProviderPrivilegeController	admin	535	78	77	88	1	1	12	4	42	8			94 2 3 1 0 0 6 1
+admin-5	admin/providerRole.jsp	ProviderRoleController	admin	667	50	50	76	6	0	1	2	32	4			79 1 1 6 0 0 4 1
+admin-5	admin/provideraddarecord.jsp	ProviderAddARecordController ProviderAddSubmission	admin	274	19	17	0	0	5	0	1	19	3			37 2 0 0 0 0 2 1
+admin-5	admin/provideraddarecordhtm.jsp	ViewProviderAddARecordHtmController	admin	500	50	46	58	4	44	31	2	35	4	includes carlos-phone-input.jspf		68 2 1 4 0 0 4 1
+admin-5	admin/providersearchrecordshtm.jsp	ViewProviderSearchRecordsHtmController	admin	140	10	8	21	4	17	5	2	20	2			10 3 1 4 0 0 2 1
+admin-5	admin/providersearchresults.jsp	ViewProviderSearchResultsController	admin	322	43	41	22	4	0	6	3	27	2			51 2 2 4 0 0 6 1
+admin-5	admin/providertemplate.jsp	ProviderTemplateController	admin	174	15	14	21	5	0	3	0	17	1			17 1 1 5 0 0 1 1
+admin-5	admin/providerupdate.jsp	ProviderUpdateController	admin	333	21	19	0	0	5	0	1	20	3			42 1 0 0 0 0 2 1
+admin-6	admin/providerupdateprovider.jsp	ViewProviderUpdateProviderController	admin	622	108	99	50	2	47	33	3	50	7	includes carlos-phone-input.jspf		134 2 1 2 0 0 4 1
+admin-6	admin/resourcebaseurl.jsp	ResourceBaseUrlController	admin	324	27	13	83	0	0	3	0	18	4			38 1 1 0 0 0 8 1
+admin-6	admin/securityaddarecord.jsp	LoginRecordController	admin	484	47	32	119	3	19	8	2	31	3			60 2 2 3 0 0 9 1
+admin-6	admin/securityaddsecurity.jsp	LoginRecordController	admin	115	10	2	0	0	6	0	1	14	1			13 1 0 0 0 0 2 1
+admin-6	admin/securitydelete.jsp	LoginRecordController	admin	78	9	2	0	0	6	0	1	14	3			9 1 0 0 0 0 1 1
+admin-6	admin/securitysearchrecordshtm.jsp	LoginRecordController	admin	138	10	8	18	2	19	3	2	19	3			10 3 1 2 0 0 2 1
+admin-6	admin/securityupdate.jsp	LoginRecordController	admin	143	20	12	0	0	0	0	1	16	3			23 1 0 0 0 0 2 1
+admin-6	admin/securityupdatesecurity.jsp	LoginRecordController	admin	456	61	47	159	5	12	0	2	37	5			69 1 2 5 0 0 8 1
+admin-6	admin/sitesAdmin.jsp	SitesManageController	admin	145	13	4	0	0	3	0	3	13	1	includes carlosTableAssets.jspf, taglibs.jsp		14 1 0 0 0 0 3 1
+admin-6	admin/sitesAdminDetail.jsp	SitesManageController	admin	177	11	2	0	3	3	0	3	13	1	includes carlos-phone-input.jspf, taglibs.jsp		12 1 0 3 0 0 3 1
+admin-6	admin/unLock.jsp	UnLockController	admin	115	16	8	10	0	0	0	0	13	8			17 1 1 0 0 0 2 1
+administration-1	administration/index.jsp	ViewAdministrationIndexController	administration	798	31	18	376	8	0	0	0	38	27	includes mainMenu.jsp, carlos-phone-input.jspf	resizeIframe() from admindisplaymygroup.jsp, adminnewgroup.jsp, adminsavemygroup.jsp …	35 7 1 0 7 0 13 1
+administration-1	administration/leftNav.jspf		administration	1236	103	103	162	127	0	0	0	110	10	part of 1 pages		111 202 1 1 123 0 0 0
+appointment-1	appointment/addappointment.jsp	AppointmentAddRecordController ViewAppointmentWriteController	appointment	1676	192	176	606	21	1	0	2	101	21	includes global-head.jspf		241 1 4 20 1 0 7 1
+appointment-1	appointment/appointmentaddrecordcard.jsp	ViewAppointmentWriteController	appointment	274	20	13	0	2	12	0	3	18	10			31 1 0 2 0 0 1 1
+appointment-2	appointment/appointmentEditConflict.jsp	AppointmentCutRecordController AppointmentDeleteRecordController AppointmentEditConflict AppointmentUpdateRecordController	appointment	60	0	0	4	1	0	0	0	10	7			0 0 1 1 0 0 1 1
+appointment-2	appointment/appointmentGroupSaved.jsp	ViewAppointmentSelfPostController	appointment	26	0	0	3	0	0	0	0	10	6			0 0 1 0 0 0 0 0
+appointment-2	appointment/appointmentaddarecord.jsp	AppointmentAddRecordController	appointment	107	0	0	12	1	6	0	1	14	7			0 0 2 1 0 0 1 1
+appointment-2	appointment/appointmentaddrecordprint.jsp	ViewAppointmentSelfPostController	appointment	177	14	7	7	1	6	0	1	16	6			25 1 1 1 0 0 1 1
+appointment-2	appointment/appointmentcopyrecord.jsp	ViewAppointmentWriteController	appointment	90	5	4	4	1	6	0	1	15	10			7 0 1 1 0 0 1 1
+appointment-2	appointment/appointmentcutrecord.jsp	AppointmentCutRecordController	appointment	81	0	0	4	1	6	0	1	14	1			0 0 1 1 0 0 1 1
+appointment-2	appointment/appointmentdeletearecord.jsp	AppointmentDeleteRecordController	appointment	80	0	0	3	2	6	0	1	14	1			0 0 1 2 0 0 1 1
+appointment-2	appointment/appointmenteditrepeatbooking.jsp	ViewAppointmentSelfPostController	appointment	371	33	32	28	12	0	1	0	25	7	includes global-head.jspf		41 1 3 12 0 0 4 1
+appointment-2	appointment/appointmentgrouprecords.jsp	AppointmentGroupSubmission ViewAppointmentSelfPostController	appointment	707	47	41	69	13	0	2	1	32	6	includes global-head.jspf		67 1 2 13 0 0 0 1
+appointment-2	appointment/appointmentrepeatbooking.jsp	ViewAppointmentSelfPostController	appointment	37	0	0	0	0	0	0	0	3	6			1 0 0 0 0 0 0 0
+appointment-2	appointment/appointmentupdatearecord.jsp	AppointmentUpdateRecordController	appointment	86	0	0	6	1	6	0	1	14	6			0 0 1 1 0 0 1 1
+appointment-2	appointment/editappointment.jsp	AppointmentUpdateRecordController ViewEditAppointmentWriteController	appointment	1639	169	147	513	28	0	7	6	90	24	includes global-head.jspf		213 1 1 27 1 0 6 1
+appointment-2	appointment/refreshScheduleAndClose.jspf		appointment	9	0	0	0	0	0	0	0	0	0	part of 7 pages		0 0 1 0 0 0 0 0
+appointment-3	appointment/appointmentTypeList.jsp	AppointmentTypeController	appointment	364	12	12	40	0	48	0	7	21	1	includes dbconnection.jsp		16 0 2 0 0 0 0 1
+appointment-3	appointment/appointmentsearch.jsp	ViewAppointmentController	appointment	441	48	46	34	4	0	1	1	27	1	includes global-head.jspf		63 0 1 4 0 0 0 1
+appointment-3	appointment/appointmentstatusedit.jsp	AppointmentStatusController	appointment	140	4	4	18	0	3	0	1	14	4			4 1 1 0 0 0 2 1
+appointment-3	appointment/appointmentstatussetting.jsp	AppointmentStatusController	appointment	177	22	22	3	0	2	0	2	19	4			25 1 1 0 0 0 4 1
+appointment-3	appointment/appointmentviewrecordcard.jsp	ViewAppointmentController	appointment	254	21	19	0	3	7	0	3	21	1			33 1 0 3 0 0 1 1
+appointment-3	appointment/printappointment.jsp	ViewAppointmentController	appointment	83	8	8	0	0	0	0	0	14	1			12 0 0 0 0 0 0 1
+billing-BC-1	billing/CA/BC/DxReference.jsp	ViewDxReferenceController	billing/CA/BC	73	7	1	0	1	0	1	0	11	0			9 1 0 1 0 0 0 0
+billing-BC-1	billing/CA/BC/TeleplanSimulation.jsp	SimulateTeleplanFileController	billing/CA/BC	130	15	7	14	2	0	0	0	13	4			19 1 1 2 0 0 2 1
+billing-BC-1	billing/CA/BC/TeleplanSubmission.jsp	GenerateTeleplanFileController ManageTeleplanController ViewBillingTeleplanGroupReportController	billing/CA/BC	447	30	18	103	5	11	1	2	24	8			39 1 2 5 0 0 3 1
+billing-BC-1	billing/CA/BC/checkEligibility.jsp	ManageTeleplanController	billing/CA/BC	68	11	11	0	0	0	0	0	13	6			13 0 0 0 0 0 0 0
+billing-BC-1	billing/CA/BC/teleplan/ManageBillingCodes.jsp	ManageTeleplanController	billing/CA/BC	438	24	11	49	2	4	1	3	18	6			29 1 2 1 1 0 3 1
+billing-BC-1	billing/CA/BC/teleplan/ManageTeleplan.jsp	ManageTeleplanController	billing/CA/BC	177	18	15	0	0	0	1	0	16	6			21 9 0 0 0 0 2 1
+billing-BC-2	billing/CA/BC/adjustBill.jsp	BillingReProcessBillController	billing/CA/BC	1713	219	202	334	27	47	35	13	104	16		address: stored Teleplan reports that clinics download (HtmlTeleplanHelper, CheckBillingData) | replaceWCB() from formwcb.jsp, wcbClose.jsp	245 6 4 17 5 0 7 1
+billing-BC-2	billing/CA/BC/billStatus.jsp	BillingReProcessBillController GenTaController	billing/CA/BC	759	139	125	104	21	0	24	1	60	14	includes carlosTableAssets.jspf	address: stored Teleplan reports that clinics download (HtmlTeleplanHelper, CheckBillingData) | refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	149 2 2 12 8 0 5 1
+billing-BC-2	billing/CA/BC/viewReconcileReports.jsp	GenTaController ViewReconcileReportsController	billing/CA/BC	226	36	22	52	2	24	0	2	23	1		refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	44 1 1 2 0 0 2 1
+billing-BC-3	billing/CA/BC/billReceipt.jsp	BillingViewController	billing/CA/BC	709	71	65	113	6	58	5	18	46	6			88 1 1 6 0 0 2 1
+billing-BC-3	billing/CA/BC/billingAccountReports.jsp	ViewBillingAccountReportsController	billing/CA/BC	413	36	21	94	8	36	11	6	28	7		refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	43 1 2 3 5 0 6 1
+billing-BC-3	billing/CA/BC/billingAddCode.jsp	BillingAddCodeController ViewBillingAddCodeController	billing/CA/BC	153	16	3	19	3	6	4	4	17	4			16 1 1 2 1 0 3 1
+billing-BC-3	billing/CA/BC/billingAddPrivateCode.jsp	BillingAddCodeController ViewBillingAddPrivateCodeController	billing/CA/BC	108	11	3	17	1	0	3	0	12	2			11 1 1 1 0 0 1 1
+billing-BC-3	billing/CA/BC/billingAddReferralDoc.jsp	AddReferralDocController ViewBillingAddReferralDocController	billing/CA/BC	184	28	22	69	1	0	0	0	20	3	includes carlos-phone-input.jspf		31 1 2 1 0 0 2 1
+billing-BC-3	billing/CA/BC/billingCodeAdjust.jsp	BillingAddCodeController BillingEditCodeController ViewBillingCodeAdjustController	billing/CA/BC	182	36	19	20	3	6	1	5	22	3			39 1 2 1 2 0 4 1
+billing-BC-3	billing/CA/BC/billingPrivateCodeAdjust.jsp	BillingAddCodeController BillingEditCodeController ViewBillingPrivateCodeAdjustController	billing/CA/BC	114	10	6	16	1	0	0	1	13	2	includes carlosTableAssets.jspf		11 0 1 1 0 0 2 1
+billing-BC-3	billing/CA/BC/billingView.jsp	BillingViewController	billing/CA/BC	461	53	42	131	7	53	0	9	36	4			60 1 2 4 0 0 3 1
+billing-BC-4	billing/CA/BC/billingBC.jsp	BillingBCSetupController BillingSaveBillingController	billing/CA/BC	2549	128	118	856	36	27	18	17	106	14		replaceWCB() from formwcb.jsp, wcbClose.jsp	150 6 3 30 4 0 19 1
+billing-BC-4	billing/CA/BC/billingCalendarPopup.jsp	ViewBillingCalendarPopupController	billing/CA/BC	183	39	33	21	5	27	0	3	26	0			41 0 1 5 0 0 1 1
+billing-BC-4	billing/CA/BC/billingCannotDelete.jsp	BillingDeleteNoApptController BillingDeleteWithoutNoController	billing/CA/BC	44	2	1	0	1	5	0	1	12	3			2 0 0 1 0 0 1 1
+billing-BC-4	billing/CA/BC/billingCodeNewSearch.jsp	BillingCodeSearchController	billing/CA/BC	92	0	0	0	1	6	0	2	14	0	66% the same as billingDigNewSearch.jsp		0 0 0 1 0 0 0 1
+billing-BC-4	billing/CA/BC/billingCodeUpdated.jsp	BillingCodeSearchController	billing/CA/BC	24	0	0	1	0	0	0	0	10	0			0 0 1 0 0 0 0 1
+billing-BC-4	billing/CA/BC/billingCodesTaken.jsp	BillingCodeSearchController	billing/CA/BC	39	0	0	7	1	0	0	0	11	0			0 0 1 1 0 0 0 1
+billing-BC-4	billing/CA/BC/billingDeleteNoAppt.jsp	BillingDeleteNoApptController	billing/CA/BC	52	1	0	12	1	6	0	1	12	2			1 0 1 1 0 0 1 1
+billing-BC-4	billing/CA/BC/billingDeleteWithoutNo.jsp	BillingDeleteWithoutNoController	billing/CA/BC	52	1	0	12	1	6	0	1	12	2			1 0 1 1 0 0 1 1
+billing-BC-4	billing/CA/BC/billingDigNewSearch.jsp	BillingCodeSearchController	billing/CA/BC	92	0	0	0	1	6	0	2	14	0	66% the same as billingCodeNewSearch.jsp		0 0 0 1 0 0 0 1
+billing-BC-4	billing/CA/BC/billingDigSearch.jsp	BillingCodeSearchController	billing/CA/BC	108	0	0	6	1	8	0	2	14	4			0 0 1 1 0 0 0 1
+billing-BC-4	billing/CA/BC/billingReferCodeSearch.jsp	BillingCodeSearchController	billing/CA/BC	87	0	0	0	1	11	0	2	14	0			0 0 0 1 0 0 0 1
+billing-BC-5	billing/CA/BC/billingCorrection.jsp	ViewBillingCorrectionController	billing/CA/BC	602	120	108	69	8	99	20	6	54	2			135 1 2 5 1 0 1 1
+billing-BC-5	billing/CA/BC/billingCorrectionReview.jsp	ViewBillingCorrectionReviewController	billing/CA/BC	304	39	31	0	1	91	0	6	22	0			47 1 0 1 0 0 1 1
+billing-BC-5	billing/CA/BC/billingCorrectionSubmit.jsp	BillingCorrectionSubmitController ViewBillingCorrectionReviewController	billing/CA/BC	48	9	8	0	1	4	0	1	14	0			9 0 0 1 0 0 1 1
+billing-BC-5	billing/CA/BC/billingCorrectionValid.jsp	ViewBillingCorrectionValidController	billing/CA/BC	350	11	4	0	0	1	0	0	12	0			14 1 0 0 0 0 1 1
+billing-BC-5	billing/CA/BC/billingCreated.jsp	BillingCreateBillingController	billing/CA/BC	655	74	67	126	4	0	1	10	41	11			87 1 2 4 0 0 5 1
+billing-BC-5	billing/CA/BC/billingDataRetrieve.jspf		billing/CA/BC	86	1	1	0	0	0	0	0	4	0	part of 1 pages		8 0 0 0 0 0 0 0
+billing-BC-5	billing/CA/BC/billingEditCode.jsp	ViewBillingEditCodeController	billing/CA/BC	272	50	37	104	6	3	3	3	32	4			55 1 2 3 3 0 4 1
+billing-BC-5	billing/CA/BC/billingGetPriceCode.jsp	ViewBillingGetPriceCodeController	billing/CA/BC	104	13	12	16	0	9	0	2	18	0			18 0 2 0 0 0 1 1
+billing-BC-5	billing/CA/BC/billingManageReferralDoc.jsp	AddReferralDocController ViewBillingManageReferralDocController	billing/CA/BC	206	31	22	47	0	0	2	1	19	3			36 1 2 0 0 0 1 1
+billing-BC-5	billing/CA/BC/billingPreferences.jsp	ViewBillingPreferencesController	billing/CA/BC	285	22	21	44	1	0	0	2	19	2			32 0 1 1 0 0 2 1
+billing-BC-6	billing/CA/BC/billingReportCenter.jsp	ViewBillingReportCenterController	billing/CA/BC	230	27	16	24	3	32	5	3	21	4	53% the same as billingReportControl.jsp	address: REST answer (PersonaService) | refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	32 1 1 3 0 1 1 1
+billing-BC-6	billing/CA/BC/billingReportControl.jsp	ViewBillingReportControlController	billing/CA/BC	295	47	33	28	4	30	5	3	27	5	53% the same as billingReportCenter.jsp	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	62 1 1 4 0 0 2 1
+billing-BC-6	billing/CA/BC/billingReport_billed.jspf		billing/CA/BC	121	14	13	0	2	27	0	1	10	0	part of 1 pages; 54% the same as billingReport_unsettled.jspf		21 0 0 1 1 0 0 0
+billing-BC-6	billing/CA/BC/billingReport_billob.jspf		billing/CA/BC	156	20	19	0	1	37	0	1	11	0	part of 1 pages; 52% the same as billingReport_flu.jspf		29 0 0 1 0 0 0 0
+billing-BC-6	billing/CA/BC/billingReport_flu.jspf		billing/CA/BC	190	30	28	0	4	56	0	1	15	0	part of 1 pages; 52% the same as billingReport_billob.jspf		38 0 0 2 0 0 0 0
+billing-BC-6	billing/CA/BC/billingReport_unbilled.jspf		billing/CA/BC	114	12	12	0	1	26	0	1	9	1	part of 1 pages		17 0 0 1 0 0 0 0
+billing-BC-6	billing/CA/BC/billingReport_unsettled.jspf		billing/CA/BC	119	14	13	0	1	26	0	1	10	0	part of 1 pages; 54% the same as billingReport_billed.jspf		20 0 0 1 0 0 0 0
+billing-BC-6	billing/CA/BC/billingSVCTrayAssoc.jsp	SupServiceCodeAssocController	billing/CA/BC	152	8	0	48	5	0	0	1	14	2	includes carlosTableAssets.jspf, server-table-page.jspf		8 2 1 5 0 0 2 1
+billing-BC-6	billing/CA/BC/billingSaved.jsp	BillingSaveBillingController	billing/CA/BC	63	2	1	14	1	0	0	0	13	7			2 0 2 1 0 0 1 1
+billing-BC-6	billing/CA/BC/billingTA.jsp	ViewBillingTAController	billing/CA/BC	95	10	2	0	0	11	1	1	14	3			11 1 0 0 0 0 1 1
+billing-BC-6	billing/CA/BC/billingTeleplanCorrectionWCB.jsp	TeleplanCorrectionWcbController	billing/CA/BC	760	123	106	72	8	38	24	17	58	3		address: stored Teleplan reports that clinics download (HtmlTeleplanHelper)	139 1 2 8 0 0 8 1
+billing-BC-6	billing/CA/BC/dxcode_svccode_assoc.jsp	AssociateCodesController EditServiceCodeAssocController SaveAssocController	billing/CA/BC	178	15	8	44	4	13	2	1	19	2			17 1 2 2 2 0 3 1
+billing-BC-7	billing/CA/BC/formwcb.jsp	ViewWCBController	billing/CA/BC	1038	134	114	347	50	30	0	7	81	5		address: database: encounterForm of British Columbia (../billing/CA/BC/viewformwcb.do?demographic_no=), through FormViewRoutes	140 5 2 44 6 0 9 1
+billing-BC-7	billing/CA/BC/genTA.jsp	ViewGenTAController	billing/CA/BC	62	8	2	0	0	0	0	0	11	0		address: carlos.properties TA_FORWARD of installed systems	10 1 0 0 0 0 0 0
+billing-BC-7	billing/CA/BC/genTAS00.jsp	ViewGenTAS00Controller	billing/CA/BC	307	53	43	14	3	57	1	3	28	1	47% the same as genTAS01.jsp		59 1 1 2 1 0 2 1
+billing-BC-7	billing/CA/BC/genTAS00ByOfficeNo.jsp	ViewGenTAS00ByOfficeNoController	billing/CA/BC	246	49	40	14	3	58	0	2	27	1			57 1 1 2 1 0 2 1
+billing-BC-7	billing/CA/BC/genTAS01.jsp	ViewGenTAS01Controller	billing/CA/BC	251	47	37	14	3	45	1	3	27	1	47% the same as genTAS00.jsp		53 1 1 2 1 0 2 1
+billing-BC-7	billing/CA/BC/genTAS22.jsp	ViewGenTAS22Controller	billing/CA/BC	279	53	44	0	2	61	1	5	28	1			64 1 0 2 0 0 2 1
+billing-BC-7	billing/CA/BC/manageSVCDXAssoc.jsp	ShowServiceCodeAssocsController	billing/CA/BC	135	22	9	4	3	6	0	2	17	2			25 1 1 1 2 0 3 1
+billing-BC-7	billing/CA/BC/onAddEdit3rdAddr.jsp	OnAddEdit3rdAddrController	billing/CA/BC	209	15	1	33	6	15	7	3	18	1	includes carlos-phone-input.jspf		15 1 2 4 0 0 7 1
+billing-BC-8	billing/CA/BC/onSearch3rdBillAddr.jsp	ViewOnSearch3rdBillAddrController	billing/CA/BC	297	52	42	56	5	17	4	3	31	1			59 1 1 5 0 0 2 1
+billing-BC-8	billing/CA/BC/privateBilling/printPreview.jsp	BcPrivateBillingStatementController ViewPrivateBillingPrintPreviewController	billing/CA/BC	243	0	0	0	0	0	0	2	11	1			0 3 0 0 0 0 3 1
+billing-BC-8	billing/CA/BC/privateBilling/viewStatement.jsp	BcPrivateBillingStatementController ViewPrivateBillingStatementController	billing/CA/BC	182	0	0	0	0	0	0	1	11	2			0 3 0 0 0 0 3 1
+billing-BC-8	billing/CA/BC/quickBillingBC.jsp	QuickBillingBCController QuickBillingBCSaveController	billing/CA/BC	509	6	0	178	5	0	7	1	23	1			7 1 1 3 0 0 9 1
+billing-BC-8	billing/CA/BC/receivePayment.jsp	ReceivePaymentController ViewReceivePaymentController	billing/CA/BC	118	10	2	5	1	1	0	0	12	6			11 1 1 1 0 0 2 1
+billing-BC-8	billing/CA/BC/settleBG.jsp	ViewSettleBGController	billing/CA/BC	96	13	5	0	0	0	0	0	12	2			15 1 0 0 0 0 1 1
+billing-BC-8	billing/CA/BC/support/billingcodes.jsp	ViewSupportBillingCodesController	billing/CA/BC	107	15	13	12	1	11	0	2	18	0	55% the same as icd9.jsp		19 0 1 1 0 0 2 1
+billing-BC-8	billing/CA/BC/support/billingfeeitem.jsp	ViewSupportBillingFeeItemController	billing/CA/BC	159	30	28	37	2	11	0	2	24	0			36 0 1 2 0 0 1 1
+billing-BC-8	billing/CA/BC/support/bodypart.jsp	ViewSupportBodyPartController	billing/CA/BC	123	18	16	12	1	11	0	2	19	0	63% the same as natureinjury.jsp	address: database comment only	22 0 1 1 0 0 2 1
+billing-BC-8	billing/CA/BC/support/icd9.jsp	ViewSupportIcd9Controller	billing/CA/BC	113	15	13	12	1	11	0	2	18	0	58% the same as natureinjury.jsp		20 0 1 1 0 0 2 1
+billing-BC-8	billing/CA/BC/support/natureinjury.jsp	ViewSupportNatureInjuryController	billing/CA/BC	117	17	15	12	1	11	0	2	19	0	63% the same as bodypart.jsp		22 0 1 1 0 0 2 1
+billing-BC-8	billing/CA/BC/wcbClose.jsp	WcbFormController	billing/CA/BC	67	5	2	11	2	1	0	0	15	3		address: carlos-forms (as .jsp)	5 0 1 2 0 0 2 1
+billing-BC-8	billing/CA/BC/wcbForms.jsp	ViewWcbFormsController	billing/CA/BC	165	43	37	0	6	2	1	1	24	6			49 1 0 3 3 0 0 0
+billing-ON-1	billing/CA/ON/ScheduleOfBenefitsUpload.jsp	ScheduleOfBenefitsUpdateController ScheduleOfBenefitsUploadController ViewBenefitScheduleUploadController	billing/CA/ON	280	0	0	53	4	1	10	1	16	4			0 1 1 4 0 0 1 1
+billing-ON-1	billing/CA/ON/addEditServiceCode.jsp	AddEditServiceCodeController	billing/CA/ON	327	0	0	143	8	0	10	0	20	3			0 0 2 7 0 0 6 1
+billing-ON-1	billing/CA/ON/batchBilling.jsp	BatchBillController	billing/CA/ON	314	0	0	94	5	0	6	3	18	5	includes taglibs.jsp		0 0 2 5 0 0 5 1
+billing-ON-1	billing/CA/ON/batcherror.jsp	BatchBillController	billing/CA/ON	51	0	0	7	1	0	0	0	13	4			0 0 1 1 0 0 0 1
+billing-ON-1	billing/CA/ON/batchsaved.jsp	BatchBillController	billing/CA/ON	53	0	0	7	1	0	0	0	13	4	includes taglibs.jsp		0 0 1 1 0 0 0 1
+billing-ON-1	billing/CA/ON/billingCalendarPopup.jsp	ViewBillingCalendarPopupController	billing/CA/ON	154	1	1	20	4	35	0	4	17	2			1 0 1 4 0 0 1 1
+billing-ON-1	billing/CA/ON/billingCannotDelete.jsp	BillingDeleteNoApptController BillingDeleteWithBillNoController BillingDeleteWithoutNoController	billing/CA/ON	61	0	0	0	1	5	0	1	12	2			0 0 0 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingClipboard.jsp	ViewBillingClipboardController	billing/CA/ON	108	0	0	21	0	14	2	2	13	1	47% the same as printBillingClipboard.jsp	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 1 0 0 1 3 1
+billing-ON-1	billing/CA/ON/billingCodeSearch.jsp	ViewBillingCodeSearchController	billing/CA/ON	125	1	1	25	2	18	2	2	16	1			1 0 2 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingCodeUpdate.jsp	BillingCodeUpdateController	billing/CA/ON	101	1	1	29	2	0	0	0	14	2			1 0 3 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingCorrectionRefused.jsp	UpdateBillingOnCorrectionController	billing/CA/ON	56	0	0	0	1	0	0	0	10	9			0 0 0 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingCorrectionSaved.jsp	AddThirdPartyPaymentController UpdateBillingOnCorrectionController	billing/CA/ON	29	0	0	0	0	0	0	0	3	9			0 0 0 0 0 0 1 1
+billing-ON-1	billing/CA/ON/billingDeleteNoAppt.jsp	BillingDeleteNoApptController	billing/CA/ON	71	0	0	12	1	6	0	1	12	1			0 0 1 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingDeleteWithBillNo.jsp	BillingDeleteWithBillNoController	billing/CA/ON	71	0	0	12	1	6	0	1	12	0			0 0 1 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingDeleteWithoutNo.jsp	BillingDeleteWithoutNoController	billing/CA/ON	71	0	0	12	1	6	0	1	12	1			0 0 1 1 0 0 1 1
+billing-ON-1	billing/CA/ON/billingONCorrection.jsp	AddThirdPartyPaymentController BillingCorrectionController UpdateBillingOnCorrectionController	billing/CA/ON	963	0	0	298	19	0	27	3	33	17			0 1 5 15 3 0 6 1
+billing-ON-1	billing/CA/ON/printBillingClipboard.jsp	ViewPrintBillingClipboardController	billing/CA/ON	109	0	0	21	1	9	0	1	13	1	47% the same as billingClipboard.jsp	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 1 2 0 1 3 1
+billing-ON-2	billing/CA/ON/billingCorrectionReview.jsp	BillingCorrectionReviewController BillingCorrectionValidController	billing/CA/ON	268	0	0	0	1	90	0	6	15	0			0 0 0 1 0 0 1 1
+billing-ON-2	billing/CA/ON/billingCorrectionSubmit.jsp	BillingCorrectionSubmitController BillingCorrectionValidController	billing/CA/ON	77	0	0	0	1	5	0	1	12	0			0 0 0 1 0 0 1 1
+billing-ON-2	billing/CA/ON/billingCorrectionValid.jsp		billing/CA/ON	53	0	0	0	0	0	0	0	5	0	no address found: is it used at all?		0 0 0 0 0 0 0 1
+billing-ON-2	billing/CA/ON/billingDigSearch.jsp	ViewBillingDiagSearchController	billing/CA/ON	172	1	1	40	2	0	3	2	14	6			1 0 3 1 1 1 2 1
+billing-ON-2	billing/CA/ON/billingDigUpdate.jsp	BillingDiagUpdateController	billing/CA/ON	81	1	1	8	2	6	0	1	15	1			1 0 1 2 0 0 1 1
+billing-ON-2	billing/CA/ON/billingEAreport.jsp	BillingDocumentErrorReportUploadController	billing/CA/ON	306	0	0	0	2	112	0	9	16	3			0 0 0 2 0 0 3 1
+billing-ON-2	billing/CA/ON/billingEditWithApptNo.jsp	BillingEditWithApptNoController	billing/CA/ON	118	0	0	3	2	1	0	0	12	0			0 0 1 2 0 1 0 0
+billing-ON-2	billing/CA/ON/billingFileWriteError.jsp	OntarioBillingFailures	billing/CA/ON	141	1	1	0	1	0	0	0	10	0			1 0 0 0 1 0 1 1
+billing-ON-2	billing/CA/ON/billingLreport.jsp	OnMohLReportController	billing/CA/ON	78	0	0	0	0	0	0	0	3	1			0 0 0 0 0 0 4 1
+billing-ON-2	billing/CA/ON/billingOB2.jsp	BillingOB2ViewController	billing/CA/ON	235	1	1	11	2	80	0	4	16	1			2 0 1 2 0 0 1 1
+billing-ON-2	billing/CA/ON/billingOBECEA.jsp	BillingDocumentErrorReportUploadController ViewBillingOBECEAController	billing/CA/ON	98	0	0	0	0	0	1	0	3	4			0 0 0 0 0 0 1 1
+billing-ON-2	billing/CA/ON/billingOHIPsimulation.jsp	ViewBillingOhipSimulationController	billing/CA/ON	257	0	0	51	1	1	4	1	16	10			1 0 2 1 0 0 3 1
+billing-ON-2	billing/CA/ON/billingON.jsp	ViewBillingOnController	billing/CA/ON	1588	0	0	741	34	0	27	17	64	8		callChangeCodeDesc() from billingDigSearch.jsp	0 3 4 21 6 6 10 1
+billing-ON-2	billing/CA/ON/billingON3rdInv.jsp	ViewBillingOnThirdPartyInvoiceController	billing/CA/ON	265	0	0	9	2	22	0	7	14	2			0 2 2 2 0 0 3 1
+billing-ON-2	billing/CA/ON/billingON3rdPayments.jsp	BillingOnPaymentsController	billing/CA/ON	372	1	1	151	7	33	5	6	26	5			1 2 2 6 1 0 6 1
+billing-ON-2	billing/CA/ON/billingON3rdViewPayment.jsp	BillingOnPaymentsController	billing/CA/ON	108	0	0	0	0	15	0	2	5	5			0 0 0 0 0 0 0 1
+billing-ON-2	billing/CA/ON/billingValidationError.jsp	OntarioBillingFailures	billing/CA/ON	114	1	1	0	1	0	0	0	10	0			1 0 0 0 1 0 1 1
+billing-ON-3	billing/CA/ON/billingONDisplay.jsp	ViewBillingOnDisplayController	billing/CA/ON	439	0	0	124	11	34	21	6	26	3			0 0 2 8 2 0 6 1
+billing-ON-3	billing/CA/ON/billingONEditPrivateCode.jsp	ViewBillingOnEditPrivateCodeController	billing/CA/ON	236	0	0	97	8	0	5	0	17	3			0 0 1 2 2 0 3 1
+billing-ON-3	billing/CA/ON/billingONHistory.jsp	ViewBillingOnHistoryController	billing/CA/ON	191	0	0	27	10	0	0	1	14	10	includes global-head.jspf		1 1 1 6 3 0 4 1
+billing-ON-3	billing/CA/ON/billingONHistorySpec.jsp	ViewBillingOnHistorySpecialistController	billing/CA/ON	133	0	0	5	2	0	1	4	12	1			1 0 1 2 0 0 2 1
+billing-ON-3	billing/CA/ON/billingONMRI.jsp	ViewBillingOnMriController	billing/CA/ON	364	0	0	77	6	22	5	1	17	10			0 0 2 6 0 0 5 1
+billing-ON-3	billing/CA/ON/billingONNewReport.jsp	ViewBillingOnNewReportController	billing/CA/ON	242	0	0	69	3	0	5	1	15	2	includes global-head.jspf	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 3 3 0 0 3 1
+billing-ON-3	billing/CA/ON/billingONPayment.jsp	BillingOnPaymentController	billing/CA/ON	374	0	0	17	4	1	3	3	14	10			0 0 2 4 0 0 6 1
+billing-ON-3	billing/CA/ON/billingONReview.jsp	ViewBillingOnReviewController	billing/CA/ON	911	0	0	336	22	3	17	10	39	3		updateElement() from onSearch3rdBillAddr.jsp	0 3 3 22 0 0 2 1
+billing-ON-3	billing/CA/ON/billingONSave.jsp	BillingOnSaveController	billing/CA/ON	76	0	0	15	0	0	0	0	11	13			0 0 2 0 0 0 1 1
+billing-ON-3	billing/CA/ON/billingONSavePrintInvoice.jsp	BillingOnSaveController	billing/CA/ON	63	0	0	17	0	0	0	0	11	12			0 0 1 0 0 0 1 1
+billing-ON-3	billing/CA/ON/billingONSaveWorkloadRedirect.jsp	BillingOnSaveController	billing/CA/ON	59	0	0	11	0	0	0	0	11	12			0 0 1 0 0 0 1 1
+billing-ON-3	billing/CA/ON/billingONStatus.jsp	ViewBillingOnStatusController	billing/CA/ON	760	0	0	252	28	2	2	3	32	7	includes spinner.jspf		0 0 7 22 6 0 9 1
+billing-ON-3	billing/CA/ON/billingONUpload.jsp	BillingOnUploadController	billing/CA/ON	114	0	0	53	1	0	1	0	13	6	includes csrf-token.jspf		0 0 1 1 0 0 1 1
+billing-ON-3	billing/CA/ON/billingON_dx_desc.jsp	ViewBillingOnDiagDescController	billing/CA/ON	43	1	1	0	0	0	0	0	10	3			3 0 0 0 0 0 0 0
+billing-ON-4	billing/CA/ON/billingONfavourite.jsp	ViewBillingOnFavouriteController	billing/CA/ON	354	1	1	143	2	0	6	0	19	3	includes global-head.jspf		2 0 0 0 0 0 1 1
+billing-ON-4	billing/CA/ON/billingReportCenter.jsp	ViewBillingReportCenterController	billing/CA/ON	167	0	0	22	1	0	6	0	14	5		address: REST answer (PersonaService) | refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 1 1 0 0 3 1
+billing-ON-4	billing/CA/ON/billingReportControl.jsp	ViewBillingReportControlController	billing/CA/ON	190	1	1	20	6	24	8	4	18	6		refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	1 0 1 5 0 0 2 1
+billing-ON-4	billing/CA/ON/billingReport_billed.jspf		billing/CA/ON	73	0	0	0	1	23	0	1	6	0	part of 1 pages; 74% the same as billingReport_unsettled.jspf		0 0 0 1 0 0 0 0
+billing-ON-4	billing/CA/ON/billingReport_billob.jspf		billing/CA/ON	93	0	0	0	1	34	0	1	6	0	part of 1 pages		0 0 0 1 0 0 0 0
+billing-ON-4	billing/CA/ON/billingReport_flu.jspf		billing/CA/ON	70	0	0	0	1	18	0	1	6	0	part of 1 pages		0 0 0 1 0 0 0 0
+billing-ON-4	billing/CA/ON/billingReport_unbilled.jspf		billing/CA/ON	56	0	0	0	1	25	0	1	6	1	part of 1 pages		0 0 0 1 0 0 0 0
+billing-ON-4	billing/CA/ON/billingReport_unsettled.jspf		billing/CA/ON	70	0	0	0	1	23	0	1	6	0	part of 1 pages; 74% the same as billingReport_billed.jspf		0 0 0 1 0 0 0 0
+billing-ON-4	billing/CA/ON/billingResearchCodeSearch.jsp	ViewBillingResearchCodeSearchController	billing/CA/ON	111	1	1	17	2	15	1	1	15	1			1 0 2 1 0 0 1 1
+billing-ON-4	billing/CA/ON/billingResearchCodeUpdate.jsp	BillingResearchCodeUpdateController	billing/CA/ON	80	0	0	18	2	0	0	0	13	0			0 0 2 1 0 0 1 1
+billing-ON-4	billing/CA/ON/billingShortcutPg1.jsp	ViewBillingShortcutPg1ViewController	billing/CA/ON	985	0	0	314	15	98	27	17	38	10			0 0 2 14 1 0 8 1
+billing-ON-4	billing/CA/ON/billingShortcutPg2.jsp	BillingShortcutPg2SaveController	billing/CA/ON	242	0	0	15	4	27	0	7	17	2			1 0 3 4 0 0 1 1
+billing-ON-4	billing/CA/ON/dbManageBillingform_billtype.jsp	ManageBillingFormBillTypeSaveController	billing/CA/ON	38	0	0	4	0	0	0	0	10	1			0 0 1 0 0 0 0 0
+billing-ON-4	billing/CA/ON/dbManageBillingform_delete.jsp	ManageBillingFormDeleteController	billing/CA/ON	38	0	0	4	0	0	0	0	10	1			0 0 1 0 0 0 0 0
+billing-ON-4	billing/CA/ON/editBillingPaymentType.jsp	EditBillingPaymentTypeController	billing/CA/ON	139	0	0	53	3	3	1	1	15	2	includes csrf-token.jspf		0 0 1 3 0 0 3 1
+billing-ON-4	billing/CA/ON/endYearStatement.jsp	DemoSearchEndYearStatementController PatientEndYearStatementController SearchEndYearStatementController	billing/CA/ON	272	0	0	56	2	14	3	2	15	4		refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 2 2 0 0 5 1
+billing-ON-4	billing/CA/ON/genGroupReport.jsp		billing/CA/ON	37	0	0	0	0	0	0	0	3	0	no address found: is it used at all?		not on the list: only what SonarCloud finds
+billing-ON-4	billing/CA/ON/genRADesc.jsp	ViewGenRaDescController	billing/CA/ON	149	0	0	0	3	19	2	4	15	1			0 0 0 3 0 0 2 1
+billing-ON-4	billing/CA/ON/genRASummary.jsp	ViewGenRaSummaryController	billing/CA/ON	137	0	0	0	2	47	1	3	15	0	86% the same as genRASummaryDetail.jsp		0 0 0 2 0 0 2 1
+billing-ON-4	billing/CA/ON/genRASummaryDetail.jsp	ViewGenRaSummaryDetailController	billing/CA/ON	137	0	0	0	2	47	1	3	15	0	86% the same as genRASummary.jsp		0 0 0 2 0 0 2 1
+billing-ON-5	billing/CA/ON/genSimulation.jsp		billing/CA/ON	36	0	0	0	0	0	0	0	3	0	no address found: is it used at all?		not on the list: only what SonarCloud finds
+billing-ON-5	billing/CA/ON/genreport.jsp		billing/CA/ON	37	0	0	0	0	0	0	0	3	0	no address found: is it used at all?		not on the list: only what SonarCloud finds
+billing-ON-5	billing/CA/ON/inr/dbINRbilling.jsp	InrBillingCreateController	billing/CA/ON	75	4	3	7	2	6	0	1	15	1			4 0 2 2 0 0 1 1
+billing-ON-5	billing/CA/ON/inr/dbUpdateINRbilling.jsp	InrBillingRecordUpdateController	billing/CA/ON	85	6	6	9	3	6	0	1	16	3			6 0 2 3 0 0 0 1
+billing-ON-5	billing/CA/ON/inr/reportINR.jsp	ViewInrBillingGenerationController ViewInrReportController ViewOnInrBillingGenerationController	billing/CA/ON	183	0	0	37	4	7	4	1	15	6			0 0 1 4 0 0 2 1
+billing-ON-5	billing/CA/ON/inr/updateINRbilling.jsp	InrBillingUpdateController	billing/CA/ON	177	0	0	43	1	34	5	3	17	1			0 0 1 1 0 0 2 1
+billing-ON-5	billing/CA/ON/manageBillingLocation.jsp	ManageBillingLocationController	billing/CA/ON	184	0	0	57	1	6	10	2	16	2		refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 1 1 0 0 1 1
+billing-ON-5	billing/CA/ON/manageBillingPaymentType.jsp	PaymentTypeController	billing/CA/ON	142	0	0	43	0	0	0	1	12	4	includes csrf-token.jspf		0 0 2 0 0 0 7 1
+billing-ON-5	billing/CA/ON/manageBillingform.jsp	ManageBillingFormController	billing/CA/ON	212	0	0	107	1	1	3	1	17	5	includes dbconnection.jsp	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	0 0 1 1 0 1 3 1
+billing-ON-5	billing/CA/ON/manageBillingform_add.jspf		billing/CA/ON	155	0	0	0	4	14	6	3	8	0	part of 1 pages		0 0 0 4 0 0 0 0
+billing-ON-5	billing/CA/ON/manageBillingform_billtype.jsp	ManageBillingFormBillTypeController	billing/CA/ON	78	0	0	0	3	3	1	1	12	1			0 0 0 3 0 0 0 0
+billing-ON-5	billing/CA/ON/manageBillingform_dx.jspf		billing/CA/ON	77	0	0	0	0	4	3	4	2	0	part of 1 pages		not on the list: only what SonarCloud finds
+billing-ON-5	billing/CA/ON/manageBillingform_premium.jspf		billing/CA/ON	89	0	0	0	0	4	4	3	2	0	part of 1 pages		not on the list: only what SonarCloud finds
+billing-ON-5	billing/CA/ON/manageBillingform_service.jspf		billing/CA/ON	67	0	0	0	0	2	3	2	2	0	part of 1 pages		not on the list: only what SonarCloud finds
+billing-ON-5	billing/CA/ON/onAddEdit3rdAddr.jsp	ThirdPartyAddressController	billing/CA/ON	179	0	0	27	4	16	7	3	17	1	includes carlos-phone-input.jspf		0 0 2 3 0 0 7 1
+billing-ON-5	billing/CA/ON/onGenRA.jsp	ViewOnGenRaController	billing/CA/ON	219	1	1	39	6	4	0	1	15	3	includes csrf-token.jspf		2 0 1 6 0 0 4 1
+billing-ON-5	billing/CA/ON/onGenRAError.jsp	ViewOnGenRaErrorController	billing/CA/ON	138	1	1	0	2	31	1	3	15	0			1 0 0 2 0 0 2 1
+billing-ON-5	billing/CA/ON/onGenRASummary.jsp	ViewOnGenRaSummaryController	billing/CA/ON	206	0	0	47	2	45	2	2	17	0			0 0 1 2 0 0 5 1
+billing-ON-5	billing/CA/ON/onGenRAsettle.jsp	ViewOnGenRaSettleController	billing/CA/ON	65	2	2	15	0	0	0	0	11	3			2 0 1 0 0 0 0 0
+billing-ON-5	billing/CA/ON/onGenRAsettle35.jsp	ViewOnGenRaSettle35Controller	billing/CA/ON	64	2	2	15	0	0	0	0	11	1			2 0 1 0 0 0 0 0
+billing-ON-5	billing/CA/ON/onSearch3rdBillAddr.jsp	ViewOnThirdPartyBillingAddressSearchController	billing/CA/ON	202	0	0	62	7	17	4	3	19	1			0 0 2 7 0 0 2 1
+billing-ON-5	billing/CA/ON/ongenreport.jsp		billing/CA/ON	36	0	0	0	0	0	0	0	3	1	no address found: is it used at all?		not on the list: only what SonarCloud finds
+billing-ON-5	billing/CA/ON/onregenreport.jsp		billing/CA/ON	35	0	0	0	0	0	0	0	3	0	no address found: is it used at all?		not on the list: only what SonarCloud finds
+carlosrx-1	carlosrx/AddReaction2.jsp	RxAddReactionController	carlosrx	407	79	61	40	4	0	0	0	32	11	includes rxAllergySubmit.jspf		88 1 2 3 0 0 7 1
+carlosrx-1	carlosrx/AddRxComment.jsp		carlosrx	64	7	1	0	0	0	0	0	10	0	no address found: is it used at all?		8 1 0 0 0 0 0 0
+carlosrx-1	carlosrx/ChooseAllergy2.jsp	RxSearchAllergyController	carlosrx	463	37	12	85	20	1	0	0	24	9			42 1 2 13 0 0 4 1
+carlosrx-1	carlosrx/ChooseDrug.jsp	RxSearchDrugController	carlosrx	477	70	61	86	11	0	0	1	36	18			75 2 3 8 1 0 2 1
+carlosrx-1	carlosrx/CopyFavorites2.jsp	CopyFavoritesController	carlosrx	214	18	12	8	3	0	0	0	15	1			27 0 1 3 0 0 3 1
+carlosrx-1	carlosrx/DisplayRxRecord.jsp	ViewDisplayRxRecordController	carlosrx	157	14	3	26	2	0	0	0	13	6	includes rxRecordDetails.jspf		30 1 1 2 0 0 3 1
+carlosrx-1	carlosrx/Print.jsp	RxSearchPatientController ViewPrintController	carlosrx	185	9	0	0	0	0	0	1	10	3			9 1 0 0 0 0 2 1
+carlosrx-1	carlosrx/SelectReason.jsp	RxReasonController	carlosrx	390	41	33	24	2	0	0	1	22	4	includes dxJSONCodeSearch.jsp		47 1 2 2 0 0 5 1
+carlosrx-1	carlosrx/SideLinksNoEditFavorites.jsp	ViewSideLinksNoEditFavoritesController	carlosrx	113	21	18	8	1	0	0	0	17	2	part of 1 pages; 98% the same as SideLinksNoEditFavorites2.jsp		28 1 1 1 0 0 2 0
+carlosrx-1	carlosrx/SideLinksNoEditFavorites2.jsp	ViewSideLinksNoEditFavorites2Controller	carlosrx	113	21	18	8	1	0	0	0	17	2	part of 3 pages; 98% the same as SideLinksNoEditFavorites.jsp		28 1 1 1 0 0 2 0
+carlosrx-1	carlosrx/StaticScript2.jsp	RxAddFavoriteController ViewStaticScriptController	carlosrx	467	92	76	115	8	0	0	1	41	14	includes csrf-token.jspf		106 1 2 5 0 0 5 1
+carlosrx-1	carlosrx/TopLinks.jsp	ViewTopLinksController	carlosrx	116	2	2	0	1	0	0	0	11	1	part of 7 pages		2 1 0 1 0 0 1 0
+carlosrx-2	carlosrx/DrugInfo.jsp	RxDrugInfoController	carlosrx	113	0	0	0	0	0	0	1	3	4			0 0 0 0 0 0 1 1
+carlosrx-2	carlosrx/DrugPrice.jsp	ViewDrugPriceController	carlosrx	72	7	7	0	0	0	0	0	12	2			9 0 0 0 0 0 0 0
+carlosrx-2	carlosrx/EditFavorites2.jsp	RxDeleteFavoriteController RxUpdateFavoriteController ViewEditFavoritesController	carlosrx	491	56	50	120	3	0	0	0	32	7			62 0 1 2 0 13 5 1
+carlosrx-2	carlosrx/FavoriteGroups.jsp	RxFavoriteGroupsController	carlosrx	83	40	39	0	1	0	0	0	22	1			42 0 0 1 0 0 1 1
+carlosrx-2	carlosrx/InteractionDisplay.jsp	ViewInteractionDisplayController	carlosrx	143	17	11	0	0	0	0	0	13	0			21 1 0 0 0 0 0 0
+carlosrx-2	carlosrx/LimitedUseCode.jsp	ViewLimitedUseCodeController	carlosrx	82	8	8	0	1	0	0	1	13	3			13 0 0 1 0 0 0 0
+carlosrx-2	carlosrx/ListDrugs.jsp	ViewListDrugsController	carlosrx	487	155	147	35	9	0	0	1	59	12	includes rx-medication-status.jspf, rx-script-entered-date.jspf		172 1 2 9 0 0 0 0
+carlosrx-2	carlosrx/ManagePharmacy2.jsp	RxPharmacyController	carlosrx	345	24	16	129	1	0	0	0	22	2	includes carlos-phone-input.jspf		26 1 1 1 0 0 6 1
+carlosrx-2	carlosrx/Preview2.jsp	ViewPreview2Controller	carlosrx	874	115	107	0	1	0	0	1	43	9			139 4 0 1 0 0 1 1
+carlosrx-2	carlosrx/PrintDrugProfile2.jsp	ViewPrintDrugProfile2Controller	carlosrx	250	64	64	0	3	0	0	1	31	6			78 3 0 3 0 0 3 1
+carlosrx-4	carlosrx/SearchDrug.jsp	RxAddFavoriteController RxChooseDrugController RxChoosePatientController RxClearPendingController RxDeleteRxController RxRePrescribeController RxStashController	carlosrx	2503	82	80	1777	30	0	0	1	134	86	includes rx-card-calculation.jspf, rx-card-custom-name.jspf, rx-card-history.jspf, rx-card-properties.jspf, rx-card-recovery.jspf …	addInstruction() from displayMedHistory.jsp, displayMedHistory.jsp | addSpecialInstruction() from displayMedHistory.jsp, displayMedHistory.jsp | clearStashDisplay() from ViewScript2.jsp | confirmLeavingDraft() from ViewScript2.jsp | reopenRxPage() from ViewScript2.jsp	99 4 5 30 1 0 21 1
+carlosrx-4	carlosrx/SideLinksEditFavorites2.jsp	ViewSideLinksEditFavorites2Controller	carlosrx	209	54	52	8	2	0	0	0	28	4	part of 1 pages		69 3 1 2 0 0 0 0
+carlosrx-4	carlosrx/TopLinks2.jspf		carlosrx	137	18	18	56	1	0	0	0	12	3	part of 1 pages; includes spinner.jspf		24 0 1 1 0 0 0 0
+carlosrx-4	carlosrx/close.html		carlosrx	41	0	0	3	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Closes a window (RxReasonController, RxClearPendingController)		0 0 1 0 1 0 0 0
+carlosrx-4	carlosrx/error.html		carlosrx	41	0	0	0	0	0	0	0	3		no caller found: prove that nobody uses it, then delete		0 0 0 0 1 0 0 0
+carlosrx-4	carlosrx/prescribe.jsp	RxRePrescribeController RxUseFavoriteController RxWriteScriptController	carlosrx	830	160	153	174	58	0	12	0	83	22	includes rx-card-policy.jspf		168 3 6 58 0 0 0 0
+carlosrx-5	carlosrx/SelectPharmacy2.jsp	RxPharmacyController	carlosrx	573	27	15	321	4	0	0	4	34	4	includes spinner.jspf		31 2 1 3 1 0 7 1
+carlosrx-5	carlosrx/ShowAllergies2.jsp	RxDeleteAllergyController RxShowAllergyController	carlosrx	520	26	9	360	0	0	0	0	31	18			42 1 1 0 0 0 6 1
+carlosrx-5	carlosrx/ShowPreviousPrints.jsp	ViewShowPreviousPrintsController	carlosrx	159	16	16	0	3	0	0	1	17	0			24 1 0 3 0 0 3 1
+carlosrx-5	carlosrx/ViewPharmacy.jsp	RxPharmacyController	carlosrx	228	21	9	25	0	0	0	0	14	0			24 1 1 0 0 0 5 1
+carlosrx-5	carlosrx/ViewScript2.jsp	RxRePrescribeController RxViewScriptController RxWriteScriptController	carlosrx	1779	178	160	1167	8	0	0	0	119	24	includes csrf-token.jspf	printHalfLetter() from Preview2.jsp, Preview2.jsp | reducePreview() from ViewScript2.jsp | refreshImage() from Preview2.jsp	205 1 2 8 0 0 7 1
+carlosrx-5	carlosrx/allergyRecords.jspf		carlosrx	125	63	60	0	5	0	0	0	24	3	part of 1 pages		64 0 0 5 0 0 0 0
+carlosrx-5	carlosrx/chartDrugProfile.jsp	ViewChartDrugProfileController	carlosrx	178	16	5	25	2	0	0	0	13	6	includes rx-timeline-graphs.jspf, rx-timeline-omissions.jspf, rx-timeline-products.jspf		23 1 2 2 0 0 3 1
+casemgmt-1	casemgmt/CaseManagementEntry.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	605	37	34	251	15	1	2	2	43	4	includes taglibs.jsp		43 4 1 15 0 0 2 1
+casemgmt-1	casemgmt/ChartNotes.jsp	CaseManagementViewController ViewClinicalController	casemgmt	699	62	55	0	0	0	0	2	27	17			86 3 0 0 0 0 1 0
+casemgmt-1	casemgmt/IssueSearch.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	169	14	7	18	4	3	0	1	18	1	includes taglibs.jsp		15 1 1 4 0 0 1 1
+casemgmt-1	casemgmt/caseManagementScript.jspf		casemgmt	55	1	1	0	0	0	0	0	4	6	part of 2 pages		2 0 0 0 0 0 0 0
+casemgmt-1	casemgmt/client_history_printPreview.jsp	CaseManagementViewController ViewClinicalController	casemgmt	137	6	0	0	2	3	0	2	12	0	includes taglibs.jsp		6 1 0 2 0 0 0 0
+casemgmt-1	casemgmt/close.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	34	0	0	0	0	0	0	0	3	13			not on the list: only what SonarCloud finds
+casemgmt-1	casemgmt/closeWithError.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	83	2	2	5	0	0	0	0	13	0			2 0 1 0 0 0 0 1
+casemgmt-1	casemgmt/displayNote.jsp	CaseManagementViewController ViewClinicalController	casemgmt	53	2	2	0	0	0	0	0	11	2			4 0 0 0 0 0 0 0
+casemgmt-1	casemgmt/domain-error.jsp	CaseManagementViewController EctIncomingEncounterController ViewClinicalController	casemgmt	46	0	0	0	1	0	0	0	10	40	includes taglibs.jsp		0 0 0 1 0 0 0 0
+casemgmt-1	casemgmt/expired.jsp	CaseManagementEntryController CaseManagementViewController ViewClinicalController	casemgmt	47	1	0	0	0	0	0	0	10	3			1 0 0 0 0 0 1 1
+casemgmt-1	casemgmt/historyview.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	114	10	2	0	1	2	1	1	14	2	includes taglibs.jsp		10 1 0 1 0 0 2 1
+casemgmt-1	casemgmt/newCaseManagementView.jsp	ViewClinicalController	casemgmt	122	4	4	0	0	0	0	0	11	3	part of 1 pages; includes taglibs.jsp		10 0 0 0 0 0 0 0
+casemgmt-1	casemgmt/newEncounterHeader.jsp	ViewClinicalController	casemgmt	265	6	6	0	0	0	0	0	12	5	part of 1 pages		19 0 0 0 0 0 0 0
+casemgmt-1	casemgmt/newEncounterLayout.jsp	CaseManagementEntryController CaseManagementViewController ViewClinicalController	casemgmt	703	45	44	0	0	0	18	2	28	11	includes taglibs.jsp, spinner.jspf		59 14 0 0 0 0 6 1
+casemgmt-1	casemgmt/newNavigation.jsp	ViewClinicalController	casemgmt	49	0	0	0	0	0	0	0	3	1	part of 1 pages		not on the list: only what SonarCloud finds
+casemgmt-1	casemgmt/noDemo.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	39	1	0	0	0	0	0	0	10	0			1 0 0 0 0 0 1 0
+casemgmt-1	casemgmt/outdatedDraft.jspf		casemgmt	33	0	0	0	0	0	0	0	0	0	part of 2 pages		not on the list: only what SonarCloud finds
+casemgmt-1	casemgmt/rightColumn.jsp	ViewClinicalController	casemgmt	77	2	2	0	0	0	0	0	13	2	part of 1 pages; includes taglibs.jsp		3 1 0 0 0 0 0 1
+casemgmt-1	casemgmt/showHistory.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	126	8	1	0	0	0	0	0	12	3	includes taglibs.jsp		9 1 0 0 0 0 1 1
+casemgmt-2	casemgmt/CaseManagementView.jsp	ViewClinicalController	casemgmt	656	62	62	96	34	40	2	8	52	2	part of 1 pages; includes taglibs.jsp		72 14 2 26 4 0 1 1
+casemgmt-2	casemgmt/ChartNotesAjax.jsp	CaseManagementViewController ViewClinicalController	casemgmt	961	198	198	0	0	0	2	0	70	14	includes taglibs.jsp		233 1 0 0 0 0 0 0
+casemgmt-2	casemgmt/allergies.jsp	ViewClinicalController	casemgmt	68	6	0	0	0	4	0	1	11	1	includes taglibs.jsp		6 1 0 0 0 0 0 0
+casemgmt-2	casemgmt/clientNeverInTheProgramError.jsp	ViewClinicalController	casemgmt	58	2	2	0	1	0	0	0	11	1	includes taglibs.jsp		5 0 0 1 0 0 0 0
+casemgmt-2	casemgmt/client_history.jsp		casemgmt	124	6	0	0	2	16	0	0	12	0	includes taglibs.jsp; no address found: is it used at all?		6 1 0 2 0 0 0 0
+casemgmt-2	casemgmt/encounterLayout.jsp	CaseManagementViewController ViewClinicalController	casemgmt	69	5	3	0	0	3	0	1	12	0	includes taglibs.jsp		6 0 0 0 0 0 3 1
+casemgmt-2	casemgmt/navigation.jsp		casemgmt	689	143	142	96	64	0	7	1	73	1	part of 1 pages; includes taglibs.jsp		167 19 1 32 22 0 1 0
+casemgmt-2	casemgmt/noteIssueList.jsp	CaseManagementEntryController ViewClinicalController	casemgmt	451	13	7	0	0	0	5	2	13	10	part of 1 pages; includes taglibs.jsp		20 1 0 0 0 0 0 0
+casemgmt-2	casemgmt/notePrintControl.jspf		casemgmt	9	2	2	0	0	0	0	0	5	1	part of 1 pages		2 0 0 0 0 0 0 0
+casemgmt-3	casemgmt/current_issues.jsp		casemgmt	159	19	13	0	4	3	0	1	16	1	includes taglibs.jsp; no address found: is it used at all?		24 1 0 4 0 0 0 0
+casemgmt-3	casemgmt/error.jsp	ViewClinicalController	casemgmt	50	4	3	0	0	0	0	0	11	0			5 0 0 0 0 0 1 0
+casemgmt-3	casemgmt/footer.jsp	ViewClinicalController	casemgmt	31	0	0	0	0	0	0	0	3	1			not on the list: only what SonarCloud finds
+casemgmt-3	casemgmt/forward.jsp	ViewClinicalController	casemgmt	72	1	1	0	0	0	0	0	10	8	includes taglibs.jsp		4 0 0 0 0 0 0 0
+casemgmt-3	casemgmt/groupNoteSelect.jsp	GroupNoteSelectController	casemgmt	92	27	26	5	3	1	0	2	21	2			31 0 1 3 0 0 0 1
+casemgmt-3	casemgmt/groupNoteSelectAction.jsp	ViewClinicalController	casemgmt	47	1	1	12	0	0	0	0	11	4			3 0 1 0 0 0 0 1
+casemgmt-3	casemgmt/index.jsp	ViewClinicalController	casemgmt	31	0	0	0	0	0	0	0	3	22			not on the list: only what SonarCloud finds
+casemgmt-3	casemgmt/messages.jsp	ViewClinicalController	casemgmt	59	0	0	0	0	1	0	1	4	2			0 2 0 0 0 0 0 0
+casemgmt-3	casemgmt/noteBrowser.jsp	ViewClinicalController	casemgmt	735	89	75	381	14	3	5	2	61	9			106 4 1 14 0 0 0 1
+casemgmt-3	casemgmt/prescriptions.jsp	ViewClinicalController	casemgmt	126	14	9	0	2	3	0	1	15	0	includes taglibs.jsp		16 5 0 2 0 0 0 0
+casemgmt-3	casemgmt/reminders.jsp	ViewClinicalController	casemgmt	79	6	0	0	1	2	0	0	11	0	includes taglibs.jsp		6 1 0 1 0 0 0 0
+casemgmt-3	casemgmt/search.jsp		casemgmt	312	16	10	16	14	30	5	5	21	3	includes taglibs.jsp; no address found: is it used at all?		16 1 1 14 0 0 0 0
+casemgmt-3	casemgmt/ticklers.jsp	ViewClinicalController	casemgmt	134	21	15	0	0	3	0	1	16	0	includes taglibs.jsp		24 1 0 0 0 0 0 0
+casemgmt-3	casemgmt/uploadimage.jsp	ClientImageController ViewClinicalController	casemgmt	182	11	5	22	5	0	1	0	16	1	includes taglibs.jsp, global-head.jspf		12 1 1 5 0 0 0 1
+casemgmt-3	casemgmt/viewNotes.jsp	CaseManagementViewController ViewClinicalController	casemgmt	270	63	58	0	12	0	0	0	30	2	includes taglibs.jsp		79 1 0 8 4 0 0 0
+decision-1	decision/annualreview/annualreviewplanner.jsp	ViewDecisionController	decision	245	23	14	22	10	9	0	3	22	2	includes dbconnection.jsp		44 0 1 8 0 0 2 1
+decision-1	decision/annualreview/annualreviewplannerprint.jsp	ViewDecisionController	decision	190	13	10	33	3	3	0	1	19	2	includes dbconnection.jsp		33 0 1 2 0 0 3 1
+decision-1	decision/annualreview/checklistedit.jsp	AnnualReviewEditorController SaveAnnualReviewChecklistController	decision	101	9	6	10	3	5	0	1	16	0	85% the same as riskedit.jsp		11 0 1 3 0 0 2 1
+decision-1	decision/annualreview/riskedit.jsp	AnnualReviewEditorController SaveAnnualReviewRiskController	decision	101	9	6	10	3	5	0	1	16	0	85% the same as checklistedit.jsp		11 0 1 3 0 0 2 1
+decision-1	decision/antenatal/antenatalplanner.jsp	ViewDecisionController	decision	213	19	12	41	10	9	0	3	22	3	includes dbconnection.jsp; 47% the same as antenatalplannerprint.jsp		32 0 2 8 0 0 0 1
+decision-1	decision/antenatal/antenatalplannerprint.jsp	ViewDecisionController	decision	149	9	7	29	3	4	0	1	18	3	includes dbconnection.jsp; 47% the same as antenatalplanner.jsp		20 0 2 2 0 0 2 1
+decision-1	decision/antenatal/ar1risk_99_12.htm		decision	648	0	0	0	0	123	107	9	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Help of the antenatal pages		0 0 0 0 0 0 1 0
+decision-1	decision/antenatal/obarchecklistedit_99_12.jsp	ViewDecisionController	decision	167	10	8	10	4	10	1	1	17	2			23 0 1 4 0 0 2 1
+decision-1	decision/antenatal/obarriskedit_99_12.jsp	SaveAntenatalRiskConfigController ViewDecisionController	decision	221	16	14	10	4	10	1	1	19	2			19 0 1 4 0 0 2 1
+demographic-2	demographic/add-form-clinical.jsp		demographic	687	103	97	0	0	0	21	0	41	2	part of 1 pages		122 2 0 0 0 0 0 0
+demographic-2	demographic/add-form-personal.jsp		demographic	1061	301	298	0	0	0	23	0	101	2	part of 1 pages		319 3 0 0 0 0 0 0
+demographic-2	demographic/add.jsp	DemographicAddController DemographicPhonePostback	demographic	275	31	21	0	0	0	0	0	17	3	includes record-policy.jspf, carlos-phone-input.jspf, demographic-field-length-limits.jspf		52 3 0 0 0 0 5 0
+demographic-2	demographic/addDemoToPatientSet.jsp	ViewAddDemoToPatientSetController	demographic	82	7	1	0	0	0	0	0	12	0			8 1 0 0 0 0 0 1
+demographic-2	demographic/demographicsearchresults.jsp	DemographicSearchController	demographic	588	75	70	73	16	0	0	1	41	20	includes global-head.jspf		93 5 1 9 7 0 1 1
+demographic-2	demographic/phonePostback.jsp	DemographicAddController DemographicEditController	demographic	5	0	0	0	0	0	0	0	3	37			not on the list: only what SonarCloud finds
+demographic-2	demographic/search.jsp	ViewSearchController	demographic	88	10	3	10	1	0	0	0	12	12	includes global-head.jspf		10 3 1 1 0 0 0 1
+demographic-2	demographic/zdemographicfulltitlesearch.jsp	ViewZdemographicFullTitleSearchController	demographic	192	15	14	0	0	0	0	0	15	6	part of 4 pages; a page of demographic-6 too includes it		18 2 0 0 0 0 0 0
+demographic-3	demographic/addEditContact.jsp	ContactController	demographic	221	0	0	0	0	22	9	3	8	12	includes record-policy.jspf, carlos-phone-input.jspf, taglibs.jsp		not on the list: only what SonarCloud finds
+demographic-3	demographic/addEditProfessionalContact.jsp	ContactController	demographic	310	2	0	0	0	23	11	3	15	12	includes record-policy.jspf, carlos-phone-input.jspf, taglibs.jsp		2 2 0 0 0 0 0 0
+demographic-3	demographic/addnewdemographicswipe.jsp	ViewAddNewDemographicSwipeController	demographic	109	29	27	0	0	6	0	2	22	1	includes record-policy.jspf		29 0 0 0 0 0 1 0
+demographic-3	demographic/autocomplete.jsp		demographic	43	0	0	0	0	0	0	0	3	0	no address found: is it used at all?		not on the list: only what SonarCloud finds
+demographic-3	demographic/cdsExportSettings.jsp	CdsExportSettingsController	demographic	70	0	0	0	0	0	0	0	3	1			0 0 0 0 0 0 1 1
+demographic-3	demographic/cdsSourceFields.jsp	ViewCdsSourceFieldsController	demographic	71	0	0	0	0	0	0	0	3	2		address: REST answer (text)	0 0 0 0 0 0 1 1
+demographic-3	demographic/close.jsp	ContactController	demographic	49	0	0	0	0	0	0	0	3	23	includes record-policy.jspf		not on the list: only what SonarCloud finds
+demographic-3	demographic/contact.jsp	ViewContactController	demographic	125	6	6	0	2	0	5	0	13	1	includes taglibs.jsp		10 0 0 2 0 0 0 0
+demographic-3	demographic/contactSearch.jsp	ViewContactSearchController	demographic	260	44	37	68	7	6	2	3	31	1	includes taglibs.jsp; 54% the same as professionalSpecialistSearch.jsp		50 0 2 7 0 0 2 1
+demographic-3	demographic/demographicAudit.jsp	ViewDemographicAuditController	demographic	172	20	14	13	0	0	0	1	15	3	includes global-head.jspf		30 1 1 0 0 0 3 1
+demographic-3	demographic/demographicCdsExport.jsp	CdsImportMaintenanceFilter ViewCdsExportController	demographic	171	0	0	0	0	0	0	0	3	5	includes csrf-token.jspf		0 0 0 0 0 0 1 1
+demographic-3	demographic/demographicCohort.jsp	ViewDemographicCohortController	demographic	163	16	8	0	0	0	1	0	12	0	includes taglibs.jsp		19 1 0 0 0 0 0 1
+demographic-3	demographic/demographicImport.jsp	CdsImportMaintenanceFilter ViewCdsImportController	demographic	229	2	2	0	0	0	0	3	12	6			2 0 0 0 0 0 2 1
+demographic-3	demographic/demographicUpdateConflict.jsp	DemographicUpdateController	demographic	103	0	0	0	1	0	0	1	11	7			0 0 0 1 0 0 1 1
+demographic-3	demographic/demographicaddarecord.jsp	DemographicAddRecordController	demographic	128	32	30	0	0	5	0	1	22	1	includes record-policy.jspf		32 0 0 0 0 0 1 0
+demographic-3	demographic/demographicupdatearecord.jsp	DemographicUpdateController	demographic	135	26	24	0	0	5	0	1	20	9	includes record-policy.jspf		26 0 0 0 0 0 0 0
+demographic-3	demographic/footer.jsp		demographic	51	3	0	0	0	5	0	1	11	1	part of 1 pages		3 0 0 0 0 0 0 0
+demographic-3	demographic/professionalSpecialistSearch.jsp	ViewProfessionalSpecialistSearchController	demographic	252	42	35	53	7	12	2	3	29	0	includes taglibs.jsp; 54% the same as contactSearch.jsp		48 0 2 7 0 0 2 1
+demographic-4	demographic/demographicappthistory.jsp	DemographicApptHistoryController	demographic	525	70	60	65	3	0	0	1	32	2	includes global-head.jspf		94 2 2 3 0 0 3 1
+demographic-4	demographic/demographiceditdemographic.js.jsp	ViewDemographicEditDemographicJsController	demographic	384	5	4	0	0	0	0	0	11	2			9 0 1 0 0 0 0 0
+demographic-4	demographic/demographiceditdemographic.jsp	ContactController	demographic	43	0	0	0	0	0	0	0	3	13			1 0 0 0 0 0 0 0
+demographic-4	demographic/demographiclabelprintsetting.jsp	ViewDemographicLabelPrintSettingController	demographic	356	84	76	19	3	0	16	6	38	1			95 1 1 3 0 0 2 1
+demographic-4	demographic/demographicpdflabel.jsp	DemographicPdfLabelController	demographic	521	103	101	18	1	64	1	2	46	1		becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attachment of a message, Doc2PDF)	127 2 1 1 0 0 2 1
+demographic-4	demographic/demographicprintdemographic.jsp	ViewDemographicPrintDemographicController	demographic	189	65	64	6	3	11	0	5	35	0			66 0 1 3 0 0 1 1
+demographic-4	demographic/demographicsearch2apptresults.jsp	DemographicSearchController	demographic	653	116	102	96	12	0	1	1	49	16			132 1 2 12 0 0 11 1
+demographic-4	demographic/demographicsearch2reportresults.jsp	ViewDemographicSearch2ReportResultsController	demographic	324	63	52	41	5	16	0	4	33	3			71 1 1 5 0 0 2 1
+demographic-5	demographic/demographicswipe.jsp	ValidateSwipeCardController	demographic	237	26	18	0	0	0	0	0	15	4	includes record-policy.jspf		28 1 0 0 0 0 1 0
+demographic-5	demographic/displayFirstNationsModule.jsp	ViewDisplayFirstNationsModuleController	demographic	109	9	3	0	0	0	0	0	11	1	part of 1 pages		13 1 0 0 0 0 0 0
+demographic-5	demographic/displayHealthCareTeam.jsp	ViewDisplayHealthCareTeamController	demographic	221	1	1	0	0	1	0	3	13	4	part of 1 pages; includes record-policy.jspf, about-license-links.jspf		9 2 0 0 0 0 2 0
+demographic-5	demographic/edit-view.jsp		demographic	1079	180	179	0	0	0	0	0	65	2	part of 1 pages; a page of demographic-6 includes it		229 14 0 0 0 0 0 0
+demographic-6	demographic/edit-form-clinical.jsp		demographic	1334	229	225	0	0	69	41	0	83	6	part of 1 pages		271 9 0 0 0 0 0 0
+demographic-6	demographic/edit-form-personal.jsp		demographic	1523	382	381	0	0	67	36	0	129	1	part of 1 pages		419 3 0 0 0 0 0 0
+demographic-6	demographic/edit.jsp	DemographicEditController DemographicPhonePostback	demographic	723	122	108	0	0	3	0	0	46	50	includes record-policy.jspf, global-head.jspf, carlos-phone-input.jspf, demographic-field-length-limits.jspf		130 12 0 0 0 0 5 0
+demographic-7	demographic/manageHealthCareTeam.jsp	ViewManageHealthCareTeamController	demographic	282	1	1	0	0	1	0	5	13	6	part of 1 pages; includes record-policy.jspf, about-license-links.jspf; a page of demographic-6 includes it		11 2 0 0 0 0 2 0
+demographic-7	demographic/printAddressLabel.jsp	ViewPrintAddressLabelController	demographic	104	13	7	0	0	0	0	0	14	0	80% the same as printClientLabLabel.jsp		17 1 0 0 0 0 0 1
+demographic-7	demographic/printClientLabLabel.jsp	ViewPrintClientLabLabelController	demographic	102	13	7	0	0	0	0	0	14	1	80% the same as printAddressLabel.jsp		17 1 0 0 0 0 0 1
+demographic-7	demographic/printDemoChartLabel.jsp	ViewPrintDemoChartLabelController	demographic	107	14	8	0	0	0	0	0	14	1	77% the same as printDemoLabel.jsp		18 1 0 0 0 0 0 1
+demographic-7	demographic/printDemoLabel.jsp	ViewPrintDemoLabelController	demographic	106	14	8	0	0	0	0	0	14	1	77% the same as printDemoChartLabel.jsp		18 1 0 0 0 0 0 1
+demographic-7	demographic/printEnvelope.jsp	ViewPrintEnvelopeController	demographic	84	10	8	0	0	0	0	0	14	0	50% the same as printClientLabLabel.jsp		14 0 0 0 0 0 0 1
+demographic-7	demographic/procontact.jsp	ViewProContactController	demographic	106	9	9	0	2	0	5	0	14	0	includes taglibs.jsp		13 0 0 2 0 0 0 0
+demographic-7	demographic/procontactSearch.jsp	ViewProContactSearchController	demographic	368	63	53	85	7	4	2	4	37	2	includes taglibs.jsp		71 0 2 7 0 0 3 1
+demographic-7	demographic/viewContact.jsp	ContactController	demographic	208	20	18	9	3	22	15	3	22	10	includes taglibs.jsp		22 0 1 3 0 0 1 1
+demographic-7	demographic/zadddemographicswipe.htm		demographic	82	0	0	22	3	16	1	2	13		no caller found: prove that nobody uses it, then delete		1 0 1 3 0 0 1 0
+demographic-7	demographic/zdemographicswipe.jsp	ViewZdemographicSwipeController	demographic	85	7	0	0	0	5	0	1	13	1	includes record-policy.jspf		7 0 0 0 0 0 2 0
+demographic-7	demographic/zfooterbackclose.jsp		demographic	47	2	0	0	3	5	0	1	12	0	part of 1 pages; a page of tickler-2 includes it		2 0 0 2 0 0 0 0
+documentManager-1	documentManager/MultiPageDocDisplay.jsp	ManageDocumentController ViewStoredDocumentReadController	documentManager	880	171	146	335	33	15	6	6	85	42	includes documentMutationScripts.jspf, csrf-token.jspf	address: REST answer; REST answer, ConsultationWebService:892	193 3 3 23 10 0 15 1
+documentManager-1	documentManager/showDocument.jsp	ViewStoredDocumentReadController	documentManager	1170	274	261	276	41	0	7	6	116	19	includes documentMutationScripts.jspf, global-head.jspf, spinner.jspf	address: REST answer | split() from WriteScript.jsp	301 4 4 32 8 0 15 1
+documentManager-2	documentManager/addDocument.jsp	ViewDocumentWriteController	documentManager	564	75	72	147	11	0	0	0	43	13	part of 1 pages		82 1 1 11 0 0 0 0
+documentManager-2	documentManager/addedithtmldocument.jsp	AddEditHtmlController ViewDocumentWriteController	documentManager	480	76	61	113	6	6	9	1	38	16	48% the same as editDocument.jsp		83 1 2 6 0 0 8 1
+documentManager-2	documentManager/annotateDocument.jsp	AnnotateDocumentController	documentManager	189	5	5	24	0	0	0	0	13	4	includes csrf-token.jspf		5 0 1 0 0 0 2 1
+documentManager-2	documentManager/closeWindow.html		documentManager	20	0	0	7	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Closes a window (AddEditDocumentController)		0 0 1 0 0 0 0 0
+documentManager-2	documentManager/documentReport.jsp	AddEditDocumentController AddEditHtmlController CombinePDFController ViewDocumentReportReadController	documentManager	778	113	106	232	17	0	4	1	59	36	includes global-head.jspf, mainMenu.jsp	address: REST answers, installed eForms (as documentManager/documentReport.jsp)	122 4 1 11 6 0 5 1
+documentManager-2	documentManager/editDocument.jsp	AddEditDocumentController ViewDocumentWriteController	documentManager	538	88	74	102	3	3	8	1	40	20	48% the same as addedithtmldocument.jsp		96 2 2 3 0 0 6 1
+documentManager-2	documentManager/faxNotAvailable.jsp	AnnotateDocumentController FaxDocumentController	documentManager	50	0	0	0	2	0	0	0	11	3			0 0 0 2 0 0 2 1
+documentManager-2	documentManager/html5AddDocuments.jsp	ViewDocumentWriteController	documentManager	405	30	17	185	4	0	1	0	25	13			32 1 1 2 0 0 3 1
+documentManager-2	documentManager/uploadInput.jsp	AddEditDocumentController	documentManager	53	2	2	0	1	0	0	0	11	13			4 0 0 1 0 0 1 1
+documentManager-2	share/javascript/noswfupload.js		share	718	0	0	0	1	0	0	0	10		script of the upload of documents		0 0 0 1 0 0 0 0
+documentManager-3	documentManager/attachDocument.jsp	DocumentPreviewController	documentManager	841	9	8	274	20	0	0	1	33	2			9 1 1 20 0 0 1 1
+documentManager-3	documentManager/documentBrowser.jsp	ViewDocumentBrowserReadController	documentManager	617	76	60	267	12	3	4	2	49	5			84 2 2 12 0 0 0 1
+documentManager-3	documentManager/documentUploader.jsp	ViewDocumentUploaderController	documentManager	389	0	0	238	0	0	0	1	22	6			0 0 1 0 0 0 4 1
+documentManager-3	documentManager/incomingDocs.jsp	ManageDocumentController ViewIncomingDocumentsController	documentManager	1420	191	159	619	41	7	11	5	106	41		address: REST answer, ConsultationWebService:892	209 1 3 40 1 0 17 1
+documentManager-3	documentManager/uploadRejected.jsp	DocumentIntakeUploadController	documentManager	36	2	2	0	0	0	0	0	11	2			4 0 0 0 0 0 0 0
+eform-2	eform/attachEform.jsp	EFormViewRoutes	eform	381	92	92	0	1	0	0	0	38	2			118 0 0 1 0 0 1 1
+eform-2	eform/displayAttachedFiles.jsp	EFormViewRoutes	eform	127	18	18	0	0	0	0	0	15	2			29 0 0 0 0 0 0 0
+eform-2	eform/efmFooter.jspf		eform	170	0	0	112	1	0	0	0	10	2	part of 7 pages		0 0 1 0 0 0 1 0
+eform-2	eform/efmTopNav.jspf		eform	65	11	5	0	2	0	0	0	6	1	part of 7 pages		11 0 0 2 0 0 0 0
+eform-2	eform/efmformmanager.jsp	EFormViewRoutes	eform	365	65	43	115	3	0	0	1	30	2	includes csrf-token.jspf		73 0 2 2 1 0 8 1
+eform-2	eform/efmformmanagerdeleted.jsp	EFormViewRoutes	eform	223	21	11	85	3	0	0	1	19	0	includes csrf-token.jspf		24 0 3 2 1 0 3 1
+eform-2	eform/efmformmanageredit.jsp	EFormViewRoutes HtmlEditController ViewEFormPageController	eform	303	43	34	56	2	0	6	0	24	4			46 0 2 2 0 0 2 1
+eform-2	eform/efmformrtl_templates.jsp	EFormViewRoutes	eform	83	5	5	0	0	0	0	0	12	1			10 0 0 0 0 0 0 0
+eform-2	eform/efmimagemanager.jsp	EFormViewRoutes	eform	217	21	11	81	2	1	0	1	19	3	includes csrf-token.jspf		24 0 2 2 0 0 7 1
+eform-2	eform/efmmanageformgroups.jsp	EFormViewRoutes	eform	448	56	45	86	3	3	2	2	30	1			60 0 1 1 2 0 4 1
+eform-2	eform/efmmanageindependent.jsp	EFormViewRoutes	eform	191	25	15	24	4	4	0	1	20	0	57% the same as efmmanageindependentdeleted.jsp		29 0 1 3 1 0 3 1
+eform-2	eform/efmmanageindependentdeleted.jsp	EFormViewRoutes	eform	188	24	16	30	4	5	0	1	21	0	includes csrf-token.jspf; 57% the same as efmmanageindependent.jsp		28 0 2 3 1 0 2 1
+eform-2	eform/eformBootstrapScript.jspf		eform	55	1	0	14	0	0	0	0	5	0	part of 7 pages		1 0 2 0 0 0 0 0
+eform-2	eform/eformFloatingToolbar/eform_floating_toolbar.jspf	EFormViewRoutes	eform	163	3	2	0	12	0	0	0	8	5	includes carlos-phone-messages.jspf		7 0 0 12 0 0 0 0
+eform-3	eform/Eform_dbtags.html		eform	1756	0	0	93	0	0	0	2	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Help of the eForm editor (EFormViewRoutes)		0 0 1 0 0 0 1 0
+eform-3	eform/efmNotice.jsp	EFormNotice OpenEFormByNameController	eform	75	1	1	0	1	0	0	0	11	0		address: installed eForms (second name of eform/efmOpenEformByName.do)	2 0 0 1 0 0 1 1
+eform-3	eform/efmformadd_data.jsp	ViewEFormAddDataController	eform	217	2	2	13	1	0	0	0	11	25		address: installed eForms (as .jsp)	11 0 1 0 1 0 0 0
+eform-3	eform/efmformapconfig_lookup.jsp	ApConfigLookupController	eform	27	0	0	0	0	0	0	0	3	4			not on the list: only what SonarCloud finds
+eform-3	eform/efmformslistadd.jsp	EFormViewRoutes	eform	277	30	29	44	4	0	0	1	22	1	48% the same as efmpatientformlist.jsp		39 0 1 4 0 0 10 1
+eform-3	eform/efmpatientformlist.jsp	EFormViewRoutes	eform	294	35	34	53	7	0	0	1	25	2	48% the same as efmformslistadd.jsp		42 0 1 5 1 0 11 1
+eform-3	eform/efmpatientformlistdeleted.jsp	EFormViewRoutes	eform	267	32	31	54	7	0	0	1	24	1	includes csrf-token.jspf		38 0 2 5 1 0 11 1
+eform-3	eform/efmpatientformlistsingle.jsp	EFormViewRoutes	eform	224	29	24	54	6	8	0	3	25	0			32 0 2 5 1 0 12 1
+eform-3	eform/efmviewgroups.jsp		eform	104	15	14	0	3	0	0	0	15	0	part of 2 pages		20 0 0 3 0 0 0 0
+eform-3	gpl.htm		(root)	382	0	0	0	1	2	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Licence text, linked by eformGenerator.jsp		0 0 0 1 0 0 0 0
+eform-4	eform/eformGenerator.jsp	EFormViewRoutes	eform	3338	43	21	2461	80	0	68	5	170	5			51 0 6 81 0 0 1 1
+eform-4	eform/fieldNoteReport/fieldnotereport.jsp	EFormViewRoutes	eform	328	43	32	71	8	9	2	4	30	0			47 0 3 8 0 0 9 1
+eform-4	eform/fieldNoteReport/fieldnotereportdetail.jsp	EFormViewRoutes	eform	447	75	70	11	2	9	0	7	37	1			81 0 1 2 0 0 5 1
+eform-4	eform/fieldNoteReport/fieldnoteselect.jsp	EFormViewRoutes ViewEFormPageController	eform	184	29	24	6	2	19	2	1	22	0			33 0 1 2 0 0 3 1
+eform-6a	eform/visualEformEditor.jsp	EFormViewRoutes ViewVisualEFormEditorController	eform	5758	17	8	4844	14	0	0	0	130	8	first step: the script blocks become files word for word (4,844 lines), values of the server become data, Java goes; the list may keep handlers and eval. The eleven blocks with class toSource are also written into every eForm that the editor makes: read the text of the file with carlosPage.get, the made eForm stays the same byte for byte (it has a fingerprint)		17 0 30 32 0 5 10 1
+eform-6b	eform/visualEformEditor.jsp	EFormViewRoutes ViewVisualEFormEditorController	eform	5758	17	8	4844	14	0	0	0	130	8	second step, after eform-6a is reviewed: events of the editor itself, eval, look, names of fields. Scripts and handlers that belong INTO the made eForms are eForm content: a file below WEB-INF/eform-assets/ (not counted), sent by DisplayImageController like editControl2.js		17 0 30 32 0 5 10 1
+encounter-1	encounter/About.jsp	ViewClinicalController	encounter	176	2	2	0	2	0	0	0	11	4	includes global-head.jspf		4 0 0 0 2 0 0 1
+encounter-1	encounter/Help.jsp	ViewClinicalController	encounter	62	1	0	0	1	6	0	1	14	1			1 0 0 1 0 0 2 1
+encounter-1	encounter/Index2.jsp	EctIncomingEncounterController EctSaveEncounterController	encounter	189	21	21	0	0	0	0	0	18	40			31 4 0 0 0 0 0 0
+encounter-1	encounter/InsertTemplate.jsp	EctInsertTemplateController ViewClinicalController	encounter	83	8	5	20	0	1	0	1	16	3		address: installed eForms (as oscarEncounter/InsertTemplate.do)	9 0 2 0 0 0 2 1
+encounter-1	encounter/InsertTemplate2.jsp	EctInsertTemplateController ViewClinicalController	encounter	33	1	1	0	0	0	0	0	10	3		address: installed eForms (as oscarEncounter/InsertTemplate.do)	1 0 0 0 0 0 0 0
+encounter-1	encounter/LeftNavBarDisplay.jsp	EctDisplayAllergyController EctDisplayConsultController EctDisplayContactsController EctDisplayController EctDisplayDecisionSupportAlertsController EctDisplayDo	encounter	493	84	79	20	13	0	0	0	38	25			92 1 1 8 5 0 0 0
+encounter-1	encounter/LeftNavBarError.jsp	EctDisplayAllergyController EctDisplayConsultController EctDisplayContactsController EctDisplayDecisionSupportAlertsController EctDisplayDocsController EctDispl	encounter	39	1	1	0	0	0	0	0	10	17			1 0 0 0 0 0 0 0
+encounter-1	encounter/License.jsp	ViewClinicalController	encounter	136	0	0	0	1	0	0	0	10	0	includes global-head.jspf		0 0 0 0 1 0 0 1
+encounter-1	encounter/TimeOut.jsp	EctSaveEncounterController ViewClinicalController	encounter	81	2	2	11	1	0	0	0	11	3	includes global-head.jspf		2 0 1 1 0 0 0 1
+encounter-1	encounter/ViewAttachment.jsp	ViewClinicalController	encounter	339	19	9	99	6	2	0	3	23	0			21 1 1 0 2 0 3 1
+encounter-1	encounter/billing.jsp	ViewClinicalController	encounter	45	1	0	0	0	0	0	0	12	0			1 0 0 0 0 0 1 1
+encounter-1	encounter/calculators.jsp	ViewClinicalController	encounter	124	7	1	10	2	2	0	1	15	2			13 1 1 1 1 0 2 1
+encounter-1	encounter/close.jsp	CppPreferencesController EctSaveEncounterController FrmBCAR2020Controller FrmController ViewClinicalController	encounter	52	0	0	0	0	0	0	0	5	27			0 0 0 0 0 0 0 1
+encounter-1	encounter/concurrencyError.jsp	EctSaveEncounterController ViewClinicalController	encounter	75	9	2	0	0	0	0	0	13	3			9 1 0 0 0 0 1 1
+encounter-2	encounter/calculators/CoronaryArteryDiseaseRiskPrediction.html		encounter	48	0	0	5	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Check legacy-calculator-bookmarks	address: bookmarks of users	0 0 1 0 0 0 0 0
+encounter-2	encounter/calculators/CoronaryArteryDiseaseRiskPrediction.jsp	ViewClinicalController	encounter	1146	7	1	796	3	99	12	7	57	2			7 0 2 3 0 0 4 1
+encounter-2	encounter/calculators/GeneralCalculators.htm		encounter	42	0	0	5	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Check legacy-calculator-bookmarks	address: bookmarks of users	0 0 1 0 0 0 0 0
+encounter-2	encounter/calculators/GeneralCalculators.jsp	ViewClinicalController	encounter	416	5	0	170	28	31	20	8	34	3			5 0 4 26 2 0 3 1
+encounter-2	encounter/calculators/OsteoporoticFracture.htm		encounter	48	0	0	5	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Check legacy-calculator-bookmarks	address: bookmarks of users	0 0 1 0 0 0 0 0
+encounter-2	encounter/calculators/OsteoporoticFracture.jsp	ViewClinicalController	encounter	584	6	0	337	5	5	6	6	34	5			6 0 2 5 0 0 4 1
+encounter-2	encounter/calculators/SimpleCalculator.htm		encounter	47	0	0	5	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Check legacy-calculator-bookmarks	address: bookmarks of users	0 0 1 0 0 0 0 0
+encounter-2	encounter/calculators/SimpleCalculator.jsp	ViewClinicalController	encounter	362	5	0	188	25	1	1	5	31	1			5 0 1 25 0 0 3 1
+encounter-2	encounter/decisionSupport/guidelineDetail.jsp	DSGuidelineController ViewClinicalController	encounter	145	7	1	0	1	0	0	2	11	0		address: REST answers (RecordUxService, DecisionSupportSummary)	7 1 0 1 0 0 1 1
+encounter-2	encounter/decisionSupport/guidelineList.jsp	DSGuidelineController ViewClinicalController	encounter	143	7	1	0	0	0	0	1	11	0		address: REST answers (RecordUxService, DecisionSupportSummary)	7 1 0 0 0 0 1 1
+encounter-2	encounter/echarthistoryprint.jsp	ViewClinicalController	encounter	223	13	13	11	8	23	0	8	22	1		becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attachment of a message, Doc2PDF)	19 0 1 4 0 0 2 1
+encounter-2	encounter/encounterPrint.jsp	ViewClinicalController	encounter	263	27	21	11	9	21	0	7	24	1			34 1 1 5 0 0 2 1
+encounter-2	encounter/error.jsp	ViewClinicalController	encounter	50	1	0	0	1	0	0	0	12	1			1 0 0 1 0 0 1 1
+encounter-2	encounter/formlist.jsp	ViewClinicalController	encounter	240	40	32	10	2	11	0	2	24	1			54 1 1 2 0 0 3 1
+encounter-3	encounter/immunization/Schedule.jsp	EctImmDeleteImmScheduleController EctImmInitScheduleController EctImmLoadScheduleController EctImmSaveConfigController EctImmSaveScheduleController ViewClinical	encounter	514	59	49	111	17	7	1	6	39	3		returnEdit() from ScheduleEdit.jsp	73 1 2 12 3 0 3 1
+encounter-3	encounter/immunization/ScheduleConfig.jsp	EctImmLoadConfigController ViewClinicalController	encounter	180	20	12	0	6	5	1	3	19	2			29 1 0 2 2 0 2 1
+encounter-3	encounter/immunization/ScheduleEdit.jsp	ViewClinicalController	encounter	442	27	17	188	14	8	12	5	33	1			35 1 1 9 0 0 3 1
+encounter-3	encounter/immunization/close.html		encounter	38	0	0	3	0	0	0	0	3		no caller found: prove that nobody uses it, then delete		0 0 1 0 1 0 0 0
+encounter-3	encounter/immunization/config/AdministrateImmunizationSets.jsp	EctImmCreateImmunizationSetConfigController EctImmInitConfigController EctImmInitConfigDeleteImmuSetController	encounter	180	25	15	21	8	9	1	4	22	3			26 1 1 4 3 0 3 1
+encounter-3	encounter/immunization/config/CreateImmunizationSetConfig.jsp	EctImmCreateImmunizationSetInitController	encounter	219	26	16	11	2	14	3	3	20	0	47% the same as CreateImmunizationSetInit.jsp		27 1 1 2 0 0 3 1
+encounter-3	encounter/immunization/config/CreateImmunizationSetInit.jsp	EctImmCreateImmunizationSetInitController ViewClinicalController	encounter	182	10	0	7	1	13	3	3	15	1	47% the same as CreateImmunizationSetConfig.jsp		10 1 1 1 0 0 3 1
+encounter-3	encounter/immunization/config/ImmunizationSetDisplay.jsp	EctImmImmunizationSetDisplayController	encounter	315	38	29	62	1	1	0	1	25	0		returnEdit() from ScheduleEdit.jsp	42 1 1 1 0 0 2 1
+encounter-3	encounter/immunization/error.html		encounter	40	0	0	0	0	0	0	0	3		no caller found: prove that nobody uses it, then delete		0 0 0 0 1 0 0 0
+encounter-3	encounter/includes/encounter-head.jspf		encounter	124	2	1	63	0	0	0	0	7	2	includes global-head.jspf		2 1 2 0 0 0 9 0
+encounter-3	encounter/includes/encounter-header-bar.jspf		encounter	91	1	1	0	5	0	2	0	6	1			2 1 0 4 1 0 0 0
+encounter-3	encounter/includes/encounter-row-one.jspf		encounter	86	0	0	0	6	0	0	0	5	0			0 0 0 0 6 0 0 0
+encounter-3	encounter/includes/encounter-row-three.jspf		encounter	168	4	4	15	17	0	1	0	11	0			4 3 2 10 7 0 0 0
+encounter-3	encounter/includes/encounter-row-two.jspf		encounter	76	0	0	0	6	0	0	0	5	0			0 0 0 0 6 0 0 0
+encounter-3	encounter/includes/encounter-rx-allergies.jspf		encounter	108	2	2	0	8	1	0	1	7	0			5 0 0 2 6 0 0 0
+encounter-3	encounter/includes/encounter-split-chart.jspf		encounter	64	0	0	0	2	1	0	1	6	0			0 0 0 2 0 0 0 0
+encounter-3	encounter/oscarConsultationRequest/CalendarPopup.jsp	ViewClinicalController	encounter	158	26	21	17	4	26	0	3	22	4			28 0 1 4 0 0 1 1
+encounter-5	encounter/oscarConsultationRequest/ConsultationFormRequest.jsp	EctViewRequestController ViewClinicalController	encounter	4160	369	354	2151	27	0	23	11	236	27	includes attachmentsNotIncludedNotice.jspf, global-head.jspf, spinner.jspf, carlos-phone-input.jspf	refreshImage() from Preview2.jsp; installed eForms open it by its OSCAR 19 address (LegacyPageRedirectFilter): address and parameters stay	415 11 21 18 9 0 6 1
+encounter-5	encounter/oscarConsultationRequest/unavailableAttachmentRows.jspf		encounter	26	0	0	0	1	0	0	0	4	0	part of 1 pages		0 0 0 1 0 0 0 0
+encounter-6	encounter/oscarConsultationRequest/DisplayDemographicConsultationRequests.jsp	ViewClinicalController	encounter	333	41	33	51	5	0	0	1	24	13	includes global-head.jspf		50 1 1 5 0 0 3 1
+encounter-6	encounter/oscarConsultationRequest/ViewConsultationRequests.jsp	EctIncomingConsultationController EctViewConsultationRequestsController	encounter	1073	128	121	224	17	0	3	1	66	16	includes global-head.jspf, mainMenu.jsp		145 3 1 16 1 0 1 1
+encounter-6	encounter/oscarConsultationRequest/config/AddDepartment.jsp	EctConAddDepartmentController EctConEditDepartmentsController ViewClinicalController	encounter	131	17	11	0	0	0	0	0	13	1	includes global-head.jspf; 57% the same as AddInstitution.jsp		21 1 0 0 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/AddInstitution.jsp	EctConAddInstitutionController EctConEditInstitutionsController ViewClinicalController	encounter	172	16	10	0	0	0	0	0	13	1	includes global-head.jspf, carlos-phone-input.jspf; 57% the same as AddDepartment.jsp		19 1 0 0 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/AddService.jsp	EctConAddServiceController ViewClinicalController	encounter	127	12	6	10	1	0	0	0	13	2	includes global-head.jspf		15 1 1 1 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/AddSpecialist.jsp	EctConAddSpecialistController EctConEditSpecialistsController ViewClinicalController	encounter	612	46	40	219	0	0	0	0	33	6	includes global-head.jspf, carlos-phone-input.jspf		61 1 5 0 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/DeleteServices.jsp	EctConDeleteServicesController ViewClinicalController	encounter	123	12	6	0	1	0	1	1	12	1	includes global-head.jspf		14 1 0 1 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/DisplayService.jsp	EctConShowAllServicesController ViewClinicalController	encounter	145	20	14	0	0	0	0	1	14	2	includes global-head.jspf; 52% the same as EditSpecialists.jsp		23 1 0 0 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/EditDepartments.jsp	EctConAddDepartmentController EctConEditDepartmentsController ViewClinicalController	encounter	123	13	7	0	1	0	1	1	13	1	includes global-head.jspf; 56% the same as EditInstitutions.jsp		18 1 0 1 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/EditInstitutions.jsp	EctConAddInstitutionController EctConEditInstitutionsController ViewClinicalController	encounter	127	15	9	0	1	0	1	1	13	1	includes global-head.jspf; 56% the same as EditDepartments.jsp		20 1 0 1 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/EditSpecialists.jsp	EctConAddSpecialistController EctConEditSpecialistsController ViewClinicalController	encounter	144	19	13	0	1	0	1	1	15	5	includes global-head.jspf; 52% the same as DisplayService.jsp		22 1 0 1 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/ShowAllInstitutions.jsp	EctConDisplayInstitutionController ViewClinicalController	encounter	105	12	6	0	0	0	0	0	12	1	includes global-head.jspf; 50% the same as ShowAllServices.jsp		17 1 0 0 0 0 0 1
+encounter-6	encounter/oscarConsultationRequest/config/ShowAllServices.jsp	EctConDisplayServiceController EctConShowAllServicesController ViewClinicalController	encounter	133	11	5	0	0	0	0	0	12	3	includes global-head.jspf; 50% the same as ShowAllInstitutions.jsp		14 1 0 0 0 0 0 1
+encounter-7	encounter/oscarConsultationRequest/config/DisplayInstitution.jsp	EctConShowAllInstitutionsController ViewClinicalController	encounter	129	15	9	0	0	0	1	1	13	1	includes global-head.jspf		24 1 0 0 0 0 0 1
+encounter-7	encounter/oscarConsultationRequest/config/EnableRequestResponse.jsp	EctConEnableReqRespController ViewClinicalController	encounter	129	12	6	0	0	0	0	0	12	1	includes global-head.jspf		17 1 0 0 0 0 0 1
+encounter-7	encounter/oscarConsultationRequest/nothingtoPrint.jsp	ViewClinicalController	encounter	84	0	0	9	3	0	0	0	11	0	includes global-head.jspf		0 0 1 2 1 0 0 1
+encounter-7	encounter/oscarFacesheet/token_error.jsp	ViewClinicalController	encounter	41	1	0	0	0	0	0	0	10	0			1 0 0 0 0 0 1 0
+encounter-7	encounter/oscarMeasurements/AddMeasurementData.jsp	ViewClinicalController	encounter	766	111	98	223	4	8	2	2	55	2			127 1 6 3 0 0 7 1
+encounter-7	encounter/oscarMeasurements/AddMeasurementGroup.jsp	EctAddMeasurementGroupController EctSetupAddMeasurementGroupController ViewClinicalController	encounter	136	7	5	5	3	3	0	4	17	0	51% the same as EditMeasurementGroup.jsp		7 0 1 3 0 0 2 1
+encounter-7	encounter/oscarMeasurements/AddMeasurementStyleSheet.jsp	EctAddMeasurementStyleSheetController EctSetupAddMeasurementStyleSheetController	encounter	134	4	1	0	2	4	1	5	15	1	48% the same as DisplayMeasurementStyleSheet.jsp		4 0 0 2 0 0 2 1
+encounter-7	encounter/oscarMeasurements/DefineNewMeasurementGroup.jsp	EctSetupStyleSheetListController ViewClinicalController	encounter	134	3	1	9	2	5	2	5	16	1	48% the same as EditMeasurementGroupStyle.jsp		3 0 1 2 0 0 2 1
+encounter-7	encounter/oscarMeasurements/DisplayMeasurementStyleSheet.jsp	EctSetupDisplayMeasurementStyleSheetController ViewClinicalController	encounter	126	3	1	0	2	6	1	5	15	2	48% the same as AddMeasurementStyleSheet.jsp		3 0 0 2 0 0 2 1
+encounter-7	encounter/oscarMeasurements/EditMeasurementGroup.jsp	EctSetupEditMeasurementGroupController ViewClinicalController	encounter	151	9	6	5	4	4	2	4	18	2	51% the same as AddMeasurementGroup.jsp		9 0 1 4 0 0 3 1
+encounter-7	encounter/oscarMeasurements/EditMeasurementGroupStyle.jsp	EctSelectMeasurementGroupController ViewClinicalController	encounter	133	3	1	5	2	4	1	5	16	0	48% the same as SelectMeasurementGroup.jsp		3 0 1 2 0 0 2 1
+encounter-7	encounter/oscarMeasurements/MeasurementGroupDSadd.jsp	EctSelectMeasurementGroupController ViewClinicalController	encounter	116	20	9	0	0	0	1	0	13	0			23 1 0 0 0 0 4 1
+encounter-7	encounter/oscarMeasurements/MeasurementGroupDSremove.jsp	EctSelectMeasurementGroupController ViewClinicalController	encounter	124	18	7	0	1	0	0	0	12	0			20 1 0 1 0 0 4 1
+encounter-7	encounter/oscarMeasurements/ProcessEditMeasurementGroupAction.jsp	EctAddMeasurementGroupController EctEditMeasurementGroupController EctSelectMeasurementGroupController	encounter	91	5	3	13	0	1	0	1	15	0			6 0 2 0 0 0 1 1
+encounter-7	encounter/oscarMeasurements/SelectMeasurementGroup.jsp	EctSetupGroupListController ViewClinicalController	encounter	145	3	1	16	5	4	1	5	17	2	48% the same as EditMeasurementGroupStyle.jsp		3 0 1 5 0 0 2 1
+encounter-8	encounter/oscarMeasurements/AddMeasurementType.jsp	EctAddMeasurementTypeController EctSetupAddMeasurementTypeController	encounter	180	4	1	23	2	7	5	5	17	0	48% the same as AddMeasuringInstruction.jsp		4 0 2 2 0 0 3 1
+encounter-8	encounter/oscarMeasurements/AddMeasuringInstruction.jsp	EctAddMeasuringInstructionController EctSetupAddMeasuringInstructionController	encounter	155	4	1	5	2	5	3	5	16	0	48% the same as AddMeasurementType.jsp		4 0 1 2 0 0 3 1
+encounter-8	encounter/oscarMeasurements/Customization.jsp	ViewClinicalController	encounter	192	5	1	11	10	19	0	10	20	1			5 0 1 10 0 0 3 1
+encounter-8	encounter/oscarMeasurements/DisplayHistory.jsp	EctSetupDisplayHistoryController ViewClinicalController	encounter	325	19	9	15	8	0	1	6	19	4			19 4 1 6 0 0 6 1
+encounter-8	encounter/oscarMeasurements/DisplayMeasurementTypes.jsp	EctSetupDisplayMeasurementTypesController ViewClinicalController	encounter	147	3	1	5	2	14	1	3	15	3			3 0 1 2 0 0 2 1
+encounter-8	encounter/oscarMeasurements/HealthTracker.jsp	HealthTrackerUpdateController ViewClinicalController	encounter	71	2	2	0	0	0	0	0	11	4			3 0 0 0 0 0 0 0
+encounter-8	encounter/oscarMeasurements/HealthTrackerPage.jspf		encounter	1876	248	234	412	16	0	2	2	103	2	part of 1 pages; includes patient.jspf	refreshEncounter() from close.jsp	273 10 1 8 8 0 6 0
+encounter-8	encounter/oscarMeasurements/HistoryIndex.jsp	EctSetupHistoryIndexController ViewClinicalController	encounter	140	2	2	11	3	0	0	1	12	2	includes global-head.jspf		3 0 1 3 0 0 3 1
+encounter-8	encounter/oscarMeasurements/MeasurementGroupDScomplete.jsp	EctMeasurementGroupDecisionSupportController ViewClinicalController	encounter	98	15	5	0	1	0	0	0	12	0			15 1 0 1 0 0 4 1
+encounter-8	encounter/oscarMeasurements/Measurements.jsp	EctSetupMeasurementsController ViewClinicalController	encounter	633	4	4	341	5	0	3	7	32	7			10 0 3 5 0 0 8 1
+encounter-9	encounter/oscarMeasurements/ProcessAddMeasurementGroupAction.jsp	EctDefineNewMeasurementGroupController ViewClinicalController	encounter	94	5	3	13	0	1	0	1	15	0			6 0 2 0 0 0 1 1
+encounter-9	encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp	EctMeasurementsController	encounter	66	2	1	6	2	0	0	0	13	7			2 0 1 2 0 0 0 1
+encounter-9	encounter/oscarMeasurements/TemplateFlowSheet.jsp	ViewClinicalController	encounter	41	1	1	0	0	0	0	0	10	17			1 0 0 0 0 0 0 0
+encounter-9	encounter/oscarMeasurements/TemplateFlowSheetPage.jspf		encounter	1192	198	182	132	41	1	1	3	78	2	part of 1 pages	refreshEncounter() from close.jsp	226 7 4 19 11 0 6 0
+encounter-10	encounter/oscarMeasurements/TemplateFlowSheetPrint.jsp	ViewFlowSheetPrintController	encounter	1294	178	161	173	11	0	4	0	70	4			194 3 1 4 3 0 9 1
+encounter-10	encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp	FlowSheetCustomController ViewClinicalController	encounter	928	166	150	124	11	0	15	4	69	4	includes patient.jspf		182 5 4 6 5 0 8 1
+encounter-10	encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp	ViewClinicalController	encounter	606	125	117	61	2	0	25	2	52	1	includes patient.jspf		140 2 1 1 1 0 6 1
+encounter-10	encounter/oscarMeasurements/adminFlowsheet/flowsheetRuleChoices.jspf		encounter	23	0	0	0	0	0	0	0	0	0	part of 1 pages		not on the list: only what SonarCloud finds
+encounter-10	encounter/oscarMeasurements/healthTrackerReturn.jspf		encounter	27	1	1	0	0	0	0	0	4	0	part of 3 pages		2 0 0 0 0 0 0 0
+encounter-11	encounter/oscarMeasurements/addMeasurementMap.jsp	EctAddMeasurementMapController ViewMeasurementMapController	encounter	191	23	16	45	4	17	3	3	22	2			25 0 1 3 0 0 3 1
+encounter-11	encounter/oscarMeasurements/addMeasurementMap2.jsp	ViewMeasurementMapController	encounter	182	23	16	38	4	13	1	3	22	2			26 0 1 2 1 0 3 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/FlowsheetAdd.jsp	ViewClinicalController	encounter	257	30	8	86	3	0	8	1	19	2			33 1 2 3 0 0 10 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/FlowsheetAddTarget.jsp	ViewClinicalController	encounter	174	21	7	40	1	0	4	1	15	0			23 1 1 1 0 0 5 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/FlowsheetAddWarning.jsp	ViewClinicalController	encounter	157	19	6	17	1	0	5	1	14	0			21 1 1 1 0 0 5 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/FlowsheetEditor.jsp	ViewClinicalController	encounter	278	28	7	132	6	0	2	2	21	0			30 1 1 2 4 0 5 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/FlowsheetItemEditor.jsp	ViewClinicalController	encounter	348	42	19	175	5	0	5	3	27	0			44 1 1 3 2 0 6 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp	ViewClinicalController	encounter	279	17	1	119	5	0	0	4	19	1			19 1 1 3 2 0 5 1
+encounter-11	encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp	FlowSheetCustomController ViewClinicalController	encounter	122	4	3	30	2	1	0	1	14	1			8 0 1 1 1 0 1 1
+encounter-11	encounter/oscarMeasurements/close.jsp	EctDeleteDataController EctMeasurementsController ViewClinicalController	encounter	56	1	0	10	1	0	0	0	11	21			1 0 1 1 0 0 1 1
+encounter-11	encounter/oscarMeasurements/newMeasurementMap.jsp	EctAddMeasurementMapController ViewMeasurementMapController	encounter	96	0	0	0	0	1	2	3	5	3			0 0 0 0 0 0 1 1
+encounter-11	encounter/oscarMeasurements/remapMeasurementMap.jsp	EctRemoveMeasurementMapController ViewMeasurementMapController	encounter	158	14	14	0	0	21	2	3	18	3			16 0 0 0 0 0 2 1
+encounter-11	encounter/oscarMeasurements/removeMeasurementMap.jsp	EctRemoveMeasurementMapController ViewMeasurementMapController	encounter	191	25	18	47	4	15	1	3	23	2			27 0 1 4 0 0 3 1
+encounter-11	encounter/oscarMeasurements/viewMeasurementMap.jsp	ViewMeasurementMapController	encounter	313	35	30	99	1	13	0	3	28	2			36 0 1 1 0 0 3 1
+form-1	form/RhInjectionDisplay.jsp		form	114	25	19	0	2	0	0	0	16	0	address /form/<name> (FormViewRoutes); opened by formRhImmuneGlobulin.jsp (form-6), check rh-injection-workflow		31 1 0 2 0 0 0 0
+form-1	form/addRhInjection.jsp		form	350	29	15	85	4	2	20	0	24	0	address /form/<name> (FormViewRoutes); opened by formRhImmuneGlobulin.jsp (form-6), check rh-injection-workflow		36 1 4 3 0 0 7 1
+form-1	form/demographicMeasurementModal.jsp		form	418	4	0	301	0	0	0	0	25	3	part of 1 pages		4 0 1 0 0 0 2 0
+form-1	form/engine/export-forms.jsp	ExportFormsController	form	113	0	0	0	0	0	0	0	3	4		address: rows of encounterForm (../form/formXxx.jsp)	0 0 0 0 0 0 1 1
+form-1	form/engine/form.jsp	NativeFormController	form	72	0	0	1	0	0	0	0	10	7	includes global-head.jspf, csrf-token.jspf	address: rows of encounterForm (../form/formXxx.jsp)	0 1 0 0 0 0 0 1
+form-1	form/engine/handlers.jsp	NativeHandlersController	form	140	0	0	0	0	0	0	1	3	1	includes global-head.jspf	address: rows of encounterForm (../form/formXxx.jsp)	0 0 0 0 0 0 0 1
+form-1	form/engine/history.jsp	NativeHistoryController	form	117	0	0	0	0	0	0	1	3	2	includes global-head.jspf	address: rows of encounterForm (../form/formXxx.jsp)	0 1 0 0 0 0 0 1
+form-1	form/engine/printed-end.jspf		form	31	0	0	0	0	0	0	0	0	0	part of 2 pages		not on the list: only what SonarCloud finds
+form-1	form/engine/unavailable.jsp	FormExplanation	form	57	0	0	0	0	0	0	0	3	0	includes global-head.jspf		0 1 0 0 0 0 0 1
+form-1	form/form2minwalk.jsp	ViewFormController(/form/<name>)	form	381	37	18	30	9	63	13	5	25	1		address: rows of encounterForm (../form/formXxx.jsp)	41 1 1 5 0 0 3 1
+form-1	form/formBCAR2020Attachments.jsp	ViewFormController(/form/<name>)	form	528	45	16	91	23	29	17	9	31	1		address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	54 1 1 17 6 0 14 1
+form-1	form/formBCAR2020pg1.jsp	FrmBCAR2020Controller	form	2712	354	180	57	27	50	269	27	105	6		address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	362 1 2 21 6 0 16 1
+form-2	form/formBCAR2020pg2.jsp	ViewFormController(/form/<name>)	form	1450	192	95	45	22	85	138	14	63	1		address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	199 1 1 16 6 0 14 1
+form-2	form/formBCAR2020pg3.jsp	ViewFormController(/form/<name>)	form	664	92	50	43	17	52	33	9	38	1		address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	98 1 1 11 6 0 14 1
+form-2	form/formBCAR2020pg4.jsp	ViewFormController(/form/<name>)	form	645	81	65	40	17	30	52	8	44	1	64% the same as formBCAR2020pg5.jsp	address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	86 1 1 11 6 0 14 1
+form-2	form/formBCAR2020pg5.jsp	ViewFormController(/form/<name>)	form	644	81	65	40	17	30	52	8	44	1	64% the same as formBCAR2020pg4.jsp	address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	86 1 1 11 6 0 14 1
+form-2	form/formBCNewBorn2008.jsp	ViewFormController(/form/<name>)	form	81	7	1	0	0	0	0	0	10	3	79% the same as formbcnewborn.jsp	address: rows of encounterForm (../form/formXxx.jsp)	11 1 0 0 0 0 0 0
+form-2	form/formbcar.jsp	ViewFormController(/form/<name>)	form	76	7	1	0	0	0	0	0	10	3	81% the same as formbcnewborn.jsp	address: rows of encounterForm (../form/formXxx.jsp)	11 1 0 0 0 0 0 0
+form-2	form/formbcar2007.jsp	ViewFormController(/form/<name>)	form	80	7	1	0	0	0	0	0	10	4	81% the same as formbcnewborn.jsp	address: rows of encounterForm (../form/formXxx.jsp)	11 1 0 0 0 0 0 0
+form-2	form/formbcar2012.jsp	ViewFormController(/form/<name>)	form	82	7	1	0	0	0	0	0	10	3	76% the same as formBCNewBorn2008.jsp	address: rows of encounterForm (../form/formXxx.jsp)	11 1 0 0 0 0 0 0
+form-2	form/formbchp.jsp	ViewFormController(/form/<name>)	form	84	7	1	0	0	0	0	0	10	2	71% the same as formbcnewborn.jsp	address: rows of encounterForm (../form/formXxx.jsp)	11 1 0 0 0 0 0 0
+form-2	form/formbcnewborn.jsp	ViewFormController(/form/<name>)	form	76	7	1	0	0	0	0	0	10	3	81% the same as formbcar2007.jsp	address: rows of encounterForm (../form/formXxx.jsp)	11 1 0 0 0 0 0 0
+form-3	form/formBCNewBorn2008pg1.jsp	ViewFormController(/form/<name>)	form	1560	271	29	338	13	90	206	13	62	3		address: rows of encounterForm (../form/formXxx.jsp)	279 1 3 6 1 0 7 1
+form-3	form/formBCNewBorn2008pg2.jsp	ViewFormController(/form/<name>)	form	1348	221	22	476	11	15	155	16	63	2		address: rows of encounterForm (../form/formXxx.jsp)	229 1 3 6 0 0 7 1
+form-3	form/formBCNewBorn2008pg3.jsp	ViewFormController(/form/<name>)	form	1383	221	22	479	11	15	155	16	63	2		address: rows of encounterForm (../form/formXxx.jsp)	229 1 3 6 0 0 7 1
+form-3	form/formCESD.jsp	ViewFormController(/form/<name>)	form	688	104	10	87	13	159	81	7	32	1		address: rows of encounterForm (../form/formXxx.jsp)	109 1 1 6 2 0 3 1
+form-3	form/formConsultant.jsp	ViewFormController(/form/<name>)	form	459	50	8	138	11	32	10	4	25	1		address: rows of encounterForm (../form/formXxx.jsp)	55 1 3 5 2 2 4 1
+form-4	form/formCounseling.jsp	ViewFormController(/form/<name>)	form	274	36	14	36	9	22	8	3	21	0		address: rows of encounterForm (../form/formXxx.jsp)	44 1 1 5 0 0 0 1
+form-4	form/formDischargeSummary.jsp	ViewFormController(/form/<name>)	form	817	123	60	200	18	66	74	12	55	3		address: rows of encounterForm (../form/formXxx.jsp)	128 1 1 8 0 0 2 1
+form-4	form/formDischargeSummaryPrint.jsp	ViewFormController(/form/<name>)	form	578	72	15	196	2	42	8	13	32	1		address: rows of encounterForm (../form/formXxx.jsp)	77 1 1 2 0 0 2 1
+form-4	form/formGrowth0_36.jsp	ViewFormController(/form/<name>)	form	575	91	61	236	41	36	18	9	55	4	52% the same as formGrowthChart.jsp	address: rows of encounterForm (../form/formXxx.jsp)	97 1 2 21 0 8 6 1
+form-4	form/formGrowthChart.jsp	ViewFormController(/form/<name>)	form	820	159	137	258	69	68	40	13	90	2	52% the same as formGrowth0_36.jsp	address: rows of encounterForm (../form/formXxx.jsp)	166 1 2 43 0 0 6 1
+form-5	form/formGrowth0_36Print.jsp	ViewFormController(/form/<name>)	form	186	34	21	28	2	0	0	0	18	0	90% the same as formGrowthChartPrint.jsp	address: rows of encounterForm (../form/formXxx.jsp)	36 1 1 1 0 0 1 1
+form-5	form/formGrowthChartPrint.jsp	ViewFormController(/form/<name>)	form	170	34	21	28	2	0	0	0	18	0	90% the same as formGrowth0_36Print.jsp	address: rows of encounterForm (../form/formXxx.jsp)	36 1 1 1 0 0 1 1
+form-5	form/formInternetAccess.jsp	ViewFormController(/form/<name>)	form	275	33	15	8	9	53	11	5	22	1	52% the same as formtreatmentpref.jsp	address: rows of encounterForm (../form/formXxx.jsp)	37 1 1 5 0 0 3 1
+form-5	form/formInvoice.jsp	ViewFormController(/form/<name>)	form	396	41	24	100	18	23	16	7	31	1		address: rows of encounterForm (../form/formXxx.jsp)	49 1 2 10 0 0 6 1
+form-5	form/formMentalHealthForm1.jsp	ViewFormController(/form/<name>)	form	800	65	15	189	16	23	4	7	33	2		address: rows of encounterForm (../form/formXxx.jsp)	72 1 1 8 0 0 4 1
+form-5	form/formMentalHealthForm14.jsp	ViewFormController(/form/<name>)	form	445	38	15	187	16	9	0	4	32	1	51% the same as formMentalHealthForm42.jsp	address: rows of encounterForm (../form/formXxx.jsp)	45 1 1 8 0 0 4 1
+form-5	form/formMentalHealthForm42.jsp	ViewFormController(/form/<name>)	form	712	55	15	190	16	53	0	4	32	1	51% the same as formMentalHealthForm14.jsp	address: rows of encounterForm (../form/formXxx.jsp)	62 1 1 8 0 0 4 1
+form-5	form/formPositionHazard.jsp	ViewFormController(/form/<name>)	form	938	113	8	41	14	3	91	30	37	1		address: rows of encounterForm (../form/formXxx.jsp)	118 1 1 8 0 0 4 1
+form-5	form/formtreatmentpref.jsp	ViewFormController(/form/<name>)	form	204	24	8	8	9	22	3	5	20	1	52% the same as formInternetAccess.jsp	address: rows of encounterForm (../form/formXxx.jsp)	29 1 1 5 0 0 3 1
+form-6	form/formRhImmuneGlobulin.jsp	FrmFormAddRHWorkFlowController FrmFormRHPreventionController	form	735	140	35	152	3	4	75	0	38	2		address: rows of encounterForm (../form/formXxx.jsp) | refreshInfo() from close.jsp	153 1 3 2 0 0 9 1
+form-6	form/formSF36caregiver.jsp	ViewFormController(/form/<name>)	form	1670	225	8	123	19	426	204	23	48	0		address: rows of encounterForm (../form/formXxx.jsp)	229 1 1 5 10 0 3 1
+form-6	form/formSatisfactionScale.jsp	ViewFormController(/form/<name>)	form	724	48	8	48	13	126	27	16	27	1		address: rows of encounterForm (../form/formXxx.jsp)	53 1 1 5 4 0 3 1
+form-6	form/formSaveAndExit.jsp	FrmFormController	form	72	6	0	8	0	0	0	0	12	4		address: rows of encounterForm (../form/formXxx.jsp)	6 1 1 0 0 0 1 1
+form-6	form/formSaved.jsp	FormForwardNamedController	form	23	0	0	4	0	0	0	0	10	5		address: rows of encounterForm (../form/formXxx.jsp)	0 0 1 0 0 0 1 1
+form-6	form/formSelfAssessment.jsp	ViewFormController(/form/<name>)	form	467	108	5	22	7	30	93	1	23	1		address: rows of encounterForm (../form/formXxx.jsp)	117 1 1 4 0 0 0 1
+form-6	form/formVTForm.jsp	ViewFormController(/form/<name>)	form	2375	11	1	551	54	355	56	57	72	1		address: rows of encounterForm (../form/formXxx.jsp)	12 1 1 13 29 0 4 1
+form-6	form/formXmlUpload.jsp	FrmXmlUploadController ViewFormXmlUploadController	form	168	11	2	0	0	1	1	0	14	2		address: rows of encounterForm (../form/formXxx.jsp)	12 1 0 0 0 0 2 1
+form-6	form/formXmlUploadSuccess.jsp	FrmXmlUploadController	form	54	0	0	5	0	0	0	0	10	1		address: rows of encounterForm (../form/formXxx.jsp)	0 0 1 0 0 0 1 1
+form-7	form/formadfv2.jsp	ViewFormController(/form/<name>)	form	811	94	17	236	20	47	63	10	42	3		address: rows of encounterForm (../form/formXxx.jsp)	99 1 1 10 2 0 2 1
+form-7	form/formalpha.jsp	ViewFormController(/form/<name>)	form	408	59	5	17	16	67	38	4	23	0		address: rows of encounterForm (../form/formXxx.jsp)	64 1 1 8 0 0 2 1
+form-7	form/formannual.jsp	ViewFormController(/form/<name>)	form	67	7	1	0	0	0	0	0	10	2		address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	9 1 0 0 0 0 0 0
+form-7	form/formannualV2.jsp	ViewFormController(/form/<name>)	form	66	7	1	0	0	0	0	0	10	1		address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	9 1 0 0 0 0 0 0
+form-7	form/formannualfemale.jsp	ViewFormController(/form/<name>)	form	826	139	17	164	23	73	105	17	45	2	56% the same as formannualmale.jsp	address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	145 1 1 10 3 0 3 1
+form-7	form/formannualmale.jsp	ViewFormController(/form/<name>)	form	792	123	14	163	21	71	93	17	42	1	56% the same as formannualfemale.jsp	address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	129 1 1 9 3 0 3 1
+form-8	form/formannualfemaleV2.jsp	ViewFormController(/form/<name>)	form	1476	215	12	174	22	71	189	38	57	1	70% the same as formannualmaleV2.jsp	address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	221 1 1 10 2 0 3 1
+form-8	form/formannualfemaleprint.jsp	ViewFormController(/form/<name>)	form	617	126	71	12	8	39	0	17	42	1		address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	132 1 1 4 0 0 3 1
+form-8	form/formannualmaleV2.jsp	ViewFormController(/form/<name>)	form	1485	206	12	171	22	67	180	40	56	1	70% the same as formannualfemaleV2.jsp	address: rows of encounterForm (../form/formXxx.jsp); becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attached to consultations, ticklers and faxes, FormsManagerImpl)	212 1 1 10 2 0 3 1
+form-9	form/formbcar2007pg1.jsp	ViewFormController(/form/<name>)	form	3053	398	54	507	206	177	290	24	133	3	74% the same as formbcar2012pg1.jsp	address: rows of encounterForm (../form/formXxx.jsp)	406 1 3 115 70 3 7 1
+form-10	form/formbcar2007pg2.jsp	ViewFormController(/form/<name>)	form	3645	486	68	809	256	155	344	42	184	4	72% the same as formbcar2012pg2.jsp	address: rows of encounterForm (../form/formXxx.jsp)	494 1 3 213 22 5 7 1
+form-11	form/formbcar2007pg3.jsp	ViewFormController(/form/<name>)	form	3133	458	66	679	206	139	297	39	158	2	77% the same as formbcar2012pg3.jsp	address: rows of encounterForm (../form/formXxx.jsp)	466 1 3 164 21 5 7 1
+form-12	form/formbcar2012pg1.jsp	ViewFormController(/form/<name>)	form	3419	394	41	628	200	185	298	39	140	2	74% the same as formbcar2007pg1.jsp	address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	402 1 3 115 70 3 10 1
+form-13	form/formbcar2012pg2.jsp	ViewFormController(/form/<name>)	form	3956	478	47	936	244	149	355	44	184	4	72% the same as formbcar2007pg2.jsp	address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	487 1 2 209 21 5 10 1
+form-14	form/formbcar2012pg3.jsp	ViewFormController(/form/<name>)	form	3311	455	50	766	200	134	307	40	158	2	77% the same as formbcar2007pg3.jsp	address: rows of encounterForm (../form/formXxx.jsp) | recheckForm() from formbcarpg1namepopup.jsp	464 1 3 166 21 5 10 1
+form-15	form/formbcarpg1.jsp	ViewFormController(/form/<name>)	form	2635	361	58	368	151	163	262	40	117	2		address: rows of encounterForm (../form/formXxx.jsp)	369 1 3 82 53 3 7 1
+form-15	form/formbcarpg1namepopup.jsp	ViewFormController	form	180	22	14	47	5	11	0	2	22	1		address: rows of encounterForm (../form/formXxx.jsp)	27 1 1 4 0 0 2 1
+form-15	form/formlatelifedisabilityvisualAid1.jsp	ViewFormController	form	141	9	0	0	1	18	0	6	15	0		address: rows of encounterForm (../form/formXxx.jsp)	9 1 0 1 0 0 2 1
+form-15	form/formlatelifedisabilityvisualAid2.jsp	ViewFormController	form	160	9	0	0	1	21	0	8	16	0	46% the same as formlatelifefunctionvisualAid1.jsp	address: rows of encounterForm (../form/formXxx.jsp)	9 1 0 1 0 0 2 1
+form-15	form/formlatelifefunctionvisualAid1.jsp	ViewFormController	form	161	9	0	0	1	19	0	7	15	0	81% the same as formlatelifefunctionvisualAid2.jsp	address: rows of encounterForm (../form/formXxx.jsp)	9 1 0 1 0 0 2 1
+form-15	form/formlatelifefunctionvisualAid2.jsp	ViewFormController	form	176	9	0	0	1	21	0	8	16	0	81% the same as formlatelifefunctionvisualAid1.jsp	address: rows of encounterForm (../form/formXxx.jsp)	9 1 0 1 0 0 2 1
+form-16	form/formbcarpg2.jsp	ViewFormController(/form/<name>)	form	2885	397	65	714	175	147	291	31	148	2		address: rows of encounterForm (../form/formXxx.jsp)	406 1 3 137 22 5 6 1
+form-17	form/formbcarpg3.jsp	ViewFormController(/form/<name>)	form	2864	397	65	714	175	147	291	31	148	2	47% the same as formbcar2007pg3.jsp	address: rows of encounterForm (../form/formXxx.jsp)	406 1 3 137 22 5 6 1
+form-17	form/formbcbirthsummo.jsp	ViewFormController(/form/<name>)	form	1895	254	16	478	25	106	205	31	74	3		address: rows of encounterForm (../form/formXxx.jsp)	261 1 2 16 0 8 7 1
+form-18	form/formbcbirthsummo2008.jsp	ViewFormController(/form/<name>)	form	1917	265	18	484	25	77	210	28	74	3		address: rows of encounterForm (../form/formXxx.jsp)	273 1 2 17 0 8 7 1
+form-18	form/formbcclientchartchecklist.jsp	ViewFormController(/form/<name>)	form	1235	333	263	385	29	54	44	14	127	3		address: rows of encounterForm (../form/formXxx.jsp)	339 1 2 23 0 8 7 1
+form-19	form/formbchppg1.jsp	ViewFormController(/form/<name>)	form	1832	242	28	735	25	44	142	12	79	2		address: rows of encounterForm (../form/formXxx.jsp)	248 1 2 16 0 0 6 1
+form-19	form/formbchppg2.jsp	ViewFormController(/form/<name>)	form	1627	215	26	716	16	26	117	8	72	2		address: rows of encounterForm (../form/formXxx.jsp)	221 1 2 8 0 0 6 1
+form-19	form/formbcinr.jsp	ViewFormController(/form/<name>)	form	720	85	41	331	21	16	24	7	51	2		address: rows of encounterForm (../form/formXxx.jsp)	93 1 2 11 0 0 6 1
+form-20	form/formbcnewbornpg1.jsp	ViewFormController(/form/<name>)	form	1851	295	57	346	24	150	200	37	80	3		address: rows of encounterForm (../form/formXxx.jsp)	303 1 3 10 0 0 7 1
+form-20	form/formbcnewbornpg2.jsp	ViewFormController(/form/<name>)	form	1518	217	36	586	22	72	128	14	72	2	46% the same as formbcnewbornpg3.jsp	address: rows of encounterForm (../form/formXxx.jsp)	224 1 3 9 0 0 7 1
+form-20	form/formbcnewbornpg3.jsp	ViewFormController(/form/<name>)	form	1431	217	36	583	22	72	128	14	72	2	46% the same as formbcnewbornpg2.jsp	address: rows of encounterForm (../form/formXxx.jsp)	223 1 3 9 0 0 7 1
+form-20	form/formcaregiver.jsp	ViewFormController(/form/<name>)	form	638	70	10	71	39	34	46	9	34	1		address: rows of encounterForm (../form/formXxx.jsp)	75 1 1 18 4 0 3 1
+form-21	form/formchf.jsp	ViewFormController(/form/<name>)	form	1785	220	19	469	124	165	110	4	88	3		address: rows of encounterForm (../form/formXxx.jsp)	225 1 3 115 2 0 5 1
+form-21	form/formcostquestionnaire.jsp	ViewFormController(/form/<name>)	form	744	80	8	60	19	127	59	15	32	1		address: rows of encounterForm (../form/formXxx.jsp)	85 1 1 8 4 0 3 1
+form-22	form/formcounsellorassessment.jsp	ViewFormController(/form/<name>)	form	3145	314	5	300	358	385	255	40	142	1		address: rows of encounterForm (../form/formXxx.jsp)	320 1 1 179 0 0 3 1
+form-22	form/formfalls.jsp	ViewFormController(/form/<name>)	form	249	34	10	14	9	30	11	3	21	1		address: rows of encounterForm (../form/formXxx.jsp)	39 1 1 5 0 0 3 1
+form-22	form/formgripstrength.jsp	ViewFormController(/form/<name>)	form	249	31	10	28	21	22	8	5	24	1		address: rows of encounterForm (../form/formXxx.jsp)	36 1 1 11 0 1 3 1
+form-22	form/formhomefalls.jsp	ViewFormController(/form/<name>)	form	1041	84	8	94	17	193	63	20	34	1		address: rows of encounterForm (../form/formXxx.jsp)	89 1 1 5 8 0 3 1
+form-22	form/formimmunallergy.jsp	ViewFormController(/form/<name>)	form	481	44	12	236	9	15	18	4	33	1		address: rows of encounterForm (../form/formXxx.jsp)	50 1 1 5 0 0 2 1
+form-23	form/formintakeinfo.jsp	ViewFormController(/form/<name>)	form	1436	173	10	112	17	308	149	19	43	1		address: rows of encounterForm (../form/formXxx.jsp)	178 1 1 5 8 0 3 1
+form-23	form/formlabreq.jsp	ViewFormController(/form/<name>)	form	1014	121	26	181	16	48	48	14	41	0		address: rows of encounterForm (../form/formXxx.jsp)	128 1 1 8 0 0 4 1
+form-23	form/formlabreq07.jsp	ViewFormController(/form/<name>)	form	1335	175	34	205	16	46	94	16	49	0	81% the same as formlabreq10.jsp	address: rows of encounterForm (../form/formXxx.jsp)	183 1 1 8 0 0 4 1
+form-23	form/formlabreq10.jsp	ViewFormController(/form/<name>)	form	1460	216	71	281	17	46	96	16	65	0	81% the same as formlabreq07.jsp	address: rows of encounterForm (../form/formXxx.jsp)	230 1 1 9 0 0 5 1
+form-23	form/formlatelifeFDIdisability.jsp	ViewFormController(/form/<name>)	form	1355	181	8	95	17	328	160	17	41	1		address: rows of encounterForm (../form/formXxx.jsp)	186 1 1 5 8 0 3 1
+form-24	form/formlatelifeFDIfunction.jsp	ViewFormController(/form/<name>)	form	1665	221	8	249	23	417	201	31	57	1		address: rows of encounterForm (../form/formXxx.jsp)	226 1 1 5 14 0 3 1
+form-24	form/formmentalhealth.jsp	ViewFormController(/form/<name>)	form	87	10	5	0	0	0	0	0	12	1	its right cannot be asked with hasPrivilege: row rights="o" reverse="true" without a patient in pages.md	address: rows of encounterForm (../form/formXxx.jsp)	15 2 0 0 0 0 0 0
+form-24	form/formmhassessment.jsp	ViewFormController(/form/<name>)	form	499	83	38	150	30	24	26	6	42	0		address: rows of encounterForm (../form/formXxx.jsp)	93 1 1 14 4 0 4 1
+form-24	form/formmhassessmentprint.jsp	ViewFormController(/form/<name>)	form	227	34	18	11	8	14	0	5	22	0		address: rows of encounterForm (../form/formXxx.jsp)	38 1 1 4 0 0 3 1
+form-24	form/formmhoutcome.jsp	ViewFormController(/form/<name>)	form	628	84	38	282	30	27	27	6	49	0		address: rows of encounterForm (../form/formXxx.jsp)	93 1 1 14 4 0 4 1
+form-24	form/formmhoutcomeprint.jsp	ViewFormController(/form/<name>)	form	225	34	18	11	8	14	0	5	22	0		address: rows of encounterForm (../form/formXxx.jsp)	38 1 1 4 0 0 3 1
+form-24	form/formmhreferral.jsp	ViewFormController(/form/<name>)	form	537	90	43	200	33	24	28	6	47	0		address: rows of encounterForm (../form/formXxx.jsp)	99 1 1 15 5 0 4 1
+form-25	form/formmhreferralprint.jsp	ViewFormController(/form/<name>)	form	245	38	22	11	8	14	0	5	23	0		address: rows of encounterForm (../form/formXxx.jsp)	42 1 1 4 0 0 3 1
+form-25	form/formmmse.jsp	ViewFormController(/form/<name>)	form	446	45	5	26	16	25	21	9	24	2		address: rows of encounterForm (../form/formXxx.jsp)	51 1 1 8 0 0 3 1
+form-25	form/formpalliativecare.jsp	ViewFormController(/form/<name>)	form	565	114	12	172	25	12	89	4	39	1		address: rows of encounterForm (../form/formXxx.jsp)	120 1 1 9 7 0 3 1
+form-25	form/formperimenopausal.jsp	ViewFormController(/form/<name>)	form	1141	228	5	185	16	49	132	14	42	2		address: rows of encounterForm (../form/formXxx.jsp)	234 1 1 8 0 0 3 1
+form-25	form/formreceptionassessment.jsp	ViewFormController(/form/<name>)	form	2330	228	5	255	258	251	169	22	105	1		address: rows of encounterForm (../form/formXxx.jsp)	234 1 1 129 0 0 3 1
+form-25	form/formselect.jsp	FrmSetupSelectController	form	179	0	0	37	0	3	2	4	16	4		address: rows of encounterForm (../form/formXxx.jsp)	0 0 1 0 0 0 0 1
+form-26	form/formselfadministered.jsp	ViewFormController(/form/<name>)	form	354	52	10	15	9	62	25	5	22	1		address: rows of encounterForm (../form/formXxx.jsp)	57 1 1 5 0 0 3 1
+form-26	form/formselfefficacy.jsp	ViewFormController(/form/<name>)	form	1747	64	8	257	89	343	43	60	69	1		address: rows of encounterForm (../form/formXxx.jsp)	69 1 1 38 14 2 3 1
+form-26	form/formselfmanagement.jsp	ViewFormController(/form/<name>)	form	1228	70	8	257	95	179	49	21	59	1		address: rows of encounterForm (../form/formXxx.jsp)	75 1 1 43 10 4 3 1
+form-26	form/pharmaForms/formBPMH.jsp	BpmhFormRetrieveController	form	596	6	0	71	0	0	0	7	18	2		address: database: encounterForm of British Columbia (../formBPMH.do?demographic_no=), through FormViewRoutes | popUpData() from contactSearch.jsp, procontactSearch.jsp, professional-contact-editor.js …	6 1 1 0 0 0 5 1
+lab-1	lab/CA/ALL/labDisplay.jsp	CreateHl7LabLabelController PrintLabsController ViewLabDisplayController	lab	3284	538	513	1092	47	5	1	20	239	33	includes documentMutationScripts.jspf, global-head.jspf, lab-embedded-pdf-preview.jspf	address: REST answers | updateLabDemoStatus() from PatientSearch.jsp	591 3 6 37 9 0 8 1
+lab-2	lab/CA/ALL/labDisplayAjax.jsp	ViewLabDisplayAjaxController	lab	1480	340	326	219	41	144	1	15	135	9	includes lab-blocked-marker.jspf, lab-embedded-pdf-preview.jspf		362 2 2 32 9 0 2 0
+lab-2	lab/CA/ALL/testUploader.jsp	InsideLabUploadController ViewInsideLabUploadController	lab	359	16	1	105	4	0	1	0	17	10		address: lab clients	17 1 2 4 0 0 8 1
+lab-2	lab/CA/ALL/uploadComplete.jsp	LabUploadController	lab	54	1	1	0	0	0	0	0	10	6		address: lab clients of other companies	4 0 0 0 0 0 0 0
+lab-2	lab/CA/BC/LabUpload.jsp	LabUploadController	lab	140	21	7	12	3	5	1	2	17	1			21 1 1 1 1 0 4 1
+lab-2	lab/CA/BC/demo_select.jsp	ViewDemoSelectController	lab	203	40	31	7	1	20	7	3	24	1			49 1 1 0 1 0 2 1
+lab-2	lab/CA/BC/index.jsp	ViewLabBcIndexController	lab	202	28	16	28	2	13	0	2	20	23		selectPathnetPatient() from demo_select.jsp	39 1 1 2 0 0 2 1
+lab-2	lab/lablinks.htm		lab	79	0	0	10	2	12	0	2	12		no caller found: prove that nobody uses it, then delete		1 0 1 2 0 0 1 0
+lab-3	lab/CA/BC/labDisplay.jsp	ViewLabBcDisplayController	lab	649	142	125	19	17	96	0	14	59	22	52% the same as CMLDisplay.jsp	address: REST answers	149 2 1 15 1 0 4 1
+lab-3	lab/CA/BC/report.jsp	ViewLabBcReportController	lab	348	56	47	8	2	19	2	3	29	1			70 1 1 2 0 0 2 1
+lab-3	lab/CA/BC/searchreports.jsp	ViewLabBcSearchReportsController	lab	234	39	27	10	1	23	0	3	23	3			46 1 1 1 0 0 2 1
+lab-3	lab/CA/ON/CMLDisplay.jsp	ViewCMLDisplayController	lab	659	141	121	24	17	93	0	14	58	3	52% the same as labDisplay.jsp	address: REST answers	153 2 1 16 1 0 4 1
+lab-3	lab/CA/ON/labValues.jsp	ViewLabValuesController	lab	324	41	25	28	3	4	0	7	23	2			48 1 3 3 0 0 7 1
+lab-3	lab/CA/ON/labValuesGraph.jsp	ViewLabValuesGraphController	lab	290	38	26	23	3	27	1	8	23	4			44 1 2 3 0 0 3 1
+lab-3	lab/CA/ON/uploadComplete.jsp	LabUploadController	lab	50	1	1	0	0	0	0	0	10	1		address: lab clients of other companies	4 0 0 0 0 0 0 0
+lab-3	lab/CumulativeLabValues.jsp	ViewCumulativeLabValuesController	lab	277	28	11	76	1	3	0	2	19	6	includes bootstrap-css.jspf, csrf-token.jspf		33 2 2 1 0 0 7 1
+lab-3	lab/CumulativeLabValues3.jsp	ViewCumulativeLabValues3Controller	lab	345	9	1	8	1	0	0	1	11	1	includes global-head.jspf		24 2 1 1 0 0 0 1
+login-1	login/3rdpartyLogin.jsp	AuthorizeResource	login	362	2	2	134	2	0	4	0	18	1	includes login-brand-panel.jspf, login-shell-head.jspf		7 1 1 2 0 0 1 1
+login-1	login/forcepasswordreset.jsp	ViewForcePasswordResetController	login	284	18	18	112	2	0	0	0	22	0	includes login-brand-panel.jspf, login-shell-head.jspf		23 0 1 2 0 0 0 1
+login-1	login/index.jsp	RootEntryRedirectFilter ViewPublicPageController	login	874	8	8	102	10	0	3	0	21	22	includes global-head.jspf, login-brand-panel.jspf, login-shell-head.jspf	address: database, carlos-ctl	14 0 2 9 1 0 0 1
+login-1	login/loginfailed.jsp	Login2Action ViewPublicPageController	login	90	3	2	0	0	0	0	0	11	3	includes login-brand-panel.jspf, login-shell-head.jspf	address: carlos-podman (firewall tests); carlos-podman, release checks	6 0 0 0 0 0 1 1
+login-1	login/logout.jsp	LogoutController ViewPublicPageController	login	115	1	1	8	0	0	0	0	11	3	includes login-brand-panel.jspf, login-shell-head.jspf		3 0 1 0 0 0 0 1
+login-1	login/oneIdDirectChallenge.jsp	OneIdDirectChallengeController	login	140	0	0	0	0	0	0	0	3	0			0 0 0 0 0 0 1 1
+login-1	login/oneIdLogoutReturn.jsp	CsrfGuardScriptInjectionFilter OneIdLogoutReturnController	login	70	0	0	0	0	0	0	0	3	1		address: ONE ID	0 0 0 0 0 0 1 1
+login-1	login/oneIdStatus.jsp	OneIdStatusController	login	77	0	0	0	0	0	0	0	3	0		address: ONE ID return page	0 0 0 0 0 0 1 1
+mcedt-1	mcedt/addUpload.jsp	UploadController	mcedt	96	1	0	0	0	0	0	0	10	0	includes messages.jsp		1 0 0 0 0 0 0 1
+mcedt-1	mcedt/head-includes.jsp		mcedt	33	3	0	0	0	0	0	0	10	0	part of 7 pages		3 0 0 0 0 0 3 0
+mcedt-1	mcedt/index.jsp	ResourceController	mcedt	279	4	0	84	7	0	4	1	17	23	includes messages.jsp		4 5 1 7 0 0 1 1
+mcedt-1	mcedt/info.jsp	InfoController	mcedt	109	1	0	9	1	0	0	1	11	0			1 0 1 1 0 0 0 1
+mcedt-1	mcedt/mailbox/addUpload.jsp	UploadController ViewMcedtFormController	mcedt	120	3	0	20	2	0	0	0	12	1	includes messages.jsp		4 0 1 2 0 0 1 1
+mcedt-1	mcedt/mailbox/autoDownload.jsp	DownloadController	mcedt	232	10	9	46	4	2	0	1	18	0	includes messages.jsp		11 0 1 2 0 0 1 1
+mcedt-1	mcedt/mailbox/autoUpload.jsp	ResourceController UploadController	mcedt	294	26	23	147	1	3	3	2	26	1	includes messages.jsp		27 0 1 1 0 0 3 1
+mcedt-1	mcedt/mailbox/changepass.jsp	UserController	mcedt	168	5	3	56	2	0	3	1	15	1			6 0 1 2 0 0 3 1
+mcedt-1	mcedt/mailbox/download.jsp		mcedt	192	1	0	55	2	2	3	1	15	0	part of 1 pages; includes messages.jsp		2 2 1 2 0 0 2 1
+mcedt-1	mcedt/mailbox/head-includes.jsp		mcedt	33	3	0	0	0	0	0	0	10	0	part of 1 pages		3 0 0 0 0 0 3 0
+mcedt-1	mcedt/mailbox/index.jsp	DownloadController InfoController ReSubmitController ResourceController UploadController	mcedt	341	18	11	179	4	0	0	1	24	23			19 0 1 4 0 0 4 1
+mcedt-1	mcedt/mailbox/sent.jsp		mcedt	476	5	2	174	6	3	5	2	23	0	part of 1 pages; includes messages.jsp		6 2 1 4 1 0 3 1
+mcedt-1	mcedt/mailbox/spinner.jsp		mcedt	109	1	0	31	0	0	0	0	12	1	part of 2 pages		1 0 1 0 0 0 0 0
+mcedt-1	mcedt/mailbox/upload.jsp		mcedt	200	10	9	82	3	4	2	2	19	0	part of 1 pages; includes messages.jsp		11 0 1 3 0 0 2 1
+mcedt-1	mcedt/update.jsp	UpdateController	mcedt	122	2	0	27	3	0	0	1	13	1	includes messages.jsp		2 0 1 3 0 0 0 1
+mcedt-1	mcedt/updateUpload.jsp	ViewMcedtFormController	mcedt	106	3	1	18	2	0	2	0	12	1	includes messages.jsp		4 0 1 2 0 0 0 1
+mcedt-1	mcedt/uploads.jsp	UploadController	mcedt	144	1	0	30	6	0	1	1	14	0	includes messages.jsp		1 0 1 6 0 0 0 1
+messenger-1	messenger/CreateMessage.jsp	MsgClearMessageController MsgCreateMessageController MsgHandleMessagesController MsgSendDemographicMessageController MsgViewCreateMessageController	messenger	763	60	46	238	8	0	4	6	41	28	includes mainMenu.jsp	address: REST answer, installed eForms (as .do) | onAttachmentAdded() from selfCloseAndRefreshOpener.jsp	77 4 4 8 0 0 11 1
+messenger-1	messenger/DisplayDemographicMessages.jsp	MsgDisplayDemographicMessagesController	messenger	346	68	62	5	7	14	1	7	36	3		address: REST answer	75 5 1 3 2 0 4 1
+messenger-1	messenger/DisplayMessages.jsp	MsgDisplayMessagesController MsgHandleMessagesController MsgReDisplayMessagesController	messenger	659	132	124	77	4	0	3	3	54	22	includes mainMenu.jsp		141 2 1 3 1 0 6 1
+messenger-1	messenger/SentMessage.jsp	MsgCreateMessageController	messenger	181	22	15	0	5	0	0	2	17	15	includes mainMenu.jsp		22 1 0 2 3 0 6 1
+messenger-1	messenger/Transfer/SelectItems.jsp	MsgTransferSelectItemsController	messenger	419	18	6	108	7	1	0	2	22	2			24 1 1 0 2 0 3 1
+messenger-1	messenger/ViewAttachment.jsp	MsgViewAttachmentController	messenger	444	20	9	127	8	0	0	1	21	2	includes global-head.jspf		25 4 1 2 2 0 2 1
+messenger-1	messenger/ViewMessage.jsp	MsgViewMessageController	messenger	782	68	56	201	13	1	3	10	44	22	includes mainMenu.jsp		76 2 4 6 7 0 10 1
+messenger-1	messenger/ViewPDFAttachment.jsp	MsgViewPDFAttachmentController	messenger	204	16	8	0	4	0	0	1	14	2	includes global-head.jspf		20 1 0 3 0 0 0 1
+messenger-1	messenger/messengerScheduleNav.jspf		messenger	43	1	1	0	0	0	0	0	4	0	part of 4 pages		4 0 0 0 0 0 0 0
+oscarMDS-1	oscarMDS/Close.jsp	ReportStatusUpdateController	oscarMDS	50	1	0	4	1	0	0	0	12	10			1 0 1 0 1 0 1 1
+oscarMDS-1	oscarMDS/CreateLab.jsp	SubmitLabByFormController ViewCreateLabController	oscarMDS	385	17	1	160	3	0	0	0	19	9	includes global-head.jspf		17 1 2 3 0 0 5 1
+oscarMDS-1	oscarMDS/CreateLabTest.jsp	ViewCreateLabTestController	oscarMDS	252	58	52	8	1	0	0	0	26	1	part of 1 pages		59 1 1 1 0 0 0 0
+oscarMDS-1	oscarMDS/ForwardingRules.jsp	ForwardingRulesController	oscarMDS	194	31	27	41	4	0	1	0	23	4			32 0 1 4 0 0 5 1
+oscarMDS-1	oscarMDS/Index.jsp	DmsInboxManageController	oscarMDS	859	0	0	507	21	0	0	1	40	14	includes documentMutationScripts.jspf	removeReport() from labDisplay.jsp, oscarMDSIndex.js	0 2 2 10 11 0 23 1
+oscarMDS-1	oscarMDS/OpenEChart.jsp	ViewOpenEChartController	oscarMDS	93	13	12	15	1	0	0	0	16	1			15 0 1 0 1 0 1 1
+oscarMDS-1	oscarMDS/Page.jsp	DmsInboxManageController	oscarMDS	280	0	0	3	4	0	2	2	12	10			0 0 1 4 0 0 0 0
+oscarMDS-1	oscarMDS/PatientSearch.jsp	ViewPatientSearchController	oscarMDS	722	8	2	199	4	0	1	1	22	6	includes global-head.jspf		17 1 1 4 0 0 3 1
+oscarMDS-1	oscarMDS/Search.jsp	ViewSearchController	oscarMDS	242	11	3	61	4	0	1	3	16	3			13 0 1 4 0 0 6 1
+oscarMDS-2	oscarMDS/SegmentDisplay.jsp	ViewSegmentDisplayController	oscarMDS	900	200	179	61	19	141	0	16	78	2		address: REST answer	206 2 2 17 2 0 6 1
+oscarMDS-2	oscarMDS/SelectProviderAltView.jsp	ViewSelectProviderAltViewController	oscarMDS	120	12	8	42	2	2	1	0	18	1			13 0 1 2 0 0 6 1
+oscarMDS-2	oscarMDS/Split.jsp	ViewSplitController	oscarMDS	141	0	0	3	0	0	0	0	10	4	includes documentMutationScripts.jspf		0 0 1 0 0 0 7 1
+oscarMDS-2	oscarMDS/Splitclose.jsp		oscarMDS	48	0	0	9	0	0	0	0	10	0	no address found: is it used at all?		0 0 1 0 0 0 0 1
+oscarMDS-2	oscarMDS/documentsInQueues.jsp	DmsInboxManageController	oscarMDS	2419	37	23	2193	12	3	0	1	131	19	includes documentMutationScripts.jspf, spinner.jspf	removeReport() from labDisplay.jsp, oscarMDSIndex.js | split() from WriteScript.jsp | updateLabDemoStatus() from PatientSearch.jsp	39 1 3 9 5 1 25 1
+oscarReport-1	oscarReport/ManageDemographicQueryFavourites.jsp	ViewReportController	oscarReport	102	12	5	0	0	0	1	1	14	0	includes global-head.jspf		13 1 0 0 0 0 0 1
+oscarReport-1	oscarReport/ReportDemographicReport.jsp	RptCreateDemographicSetController RptDemographQueryFavouriteDeleteController RptDemographicReportController ViewReportController	oscarReport	580	139	127	66	1	1	45	3	59	4	includes global-head.jspf, mainMenu.jsp		144 1 2 1 0 0 5 1
+oscarReport-1	oscarReport/RptByExample.jsp	RptByExampleController	oscarReport	325	6	0	9	4	0	0	0	12	3	includes global-head.jspf		6 1 1 4 0 0 1 1
+oscarReport-1	oscarReport/RptByExamplesAllFavorites.jsp	RptByExamplesAllFavoritesController RptByExamplesFavoriteController	oscarReport	221	7	1	41	4	0	0	1	14	2	includes global-head.jspf		8 1 1 4 0 0 1 1
+oscarReport-1	oscarReport/RptByExamplesFavorite.jsp	RptByExamplesFavoriteController	oscarReport	155	6	0	0	1	1	0	0	11	2			6 1 0 1 0 0 2 1
+oscarReport-1	oscarReport/RptViewAllQueryByExamples.jsp	RptViewAllQueryByExamplesController	oscarReport	279	7	1	71	2	0	0	1	15	1	includes global-head.jspf		8 1 2 2 0 0 4 1
+oscarReport-1	oscarReport/dbManageProvider.jsp	DbManageProviderController	oscarReport	71	7	5	13	2	6	0	1	16	0			7 0 2 2 0 0 1 1
+oscarReport-1	oscarReport/demographicSetEdit.jsp	DemographicSetEditController DemographicSetEligibilityController	oscarReport	320	32	22	94	3	1	3	1	24	1			38 1 4 2 1 0 9 1
+oscarReport-1	oscarReport/editCodeDesc.jsp	ViewReportController	oscarReport	99	16	6	0	0	0	1	1	12	1	includes taglibs.jsp		16 1 0 0 0 0 3 1
+oscarReport-1	oscarReport/manageProvider.jsp	ViewReportController	oscarReport	155	18	12	0	0	3	1	1	17	1	includes global-head.jspf		26 1 0 0 0 0 0 1
+oscarReport-1	oscarReport/obec.jsp	ObecController	oscarReport	200	19	10	20	1	0	2	0	14	6	includes taglibs.jsp		20 1 1 1 0 0 3 1
+oscarReport-2	oscarReport/oscarMeasurements/CDMReport.jsp	RptInitializeFrequencyOfRelevantTestsCDMReportController RptInitializePatientsInAbnormalRangeCDMReportController RptInitializePatientsMetGuidelineCDMReportContr	oscarReport	152	11	1	0	3	3	0	5	16	3	includes about-license-links.jspf		12 1 0 3 0 0 3 1
+oscarReport-2	oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp	RptInitializeFrequencyOfRelevantTestsCDMReportController RptSelectCDMReportController ViewReportController	oscarReport	258	26	14	35	5	38	1	7	23	2	includes about-license-links.jspf; 60% the same as InitializePatientsInAbnormalRangeCDMReport.jsp		28 0 1 5 0 0 3 1
+oscarReport-2	oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp	RptInitializePatientsInAbnormalRangeCDMReportController RptSelectCDMReportController ViewReportController	oscarReport	251	26	14	33	5	35	1	7	23	1	includes about-license-links.jspf; 60% the same as InitializeFrequencyOfRelevantTestsCDMReport.jsp		28 0 1 5 0 0 3 1
+oscarReport-2	oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp	RptInitializePatientsMetGuidelineCDMReportController RptSelectCDMReportController ViewReportController	oscarReport	271	23	11	33	5	35	1	8	22	1	includes about-license-links.jspf; 53% the same as InitializePatientsInAbnormalRangeCDMReport.jsp		25 0 1 5 0 0 3 1
+oscarReport-2	oscarReport/oscarMeasurements/SelectCDMReport.jsp	RptSetupSelectCDMReportController ViewReportController	oscarReport	154	10	0	14	3	8	1	4	16	3			10 1 1 3 0 0 2 1
+oscarReport-2	oscarReport/oscarMeasurements/cdmReportAccess.jspf		oscarReport	23	1	1	0	0	0	0	0	4	0	part of 3 pages		4 0 0 0 0 0 0 0
+oscarReport-2	oscarReport/oscarMeasurements/cdmValidationErrors.jspf		oscarReport	14	1	1	0	0	0	0	0	4	0	part of 3 pages		1 0 0 0 0 0 0 0
+oscarReport-2	oscarReport/oscarReportAgeSex.jsp	DbReportAgeSexController ViewReportController	oscarReport	658	58	47	24	3	162	6	3	31	3	includes dbconnection.jsp	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	66 1 1 3 0 1 3 1
+oscarReport-2	oscarReport/oscarReportCalendarPopup.jsp	ViewReportController	oscarReport	151	26	21	14	3	25	0	3	22	1			27 0 1 3 0 0 1 1
+oscarReport-2	oscarReport/oscarReportCatchment.jsp	ViewReportController	oscarReport	228	31	23	17	1	0	0	1	18	3	includes dbconnection.jsp, taglibs.jsp		35 1 1 1 0 0 3 1
+oscarReport-2	oscarReport/oscarReportDxReg.jsp	DxresearchReportController ViewReportController	oscarReport	379	26	21	19	4	0	0	2	20	5	includes carlosTableAssets.jspf, taglibs.jsp		34 3 1 2 0 0 12 1
+oscarReport-2	oscarReport/oscarReportFluBilling.jsp	RptFluBillingController	oscarReport	254	29	23	12	0	0	2	1	18	2	includes taglibs.jsp		32 1 1 0 0 0 0 0
+oscarReport-3	oscarReport/oscarReportVisitControl.jsp	ViewReportController	oscarReport	295	34	29	39	4	0	3	0	25	4	includes dbconnection.jsp, taglibs.jsp		43 1 2 4 0 0 4 1
+oscarReport-3	oscarReport/oscarReportVisit_lk.jspf		oscarReport	125	15	9	0	0	0	0	0	7	0	part of 1 pages		18 1 0 0 0 0 0 0
+oscarReport-3	oscarReport/oscarReportVisit_vr.jspf		oscarReport	222	50	44	0	0	42	0	1	18	1	part of 1 pages		58 1 0 0 0 0 0 0
+oscarReport-3	oscarReport/patientlist.jsp	ViewReportController	oscarReport	173	13	4	43	0	0	0	0	13	1	includes taglibs.jsp		16 1 1 0 0 0 3 1
+oscarReport-3	oscarReport/provider_service_report_export.jsp	ViewReportController	oscarReport	144	7	1	0	0	0	0	0	10	2			14 1 0 0 0 0 0 0
+oscarReport-3	oscarReport/provider_service_report_form.jsp	ViewReportController	oscarReport	156	9	0	43	0	0	0	0	12	2	includes taglibs.jsp		10 1 1 0 0 0 3 1
+oscarReport-3	oscarReport/reportByTemplate/addEditTemplate.jsp	ManageTemplatesController UploadTemplatesController ViewReportController	oscarReport	267	16	14	28	2	0	1	0	17	2			19 1 2 2 0 0 4 1
+oscarReport-3	oscarReport/reportByTemplate/clearSession.jsp	ViewReportController	oscarReport	34	1	1	0	0	0	0	0	10	2			1 0 0 0 0 0 0 0
+oscarReport-3	oscarReport/reportByTemplate/homePage.jsp	ManageTemplatesController ViewReportController	oscarReport	292	20	19	121	3	2	2	1	24	5			27 0 1 3 0 0 7 1
+oscarReport-3	oscarReport/reportByTemplate/listTemplates.jsp	ViewReportController	oscarReport	85	15	12	0	0	0	0	0	14	1			18 1 0 0 0 0 0 0
+oscarReport-3	oscarReport/reportByTemplate/rbtAuthoring.jspf		oscarReport	36	1	1	0	0	0	0	0	4	0	part of 7 pages		5 0 0 0 0 0 0 0
+oscarReport-3	oscarReport/reportByTemplate/rbtTopNav.jspf		oscarReport	54	4	4	0	0	0	0	0	5	2	part of 6 pages		4 0 0 0 0 0 0 0
+oscarReport-3	oscarReport/reportByTemplate/reportConfiguration.jsp	ExportTemplateController GenerateReportController ManageTemplatesController ViewReportController	oscarReport	256	55	53	27	4	0	2	0	29	4			61 1 3 3 1 0 12 1
+oscarReport-3	oscarReport/reportByTemplate/resultReport.jsp	GenerateReportController ViewReportController	oscarReport	226	13	10	13	6	0	0	0	16	3			17 1 1 5 1 0 8 1
+oscarReport-3	oscarReport/reportByTemplate/resultUnavailable.jsp	GenerateOutFilesController GenerateReportController	oscarReport	49	0	0	0	0	0	0	0	3	2			0 0 0 0 0 0 1 1
+oscarReport-3	oscarReport/reportByTemplate/templateGroups.jsp	RBTGetGroupController RBTGetTemplatesInGroupController ViewReportController	oscarReport	353	0	0	67	4	0	2	2	15	0			0 0 1 2 2 0 9 1
+oscarReport-3	oscarReport/reportByTemplate/viewTemplate.jsp	ViewReportController	oscarReport	102	12	11	0	5	0	0	0	15	3			16 1 0 3 0 0 6 1
+oscarResearch-1	oscarResearch/oscarDxResearch/currentCodeList.jsp	ViewDxResearchController	oscarResearch	89	9	3	0	0	0	0	0	11	4	a page of billing-ON-3 too includes it		12 1 0 0 0 0 0 0
+oscarResearch-1	oscarResearch/oscarDxResearch/dxQuickList.jsp		oscarResearch	152	0	0	47	4	0	1	1	14	0	part of 1 pages		0 0 1 2 0 0 0 0
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearch.jsp	DxResearchController DxSetupResearchController	oscarResearch	449	19	14	112	15	0	7	4	25	7	includes global-head.jspf	address: REST answer; installed eForms (as .do)	22 2 1 11 0 0 1 1
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearchCodeSearch.jsp	DxResearchCodeSearchController	oscarResearch	164	1	1	46	2	0	1	1	14	1	includes global-head.jspf		1 0 1 2 0 0 0 1
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearchCustomization.jsp	ViewDxResearchController	oscarResearch	95	1	0	0	3	0	0	0	11	4	includes global-head.jspf		1 0 0 3 0 0 1 1
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearchEditQuickList.jsp	DxResearchLoadQuickListItemsController DxResearchUpdateQuickListController	oscarResearch	182	0	0	42	5	0	7	0	14	1	includes global-head.jspf		0 0 1 5 0 0 0 1
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearchNewQuickList.jsp	ViewDxResearchController	oscarResearch	96	0	0	6	2	0	0	0	11	4	includes global-head.jspf; 62% the same as dxResearchSelectQuickList.jsp		0 0 1 2 0 0 0 1
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp	DxResearchLoadAssociationsController	oscarResearch	220	4	0	88	2	0	1	1	15	0	includes global-head.jspf		4 0 1 2 0 0 0 1
+oscarResearch-1	oscarResearch/oscarDxResearch/dxResearchSelectQuickList.jsp	DxResearchLoadQuickListController	oscarResearch	108	0	0	6	2	0	1	0	11	1	includes global-head.jspf; 62% the same as dxResearchNewQuickList.jsp		0 0 1 2 0 0 0 1
+prevention-1	prevention/AddPreventionData.jsp	AddPreventionController ViewAddPreventionDataController	prevention	1784	257	247	405	30	0	52	2	117	14	includes about-license-links.jspf, global-head.jspf		285 1 9 23 1 0 4 1
+prevention-1	prevention/AddPreventionDataDisambiguate.jsp	ViewAddPreventionDataDisambiguateController	prevention	381	34	21	0	0	5	0	2	20	1	includes about-license-links.jspf		43 1 0 0 0 0 7 1
+prevention-1	prevention/PreventionListManager.jsp	ViewPreventionListManagerController	prevention	302	18	7	125	0	1	0	1	20	1			22 1 1 0 0 0 4 1
+prevention-1	prevention/PreventionManager.jsp	ViewPreventionManagerController	prevention	304	31	21	12	1	24	4	7	21	2			38 1 1 1 0 0 2 1
+prevention-1	prevention/close.jsp	AddPreventionController	prevention	70	1	0	23	3	0	0	0	14	20			1 0 1 2 1 0 1 1
+prevention-1	prevention/flowsheetCompletion.jspf		prevention	28	0	0	13	0	0	0	0	5	1	part of 2 pages		0 0 1 0 0 0 0 0
+prevention-1	prevention/review.jsp	AddPreventionController	prevention	1067	69	53	0	3	41	0	10	33	8			98 1 0 3 0 0 7 1
+prevention-2	prevention/PreventionReporting.jsp	ManagePatientLettersController PreventionReportController	prevention	443	117	105	35	2	1	3	2	48	11	includes global-head.jspf		130 3 2 1 1 0 4 1
+prevention-2	prevention/dhirSubmission.jsp	SubmitImmunizationController	prevention	72	0	0	0	1	0	0	0	10	0			0 0 0 1 0 0 0 1
+prevention-2	prevention/index.jsp	PreventionPrintController ViewPreventionIndexController	prevention	1663	253	217	564	42	1	3	2	115	36		address: REST answers; installed eForms open it by its OSCAR 19 address (LegacyPageRedirectFilter): address and parameters stay	290 3 5 20 7 0 12 1
+prevention-2	prevention/test_case.jsp		prevention	64	6	0	0	0	0	0	0	10	0	no address found: is it used at all?		6 1 0 0 0 0 0 1
+provider-2	provider/appointmentFormsLinks.jspf		provider	155	21	21	0	5	0	0	0	12	0	part of 1 pages		32 0 0 5 0 0 0 0
+provider-2	provider/appointmentPregnancy.jspf		provider	62	11	7	0	4	0	0	0	7	0	part of 1 pages		12 0 0 4 0 0 0 0
+provider-2	provider/appointmentprovideradminday.jsp	ViewAppointmentAdminDayController	provider	3191	477	419	785	83	12	5	6	211	22	includes administration-menu-gate.jspf		516 38 8 65 20 0 14 1
+provider-2	provider/footer.htm		provider	38	0	0	0	0	14	0	1	10		no caller found: prove that nobody uses it, then delete		3 0 0 0 0 0 0 0
+provider-2	provider/zprovidertitlesearch.htm		provider	58	0	0	0	1	10	5	1	3		no caller found: prove that nobody uses it, then delete		0 0 0 1 0 0 0 0
+provider-3	provider/appointmentprovideradminmonth.jsp	ViewAppointmentAdminMonthController	provider	1101	238	197	201	5	96	5	8	87	4	includes mainMenu.jsp	callRefreshTabAlerts() from DisplayMessages.jsp, documentsInQueues.jsp, index.jsp … | refresh1() from providerupdatepreference.jsp	265 5 4 5 0 0 10 1
+provider-3	provider/changePassword.jsp	PasswordChangeController	provider	47	0	0	0	0	1	0	0	6	4			0 0 0 0 0 0 0 1
+provider-3	provider/cpp_preferences.jsp	CppPreferencesController	provider	320	71	69	0	0	2	21	2	34	2	includes taglibs.jsp, global-head.jspf		73 0 0 0 0 0 2 1
+provider-3	provider/editSignature.jsp	ProEditSignatureController ViewEditSignatureController	provider	126	13	11	0	0	1	0	2	17	5	includes about-license-links.jspf, global-head.jspf		15 0 0 0 0 0 1 1
+provider-3	provider/er_clerk.jsp	ViewErClerkController	provider	34	2	2	0	0	0	0	0	11	1			2 0 0 0 0 0 0 0
+provider-3	provider/formALPHAprint.jsp	ViewFormALPHAprintController	provider	181	13	11	0	1	76	0	3	18	1			14 0 0 1 0 0 1 1
+provider-3	provider/formALPHAprint1.jsp	ViewFormALPHAprint1Controller	provider	262	29	27	0	1	48	26	4	25	1			30 0 0 1 0 0 1 1
+provider-3	provider/providerSignature.jsp	ProEditSignatureController	provider	99	11	5	0	0	1	0	2	15	2	includes global-head.jspf		13 0 0 0 0 0 1 1
+provider-3	provider/providerchangepassword.jsp	PasswordChangeController	provider	242	14	12	75	3	28	6	4	23	4	includes global-head.jspf		19 0 1 3 0 0 1 1
+provider-3	provider/providerupdatepassword.jsp	PasswordChangeController	provider	93	2	2	2	1	0	0	0	13	4			9 0 1 1 0 0 0 1
+provider-4	provider/noScheduleAccess.jsp	ViewProviderControlController	provider	80	1	1	0	0	0	0	0	10	64		address: carlos-podman, REST answers, links of users	1 0 0 0 0 0 0 1
+provider-4	provider/oneIdAccount.jsp	OneIdAccountController	provider	169	0	0	0	0	0	0	0	3	1			0 0 0 0 0 0 1 1
+provider-4	provider/oneIdLinkConfirm.jsp	OneIdLinkConfirmController	provider	96	0	0	0	0	0	0	0	3	0			0 0 0 0 0 0 1 1
+provider-4	provider/oneIdUaoSelect.jsp	OneIdUaoSelectController	provider	81	0	0	0	0	0	0	0	3	0			0 0 0 0 0 0 2 1
+provider-4	provider/preference_action.jsp	ViewPreferenceController	provider	45	1	1	0	0	0	0	0	10	2			4 0 0 0 0 0 0 0
+provider-4	provider/providerAddress.jsp	ProEditAddressController	provider	227	16	13	5	1	1	0	1	18	2			19 0 1 1 0 0 2 1
+provider-4	provider/providerColourErr.jsp	ProEditColourController ViewProviderColourErrController	provider	73	0	0	0	1	0	0	0	10	0	includes global-head.jspf; 72% the same as providerFaxErr.jsp		0 0 0 1 0 0 0 1
+provider-4	provider/providerColourPicker.jsp	ProEditColourController	provider	117	9	5	11	0	1	0	1	13	0			11 0 1 0 0 0 3 1
+provider-4	provider/providerDefaultDxCode.jsp	ViewProviderDefaultDxCodeController	provider	121	6	4	18	3	0	1	1	15	0			9 0 1 3 0 1 0 1
+provider-4	provider/providerFax.jsp	ProEditFaxNumController	provider	112	9	6	0	0	1	0	1	15	0	includes carlos-phone-input.jspf; 46% the same as providerPhone.jsp		12 0 0 0 0 0 2 1
+provider-4	provider/providerFaxErr.jsp	ViewProviderFaxErrController	provider	73	0	0	0	1	0	0	0	10	0	includes global-head.jspf; 72% the same as providerColourErr.jsp		0 0 0 1 0 0 0 1
+provider-4	provider/providerPhone.jsp	ProEditPhoneNumController	provider	120	9	6	0	0	1	0	1	15	0	includes carlos-phone-input.jspf; 46% the same as providerFax.jsp		13 0 0 0 0 0 2 1
+provider-4	provider/providerPreferenceQuickLinksAction.jsp	ViewProviderPreferenceQuickLinksController	provider	73	1	1	0	0	0	0	0	10	1			7 0 0 0 0 0 0 0
+provider-4	provider/providerPrinter.jsp	ProEditPrinterController	provider	274	23	21	0	1	1	0	2	20	0	includes global-head.jspf		27 0 0 1 0 0 1 1
+provider-4	provider/provideraddstatus.jsp	AddStatusController	provider	207	3	3	0	0	0	0	0	11	0			10 0 0 0 0 0 0 0
+provider-4	provider/providercontrol.jsp	ViewProviderControlController	provider	220	5	5	0	0	0	0	0	12	65		address: carlos-podman, REST answers, links of users	15 1 0 0 0 0 0 0
+provider-4	provider/providerdisplaymygroup.jsp	ScheduleGroupController	provider	136	11	9	0	3	0	1	1	16	5	includes global-head.jspf		15 0 0 3 0 0 0 1
+provider-4	provider/providerencounterprint.jsp	ViewProviderEncounterPrintController	provider	167	9	8	6	3	14	0	5	18	0			11 0 1 3 0 0 1 1
+provider-4	provider/providerencountersingle.jsp	ViewProviderEncounterSingleController	provider	138	23	21	8	4	9	0	2	22	0			33 0 1 4 0 0 1 1
+provider-4	provider/providernewgroup.jsp	ScheduleGroupController	provider	154	14	13	16	5	0	2	1	19	5	includes global-head.jspf		17 0 1 5 0 0 0 1
+provider-5	provider/providerpreference.jsp	ViewProviderPreferenceController	provider	1766	154	141	0	0	0	42	1	57	6	includes global-head.jspf, carlos-phone-input.jspf		178 5 0 0 0 0 0 1
+provider-5	provider/providersavedemographicaccessory.jsp	SaveDemographicAccessoryController	provider	68	0	0	10	1	6	0	1	12	0			0 0 1 1 0 0 1 1
+provider-5	provider/providersavemygroup.jsp	ScheduleGroupController	provider	116	2	2	0	1	0	0	0	13	5	includes global-head.jspf		7 0 0 1 0 0 0 1
+provider-5	provider/providerupdatepreference.jsp	ViewProviderUpdatePreferenceController	provider	271	11	10	37	1	6	0	1	18	2			24 0 2 1 0 0 1 1
+provider-5	provider/receptionistfindprovider.jsp	ViewReceptionistFindProviderController	provider	349	55	52	76	7	15	0	3	35	3			68 0 2 7 0 0 2 1
+provider-5	provider/schedulePage.js.jsp	ViewSchedulePageJsController	provider	930	11	6	0	0	0	0	0	12	0		applyScheduleNavigationPreference() from providerupdatepreference.jsp | callRefreshTabAlerts() from DisplayMessages.jsp, documentsInQueues.jsp, index.jsp … | refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp … | refresh1() from providerupdatepreference.jsp	14 0 1 0 0 2 0 0
+provider-6	provider/setAppointmentCardPrefs.jsp	ProviderPropertyController	provider	107	12	9	0	0	1	1	1	14	0	includes taglibs.jsp, carlos-phone-input.jspf; 79% the same as setEncounterWindowSize.jsp		14 0 0 0 0 0 2 1
+provider-6	provider/setCppSingleLine.jsp	ProviderPropertyController	provider	107	14	11	11	0	1	1	1	15	0	includes taglibs.jsp; 85% the same as setShowPatientDOB.jsp		16 0 1 0 0 0 2 1
+provider-6	provider/setDashboardPrefs.jsp	ProviderPropertyController	provider	97	13	10	0	2	1	1	1	15	0	includes taglibs.jsp; 73% the same as setPreventionPrefs.jsp		15 0 0 2 0 0 2 1
+provider-6	provider/setDisplayDocumentAs.jsp	ProviderPropertyController	provider	97	12	9	0	0	1	1	1	14	0	includes taglibs.jsp; 87% the same as setEDocBrowserInDocumentReport.jsp		14 0 0 0 0 0 2 1
+provider-6	provider/setDocDefaultQueue.jsp	ProviderPropertyController	provider	166	14	11	29	4	1	2	1	17	0	includes taglibs.jsp; 56% the same as setGenRxProfileViewProperty.jsp		15 0 1 2 2 0 2 1
+provider-6	provider/setEDocBrowserInDocumentReport.jsp	ProviderPropertyController	provider	92	12	9	0	0	1	1	1	14	0	includes taglibs.jsp; 90% the same as setEDocBrowserInMasterFile.jsp		14 0 0 0 0 0 2 1
+provider-6	provider/setEDocBrowserInMasterFile.jsp	ProviderPropertyController	provider	91	12	9	0	0	1	1	1	14	0	includes taglibs.jsp; 90% the same as setEDocBrowserInDocumentReport.jsp		14 0 0 0 0 0 2 1
+provider-6	provider/setEncounterWindowSize.jsp	ProviderPropertyController	provider	105	16	13	0	0	1	3	1	15	0	includes taglibs.jsp; 79% the same as setAppointmentCardPrefs.jsp		18 0 0 0 0 0 2 1
+provider-6	provider/setGenProperty.jsp	ProviderPropertyController	provider	158	20	17	25	1	1	0	1	18	1	includes taglibs.jsp; 52% the same as setGenRxPageSizeProperty.jsp		21 0 1 1 0 0 3 1
+provider-6	provider/setGenRxDefaultQuantityProperty.jsp	ProviderPropertyController	provider	99	11	10	0	0	0	1	1	13	0	includes taglibs.jsp; 51% the same as setPatientNameLength.jsp		12 0 0 0 0 0 3 1
+provider-6	provider/setGenRxPageSizeProperty.jsp	ProviderPropertyController	provider	110	13	10	11	0	1	1	1	15	0	includes taglibs.jsp; 80% the same as setCppSingleLine.jsp		14 0 1 0 0 0 2 1
+provider-6	provider/setGenRxProfileViewProperty.jsp	ProviderPropertyController	provider	111	13	10	11	1	1	0	1	15	0	includes taglibs.jsp; 77% the same as setLabAckComment.jsp		15 0 1 1 0 0 2 1
+provider-6	provider/setLabAckComment.jsp	ProviderPropertyController	provider	110	14	11	11	0	1	1	1	15	0	includes taglibs.jsp; 80% the same as setCppSingleLine.jsp		16 0 1 0 0 0 2 1
+provider-6	provider/setPatientNameLength.jsp	ProviderPropertyController	provider	106	10	9	0	0	0	1	1	13	0	includes taglibs.jsp; 72% the same as setQuickChartSize.jsp		12 0 0 0 0 0 3 1
+provider-6	provider/setPreventionPrefs.jsp	ProviderPropertyController	provider	102	12	9	0	2	1	3	1	15	0	includes taglibs.jsp; 73% the same as setDashboardPrefs.jsp		14 0 0 2 0 0 2 1
+provider-6	provider/setQuickChartSize.jsp	ProviderPropertyController	provider	101	11	9	0	0	0	1	1	13	0	includes taglibs.jsp; 72% the same as setPatientNameLength.jsp		13 0 0 0 0 0 3 1
+provider-6	provider/setShowPatientDOB.jsp	ProviderPropertyController	provider	106	12	9	11	0	1	1	1	15	0	includes taglibs.jsp; 85% the same as setCppSingleLine.jsp		14 0 1 0 0 0 2 1
+provider-7	provider/setHl7LabResultPrefs.jsp	ProviderPropertyController	provider	138	0	0	44	0	0	0	0	13	0	includes spinner.jspf, csrf-token.jspf		0 3 1 0 0 0 4 1
+provider-7	provider/setLabMacroPrefs.jsp	ProviderPropertyController	provider	523	44	44	147	6	0	3	0	32	0	includes global-head.jspf		55 0 1 4 1 0 0 1
+provider-7	provider/setLabRecallPrefs.jsp	ProviderPropertyController	provider	251	9	8	28	4	0	0	0	15	0	includes taglibs.jsp, global-head.jspf		11 0 1 4 0 0 0 1
+provider-7	provider/setNoteStaleDate.jsp	ProviderPropertyController	provider	138	6	4	12	1	1	2	1	14	0	includes taglibs.jsp, global-head.jspf		6 0 1 1 0 0 2 1
+provider-7	provider/setTicklerPreferences.jsp	ProviderPropertyController	provider	212	6	5	19	7	0	3	0	15	0	includes global-head.jspf		6 0 1 7 0 0 0 1
+provider-7	provider/tabAlertsRefresh.jsp	ViewTabAlertsRefreshController	provider	58	11	11	0	0	1	0	0	14	1			11 5 0 0 0 0 0 0
+report-1	report/ClinicalExport.jsp	ViewReportController	report	135	7	1	0	0	0	0	0	10	1			9 1 0 0 0 0 0 0
+report-1	report/ClinicalReports.jsp	RemoveClinicalReportFromHistoryController RunClinicalReportController	report	942	215	194	175	11	5	21	3	85	1	includes carlosTableAssets.jspf		232 1 2 6 2 0 7 1
+report-1	report/GenerateLetters.jsp	GenerateEnvelopesController GeneratePatientLettersController ManagePatientLettersController ViewReportController	report	366	56	36	106	3	5	3	3	29	7			64 1 3 2 0 0 9 1
+report-1	report/ManageLetters.jsp	DeletePatientLettersController ManagePatientLettersController ViewManageLettersController	report	193	24	18	0	0	1	0	2	19	6			31 0 0 0 0 0 3 1
+report-1	report/reportExport.jsp	ViewReportController	report	85	8	2	0	0	0	0	0	11	0			12 1 0 0 0 0 0 0
+report-1	report/reportFilter.jsp	ViewReportController	report	200	35	19	41	1	16	1	4	22	1			39 1 2 1 0 0 6 1
+report-1	report/reportFormCaption.jsp	ReportFormCaptionController	report	170	40	27	29	1	12	1	3	24	1			44 1 1 1 0 0 2 1
+report-1	report/reportFormConfig.jsp	ReportFormConfigController	report	208	49	34	29	5	13	3	3	27	2	62% the same as reportFormDemoConfig.jsp		55 1 1 3 0 0 2 1
+report-1	report/reportFormDemoConfig.jsp	ReportFormDemoConfigController	report	183	38	24	29	5	11	2	3	24	0	62% the same as reportFormConfig.jsp		44 1 1 3 0 0 2 1
+report-2	report/reportFormOrder.jsp	ReportFormOrderController	report	180	29	18	48	4	11	1	3	23	1			34 1 1 4 0 0 2 1
+report-2	report/reportFormRecord.jsp	ReportFormRecordController	report	169	32	19	34	10	15	1	5	25	2			35 1 1 7 0 0 2 1
+report-2	report/reportMainBeanConn.jspf		report	48	6	0	0	0	0	0	0	4	0	part of 1 pages		6 1 0 0 0 0 0 0
+report-2	report/reportResult.jsp	ViewReportController	report	192	25	15	34	1	12	0	4	21	1	includes carlosTableAssets.jspf		34 1 1 1 0 0 2 1
+report-2	report/reportdaysheet.jsp	ViewReportDaySheetController	report	331	80	80	8	3	0	1	1	40	3	includes global-head.jspf		94 4 1 3 0 0 0 1
+report-2	report/reportecharthistory.jsp	ViewReportEChartHistoryController	report	168	31	20	9	3	14	0	3	21	0			34 1 1 3 0 0 2 1
+report-2	report/reportedblist.jsp	ViewReportController	report	258	49	39	9	3	22	0	2	27	0			61 1 1 3 0 0 2 1
+report-2	report/reportindex.jsp	ViewReportController	report	446	65	59	102	4	0	4	1	38	17	includes global-head.jspf, mainMenu.jsp		78 9 2 4 0 0 4 1
+report-2	report/reportonbilledphcp.jsp	ViewReportController	report	534	159	143	40	4	47	7	5	61	4			162 1 2 4 0 0 7 1
+rx-2	rx/ChooseAllergy2.jsp	RxSearchAllergyController	rx	463	38	13	85	27	13	5	5	29	9	includes TopLinks.jsp		42 1 2 14 5 0 4 1
+rx-2	rx/ChooseDrug.jsp	RxSearchDrugController	rx	493	66	57	106	12	20	2	7	41	18	includes TopLinks.jsp		72 2 3 8 2 0 2 1
+rx-2	rx/SideLinksNoEditFavorites.jsp	ViewSideLinksNoEditFavoritesController	rx	108	20	17	8	2	0	0	0	16	2	part of 2 pages; 98% the same as SideLinksNoEditFavorites2.jsp		27 1 1 1 1 0 2 0
+rx-2	rx/WriteScript.jsp		rx	2218	173	158	1290	69	22	6	8	144	5	includes TopLinks.jsp; no address found: is it used at all?		188 4 11 38 5 0 5 1
+rx-3	rx/CopyFavorites2.jsp	CopyFavoritesController	rx	206	18	12	8	5	5	0	3	19	1	includes TopLinks.jsp		27 0 1 4 0 0 2 1
+rx-3	rx/DisplayRxRecord.jsp	ViewDisplayRxRecordController	rx	149	14	3	26	2	5	0	2	14	6	includes rxRecordDetails.jspf		30 1 1 2 0 0 3 1
+rx-3	rx/DrugInfo.jsp	RxDrugInfoController	rx	110	0	0	0	0	0	0	1	3	4			0 0 0 0 0 0 1 1
+rx-3	rx/DrugPrice.jsp	ViewDrugPriceController	rx	72	7	7	0	0	0	0	0	12	2			9 0 0 0 0 0 0 0
+rx-3	rx/EditFavorites2.jsp	RxDeleteFavoriteController RxUpdateFavoriteController ViewEditFavoritesController	rx	492	108	101	124	8	7	0	4	50	7	includes TopLinks.jsp		115 0 1 3 2 13 3 1
+rx-3	rx/FavoriteGroups.jsp	RxFavoriteGroupsController	rx	68	43	39	0	1	0	0	0	22	1			45 0 0 1 0 0 1 1
+rx-3	rx/InteractionDisplay.jsp	ViewInteractionDisplayController	rx	107	17	11	0	0	0	0	0	13	0			22 1 0 0 0 0 0 0
+rx-3	rx/LimitedUseCode.jsp	ViewLimitedUseCodeController	rx	77	8	8	0	1	3	0	1	14	3			13 0 0 1 0 0 0 0
+rx-3	rx/ListDrugs.jsp	ViewListDrugsController	rx	541	138	128	28	10	5	1	1	54	12	includes rx-medication-status.jspf		155 1 2 7 3 0 0 0
+rx-3	rx/ManagePharmacy2.jsp	RxPharmacyController	rx	338	24	16	125	1	5	8	3	24	2	includes carlos-phone-input.jspf		27 1 1 1 0 0 5 1
+rx-3	rx/PatientUnavailable.jsp	RxChoosePatientController	rx	27	0	0	0	0	0	0	0	3	75			0 0 0 0 0 0 1 1
+rx-4	rx/Preview2.jsp	ViewPreview2Controller	rx	825	96	88	8	1	15	0	2	39	9			120 4 1 1 0 0 0 1
+rx-4	rx/Print.jsp	RxSearchPatientController ViewPrintController	rx	180	9	0	0	0	15	1	4	14	3	includes TopLinks.jsp		9 1 0 0 0 0 2 1
+rx-4	rx/PrintDrugProfile2.jsp	ViewPrintDrugProfile2Controller	rx	284	50	34	0	2	15	0	5	25	6		becomes a PDF as well: read "The PDF of a page" in pages.md, look at the PDF before and after (attachment of a message, Doc2PDF)	65 1 0 0 2 0 3 1
+rx-4	rx/RenalDosing.jsp	ViewRenalDosingController	rx	279	44	36	0	5	4	0	2	24	6			56 1 0 3 2 0 0 0
+rx-4	rx/close.html		rx	38	0	0	3	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Closes a window (RxReasonController, RxClearPendingController)		0 0 1 0 1 0 0 0
+rx-4	rx/error.html		rx	39	0	0	0	0	0	0	0	3		no caller found: prove that nobody uses it, then delete		0 0 0 0 1 0 0 0
+rx-4	rx/index.html		rx	37	0	0	3	0	0	0	0	3		no caller found: prove that nobody uses it, then delete		0 0 1 0 1 0 0 0
+rx-5	rx/SearchDrug3.jsp	RxAddFavoriteController RxChooseDrugController RxChoosePatientController RxClearPendingController RxDeleteRxController RxRePrescribeController RxStashController	rx	2778	83	82	1893	52	7	0	10	147	120	includes rx-card-calculation.jspf, rx-card-custom-name.jspf, rx-card-history.jspf, rx-card-properties.jspf, rx-card-recovery.jspf …	addInstruction() from displayMedHistory.jsp, displayMedHistory.jsp | addSpecialInstruction() from displayMedHistory.jsp, displayMedHistory.jsp | clearStashDisplay() from ViewScript2.jsp | reopenRxPage() from ViewScript2.jsp	101 4 5 32 21 0 21 1
+rx-5	rx/ShowAllergies2.jsp	RxDeleteAllergyController RxShowAllergyController	rx	875	76	59	381	5	3	1	6	53	18	includes TopLinks.jsp		96 1 1 5 0 0 6 1
+rx-5	rx/SideLinksEditFavorites2.jsp	ViewSideLinksEditFavorites2Controller	rx	200	45	43	8	2	0	0	0	25	4	part of 2 pages		61 3 1 2 0 0 0 0
+rx-5	rx/TopLinks2.jspf		rx	166	15	14	73	2	0	0	0	12	3	part of 1 pages; includes spinner.jspf		19 0 1 2 0 0 0 0
+rx-6	rx/SelectPharmacy2.jsp	RxPharmacyController	rx	689	29	15	373	9	0	0	4	37	10	includes spinner.jspf		33 2 1 5 4 0 6 1
+rx-6	rx/SelectReason.jsp	RxReasonController	rx	391	39	32	24	4	5	2	5	26	4	includes dxJSONCodeSearch.jsp, TopLinks.jsp		45 1 2 2 2 0 4 1
+rx-6	rx/ShowPreviousPrints.jsp	ViewShowPreviousPrintsController	rx	207	20	10	0	1	13	0	5	18	0			28 1 0 1 0 0 3 1
+rx-6	rx/StaticScript2.jsp	RxAddFavoriteController ViewStaticScriptController	rx	471	89	74	115	9	16	0	3	44	14	includes TopLinks.jsp, csrf-token.jspf		103 1 2 5 1 0 4 1
+rx-6	rx/ViewPharmacy.jsp	RxPharmacyController	rx	229	20	9	25	0	5	0	3	16	1			23 1 1 0 0 0 4 1
+rx-7	rx/ViewScript2.jsp	RxRePrescribeController RxViewScriptController RxWriteScriptController	rx	1914	157	137	1169	19	12	3	3	119	62		printHalfLetter() from Preview2.jsp, Preview2.jsp | refreshImage() from Preview2.jsp	185 1 4 14 1 0 5 1
+rx-7	rx/chartDrugProfile.jsp	ViewChartDrugProfileController	rx	169	16	5	25	2	5	0	2	15	6	includes rx-timeline-graphs.jspf, rx-timeline-omissions.jspf, rx-timeline-products.jspf		23 1 2 2 0 0 3 1
+rx-7	rx/completeMedRec.jsp	ViewCompleteMedRecController	rx	76	7	1	0	0	0	0	0	10	0			11 1 0 0 0 0 0 0
+rx-7	rx/displayMedHistory.jsp	ViewDisplayMedHistoryController	rx	194	32	25	0	16	10	0	1	25	3			37 1 0 10 6 0 1 1
+rx-8	rx/prescribe.jsp	RxRePrescribeController RxUseFavoriteController RxWriteScriptController	rx	931	334	325	187	68	2	24	0	139	59	includes rx-card-policy.jspf		340 3 6 60 8 0 0 0
+rx-8	rx/setDefaultAddr.jsp	ViewSetDefaultAddrController	rx	38	1	1	0	0	0	0	0	10	1			1 0 0 0 0 0 0 0
+rx-8	rx/updateForm.jsp	ViewUpdateFormController	rx	218	20	9	22	0	0	0	0	14	2			20 1 3 0 0 0 3 1
+rx-8	rx/updateHiddenResources.jsp	ViewUpdateHiddenResourcesController	rx	42	1	1	0	0	0	0	0	10	0			2 0 0 0 0 0 0 0
+schedule-1	schedule/scheduleDisplayTemplate.jsp	ScheduleDisplayTemplateController	schedule	116	11	11	0	0	3	0	1	15	1			20 0 0 0 0 0 0 0
+schedule-1	schedule/schedulecreatedate.jsp	ScheduleCreateDateController	schedule	414	43	39	29	2	42	0	6	29	0		refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp … | showCalendarMonth() from scheduledatesave.jsp	61 0 1 2 0 0 2 1
+schedule-1	schedule/scheduledatefinal.jsp	ScheduleDateFinalController	schedule	145	4	2	15	2	14	0	4	16	1			6 0 1 2 0 0 2 1
+schedule-1	schedule/scheduledatepopup.jsp	ScheduleDatePopupController	schedule	238	34	32	15	5	14	4	3	26	2			45 0 1 5 0 0 2 1
+schedule-1	schedule/scheduledatesave.jsp	ScheduleDateSaveController	schedule	61	1	0	10	0	0	0	0	12	1			1 0 1 0 0 0 1 1
+schedule-1	schedule/scheduleedittemplate.jsp	ScheduleEditTemplateController	schedule	319	45	42	39	7	25	5	6	32	1			56 0 1 7 0 0 1 1
+schedule-1	schedule/scheduleflipview.jsp	ScheduleFlipViewController	schedule	469	103	92	43	3	1	0	1	42	3			127 0 1 2 1 0 2 1
+schedule-1	schedule/scheduleholidaysetting.jsp	ScheduleHolidaySettingController	schedule	315	29	25	43	5	34	2	5	26	1			35 0 1 5 0 0 2 1
+schedule-2	schedule/scheduletemplateapplying.jsp	ScheduleTemplateApplyingController	schedule	1163	114	114	366	50	0	37	3	80	2			136 1 3 35 0 0 2 1
+schedule-2	schedule/scheduletemplatecodesetting.jsp	ScheduleTemplateCodeSettingController	schedule	250	22	22	47	4	0	8	0	21	2			28 0 2 4 0 0 3 1
+schedule-2	schedule/scheduletemplatesetting.jsp	ScheduleTemplateSettingController	schedule	230	22	22	51	5	0	2	0	22	8			26 2 1 5 0 0 2 1
+schedule-2	schedule/workspace.jsp	ViewScheduleWorkspaceController	schedule	307	0	0	0	0	0	0	0	3	6	includes mainMenu.jsp, csrf-token.jspf		0 2 0 0 0 0 0 1
+small-1	admin/updateDrugref.jsp	DrugRefUpdateController	admin	527	7	0	426	2	0	0	0	32	6			7 1 1 1 1 0 2 1
+small-1	admin/updatedemographicprovider.jsp	UpdateDemographicProviderController	admin	352	77	72	0	0	0	16	4	35	1			84 1 0 0 0 0 1 1
+small-1	admin/uploadEntryText.jsp	UploadLoginTextController	admin	232	53	35	14	0	5	5	2	23	2			54 1 2 0 0 0 8 1
+small-1	billing/CA/ON/searchRefDoc.jsp	ViewSearchRefDocController	billing/CA/ON	161	0	0	73	4	0	0	1	15	2			0 0 2 4 0 0 5 1
+small-1	billing/CA/ON/specialtyBilling/fluBilling/dbAddFluBilling.jsp	FluBillingAddController	billing/CA/ON	74	4	3	7	2	6	0	1	15	1			4 0 2 2 0 0 1 1
+small-1	billing/CA/ON/viewMOHFiles.jsp	OnMohFilesController	billing/CA/ON	214	0	0	0	0	0	1	2	11	3	includes csrf-token.jspf		0 1 0 0 0 0 2 1
+small-1	billing/CA/ON/zfooterbackclose.jsp		billing/CA/ON	40	0	0	0	3	5	0	1	12	0	no address found: is it used at all?		0 0 0 2 0 0 0 0
+small-1	billing/dbManageBillingform_delete.jsp	DbManageBillingformDeleteController	billing	35	0	0	4	0	0	0	0	10	0			0 0 1 0 0 0 0 0
+small-1	calendar/oscarCalendarPopup.jsp	ViewOscarCalendarPopupController	calendar	183	38	33	33	5	27	0	3	27	3	includes taglibs.jsp		40 0 1 5 0 0 1 1
+small-1	carlosrx/RenalDosing.jsp	ViewRenalDosingController	carlosrx	273	32	24	0	3	0	0	2	19	6			44 1 0 3 0 0 0 0
+small-2	carlosrx/completeMedRec.jsp	ViewCompleteMedRecController	carlosrx	82	7	1	0	0	0	0	0	10	0			11 1 0 0 0 0 0 0
+small-2	carlosrx/displayMedHistory.jsp	ViewDisplayMedHistoryController	carlosrx	203	32	24	0	7	2	0	1	21	3			39 1 0 7 0 0 2 1
+small-2	carlosrx/setDefaultAddr.jsp	ViewSetDefaultAddrController	carlosrx	44	1	1	0	0	0	0	0	10	1			1 0 0 0 0 0 0 0
+small-2	carlosrx/updateForm.jsp	ViewUpdateFormController	carlosrx	225	20	9	22	0	0	0	0	14	2			20 1 3 0 0 0 3 1
+small-2	carlosrx/updateHiddenResources.jsp	ViewUpdateHiddenResourcesController	carlosrx	48	1	1	0	0	0	0	0	10	0			2 0 0 0 0 0 0 0
+small-2	chartspace/chartSpace.jsp	ViewChartSpaceController ViewChartSpaceTemplateController	chartspace	863	0	0	0	0	0	0	0	3	10	includes bootstrap-css.jspf, csrf-token.jspf		0 0 0 0 0 0 2 1
+small-2	close.html		(root)	59	0	0	22	0	0	0	0	3		a static page: no policy tag there. Without a script when it is finished, or a page with a handler that keeps its address. Closes a window: billing ON, tickler, addDemoToPatientSet		0 0 1 0 1 0 0 0
+small-2	common/OntarioMDRedirect.jsp	ViewOntarioMDRedirectController	common	118	11	10	5	0	0	4	0	16	3			16 0 1 0 0 0 0 1
+small-2	common/closenreload.jsp	DocumentDeleteController EditTicklerTextSuggestController ViewPublicPageController	common	57	0	0	15	1	1	0	0	12	5			0 0 1 0 1 0 0 1
+small-2	common/formSubmissionRefused.jsp	AddThirdPartyPaymentController AppointmentAddRecordController BillingCorrectionSubmitController BillingOnSaveController BillingSaveBillingController BpmhFormRet	common	48	0	0	0	2	0	0	0	11	67		address: database: encounterForm of British Columbia (../formBPMH.do?demographic_no=), through FormViewRoutes	0 0 0 2 0 0 1 1
+small-2	common/messages.jsp		common	57	0	0	0	0	2	0	2	5	1	includes taglibs.jsp; no address found: is it used at all?		0 2 0 0 0 0 0 0
+small-2	common/omdDiseaseList.jsp	ViewOmdDiseaseListController	common	87	5	4	29	2	0	0	0	13	1			6 0 1 1 1 0 0 1
+small-2	common/phoneFormError.jsp	AddReferralDocController ClinicManageController ContactController EctConAddInstitutionController EctConAddSpecialistController ProEditFaxNumController ProEditPh	common	49	0	0	0	1	0	0	0	10	21	includes carlos-phone-input.jspf		0 0 0 1 0 0 0 1
+small-2	common/uploadRejected.jsp	HtmlEditController LabUploadController LabUploadController ManageFlowsheetsUploadController PageExceptionResolver UploadController UploadOlisNomenclatureControl	common	54	0	0	0	1	0	0	0	10	13		address: lab clients of other companies	0 0 0 1 0 0 1 1
+small-2	common/webAppContextAndSuperMgr.jsp		common	39	1	1	0	0	0	0	0	10	0	part of 1 pages; a page of appointment-3 includes it		4 0 0 0 0 0 0 0
+small-2	demographic/AddAlternateContact.jsp	AddDemographicRelationshipController DeleteDemographicRelationshipController	demographic	267	40	26	9	4	3	1	3	21	4			51 2 1 3 1 0 3 1
+small-2	demographic/EnrollmentHistory.jsp	ViewEnrollmentHistoryController	demographic	296	7	1	11	1	0	0	1	11	1	includes global-head.jspf		19 1 1 1 0 0 3 1
+small-2	demographic/ManageContacts.jsp	ContactController	demographic	414	52	31	259	4	3	0	2	35	10	includes taglibs.jsp		55 2 3 3 1 0 5 1
+small-2	dhdr/history.jsp	ViewDhdrHistoryController	dhdr	640	0	0	0	0	0	0	7	5	1	includes global-head.jspf, csrf-token.jspf		0 0 0 0 0 0 8 1
+small-2	dhdr/resume.jsp	ResumeDhdrSearchController	dhdr	73	0	0	0	0	0	0	0	3	1	includes global-head.jspf		0 0 0 0 0 0 1 1
+small-2	dhdr/rxLinks.jsp	ViewDhdrRxLinksController	dhdr	63	0	0	0	0	0	0	0	3	0			not on the list: only what SonarCloud finds
+small-3	eform/EFormFaxPreparation.jsp	AddEFormController FaxDocumentController	eform	35	0	0	9	0	0	0	0	10	26		address: every installed eForm posts here	0 0 1 0 0 0 0 1
+small-3	eform/EFormFollowUpNotice.jsp	AddEFormController	eform	40	0	0	0	0	0	0	0	3	23		address: every installed eForm posts here	0 0 0 0 0 0 1 1
+small-3	eform/EFormRenderCapacity.jsp	AddEFormController DownloadEFormPdfController FaxController SaveEFormAsEDocController	eform	36	0	0	0	0	0	0	0	3	31		address: every installed eForm posts here	0 0 0 0 0 0 1 1
+small-3	eform/EFormRenderMissingContent.jsp	AddEFormController DownloadEFormPdfController SaveEFormAsEDocController	eform	135	0	0	0	0	0	0	0	3	28		address: every installed eForm posts here	0 0 0 0 0 0 1 1
+small-3	eform/efmshowform_data.jsp	AddEFormController DownloadEFormPdfController SaveEFormAsEDocController ViewEFormShowDataController	eform	248	2	2	0	0	0	0	0	11	42		address: every installed eForm posts here; installed eForms (as .jsp)	16 0 0 0 0 0 0 0
+small-3	eform/partials/import.jsp	EFormViewRoutes ManageEFormController	eform	143	14	6	15	0	0	0	0	13	3			15 0 2 0 0 0 8 1
+small-3	eform/partials/upload.jsp	EFormViewRoutes HtmlUploadController	eform	202	11	4	54	1	0	4	0	15	2			13 0 2 1 0 0 8 1
+small-3	eform/partials/upload_image.jsp	EFormViewRoutes ImageUploadController	eform	183	7	0	42	0	0	1	0	12	0			7 0 3 0 0 0 8 1
+small-3	email/emailCancelled.jsp	EmailSendController	email	23	0	0	1	1	0	0	0	10	2			0 0 1 1 0 0 0 1
+small-3	email/emailCompose.jsp	EmailComposeController EmailSendController ManageEmailsController	email	1136	4	4	387	13	1	3	1	36	7	includes spinner.jspf		5 0 2 13 0 0 8 1
+small-3	email/emailComposeDraftExpired.jsp	EmailComposeController	email	70	0	0	0	1	0	0	0	10	0			0 0 0 1 0 0 1 1
+small-3	email/emailComposeError.jsp	EmailComposeController	email	51	1	1	0	2	0	0	0	11	0			2 0 0 2 0 0 1 1
+small-3	encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp	ConsultationFaxSubmitController EctConsultationFormRequestController ViewClinicalController	encounter	210	21	15	72	0	0	0	0	18	15	includes attachmentsNotIncludedNotice.jspf, global-head.jspf		22 1 1 0 0 0 1 1
+small-3	encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp	ConsultationFaxSubmitController	encounter	36	0	0	0	0	0	0	0	3	4	includes global-head.jspf		0 0 0 0 0 0 0 1
+small-3	encounter/oscarConsultationRequest/labsNotIncludedNotice.jspf		encounter	56	0	0	0	0	0	0	0	0	0	part of 2 pages		not on the list: only what SonarCloud finds
+small-3	encounter/oscarMeasurements/exportMeasurement.jsp	ViewClinicalController	encounter	64	3	3	0	0	0	0	0	11	1			9 0 0 0 0 0 0 0
+small-3	encounter/oscarMeasurements/newHistoryIndex.jsp	ViewClinicalController	encounter	160	6	4	13	4	5	0	3	17	1			7 3 1 4 0 0 1 1
+small-3	episode/episodeForm.jsp	EpisodeController	episode	260	31	21	65	2	0	6	3	22	0			34 0 2 2 0 0 9 1
+small-3	episode/episodeList.jsp	EpisodeController	episode	145	18	11	10	0	0	0	1	14	0	includes taglibs.jsp		21 0 1 0 0 0 5 1
+small-3	episode/success.jsp	EpisodeController	episode	60	4	4	18	1	0	0	0	14	0			4 0 1 1 0 0 0 1
+small-3	hospitalReportManager/hrmActions.js		hospitalReportManager	946	0	0	0	1	0	0	0	10		script of the HRM pages		0 0 0 1 0 0 0 0
+small-4	download/download.htm		download	62	0	0	0	0	12	0	1	10		no caller found: prove that nobody uses it, then delete		3 0 0 0 0 0 0 0
+small-4	error/500.jsp	RxSearchDrugController	error	49	2	2	0	0	0	0	0	11	17			2 0 0 0 0 0 0 1
+small-4	error/errorpage.jsp	DemographicUpdateController DmsInboxManageController DxSetupResearchController DxresearchReportController EctConEditInstitutionsController EctConEditSpecialists	error	338	4	4	0	2	0	0	0	12	109		address: REST answer; installed eForms (as .do)	5 0 0 2 0 0 1 1
+small-4	error/failure.jsp	ApplyPractitionerPremiumController AssignTicklerController BulkPatientDashboardController DisplayDrilldownController EditTicklerController EditTicklerTextSugges	error	50	1	0	0	0	0	0	0	12	48		address: REST answer, ConsultationWebService:892	1 0 0 0 0 0 1 1
+small-4	error/log_error.jspf		error	25	0	0	0	0	0	0	0	0	0			not on the list: only what SonarCloud finds
+small-4	error/securityError.jsp	BulkPatientDashboardController DisplayDrilldownController ExportResultsController PageExceptionResolver ViewPublicPageController	error	80	7	7	0	0	0	0	0	14	9			7 0 0 0 0 0 0 1
+small-4	fax/CoverPage.jsp	ConsultationFaxSubmitController EctConsultationFormRequestController FaxController	fax	844	8	2	269	6	1	1	1	27	21	includes attachmentsNotIncludedNotice.jspf, spinner.jspf, carlos-phone-input.jspf		11 1 3 5 0 0 8 1
+small-4	fax/EFormFaxError.jsp	FaxController	fax	51	1	1	0	2	0	0	0	11	4			2 0 0 2 0 0 1 1
+small-4	fax/EFormMissingContent.jsp	FaxController	fax	159	0	0	22	0	0	0	0	11	4			0 0 1 0 0 0 1 1
+small-4	fax/FaxSubmissionUncertain.jsp	FaxController	fax	28	0	0	0	0	0	0	0	3	4	includes global-head.jspf		0 0 0 0 0 0 0 1
+small-4	hospitalReportManager/adminHrmCategories.jsp	SaveHrmCategoryController SaveHrmSubClassMappingController ViewHrmCategoriesController	hospitalReportManager	237	0	0	0	0	0	0	2	4	0	includes global-head.jspf		0 0 0 0 0 0 0 1
+small-4	hospitalReportManager/adminHrmConfig.jsp	SaveHrmConfigController ViewHrmConfigController	hospitalReportManager	427	0	0	0	0	0	0	2	4	1	includes global-head.jspf		0 0 0 0 0 0 0 1
+small-4	hospitalReportManager/displayHRMDocList.jsp	ViewHRMDocListController	hospitalReportManager	128	0	0	20	1	0	0	1	12	8			0 3 1 1 0 0 5 1
+small-4	hospitalReportManager/displayHRMReport.jsp	HrmReportDisplayController	hospitalReportManager	596	0	0	34	21	0	4	1	19	7			0 0 2 21 0 0 11 1
+small-4	hospitalReportManager/fetchReports.jsp	ViewFetchHrmReportsController	hospitalReportManager	112	0	0	0	2	0	0	0	11	0	includes global-head.jspf		0 0 0 2 0 0 0 1
+small-4	integration/ereferral/adminSettings.jsp	SaveEReferralSettingsController ViewEReferralSettingsController	integration	168	0	0	0	0	0	0	1	3	0			0 0 0 0 0 0 3 1
+small-4	integration/ereferral/auditLog.jsp	ViewEReferralAuditLogController	integration	125	0	0	0	0	0	0	1	3	0			0 0 0 0 0 0 1 1
+small-4	integration/ereferral/detail.jsp	ViewEReferralDetailController	integration	319	0	0	0	0	0	0	1	3	0			0 0 0 0 0 0 3 1
+small-4	integration/ereferral/workqueue.jsp	ViewEReferralWorkqueueController	integration	153	0	0	0	0	0	0	1	3	0			0 0 0 0 0 0 2 1
+small-4	integration/smart/adminClients.jsp	SaveSmartClientController ViewSmartClientsController	integration	272	0	0	0	0	0	0	2	4	1			0 0 0 0 0 0 3 1
+small-4	js/checkPassword.js.jsp		js	135	11	11	0	0	0	0	0	13	0	a script with texts of the server, linked by securityaddarecord.jsp, securityupdatesecurity.jsp, UserPreferences.jsp, providerchangepassword.jsp: becomes a .js file, its texts and the password rules come from the pages as data		13 0 1 0 0 0 0 0
+small-4	lab/DemographicLab.jsp	ViewDemographicLabController	lab	376	42	36	74	5	1	0	1	27	11	includes global-head.jspf		57 1 1 5 0 0 3 1
+small-4	lab/DisplayLabValue.jsp	ViewDisplayLabValueController	lab	133	29	23	0	3	0	0	0	18	4			35 1 0 1 1 0 0 0
+small-4	lab/LinkReq.jsp	ViewLinkReqController	lab	285	23	16	6	2	0	1	0	16	2			38 1 1 2 0 0 0 1
+small-4	launch/econsultResume.jsp	EConsultController ResumeEConsultLaunchController	launch	176	0	0	0	0	0	0	0	3	1			0 0 0 0 0 0 3 1
+small-4	library/eforms/signatureControl.jsp	ViewSignatureControlController	library	526	0	0	0	0	0	0	0	3	3		address: installed eForms (second name of library/eforms/signatureControl.jsp)	not on the list: only what SonarCloud finds
+small-5	messenger/attachmentFrameset.jsp	ViewAttachmentFramesetController	messenger	98	7	6	0	0	0	0	0	12	5			9 0 0 0 0 0 1 1
+small-5	messenger/config/MessengerAdmin.jsp	MessengerGroupController	messenger	522	0	0	240	0	0	2	0	23	0	includes global-head.jspf		0 2 1 0 0 0 1 1
+small-5	messenger/generatePreviewPDF.jsp	MsgPreviewPDFController	messenger	395	14	12	31	7	0	0	1	18	2	includes global-head.jspf		26 1 1 7 0 0 0 1
+small-5	messenger/msgSearchDemo.jsp	DemographicLinkMsgController	messenger	233	18	10	56	4	10	1	2	21	3			20 1 2 4 0 0 1 1
+small-5	messenger/selfCloseAndRefreshOpener.jsp	MsgAttachPDFController	messenger	83	0	0	19	0	0	0	0	13	5			0 0 1 0 0 0 0 1
+small-5	mfa/mfa_handler.jsp	Login2Action	mfa	110	2	2	0	0	0	0	0	11	2	includes login-brand-panel.jspf, login-shell-head.jspf	address: carlos-podman (firewall tests); carlos-podman, release checks	4 0 0 0 0 0 2 1
+small-5	mfa/mfa_otp_handler.jsp		mfa	129	1	0	4	1	0	0	0	10	2	part of 2 pages		1 0 1 1 0 0 0 0
+small-5	mfa/mfa_registration.jsp		mfa	64	0	0	0	0	0	0	0	3	1	part of 1 pages		not on the list: only what SonarCloud finds
+small-5	mobile/admin.jsp	MobileStaff	mobile	113	1	1	0	0	0	0	0	10	9			2 0 0 0 0 0 1 1
+small-5	mobile/consent.jsp	MobileStaff	mobile	47	1	1	0	0	0	0	0	10	0			2 0 0 0 0 0 1 1
+small-5	mobile/denied.jsp	CdsImportMaintenanceFilter MobileStaff	mobile	51	1	1	5	0	0	0	0	11	0			2 0 1 0 0 0 0 1
+small-5	olis/resume.jsp	ResumeOlisSearchController	olis	65	0	0	0	0	0	0	0	3	1	includes global-head.jspf		0 0 0 0 0 0 1 1
+small-5	olis/search.jsp	ViewOlisSearchController	olis	413	0	0	0	0	0	0	0	3	3	includes global-head.jspf		0 0 0 0 0 0 4 1
+small-5	oscarWorkflow/WorkFlowList.jsp	ViewWorkFlowListController	oscarWorkflow	233	34	23	31	2	5	0	3	21	5	includes carlosTableAssets.jspf		43 1 2 1 1 0 9 1
+small-5	pregnancy/form.jsp	PregnancyController	pregnancy	53	30	27	0	0	0	0	0	18	3			31 0 0 0 0 0 1 1
+small-5	pregnancy/list.jsp	PregnancyController	pregnancy	45	24	22	0	0	0	0	1	17	0			25 0 0 0 0 0 2 1
+small-6	WEB-INF/tags/appointmentDays.tag		shared	38	0	0	0	0	0	0	0	0	0			not on the list: only what SonarCloud finds
+small-6	WEB-INF/tags/cdsChartSourceLinks.tag		shared	26	0	0	0	0	0	0	0	0	0			not on the list: only what SonarCloud finds
+small-6	WEB-INF/tags/cdsSourceFields.tag		shared	37	1	1	0	0	0	0	0	4	0			3 0 0 0 0 0 0 0
+small-6	programs/programAdminForm.jsp	ProgramAdminController	programs	245	0	0	0	0	0	0	1	11	2			0 4 0 0 0 0 1 1
+small-6	programs/programAdminList.jsp	ProgramAdminController	programs	210	0	0	0	0	0	0	1	12	2			0 6 0 0 0 0 1 1
+small-6	programs/programReferralForm.jsp	ProgramReferralController	programs	209	0	0	46	2	0	0	0	13	1			0 3 1 2 0 0 1 1
+small-6	programs/programReport.jsp	ProgramReportController	programs	145	0	0	0	0	0	0	1	12	1			0 6 0 0 0 0 1 1
+small-6	programs/programWaitlist.jsp	ProgramWaitlistController	programs	282	0	0	0	0	0	0	1	11	1			0 4 0 0 0 0 1 1
+small-6	provider/UserPreferences.jsp	UserPreferenceController	provider	511	38	34	69	3	30	8	8	31	1	includes carlos-phone-input.jspf, taglibs.jsp		43 2 3 3 0 1 4 1
+small-6	report/reportonbilledvisitprovider.jsp	ReportProviderRolesController	report	321	76	66	15	1	39	5	3	35	2			84 1 1 1 0 0 2 1
+small-6	rx/AddReaction2.jsp	RxAddReactionController	rx	409	83	64	40	6	16	6	3	35	11	includes rxAllergySubmit.jspf, TopLinks.jsp		92 1 2 5 0 0 7 1
+small-6	rx/AddRxComment.jsp		rx	58	7	1	0	0	0	0	0	10	0	no address found: is it used at all?		8 1 0 0 0 0 0 0
+small-6	scratch/index.jsp	ScratchController	scratch	460	16	16	234	7	0	0	1	29	22	includes global-head.jspf	scratchpadVersionChanged() from version.jsp	23 0 2 7 0 0 0 1
+small-6	scratch/version.jsp	ScratchController	scratch	250	11	7	58	1	0	0	1	16	1			13 0 2 1 0 0 3 1
+small-6	share/CalendarPopup.jsp	ViewShareCalendarPopupController	share	235	54	45	24	3	0	0	4	27	6			56 0 1 3 0 0 4 1
+small-6	signature_pad/tabletSignature.jsp	ViewTabletSignatureController	signature_pad	69	0	0	7	0	0	0	0	10	4		address: installed eForms (as .jsp), release packages, database	0 0 1 0 0 0 4 1
+small-7	smart/consent.jsp	FhirSmartAuthorizeFilter	smart	100	1	1	0	0	0	0	0	10	0			2 0 0 0 0 0 1 1
+small-7	smart/denied.jsp	CdsImportMaintenanceFilter FhirSmartAuthorizeFilter	smart	80	1	1	0	0	0	0	0	10	0			2 0 0 0 0 0 1 1
+small-7	waitinglist/DisplayPatientWaitingList.jsp	WLSetupDisplayPatientWaitingListController	waitinglist	160	5	1	39	2	12	0	5	17	0	includes csrf-token.jspf		5 0 1 2 0 0 2 1
+small-7	waitinglist/DisplayWaitingList.jsp	WLSetupDisplayWaitingListController	waitinglist	490	24	10	178	9	11	2	5	29	5			32 0 2 8 0 0 6 1
+small-7	waitinglist/EditWaitingListName.jsp	WLEditWaitingListNameController	waitinglist	196	16	16	15	4	0	1	0	17	0			22 0 1 4 0 0 2 1
+small-7	waitinglist/removeFromWaitingListResult.jsp	WLRemoveFromWaitingListController	waitinglist	61	0	0	6	0	0	0	1	11	2			0 0 1 0 0 0 0 1
+tickler-1	tickler/dbTicklerAdd.jsp	DbTicklerAddController	tickler	52	7	7	0	0	0	0	0	12	5			7 0 0 0 0 0 0 0
+tickler-1	tickler/index.jsp	ViewIndexController	tickler	43	1	0	0	0	1	0	0	13	23			1 0 0 0 0 0 1 1
+tickler-1	tickler/ticklerAdd.jsp	ForwardDemographicTicklerController ViewAddTicklerController	tickler	1054	100	88	494	10	0	4	2	65	26	includes global-head.jspf	refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	127 1 4 10 0 0 3 1
+tickler-1	tickler/ticklerAddWidget.jsp		tickler	176	0	0	27	0	0	4	0	12	0	no address found: is it used at all?		0 0 1 0 0 0 2 0
+tickler-1	tickler/ticklerAttachmentsDialog.jspf		tickler	164	1	0	119	0	0	0	0	10	0	part of 2 pages; includes spinner.jspf		1 0 1 0 0 0 0 0
+tickler-1	tickler/ticklerAttachmentsPanel.jspf		tickler	138	27	27	0	0	0	0	0	12	0	part of 2 pages		27 0 0 0 0 0 0 0
+tickler-1	tickler/ticklerEdit.jsp	ViewTicklerEditController	tickler	700	86	77	225	9	0	1	1	47	7	includes global-head.jspf		109 1 1 7 2 0 3 1
+tickler-1	tickler/ticklerRecipientRefused.jsp	DbTicklerAddController	tickler	11	1	1	0	0	0	0	0	10	4			1 0 0 0 0 0 0 0
+tickler-2	js/ticklerNoteDialog.js		js	110	0	0	0	2	0	0	0	11		script of the note window of the ticklers		0 0 0 2 0 0 0 0
+tickler-2	tickler/ticklerDemoMain.jsp	ViewTicklerDemoMainController	tickler	1198	112	85	279	22	47	5	6	60	14		address: REST answer | refresh() from appointmentEditConflict.jsp, appointmentaddrecordprint.jsp, appointmenteditrepeatbooking.jsp …	130 2 3 16 6 0 8 1
+tickler-2	tickler/ticklerEditAttachmentsRefused.jsp	EditTicklerController	tickler	55	1	1	0	0	0	0	0	10	7			2 0 0 0 0 0 0 1
+tickler-2	tickler/ticklerEditStaleRefused.jsp	EditTicklerController	tickler	57	1	1	0	0	0	0	0	10	7			2 0 0 0 0 0 0 1
+tickler-2	tickler/ticklerEditSuccess.jsp	EditTicklerController	tickler	44	0	0	0	0	0	0	0	3	8			0 0 0 0 0 0 0 1
+tickler-2	tickler/ticklerMain.jsp	ViewTicklerMainController	tickler	1148	85	75	565	23	1	1	3	69	42	includes global-head.jspf, mainMenu.jsp		99 1 4 16 7 0 10 1
+tickler-2	tickler/ticklerNoteConflict.jspf		tickler	9	0	0	0	0	0	0	0	0	0	part of 2 pages		not on the list: only what SonarCloud finds
+tickler-2	tickler/ticklerStaleSelection.jspf		tickler	85	11	11	17	0	0	0	0	8	0	part of 2 pages		11 0 1 0 0 0 0 0
+tickler-2	tickler/ticklerSuggestedText.jsp	ViewTicklerSuggestedTextController	tickler	251	17	12	85	6	0	2	1	20	3	includes global-head.jspf		19 1 1 6 0 0 0 1
+web-1	web/dashboard/admin/DashboardManager.jsp	DashboardManagerController	web	134	3	3	0	0	0	0	1	11	1			5 0 0 0 0 0 1 1
+web-1	web/dashboard/display/AssignTickler.jsp	AssignTicklerController	web	152	0	0	0	0	0	5	0	3	3			not on the list: only what SonarCloud finds
+web-1	web/dashboard/display/DashboardDisplay.jsp	DisplayDashboardController	web	182	1	0	1	2	1	1	0	11	4	includes csrf-token.jspf	address: REST answer (PersonaService)	1 0 1 0 2 0 10 1
+web-1	web/dashboard/display/DrilldownDisplay.jsp	DisplayDrilldownController	web	489	0	0	1	6	0	5	1	12	5			0 0 1 1 5 0 16 1
+web-1	web/dashboard/display/IndicatorPanel.jsp	DisplayIndicatorController	web	127	0	0	0	3	0	0	0	10	1			0 0 0 0 3 0 0 0
+web-1	web/dashboard/display/sharedOutcomesDashboard.jsp	ViewSharedOutcomesDashboardController	web	158	6	3	98	1	0	0	0	18	2			11 0 1 1 0 0 2 1
+web-1	web/inboxhub/Inboxhub.jsp	ManageInboxhubController	web	151	0	0	27	3	0	0	0	12	13	includes documentMutationScripts.jspf, spinner.jspf, mainMenu.jsp	address: REST answer (PersonaService)	1 1 2 3 0 0 21 1
+web-1	web/inboxhub/InboxhubForm.jsp		web	1741	0	0	1479	15	0	4	0	89	7	part of 1 pages	removeInboxhubRow() from labDisplay.jsp, oscarMDSIndex.js	3 2 1 15 0 0 0 0
+web-1	web/inboxhub/InboxhubListMode.jsp	ManageInboxhubController	web	329	4	4	165	13	0	1	1	24	19		address: REST answer (PersonaService) | removeReport() from labDisplay.jsp, oscarMDSIndex.js	6 1 1 12 1 0 0 0
+web-1	web/inboxhub/InboxhubPatients.jsp	ManageInboxhubController	web	154	0	0	0	0	0	0	0	3	13	part of 1 pages	address: REST answer (PersonaService)	1 2 0 0 0 0 0 0
+web-1	web/inboxhub/InboxhubTopbar.jsp		web	103	3	3	0	10	0	0	0	13	1	part of 1 pages		4 1 0 1 9 0 0 0
+web-1	web/inboxhub/InboxhubViewMode.jsp	ManageInboxhubController	web	76	3	3	15	0	0	0	0	12	13		address: REST answer (PersonaService)	3 0 2 0 0 0 0 0

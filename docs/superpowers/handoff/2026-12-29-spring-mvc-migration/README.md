@@ -8,6 +8,8 @@ Pull request [#7678](https://github.com/carlos-emr/carlos/pull/7678), branch `cl
 
 ## Start here on 31 December
 
+**What is still to be done, part by part, with the unfinished patches: [remaining/README.md](remaining/README.md).** It is newer than everything else in this folder but [SCOPE.md](SCOPE.md).
+
 **The scope is the whole web layer, all of it in this pull request: [SCOPE.md](SCOPE.md).** It is binding and goes before every older text here.
 
 **Keep #7678 in draft.** Read the live PR first, then [SCOPE.md](SCOPE.md), this README, [rules](rules.md), [answers](answers.md), [access findings](security-findings.md) and [Web pages](../../../web-pages.md), in that order. Continue with these three files.
