@@ -162,10 +162,9 @@ public final class PhoneFields {
                 "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardPhone",
                 "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardPhone.value"));
         list.add(contactKey("property", "appointmentCardFax", FAX, "Appointment card fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax",
-                "WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp#appointmentCardFax.value"));
-        list.add(contactKey("property", "pref.fax", FAX, "Fax", null, PROPERTY,
-                "WEB-INF/jsp/provider/UserPreferences.jsp#pref.fax"));
+                "WEB-INF/jsp/provider/providerpreference.jsp#appointmentCardFax"));
+        // Stored by older versions; no page shows it.
+        list.add(contactKey("property", "pref.fax", FAX, "Fax", null, PROPERTY));
         // Older keys, still read as a fallback by AppointmentCardContact and never written.
         list.add(contactKey("property", "APPT_CARD_PHONE", PHONE, "Appointment card phone", null, PROPERTY));
         list.add(contactKey("property", "APPT_CARD_FAX", FAX, "Appointment card fax", null, PROPERTY));

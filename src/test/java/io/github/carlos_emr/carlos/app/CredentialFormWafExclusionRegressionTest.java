@@ -98,8 +98,6 @@ class CredentialFormWafExclusionRegressionTest {
                 Arguments.of("1326", "login", "login/index", List.of("password")),
                 Arguments.of("1327", "forcepasswordresetSubmit", "login/forcepasswordreset",
                         List.of("oldPassword", "newPassword", "confirmPassword")),
-                Arguments.of("1328", "provider/UserPreference", "provider/UserPreferences",
-                        List.of("current_password", "new_password", "confirm_password")),
                 Arguments.of("1329", "provider/ViewProviderUpdatePassword", "provider/providerchangepassword",
                         List.of("oldpassword", "mypassword", "confirmpassword")),
                 Arguments.of("1330", "admin/SecurityAddSecurity", "admin/securityaddarecord",

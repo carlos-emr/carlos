@@ -58,7 +58,6 @@ class PhoneWriterInventoryUnitTest {
             writer("providers/pageUtil/ProEditPhoneNumControllerUnitTest", java("providers/pageUtil/ProEditPhoneNumController", "phones.check()"), properties),
             writer("providers/pageUtil/ProEditFaxNumControllerUnitTest", java("providers/pageUtil/ProEditFaxNumController", "PhoneFormValidator.check("),
                     java("providers/pageUtil/ProEditFaxNumController", "updater.saveChecked("), java("providers/data/ProviderFaxUpdater", "checked.toStore()")),
-            writer("provider/web/UserPreferenceControllerPasswordPolicyUnitTest", java("provider/web/UserPreferenceController", "phones.check()"), properties),
             writer("commn/web/ContactControllerUnitTest", java("commn/web/ContactController", "phones.check()"), columns),
             writer("utility/SpecialistContactEditPersisterIntegrationTest", java("utility/SpecialistContactEditPersister", "phones.requireValid()"),
                     java("phone/PhoneColumnForm", "var result = check();"), columns),

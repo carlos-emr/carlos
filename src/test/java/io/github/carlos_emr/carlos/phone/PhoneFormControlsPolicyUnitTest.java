@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Tag;
@@ -24,14 +25,14 @@ class PhoneFormControlsPolicyUnitTest {
     private static final String JSP = "WEB-INF/jsp/";
     private static final String INCLUDE = "file=\"/WEB-INF/jspf/carlos-phone-input.jspf\"";
     private static final Pattern CONTROL = Pattern.compile("(?is)<input\\b[^>]*>");
-    private static final String PREFERENCE_FAX =
-            "<%=UserPreferenceFieldComposer.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
+    /** Stored by older versions; no page shows or writes them. */
+    private static final Set<String> KEYS_WITHOUT_A_PAGE = Set.of("APPT_CARD_PHONE", "APPT_CARD_FAX", "pref.fax");
 
     @Test
     void shouldMarkEveryFormControl_boundToAContactField() throws IOException {
         for (PhoneField field : PhoneFields.contact()) {
-            if ("APPT_CARD_PHONE".equals(field.key()) || "APPT_CARD_FAX".equals(field.key())) {
-                assertThat(field.formControls()).as("historical fallback key").isEmpty();
+            if (field.key() != null && KEYS_WITHOUT_A_PAGE.contains(field.key())) {
+                assertThat(field.formControls()).as(field.key()).isEmpty();
                 continue;
             }
             assertThat(field.formControls()).as("%s.%s", field.table(), field.label()).isNotEmpty();
@@ -168,10 +169,8 @@ class PhoneFormControlsPolicyUnitTest {
     }
 
     private Matcher inputTags(String jsp) {
-        // Remove nested server tags before scanning the HTML. UserPreferenceFieldComposer
-        // writes a field's name and value as a pair, so the expression is its binding in source.
-        String markup = jsp.replace(PREFERENCE_FAX, "name=\"pref.fax\"")
-                .replaceAll("(?s)<%.*?%>", "")
+        // Remove nested server tags before scanning the HTML.
+        String markup = jsp.replaceAll("(?s)<%.*?%>", "")
                 .replaceAll("(?s)<(?:carlos:encode|fmt:message)\\b[^>]*?/>", "");
         return CONTROL.matcher(markup);
     }

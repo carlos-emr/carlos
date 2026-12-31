@@ -448,7 +448,6 @@ PASSWORD_FORMS = (
     ("fax", "/carlos/admin/ManageFax", ("faxPassword",), "senderEmail"),
     ("login", "/carlos/login", ("password",), "username"),
     ("forced-reset", "/carlos/forcepasswordresetSubmit", ("oldPassword", "newPassword", "confirmPassword"), "username"),
-    ("preferences", "/carlos/provider/UserPreference", ("current_password", "new_password", "confirm_password"), "rxAddress"),
     ("change-password", "/carlos/provider/ViewProviderUpdatePassword", ("oldpassword", "mypassword", "confirmpassword"), "comment"),
     ("add-login", "/carlos/admin/SecurityAddSecurity", ("password", "conPassword"), "user_name"),
     ("edit-login", "/carlos/admin/SecurityUpdate", ("password", "conPassword"), "user_name"),

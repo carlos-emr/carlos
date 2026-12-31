@@ -525,7 +525,6 @@ These files load Prototype/Scriptaculous AND call Prototype APIs — they need b
 These files load Prototype/Scriptaculous but **don't call any Prototype APIs** — they just need the `<script>` tags removed:
 | File |
 |------|
-| `provider/UserPreferences.jsp` |
 | `provider/cpp_preferences.jsp` |
 | `provider/setGenRxProfileViewProperty.jsp` |
 | `provider/setGenRxPageSizeProperty.jsp` |
@@ -586,7 +585,7 @@ Update any JSP files that reference these old versions to use the standard `glob
 | Group | Files | Action |
 |-------|-------|--------|
 | **A: No Prototype, no $j** (18 files) | `appointmentstatussetting.jsp`, `editappointment.jsp`, `billingON*.jsp` (4), `ticklerDemoMain.jsp`, `AddMeasurementData.jsp`, `demographicaddarecordhtm.jsp`, `demographicappthistory.jsp`, `EnrollmentHistory.jsp`, `ManageContacts.jsp`, `admin.jsp`, `appointmentprovideradmin*.jsp` (2), `SegmentDisplay.jsp`, `ChartNotes.jsp`, `oscarMDS/Index.jsp` | Safe to remove immediately — dead calls |
-| **B: Prototype loaded, no $() in JSP** (4 files) | `dxResearch.jsp`, `demographiceditdemographic.jsp` (also has Ajax.Request — see Phase 4e), `UserPreferences.jsp`, `manageFlowsheets.jsp` | Remove after Prototype `<script>` tag removed and Ajax calls migrated |
+| **B: Prototype loaded, no $() in JSP** (3 files) | `dxResearch.jsp`, `demographiceditdemographic.jsp` (also has Ajax.Request — see Phase 4e), `manageFlowsheets.jsp` | Remove after Prototype `<script>` tag removed and Ajax calls migrated |
 | **C: Active Prototype $() usage** (5 files) | `encounter-head.jspf`, `newEncounterLayout.jsp`, `billingBC.jsp`, `SearchDrug3.jsp`, `MultiPageDocDisplay.jsp` | Remove ONLY after Prototype code migrated (Phases 1-4) |
 | **D: Third-party plugin** (1 file) | `js/jquery.fileDownload.js` — `var $ = jQuery.noConflict()` as module-local pattern | Leave as-is |
 

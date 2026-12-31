@@ -1,11 +1,9 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.provider.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
@@ -14,10 +12,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -31,51 +26,7 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
                 mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class));
         registerMock(io.github.carlos_emr.carlos.managers.ProviderManager2.class,
                 mock(io.github.carlos_emr.carlos.managers.ProviderManager2.class));
-        registerMock(io.github.carlos_emr.carlos.managers.SecurityManager.class,
-                mock(io.github.carlos_emr.carlos.managers.SecurityManager.class));
-        registerMock(io.github.carlos_emr.carlos.commn.dao.SecurityDao.class,
-                mock(io.github.carlos_emr.carlos.commn.dao.SecurityDao.class));
     }
-    @Test
-    void shouldRefuseToSaveGeneralPreferences_whenTheSessionIsMissing() {
-        var request = new MockHttpServletRequest("POST", "/provider/UserPreference");
-        var properties = mock(UserPropertyDAO.class);
-        registerMock(UserPropertyDAO.class, properties);
-        var response = new MockHttpServletResponse();
-        var action = newController(UserPreferenceController.class);
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mock(SecurityInfoManager.class), request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_pref)");
-        assertThatThrownBy(() -> action.saveGeneral(request, response, PageRequests.messages()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("missing logged-in provider");
-        verifyNoInteractions(properties);
-    }
-
-    @Test
-    void shouldRetainSubmittedPreferencesAndShowError_whenGeneralPeriodIsInvalid() {
-        var request = request();
-        var response = new MockHttpServletResponse();
-        var properties = mock(UserPropertyDAO.class);
-        registerMock(UserPropertyDAO.class, properties);
-        var saved = new UserProperty();
-        saved.setName("pref.colour");
-        saved.setValue("red");
-        when(properties.getDemographicProperties("999998")).thenReturn(List.of(saved));
-        request.setParameter("pref.colour", "blue");
-        request.setParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "6 months");
-        request.setParameter("new_password", "FAKE-new-password");
-        var action = spy(newController(UserPreferenceController.class));
-        doNothing().when(action).init(any());
-        assertThat(action.saveGeneral(request, response, PageRequests.messages())).isEqualTo("form");
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-                .containsEntry("pref.colour", "blue");
-        assertThat(request.getAttribute("preferenceValidationError")).isNotNull();
-        verify(properties, never()).saveProp(any(UserProperty.class));
-    }
-
     @Test
     void shouldRetainSubmittedPopupValueAndShowError_whenPeriodIsInvalid() {
         var request = request();
@@ -117,36 +68,4 @@ class ConsultationPreferenceValidationUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    @Test
-    void shouldEscapeTextAttributes_whenPreferencesContainQuotesAndMarkup() {
-        String value = "Dr. \"Sam\" Lee \"><img src=x onerror=alert(1)> &";
-        String rendered = UserPreferenceFieldComposer.getTextData(java.util.Map.of("pref.signature", value), "pref.signature");
-        var input = org.jsoup.Jsoup.parse("<input " + rendered + ">").selectFirst("input");
-        assertThat(input.attr("value")).isEqualTo(value);
-        assertThat(input.attributes().size()).isEqualTo(2);
-        assertThat(org.jsoup.Jsoup.parse("<input " + rendered + ">").select("img")).isEmpty();
-    }
-
-    @Test
-    void shouldSaveAndLoadCanonicalPeriod_whenGeneralPreferencesUseTheSharedSetting() {
-        var request = request();
-        var properties = mock(UserPropertyDAO.class);
-        registerMock(UserPropertyDAO.class, properties);
-        authorizeEndpoint("w", "_pref");
-        request.setParameter("method", "saveGeneral");
-        request.setParameter("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, " 006 ");
-        var stored = new UserProperty();
-        stored.setName(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
-        stored.setValue("6");
-        when(properties.getDemographicProperties("999998")).thenReturn(List.of(stored));
-        var action = spy(newController(UserPreferenceController.class));
-        doNothing().when(action).init(any());
-        assertThat(action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isEqualTo("form");
-        var saved = org.mockito.ArgumentCaptor.forClass(UserProperty.class);
-        verify(properties).saveProp(saved.capture());
-        assertThat(saved.getValue().getName()).isEqualTo(UserProperty.CONSULTATION_TIME_PERIOD_WARNING);
-        assertThat(saved.getValue().getValue()).isEqualTo("6");
-        assertThat(request.getAttribute("prefs")).asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
-                .containsEntry("pref." + UserProperty.CONSULTATION_TIME_PERIOD_WARNING, "6");
-    }
 }

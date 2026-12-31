@@ -50,8 +50,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 public class ViewSearchRefDocController extends PageSupport {
 
     /**
-     * Recognised opener-form-field path expressions. Allows dots in element
-     * names (for example pref.default_dx_code from UserPreferences.jsp).
+     * Recognised opener-form-field path expressions. Allows dots in element names.
      */
     private static final Pattern PATH_PATTERN = Pattern.compile(
             "^document\\.forms\\[(\\d+)\\]\\.elements\\['([a-zA-Z0-9_.]+)'\\]\\.value$");

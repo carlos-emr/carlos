@@ -27157,9 +27157,9 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceController.java": {
-      "reason": "Check the user preference save route and confirm it delegates contact validation through the inventoried writer.",
+      "reason": "The page is gone; its stored fax number stays a registered contact number.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFieldsContractUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
       "checks": [
@@ -28171,9 +28171,8 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/provider/UserPreferences.jsp": {
-      "reason": "Verify the preference fax control declaration and the preference writer.",
+      "reason": "The page is gone; its stored fax number has no control on another page.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceControllerPasswordPolicyUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneFormControlsPolicyUnitTest.java"
       ],
       "checks": [

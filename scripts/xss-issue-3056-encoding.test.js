@@ -176,10 +176,6 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
 });
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {
-  const userPref = read('src/main/java/io/github/carlos_emr/carlos/provider/web/UserPreferenceFieldComposer.java');
-  assert.match(userPref, /SafeEncode\.forHtmlAttribute/);
-  assert.match(userPref, /SafeEncode\.forHtmlContent/);
-
   const findProvider = read('src/main/webapp/WEB-INF/jsp/provider/receptionistfindprovider.jsp');
   assert.match(findProvider, /<carlos:encode\s+value='<%=\s*sp\s*%>'\s+context="javaScriptAttribute"\s*\/>/);
   assert.match(findProvider, /<carlos:encode\s+value='<%=\s*spnl\s*%>'\s+context="html"\s*\/>/);
