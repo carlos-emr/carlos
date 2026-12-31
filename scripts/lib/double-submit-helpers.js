@@ -134,10 +134,12 @@ async function armSlowServer(context, pattern, ms = 1800) {
   };
   await context.route(pattern,handler);
   return async()=>{
+    // First the answers that are still held back: without its route Chromium sends a waiting POST itself, a second time.
+    const drained=[];while(pending.size)drained.push(...await Promise.allSettled([...pending]));
     let failure;try{await context.unroute(pattern,handler);}catch(error){
       if(!/Target page, context or browser has been closed|Browser has been closed/i.test(error.message))failure=error;
     }
-    const drained=await Promise.allSettled([...pending]);
+    drained.push(...await Promise.allSettled([...pending]));
     if(unknown)throw unknown;
     if(failure)throw failure;
     const rejected=drained.find(result=>result.status==='rejected');if(rejected)throw rejected.reason;

@@ -859,7 +859,7 @@ function wireStrictPage(page, label, recorder, options = {}) {
     // the editor never came up and the popup was an error page by the time the
     // check looked at it.
     if (strictSignals && status < 400 && resourceType === 'script' && /^\s*text\/html/i.test(contentType)
-      && !sentToLoginByTeardown(page)) {
+      && !(sentToLoginByTeardown(page) && askedForOldSessionScript(response.request()))) {
       recorder.badResponses.push({
         label: wiring.label, status, method: 'GET', url: responseUrl, contentType, resourceType, reason: 'script served as text/html',
       });
@@ -871,7 +871,10 @@ function wireStrictPage(page, label, recorder, options = {}) {
   // read time (navigatedAway), because a navigation can commit after the failure event it caused. A reload of
   // the same address is not proof, so such a failure stays a failure.
   const issuedFrom = new WeakMap();
+  // The addresses under which the browser may name the script of the old session (see sentToLoginByTeardown).
+  const oldSessionScripts = new Set();
   page.on('request', (request) => {
+    if (askedForOldSessionScript(request)) oldSessionScripts.add(withoutQueryStrings(request.url()));
     try {
       const frame = request.frame();
       if (frame) issuedFrom.set(request, { frame, url: frame.url() });
@@ -922,10 +925,14 @@ function wireStrictPage(page, label, recorder, options = {}) {
     recorder.requestFailures.push(entry);
   });
   page.on('console', (message) => {
-    if (!isSevereConsoleMessage(message) || sentToLoginByTeardown(page)) {
+    if (!isSevereConsoleMessage(message)) {
       return;
     }
     const text = message.text();
+    const refused = REFUSED_SCRIPT.exec(text);
+    if (refused && oldSessionScripts.has(withoutQueryStrings(refused[1])) && sentToLoginByTeardown(page)) {
+      return;
+    }
     if (isBaselinedText(text, baseline)) {
       return;
     }
@@ -1234,10 +1241,22 @@ function isTearingDown(page) {
  * Whether the page shows the login page because the teardown logout sent it there (see requestfailed in wireStrictPage).
  *
  * A server that needs longer than 500 ms for the logout still renders that login page for the old session, with the
- * script that only signed-in pages carry, and then answers the script with the login page. Nothing the check did.
+ * script that only signed-in pages carry (logoutBroadcast.js), and then answers the script with the login page. Nothing
+ * the check did: the answer to that one script, and the browser's refusal to run it, are no findings. Everything else
+ * on the page stays one.
  */
 function sentToLoginByTeardown(page) {
   return isTearingDown(page) && typeof page.url === 'function' && new URL(page.url()).pathname.endsWith('/index');
+}
+
+/** Chromium's two messages for a script that it will not run, with the script's address. */
+const REFUSED_SCRIPT = /^(?:Failed to find a valid digest in the 'integrity' attribute for resource|Refused to execute script from) '([^']+)'/;
+
+/** Whether the page asked for the script of signed-in pages, also when the server has sent that request on to another address. */
+function askedForOldSessionScript(request) {
+  let first = request;
+  while (first.redirectedFrom?.()) first = first.redirectedFrom();
+  return /\/share\/javascript\/logoutBroadcast\.js(?:\?|$)/.test(first.url?.() || '');
 }
 
 /**

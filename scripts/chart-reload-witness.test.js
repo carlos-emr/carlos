@@ -92,6 +92,22 @@ test('actual passive event observer retains failed requestId through later succe
   await observer.close(); assert.equal(detached, true); assert.equal(cdp.listenerCount('Network.loadingFailed'), 0);
 });
 
+test('passive observer keeps an answer that Chromium reports before the request, and counts a second one', async () => {
+  const cdp = new EventEmitter(); cdp.detach = async () => {};
+  cdp.send = async name => name === 'Page.getFrameTree' ? { frameTree: { frame: { id: 'f', loaderId: 'l' } } } : {};
+  const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned' };
+  const observer = await observeOwnedReload({ context: () => ({ newCDPSession: async () => cdp }) }, form);
+  const answer = statusCode => cdp.emit('Network.responseReceivedExtraInfo', { requestId: 'r', statusCode, headers: { [h.APPLICATION_HEADER]: 'none' } });
+  answer(200);
+  cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'r', frameId: 'f', loaderId: 'l', request: { url: form.endpoint, method: 'POST' } });
+  cdp.emit('Network.loadingFailed', { requestId: 'r', errorText: 'net::ERR_ABORTED', canceled: true });
+  const [operation] = (await observer.finish(1)).operations;
+  assert.deepEqual(operation.acknowledgment, { requestId: 'r', status: 200, application: true }); assert.equal(operation.ackCount, 1);
+  answer(403);
+  assert.equal(operation.ackCount, 2); assert.equal(operation.acknowledgment.status, 403);
+  await observer.close();
+});
+
 function printFixture() {
   const f = fixture();
   f.input.form.provider = '99'; f.input.form.noteId = '0'; f.input.form.session = 'owned.route';

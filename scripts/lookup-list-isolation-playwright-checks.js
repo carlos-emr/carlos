@@ -64,6 +64,8 @@ async function workflow(s) {
   const appointment=seedScheduleAppointment(s,schedule,{time:'13:15:00',tag:'Lookup'});
   const refs=referralsUI.ownedReferrals(s), reason=marker+' lookup consumer';
   const request=refs.seed({reason});
+  // This one never stores an instruction, so it shows only what the server offers now.
+  const plainReason=marker+' lookup without instruction', plain=refs.seed({reason:plainReason});
   let admin=await openAdmin(s);
   async function section(name,ready) {
     if(admin.isClosed()||await admin.locator('#adminNav').count()===0) {
@@ -165,6 +167,18 @@ async function workflow(s) {
       }else h.assert(matches.length===0,'Consumer retained removed item without cache eviction: '+list.name);
     }
     if(!['practitionerNoType','phu'].includes(list.name))await page.close();
+    if(list.name==='consultApptInst')await offeredWithoutInstruction(list,items,absent);
+  }
+  // A consultation shows its own stored instruction whether the list still has it or not. Only one without an instruction
+  // tells whether a removed item is still offered: from a cache that was not evicted, or to other consultations.
+  async function offeredWithoutInstruction(list,items,absent) {
+    h.assert(refs.field(plain,'appointmentInstructions')==='','The consultation without an instruction has one');
+    const page=await referralsUI.openFromChart(s,plain,plainReason,'lookup-consultation-without-instruction');
+    const options=await optionRows(page.locator('#appointmentInstructions'));
+    h.assert(options.some(o=>o.value===''&&o.selected),'A consultation without an instruction shows one');
+    for(const item of items)h.assert(options.filter(o=>o.value===item.value&&o.text===item.label).length===1,'Another consultation does not offer the active item once: '+list.name);
+    for(const item of absent)h.assert(!options.some(o=>o.value===item.value||o.text===item.label),'Another consultation still offers the removed item: '+list.name);
+    await page.close();
   }
   const items=[];let primary,duplicate;
   try {
