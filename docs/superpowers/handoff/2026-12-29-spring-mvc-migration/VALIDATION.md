@@ -30,7 +30,7 @@ Look at all other pending checks, including H2, MariaDB, DCO, static analysis, S
 
 ## Gates that the scope adds
 
-[SCOPE.md](SCOPE.md) has nine rows, and each needs its proof on the final commit. New since the first plan, and all still open:
+[SCOPE.md](SCOPE.md) has eleven rows, and each needs its proof on the final commit. New since the first plan, and all still open:
 
 - No controller writes through a DAO, an `EntityManager` or JDBC: a test on the compiled classes without exceptions, and a rollback test for each write of more than one row.
 - Every check that a form had is declared or named in its service: page tests with missing, unreadable and refused values. No value that was accepted before is refused now, unless the differences register says why.
