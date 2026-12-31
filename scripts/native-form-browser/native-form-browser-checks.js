@@ -6,6 +6,9 @@
  *
  *   node --test scripts/native-form-browser/native-form-browser-checks.js
  *
+ * To include the separately licensed Rourke 2009, 2017 and 2020 layouts and unit switches:
+ *   ROURKE_AUTHORING=../carlos-forms-rourke/authoring node --test --test-name-pattern='completed calendar ages' scripts/native-form-browser/native-form-browser-checks.js
+ *
  * Needs Playwright with Chromium. CARLOS, Tomcat and a database are not needed.
  */
 const assert = require('node:assert/strict');
@@ -7272,4 +7275,55 @@ describe('remediation regressions', () => {
         await saved(page);
         assert.equal(backend.bodies('nativeSave').at(-1).page, 'birds');
     });
+});
+
+describe('completed calendar ages', () => {
+    const units = ['days', 'weeks', 'months', 'years'];
+    // Birth, clinic day, completed days/weeks/months/years, default unit in the 2020 edition.
+    const cases = [
+        ['2026-01-31', '2026-01-31', [0, 0, 0, 0], 'days'],
+        ['2026-02-01', '2026-03-01', [28, 4, 1, 0], 'months'],
+        ['2026-01-31', '2026-02-28', [28, 4, 0, 0], 'days'],
+        ['2026-01-31', '2026-03-28', [56, 8, 1, 0], 'months'],
+        ['2026-05-01', '2026-07-30', [90, 12, 2, 0], 'months'],
+        ['2020-02-29', '2024-02-28', [1460, 208, 47, 3], 'years'],
+        ['2020-02-29', '2024-02-29', [1461, 208, 48, 4], 'years'],
+        ['2023-12-31', '2026-03-01', [791, 113, 26, 2], 'years']
+    ];
+
+    for (const [birth, today, expected, defaultUnit] of cases) {
+        const dates = {facts: {today}, clinic: {today, now: today + 'T16:00:00Z'}};
+        it(`shows the same age in native forms and measurements for ${birth} on ${today}`, async () => {
+            const data = pageData(directory('river-walk'), {...dates, initial: {walkDate: ['VALUE', birth]}});
+            data.layout.pages[0].items = units.map(unit => ({
+                kind: 'value', classes: ['age'], value: {age: [{item: 'walkDate'}, {fact: 'today'}, unit]}
+            }));
+            const page = await openData(data);
+            assert.deepEqual(await page.locator('.pk-age').allTextContents(), expected.map(String));
+            await page.addScriptTag({url: '/carlos/share/javascript/forms/completed-age.js'});
+            const age = await page.evaluate(([from, on]) => window.completedAge(from, on), [birth, today]);
+            assert.deepEqual(units.map(unit => age[unit]), expected);
+        });
+
+        // Licensed layouts stay in carlos-forms-rourke. Supply its authoring directory to exercise their commands.
+        if (!process.env.ROURKE_AUTHORING) continue;
+        for (const edition of [2009, 2017, 2020]) {
+            it(`cycles all units in Rourke ${edition} for ${birth} on ${today}`, async t => {
+                const source = path.resolve(process.env.ROURKE_AUTHORING, 'rourke-' + edition);
+                const data = pageData(source, {...dates, initial: {c_birthDate: ['VALUE', birth]}});
+                // The package assembler publishes the author's media directory as assets.
+                const assets = fs.mkdtempSync(path.join(os.tmpdir(), 'age-'));
+                t.after(() => fs.rmSync(assets, {recursive: true, force: true}));
+                fs.symlinkSync(path.join(source, 'media'), path.join(assets, 'assets'), 'dir');
+                const page = await openData(data, {assets});
+                const age = page.locator('.pk-age-unit:visible').first();
+                const start = units.indexOf(edition === 2020 ? defaultUnit : 'days');
+                for (let step = 0; step <= units.length; step++) {
+                    const index = (start + step) % units.length;
+                    await eventually(async () => assert.equal(await age.textContent(), expected[index] + ' ' + units[index]));
+                    if (step < units.length) await age.click();
+                }
+            });
+        }
+    }
 });
