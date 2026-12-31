@@ -5,8 +5,8 @@
  *
  * User path: Schedule ▸ Administration ▸ Schedule Management ▸ Add a Group (admin shell
  * #myFrame: admin/AdminNewGroup → admin/AdminSaveMyGroup) ▸ Search/Edit/Delete Groups
- * (admin/ViewAdminDisplayMyGroup); day sheet ▸ Group dropdown (providercontrol
- * updatepreference → ProviderPreference.myGroupNo) ▸ All; Preferences popup ▸ My Group
+ * (admin/ViewAdminDisplayMyGroup); day sheet ▸ Group dropdown
+ * (ViewProviderUpdatePreference → ProviderPreference.myGroupNo) ▸ All; Preferences popup ▸ My Group
  * field ▸ View groups (provider/ViewProviderDisplayMyGroup ▸ New Group/Add a Member ▸
  * provider/SaveMyGroup ▸ Delete); Ontario only: Add/Edit Group Preferences
  * (admin/GroupPreference); finally Search/Edit/Delete Groups ▸ Delete.
@@ -195,8 +195,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM mygroup WHERE mygroup_no=${group} AND provider_no=${h.sqlString(demo2)}`, '1',
       'provider/SaveMyGroup did not add the member');
     h.assert(groupRows() === '3', 'Adding a member changed other group rows');
-    // #4515: Save ran inside providercontrol.jsp's include, which ignored its redirect and
-    // left a blank page. It now posts to provider/SaveMyGroup and redirects to the list.
+    // Save leads back to the list, not to a blank page (#4515).
     await assertOnProviderGroupList(groups, 'Save');
     h.assert(await groups.locator(`input[name="${groupName}${demo2}"]`).count() === 1, 'The group list does not show the new member');
     const rejected = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/provider/SaveMyGroup'), {maxRedirects: 0});

@@ -276,7 +276,7 @@ public class LoginFilter implements Filter {
      * <ul>
      *   <li>AJAX polling endpoints (SystemMessage, FacilityMessage, tabAlertsRefresh.jsp)</li>
      *   <li>Static resources that shouldn't reset activity timer (JS, CSS, fonts)</li>
-     *   <li>Provider control page refresh (providercontrol.jsp), but not what the user asks of it</li>
+     *   <li>The schedule refreshing itself (/provider/providercontrol), but not what the user asks of it</li>
      * </ul>
      *
      * <p>By exempting these URLs, background polling and resource loading won't

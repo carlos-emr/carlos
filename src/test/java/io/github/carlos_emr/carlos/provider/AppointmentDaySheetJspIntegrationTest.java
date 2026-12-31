@@ -47,9 +47,12 @@ import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.UserSessionManagerImpl;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.provider.web.ProviderScheduleController;
 import io.github.carlos_emr.carlos.schedule.service.LegacyScheduleDayPreloader;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.sec.LoginFilter;
 import io.github.carlos_emr.carlos.security.AccountLivenessResolver;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
@@ -210,6 +213,9 @@ class AppointmentDaySheetJspIntegrationTest {
         MyGroupDao groups = mock(MyGroupDao.class);
         MyGroupAccessRestrictionDao restrictions = mock(MyGroupAccessRestrictionDao.class);
 
+        ScheduleWorkspacePreferenceResolver workspace = mock(ScheduleWorkspacePreferenceResolver.class);
+        when(workspace.resolve(VIEWER)).thenReturn(new ScheduleWorkspacePreferences(false, true, true));
+
         server = JspRenderServer.builder(directory)
                 .jsp(PAGE)
                 .isolateClass(ProviderPreferencesUIBean.class)
@@ -237,6 +243,7 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(PreventionManager.class, preventions)
                 .bean(ScheduleViewAuditService.class, AUDIT)
+                .controller(ProviderScheduleController.class, () -> new ProviderScheduleController(security, workspace))
                 .start();
     }
 
@@ -259,6 +266,17 @@ class AppointmentDaySheetJspIntegrationTest {
         ticklerPolicyFailure = false;
         alertPolicyFailure = false;
         viewerLastName = "FAKE-Viewer";
+    }
+
+    @ParameterizedTest
+    @CsvSource({"viewall, 0", "weekView, true"})
+    void shouldArriveComplete_atTheAddressOfTheSchedule(String parameter, String value) throws Exception {
+        visit(11, 501, patient(501, "Firstchart"), "t", "09:00", "09:14");
+
+        JspRenderServer.RenderedPage page = open(server.open("/provider/providercontrol"), parameter, value);
+
+        assertThat(cellOf(page.document(), 11).text()).containsIgnoringCase("Firstchart");
+        assertThat(page.body().stripTrailing()).endsWith("</html>");
     }
 
     @Test
@@ -579,8 +597,12 @@ class AppointmentDaySheetJspIntegrationTest {
     }
 
     private static Document open(String parameter, String value, String languages) throws Exception {
-        return server.request(PAGE)
-                .header("Accept-Language", languages)
+        return open(server.request(PAGE).header("Accept-Language", languages), parameter, value).document();
+    }
+
+    private static JspRenderServer.RenderedPage open(JspRenderServer.Request page, String parameter, String value)
+            throws Exception {
+        return page
                 .parameter("year", String.valueOf(DAY.getYear()))
                 .parameter("month", String.valueOf(DAY.getMonthValue()))
                 .parameter("day", String.valueOf(DAY.getDayOfMonth()))
@@ -601,8 +623,7 @@ class AppointmentDaySheetJspIntegrationTest {
                     info.setLoggedInProvider(signedIn);
                     LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
                 })
-                .assertOk()
-                .document();
+                .assertOk();
     }
 
     /** The cell whose link opens the appointment with this number. */

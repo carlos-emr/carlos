@@ -19,9 +19,9 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 ## The rules the design keeps
 
 1. **The legacy schedule gets no new features.** What is new is in the workspace only.
-   `providercontrol.jsp`, `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
-   `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The routing seam in
-   `ViewProviderControlController` sends a provider who chose the workspace to `/schedule/workspace`
+   `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
+   `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The routing in
+   `ProviderScheduleController` sends a provider who chose the workspace to `/schedule/workspace`
    (see [Routing](#routing)). The rest of what changed on the legacy path are corrections, made in
    both schedules so that they agree:
    - The day sheet (`appointmentprovideradminday.jsp`) draws a visit past midnight on both of its
@@ -50,7 +50,7 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 
 ## Routing
 
-`ViewProviderControlController` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
+`ProviderScheduleController` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
 workspace only when every one of these holds; anything else renders the legacy page as before:
 
 - the request does not carry `scheduleView=legacy` (the workspace's **Open legacy schedule** link),
@@ -76,7 +76,7 @@ lenient `GregorianCalendar` resolves it, so the previous-week link's `day=-1`, `
 missing day stays inside the month the request names: on the 31st, a link to February without a day
 opens its last day, not the 3rd of March.
 A bare landing request (no date, no `displaymode`) carries the clinic's
-`default_schedule_viewall` (`viewall=1` unless it starts with `false`), as `providercontrol.jsp`
+`default_schedule_viewall` (`viewall=1` unless it starts with `false`), as the legacy schedule
 adds it; a `viewall` the request names is kept.
 
 ## Routes
@@ -462,7 +462,7 @@ underlines and numeric entities. The scripts set labels with `textContent` only.
 | Layer | Tests |
 | --- | --- |
 | DAO batch queries | `OscarAppointmentDaoProviderRangeIntegrationTest`, `DemographicCustDaoBatchIntegrationTest`, `TicklerDaoBatchIntegrationTest` |
-| Routing and preferences | `ViewProviderControlWorkspaceRoutingUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPropertyActionFullFormUnitTest`, `LoginFilterUnitTest` |
+| Routing and preferences | `ProviderScheduleControllerUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPropertyActionFullFormUnitTest`, `LoginFilterUnitTest` |
 | Server side | `Schedule*UnitTest` and `*ActionUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/workspace/` |
 | Audit trail | `ScheduleViewAuditServiceUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/service/` |
 | Write contract | `MutatorActionGetRejectionContractUnitTest` |

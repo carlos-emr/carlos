@@ -270,7 +270,7 @@
             : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
     pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
     pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
-    // The schedule's routing asks the same (ViewProviderControlController): without the right to either
+    // The schedule's routing asks the same (ProviderScheduleController): without the right to either
     // schedule, or for an ER clerk, the legacy page opens whatever is chosen here, so the choice is not offered.
     io.github.carlos_emr.carlos.managers.SecurityInfoManager scheduleRights =
             SpringUtils.getBean(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);

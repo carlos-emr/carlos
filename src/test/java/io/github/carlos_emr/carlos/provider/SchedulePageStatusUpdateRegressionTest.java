@@ -55,8 +55,6 @@ class SchedulePageStatusUpdateRegressionTest {
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "appointmentprovideradminday.jsp");
     private static final Path ADD_STATUS =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "provideraddstatus.jsp");
-    private static final Path PROVIDER_CONTROL =
-            Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "providercontrol.jsp");
 
     private static final Pattern UPDATE_APPT_STATUS_FUNCTION = Pattern.compile(
             "function\\s+updateApptStatus\\s*\\(\\s*url\\s*\\)\\s*\\{", Pattern.DOTALL);
@@ -106,11 +104,11 @@ class SchedulePageStatusUpdateRegressionTest {
             Pattern.DOTALL);
 
     private static final Pattern DAY_VIEW_USES_HELPER = Pattern.compile(
-            "onclick=\"return\\s+updateApptStatus\\('[^\"]*?displaymode=addstatus", Pattern.DOTALL);
+            "onclick=\"return\\s+updateApptStatus\\('[^\"]*?/provider/AddStatus\\?", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_SENDS_CURRENT_STATUS = Pattern.compile(
             "currentstatus=<%=SafeEncode\\.forUriComponent\\(status\\)%>", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_STATUS_NOT_FULL_PAGE_POST = Pattern.compile(
-            "onclick=\"postViaForm\\('[^\"]*?displaymode=addstatus", Pattern.DOTALL);
+            "onclick=\"postViaForm\\('[^\"]*?/provider/AddStatus\\?", Pattern.DOTALL);
     private static final Pattern DAY_VIEW_STATUS_HAS_DOUBLE_DELIMITER = Pattern.compile(
             "day=<%=day%>&amp;<%=viewString%>");
 
@@ -151,15 +149,6 @@ class SchedulePageStatusUpdateRegressionTest {
             "if\\s*\\(\\s*ajaxRequest\\s*\\).*?"
                     + "response\\.setContentType\\s*\\(\\s*\"text/plain;charset=UTF-8\"\\s*\\)",
             Pattern.DOTALL);
-    private static final Pattern PROVIDER_CONTROL_APPLIES_PLAIN_TEXT = Pattern.compile(
-            "ajaxStatusRequest.*?response\\.setContentType"
-                    + "\\(\"text/plain;charset=UTF-8\"\\)",
-            Pattern.DOTALL);
-    private static final Pattern PROVIDER_CONTROL_APPLIES_INCLUDED_REDIRECT = Pattern.compile(
-            "statusRequest.*?request\\.getRequestDispatcher\\(includeTarget\\)\\.include"
-                    + ".*?request\\.getAttribute\\(\"providerAddStatusRedirectTarget\"\\)"
-                    + ".*?response\\.sendRedirect",
-            Pattern.DOTALL);
 
     @Test
     @DisplayName("should update appointment status in place via AJAX helper")
@@ -167,7 +156,6 @@ class SchedulePageStatusUpdateRegressionTest {
         String script = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
         String dayView = Files.readString(DAY_VIEW, StandardCharsets.UTF_8);
         String addStatus = Files.readString(ADD_STATUS, StandardCharsets.UTF_8);
-        String providerControl = Files.readString(PROVIDER_CONTROL, StandardCharsets.UTF_8);
         String updateApptStatusBody = extractFunctionBody(script, UPDATE_APPT_STATUS_FUNCTION);
         List<String> ajaxResponseBranches = extractBlockBodies(addStatus, AJAX_RESPONSE_BRANCH);
 
@@ -212,17 +200,13 @@ class SchedulePageStatusUpdateRegressionTest {
         // The mutation JSP must return the refreshed URL on success. Failures
         // are explicit HTTP errors mapped from the service exception above.
         assertThat(matches(addStatus, ADD_STATUS_DETECTS_AJAX)).isTrue();
-        // and never by comparing the raw header again, in either JSP
+        // and never by comparing the raw header again
         assertThat(matches(addStatus, ADD_STATUS_EXACT_HEADER_MATCH)).isFalse();
-        assertThat(matches(providerControl, ADD_STATUS_DETECTS_AJAX)).isTrue();
-        assertThat(matches(providerControl, ADD_STATUS_EXACT_HEADER_MATCH)).isFalse();
         assertThat(ajaxResponseBranches)
                 .anyMatch(branch -> matches(branch, ADD_STATUS_RETURNS_URL_FOR_AJAX));
         assertThat(matches(addStatus, ADD_STATUS_AJAX_ERROR_SETS_STATUS)).isTrue();
         assertThat(matches(addStatus, ADD_STATUS_EXPOSES_INCLUDED_REDIRECT)).isTrue();
         assertThat(matches(addStatus, ADD_STATUS_AJAX_USES_PLAIN_TEXT)).isTrue();
-        assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_PLAIN_TEXT)).isTrue();
-        assertThat(matches(providerControl, PROVIDER_CONTROL_APPLIES_INCLUDED_REDIRECT)).isTrue();
     }
 
     private static boolean matches(String source, Pattern pattern) {

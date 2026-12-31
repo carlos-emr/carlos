@@ -8303,7 +8303,7 @@
       "timeoutSec": 300,
       "env": [],
       "fixtures": "Throwaway login with its own ProviderPreference; two marker groups (PW/PX + marker hex) holding only the throwaway provider; groups and throwaway rows deleted and asserted gone. The shared test login's preferences are not touched.",
-      "notes": "Fails at its second step ('choosing the other group posts with a CSRF token...') on 2026.08: appointmentprovideradminmonth.jsp postViaFormPopup() builds the updatepreference form at runtime without a CSRF-TOKEN, so providercontrol answers 403 and My Group is not saved."
+      "notes": "The second group's name holds a space and an ampersand: the month sheet must send it whole and once."
     },
     {
       "name": "get-reject-consult-directory",

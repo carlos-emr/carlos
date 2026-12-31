@@ -430,7 +430,7 @@
             function selectprovider(s) {
                 if (s.options[s.selectedIndex].value.indexOf("_grp_") != -1) {
                     var newGroupNo = s.options[s.selectedIndex].value.substring(5);
-                    postViaFormPopup("<%= request.getContextPath() %>/provider/providercontrol?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&dboperation=updatepreference&displaymode=updatepreference&mygroup_no=" + encodeURIComponent(newGroupNo) + "<%=eformIds.toString()%><%=ectFormNames.toString()%>");
+                    postViaFormPopup("<%= request.getContextPath() %>/provider/ViewProviderUpdatePreference?provider_no=<%=curUser_no%>&start_hour=<%=startHour%>&end_hour=<%=endHour%>&every_min=<%=everyMin%>&color_template=deepblue&mygroup_no=" + encodeURIComponent(newGroupNo) + "<%=eformIds.toString()%><%=ectFormNames.toString()%>");
                 } else {
                     if (self.location.href.lastIndexOf("&providerview=") > 0)
                         a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));

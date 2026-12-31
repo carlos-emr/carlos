@@ -841,7 +841,7 @@ var apptStatusUpdateInFlight = false;
  * refreshed day view using a history-replacing GET so browser Back does not
  * appear to replay the status transition. Falls back to the full-page
  * postViaForm helper when the Fetch API is unavailable.
- * @param {string} url - providercontrol AddStatus URL with query parameters
+ * @param {string} url - address of provider/AddStatus with query parameters
  */
 function updateApptStatus(url) {
 if (apptStatusUpdateInFlight) {
