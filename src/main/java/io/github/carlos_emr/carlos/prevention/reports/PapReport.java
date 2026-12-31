@@ -247,6 +247,7 @@ public class PapReport implements PreventionReport {
         row.color = "yellow";
         row.lastDate = date;
         row.numMonths = "------";
+        row.nextSuggestedProcedure = "----";
         row.papResultPending = false;
     }
 

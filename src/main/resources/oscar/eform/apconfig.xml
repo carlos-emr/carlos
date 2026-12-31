@@ -1587,9 +1587,9 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>today_notes</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(CONCAT(IFNULL(cn.note, "Please contact support"), "&#10;") SEPARATOR ' ') AS notes,
+		<ap-sql>SELECT GROUP_CONCAT(CONCAT(IFNULL(cn.note, 'Please contact support'), '&#10;') SEPARATOR ' ') AS notes,
 			cn.demographic_no FROM casemgmt_note cn WHERE cn.encounter_type='face to face encounter with client'
-			AND cn.update_date &gt;= CURDATE() AND cn.update_date &lt; CURDATE() + INTERVAL 1 DAY
+			AND cn.update_date &gt;= CURDATE() AND cn.update_date &lt; CURDATE() + INTERVAL '1' DAY
 			AND cn.demographic_no=${demographic} AND cn.archived = 0
 			AND NOT EXISTS (SELECT 1 FROM casemgmt_note cn2 WHERE cn2.uuid = cn.uuid AND cn2.note_id &gt; cn.note_id)
 			GROUP BY cn.demographic_no

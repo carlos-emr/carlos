@@ -336,11 +336,11 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
         var missing = prevention(2, "Td", 2021);
         when(missing.getDemographicId()).thenReturn(7);
         when(missing.getProviderNo()).thenReturn("missing");
-        when(missing.isIneligible()).thenReturn(true);
+        when(missing.getRefusedRawValue()).thenReturn(2);
         var blank = prevention(3, "Td", 2022);
         when(blank.getDemographicId()).thenReturn(7);
         when(blank.getProviderNo()).thenReturn("");
-        when(blank.isRefused()).thenReturn(true);
+        when(blank.getRefusedRawValue()).thenReturn(1);
         when(preventionDao.findNotDeletedByDemographicId(7)).thenReturn(List.of(blank, missing, external));
         var page = new PreventionPageData(user, PATIENT, demographicManager);
 

@@ -319,6 +319,12 @@ public class PreventionData {
         return prevention == null || prevention.isDeleted() ? null : prevention.getPreventionType();
     }
 
+    /** An edit with no selected status must not silently turn an imported unknown into a dose. */
+    public static boolean hasUnknownStatus(int id) {
+        Prevention prevention = preventionDao.find(id);
+        return prevention != null && prevention.getRefusedRawValue() < 0;
+    }
+
     /** Whether an authorized edit retains the recorded vaccine, lot and date at its original precision. */
     public static boolean matchesRecordedLot(String id, String generic, String brand, String lot, String day) {
         Prevention prevention = preventionDao.find(Integer.parseInt(id));
