@@ -12,6 +12,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,11 +42,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -56,11 +60,15 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
 
     private static final int PATIENT = 4242;
     private static final int OTHER_PATIENT = 9999;
+    /** The chart into which the chart of the patient is merged in some tests. */
+    private static final int PRIMARY = 4100;
     private static final int ALLERGY = 501;
 
     private final AllergyDao allergyDao = mock(AllergyDao.class);
     private final PartialDateDao partialDateDao = mock(PartialDateDao.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+    private final DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
+    private final DemographicDao charts = mock(DemographicDao.class);
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final RxAllergyService allergies = new RxAllergyService(allergyDao, partialDateDao);
     private RxPatientData.Patient patient;
@@ -70,12 +78,10 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
         registerMock(AllergyDao.class, allergyDao);
         registerMock(PlatformTransactionManager.class, transactions);
         when(transactions.getTransaction(any())).thenReturn(new SimpleTransactionStatus());
-        DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
         when(merges.findHead(PATIENT)).thenReturn(PATIENT);
         registerMock(DemographicMergeResolver.class, merges);
         Demographic demographic = new Demographic();
         demographic.setDemographicNo(PATIENT);
-        DemographicDao charts = mock(DemographicDao.class);
         when(charts.findForUpdate(PATIENT)).thenReturn(demographic);
         registerMock(DemographicDao.class, charts);
         patient = new RxPatientData.Patient(demographic);
@@ -88,6 +94,15 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
         allergy.setDescription("PENICILLIN");
         when(allergyDao.find(ALLERGY)).thenReturn(allergy);
         return allergy;
+    }
+
+    private static Allergy noKnownDrugAllergies(int demographicNo) {
+        Allergy nkda = new Allergy();
+        nkda.setId(1);
+        nkda.setDemographicNo(demographicNo);
+        nkda.setTypeCode(0);
+        nkda.setDescription("No Known Drug Allergies");
+        return nkda;
     }
 
     private static Allergy entered() {
@@ -157,6 +172,59 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
         assertThat(allergies.reactivateAllergy(user, patient, allergy)).isTrue();
     }
 
+    /** The window that asks for it can show a list from before "no known drug allergies" was added. */
+    @Test
+    void shouldNotReactivate_whenNkdaWasAddedSinceTheListWasShown() {
+        Allergy archived = stored(PATIENT);
+        archived.setTypeCode(14);
+        archived.setArchived(true);
+        when(allergyDao.findActiveAllergies(PATIENT)).thenReturn(List.of(noKnownDrugAllergies(PATIENT)));
+
+        assertThat(allergies.reactivateAllergy(user, patient, archived)).isFalse();
+
+        verify(allergyDao, never()).activateIfArchived(any(), any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldReadThePrimaryChartUnderItsLock_beforeNkdaOfALinkedChartIsReactivated(boolean drugAllergy) {
+        allowEveryChart();
+        when(merges.findHead(PATIENT)).thenReturn(PRIMARY);
+        when(merges.findHead(PRIMARY)).thenReturn(PRIMARY);
+        when(merges.getTail(PRIMARY)).thenAnswer(_ -> new ArrayList<>(List.of(String.valueOf(PATIENT))));
+        when(charts.findForUpdate(PRIMARY)).thenReturn(new Demographic());
+        Allergy onPrimary = entered();
+        onPrimary.setDemographicNo(PRIMARY);
+        when(allergyDao.findActiveAllergies(PRIMARY)).thenReturn(drugAllergy ? List.of(onPrimary) : List.of());
+        Allergy archived = stored(PATIENT);
+        archived.setTypeCode(0);
+        archived.setDescription("No Known Drug Allergies");
+
+        assertThat(allergies.reactivateAllergy(user, patient, archived)).isEqualTo(!drugAllergy);
+
+        InOrder order = inOrder(charts, allergyDao);
+        order.verify(charts).findForUpdate(PRIMARY);
+        order.verify(allergyDao).findActiveAllergies(PRIMARY);
+        order.verify(allergyDao, times(drugAllergy ? 0 : 1)).activateIfArchived(ALLERGY, PATIENT);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotReactivate_whenTheMergeIsAmbiguousOrChangesBeforeTheLock(boolean ambiguous) {
+        when(merges.findHead(PATIENT)).thenReturn(ambiguous ? null : Integer.valueOf(PATIENT), PRIMARY);
+        Allergy archived = stored(PATIENT);
+
+        assertThat(allergies.reactivateAllergy(user, patient, archived)).isFalse();
+
+        verify(allergyDao, never()).activateIfArchived(any(), any());
+    }
+
+    private void allowEveryChart() {
+        SecurityInfoManager rights = createAndRegisterMock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(rights.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldChangeNothing_whenTheAllergyIsAnotherPatients(boolean inactivate) {
@@ -207,12 +275,7 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreNothing_whenNkdaIsOnTheList() {
-        Allergy nkda = new Allergy();
-        nkda.setId(1);
-        nkda.setDemographicNo(PATIENT);
-        nkda.setTypeCode(0);
-        nkda.setDescription("No Known Drug Allergies");
-        when(allergyDao.findActiveAllergies(PATIENT)).thenReturn(List.of(nkda));
+        when(allergyDao.findActiveAllergies(PATIENT)).thenReturn(List.of(noKnownDrugAllergies(PATIENT)));
 
         assertThat(allergies.addAllergy(user, patient, entered())).isFalse();
 

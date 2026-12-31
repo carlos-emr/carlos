@@ -4836,6 +4836,10 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
         assertThat(page.changeToCustomDrug(request, response)).isNull();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(card.getBrandName()).isEqualTo("SYNTHETIC DRUG");
+
+        // The preferences are read for each request by a collaborator that nothing can replace.
+        assertThat(RxCardComposer.class.getDeclaredField("userPropertyDAO").getModifiers())
+                .isEqualTo(java.lang.reflect.Modifier.PRIVATE | java.lang.reflect.Modifier.FINAL);
     }
 
     @Test
