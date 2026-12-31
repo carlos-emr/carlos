@@ -78,7 +78,7 @@ Code that compares the stored generic name or dosage text therefore meets both f
 | Dose, quantity | The instruction text (`drugs.special`, `getFullOutLine()`): prescription preview, print, PDF and fax (`rx/Preview2.jsp`, `form/pdfservlet/FrmCustomedPDFServlet.java`), drug profile and lists, encounter Rx box, CPP, consult request, chart print (`casemgmt/service/CaseManagementPrintPdf.java`, `casemgmt/print/OscarChartPrinter.java`, `commn/service/PdfRecordPrinter.java`), REST summary, eForm tags `current_rx`/`today_rx` | Text the prescriber typed, shown as written. CARLOS adds only the `Qty:`/`Repeats:` suffix |
 | Quantity | Calculated quantity, `prescript/util/RxUtil.java` (`Integer.toString(ceilingUnits())`); derived duration (`setScale(0, FLOOR).toPlainString()`) | Whole numbers |
 | Dose, strength | REST and SOAP number fields (`DrugTo1`, `FavoriteTo1`, `DrugSearchTo1`, `DrugTransfer`) | Serialized as numbers; the server builds no text |
-| Dose | Prevention dose (`prevention/pageUtil/AddPreventionController.java`, `PreventionData.java`, `PreventionPrintPdf.java`, eForm prevention tags) | Stored and shown as typed |
+| Dose | Prevention dose (`prevention/web/PreventionRecordController.java`, `prevention/service/PreventionRecordService.java`, `PreventionData.java`, `PreventionPrintPdf.java`, eForm prevention tags) | Stored and shown as typed |
 | Dose, strength | CDS import (`demographic/cdsimport/service/CdsMedicationPersister.java`) | Source text kept verbatim; the float is set only when it is exact |
 | Rate | `rx/RenalDosing.jsp` | Already `stripTrailingZeros().toPlainString()` |
 

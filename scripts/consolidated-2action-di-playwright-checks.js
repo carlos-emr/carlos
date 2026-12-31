@@ -8,7 +8,7 @@
  *   2. Tickler List view (ViewTicklerMainController, TicklerStatusController, TicklerListController)
  *   3. Messenger Inbox view (MessageListController)
  *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementViewController,
- *      EctDisplayController + subclasses) and Prevention index popup (AbstractPreventionGateController)
+ *      EctDisplayController + subclasses) and Prevention index popup (PreventionPageController)
  *
  * Uses the runWorkflow harness with an owned FAKE-PW synthetic patient and leaves
  * zero database residue on completion. Optional SCREENSHOT_DIR env saves screenshots
