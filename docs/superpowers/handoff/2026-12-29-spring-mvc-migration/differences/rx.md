@@ -88,6 +88,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - A drug that is discontinued without a comment gets an empty comment in the note of the chart, before "Discontinued comment: null". The page always sends the field. Test: `RxDeleteRxControllerDoctorRoleUnitTest`.
   - A recipient of a message who is named with place and group (`999998-1-145-7`) keeps the place; before, only the group was read and the place was 0. Test: `ContactIdentifierUnitTest`.
   - "All messages" below the messages of a patient leads to all messages of this patient, before to the mailbox of the user. Test: `scripts/messenger-mailbox-navigation.test.js`.
+  - `/rx/RxReason`, `/carlosrx/RxReason`: a POST that names neither `addDrugReason` nor `archiveReason` is refused with 400; before, it filed a reason for the drug. Test: `RxPatientWriteAuthorizationUnitTest`.
 
 ## Nothing reaches it
 

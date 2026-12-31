@@ -59,6 +59,7 @@ import java.util.List;
 public final class RxReasonController extends PageSupport {
 
     private static final String METHOD_ARCHIVE_REASON = "archiveReason";
+    private static final String METHOD_ADD_REASON = "addDrugReason";
     private static final String PARAM_DRUG_ID = "drugId";
     private static final String ATTR_DEMO_NO = "demoNo";
     /** The shape of every id this action parses: 1-9 digits, so parseInt cannot overflow. */
@@ -101,12 +102,12 @@ public final class RxReasonController extends PageSupport {
      * names a write ({@code method=addDrugReason} / {@code archiveReason}) is refused with 405.</p>
      *
      * @return {@code "success"} to render SelectReason.jsp, {@code "close"} after a reason is
-     *         added, or {@code NONE} after a 405
+     *         added, or {@code NONE} after a 405 or, for a POST that names neither operation, a 400
      * @throws java.io.IOException when the 405 cannot be sent
      */
     public String execute(HttpServletRequest request, HttpServletResponse response, PageMessages messages) throws java.io.IOException {
         String method = request.getParameter("method");
-        boolean write = METHOD_ARCHIVE_REASON.equals(method) || "addDrugReason".equals(method);
+        boolean write = METHOD_ARCHIVE_REASON.equals(method) || METHOD_ADD_REASON.equals(method);
         if (!"POST".equals(request.getMethod())) {
             if (write) {
                 response.setHeader("Allow", "POST");
@@ -118,7 +119,11 @@ public final class RxReasonController extends PageSupport {
         if (METHOD_ARCHIVE_REASON.equals(method)) {
             return archiveReason(request, response, messages);
         }
-        return addDrugReason(request, response, messages);
+        if (METHOD_ADD_REASON.equals(method)) {
+            return addDrugReason(request, response, messages);
+        }
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+        return NONE;
     }
 
     /** The popup for one of the patient's drugs; reads only. */

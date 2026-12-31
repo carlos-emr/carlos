@@ -265,6 +265,25 @@ class RxPatientWriteAuthorizationUnitTest {
         logActionMock.verifyNoInteractions();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"", "FAKE", "view"})
+    @DisplayName("should file no reason when a POST names neither of the two operations")
+    void shouldRefuseReasonPost_withoutKnownOperation(String method) throws Exception {
+        request.setParameter("method", method);
+        request.setParameter("drugId", "5");
+        request.setParameter("codingSystem", "icd9");
+        request.setParameter("jsonDxSearch", "250");
+
+        assertThat(newController(RxReasonController.class).execute(request, response, PageRequests.messages()))
+                .isEqualTo(PageSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        for (Object dependency : dependencies.values()) {
+            verifyNoInteractions(dependency);
+        }
+        logActionMock.verifyNoInteractions();
+    }
+
     @org.junit.jupiter.api.Test
     @DisplayName("should open the drug-reason popup by GET with patient-level read only")
     void shouldRenderReasonPopup_whenGetNamesReadablePatient() throws Exception {
