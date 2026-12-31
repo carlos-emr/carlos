@@ -62,7 +62,7 @@
     </head>
     <body bgcolor="ivory" bgproperties="fixed" onLoad="setfocus()"
           topmargin="0" leftmargin="0" rightmargin="0">
-    <form method="post" name="schedule" action="${pageContext.request.contextPath}/schedule/DateFinal">
+    <form method="get" name="schedule" action="${pageContext.request.contextPath}/schedule/DateFinal">
 
         <table border="0" width="100%">
             <tr>

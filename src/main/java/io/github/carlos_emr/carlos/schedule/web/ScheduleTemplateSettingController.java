@@ -21,31 +21,21 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
 
 /**
- * Gate action for the schedule template setting entry page.
- * Enforces schedule admin read privilege before forwarding to the JSP view.
+ * First page of the schedule setting, where a provider is chosen.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleTemplateSettingController extends PageSupport {
+@Controller
+public class ScheduleTemplateSettingController {
 
-    /**
-     * Validates schedule admin read privilege for the template setting page.
-     *
-     * @return String {@link #SUCCESS} when access is allowed
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/TemplateSetting")
+    @GetMapping("/schedule/TemplateSetting")
     @RequiresPrivilege("_admin.schedule")
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplatesetting.jsp")
-    public String execute() {
-        return SUCCESS;
+    public String show() {
+        return "schedule/scheduletemplatesetting";
     }
 }

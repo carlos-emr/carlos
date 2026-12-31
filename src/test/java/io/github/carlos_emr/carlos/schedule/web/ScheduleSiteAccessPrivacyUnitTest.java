@@ -44,7 +44,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.ui.ExtendedModelMap;
 
 import io.github.carlos_emr.RscheduleBean;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -136,8 +135,6 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
             // TemplateApplying
-            mockRequest.setMethod("POST");
-            addRequestParameter("provider_no", OTHER_SITE_PROVIDER);
             assertThatThrownBy(() -> weekSetting().show(OTHER_SITE_PROVIDER, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
@@ -170,18 +167,20 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             verifyNoInteractions(mockOverrideService);
 
             // DisplayTemplate
-            addRequestParameter("providerid", OTHER_SITE_PROVIDER);
-            assertThatThrownBy(() -> executeAction(new ScheduleDisplayTemplateController(mockSecurityInfoManager)))
+            assertThatThrownBy(() -> new ScheduleDisplayTemplateController(mockSecurityInfoManager, mockSiteDao)
+                    .show(OTHER_SITE_PROVIDER, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
             // FlipView
-            assertThatThrownBy(() -> executeAction(new ScheduleFlipViewController(mockSecurityInfoManager)))
+            assertThatThrownBy(() -> new ScheduleFlipViewController(mockSecurityInfoManager, mockSiteDao)
+                    .show(OTHER_SITE_PROVIDER, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
             // DateFinal
-            assertThatThrownBy(() -> executeAction(new ScheduleDateFinalController(mockSecurityInfoManager)))
+            assertThatThrownBy(() -> new ScheduleDateFinalController(mockSecurityInfoManager, mockSiteDao)
+                    .show(OTHER_SITE_PROVIDER, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
         }
@@ -193,27 +192,23 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
-            mockRequest.setMethod("POST");
-            addRequestParameter("provider_no", SAME_SITE_PROVIDER);
             assertThat(weekSetting().show(SAME_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
             calendar().apply(weekSettingOf(SAME_SITE_PROVIDER), mockLoggedInInfo, mockRequest, mockResponse, new ExtendedModelMap());
             assertThat(mockRequest.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).as("past the check of the site")
                     .isEqualTo("error.refusal.scheduleTemplateChanged");
             assertThat(new ScheduleDatePopupController(mockSecurityInfoManager, mockSiteDao)
                     .show(SAME_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduledatepopup");
-            assertThat(executeAction(new ScheduleFlipViewController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-            assertThat(executeAction(new ScheduleDateFinalController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ScheduleFlipViewController(mockSecurityInfoManager, mockSiteDao).show(SAME_SITE_PROVIDER, mockLoggedInInfo))
+                    .isEqualTo("schedule/scheduleflipview");
+            assertThat(new ScheduleDateFinalController(mockSecurityInfoManager, mockSiteDao).show(SAME_SITE_PROVIDER, mockLoggedInInfo))
+                    .isEqualTo("schedule/scheduledatefinal");
 
             // Self provider is always allowed without SiteDao lookup
-            addRequestParameter("provider_no", CALLER_PROVIDER);
             assertThat(weekSetting().show(CALLER_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
 
             // Public template allowed on template actions
-            addRequestParameter("providerid", "Public");
-            assertThat(executeAction(new ScheduleDisplayTemplateController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(new ScheduleDisplayTemplateController(mockSecurityInfoManager, mockSiteDao).show("Public", mockLoggedInInfo))
+                    .isEqualTo("schedule/scheduleDisplayTemplate");
         }
     }
 
@@ -244,8 +239,6 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
         try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
 
-            mockRequest.setMethod("POST");
-            addRequestParameter("provider_no", OTHER_SITE_PROVIDER);
             assertThat(weekSetting().show(OTHER_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
 
             // Multisite ON, but caller has no _site_access_privacy
@@ -263,8 +256,8 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
 
             // Missing provider_no on FlipView (prevents JSP fallback to default provider 174)
-            ScheduleFlipViewController flipView = new ScheduleFlipViewController(mockSecurityInfoManager);
-            assertThatThrownBy(() -> executeAction(flipView))
+            ScheduleFlipViewController flipView = new ScheduleFlipViewController(mockSecurityInfoManager, mockSiteDao);
+            assertThatThrownBy(() -> flipView.show(null, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
@@ -275,8 +268,9 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
                     .hasMessage("missing required sec object (_site_access_privacy)");
 
             // Missing providerid on DisplayTemplate
-            ScheduleDisplayTemplateController displayTemplate = new ScheduleDisplayTemplateController(mockSecurityInfoManager);
-            assertThatThrownBy(() -> executeAction(displayTemplate))
+            ScheduleDisplayTemplateController displayTemplate =
+                    new ScheduleDisplayTemplateController(mockSecurityInfoManager, mockSiteDao);
+            assertThatThrownBy(() -> displayTemplate.show(null, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
 

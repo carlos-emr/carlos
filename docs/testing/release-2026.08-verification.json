@@ -17803,7 +17803,7 @@
     "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
       "reason": "A date override uses the selected provider\u2019s rule snapshot. Tomcat session persistence must preserve the rule and restore its independent lock so the next edit can update it.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/RscheduleBeanUnitTest.java"
@@ -17819,7 +17819,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveController.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule snapshot. Opening another provider\u2019s calendar cannot substitute its hours or reclaim its stale cache.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
@@ -17834,7 +17834,7 @@
     "src/main/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCache.java": {
       "reason": "Date overrides use the submitted provider\u2019s rule and calendar. A restored Tomcat session retains the open period, and changes to a populated day notify the session manager so it can replicate the edit.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleControllersTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleDateSaveControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/schedule/web/ScheduleCalendarCacheUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js"
       ],
