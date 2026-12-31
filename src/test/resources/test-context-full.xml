@@ -161,6 +161,8 @@
                 <property name="generateDdl" value="true" />
             </bean>
         </property>
+        <!-- As in spring_jpa.xml: Hibernate must not use the library that checks the rules on forms. -->
+        <property name="validationMode" value="NONE" />
         <property name="jpaProperties">
             <props>
                 <prop key="hibernate.dialect">${hibernate.dialect}</prop>
@@ -506,6 +508,7 @@
         </property>
         <property name="hibernateProperties">
             <props>
+                <prop key="jakarta.persistence.validation.mode">none</prop>
                 <prop key="hibernate.dialect">org.hibernate.dialect.H2Dialect</prop>
                 <prop key="hibernate.show_sql">true</prop>
                 <prop key="hibernate.format_sql">true</prop>

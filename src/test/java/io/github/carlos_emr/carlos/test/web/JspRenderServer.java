@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.utility.tld.ScriptPolicyTag;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.ServletException;
+import jakarta.servlet.SessionTrackingMode;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -294,6 +295,9 @@ public final class JspRenderServer implements AutoCloseable {
             scanner.setScanClassPath(false);
             context.setJarScanner(scanner);
             context.addServletContainerInitializer(new JasperInitializer(), null);
+            // web.xml keeps the session number out of every address, the first one too.
+            context.addServletContainerInitializer(
+                    (_, application) -> application.setSessionTrackingModes(Set.of(SessionTrackingMode.COOKIE)), null);
             Tomcat.initWebappDefaults(context);
             // Match production's compact Jasper output for large JSPs.
             ((Wrapper) context.findChild("jsp")).addInitParameter("mappedfile", "false");
