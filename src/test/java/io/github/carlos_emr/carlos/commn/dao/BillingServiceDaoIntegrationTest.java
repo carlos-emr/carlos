@@ -807,45 +807,6 @@ public class BillingServiceDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Nested
-    @DisplayName("findBillingCodesByFontStyle")
-    class FindBillingCodesByFontStyle {
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return billing codes matching display style")
-        void shouldReturnBillingCodes_matchingDisplayStyle() throws Exception {
-            int displayStyle = 1111;
-
-            BillingService bs1 = createBillingService("service001", "20080101");
-            bs1.setDisplayStyle(displayStyle);
-
-            BillingService bs2 = createBillingService("service001", "20090101");
-            bs2.setDisplayStyle(1112);
-
-            BillingService bs3 = createBillingService("service001", "20100101");
-            bs3.setDisplayStyle(displayStyle);
-
-            dao.persist(bs1);
-            dao.persist(bs2);
-            dao.persist(bs3);
-
-            List<BillingService> result = dao.findBillingCodesByFontStyle(displayStyle);
-
-            assertThat(result).hasSize(2);
-            assertThat(result).containsExactly(bs1, bs3);
-        }
-
-        @Test
-        @Tag("query")
-        @DisplayName("should return empty list when no matching display style")
-        void shouldReturnEmpty_whenNoMatchingDisplayStyle() throws Exception {
-            List<BillingService> result = dao.findBillingCodesByFontStyle(1111);
-
-            assertThat(result).isEmpty();
-        }
-    }
-
-    @Nested
     @DisplayName("findByRegionGroupAndType")
     class FindByRegionGroupAndType {
 

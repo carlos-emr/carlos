@@ -30,7 +30,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 
 <form method="post" name="form1"
-	action="DbManageBillingformService">
+	action="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformService">
 <table width="75%" border="0" cellpadding="3" bgcolor="#9999CC">
 	<tr>
 		<c:forEach var="group" items="${manageBillingformModel.serviceGroups}">

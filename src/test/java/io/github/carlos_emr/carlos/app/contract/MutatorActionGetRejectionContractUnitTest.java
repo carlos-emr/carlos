@@ -398,12 +398,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
                         "_admin.billing",
                         "w"),
-                // Ontario Manage Billing Form add (#7154 D4): creates a billing form and refuses
-                // anything but POST before its privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
-                        "_admin.billing",
-                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -1461,8 +1455,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
-                    // Ontario Manage Billing Form add (#7154 D4), unconditional mutator above.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",

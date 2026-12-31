@@ -11,7 +11,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.billing.web;
+package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,8 +21,7 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Reads the shared three-group billing form. Order validation stays with each
- * controller, because each refuses and reports a wrong order in its own way.
+ * One filled in service code of a form with three groups. The order is as it was typed; the caller checks it.
  *
  * @since 2026-11-06
  */
@@ -63,8 +62,8 @@ public record BillingFormServiceCodeInput(int groupIndex, int rowIndex, String g
      *
      * @param typeId the billing form identifier
      * @param typeName the billing form display name
-     * @param serviceOrder the order validated by the calling controller
-     * @return a new row for the controller's transactional replacement
+     * @param serviceOrder the order as a number
+     * @return a new row
      */
     public CtlBillingService toRow(String typeId, String typeName, int serviceOrder) {
         CtlBillingService row = new CtlBillingService();

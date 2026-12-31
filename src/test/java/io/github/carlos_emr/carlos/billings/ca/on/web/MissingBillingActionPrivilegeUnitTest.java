@@ -11,7 +11,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulatio
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.ManageBillingFormViewModelAssembler;
 import io.github.carlos_emr.DocumentBean;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
@@ -93,11 +92,6 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                         (ActionHarnessFactory) security -> {
                             mockRequest.setMethod("GET");
                             return harness(() -> PageRequests.answer(new ViewBenefitScheduleUploadController(), "execute", security, mockRequest, mockResponse));
-                        }),
-                Arguments.of("ManageBillingFormController", "_admin.billing",
-                        (ActionHarnessFactory) security -> {
-                            ManageBillingFormViewModelAssembler assembler = mock(ManageBillingFormViewModelAssembler.class);
-                            return harness(() -> PageRequests.answer(new ManageBillingFormController(assembler), "execute", security, mockRequest, mockResponse), assembler);
                         }),
                 Arguments.of("ViewBillingOhipSimulationController", "_billing",
                         (ActionHarnessFactory) security -> {

@@ -854,6 +854,7 @@ known operation.
 | `BillingClaimsErrorReportImportService` | Import service | Claims error report upload/import workflow |
 | `BillingClaimsErrorReportParser` | Parser | Fixed-width claims error report parsing |
 | `BillingCodeLookupService` | Service | Legacy billing-code search and admin edit facade |
+| `BillingCodeStyleService` | Service | The styles of the service codes; a deleted one is taken from its codes |
 | `BillingDataLoadException` | Exception | Typed read/load failure with phase and PHI-safe context |
 | `BillingCorrectionRecordService` | Service | Loads correction-record graph and applies operator edits |
 | `BillingCorrectionReviewPreparationService` | Service | Builds correction-review draft state after validation |
@@ -892,7 +893,6 @@ known operation.
 | `BillingStatusLoader` | Loader | Param-normalising facade over `BillingOnClaimLoader` for the status page |
 | `BillingThirdPartyService` | Service | Third-party billing workflow |
 | `BillingThirdPartyRecordService` | Service | Third-party record lifecycle |
-| `CssStyleDeletionService` | Service | Transactional CSS style deletion with billing-service cleanup |
 | `DiagCodeDescriptionPersister` | Persister | Changes the description of a diagnostic code from the search window of a bill |
 | `FeeScheduleImportService` | Service | Schedule of Benefits preview/apply workflow |
 | `FluBillingPersistenceService` | Service | Transactional flu billing header/detail persistence |

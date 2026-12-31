@@ -1,6 +1,8 @@
 old address	parameter=value	new address	old address	firewall
 /PageMonitoringService	method=cancel	/PageMonitoringCancel	-	-
 /PageMonitoringService	method=update	/PageMonitoringUpdate	-	-
+/admin/manageCSSStyles	method=delete	/admin/manageCSSStylesDelete	-	-
+/admin/manageCSSStyles	method=save	/admin/manageCSSStylesSave	-	-
 /billing/CA/BC/BillingCodeNewUpdate	update=Confirm	/billing/CA/BC/BillingCodeNewConfirm	-	-
 /billing/CA/BC/BillingDigNewUpdate	update=Confirm	/billing/CA/BC/BillingDigNewConfirm	-	-
 /billing/CA/BC/ViewBillingReferCodeUpdate	update=Confirm	/billing/CA/BC/BillingReferCodeConfirm	-	-
@@ -19,6 +21,7 @@ old address	parameter=value	new address	old address	firewall
 /billing/CA/ON/BillingShortcutPg2Save	button=Back to Edit	/billing/CA/ON/billingShortcutPg1View	-	-
 /billing/CA/ON/BillingShortcutPg2Save	button=Save and Back	/billing/CA/ON/BillingShortcutPg2SaveAndBack	-	-
 /billing/CA/ON/BillingShortcutPg2Save	submit=Next	/billing/CA/ON/billingShortcutPg2View	-	-
+/billing/CA/ON/ManageBillingLocation	submit=Delete	/billing/CA/ON/ManageBillingLocationDelete	-	-
 /billing/CA/ON/OnAddEdit3rdAddr	action=add(name)	/billing/CA/ON/OnAddEdit3rdAddrAdd	-	-
 /billing/CA/ON/OnAddEdit3rdAddr	submit=Save	/billing/CA/ON/OnAddEdit3rdAddrSave	-	-
 /billing/CA/ON/OnAddEdit3rdAddr	submit=Search	/billing/CA/ON/OnAddEdit3rdAddrSearch	-	-

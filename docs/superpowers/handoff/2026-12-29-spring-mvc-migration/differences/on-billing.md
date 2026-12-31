@@ -70,6 +70,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   code is no longer valid can be deleted (before: "Service code not found in current fee schedule."). The page no longer has the scripts for a code search and a question before the deletion, which no button called. Both changes
   lock the row before they read it, so they do not take back the date that a batch has just stamped into it. Test: `InrBillingRecordServiceUnitTest`, `InrRowPageJspIntegrationTest`. Recordings: the script and the two buttons of
   the window; the answer to a deletion with an invalid code.
+- on-billing-14 `/admin/manageCSSStyles` (styles of the service codes) and `/billing/CA/ON/ManageBillingLocation`. Save and Delete of a style, and Delete of a place, have addresses of their own:
+  `/admin/manageCSSStylesSave`, `/admin/manageCSSStylesDelete`, `/billing/CA/ON/ManageBillingLocationDelete`. The page of the styles no longer has the hidden field `method`, and it no longer fills its editor from the address. A new
+  style stands at its place in the alphabet at once; before, it was the last one until the page was opened again. After a deletion the page of the places is opened again, so a reload no longer asks to send the deletion a second
+  time. That page no longer has the scripts of another page, which no button called. A style that somebody else has just deleted can no longer be brought back by a save. Test: `BillingCodeStyleControllerUnitTest`,
+  `BillingCodeStyleTransactionIntegrationTest`, `BillingLocationControllerUnitTest`, `BillingConfigurationPagesJspIntegrationTest`. Recordings: the forms and the scripts of the two pages; the answer to the deletion of a place (302).
 
 ## Nothing reaches it
 
@@ -85,3 +90,4 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/billing/CA/ON/ViewBillingON3rdPayments` | opened `billingON3rdPayments` | nothing | `/billing/CA/ON/billingON3rdPayments?billingNo=` | none: no page, script or document names it |
 | `/billing/CA/ON/ViewBillingCorrection` | opened `BillingONCorrection` | the entry "Billing Correction" of the Administration, the older correction, the unpaid report | `/billing/CA/ON/BillingONCorrection` with the same parameters | a bookmark; the four links are changed |
 | `/billing/CA/ON/billingON3rdPayments?method=viewPayment` | one payment as JSON | nothing | `/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=` | none: it served the window before `viewPayment_ext` |
+| `/billing/DbManageBillingformAdd`, `…Delete`, `…Dx`, `…Premium`, `…PremiumDelete`, `…Service` | older copies of the addresses below `/billing/CA/ON/` | nothing: the forms stand on `/billing/CA/ON/ManageBillingform` and named the address without its directory | the same names below `/billing/CA/ON/` | none: no page, script or document names them |

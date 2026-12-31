@@ -11,7 +11,7 @@ const source = jsp.match(/<script type="text\/javascript">([\s\S]*?)<\/script\s*
   .replace(/<fmt:message key="([^"]+)"\s*\/>/g, '$1');
 function setup() {
   const nodes = {};
-  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'method', 'example', 'apply-btn',
+  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'example', 'apply-btn',
     'font-size', 'font-style', 'font-variant', 'font-weight', 'text-decoration', 'color', 'background-color']) {
     nodes[id] = {value:'', style:{}, selectedIndex:0, options:[{value:'', text:''}]};
   }
@@ -28,7 +28,22 @@ test('Save preserves a manually entered colour when its picker is empty', () => 
   nodes.styleText.value = 'color:#123456;text-decoration:underline;';
   assert.equal(context.checkfields(), true);
   assert.equal(nodes.styleText.value, 'color:#123456;text-decoration:underline;');
-  assert.equal(nodes.method.value, 'save');
+});
+test('Save and Delete each send the form to an address of their own', () => {
+  assert.match(jsp, /<form action="[^"]*\/admin\/manageCSSStylesSave" method="post"/);
+  assert.match(jsp, /onclick="return deleteStyle\(\);"\s+formaction="[^"]*\/admin\/manageCSSStylesDelete"/);
+});
+test('Delete asks first, and only for a style that is chosen', () => {
+  const {nodes, context} = setup();
+  let answer = true;
+  const questions = [];
+  context.confirm = question => { questions.push(question); return answer; };
+  assert.equal(context.deleteStyle(), false);
+  nodes.style.selectedIndex = 1;
+  assert.equal(context.deleteStyle(), true);
+  answer = false;
+  assert.equal(context.deleteStyle(), false);
+  assert.deepEqual(questions, ['admin.manageCodeStyles.confirmDelete', 'admin.manageCodeStyles.confirmDelete']);
 });
 test('editing a style reads its last declaration without a trailing semicolon', () => {
   const {nodes, context} = setup();
@@ -109,7 +124,7 @@ test('manageCSSStyles binds native swatches through CarlosColourPicker so select
     };
   };
   const nodes = {};
-  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'method', 'example', 'apply-btn',
+  for (const id of ['style', 'styleText', 'styleName', 'editStyle', 'example', 'apply-btn',
     'font-size', 'font-style', 'font-variant', 'font-weight', 'text-decoration', 'color', 'background-color']) {
     nodes[id] = makeTarget();
   }

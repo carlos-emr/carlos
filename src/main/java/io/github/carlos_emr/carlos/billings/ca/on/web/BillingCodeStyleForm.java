@@ -24,48 +24,31 @@
 
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import java.util.Objects;
+
 /**
- * The fields of a request to {@link ManageCssController}.
+ * The editor of a style.
  *
- * @since 2026-12-29
+ * @param selectedStyle the id of the style that is changed or deleted, {@value #NEW} for a new one
+ * @param styleText     the declarations, for example {@code color:red;}
  */
-public class ManageCssForm {
+public record BillingCodeStyleForm(String selectedStyle, String styleName, String styleText) {
 
-    private String styleText = "";
-    private String selectedStyle = "-1";
-    private String editStyle = "-1";
-    private String styleName = "";
+    static final String NEW = "-1";
+    static final BillingCodeStyleForm EMPTY = new BillingCodeStyleForm(NEW, "", "");
 
-    public String getStyleText() {
-        return styleText;
+    public BillingCodeStyleForm {
+        selectedStyle = Objects.toString(selectedStyle, NEW);
+        styleName = Objects.toString(styleName, "");
+        styleText = Objects.toString(styleText, "");
     }
 
-    public void setStyleText(String styleText) {
-        this.styleText = styleText;
+    boolean isNew() {
+        return NEW.equals(selectedStyle);
     }
 
-    public String getSelectedStyle() {
-        return selectedStyle;
-    }
-
-    public void setSelectedStyle(String selectedStyle) {
-        this.selectedStyle = selectedStyle;
-    }
-
-    /** Legacy request field; row selection uses selectedStyle (the database ID) exclusively. */
-    public String getEditStyle() {
-        return editStyle;
-    }
-
-    public void setEditStyle(String editStyle) {
-        this.editStyle = editStyle;
-    }
-
-    public String getStyleName() {
-        return styleName;
-    }
-
-    public void setStyleName(String styleName) {
-        this.styleName = styleName;
+    /** @return {@code null} if the choice is no id */
+    Integer styleId() {
+        return selectedStyle.matches("\\d{1,9}") ? Integer.valueOf(selectedStyle) : null;
     }
 }

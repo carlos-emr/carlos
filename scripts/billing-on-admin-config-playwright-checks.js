@@ -231,7 +231,7 @@ async function workflow(s) {
 
   await s.step('service codes saved on the form replace its groups with the owned and private codes', async () => {
     await manageForm(admin, frame, typeId, 'servicecode');
-    const grid = frame.locator('form[action="DbManageBillingformService"]');
+    const grid = frame.locator('form[action$="/DbManageBillingformService"]');
     h.assert(await grid.locator('input[name="group1"]').inputValue() === 'FAKE Group One', 'The service grid did not load the group names');
     h.assert(await grid.locator('input[name="group1_service0"]').inputValue() === 'A007A', 'The service grid did not load the seeded code');
     await grid.locator('input[name="group1_service0"]').fill(codeA);
@@ -249,7 +249,7 @@ async function workflow(s) {
 
   await s.step('dx codes saved on the form replace its seeded dx row', async () => {
     await manageForm(admin, frame, typeId, 'dxcode');
-    const grid = frame.locator('form[action="DbManageBillingformDx"]');
+    const grid = frame.locator('form[action$="/DbManageBillingformDx"]');
     h.assert(await grid.locator('input[name="diagcode0"]').inputValue() === '000', 'The dx grid did not load the seeded dx');
     await grid.locator('input[name="diagcode0"]').fill(dxA);
     await grid.locator('input[name="diagcode1"]').fill(dxB);
@@ -276,8 +276,8 @@ async function workflow(s) {
   });
 
   await s.step('Add Billing Location adds the owned location to the list', async () => {
-    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action="DbManageBillingLocation"]');
-    const add = frame.locator('form[action="DbManageBillingLocation"]');
+    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action$="/DbManageBillingLocation"]');
+    const add = frame.locator('form[action$="/DbManageBillingLocation"]');
     await add.locator('input[name="location1"]').fill(location);
     await add.locator('input[name="location1desc"]').fill(locationName);
     await navigates(admin, frame, add.locator('input[type="submit"][name="action"]'));
@@ -379,7 +379,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM billingservice WHERE service_code=${h.sqlString(privateCode)}`, '0',
       'The private code was not deleted');
     h.assert(await frame.locator(`#service_code option[value="${privateBare}"]`).count() === 0, 'The deleted code is still offered');
-    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action="DbManageBillingLocation"]');
+    frame = await adminFrame(admin, LOCATION_ROUTE, 'form[action$="/DbManageBillingLocation"]');
     const row = frame.locator('table.table tr', { hasText: locationName });
     const asked = await h.withExpectedDialogs(admin, () => navigates(admin, frame, row.locator('input[type="submit"][value="Delete"]')));
     h.assert(asked.length === 1 && asked[0].text.includes(location), 'Location delete did not confirm the location number');

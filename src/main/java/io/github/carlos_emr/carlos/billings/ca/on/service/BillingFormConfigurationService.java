@@ -43,15 +43,16 @@ import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
  * single {@code @Transactional} boundary so a mid-loop failure rolls every
  * write back rather than leaving the table inconsistent.
  *
- * <p>The controllers parse the request and build the entity objects; this
- * service receives pre-built lists and delegates to the DAOs. Keeps web-
- * layer parsing out of the service while bounding writes atomically.</p>
- *
  * @since 2026-04-30
  */
 @Service
 @Transactional
 public class BillingFormConfigurationService {
+
+    /** What a new form starts with: it can be edited only if each of its groups has a service code. */
+    private static final String FIRST_SERVICE_CODE = "A007A";
+    private static final String FIRST_DIAGNOSIS = "000";
+    private static final String ACTIVE = "A";
 
     private final CtlBillingServiceDao ctlBillingServiceDao;
     private final CtlDiagCodeDao ctlDiagCodeDao;
@@ -134,19 +135,38 @@ public class BillingFormConfigurationService {
     }
 
     /**
-     * Atomically add a new billing-form configuration: 3 service
-     * rows + 1 seed diagnostic-code row + (optionally) a billing-type row.
+     * Adds a form with one service code in each of its groups, one diagnosis and, unless it is "no", a type of bill.
+     *
+     * @return {@code false} if there is a form with this id already; nothing is changed then
      */
-    public void addBillingForm(List<CtlBillingService> services,
-                               CtlDiagCode seedDiagCode,
-                               CtlBillingType optionalBillingType) {
-        for (CtlBillingService cbs : services) {
-            ctlBillingServiceDao.persist(cbs);
+    public boolean add(String typeId, String name, List<String> groupNames, String billType) {
+        if (!ctlBillingServiceDao.findByServiceTypeId(typeId).isEmpty()) {
+            return false;
         }
-        ctlDiagCodeDao.persist(seedDiagCode);
-        if (optionalBillingType != null) {
-            ctlBillingTypeDao.persist(optionalBillingType);
+        int group = 0;
+        for (String groupName : groupNames) {
+            CtlBillingService service = new CtlBillingService();
+            service.setServiceTypeName(name);
+            service.setServiceType(typeId);
+            service.setServiceCode(FIRST_SERVICE_CODE);
+            service.setServiceGroupName(groupName);
+            service.setServiceGroup("Group" + ++group);
+            service.setStatus(ACTIVE);
+            service.setServiceOrder(1);
+            ctlBillingServiceDao.persist(service);
         }
+        CtlDiagCode diagnosis = new CtlDiagCode();
+        diagnosis.setServiceType(typeId);
+        diagnosis.setDiagnosticCode(FIRST_DIAGNOSIS);
+        diagnosis.setStatus(ACTIVE);
+        ctlDiagCodeDao.persist(diagnosis);
+        if (!"no".equals(billType)) {
+            CtlBillingType type = new CtlBillingType();
+            type.setId(typeId);
+            type.setBillType(billType);
+            ctlBillingTypeDao.persist(type);
+        }
+        return true;
     }
 
     /**
@@ -156,6 +176,10 @@ public class BillingFormConfigurationService {
         for (ClinicLocation loc : locations) {
             clinicLocationDao.persist(loc);
         }
+    }
+
+    public void deleteLocation(String locationNo) {
+        clinicLocationDao.removeByClinicLocationNo(locationNo);
     }
 
     /**

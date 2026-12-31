@@ -499,15 +499,12 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         }
     }
 
-
-    public List<BillingService> findBillingCodesByFontStyle(Integer styleId) {
-        String sql = "select bs from BillingService bs where bs.displayStyle = ?1";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, styleId);
-
-        return query.getResultList();
+    @CacheEvict(value = {CacheConfig.BILLING_SERVICES, CacheConfig.CTL_BILLING_CONFIG}, allEntries = true)
+    @Override
+    public void clearDisplayStyle(Integer styleId) {
+        entityManager.createQuery("update BillingService bs set bs.displayStyle = null where bs.displayStyle = ?1")
+                .setParameter(1, styleId).executeUpdate();
     }
-
 
     public List<BillingService> findByRegionGroupAndType(String billRegion, String serviceGroup, String serviceType) {
         Query query = entityManager.createQuery("SELECT b FROM BillingService b, CtlBillingService c" +

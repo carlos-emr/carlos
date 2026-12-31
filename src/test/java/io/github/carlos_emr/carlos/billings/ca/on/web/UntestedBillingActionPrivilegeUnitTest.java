@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFormConfigurationService;
-import io.github.carlos_emr.carlos.commn.dao.ClinicLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingTypeDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,7 +53,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Privilege parity tests for ON billing 2Actions that previously had no test
@@ -115,22 +113,9 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
     Stream<org.junit.jupiter.params.provider.Arguments> actionFactories() {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingLocationController",
-                        (Callable<String>) () -> PageRequests.answer(new ManageBillingLocationController(
-                                mock(ClinicLocationDao.class)), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
                         "BillingOnPaymentController",
                         (Callable<String>) () -> PageRequests.answer(new BillingOnPaymentController(
-                                mockSecurity, mock(BillingOnPaymentViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingLocationSaveController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingLocationSaveController.class), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormAddController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormAddController.class), "execute", mockSecurity, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "ManageBillingFormServiceController",
-                        (Callable<String>) () -> PageRequests.answer(newController(ManageBillingFormServiceController.class), "execute", mockSecurity, mockRequest, mockResponse))
+                                mockSecurity, mock(BillingOnPaymentViewModelAssembler.class)), "execute", mockSecurity, mockRequest, mockResponse))
         );
     }
 
