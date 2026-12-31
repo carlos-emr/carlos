@@ -144,3 +144,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - demographic-37 `/oscarReport/oscarMeasurements/…` (chronic disease reports). For each patient the reading that was observed last in the period decides, of several observed at that time the one entered last, for numbers, blood
   pressures and answers. Before, the one entered last decided: an old result typed in later, or an imported chart, took the place of the newer one, and among readings of the same second one from outside the period could decide.
   Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.
+- demographic-38 `/oscarReport/reportByTemplate/{uploadNewTemplate,uploadChangedTemplate}` (report templates). After a refused file the page shows its text to be put right and saved. Before, it showed the message and the box for the next
+  file. Test: `ReportTemplateLibraryControllerUnitTest`, `ReportByTemplateLayoutJspIntegrationTest`.

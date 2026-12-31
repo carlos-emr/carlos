@@ -191,6 +191,7 @@ public class ReportTemplateLibraryController {
         if (isRefusal(outcome) && submitted != null && !submitted.isBlank()) {
             // What the author typed or uploaded, not the stored text: it can be put right without starting over.
             model.addAttribute("templatexml", submitted);
+            model.addAttribute("opentext", "1");
         }
         return page;
     }

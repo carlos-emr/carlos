@@ -335,7 +335,8 @@ class ReportTemplateLibraryControllerUnitTest {
         ExtendedModelMap model = new ExtendedModelMap();
         controller.uploadNew(file(REFUSED_XML), user, model);
 
-        assertThat(model).containsEntry("message", REFUSAL).containsEntry("templatexml", REFUSED_XML);
+        assertThat(model).containsEntry("message", REFUSAL).containsEntry("templatexml", REFUSED_XML)
+                .containsEntry("opentext", "1");
     }
 
     @ParameterizedTest
@@ -344,7 +345,8 @@ class ReportTemplateLibraryControllerUnitTest {
         ExtendedModelMap model = new ExtendedModelMap();
         controller.uploadNew(content == null ? null : file(content), mock(LoggedInInfo.class), model);
 
-        assertThat(model).containsEntry("message", message).doesNotContainKey("templatexml");
+        assertThat(model).containsEntry("message", message).doesNotContainKey("templatexml")
+                .containsEntry("opentext", null);
         verifyNoInteractions(templates);
     }
 

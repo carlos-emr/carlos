@@ -342,6 +342,19 @@ class ReportByTemplateLayoutJspIntegrationTest {
         assertThat(render("addEditTemplate.jsp").assertOk().document().select("ul.errorMessage")).isEmpty();
     }
 
+    @Test
+    void shouldShowTheTextOfARefusedFile_toBePutRight() throws Exception {
+        String xml = "<reports><report title=\"FAKE &lt;b>\"/></reports>";
+
+        Document html = server.open("/oscarReport/reportByTemplate/uploadNewTemplate")
+                .file("templateFile", "report-template.xml", "text/xml", xml)
+                .render(ReportByTemplateLayoutJspIntegrationTest::signIn).assertOk().document();
+
+        assertThat(html.select("div.alert-danger").text()).contains("Error: Attribute 'description' missing in <report> tag");
+        assertThat(html.select("form[action$=/addTemplate] textarea[name=xmltext]").eachText()).containsExactly(xml);
+        assertThat(html.select("#uploadReportXml")).isEmpty();
+    }
+
     /** Each form of the editor names the operation in its address. */
     @ParameterizedTest
     @CsvSource({"'','',uploadNewTemplate,Upload & Add,Add Template", "'',1,addTemplate,Save,Add Template",
