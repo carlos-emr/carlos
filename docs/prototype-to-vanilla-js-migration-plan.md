@@ -805,7 +805,6 @@ Beyond the three HTTP header-based filters above, several controllers use **quer
 - `MeasurementEntryController` — checks `request.getParameter("ajax")` to return different JSP results
 - `EctSaveEncounterController` — checks `submitMethod=ajax` parameter
 - `CaseManagementEntryController` — checks `ajax` parameter, returns `"issueList_ajax"` result
-- `CreateHl7LabLabelController` — checks `ajaxcall` parameter, besides the header
 
 These parameter-based detections are independent of HTTP headers and will continue working after migration without any changes. However, they are important context: the server-side code was designed for AJAX from the start, and the header-based detection is the critical contract to preserve.
 

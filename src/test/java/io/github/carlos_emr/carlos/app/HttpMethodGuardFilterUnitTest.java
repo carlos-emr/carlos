@@ -942,7 +942,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to ReportReassign (ReportReassignController)")
+        @DisplayName("should block GET to ReportReassign (ReportForwardController)")
         void shouldBlock_forGetToReportReassign() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarMDS/ReportReassign");
@@ -955,10 +955,10 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to Forward (ReportReassignController lab forwarding)")
+        @DisplayName("should block GET to Forward (ReportForwardController)")
         void shouldBlock_forGetToForward() throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ALL/Forward");
+            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ON/Forward");
             when(request.getParameter("method")).thenReturn(null);
 
             filter.doFilter(request, response, chain);
@@ -1357,13 +1357,9 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @CsvSource({
-                "/oscarMDS/ForwardingRules, operation, update",
-                "/oscarMDS/ForwardingRules, operation, clear",
-                "/admin/ForwardingRules, operation, remove",
-                "/admin/ForwardingRules, operation, ''",
                 "/setProviderColour, colour, #123456"
         })
-        void shouldBlockGetAndHead_forForwardingRulesOrColourWrites(String route, String name, String value)
+        void shouldBlockGetAndHead_forColourWrites(String route, String name, String value)
                 throws Exception {
             for (String verb : new String[] {"GET", "HEAD"}) {
                 MockHttpServletResponse res = doFilter(verb, route, name, value);
@@ -1375,8 +1371,6 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @CsvSource({
-                "/oscarMDS/ForwardingRules, operation, update",
-                "/admin/ForwardingRules, operation, update",
                 "/setProviderColour, colour, #123456"
         })
         void shouldPass_forBareViewOrLegitimatePost(String route, String name, String value) throws Exception {

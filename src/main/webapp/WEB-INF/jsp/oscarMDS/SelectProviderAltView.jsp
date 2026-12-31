@@ -78,7 +78,7 @@
             submit.disabled = false;
             alert('<carlos:encode value='${msgFailed}' context="javaScriptBlock"/>');
         };
-        CarlosAjax.request('<%=request.getContextPath()%>/oscarMDS/Forward', {
+        CarlosAjax.request('<%=request.getContextPath()%>/oscarMDS/ReportReassign', {
             method: 'post', postBody: data.toString(), onFailure: failed,
             onSuccess: function (transport) {
                 let receipt;

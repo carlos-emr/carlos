@@ -31,6 +31,8 @@
 
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
@@ -46,7 +48,6 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.commn.model.Provider" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obx" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Obr" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7ObrDao" %>
@@ -54,7 +55,6 @@
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7PidDao" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Pid" %>
-<%@page import="io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link" %>
 <%@page import="io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Message" %>
 <%@ page import="io.github.carlos_emr.MyDateFormat" %>
@@ -70,44 +70,8 @@
 %>
 
 <%
-    String pid = request.getParameter("pid"),
-            sign = request.getParameter("cmd_sign"),
-            save = request.getParameter("cmd_save");
-
+    int pid = ((Hl7Link) request.getAttribute("link")).getId();
     Hl7PidDao pidDao = SpringUtils.getBean(Hl7PidDao.class);
-    Hl7LinkDao linkDao = SpringUtils.getBean(Hl7LinkDao.class);
-
-    if (null != save) {
-        pidDao.saveDocNotes(ConversionUtils.fromIntString(pid), request.getParameter("notes"));
-    }
-    if (null != sign) {
-        Hl7Link h = linkDao.find(Integer.parseInt(pid));
-        if (h != null) {
-            h.setStatus("S");
-            h.setProviderNo((String) session.getAttribute("user"));
-            h.setSignedOn(new java.util.Date());
-            linkDao.merge(h);
-        }
-
-    }
-    if (null == pid) {
-        out.print("<script language=\"JavaScript\">window.close();</script>");
-    }
-    if (request.getParameter("viewed") != null) {
-        Hl7Link h = linkDao.find(Integer.parseInt(pid));
-        if (h != null && !h.getStatus().equals("S")) {
-            h.setStatus("A");
-            linkDao.merge(h);
-        }
-
-    }
-
-    for (Object[] o : pidDao.findSigned(ConversionUtils.fromIntString(pid))) {
-        Hl7Pid hl7_pid = (Hl7Pid) o[0];
-        Hl7Link hl7_link = (Hl7Link) o[1];
-        Provider provider = (Provider) o[2];
-
-        boolean signed = (hl7_link.getStatus() != null && hl7_link.getStatus().equalsIgnoreCase("S"));
 %>
 
 <html>
@@ -118,32 +82,30 @@
     <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/oscar.css">
     <script language="JavaScript">
         window.opener.location.reload();
-
-        function Sign(check) {
-            check.form.submit();
-        }
     </script>
 </head>
 <body>
-<form name="signForm" action="<%= request.getContextPath() %>/lab/CA/BC/ViewReport" method="post">
+<form action="<%= request.getContextPath() %>/lab/CA/BC/SignPathnetReport" method="post">
     <table width="100%" class="DarkBG">
         <tr>
             <td height="40" width="25"></td>
             <td width="50%" align="left"><font color="#4D4D4D"><b><font
                     size="4">oscar<font size="3">PathNET - View Lab Report</font></font></b></font>
             </td>
-            <td align="right" class="Text"
-                nowrap><%=(signed ? (provider.getLastName() != null ? "<b>Signed Off By: </b>" + SafeEncode.forHtml(provider.getFormattedName()) : "<b>Signed Off By Provider No.:</b> " + SafeEncode.forHtml(provider.getProviderNo())) + " on " + SafeEncode.forHtml(String.valueOf(hl7_link.getSignedOn())) : "")%>
-                <input type="checkbox" name="cmd_sign" onclick="Sign(this);"
-                       value="<carlos:encode value='<%= pid %>' context="htmlAttribute"/>" <%=(signed ? "checked disabled" : "")%> /><input
-                        type="hidden" name="pid" value="<carlos:encode value='<%= pid %>' context="htmlAttribute"/>"/>Sign
+            <td align="right" class="Text" nowrap>
+                <c:set var="signed" value="${link.status eq 'S'}"/>
+                <c:if test="${signed}">
+                    <b>Signed Off By: </b><carlos:encode value="${empty signer ? link.providerNo : signer.formattedName}"/>
+                    on <fmt:formatDate value="${link.signedOn}" pattern="yyyy-MM-dd HH:mm:ss"/>
+                </c:if>
+                <input type="hidden" name="pid" value="${link.id}"/>
+                <label><input type="checkbox" onclick="this.form.submit();" ${signed ? 'checked disabled' : ''}/>Sign</label>
             </td>
         </tr>
     </table>
+</form>
     <%
-        }
-
-        Hl7Pid hl7pid = pidDao.find(ConversionUtils.fromIntString(pid));
+        Hl7Pid hl7pid = pidDao.find(pid);
         if (hl7pid != null) {
             Integer age = null;
             if (hl7pid.getDateOfBirth() != null) {
@@ -196,7 +158,7 @@
             }
 
             Hl7ObrDao obrDao = SpringUtils.getBean(Hl7ObrDao.class);
-            for (Hl7Obr hl7obr : obrDao.findByPid(ConversionUtils.fromIntString(pid))) {
+            for (Hl7Obr hl7obr : obrDao.findByPid(pid)) {
                 String fillerOrderNumber = Misc.check(hl7obr.getFillerOrderNumber(), "");
                 int labSeparator = fillerOrderNumber.indexOf('-', 3);
                 String labLabel = labSeparator < 0 ? fillerOrderNumber : fillerOrderNumber.substring(0, labSeparator);
@@ -235,7 +197,7 @@
         <%
             boolean other = true;
             String section = "";
-            for (Object[] o : obrDao.findLabResultsByPid(ConversionUtils.fromIntString(pid))) {
+            for (Object[] o : obrDao.findLabResultsByPid(pid)) {
                 Hl7Obr hl7_obr = (Hl7Obr) o[0];
                 Hl7Obx hl7_obx = (Hl7Obx) o[1];
 
@@ -321,27 +283,22 @@
                 }
                 other = !other;
             }
-
-            for (Object[] o : pidDao.findDocNotes(ConversionUtils.fromIntString(pid))) {
-                Hl7Message hl7_message = (Hl7Message) o[1];
         %>
-        <tr>
-            <td colspan="7"><br>
-                <b>Notes:</b></td>
-        </tr>
-        <tr>
-            <td colspan="7"><textarea name="notes" rows="7"
-                                      style="width: 100%;"><carlos:encode value='<%= Misc.check(hl7_message.getNotes(), "") %>' context="html"/></textarea>
-            </td>
-        </tr>
-        <tr class="LightBG">
-            <td colspan="7" align="right"><input type="submit"
-                                                 name="cmd_save" value="Save"/></td>
-        </tr>
     </table>
+    <%
+        for (Object[] o : pidDao.findDocNotes(pid)) {
+            Hl7Message hl7_message = (Hl7Message) o[1];
+    %>
+    <form action="<%= request.getContextPath() %>/lab/CA/BC/SavePathnetReportNotes" method="post">
+        <input type="hidden" name="pid" value="${link.id}"/>
+        <br>
+        <label for="notes"><b>Notes:</b></label>
+        <textarea id="notes" name="notes" rows="7"
+                  style="width: 100%;"><carlos:encode value='<%= Misc.check(hl7_message.getNotes(), "") %>' context="html"/></textarea>
+        <div class="LightBG" align="right"><input type="submit" value="Save"/></div>
+    </form>
     <%
         }
     %>
-</form>
 </body>
 </html>

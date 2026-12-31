@@ -4,7 +4,7 @@
  * Manual lab entry and the cumulative lab views (coverage plan: lab-manual-entry-cumulative).
  *
  * User path: Schedule ▸ Inbox ▸ Create Lab (oscarMDS/ViewCreateLab popup) ▸ Add Test twice
- * (oscarMDS/ViewCreateLabTest fragments) ▸ Submit to EMR (oscarMDS/SubmitLab, confirm()); then
+ * (oscarMDS/ViewCreateLabTest fragments) ▸ Submit to EMR (oscarMDS/SaveManualLab, confirm()); then
  * the run patient's E-Chart ▸ Lab Result menu ▸ Grid Display (lab/ViewCumulativeLabValues3) ▸ the
  * new lab's date column (lab display) ▸ a test name (lab/CA/ON/ViewLabValues) ▸ Plot
  * (lab/CA/ON/ViewLabValuesGraph and its graph image); and Lab Result menu ▸ Row Display ▸ a test

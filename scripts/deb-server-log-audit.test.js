@@ -461,7 +461,7 @@ const invalidLabPair = [
   'ca.uhn.hl7v2.HL7Exception',
   '  at ca.uhn.hl7v2.parser.XMLParser.parse:181',
   'Caused by: org.xml.sax.SAXParseException',
-  `2026-12-05 18:00:01,101 ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:205) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
+  `2026-12-05 18:00:01,101 ERROR service.LabFileImportService (LabFileImportService.java:122) - [lab-upload ${ownUpload}] Error occurred while processing uploaded lab file: `,
   'java.lang.RuntimeException',
   'Caused by: ca.uhn.hl7v2.HL7Exception',
   'Caused by: org.xml.sax.SAXParseException',

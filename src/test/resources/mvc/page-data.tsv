@@ -219,7 +219,14 @@ io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController	acti
 io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController	fhirBaseUrl:String smartEnabled:boolean	-
 io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController	clientId:String enabled:boolean	-
 io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController	kid:String	-
+io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController	importFiles:List otherType:String type:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController	providerNo:String providerNums:List recipient:String status:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController	accession:String billingNo:String cc:String dob:String firstname:String hin:String id:String labname:String lastname:String pFirstname:String pLastname:String phone:String requestedOn:String sex:String submission:String testCount:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController	labNo:Integer label:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController	chk:List demo_id:Integer notes:String pid:Integer	-
+io.github.carlos_emr.carlos.lab.pageUtil.RequisitionLinkController	demographicNo:String linkReqId:String reqid:Integer rptid:Integer table:String	-
 io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
+io.github.carlos_emr.carlos.mds.pageUtil.ReportForwardController	ajax:String flaggedLabs:String searchProviderNo:String selectedFavorites:String selectedProviders:String status:String	-
 io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String labType:String multiID:String segmentID:Integer status:String	-
 io.github.carlos_emr.carlos.measurements.web.MeasurementDataController	appointmentNo:Integer dateObserved:String instruction:String measurementType:String type:String value:String	-
 io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	group:int groupName:String member:String parentId:int	-

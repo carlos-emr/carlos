@@ -81,7 +81,7 @@
     Those pages open this picker with window.open and keep the lab selection in a form named
     reassignForm with a real action: one hidden flaggedLabs per lab page, or the list's flaggedLabs
     checkboxes. prepSubmit() posts that selection, the Forward List and the Favorites list to the
-    form's own action, from the opener window, in the one contract ReportReassignController reads (the
+    form's own action, from the opener window, in the one contract ReportForwardController reads (the
     one the Inbox already sends):
       flaggedLabs       {"files":["<id>:<TYPE>", ...]}
       selectedProviders {"providers":[...]}
@@ -174,8 +174,8 @@
             selectedProviders: JSON.stringify({providers: providers}),
             selectedFavorites: JSON.stringify({favorites: favorites})
         };
-        // The filters the page posts back to itself (ReportReassignController builds the return URL from them).
-        ["providerNo", "searchProviderNo", "status", "lname", "fname", "hnum"].forEach(function (name) {
+        // The list of reports is shown again with these filters.
+        ["searchProviderNo", "status"].forEach(function (name) {
             var field = source.elements[name];
             if (field && typeof field.value === "string" && field.value !== "") {
                 fields[name] = field.value;

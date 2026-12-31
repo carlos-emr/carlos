@@ -102,7 +102,6 @@
     pageContext.setAttribute("searchProviderNo", searchProviderNo);
     pageContext.setAttribute("demographicNo", demographicNo);
     pageContext.setAttribute("hasDemographicNo", demographicNo != null);
-    pageContext.setAttribute("hasFname", request.getParameter("fname") != null);
     pageContext.setAttribute("hasLabsAndNoDemographicNo", demographicNo == null && labs.size() > 0);
 %>
 
@@ -119,8 +118,13 @@
     <script type="text/javascript" src="${ctx}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
     <script type="text/javascript" src="${ctx}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
 
+    <%-- The filing of the inbox. The functions below replace those of the same name in it. --%>
+    <script type="text/javascript" src="${ctx}/share/javascript/oscarMDSIndex.js"></script>
+
     <fmt:message key="oscarMDS.index.msgNoReports" var="labEmptyTableMessage"/>
     <script type="text/javascript">
+        const ctx = '<carlos:encode value='${ctx}' context="javaScript"/>';
+
         function popupStart(vheight, vwidth, varpage, windowname) {
             var windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
             window.open(varpage, windowname || "helpwindow", windowprops);
@@ -150,18 +154,11 @@
         }
 
         function submitFile() {
-            var aBoxIsChecked = false;
-            var boxes = document.reassignForm.flaggedLabs;
-            if (boxes.length === undefined) {
-                if (boxes.checked) aBoxIsChecked = true;
-            } else {
-                for (var i = 0; i < boxes.length; i++) {
-                    if (boxes[i].checked) aBoxIsChecked = true;
-                }
-            }
-            if (aBoxIsChecked) {
-                document.reassignForm.action = '${ctx}/oscarMDS/FileLabs';
-                document.reassignForm.submit();
+            // A number alone does not say whether it is a laboratory report or a document.
+            const files = Array.from(document.querySelectorAll('input[name="flaggedLabs"]:checked'),
+                box => box.value + ':' + box.dataset.labType);
+            if (files.length > 0) {
+                FileSelectedRows(files);
             }
         }
 
@@ -204,15 +201,6 @@
     <form name="reassignForm" method="post" action="${ctx}/oscarMDS/ReportReassign" id="lab_form">
         <input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo %>' context='htmlAttribute'/>">
         <input type="hidden" name="searchProviderNo" value="<carlos:encode value='<%= searchProviderNo %>' context='htmlAttribute'/>">
-        <c:if test="${not empty param.lname}">
-            <input type="hidden" name="lname" value="<carlos:encode value='${param.lname}' context='htmlAttribute'/>">
-        </c:if>
-        <c:if test="${not empty param.fname}">
-            <input type="hidden" name="fname" value="<carlos:encode value='${param.fname}' context='htmlAttribute'/>">
-        </c:if>
-        <c:if test="${not empty param.hnum}">
-            <input type="hidden" name="hnum" value="<carlos:encode value='${param.hnum}' context='htmlAttribute'/>">
-        </c:if>
         <input type="hidden" name="status" value="<carlos:encode value='<%= ackStatus %>' context='htmlAttribute'/>">
         <input type="hidden" name="selectedProviders">
 
@@ -242,11 +230,6 @@
                 <c:if test="${not hasDemographicNo}">
                     <a class="btn btn-outline-secondary btn-sm" href="${ctx}/oscarMDS/ViewSearch?providerNo=<carlos:encode value='<%= providerNo %>' context='uriComponent'/>">
                         <fmt:message key="oscarMDS.index.btnSearch"/>
-                    </a>
-                </c:if>
-                <c:if test="${hasFname}">
-                    <a class="btn btn-outline-secondary btn-sm" href="${ctx}/lab/ViewDemographicLab?providerNo=<carlos:encode value='<%= providerNo %>' context='uriComponent'/>">
-                        <fmt:message key="oscarMDS.index.btnDefaultView"/>
                     </a>
                 </c:if>
                 <c:if test="${hasLabsAndNoDemographicNo}">

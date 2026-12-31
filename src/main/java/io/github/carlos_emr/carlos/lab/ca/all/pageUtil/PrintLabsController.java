@@ -37,38 +37,42 @@
 
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
+import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.ReportPdfResponse;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
- * @author wrighd
+ * Prints one laboratory report.
  */
-
-@PageController
-public class PrintLabsController extends PageSupport {
+@Controller
+public class PrintLabsController {
     private static final Logger logger = MiscUtils.getLogger();
+
     private final SecurityInfoManager securityInfoManager;
     private final PatientLabRoutingDao patientLabRoutingDao;
 
@@ -77,68 +81,72 @@ public class PrintLabsController extends PageSupport {
         this.patientLabRoutingDao = patientLabRoutingDao;
     }
 
+    /**
+     * The report as a file: RTF if the laboratory sent RTF, otherwise PDF. The button "Print" of a report sends the form
+     * of its page, and links open the same address. If the file cannot be made, the report is shown again and says so.
+     */
     @GetOrPostMapping("/lab/CA/ALL/PrintPDF")
     @RequiresPrivilege("_lab")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-
-        String segmentID = request.getParameter("segmentID");
-        Integer labNo = LabPatientAccess.positiveIdentity(segmentID);
-        if (labNo == null) {
-            logger.warn("PrintLabsController called with invalid segmentID: {}", LogSafe.sanitize(segmentID)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+    public String print(@RequestParam(required = false) String segmentID,
+                        @RequestParam(required = false) String providerNo, LoggedInInfo user,
+                        HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
+        Integer report = LabPatientAccess.positiveIdentity(segmentID);
+        if (report == null) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
         }
         // Resolve the real owner before logging, parsing HL7, setting PDF headers or creating files.
-        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao,
-                LoggedInInfo.getLoggedInInfoFromSession(request), labNo, "HL7");
-
-        LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(request).getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID, request.getRemoteAddr(),
-                LabPatientAccess.auditPatient(patientLabRoutingDao, labNo, "HL7"));
+        LabPatientAccess.requireLab(securityInfoManager, patientLabRoutingDao, user, report, "HL7");
+        LogAction.addLog(user.getLoggedInProviderNo(), LogConst.READ, LogConst.CON_HL7_LAB, segmentID,
+                request.getRemoteAddr(), LabPatientAccess.auditPatient(patientLabRoutingDao, report, "HL7"));
 
         try {
-            response.setHeader("Cache-Control", "no-store");
             MessageHandler handler = Factory.getHandler(segmentID);
-            // Sanitize patient name for Content-Disposition header to prevent header injection (CRLF, quotes)
-            String safeName = handler.getPatientName().replaceAll("[\\r\\n\"\\\\]", "").replaceAll("\\s", "_");
-            if (handler.getHeaders().get(0).equals("CELLPATHR")) {//if it is a VIHA RTF lab
-                response.setContentType("text/rtf");  //octet-stream
-                response.setHeader("Content-Disposition", "attachment; filename=\"" + safeName + "_LabReport.rtf\"");
-                LabPDFCreator pdf = new LabPDFCreator(request, response.getOutputStream());
-                pdf.printRtf();
+            // A line break or a quotation mark in the name of the patient would end the header.
+            String patient = handler.getPatientName().replaceAll("[\\r\\n\"\\\\]", "").replaceAll("\\s", "_");
+            if ("CELLPATHR".equals(handler.getHeaders().getFirst())) {
+                sendRtf(response, patient, segmentID, providerNo);
             } else {
-                response.setContentType("application/pdf");  //octet-stream
-                response.setHeader("Content-Disposition", "attachment; filename=\"" + safeName + "_LabReport.pdf\"");
-
-                //first write to a file
-                File f = io.github.carlos_emr.carlos.utility.PathValidationUtils.createSecureTempFile("labReport", ".pdf");
-                try {
-                    LabPDFCreator pdf;
-                    try (FileOutputStream fos = new FileOutputStream(f)) {
-                        pdf = new LabPDFCreator(request, fos);
-                        pdf.printPdf();
-                    }
-                    pdf.addEmbeddedDocuments(f, response.getOutputStream());
-                } finally {
-                    if (f.exists() && !f.delete()) {
-                        f.deleteOnExit();
-                        logger.warn("Failed to delete temporary lab report PDF for segmentID {}; scheduled deletion on JVM exit", LogSafe.sanitizeObject(labNo));
-                    }
-                }
+                ReportPdfResponse.write(response, "attachment; filename=\"" + patient + "_LabReport.pdf\"",
+                        output -> writePdf(output, segmentID, providerNo));
             }
-        } catch (IOException ioe) {
-            logger.error("IOException occurred inside PrintLabsController: {}", LogSafe.exceptionTrace(ioe));
-            request.setAttribute("printError", Boolean.valueOf(true));
-            return "error";
-        } catch (Exception e) {
-            logger.error("Unknown Exception occurred inside PrintLabsController: {}", LogSafe.exceptionTrace(e));
-            request.setAttribute("printError", Boolean.valueOf(true));
-            return "error";
+            return null;
+        } catch (IOException | RuntimeException failure) {
+            logger.error("The laboratory report {} cannot be printed: {}", report, LogSafe.exceptionTrace(failure));
+            if (response.isCommitted()) {
+                // A part of the file is on its way: only a cut connection tells the browser that the rest is missing.
+                throw failure;
+            }
+            model.addAttribute("printError", true);
+            return "lab/CA/ALL/labDisplay";
         }
-
-        return null;
-
     }
 
+    /** The headers follow the finished file, so that no error page goes out as a file of the patient. */
+    private static void sendRtf(HttpServletResponse response, String patient, String report, String providerNo)
+            throws IOException {
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        new LabPDFCreator(file, report, providerNo).printRtf();
 
+        response.setHeader("Cache-Control", "no-store");
+        response.setContentType("text/rtf");
+        response.setHeader("Content-Disposition", "attachment; filename=\"" + patient + "_LabReport.rtf\"");
+        response.setContentLength(file.size());
+        file.writeTo(response.getOutputStream());
+    }
+
+    /** The report itself, followed by the documents that the laboratory sent with it. */
+    private static void writePdf(OutputStream output, String report, String providerNo) throws IOException {
+        File main = PathValidationUtils.createSecureTempFile("labReport", ".pdf");
+        try {
+            LabPDFCreator creator;
+            try (OutputStream file = Files.newOutputStream(main.toPath())) {
+                creator = new LabPDFCreator(file, report, providerNo);
+                creator.printPdf();
+            }
+            creator.addEmbeddedDocuments(main, output);
+        } finally {
+            Files.deleteIfExists(main.toPath());
+        }
+    }
 }

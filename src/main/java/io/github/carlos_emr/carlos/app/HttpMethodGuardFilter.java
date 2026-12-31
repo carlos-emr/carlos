@@ -127,8 +127,8 @@ public class HttpMethodGuardFilter implements Filter {
             // every one of those forms answer 405 (#3335). Their writes go to AddMeasurementType,
             // AddMeasuringInstruction and AddMeasurementGroup, which the "add" prefix still blocks.
             "rbtaddtogroup",          // RBTAddToGroupController (starts with "rbt", not "add")
-            "reportreassign",         // ReportReassignController (reassigns lab reports to other providers)
-            "forward",                // ReportReassignController (lab/MDS forwarding — same mutator class, 4 URLs)
+            "reportreassign",         // ReportForwardController (forwards reports of the inbox to other providers)
+            "forward",                // ReportForwardController (the same from the page of one report)
             "rxinteractionwarninglevel",
             "demographicextservice",
             "redisplaymessages",
@@ -215,8 +215,6 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
                     "numerator0", "numerator1", "numerator2", "numerator3", "numerator4", "numerator5",
                     "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
-            Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
-            Map.entry("/admin/ForwardingRules", Set.of("operation")),
             // The colour window: a bare GET opens it, the value saves it (#7110).
             Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/report/ViewReportFormConfig", Set.of("submit")),

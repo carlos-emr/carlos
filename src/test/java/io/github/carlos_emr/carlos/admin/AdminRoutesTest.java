@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.admin;
 
-import io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRulesController;
 import io.github.carlos_emr.carlos.admin.web.LoginRecordController;
 import io.github.carlos_emr.carlos.admin.web.LookupListController;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
@@ -62,7 +61,6 @@ class AdminRoutesTest {
     private static final String LOOKUP_LIST_MANAGER_FRAGMENT =
             "/WEB-INF/jsp/admin/lookUpLists/manageLookUpLists.jsp";
     private static final String LOOKUP_LIST_ITEM_FRAGMENT = "/WEB-INF/jsp/admin/lookUpLists/lookupList.jsp";
-    private static final String LAB_FORWARDING_RULES_JSP = "/WEB-INF/jsp/admin/labforwardingrules.jsp";
     private static final Pattern C_IMPORT_URL_PATTERN = Pattern.compile(
             "<c:import\\b[^>]*\\burl\\s*=\\s*\"([^\"]+)\"",
             Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
@@ -132,17 +130,6 @@ class AdminRoutesTest {
                 .contains("objectName=\"_admin,_admin.userAdmin\" rights=\"w\"")
                 .as("result-only JSP should not load unused global JavaScript helpers")
                 .doesNotContain("/js/global.js");
-    }
-
-    @Test
-    @DisplayName("lab forwarding rules admin link should render the migrated WEB-INF JSP")
-    void shouldRenderMigratedWebInfJsp_forLabForwardingRulesAction() {
-        PageRoutes.Route route = PageRoutes.of("/admin/labForwardingRules");
-
-        assertThat(route.controllerType()).isEqualTo(ViewLabForwardingRulesController.class);
-        assertThat(route.page("success"))
-                .as("/admin/labForwardingRules should render the admin lab forwarding UI")
-                .isEqualTo(LAB_FORWARDING_RULES_JSP);
     }
 
     private static String readProjectFile(Path relativePath) throws Exception {

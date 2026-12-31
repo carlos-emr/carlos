@@ -50,7 +50,7 @@ ERROR service.BillingReviewLoader (BillingReviewLoader.java:110)
 ERROR service.BillingOnReviewDiagPersister (BillingOnReviewDiagPersister.java:104)
 ERROR reportByTemplate.SQLReporter (SQLReporter.java:215) @LegacyJdbcQuery.validateReportSelectQuery :: java.sql.SQLException
 ERROR pageUtil.LabUploadController (LabUploadController.java:219) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
-ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:205) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
+ERROR service.LabFileImportService (LabFileImportService.java:122) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
 ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:201)
 ERROR pageUtil.RhImmuneGlobulinController (RhImmuneGlobulinController.java:114) @FrmRecordHelp.saveFormRecord :: java.sql.SQLException
 ERROR pageUtil.DownloadPatientLettersController (DownloadPatientLettersController.java:94) @ManageLetters.getReportData :: java.lang.NumberFormatException
@@ -92,7 +92,7 @@ ERROR action.EmailComposeController (EmailComposeController.java:314) @EmailComp
 ERROR service.FormArchiveImportService (FormArchiveImportService.java:121) @JDBCUtil.validateImportFormTable :: io.github.carlos_emr.carlos.util.JDBCUtil$XmlImportException
 ERROR managers.EmailManager (EmailManager.java:157) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException org.springframework.mail.MailSendException
 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) @Hl7XmlMessageValidator.requireNoDocumentType :: ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
-ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:212) @PhsStarHandler.parse :: java.lang.RuntimeException ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
+ERROR service.LabFileImportService (LabFileImportService.java:122) @PhsStarHandler.parse :: java.lang.RuntimeException ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException
 ERROR hospitalReportManager.PrintHRMReportController (PrintHRMReportController.java:153) @HRMPDFCreator.printPdf :: io.github.carlos_emr.carlos.utility.PDFGenerationException java.io.IOException
 ERROR actions.AddEFormController (AddEFormController.java:214) @DocumentManagerImpl.moveDocument :: java.lang.RuntimeException
 ERROR mvc.IncidentLog (IncidentLog.java:80) @CaseManagementNoteDAOImpl.saveNote :: org.hibernate.exception.JDBCConnectionException java.sql.SQLTransientConnectionException

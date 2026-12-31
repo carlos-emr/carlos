@@ -3,8 +3,6 @@ package io.github.carlos_emr.carlos.lab.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billing.CA.BC.dao.Hl7LinkDao;
-import io.github.carlos_emr.carlos.billing.CA.BC.model.Hl7Link;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
@@ -30,37 +28,23 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
-    @ValueSource(strings = {"demographic_no", "demographicNo", "pid"})
-    void shouldRespectPatientAccess_whenViewingOrUpdatingResults(String parameter) throws Exception {
+    @ValueSource(strings = {"demographic_no", "demographicNo"})
+    void shouldRespectPatientAccess_whenViewingResults(String parameter) throws Exception {
         var actor = mock(LoggedInInfo.class);
         var request = new MockHttpServletRequest();
-        request.setMethod("POST");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
         request.setParameter("demographic_no", "42");
         request.setParameter("demographicNo", "42");
-        request.setParameter("pid", "16");
         var security = createAndRegisterMock(SecurityInfoManager.class);
-        String operation = "pid".equals(parameter) ? "w" : "r";
-        when(security.hasPrivilege(actor, "_lab", operation, null)).thenReturn(true);
-        when(security.hasPrivilege(actor, "_lab", operation, "42")).thenReturn(true);
+        when(security.hasPrivilege(actor, "_lab", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(actor, "_lab", "r", "42")).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, 42)).thenReturn(true, false);
-        var link = new Hl7Link();
-        link.setDemographicNo(42);
-        when(createAndRegisterMock(Hl7LinkDao.class).find(16)).thenReturn(link);
         var response = new MockHttpServletResponse();
-        PageSupport action = switch (parameter) {
-            case "demographic_no" -> newController(ViewCumulativeLabValuesController.class);
-            case "demographicNo" -> newController(ViewDisplayLabValueController.class);
-            default -> newController(ViewLabBcReportController.class);
-        };
+        PageSupport action = "demographic_no".equals(parameter) ? newController(ViewCumulativeLabValuesController.class)
+                : newController(ViewDisplayLabValueController.class);
         assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
-        if ("pid".equals(parameter)) {
-            link.setDemographicNo(0);
-            assertThat(PageRequests.call(action, "execute", request, response)).isEqualTo(PageSupport.SUCCESS);
-        }
-        link.setDemographicNo(43);
-        if (!"pid".equals(parameter)) request.setParameter(parameter, "43");
+        request.setParameter(parameter, "43");
         assertThatThrownBy(() -> PageRequests.call(action, "execute", request, response)).isInstanceOf(SecurityException.class);
     }
 

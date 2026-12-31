@@ -146,8 +146,7 @@ class UploadActionBindingSecurityUnitTest {
                 // Sends the files of the outbox to the Ministry; it receives none.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/AutomaticUploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java"
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java"
         );
     }
 
@@ -162,9 +161,6 @@ class UploadActionBindingSecurityUnitTest {
                 // Letter template upload (issue #3963): set through withUploadedFiles only.
                 binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFile", File.class),
                 binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFiles", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesContentType", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesFileName", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),

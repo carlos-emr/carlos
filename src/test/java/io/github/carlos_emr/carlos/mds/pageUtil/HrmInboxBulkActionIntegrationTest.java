@@ -23,6 +23,9 @@
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.ArgumentMatchers.any;
@@ -43,6 +46,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController;
+import io.github.carlos_emr.carlos.lab.service.ReportForwardingService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -202,16 +206,13 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         when(security.hasPrivilege(user, "_hrm", "r", String.valueOf(PATIENT))).thenReturn(true);
     }
 
-    private String selected() {
-        return "{\"files\":[\"" + reportId + ":HRM\"]}";
+    private void forwardTo(String providerNo) {
+        forward(reportId, providerNo);
     }
 
-    private void forwardTo(String providerNo) {
-        request.setRequestURI("/carlos/oscarMDS/ReportReassign");
-        request.setParameter("ajax", "yes");
-        request.setParameter("flaggedLabs", selected());
-        request.setParameter("selectedProviders", "{\"providers\":[\"" + providerNo + "\"]}");
-        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute(request, response);
+    private void forward(int report, String providerNo) {
+        new ReportForwardingService(security, patientLinks, providerDao, favoritesDao)
+                .forward(List.<String[]>of(new String[]{String.valueOf(report), "HRM"}), List.of(providerNo), user);
     }
 
     /** The Inbox's Send to MRP for the report, naming {@link #PATIENT}, whose MRP is {@link #MRP}. */
@@ -252,7 +253,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
-        request.setParameter("flaggedLabs", selected());
+        request.setParameter("flaggedLabs", "{\"files\":[\"" + reportId + ":HRM\"]}");
         new FileLabsController().fileSelection(user, request, response);
     }
 
@@ -283,8 +284,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
 
         forwardTo(RECIPIENT);
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(inInboxOf(RECIPIENT)).isTrue();
         assertThat(inInboxOf(ACTING_PROVIDER)).isTrue();
         assertThat(hasLabRoutingRow()).as("a lab routing row for a hospital report").isFalse();
@@ -306,10 +305,8 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     void shouldKeepReportUnclaimed_whenForwardedToANumberNoProviderHas() throws Exception {
         routedTo(UNCLAIMED);
 
-        forwardTo(NO_SUCH_PROVIDER);
+        assertThatIllegalArgumentException().isThrownBy(() -> forwardTo(NO_SUCH_PROVIDER));
 
-        assertThat(response.getStatus()).isEqualTo(400);
-        assertThat(response.getContentAsString()).contains("\"success\":false");
         assertThat(routingRows()).extracting(HRMDocumentToProvider::getProviderNo).containsExactly(UNCLAIMED);
         assertThat(inInboxOf(UNCLAIMED)).as("the report is still in the unclaimed inbox").isTrue();
     }
@@ -322,8 +319,6 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         when(user.getLoggedInProvider()).thenReturn(new Provider(ACTING_PROVIDER, "Synthetic", "doctor", "F", "", "Hrm"));
 
         forwardTo(RECIPIENT);
-        response.setCommitted(false);
-        response.reset();
         file();
 
         List<OscarLog> rows = auditRows();
@@ -355,14 +350,13 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    @DisplayName("Forward is refused with 403 and routes nothing without HRM write access")
+    @DisplayName("Forward is refused and routes nothing without HRM write access")
     void shouldRouteNothing_whenForwardingUserLacksHrmWrite() throws Exception {
         routedTo(ACTING_PROVIDER);
         when(security.hasPrivilege(user, "_hrm", "w", null)).thenReturn(false);
 
-        forwardTo(RECIPIENT);
+        assertThatThrownBy(() -> forwardTo(RECIPIENT)).isInstanceOf(SecurityException.class);
 
-        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(inInboxOf(RECIPIENT)).isFalse();
     }
 
@@ -370,14 +364,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     @DisplayName("Forward of a report that does not exist fails and creates no routing row")
     void shouldCreateNoRoutingRow_whenForwardedReportDoesNotExist() throws Exception {
         int missing = reportId + 100_000;
-        request.setRequestURI("/carlos/oscarMDS/ReportReassign");
-        request.setParameter("ajax", "yes");
-        request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
-        request.setParameter("selectedProviders", "{\"providers\":[\"" + RECIPIENT + "\"]}");
 
-        new ReportReassignController(security, favoritesDao, patientLinks, providerDao).execute(request, response);
+        assertThatIllegalStateException().isThrownBy(() -> forward(missing, RECIPIENT));
 
-        assertThat(response.getStatus()).isEqualTo(500);
         assertThat(routingRowsOf(missing)).isEmpty();
     }
 

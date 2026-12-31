@@ -65,13 +65,6 @@ public class Hl7PidDao extends AbstractDaoImpl<Hl7Pid> {
         return query.getResultList();
     }
 
-    public List<Object[]> findSigned(Integer pid) {
-        String sql = "SELECT hl7_pid, hl7_link, provider FROM Hl7Pid hl7_pid, Hl7Link hl7_link, Provider provider WHERE hl7_pid.id = hl7_link.id AND provider.providerNo = hl7_link.providerNo AND hl7_pid.id = :pid";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter("pid", pid);
-        return query.getResultList();
-    }
-
     public List<Object[]> findDocNotes(Integer pid) {
         String sql = "SELECT hl7_pid, hl7_message FROM Hl7Pid hl7_pid, Hl7Message hl7_message WHERE hl7_pid.id = :pid AND hl7_pid.messageId = hl7_message.id";
         Query query = entityManager.createQuery(sql);

@@ -102,26 +102,6 @@ if ( request.getParameter("searchProviderNo") == null || request.getParameter("s
 </head>
 
 
-<script type="text/javascript" charset="utf-8">
-    jQuery(function () {
-        jQuery("#createLabel").click(function () {
-            jQuery.ajax({
-                type: "POST",
-                url: '<%=request.getContextPath()%>' + "/lab/CA/ALL/createLabLabel",
-                dataType: "json",
-                data: {
-                    lab_no: jQuery("#labNum").val(),
-                    accessionNum: jQuery("#accNum").val(),
-                    label: jQuery("#label").val()
-                },
-                success: function (data) {
-                    jQuery("#labelspan").html(data.label);
-                }
-            });
-        });
-    });
-
-</script>
 <script language="JavaScript">
     // Refresh only this MDS report after the matching popup confirms persistence.
     if (typeof BroadcastChannel !== 'undefined') {
@@ -156,11 +136,6 @@ if ( request.getParameter("searchProviderNo") == null || request.getParameter("s
         var page = varpage;
         windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes";
         var popup = window.open(varpage, windowname, windowprops);
-    }
-
-    function submitLabel(lblval) {
-        document.forms['labLabelForm'].label.value = document.forms['acknowledgeForm'].label.value;
-
     }
 </script>
 

@@ -56,7 +56,7 @@
  * KNOWN DEFECTS (docs/ui-tests/app-findings-log.md):
  *   184  (fixed, #4558) Forward from these pages could not be completed: SelectProvider.jsp had no Submit
  *        button, the picker looked its opener's form up under another name, the form carried plain id
- *        lists where ReportReassignController reads JSON, and the server redirected a page post to
+ *        lists where the server reads JSON, and it redirected a page post to
  *        "<route>&providerNo=..." (no "?"), which is not a route.
  *   194  (fixed, #4567) MDS display threw on every lab: MdsMSHDaoImpl.findMdsSementDataById built invalid
  *        HQL, MDSSegmentData swallowed the exception, and SegmentDisplay.jsp dereferenced the providers
@@ -594,7 +594,7 @@ async function workflow(s, mode = modeFrom(process.env.LEGACY_LAB_TYPE)) {
           + '(the picker looks its opener\'s form up under another name)');
         h.assert(await pickerClosed, `The provider picker opened from the ${lab.title} page stayed open after Forward`);
 
-        // The one contract ReportReassignController reads; the pre-#4558 form posted bare id lists here.
+        // The one contract ReportForwardController reads; the pre-#4558 form posted bare id lists here.
         const body = new URLSearchParams(request.postData() || '');
         const parsed = (name, key) => {
           try { return JSON.parse(body.get(name))[key]; } catch (error) { return undefined; }
