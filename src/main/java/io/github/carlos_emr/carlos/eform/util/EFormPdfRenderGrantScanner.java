@@ -23,6 +23,7 @@
  */
 package io.github.carlos_emr.carlos.eform.util;
 
+import io.github.carlos_emr.carlos.eform.EFormStampSigner;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
 import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
 import io.github.carlos_emr.carlos.eform.data.EForm;
@@ -410,12 +411,10 @@ final class EFormPdfRenderGrantScanner {
     private static String resolveStampProviderDigits(EForm eForm, List<EFormValue> values) {
         if (values != null) {
             for (EFormValue value : values) {
-                if (value != null && "current_user_id".equals(value.getVarName())) {
+                if (value != null && EFormStampSigner.FIELD.equals(value.getVarName())) {
                     String raw = value.getVarValue();
-                    if (raw != null && !raw.isBlank()) {
-                        String trimmed = raw.trim();
-                        return EFormRenderLoopbackSupport.isAsciiDigits(trimmed) ? trimmed : null;
-                    }
+                    return eForm != null && EFormStampSigner.trusted(raw, eForm.getStampSigner(), eForm.getProviderNo())
+                            && EFormRenderLoopbackSupport.isAsciiDigits(raw) ? raw : null;
                 }
             }
         }

@@ -52,7 +52,6 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -73,7 +72,24 @@ public class EctDisplayAction extends ActionSupport {
 
     private static Logger logger = MiscUtils.getLogger();
 
-    private static HashMap<String, String> Actions = null;
+    private static final Map<String, String> ACTIONS = Map.ofEntries(
+            Map.entry("labs", "/encounter/displayLabs"),
+            Map.entry("forms", "/encounter/displayForms"),
+            Map.entry("msgs", "/encounter/displayMessages"),
+            Map.entry("eforms", "/encounter/displayEForms"),
+            Map.entry("docs", "/encounter/displayDocuments"),
+            Map.entry("measurements", "/encounter/displayMeasurements"),
+            Map.entry("tickler", "/encounter/displayTickler"),
+            Map.entry("Dx", "/encounter/displayDisease"),
+            Map.entry("preventions", "/encounter/displayPrevention"),
+            Map.entry("consultation", "/encounter/displayConsultation"),
+            Map.entry("allergies", "/encounter/displayAllergy"),
+            Map.entry("unresolvedIssues", "/encounter/displayIssues"),
+            Map.entry("resolvedIssues", "/encounter/displayIssues"),
+            Map.entry("Rx", "/encounter/displayRx"),
+            Map.entry("success", "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp"),
+            Map.entry("error", "/WEB-INF/jsp/encounter/LeftNavBarError.jsp"),
+            Map.entry("HRM", "/encounter/displayHRM"));
     protected static final String ELLIPSES = "...";
     protected static final int MAX_LEN_TITLE = 48;
     protected static final int CROP_LEN_TITLE = 45;
@@ -121,30 +137,6 @@ public class EctDisplayAction extends ActionSupport {
     public EctDisplayAction(SecurityInfoManager securityInfoManager) {
         super();
         this.securityInfoManager = securityInfoManager;
-        if (Actions == null) {
-            Actions = new HashMap<String, String>();
-            Actions.put("labs", "/encounter/displayLabs");
-            Actions.put("forms", "/encounter/displayForms");
-            Actions.put("msgs", "/encounter/displayMessages");
-            Actions.put("eforms", "/encounter/displayEForms");
-            Actions.put("docs", "/encounter/displayDocuments");
-            Actions.put("measurements", "/encounter/displayMeasurements");
-            Actions.put("tickler", "/encounter/displayTickler");
-            Actions.put("Dx", "/encounter/displayDisease");
-            Actions.put("preventions", "/encounter/displayPrevention");
-            Actions.put("consultation", "/encounter/displayConsultation");
-            Actions.put("allergies", "/encounter/displayAllergy");
-            Actions.put("unresolvedIssues", "/encounter/displayIssues");
-            Actions.put("resolvedIssues", "/encounter/displayIssues");
-            Actions.put("Rx", "/encounter/displayRx");
-            Actions.put("success", "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp");
-            Actions.put("error", "/WEB-INF/jsp/encounter/LeftNavBarError.jsp");
-            Actions.put("HRM", "/encounter/displayHRM");
-
-            if (logger.isDebugEnabled()) {
-                logger.debug("Instantiated encounter display actions: " + Actions);
-            }
-        }
     }
 
     
@@ -592,7 +584,7 @@ public class EctDisplayAction extends ActionSupport {
         request.setAttribute("cmd", remainingCmds);
         int pos = remainingCmds.indexOf(' ');
         String forward = pos > -1 ? remainingCmds.substring(0, pos) : remainingCmds;
-        if (Actions.get(forward) == null) {
+        if (ACTIONS.get(forward) == null) {
             MiscUtils.getLogger().error("forward not found, returning error");
             return "error";
         }
@@ -615,7 +607,7 @@ public class EctDisplayAction extends ActionSupport {
         // "XMLHttpRequest, OWASP CSRFGuard Project" and an equals check would take the
         // forward() path that truncates the very response this branch exists to protect.
         if ("success".equals(forward) && RequestNegotiation.isAjax(request)) {
-            String jspPath = Actions.get("success");
+            String jspPath = ACTIONS.get("success");
             request.getRequestDispatcher(jspPath).include(request, response);
             return NONE;
         }

@@ -96,6 +96,7 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(FormsManager.class, mock(FormsManager.class));
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10001))).thenReturn(true);
         registerMock(PdfPreviewCapabilityService.class, mock(PdfPreviewCapabilityService.class));
         when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(allowed);
 
@@ -112,7 +113,7 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         when(emailComposeManager.getAllSenderAccounts()).thenReturn(List.of());
 
         response = new MockHttpServletResponse();
-        request = new MockHttpServletRequest("GET", "/admin/ManageEmails");
+        request = new MockHttpServletRequest("POST", "/admin/ManageEmails");
         request.setSession(new MockHttpSession());
         request.addParameter("logId", "5");
         request.addHeader("Accept-Language", "fr-CA,fr;q=0.9");
@@ -266,5 +267,30 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> resend(log, anyThrowableLogged))
                 .isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("emailErrorMessage")).isNull();
+    }
+
+    @Test
+    void shouldRefuseResend_whenRequestIsGet() {
+        prepareResend(true);
+        request.setMethod("GET");
+        resend(new ArrayList<>(), new boolean[1]);
+        assertThat(response.getStatus()).isEqualTo(405);
+        verify(emailComposeManager, never()).prepareEmailForResend(any(), anyInt());
+    }
+
+    @Test
+    void shouldDenyResend_whenPatientIsLocked() {
+        prepareResend(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10001))).thenReturn(false);
+        assertThatThrownBy(() -> resend(new ArrayList<>(), new boolean[1])).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
+    }
+
+    @Test
+    void shouldDenyResend_whenOnlyEmailPrivilegesGranted() {
+        prepareResend(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.email"), anyString(), nullable(String.class))).thenReturn(false);
+        assertThatThrownBy(() -> resend(new ArrayList<>(), new boolean[1])).isInstanceOf(SecurityException.class);
+        verify(emailComposeManager, never()).prepareEmailForResend(any(), anyInt());
     }
 }

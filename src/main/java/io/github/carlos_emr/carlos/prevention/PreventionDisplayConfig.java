@@ -79,8 +79,7 @@ public class PreventionDisplayConfig {
     private Map<String, List<String>> historicalNames = Map.of();
     private Map<String, HistoricalType> confirmedHistory = Map.of();
 
-    private HashMap<String, Map<String, Object>> configHash = null;
-    private ArrayList<Map<String, Object>> configList = null;
+    private volatile List<Map<String, Object>> configList;
 
     static CVCImmunizationDao cvcImmunizationDao = SpringUtils.getBean(CVCImmunizationDao.class);
     static CVCMedicationDao cvcMedicationDao = null;
@@ -94,22 +93,24 @@ public class PreventionDisplayConfig {
 
     // The loader creates prevList before it builds the history mappings. A second
     // chart request must wait for both before evaluating reminders.
-    public static synchronized PreventionDisplayConfig getInstance() {
-        if (preventionDisplayConfig.prevList == null) {
-            preventionDisplayConfig.loadPreventions();
+    public static PreventionDisplayConfig getInstance() {
+        synchronized (preventionDisplayConfig) {
+            if (preventionDisplayConfig.prevList == null) {
+                preventionDisplayConfig.loadPreventions();
+            }
         }
         return preventionDisplayConfig;
     }
 
-    public ArrayList<HashMap<String, String>> getPreventions() {
+    public synchronized ArrayList<HashMap<String, String>> getPreventions() {
         if (prevList == null) {
             loadPreventions();
         }
-        return prevList;
+        return prevList.stream().map(HashMap::new).collect(Collectors.toCollection(ArrayList::new));
     }
 
     /** The choice for a new entry. Reads and edits keep the stored prevention type. */
-    public String preferredName(String name) {
+    public synchronized String preferredName(String name) {
         return name == null ? null : preferredNames.getOrDefault(name, name);
     }
 
@@ -117,38 +118,39 @@ public class PreventionDisplayConfig {
      * Returns the unique configured type for a generic history row only when the
      * recorded name and SNOMED code agree. A null result keeps the stored type.
      */
-    public String confirmedType(String recordedName, String snomedCode) {
+    public synchronized String confirmedType(String recordedName, String snomedCode) {
         var match = recordedName == null ? null : confirmedHistory.get(recordedName);
         return match != null && match.code().equals(snomedCode) ? match.type() : null;
     }
 
     /** Whether a lookup of this configured type needs to check historical generic rows. */
-    public boolean hasConfirmedHistory(String currentType) {
+    public synchronized boolean hasConfirmedHistory(String currentType) {
         return currentType != null && historicalNames.getOrDefault(currentType, List.of()).stream()
                 .anyMatch(confirmedHistory::containsKey);
     }
 
     /** Whether the recorded name has no unique, reliable catalogue code. */
-    public boolean isCatalogueUncertain(String name) {
+    public synchronized boolean isCatalogueUncertain(String name) {
         return name != null && uncertainNames.contains(name);
     }
 
     /** A historical picklist key remains readable without creating a duplicate add option. */
-    public boolean isOffered(String name) {
+    public synchronized boolean isOffered(String name) {
         return name != null && name.equals(preferredName(name)) && !historyOnly.contains(name);
     }
 
-    public HashMap<String, String> getPrevention(String s) {
+    public synchronized HashMap<String, String> getPrevention(String s) {
         if (prevHash == null) {
             loadPreventions();
         }
         log.debug("getting " + s);
-        return prevHash.get(s);
+        var item = prevHash.get(s);
+        return item == null ? null : new HashMap<>(item);
     }
 
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public void loadPreventions() {
+    public synchronized void loadPreventions() {
         prevList = new ArrayList<HashMap<String, String>>();
         prevHash = new HashMap<String, HashMap<String, String>>();
         preferredNames = Map.of();
@@ -158,7 +160,6 @@ public class PreventionDisplayConfig {
         confirmedHistory = Map.of();
         // The classic sets also depend on the current vaccine catalogue.
         configList = null;
-        configHash = null;
         log.debug("STARTING2");
 
         InputStream is = null;
@@ -266,22 +267,29 @@ public class PreventionDisplayConfig {
         }
     }
 
-    public ArrayList<Map<String, Object>> getConfigurationSets() {
+    public synchronized ArrayList<Map<String, Object>> getConfigurationSets() {
         log.debug("returning config sets");
         if (configList == null) {
             loadConfigurationSets();
         }
         log.debug("returning config sets" + configList);
-        return configList;
+        var copies = new ArrayList<Map<String, Object>>();
+        if (configList != null) {
+            for (Map<String, Object> set : configList) {
+                var copy = new HashMap<>(set);
+                if (set.get("prevList") instanceof String[] names) copy.put("prevList", names.clone());
+                copies.add(copy);
+            }
+        }
+        return copies;
     }
 
 
     // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    public void loadConfigurationSets() {
-        getPreventions();
-        configHash = new HashMap<String, Map<String, Object>>();
-        configList = new ArrayList<Map<String, Object>>();
+    public synchronized void loadConfigurationSets() {
+        if (prevList == null) loadPreventions();
+        List<Map<String, Object>> loaded = new ArrayList<>();
 
         InputStream is = null;
         try {
@@ -301,8 +309,7 @@ public class PreventionDisplayConfig {
             XmlElement root = doc.getRootElement();
             for (XmlElement set : root.getChildren("set")) {
                 Map<String, Object> h = configurationSet(set);
-                configList.add(h);
-                configHash.put((String) h.get("title"), h);
+                loaded.add(Map.copyOf(h));
             }
             // Never file a dose under a particular vaccine based on an uncertain label.
             // The page omits this separate group when the patient has no such doses.
@@ -311,8 +318,9 @@ public class PreventionDisplayConfig {
                 review.put("title", "Immunizations to verify");
                 review.put("catalogueReview", true);
                 review.put("prevList", uncertainNames.toArray(String[]::new));
-                configList.add(review);
+                loaded.add(Map.copyOf(review));
             }
+            configList = List.copyOf(loaded);
         } catch (Exception e) {
             MiscUtils.getLogger().error("Error", e);
         } finally {

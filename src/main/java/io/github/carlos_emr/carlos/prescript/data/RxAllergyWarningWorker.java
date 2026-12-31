@@ -42,52 +42,34 @@ import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 /**
  * @author Jay Gallagher
  */
-public class RxAllergyWarningWorker extends Thread {
-    RxSessionBean sessionBean = null;
-    String atcCode = null;
-    Allergy[] allergies = null;
+public class RxAllergyWarningWorker extends java.util.concurrent.FutureTask<Void> {
+    private final RxSessionBean sessionBean;
+    private final String atcCode;
 
-    public RxAllergyWarningWorker() {
-    }
-
-    public RxAllergyWarningWorker(RxSessionBean sessionBean, String actCode, Allergy[] allergies) {
-        //drugData.getAllergyWarnings(prescript.getAtcCode(),allergies)
-
-        this.atcCode = actCode;
+    public RxAllergyWarningWorker(RxSessionBean sessionBean, String atcCode, Allergy[] allergies) {
+        super(() -> lookup(sessionBean, atcCode, allergies), null);
         this.sessionBean = sessionBean;
-        this.allergies = allergies;
+        this.atcCode = atcCode;
     }
 
-    public void run() {
-        MiscUtils.getLogger().debug("STARTING THREAD - RxAllergyWarningWorker ");
+    @Override
+    protected void done() {
+        sessionBean.removeFromWorkingAllergyWarnings(atcCode, this);
+    }
 
-        long start = System.currentTimeMillis();
-
-        Allergy[] allergyWarnings = null;
+    private static void lookup(RxSessionBean sessionBean, String atcCode, Allergy[] allergies) {
         try {
-            if (atcCode != null && sessionBean != null && allergies != null) {
-                RxDrugData drugData = new RxDrugData();
-                List<Allergy> missing = new ArrayList<Allergy>();
-                allergyWarnings = drugData.getAllergyWarnings(atcCode, allergies, missing);
-                if (allergyWarnings != null) {
-
-                    sessionBean.addAllergyWarnings(atcCode, allergyWarnings);
-                    sessionBean.addMissingAllergyWarnings(atcCode, missing.toArray(new Allergy[missing.size()]));
-                } else {
-                    MiscUtils.getLogger().debug("What to do will allergies atc codes " + atcCode);
-                }
+            if (atcCode == null || allergies == null) return;
+            List<Allergy> missing = new ArrayList<>();
+            Allergy[] warnings = new RxDrugData().getAllergyWarnings(atcCode, allergies, missing);
+            if (warnings != null) {
+                sessionBean.addMissingAllergyWarnings(atcCode, missing.toArray(Allergy[]::new));
+                sessionBean.addAllergyWarnings(atcCode, warnings);
             }
         } catch (Exception e) {
             MiscUtils.getLogger().warn("Allergy warning check failed ({})", e.getClass().getSimpleName());
         } finally {
-            try {
-                if (sessionBean != null) sessionBean.removeFromWorkingAllergyWarnings(atcCode, this);
-            } finally {
-                DbConnectionFilter.releaseAllThreadDbResources();
-            }
+            DbConnectionFilter.releaseAllThreadDbResources();
         }
-        long end = System.currentTimeMillis() - start;
-        MiscUtils.getLogger().debug("THREAD ENDING -RxAllergyWarningWorker " + end);
     }
-
 }

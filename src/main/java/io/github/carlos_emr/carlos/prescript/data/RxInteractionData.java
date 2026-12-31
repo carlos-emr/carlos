@@ -30,89 +30,68 @@
 
 package io.github.carlos_emr.carlos.prescript.data;
 
-import java.util.Hashtable;
+import java.time.Duration;
+import java.util.List;
+import java.util.Set;
 import java.util.Vector;
+import java.util.concurrent.ConcurrentHashMap;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import io.github.carlos_emr.carlos.utility.DbConnectionFilter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-/**
- * @author Jay Gallagher
- */
+/** Share only successful DrugRef lookups for the same set of ATC codes. */
 public class RxInteractionData {
-    static RxInteractionData rxInteractionData = new RxInteractionData();
-    static Hashtable htable = new Hashtable();
+    private static final RxInteractionData INSTANCE = new RxInteractionData();
+    private final Cache<List<String>, RxDrugData.Interaction[]> cache = Caffeine.newBuilder()
+            .maximumSize(512).expireAfterWrite(Duration.ofMinutes(15)).build();
+    private final Set<List<String>> pending = ConcurrentHashMap.newKeySet();
 
     public static RxInteractionData getInstance() {
-        return rxInteractionData;
+        return INSTANCE;
     }
 
-    static Hashtable working = new Hashtable();
-
-
-    private RxInteractionData() {
+    RxInteractionData() {
     }
 
-    public void preloadInteraction(Vector atccodes) {
-        //launch thread that searches database for them
-        MiscUtils.getLogger().debug("PRELOADING" + atccodes.hashCode());
-        if (!htable.containsKey(Integer.valueOf(atccodes.hashCode()))) {
-            RxInteractionWorker worker = new RxInteractionWorker(rxInteractionData, atccodes);
-            worker.start();
-            addToWorking(atccodes, worker);
-        }
+    private static List<String> key(Vector<String> codes) {
+        return new Vector<>(codes).stream().filter(code -> code != null && !code.isBlank())
+                .map(String::trim).distinct().sorted().toList();
     }
 
-    public void addToHash(Vector atccodes, RxDrugData.Interaction[] interact) {
-        htable.put(Integer.valueOf(atccodes.hashCode()), interact);
-    }
-
-    public void addToWorking(Vector atccodes, RxInteractionWorker worker) {
-        working.put(Integer.valueOf(atccodes.hashCode()), worker);
-    }
-
-    public void removeFromWorking(Vector atccodes) {
-        working.remove(Integer.valueOf(atccodes.hashCode()));
-    }
-
-    public RxDrugData.Interaction[] getInteractions(Vector atccodes) {
-        RxDrugData.Interaction[] interact = null;
-        MiscUtils.getLogger().debug("h table size " + htable.size() + "RxInteractionData.getInteraction atc code val  " + atccodes.hashCode());
-        Integer i = Integer.valueOf(atccodes.hashCode());
-        if (htable.containsKey(i)) {
-            MiscUtils.getLogger().debug("Already been searched!");
-            interact = (RxDrugData.Interaction[]) htable.get(i);
-        } else if (working.contains(i)) {
-            MiscUtils.getLogger().debug("Already been searched but not finished !");
-            RxInteractionWorker worker = (RxInteractionWorker) working.get(i);
-            if (worker != null) {
-                try {
-                    worker.join();
-                    MiscUtils.getLogger().debug("Already been searched now finished!");
-                    // Finished
-                } catch (InterruptedException e) {
-                    // Thread was interrupted
-                    MiscUtils.getLogger().debug("Already been searched PROBLEM!");
-                    MiscUtils.getLogger().error("Error", e);
-                }
-
-
-            }
-            interact = (RxDrugData.Interaction[]) htable.get(i);
-
-        } else {
-            MiscUtils.getLogger().debug("NEW ATC CODES");
+    public void preloadInteraction(Vector<String> codes) {
+        List<String> key = key(codes);
+        if (key.size() < 2 || cache.getIfPresent(key) != null || !pending.add(key)) return;
+        if (!RxPreloads.submit(() -> {
             try {
-                RxDrugData drugData = new RxDrugData();
-                interact = drugData.getInteractions(atccodes);
-                if (interact != null) {
-                    addToHash(atccodes, interact);
-                }
-            } catch (Exception e) {
-                MiscUtils.getLogger().error("Error", e);
+                cache.get(key, RxInteractionData::lookup);
+            } finally {
+                pending.remove(key);
+                DbConnectionFilter.releaseAllThreadDbResources();
             }
+        })) {
+            pending.remove(key);
         }
-        return interact;
     }
 
+    private static RxDrugData.Interaction[] lookup(List<String> codes) {
+        try {
+            return new RxDrugData().getInteractions(new Vector<>(codes));
+        } catch (Exception failure) {
+            MiscUtils.getLogger().warn("Drug interaction lookup unavailable ({})", failure.getClass().getSimpleName());
+            return null;
+        }
+    }
 
+    public RxDrugData.Interaction[] getInteractions(Vector<String> codes) {
+        // Caffeine performs one atomic load per key. Null signals an incomplete check and is not cached.
+        var results = cache.get(key(codes), RxInteractionData::lookup);
+        if (results == null) return null;
+        var copy = new RxDrugData.Interaction[results.length];
+        for (int i = 0; i < results.length; i++) {
+            copy[i] = results[i].copy();
+        }
+        return copy;
+    }
 }

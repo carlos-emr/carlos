@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/ui/servlet/ImageRenderingServlet.java",
   "kind": "floor",
   "floor": {
-    "lines": 75.0,
-    "instructions": 76.05,
+    "executableLines": 191,
+    "lines": 76.43979057591623,
+    "instructions": 80.46132971506105,
     "branches": 100.0,
-    "executableLines": 29,
     "sourceBlob": "f8e24b6928635633d365eb9affaa799ed3e2c7f9"
   },
-  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
+  "evidenceSha256": "ab4d4a0718eaaec2a397b0516f6971edecaca388ab009f9a28aa524c4c2ddbfa"
 }

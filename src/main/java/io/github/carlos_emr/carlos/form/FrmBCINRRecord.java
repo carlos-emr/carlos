@@ -26,6 +26,9 @@ package io.github.carlos_emr.carlos.form;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Date;
 import java.util.Properties;
 import java.util.Vector;
@@ -202,7 +205,7 @@ public class FrmBCINRRecord extends FrmRecord {
      * <ul>
      *   <li>Queries patientLabRouting table for BCP lab messages for the patient</li>
      *   <li>Retrieves corresponding HL7 OBR (Observation Request) records</li>
-     *   <li>Extracts OBX records with observation identifier "INR" and status "F" (Final)</li>
+     *   <li>Extracts OBX records with observation identifier "INR" and status "F" (Final) or "C" (Corrected)</li>
      *   <li>Formats observation dates from HL7 timestamp format (YYYYMMDDHHMMSS) to dd/MM/yyyy</li>
      *   <li>Returns alternating date and result value pairs in a Vector</li>
      * </ul>
@@ -214,39 +217,56 @@ public class FrmBCINRRecord extends FrmRecord {
      * @return Vector containing alternating date (String) and INR result (String) values from HL7 messages
      * @throws SQLException if a database access error occurs during HL7 data retrieval
      */
-    public Vector getINRLabData(int demographic_no) throws SQLException {
-        Vector ret = new Vector();
+    public Vector<String> getINRLabData(int demographic_no) throws SQLException {
+        try (ResultSet rows = LegacyJdbcQuery.getPreparedResultSet("""
+                SELECT x.observation_identifier, x.observation_results, x.observation_date_time,
+                       x.observation_result_status
+                FROM patientLabRouting r
+                JOIN hl7_pid p ON p.message_id = r.lab_no
+                JOIN hl7_obr o ON o.pid_id = p.pid_id
+                JOIN hl7_obx x ON x.obr_id = o.obr_id
+                WHERE r.lab_type = 'BCP' AND r.demographic_no = ?
+                  AND x.observation_result_status IN ('F', 'C')
+                ORDER BY x.observation_date_time, x.obx_id
+                """, demographic_no)) {
+            return readInrResults(rows);
+        }
+    }
 
-        try (ResultSet rs = LegacyJdbcQuery.getPreparedResultSet("select lab_no from patientLabRouting where lab_type = 'BCP' and demographic_no = ? order by lab_no",
-                demographic_no)) {
-            while (rs.next()) {
-                int labNo = rs.getInt("lab_no");
-                try (ResultSet rs1 = LegacyJdbcQuery.getPreparedResultSet("select obr_id from hl7_obr obr, hl7_pid pid where obr.pid_id = pid.pid_id and pid.message_id = ?",
-                        labNo)) {
-                    if (rs1.next()) {
-                        int obrId = rs1.getInt("obr_id");
-                        try (ResultSet rs2 = LegacyJdbcQuery.getPreparedResultSet("select observation_identifier, observation_results, observation_date_time from hl7_obx where obr_id = ? and observation_result_status='F'",
-                                obrId)) {
-                            while (rs2.next()) {
-                                String labTestName = rs2.getString("observation_identifier").substring(
-                                        rs2.getString("observation_identifier").indexOf("^") + 1);
-                                if ("INR".equals(labTestName)) {
-                                    String result = rs2.getString("observation_results");
-                                    String lTimeStamp = rs2.getString("observation_date_time");
-                                    lTimeStamp = lTimeStamp.length() > 12 ? lTimeStamp.substring(0, 10) : lTimeStamp;
-                                    lTimeStamp = lTimeStamp.substring(8, 10) + "/" + lTimeStamp.substring(5, 7) + "/"
-                                            + lTimeStamp.substring(0, 4);
-                                    ret.add(lTimeStamp);
-                                    ret.add(result);
-                                }
-                            }
-                        }
-                    }
-                }
+    private static final DateTimeFormatter LAB_DATE = DateTimeFormatter.ofPattern("dd/MM/uuuu");
+
+    static Vector<String> readInrResults(ResultSet rows) throws SQLException {
+        Vector<String> results = new Vector<>();
+        LocalDateTime previous = null;
+        while (rows.next()) {
+            String identifier = rows.getString("observation_identifier");
+            if (identifier == null) continue;
+            String[] parts = identifier.split("\\^", 3);
+            if (!"INR".equals(parts.length > 1 ? parts[1] : parts[0])) continue;
+
+            LocalDateTime observed = rows.getObject("observation_date_time", LocalDateTime.class);
+            String result = rows.getString("observation_results");
+            if (observed == null || result == null || result.isBlank()) continue;
+            // Distinct draws on the same day must remain separate.
+            if (observed.equals(previous) && "C".equals(rows.getString("observation_result_status"))) {
+                results.set(results.size() - 1, result);
+            } else {
+                results.add(LAB_DATE.format(observed));
+                results.add(result);
+            }
+            previous = observed;
+        }
+        return results;
+    }
+
+    /** Remove entire pairs before populating empty rows, including consecutive old readings. */
+    public static void removeHistoricalInrs(Vector<String> pairs, String lastLabDate) {
+        LocalDate cutoff = LocalDate.parse(lastLabDate, LAB_DATE);
+        for (int i = pairs.size() - 2; i >= 0; i -= 2) {
+            if (!LocalDate.parse(pairs.get(i), LAB_DATE).isAfter(cutoff)) {
+                pairs.subList(i, i + 2).clear();
             }
         }
-
-        return ret;
     }
 
     /**

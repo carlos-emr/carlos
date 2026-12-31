@@ -354,6 +354,7 @@ class CmlCorrectedVersionUnitTest extends CarlosUnitTestBase {
     private static Hl7TextInfo info(int id, String date, int count) {
         Hl7TextInfo info = new Hl7TextInfo();
         info.setLabNumber(id);
+        info.setHealthNumber("9999999999");
         info.setObrDate(date);
         info.setFinalResultCount(count);
         return info;

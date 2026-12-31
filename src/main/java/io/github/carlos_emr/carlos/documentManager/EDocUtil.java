@@ -474,7 +474,10 @@ public final class EDocUtil {
                 doc.setReviewer(null);
                 doc.setReviewdatetime(null);
                 doc.setUpdatedatetime(newDocument.getDateTimeStampAsDate());
-                doc.setObservationdate(MyDateFormat.getSysDate(newDocument.getObservationDate()));
+            }
+            java.sql.Date observationDate = MyDateFormat.getSysDate(newDocument.getObservationDate());
+            if (observationDate != null) {
+                doc.setObservationdate(observationDate);
             }
             if (newDocument.getFileName().length() > 0) {
                 doc.setDocfilename(newDocument.getFileName());

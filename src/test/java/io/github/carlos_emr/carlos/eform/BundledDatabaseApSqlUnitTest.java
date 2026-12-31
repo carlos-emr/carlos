@@ -211,11 +211,13 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                     + "phone2 varchar(20), date_of_birth char(2), month_of_birth char(2), year_of_birth char(4), sex char(1), "
                     + "hin varchar(20), ver char(3))");
             statement.execute("create table relationships (demographic_no int, relation_demographic_no int)");
-            statement.execute("create table DemographicContact (demographicNo int, contactId varchar(100), sdm varchar(25))");
+            statement.execute("create table DemographicContact (demographicNo int, contactId varchar(100), sdm varchar(25), "
+                    + "type int, deleted int, active int)");
             statement.execute("insert into demographic (demographic_no, last_name, first_name, address, city, province, postal) "
                     + "values (7, 'FAKE-Doe', 'FAKE-Ann', '1 FAKE Street', 'Victoria', '" + stored + "', 'V8V 1A1')");
             statement.execute("insert into relationships values (7, 7)");
-            statement.execute("insert into DemographicContact values (7, '7', 'true')");
+            statement.execute("insert into DemographicContact values (7, '7', 'true', 1, 0, 1), "
+                    + "(7, '7', 'true', 0, 0, 1), (7, '7', 'true', 1, 1, 1), (7, '7', 'true', 1, 0, 0)");
             for (DatabaseAP ap : addressTags) {
                 EForm form = new EForm();
                 form.setDemographicNo("7");
@@ -228,7 +230,39 @@ class BundledDatabaseApSqlUnitTest extends CarlosUnitTestBase {
                         if (ap.getApOutput().contains("${postal}")) {
                             assertThat(rows.getString("postal")).as(ap.getApName()).isEqualTo("V8V 1A1");
                         }
+                        if ("guardian_label2".equals(ap.getApName())) {
+                            assertThat(rows.next()).as("Only the active demographic SDM may match").isFalse();
+                        }
                     }
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldExcludeSupersededRevisions_whenAutofillingTodaysNotes() throws Exception {
+        EForm form = new EForm();
+        form.setDemographicNo("7");
+        ParameterizedSql query = form.parameterizeAllFields(definition("today_notes").getApSQL());
+        try (var connection = DriverManager.getConnection("jdbc:h2:mem:today_notes;MODE=MySQL");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE casemgmt_note (note_id int, uuid varchar(32), demographic_no int, "
+                    + "note varchar(32), archived int, update_date timestamp DEFAULT CURRENT_TIMESTAMP, "
+                    + "encounter_type varchar(64) DEFAULT 'face to face encounter with client')");
+            statement.execute("""
+                    INSERT INTO casemgmt_note (note_id, uuid, demographic_no, note, archived) VALUES
+                    (1, 'archived', 7, 'first', 0), (2, 'archived', 7, 'removed', 1),
+                    (3, 'moved', 7, 'second', 0), (4, 'moved', 8, 'other patient', 0),
+                    (5, 'changed', 7, 'third', 0), (6, 'changed', 7, 'telephone', 0),
+                    (7, 'current', 7, 'old', 0), (8, 'current', 7, 'latest', 0)
+                    """);
+            statement.execute("UPDATE casemgmt_note SET encounter_type = 'phone' WHERE note_id = 6");
+            try (var prepared = connection.prepareStatement(query.getSql())) {
+                for (int i = 0; i < query.getParams().size(); i++) prepared.setObject(i + 1, query.getParams().get(i));
+                try (var rows = prepared.executeQuery()) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getString("notes")).isEqualTo("latest\n");
+                    assertThat(rows.next()).isFalse();
                 }
             }
         }

@@ -79,6 +79,8 @@ class ViewBillingOnHistory2ActionUnitTest extends CarlosUnitTestBase {
         servlet.when(ServletActionContext::getRequest).thenReturn(request);
         servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_billing", "r", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(true);
         when(assembler.assemble(any(), any())).thenReturn(mock(BillingOnHistoryViewModel.class));
     }
 
@@ -137,11 +139,20 @@ class ViewBillingOnHistory2ActionUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotAudit_whenTheCallerMayNotReadBilling() {
         request.setParameter("demographic_no", "42");
-        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(false);
+        when(security.hasPrivilege(login, "_billing", "r", "42")).thenReturn(false);
 
         assertThatThrownBy(() -> new ViewBillingOnHistory2Action(security, assembler).execute())
                 .isInstanceOf(SecurityException.class);
 
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseHistory_whenPatientIsLocked() {
+        request.setParameter("demographic_no", "042");
+        when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
+        assertThatThrownBy(() -> new ViewBillingOnHistory2Action(security, assembler).execute())
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(assembler);
     }
 }

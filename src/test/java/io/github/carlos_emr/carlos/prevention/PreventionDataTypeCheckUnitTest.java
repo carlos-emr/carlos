@@ -77,6 +77,22 @@ class PreventionDataTypeCheckUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPreserveUnknownStatus_whenImportedColumnsAreNullOrBlank() {
+        Prevention prevention = recordOfType("RH");
+        ReflectionTestUtils.setField(prevention, "id", 100);
+        ReflectionTestUtils.setField(prevention, "never", null);
+        prevention.setPreventionDate(new java.util.Date());
+        for (Character status : new Character[]{null, ' ', '\0', '4'}) {
+            ReflectionTestUtils.setField(prevention, "refused", status);
+            org.assertj.core.api.Assertions.assertThat(prevention.isNever()).isFalse();
+            org.assertj.core.api.Assertions.assertThat(prevention.isRefused()).isFalse();
+            var rows = PreventionData.displayRows(java.util.List.of(prevention), null, java.util.Map.of(), _ -> "");
+            org.assertj.core.api.Assertions.assertThat(rows.getFirst())
+                    .containsEntry("refused", "-1").containsEntry("complete", false);
+        }
+    }
+
+    @Test
     @DisplayName("should accept a record of the posted type")
     void shouldAccept_whenRecordIsOfPostedType() {
         when(preventionDao.find(100)).thenReturn(recordOfType("RH"));

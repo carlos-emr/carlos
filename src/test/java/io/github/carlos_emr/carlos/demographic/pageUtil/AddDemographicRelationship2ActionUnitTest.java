@@ -495,6 +495,8 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("origDemo", "1373");
         request.setParameter("linkingDemo", "1374");
+        request.setParameter("sdm", "yes");
+        request.setParameter("emergContact", "yes");
         request.setParameter("relation", "Parent");
         request.getSession().setAttribute("user", "999998");
 
@@ -527,6 +529,10 @@ class AddDemographicRelationship2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(persisted.get(1).getDemographicNo()).isEqualTo(1374);
         assertThat(persisted.get(1).getRelationDemographicNo()).isEqualTo(1373);
         assertThat(persisted.get(1).getRelation()).isEqualTo("Son");
+        assertThat(persisted.get(0).getSubDecisionMaker()).isEqualTo("1");
+        assertThat(persisted.get(0).getEmergencyContact()).isEqualTo("1");
+        assertThat(persisted.get(1).getSubDecisionMaker()).isEqualTo("0");
+        assertThat(persisted.get(1).getEmergencyContact()).isEqualTo("0");
         assertThat(persisted.get(0).getReciprocalToken()).matches("[0-9a-f-]{36}")
                 .isEqualTo(persisted.get(1).getReciprocalToken());
     }
