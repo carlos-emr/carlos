@@ -51,7 +51,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -81,10 +80,9 @@ public class RxSavedDrugController {
 
     /** Archives a drug that was entered by mistake. A drug that has left the list already stays as it is. */
     @PostMapping({"/rx/deleteDrug", "/carlosrx/deleteDrug"})
-    @ResponseStatus(HttpStatus.NO_CONTENT)
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
     public void deleteDrug(@RequestParam(required = false) String deleteRxId, LoggedInInfo user,
-            HttpServletRequest request) {
+            HttpServletRequest request, HttpServletResponse response) {
         int patient = requirePatient(request);
         // The id of the link that was clicked: a word and the number of the drug.
         if (deleteRxId == null || !deleteRxId.matches("[^_]+_\\d{1,9}")) {
@@ -96,6 +94,7 @@ public class RxSavedDrugController {
         if (outcome == RxSavedDrugService.Outcome.DONE) {
             audit(user, LogConst.DELETE, drugId, patient, null, request);
         }
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     /**
