@@ -140,10 +140,11 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 
 ## 7. How far to repair
 
-- Repair on the way: a wrong result, a refusal without a word, a 500 for bad input, in code that you change anyway and in about 20 lines. Each
-  repair has a test that was seen failing first, and an entry in the list of differences ([differences.md](differences.md)).
+- **Repair every proven defect that you find**, also one that is older than the migration or has nothing to do with it (owner, 31 December 2026; [SCOPE.md](SCOPE.md) has the
+  limits). Proven means a failing test, a request with a wrong answer or a line that can only be wrong. Do not go looking outside your work. Each repair is a commit of its own, has a test that was seen failing first, and an entry in the list of differences ([differences.md](differences.md)).
 - What [SCOPE.md](SCOPE.md) names is done in this pull request, whatever its size, in the step that SCOPE.md gives it.
-- Every other larger repair is listed with file, line and proposal under "Found, not changed" in the notes of the module.
+- A defect in code that somebody else is changing goes to that person with file, line and proof. What may be intended, or needs a closed directory, a broader right or another
+  contract, is a question for the owner with a proposal.
 - A handler does not write through a DAO. Each write is a method of a service with `@Transactional`, and writes that belong together are one method.
   `Login2Action` keeps its name until its contract with carlos-ctl has moved.
 - Code that you do not touch stays as it is: no reformatting, no renaming on the way.
@@ -158,6 +159,8 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
   MovedOperationsUnitTest ReturnedOutcomesUnitTest ControllerStateUnitTest DeclaredRightsUnitTest PageRoutesUnitTest
   MutatorActionGetRejectionContractUnitTest HttpMethodGuardFilterUnitTest JspOutputEncodingPolicyUnitTest JspMessageListEncodingPolicyUnitTest`,
   Checkstyle, and the Node tests that name a changed file.
+- **A portion that changes a page, a form or a script runs its Playwright checks against a server** (`scripts/playwright-suite.json` names them). `node --check` proves only the
+  syntax. Look for every selector, field name, button and function that you change in `scripts/`, not only for the address.
 - The comparison with the version before (`notes/golden.md`) needs a line for every deliberate difference in `tables/later/<module>.tsv`. The line names
   what differs. A line that allows anything in the body hides mistakes.
 

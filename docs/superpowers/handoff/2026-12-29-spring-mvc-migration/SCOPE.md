@@ -46,13 +46,32 @@ Contracts with the outside stay whole. They are described in [frozen.tsv](tables
 4. Each adapter has a contract test with requests as the real caller sends them: missing and repeated fields, a refusal, an error, the answer with its status, headers, type and bytes.
 5. An adapter without a proven caller is not written. A contract is not dropped or changed without a decision of the owner.
 
+## Checked in a real browser, all the way
+
+The owner on 31 December 2026: "are you looking at the browser for those tests? playwright etc?" Until then the Playwright checks of the repository had only been adapted and checked for their syntax. That proves nothing about a page. From now on:
+
+1. **Baseline.** Sign-in, one check for each module and every check that the first push touches run against a CARLOS server with FAKE data, on the Spring version before those changes. What fails is repeated on the Struts version: is the fault ours or older?
+2. **First push.** The same checks run on the joined changes before they are pushed. A failure that the changes caused is repaired first.
+3. **Each portion** that changes a page, a form or a script is finished only when its checks have run on a server: clicks, keyboard, saving, windows, printing, no script error, nothing refused by the script policy.
+4. **At the end** the complete suite in both provinces.
+
+No check is changed to make it pass. A check that cannot run in an environment (packaged firewall, a real outside system) is named as not run, with the reason, and is due in the package tests. No check may reach a real outside system: fax, Teleplan, MCEDT, OLIS, e-mail.
+
+## Defects found on the way
+
+The owner on 31 December 2026: "if you find real defects unrelated to the conversation, fix them anyways". A proven defect is repaired in this pull request, also when it is older than the migration or has nothing to do with it: a failing test first, a commit of its own, an entry in [the register](differences.md). "Found, not changed" is no longer a place where a defect may stay. The lists of that name in `notes/`, `plans/`, `differences/` and [security-findings.md](security-findings.md) are checked entry by entry against the code: repaired, a question for the owner, or no defect with the reason.
+
+- A defect that `release/2026.08` has as well also gets an issue there. Weaknesses of access are told to the owner instead.
+- The limits stay: closed directories, published contracts, and no right becomes broader. A repair that needs one of these is a question for the owner, with a proposal.
+- What a clinic may want as it is, is a question and not a defect.
+
 ## Order
 
-1. CI, `release/2026.08`, the open review threads and the finished patches: the first push.
+1. CI, `release/2026.08`, the open review threads and the finished patches, with their browser checks: the first push.
 2. The common parts, before many people need them: validation, tracing, the test for writes, and for pages a standard, tools and three finished examples.
 3. Controllers and services, module by module, with rows 1 to 5 done in one go for each feature.
-4. The complete comparison with the Struts version, **before the pages are rewritten**, so that each difference comes from a controller.
-5. Pages and scripts, feature by feature. Each is compared with the version just before, with the same data, clock and user: the HTML is the same but for scripts and event attributes.
+4. The complete comparison with the Struts version, **before the pages are rewritten**, so that each difference comes from a controller. It runs in parts as modules are finished, then complete. It runs no script and does not see REST and SOAP; the browser checks and their own tests do.
+5. Pages and scripts, feature by feature. Each is compared with the version just before, with the same data, clock and user: the HTML is the same but for scripts and event attributes. Equal HTML does not prove that a button works, so each portion also has its browser checks and a review by somebody who did not write it.
 6. The transitional form and the guessing filter go. The tests of rows 4, 6 and 7 lose their last exceptions.
 7. The complete proof of [VALIDATION.md](VALIDATION.md) in both provinces, documents, and reviews by people who wrote none of it. Then this folder goes and the pull request leaves draft. The owner merges.
 

@@ -36,6 +36,8 @@ Look at all other pending checks, including H2, MariaDB, DCO, static analysis, S
 - Every check that a form had is declared or named in its service: page tests with missing, unreadable and refused values. No value that was accepted before is refused now, unless the differences register says why.
 - No Java, inline script, event attribute or `javascript:` address in any JSP or JSPF: tests over all pages without exceptions. Each rewritten page is compared with the version just before it.
 - The browser suite watches for refused scripts and script errors on every page, in both provinces.
+- Browser checks do not wait for the end ([SCOPE.md](SCOPE.md)): a baseline on the version before the patches with each failure repeated on the Struts version, a run on the joined changes before the first push, and one for each portion. The report names each check, province, revision and result, and each check that did not run with the reason. State on 31 December, 05:20 UTC: **none had run against a server in the current work**, the baseline has been started.
+- Every entry of the lists "Found, not changed" has a decision: repaired with its commit, a question for the owner, or no defect with the reason.
 - Each published contract that has an adapter: its contract test, and the real caller where one can run here (installed eForms, the packages of `carlos-forms` and `carlos-forms-rourke`, `carlos-ctl`).
 - The number of a request is in every log line it causes, and neither the lines nor the measurements hold patient data.
 

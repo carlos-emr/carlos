@@ -8,12 +8,31 @@ SPDX-License-Identifier: CC-BY-4.0
 
 **Keep this PR in draft.** The Struts runtime has been removed. The comparison and application redesign are unfinished. The 29 December [README](README.md) is the original plan. This checkpoint supersedes its old counts, release position and prompt. Read the PR body, README, [rules](rules.md), [decisions](answers.md), [recorded access findings](security-findings.md), then [Web pages](../../../web-pages.md). Use this file with [validation](VALIDATION.md), [design acceptance](DESIGN.md), [the architecture guide](../../../architecture/mvc.md) and [the differences register](differences.md).
 
+## Where the work stands, 31 December, 05:20 UTC
+
+Only documents were pushed after b49488e50f0. The rest is in detached worktrees of the running session and is **not** on the branch, so nothing here may be counted as done.
+
+| Part | State |
+| --- | --- |
+| `release/2026.08` at 4fd5efbe2b8 | Merged in a worktree. Clean build with all pages passed, and 21 local gates. The whole Java suite, the Node suite and the MariaDB jobs have not run on it |
+| Prepared patches | on-billing-1, group-2 and the two std patches approved by independent reviews, small corrections open. rx-1 and rx-2 in their first round of repairs |
+| Open review threads, four groups | Parsing and uploads approved. Declarations and rights approved, one test run outstanding. Documents and chart in repair. Dispatcher and errors not finished |
+| Modules | Admin, demographic, integration, bc-commn, rx, on-billing and chart in work, about 190 classes converted. Documents not begun |
+| Common parts | Validation, tracing, the test for writes, page standard with tools and examples: begun |
+| Struts recordings | Rights in both provinces and the BC quick selection recorded. Ontario quick selection: five phases failed because of the recorder and one group was sent wrongly; they are repeated. No group of differences is decided |
+| Browser | No Playwright check had run against a server. Baseline begun |
+| Local copies of the CI jobs | 16 jobs ran without a failure on the merge; the others wait |
+
+The recorder took the last word of a scene's title for its user ("… marked as read"), and the new `<form method="dialog">` in front of the note editor for the form of the chart. Both are repaired in the tools; `work.tar.xz` still has the old versions.
+
+The owner does not count on the hosted CI ("don't count on ci"): every job that applies to this pull request is run here, and one that cannot run here is named.
+
 ## Where to start
 
 1. Inspect the checkout and live PR. Keep all work in `carlos-emr/carlos#7678`, head `claude/fervent-wozniak-c3t9dk`, base `release/xray`. Work on the existing head branch. No new branches or PRs. Never base on or merge develop. Never rewrite history, force push or merge the PR. Only the owner merges. Sign off Conventional Commits with `git commit -s`.
 2. Keep or restore the PR activity subscription. Follow new comments, reviews, CI and `release/2026.08`. The branch already contains the requested `75114ad4de` through `5093fcfa1b9`. The last checked release tip was `4fd5efbe2b8`. It was **only rehearsed**. Re-read all three refs before any update. Branch contents and current check runs outrank stale notes.
 3. Confirm the six follow-ups through `a6ef7ce9ce5` are in your checkout. They are signed-off commits, not patches to reapply. Verify the actual remote head and DCO trailers. Follow [validation](VALIDATION.md) to finish the current checks, then the release integration and comparison. Re-run affected tests on each new revision. The owner wants checks before routine pushes, then the latest release. A handoff checkpoint is not a release sign-off.
-4. Leave `database/`, `CLAUDE.md`, `GEMINI.md` and `.claude/` untouched. Reading is permitted. If the release itself changes a protected path, report the exact conflict to the owner. Use FAKE fixtures only. Never omit, skip, disable or dilute a test. Fix a clear defect with a failing test first, the fix and a numbered entry. Keep explicit rights unchanged without an owner decision. GitGuardian incidents 29763331 and 38744145 are the owner’s dashboard work. Report any distinct incident separately. Do not close review threads for the owner.
+4. Leave `database/`, `CLAUDE.md`, `GEMINI.md` and `.claude/` untouched. Reading is permitted. If the release itself changes a protected path, report the exact conflict to the owner. Use FAKE fixtures only. Never omit, skip, disable or dilute a test. Fix every proven defect you find, also one unrelated to the migration ([SCOPE.md](SCOPE.md)), with a failing test first, the fix and a numbered entry. Keep explicit rights unchanged without an owner decision. GitGuardian incidents 29763331 and 38744145 are the owner’s dashboard work. Report any distinct incident separately. Do not close review threads for the owner.
 5. Use all useful agent slots. Give each writer an isolated detached worktree and disjoint feature, callers and tests. Keep the primary checkout for integration. Transfer reviewed changes in forward history with sign-off. A reviewer of a feature must have authored none of it. Serialize shared DB profiles, heavyweight Maven builds and evidence directories. Record the exact source, commands, selected and executed counts, zero skips, failures and residuals per batch.
 
 ```bash
