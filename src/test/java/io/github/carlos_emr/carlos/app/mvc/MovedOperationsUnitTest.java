@@ -42,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MovedOperationsUnitTest {
 
     private static final Path TABLE = Path.of("src/test/resources/mvc/moved-operations.tsv");
+    private static final Path MIGRATION = Path.of("docs/spring-mvc-migration.md");
     private static final String FORWARD = "forward:";
 
     /** What can hold an address. */
@@ -121,6 +122,24 @@ class MovedOperationsUnitTest {
                 assertThat(PageRoutes.all().stream().filter(route -> route.address().equals(row.old()))
                         .flatMap(route -> route.targets().stream()).map(target -> target.replaceFirst("\\?.*", "")))
                         .as(row.toString()).contains(FORWARD + row.address()));
+    }
+
+    /** What an administrator reads about an address that is gone and had no operation that moved. */
+    @Test
+    void shouldAnswer_atTheAddressToUseInsteadOfAGoneOne() throws IOException {
+        String text = Files.readString(MIGRATION);
+        String section = text.substring(text.indexOf("### Addresses that go"), text.indexOf("## Differences"));
+        List<String[]> rows = section.lines().filter(line -> line.startsWith("| `/")).map(line -> line.split("\\|")).toList();
+
+        assertThat(rows).isNotEmpty().allSatisfy(row -> {
+            assertThat(addresses(row[1])).hasSize(1).noneMatch(PageRoutes::has);
+            assertThat(addresses(row[2])).as("instead of %s", row[1]).allMatch(PageRoutes::has);
+        });
+        assertThat(text).contains("(../" + TABLE + ")");
+    }
+
+    private static List<String> addresses(String cell) {
+        return Pattern.compile("`(/[^`]*)`").matcher(cell).results().map(found -> found.group(1)).toList();
     }
 
     @Test

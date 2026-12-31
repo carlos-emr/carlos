@@ -64,19 +64,40 @@ Two special cases in the address list are worth noting.
 ### Operations with an address of their own
 
 A parameter such as `method=update` used to select an operation. Moving it to an address of its own lets the
-controller declare the HTTP method and right for that operation. Check the
-[list of moved operations](../src/test/resources/mvc/moved-operations.tsv) for the old address, selector,
-replacement, continued support at the old address and applicable firewall rules. The
-[route table](../src/test/resources/mvc/page-routes.tsv) lists the methods and rights of each page.
+controller declare the HTTP method and right for that operation. The
+[list of moved operations](../src/test/resources/mvc/moved-operations.tsv) has them all. A test compares it with the
+addresses that CARLOS answers, so there is no copy of it here. Its columns are:
+
+1. the old address,
+2. the parameter with the value that selected the operation,
+3. the address of the operation now,
+4. `kept` if the old form still works. Where it says `-`, the old address refuses the parameter with 400, or is gone and
+   answers 404,
+5. the firewall rules that name the address: `-` for none, `same` if they are the same for both addresses, or a remark.
+
+The [route table](../src/test/resources/mvc/page-routes.tsv) lists the methods and rights of each page.
 
 Use the new address for internal callers. Test any retained external entry point with the original parameters.
 Reload pages that were open during an upgrade before submitting a form.
 
+### Addresses that go
+
+These answer 404 now. No page of CARLOS led to them, or it uses the other address.
+
+| Address | Use instead |
+|---|---|
+| `/ArchiveView` | `/provider/providercontrol`, where it led after it had set a mark in the session |
+| `/oscarResearch/dxresearch/dxResearchUpdate` | `/oscarResearch/oscarDxResearch/dxResearchUpdate`, which does the same |
+| `/rx/managePharmacy2` | `/rx/managePharmacy`, the same page. Its operations stand in the list of moved operations |
+| `/carlosrx/managePharmacy2` | `/carlosrx/managePharmacy`, in the same way |
+
+An address whose operations have all moved can be gone as well. Then it stands in the list of moved operations only.
+
 ## Differences
 
-The same request gets the same answer as before, except for the operations with a new address and for what these tables
-say. Almost every entry corrects a fault that the work brought to light. Numbers of addresses refer to the 1,284 of the
-old version.
+The same request gets the same answer as before, except for the operations with a new address, the addresses that go
+and what these tables say. Almost every entry corrects a fault that the work brought to light. Numbers of addresses
+refer to the 1,284 of the old version.
 
 ### Clinic users
 
