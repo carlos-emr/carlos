@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Qualifies typed report configuration, legacy billed-provider projections and CSV dispatch on Ontario.
+const fs = require('node:fs');
 const h = require('./lib/playwright-harness');
 const { resultTable } = require('./lib/results-table');
 const { runWorkflow } = require('./lib/workflow-session');
@@ -21,7 +22,6 @@ async function workflow(s) {
   }
   const roleProvider = `R${marker.slice(-5)}`;
   let ownsRoleProvider = false;
-  let extensionPatient, ownsExtensionPatient = false;
   s.cleanup(() => {
     if (ownsRoleProvider) {
       sql.execute(`DELETE FROM secUserRole WHERE provider_no=${q(roleProvider)}; DELETE FROM provider WHERE provider_no=${q(roleProvider)} AND last_name=${q(marker)}`);
@@ -40,24 +40,6 @@ async function workflow(s) {
     }
     h.assert(sql.value(`SELECT COUNT(*) FROM reportItem WHERE report_name=${q(marker)}`) === '0', 'Owned report remains');
     h.assert(sql.value(`SELECT COUNT(*) FROM billing WHERE demographic_no=${patient} AND demographic_name=${q(marker)}`) === '0', 'Owned billing remains');
-  });
-  s.cleanup(() => {
-    if (!ownsExtensionPatient) return;
-    const owned = sql.rows('SELECT demographic_no FROM demographic WHERE last_name=? AND first_name=? AND provider_no=?',
-      [marker, 'Extension', provider]).map(row => row[0]);
-    h.assert(owned.length <= 1 && (!extensionPatient || owned.length === 0 || owned[0] === extensionPatient),
-      'The extension report patient ownership changed');
-    for (const id of [patient, ...owned]) {
-      h.assert(/^[1-9]\d*$/.test(id), 'Invalid extension report patient identifier');
-      sql.execute('DELETE FROM demographicExt WHERE demographic_no=? AND provider_no=? AND key_val IN (?,?)',
-        [id, provider, 'prefer_language', 'excludeIndicator']);
-      h.assert(sql.value('SELECT COUNT(*) FROM demographicExt WHERE demographic_no=?', [id]) === '0',
-        'An unexpected extension remains on the owned report patient');
-    }
-    for (const id of owned) sql.execute('DELETE FROM demographic WHERE demographic_no=? AND last_name=? AND first_name=? AND provider_no=?',
-      [id, marker, 'Extension', provider]);
-    h.assert(sql.value('SELECT COUNT(*) FROM demographic WHERE last_name=? AND first_name=? AND provider_no=?',
-      [marker, 'Extension', provider]) === '0', 'The extension report patient remains');
   });
   await s.step('report configuration creates an identifier and commits a field add/delete', async () => {
     await page.goto(`${base}/report/ViewReportFormRecord`);
@@ -110,6 +92,39 @@ async function workflow(s) {
       await table.getByRole('button', {name: title, exact: true}).click();
       h.assert((await column(index)).join(',') === expected, `Incorrect ${title} ordering`);
     }
+  });
+  await s.step('the button of the filter page sends the configured report as a file', async () => {
+    const file = '/report/ReportResultExportCsv';
+    sql.execute("UPDATE formAlpha SET pName='=1+1',socialSupport='-5' WHERE demographic_no=? AND prenatalCare='02'", [patient]);
+    storeFilter(1, `formAlpha.demographic_no=${patient} AND formAlpha.prenatalCare IN ('02','100')`);
+    await page.goto(`${base}/report/ViewReportFilter?id=${reportId}`);
+    await h.assertNotErrorPage(page, 'filters of the configured report');
+    h.assert(await page.locator('input[name="filter_1"]').isChecked(), 'The first filter is not ticked at the beginning');
+    const token = await page.locator('form[name="baseurl"] input[name="CSRF-TOKEN"]').inputValue();
+    const [response, download] = await Promise.all([page.waitForResponse(answer => new URL(answer.url()).pathname.endsWith(file)),
+      page.waitForEvent('download'), page.locator(`button[formaction$="${file}"]`).click()]);
+    h.assert(response.status() === 200, `The file failed with HTTP ${response.status()}`);
+    h.assert((response.headers()['content-disposition'] || '').startsWith('attachment;'), 'The file lost its attachment header');
+    h.assert((response.headers()['content-type'] || '').includes('text/csv'), 'The file lost its content type');
+    const lines = text => text.split(/\r?\n/).sort();
+    const rows = lines(fs.readFileSync(await download.path(), 'utf8'));
+    // A formula gets a tab in front, a negative number stays as it is.
+    const formula = '"\t=1+1"\t-5\t02/01/2026\t02';
+    h.assert(rows.length === 3 && rows.includes(formula) && rows.some(row => row.endsWith('\tAmount\tDate\tCode')),
+      'The file does not hold the captions and the two rows of the stored filter');
+    // The posted value_1 is a decoy: only the stored condition may select the rows (#5831).
+    const send = fields => s.context.request.post(`${base}${file}`, {headers: {'CSRF-TOKEN': token},
+      form: {'CSRF-TOKEN': token, id: reportId, ...fields}});
+    storeFilter(1, `formAlpha.demographic_no=${patient} AND formAlpha.prenatalCare='02'`);
+    const decoy = await send({filter_1: 'on', value_1: '1=1', dateFormat_1: ''});
+    const selected = lines(await decoy.text());
+    h.assert(decoy.status() === 200 && selected.length === 2 && selected.includes(formula),
+      'The file followed the posted condition instead of the stored filter');
+    const unknown = await send({filter_9: 'on', value_9: '1=1', dateFormat_9: ''});
+    h.assert(unknown.status() === 400, `A filter the report does not define answered HTTP ${unknown.status()}, not 400`);
+    storeFilter(1, 'formAlpha.missing_report_column_5549=1');
+    const failed = await send({filter_1: 'on'});
+    h.assert(failed.status() === 500, 'A file whose query failed did not keep its HTTP error status');
     sql.execute('DELETE FROM reportConfig WHERE report_id=?', [reportId]);
     sql.execute('DELETE FROM reportFilter WHERE report_id=?', [reportId]);
   });
@@ -195,110 +210,6 @@ async function workflow(s) {
     const cells = await row.locator('td').allTextContents();
     h.assert(cells[0].trim()==='Q5549' && cells[1].trim()===marker, 'Report lost service code or description');
     h.assert(cells[2].trim()==='1' && cells[3].trim()==='1', 'Native report did not render one patient and visit');
-  });
-  await s.step('demographic CSV includes each patient’s current extension, including NULL timestamps', async () => {
-    h.assert(sql.value('SELECT COUNT(*) FROM demographic WHERE last_name=? AND first_name=? AND provider_no=?',
-      [marker, 'Extension', provider]) === '0', 'The secondary report patient namespace is occupied');
-    h.assert(sql.value('SELECT COUNT(*) FROM demographicExt WHERE demographic_no=?', [patient]) === '0',
-      'The primary report patient has preexisting extensions');
-    ownsExtensionPatient = true;
-    extensionPatient = sql.insertId(`INSERT INTO demographic
-      (last_name,first_name,year_of_birth,month_of_birth,date_of_birth,sex,patient_status,
-       provider_no,hc_type,province,roster_status,lastUpdateDate)
-      VALUES (?,?,'1980','01','02','F','AC',?,'ON','ON','NR',NOW())`,
-    [marker, 'Extension', provider]);
-    h.assert(/^[1-9]\d*$/.test(extensionPatient), 'The secondary report patient was not created');
-    for (const [id, value, date] of [
-      [patient, 'French', '2026-08-02 00:00:00'], [extensionPatient, 'English', '2026-08-03 00:00:00']
-    ]) sql.execute('INSERT INTO demographicExt (demographic_no,provider_no,key_val,value,date_time,hidden) VALUES (?,?,?,?,?,0)',
-      [id, provider, 'prefer_language', value, date]);
-    const keyRows = sql.rows(`SELECT x.demographic_no,k.extension_key,x.value FROM demographicExt x
-      JOIN (SELECT ? AS extension_key UNION ALL SELECT ? AS extension_key) k ON x.key_val=k.extension_key
-      WHERE x.demographic_no IN (?,?) ORDER BY x.date_time,x.id`,
-    ['prefer_language', 'PREFER_LANGUAGE', patient, extensionPatient]);
-    const expectedKeys = new Set([
-      `${patient}|prefer_language|French`, `${patient}|PREFER_LANGUAGE|French`,
-      `${extensionPatient}|prefer_language|English`, `${extensionPatient}|PREFER_LANGUAGE|English`
-    ]);
-    h.assert(keyRows.length === 4 && keyRows.every(row => expectedKeys.delete(row.join('|'))) && expectedKeys.size === 0,
-      'The physical database did not preserve both bound key spellings for each current patient value');
-    const historyValues = ['null-date', 'earlier-date', 'same-date-lower-id', 'same-date-higher-id'].map(value => `${marker}-${value}`);
-    for (const [index, date] of [null, '2026-08-01 00:00:00', '2026-08-02 00:00:00', '2026-08-02 00:00:00'].entries()) {
-      sql.execute('INSERT INTO demographicExt (demographic_no,provider_no,key_val,value,date_time,hidden) VALUES (?,?,?,?,?,0)',
-        [patient, provider, 'excludeIndicator', historyValues[index], date]);
-    }
-    const history = sql.rows(`SELECT x.demographic_no,k.extension_key,x.value FROM demographicExt x
-      JOIN (SELECT ? AS extension_key) k ON x.key_val=k.extension_key
-      WHERE x.demographic_no IN (?) ORDER BY x.date_time,x.id`, ['excludeIndicator', patient]);
-    h.assert(history.length === 4 && history.every((row, index) => row[2] === historyValues[index]),
-      'Dashboard exclusion history did not retain NULL-first dates and ascending ID ties');
-    await page.goto(`${base}/report/ViewReportFormRecord`);
-    const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    async function verifyCohort() {
-      storeFilter(1, `demographic.demographic_no IN (${patient},${extensionPatient})`);
-      const response = await s.context.request.post(`${base}/report/ViewReportResult`, {headers:{'CSRF-TOKEN':token}, form:{
-        'CSRF-TOKEN':token, submit:'Report in CSV', demoReport:'true', id:reportId, last_name:'on', first_name:'on',
-        prefer_language:'on', filter_1:'on'
-      }});
-      h.assert(response.status() === 200, `The cohort extension CSV failed with HTTP ${response.status()}`);
-      const rows = (await response.text()).trimEnd().split(/\r?\n/).map(line => line.split('\t'));
-      h.assert(rows.length === 3, 'The cohort CSV did not contain exactly two patients');
-      const nameIndex = rows[0].indexOf('First Name'), languageIndex = rows[0].indexOf('Preferred Language');
-      h.assert(nameIndex >= 0 && languageIndex >= 0, 'The cohort CSV lost its selected columns');
-      const first = rows.slice(1).find(row => row[nameIndex] === 'Workflow');
-      const second = rows.slice(1).find(row => row[nameIndex] === 'Extension');
-      h.assert(first && first[languageIndex] === 'French', 'The first patient lost its current extension value');
-      h.assert(second && second[languageIndex] === 'English', 'The second patient lost its current extension value');
-      await response.dispose();
-    }
-    await verifyCohort();
-    sql.execute('UPDATE demographicExt SET date_time=NULL WHERE demographic_no=? AND provider_no=? AND key_val=?',
-      [extensionPatient, provider, 'prefer_language']);
-    await verifyCohort();
-  });
-  await s.step('demographic CSV guards formula-like extension cells and preserves decimal controls', async () => {
-    const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    for (const [value, expected] of [['=1+1', '"\t=1+1"'], ['-5', '-5']]) {
-      sql.execute('UPDATE demographicExt SET value=? WHERE demographic_no=? AND provider_no=? AND key_val=?',
-        [value, extensionPatient, provider, 'prefer_language']);
-      storeFilter(1, `demographic.demographic_no IN (${patient},${extensionPatient})`);
-      const response = await s.context.request.post(`${base}/report/ViewReportResult`, {headers:{'CSRF-TOKEN':token}, form:{
-        'CSRF-TOKEN':token, submit:'Report in CSV', demoReport:'true', id:reportId, last_name:'on', first_name:'on',
-        prefer_language:'on', filter_1:'on'
-      }});
-      h.assert(response.status() === 200, 'The guarded extension CSV failed');
-      const lines = (await response.text()).trimEnd().split(/\r?\n/);
-      h.assert(lines.length === 3 && lines.some(line => line.endsWith(`\tExtension\t${expected}`)),
-        'The exported extension did not preserve the guarded formula or decimal control');
-      await response.dispose();
-    }
-  });
-  await s.step('detached demographic CSV preserves the selected synthetic row', async () => {
-    // An authenticated form POST exercises the gated CSV dispatch and its download response.
-    await page.goto(`${base}/report/ViewReportFormRecord`);
-    const token = await page.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    storeFilter(1, `demographic.demographic_no=${patient}`);
-    // The posted value_1 is a decoy: only the stored predicate may select the cohort (#5831).
-    const response = await s.context.request.post(`${base}/report/ViewReportResult`, {headers:{'CSRF-TOKEN':token},form:{
-      'CSRF-TOKEN':token, submit:'Report in CSV', demoReport:'true', id:reportId, last_name:'on', filter_1:'on',
-      value_1:'1=1', dateFormat_1:''
-    }});
-    h.assert(response.status()===200, `CSV failed with HTTP ${response.status()}`);
-    h.assert((response.headers()['content-disposition'] || '').startsWith('attachment;'), 'CSV lost its attachment response header');
-    h.assert((response.headers()['content-type'] || '').includes('text/csv'), 'CSV lost its content type');
-    const csv = await response.text();
-    h.assert(csv.includes(marker) && csv.includes('Last Name'), 'CSV omitted the selected synthetic demographic or header');
-    h.assert(csv.trimEnd().split(/\r?\n/).length === 2, 'CSV followed the posted value_1 instead of the stored filter');
-    const unknown = await s.context.request.post(`${base}/report/ViewReportResult`, {headers:{'CSRF-TOKEN':token},form:{
-      'CSRF-TOKEN':token, submit:'Report in CSV', demoReport:'true', id:reportId, last_name:'on', filter_9:'on',
-      value_9:'1=1', dateFormat_9:''
-    }});
-    h.assert(unknown.status() === 400, `A filter the report does not define answered HTTP ${unknown.status()}, not 400`);
-    storeFilter(1, 'demographic.missing_report_column_5549=1');
-    const failed = await s.context.request.post(`${base}/report/ViewReportResult`, {headers:{'CSRF-TOKEN':token},form:{
-      'CSRF-TOKEN':token, submit:'Report in CSV', demoReport:'true', id:reportId, last_name:'on', filter_1:'on'
-    }});
-    h.assert(failed.status() === 500, 'Failed gated CSV query did not retain its HTTP error status');
   });
 }
 if (require.main === module) runWorkflow('report-typed-queries', workflow, {openPatient: true, openMaster: false});

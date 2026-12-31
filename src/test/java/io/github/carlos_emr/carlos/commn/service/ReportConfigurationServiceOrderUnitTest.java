@@ -2,9 +2,8 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
-package io.github.carlos_emr.carlos.report.data;
+package io.github.carlos_emr.carlos.commn.service;
 
-import java.sql.SQLException;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -14,7 +13,6 @@ import org.junit.jupiter.api.Test;
 import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
 import io.github.carlos_emr.carlos.commn.dao.ReportTableFieldCaptionDao;
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
-import io.github.carlos_emr.carlos.commn.service.ReportConfigurationService;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -25,25 +23,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for the readers of {@link RptReportConfigData} and for
- * {@link ReportConfigurationService#moveBefore} / {@link ReportConfigurationService#shiftAndRemove}.
+ * Unit tests for {@link ReportConfigurationService#moveBefore} and {@link ReportConfigurationService#shiftAndRemove}.
  *
  * @since 2026-12-03
  */
-@DisplayName("RptReportConfigData and ReportConfigurationService ordering")
+@DisplayName("ReportConfigurationService ordering")
 @Tag("unit")
 @Tag("report")
-class RptReportConfigDataOrderUnitTest {
-
-    @Test
-    void shouldThrowSqlExceptionAndTrimText_whenParsingReportIdentifiersAndValues() throws Exception {
-        assertThat(RptReportConfigData.parseReportId("42")).isEqualTo(42);
-        assertThatThrownBy(() -> RptReportConfigData.parseReportId("not-an-id"))
-                .isInstanceOf(SQLException.class)
-                .hasMessageContaining("Invalid report identifier");
-        assertThat(RptReportConfigData.text(null)).isEmpty();
-        assertThat(RptReportConfigData.text("  caption  ")).isEqualTo("caption");
-    }
+class ReportConfigurationServiceOrderUnitTest {
 
     @Test
     void shouldTreatMovingRowBeforeItself_asNoOp() {

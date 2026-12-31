@@ -34,9 +34,8 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
  * Shared read-privilege view gate for oscarReport/ + report/ JSPs relocated
  * behind {@code /WEB-INF/jsp/}. Enforces {@code _report r} at the action
  * boundary before the container forwards to the JSP result. GET / HEAD / POST
- * only — POST is accepted because several report JSPs (reportFilter,
- * reportFormConfig, reportonbilledphcp, etc.) self-post filter/config forms
- * back through the gate.
+ * only — POST is accepted because several report JSPs (reportonbilledphcp,
+ * etc.) self-post filter/config forms back through the gate.
  *
  * <p>In-JSP {@code <security:oscarSec>} taglibs continue to enforce narrower
  * per-page privileges ({@code _admin.reports}, {@code _report.econsult},
@@ -173,18 +172,6 @@ public final class ViewReportController extends PageSupport {
     @GetOrPostMapping("/report/ViewReportExport")
     @Outcome(view = "/WEB-INF/jsp/report/reportExport.jsp")
     public String viewReportExport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewReportFilter")
-    @Outcome(view = "/WEB-INF/jsp/report/reportFilter.jsp")
-    public String viewReportFilter(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/report/ViewReportResult")
-    @Outcome(view = "/WEB-INF/jsp/report/reportResult.jsp")
-    public String viewReportResult(HttpServletResponse response) throws Exception {
         return execute(response);
     }
 

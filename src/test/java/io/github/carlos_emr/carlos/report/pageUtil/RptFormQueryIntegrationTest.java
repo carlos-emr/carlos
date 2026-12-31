@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.report.pageUtil;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -12,7 +14,6 @@ import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Database-backed integration tests for {@link RptFormQuery} verifying that filter predicates
  * and date formats are resolved exclusively from active persisted {@link ReportFilter} rows,
- * ignoring request-supplied {@code value_<n>} and {@code dateFormat_<n>} fields (#5831).
+ * ignoring {@code value_<n>} and {@code dateFormat_<n>} fields in a request (#5831).
  *
  * @since 2026-12-03
  */
@@ -66,23 +67,19 @@ class RptFormQueryIntegrationTest extends CarlosTestBase {
         persistFilter(3, "demographic.city='${city1}'", "", 0);
         entityManager.flush();
 
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("filter_2", "on");
-        request.addParameter("filter_1", "on");
-        request.addParameter("value_1", "1=1 UNION SELECT password FROM security");
-        request.addParameter("dateFormat_2", "yyyy-MM-dd");
-        request.addParameter("sex1", "F");
-        request.addParameter("startDate1", "15/01/2026");
+        Map<String, String> values = Map.of(
+                "value_1", "1=1 UNION SELECT password FROM security", "dateFormat_2", "yyyy-MM-dd",
+                "sex1", "F", "startDate1", "15/01/2026");
 
-        RptFormQuery query = new RptFormQuery();
-        List<RptFormQuery.CheckedFilter> checked = query.checkedFilters(String.valueOf(REPORT_ID), request);
+        RptFormQuery query = new RptFormQuery(null, reportFilterDao, null);
+        List<RptFormQuery.CheckedFilter> checked = query.checkedFilters(REPORT_ID, Set.of("2", "1"));
 
         assertThat(checked).containsExactly(
                 new RptFormQuery.CheckedFilter("demographic.sex='${sex1}'", ""),
                 new RptFormQuery.CheckedFilter("formBCAR.formEdited>='${startDate1}'", "dd/MM/yyyy"));
 
         List<ParameterizedSql> fragments = ReflectionTestUtils.invokeMethod(
-                query, "getQueryValueParameterized", checked, request);
+                query, "getQueryValueParameterized", checked, values);
         ParameterizedSql where = RptFormQuery.getQueryWhereParameterized(fragments);
 
         assertThat(where.getSql()).isEqualTo("demographic.sex=? and formBCAR.formEdited>=?");
@@ -95,12 +92,10 @@ class RptFormQueryIntegrationTest extends CarlosTestBase {
         persistFilter(2, "demographic.city='${city1}'", "", 0);
         entityManager.flush();
 
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addParameter("filter_1", "on");
-        request.addParameter("filter_2", "on");
-        request.addParameter("value_2", "1=1");
+        Set<String> ticked = Set.of("1", "2");
+        RptFormQuery query = new RptFormQuery(null, reportFilterDao, null);
 
-        assertThatThrownBy(() -> new RptFormQuery().checkedFilters(String.valueOf(REPORT_ID), request))
+        assertThatThrownBy(() -> query.checkedFilters(REPORT_ID, ticked))
                 .isInstanceOf(RptFormQuery.UnknownReportFilterException.class);
     }
 }

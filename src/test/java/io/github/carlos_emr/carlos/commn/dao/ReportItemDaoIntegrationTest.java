@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.ReportItem;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
-import io.github.carlos_emr.carlos.report.data.RptReportItem;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
@@ -143,8 +142,7 @@ public class ReportItemDaoIntegrationTest extends CarlosTestBase {
                 .setParameter(1, item.getId()).executeUpdate();
         entityManager.clear();
 
-        assertThat(new RptReportItem().getReportName(item.getId().toString()))
-                .isEqualTo("typed-report-null-status");
+        assertThat(reportItemDao.find(item.getId()).getReportName()).isEqualTo("typed-report-null-status");
         assertThat(reportItemDao.find(item.getId()).getStatus()).isZero();
         assertThat(reportItemDao.findByStatus(0)).extracting(ReportItem::getId).doesNotContain(item.getId());
         assertThat(reportItemDao.findByStatus(1)).extracting(ReportItem::getId).doesNotContain(item.getId());

@@ -709,12 +709,6 @@
 		<servlet-class>io.github.carlos_emr.carlos.eform.util.EFormPDFServlet</servlet-class>
 		<load-on-startup>1</load-on-startup>
 	</servlet>
-	<!-- No address of its own: report/reportResult.jsp calls it by name once it has made the report. -->
-	<servlet>
-		<servlet-name>reportDownload</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.report.pageUtil.RptDownloadCSVServlet</servlet-class>
-		<load-on-startup>0</load-on-startup>
-	</servlet>
 	<servlet>
 		<servlet-name>OscarDownload</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.util.OscarDownload</servlet-class>

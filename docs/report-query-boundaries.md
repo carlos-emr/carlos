@@ -1,17 +1,14 @@
 # Report persistence boundaries
 
-Report configuration and fixed business reads belong to typed DAOs. The legacy
-`RptReportConfigData`, `RptReportFilter` and `RptReportItem` beans retain the arrays,
-vectors, and properties expected by existing JSPs; their persistence reads return
+Report configuration and fixed business reads belong to typed DAOs, whose reads return
 entities or typed projections, never open JDBC resources. `ReportFieldService` names the
-tables that a report can use and their fields with captions. Configuration ordering includes the identifier as a
+tables that a report can use and their fields with captions. `ConfiguredReportService` runs a
+configured report for the page and for the file, all queries of one run in one database session. Configuration ordering includes the identifier as a
 stable tie breaker. Nullable order numbers retain SQL ordering and expose the legacy zero value;
 nullable filter report IDs and report status remain readable without rewriting stored NULLs.
 SQL NULL strings keep the legacy trimmed empty-string behavior.
-CSV export dispatches to the registered servlet by name, preserving the existing
-report permission gate after the result JSP's relocation below `WEB-INF`.
-Attachment names stay local to each request, and buffered response write/close failures propagate
-instead of being swallowed.
+The page and the file have an address each with the same report right. The file is complete before the
+first header is written, and a failure while it is sent propagates instead of being swallowed.
 
 `ReportConfigurationService` owns append/order allocation, duplicate deletion,
 reordering/removal, and caption updates. Its transaction is REQUIRED; the report

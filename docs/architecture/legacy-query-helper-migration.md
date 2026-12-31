@@ -173,12 +173,9 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [MsgGenerate.java](../../src/main/java/io/github/carlos_emr/carlos/messenger/docxfer/send/MsgGenerate.java) | `constructTable` | #5548 |
 | [SQLDenominator.java](../../src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLDenominator.java) | `getDenominatorList` | #5549 |
 | [SQLNumerator.java](../../src/main/java/io/github/carlos_emr/carlos/report/ClinicalReports/SQLNumerator.java) | `evaluateOLD`, `evaluate` | #5549 |
-| [RptReportConfigData.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportConfigData.java) | `getConfigFieldName` | #5549 |
-| [RptReportCreator.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java) | `getSelectField`, `getFromTableFirst`, `getFromTable`, `getRltSubQuery`, `query` | #5549 |
-| [RptReportFilter.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportFilter.java) | `getNameList` | #5549 |
-| [RptReportItem.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportItem.java) | `getReportName` | #5549 |
+| [RptReportCreator.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java) | `getSelectField`, `getFromTableFirst`, `getRltSubQuery` | #5549 |
+| [ConfiguredReportService.java](../../src/main/java/io/github/carlos_emr/carlos/report/service/ConfiguredReportService.java) | `run` | #5549 |
 | [ReportFieldService.java](../../src/main/java/io/github/carlos_emr/carlos/report/service/ReportFieldService.java) | `captions`, `columns` | #5549 |
-| [RptDownloadCSVServlet.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/RptDownloadCSVServlet.java) | `demoReport` | #5549 |
 | [PrintLabDaySheetController.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintLabDaySheetController.java) | `execute` | #5549 |
 | [SQLReporter.java](../../src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporter.java) | `executeQuery` | #5549 |
 | [JDBCUtil.java](../../src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java) | `importRowExists`, `insertImportRow` | #5547 |

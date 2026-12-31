@@ -91,6 +91,7 @@ old address	parameter=value	new address	old address	firewall
 /report/ViewReportFormRecord	submit=Add	/report/ReportFormRecordAdd	-	-
 /report/ViewReportFormRecord	submit=Delete	/report/ReportFormRecordDelete	-	-
 /report/ViewReportFormRecord	submit=Restore	/report/ReportFormRecordRestore	-	-
+/report/ViewReportResult	submit=Report in CSV	/report/ReportResultExportCsv	kept	-
 /report/ViewReportonbilledvisitprovider	buttonUpdate=Update	/report/ProviderRoleUpdate	-	-
 /report/ViewReportonbilledvisitprovider	submit=Add Role(s)	/report/ProviderRoleAdd	-	-
 /rx/managePharmacy	method=add	/rx/addPharmacy	-	rule 1115

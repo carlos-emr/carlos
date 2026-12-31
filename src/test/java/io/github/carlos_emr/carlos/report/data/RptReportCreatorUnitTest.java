@@ -15,14 +15,12 @@ package io.github.carlos_emr.carlos.report.data;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.ReportConfigDao;
 import io.github.carlos_emr.carlos.commn.model.ReportConfig;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.ReportCapacityException;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.SQLException;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -123,7 +121,7 @@ class RptReportCreatorUnitTest {
         bcar.setFormTable("formBCAR");
         org.mockito.Mockito.when(encounterFormDao.findAll()).thenReturn(java.util.List.of(bcar));
 
-        RptReportCreator creator = new RptReportCreator(encounterFormDao, sql -> {
+        RptReportCreator creator = new RptReportCreator(null, encounterFormDao, sql -> {
             throw new java.sql.SQLException("metadata unavailable");
         });
 
@@ -132,10 +130,6 @@ class RptReportCreatorUnitTest {
         assertThatThrownBy(() -> creator.getWhereJoinClause("security", true))
                 .isInstanceOf(SecurityException.class)
                 .hasMessageContaining("Invalid report SQL identifier");
-
-        RptReportCreator noDaoCreator = new RptReportCreator(null, sql -> java.util.List.of("pg1_age"));
-        assertThatThrownBy(() -> noDaoCreator.getWhereJoinClause("formBCAR", true))
-                .isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -158,12 +152,11 @@ class RptReportCreatorUnitTest {
         column.setName("last_name");
         var configuration = mock(ReportConfigDao.class);
         when(configuration.findByReportId(7)).thenReturn(List.of(column));
-        var creator = new RptReportCreator(null, sql -> {
+        var creator = new RptReportCreator(configuration, null, sql -> {
             throw failure;
         });
-        try (var spring = mockStatic(SpringUtils.class); var log = LogCapture.forLogger(RptReportCreator.class)) {
-            spring.when(() -> SpringUtils.getBean(ReportConfigDao.class)).thenReturn(configuration);
-            assertThatThrownBy(() -> creator.getSelectField("7")).isInstanceOf(SecurityException.class).hasCause(failure);
+        try (var log = LogCapture.forLogger(RptReportCreator.class)) {
+            assertThatThrownBy(() -> creator.getSelectField(7)).isInstanceOf(SecurityException.class).hasCause(failure);
             return log.messages();
         }
     }
