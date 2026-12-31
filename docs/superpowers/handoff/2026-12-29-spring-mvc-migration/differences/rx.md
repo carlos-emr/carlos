@@ -24,10 +24,23 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - rx-2 Drug database (`DrugRefUpdate`): `/rx/startDrugrefUpdate`, `/rx/drugrefUpdateStatus`, `drugrefVersion` in both directories. State and version are asked with GET, the start takes POST only.
   Without the right: the 403 page, before the 500 page. The question for the last update alone (no `method`) is gone, no page asked it.
   Tests: `DrugRefUpdateControllerUnitTest`, `DrugRefUpdateServiceUnitTest`, `scripts/drugref-ui-state.test.js`. Recordings: none, the stories leave DrugRef out.
+- rx-3 Allergies (`RxAllergy`), both directories. Each operation has its own address; the list is `showAllergy`, below `/carlosrx/` it is `allergies`.
+  - `checkDrugAllergies` answers the warnings when a drug is prescribed. It gets the patient, the ATC code and the DIN and nothing else. The answer has always the same fields and no longer repeats the number of the card.
+    Without a readable patient: 400, before 403 or an empty answer.
+  - `inactivateAllergy` and `reactivateAllergy` change the status and the date of the last change of the row alone; before, the whole row was written back as it had been read. An unreadable number: 400.
+  - `searchAllergy` gets the fields of the form, before one JSON text. Without a search text: 400. The four boxes send `true`.
+  - `addReaction` asks for `_allergy` w, as on release/2026.08 and as the save after it does; before, for `_rx` w.
+  - `addReaction` without a readable type: 400; before, the form came with an empty type.
+  - `addAllergy`: unreadable `formDemographicNo` 400 (before 403); `allergyToArchive` of an allergy that the patient does not have 403, also for 0 and less (before 400). `X-Allergy-Invalid-Field` names `atc` and `saveToken` as well.
+  - An allergy and its start date are stored together or not at all.
+  - The firewall lets the text of a reaction through in both directories (rules 1113 and 1099); before only below `/rx/`.
+  Tests: `RxAllergyControllerUnitTest`, `RxAllergyFormUnitTest`, `AllergyComposerUnitTest`, `RxAllergyServiceUnitTest`, `RxAllergyWarningServiceUnitTest`, `AllergenSearchServiceUnitTest`, `AllergyDaoIntegrationTest`,
+  `scripts/rx-allergy-dialog.test.js`, `scripts/carlosrx-allergy-regression.test.js`, `scripts/typed-text-request-encoding.test.js`. Recordings: the stories `rx` and `carlosrx` send the old forms, which are refused.
 
 ## Found, not changed
 
-Nothing for the public list yet.
+- The message after a failed change of the status says "could not be inactivated" on the page below `/rx/` also when the allergy was to be reactivated.
+- `flatResults` in both `ChooseAllergy2.jsp` reads a variable that no page declares, so the flat list of results never comes.
 
 ## Nothing reaches it
 
@@ -40,4 +53,7 @@ Nothing for the public list yet.
 | address | what it did | used by | instead | risk |
 |---|---|---|---|---|
 | `/rx/managePharmacy2`, `/carlosrx/managePharmacy2` | second name of `managePharmacy` | no page | `managePharmacy` and the addresses of its operations | none known |
+| `/rx/addAllergy2`, `/rx/addReaction2`, `/rx/searchAllergy2` and the same below `/carlosrx/` | second names | the pages for allergies | the names without `2` | none known |
+| `/rx/deleteAllergy`, `/rx/deleteAllergy2` and the same below `/carlosrx/` | changed the status, chosen by `action` | the lists of the allergies (`deleteAllergy2`) | `inactivateAllergy`, `reactivateAllergy` | a list left open during the update reports the change as refused until it is loaded again |
+| `method=reorder` of `/rx/showAllergy`, `/carlosrx/allergies` | moved an allergy in the list | no page | nothing | none known |
 | `/rx/updateDrugrefDB`, `/carlosrx/updateDrugrefDB` | all questions about the drug database | the administration page and every prescribing page | `startDrugrefUpdate`, `drugrefUpdateStatus`, `drugrefVersion` | a page left open during the update shows no version until it is loaded again |

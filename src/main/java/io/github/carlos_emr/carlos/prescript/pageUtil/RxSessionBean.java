@@ -46,7 +46,6 @@ public class RxSessionBean implements java.io.Serializable {
 
     private String providerNo = null;
     private int demographicNo = 0;
-    private String view = "Active";
 
     private ArrayList<RxPrescriptionData.Prescription> stash = new ArrayList();
     // private ArrayList stash=new ArrayList();
@@ -128,14 +127,6 @@ public class RxSessionBean implements java.io.Serializable {
 
     public void setProviderNo(String RHS) {
         this.providerNo = RHS;
-    }
-
-    public String getView() {
-        return view;
-    }
-
-    public void setView(String view) {
-        this.view = view;
     }
 
     public int getDemographicNo() {
@@ -636,7 +627,6 @@ public class RxSessionBean implements java.io.Serializable {
         return new ToStringBuilder(this)
                 .append("providerNo", providerNo)
                 .append("demographicNo", demographicNo)
-                .append("view", view)
                 .append("stash", stash)
                 .append("favIdRandomIdMap", favIdRandomIdMap)
                 .append("stashIndex", stashIndex)

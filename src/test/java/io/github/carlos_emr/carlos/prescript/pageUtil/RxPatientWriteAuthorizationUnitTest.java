@@ -160,7 +160,7 @@ class RxPatientWriteAuthorizationUnitTest {
                 "rePrescribe.saveReRxDrugIdToStash", "rePrescribe.repcbAllLongTerm",
                 "rePrescribe.saveDigitalSignature", "rePrescribe.reprint", "rePrescribe.reprint2",
                 "viewScript.save",
-                "addAllergy", "deleteAllergy", "showAllergy.reorder",
+                "addAllergy", "inactivateAllergy", "reactivateAllergy",
                 "reason.addDrugReason", "reason.archiveReason");
         return paths.stream().flatMap(path -> Stream.of(
                 Arguments.of(path, "patient privilege"),
@@ -170,7 +170,7 @@ class RxPatientWriteAuthorizationUnitTest {
 
     /** The patient-level privilege each write path needs: delete paths need update, the rest write. */
     private static String requiredPrivilege(String path) {
-        return path.startsWith("deleteRx.") || "deleteAllergy".equals(path) || "showAllergy.reorder".equals(path)
+        return path.startsWith("deleteRx.") || path.endsWith("activateAllergy")
                 ? "u" : "w";
     }
 
@@ -408,8 +408,7 @@ class RxPatientWriteAuthorizationUnitTest {
         request.getSession().setAttribute("user", PROVIDER_NO);
         denyPatient(denied, otherPatient, "_allergy");
 
-        RxShowAllergyController action = newController(RxShowAllergyController.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> newController(RxAllergyController.class).showAllergies(loggedInInfo, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_allergy)");
 
@@ -422,16 +421,12 @@ class RxPatientWriteAuthorizationUnitTest {
     @ParameterizedTest(name = "{0} denied")
     @org.junit.jupiter.params.provider.ValueSource(strings = {"patient read", "record access"})
     @DisplayName("should refuse the allergy check for a patient the caller may not read")
-    void shouldRefuseAllergyData_whenPatientReadDenied(String denied) {
+    void shouldRefuseAllergyCheck_whenPatientReadDenied(String denied) {
         int otherPatient = 2002;
-        request.setMethod("GET");
-        request.setParameter("method", "allergyData");
-        request.setParameter("demographicNo", String.valueOf(otherPatient));
-        request.setParameter("atcCode", "J01CA04");
         denyPatient(denied, otherPatient, "_allergy");
 
-        RxShowAllergyController action = newController(RxShowAllergyController.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        assertThatThrownBy(() -> newController(RxAllergyController.class)
+                .checkDrugAllergies(otherPatient, "J01CA04", null, loggedInInfo, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_allergy)");
         for (Object dependency : dependencies.values()) {
@@ -632,20 +627,13 @@ class RxPatientWriteAuthorizationUnitTest {
                 return () -> newController(RxViewScriptController.class, mock(io.github.carlos_emr.carlos.managers.PrescriptionSignatureStampService.class))
                         .execute(request, response);
             case "addAllergy":
-                request.setParameter("formDemographicNo", String.valueOf(DEMOGRAPHIC_NO));
-                request.setParameter("ID", "1");
-                request.setParameter("name", "Penicillin");
-                request.setParameter("type", "8");
-                return () -> newController(RxAddAllergyController.class).execute(request, response);
-            case "deleteAllergy":
-                request.setParameter("ID", "9");
-                request.setParameter("action", "delete");
-                return () -> newController(RxDeleteAllergyController.class).execute(request, response);
-            case "showAllergy.reorder":
-                request.setParameter("method", "reorder");
-                request.setParameter("direction", "up");
-                request.setParameter("allergyId", "5");
-                return () -> newController(RxShowAllergyController.class).reorder(request, response);
+                return () -> newController(RxAllergyController.class).addAllergy("1", 8,
+                        Forms.of(RxAllergyForm.class, Map.of("formDemographicNo", DEMOGRAPHIC_NO, "name", "Penicillin")),
+                        loggedInInfo, request, response);
+            case "inactivateAllergy":
+                return () -> newController(RxAllergyController.class).inactivateAllergy(9, loggedInInfo, request);
+            case "reactivateAllergy":
+                return () -> newController(RxAllergyController.class).reactivateAllergy(9, loggedInInfo, request);
             case "reason.addDrugReason":
                 io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
                 drug.setDemographicId(DEMOGRAPHIC_NO);

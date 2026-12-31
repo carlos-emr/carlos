@@ -611,7 +611,7 @@ function rxSave(s) {
 function allergyAdd(s) {
   const prefix = `${s.marker}-AL-`;
   return {
-    key: 'allergy-add', label: 'allergy add (rx/addAllergy2)', route: /\/rx\/addAllergy2$/, kind: 'create',
+    key: 'allergy-add', label: 'allergy add (rx/addAllergy)', route: /\/rx\/addAllergy$/, kind: 'create',
     table: 'allergies', where: (tag) => `demographic_no=${s.patient} AND reaction=${q(prefix + tag)}`,
     cleanup() {
       s.sql.execute(`DELETE FROM allergies WHERE demographic_no=${s.patient} AND reaction LIKE ${q(`${prefix}%`)}`);

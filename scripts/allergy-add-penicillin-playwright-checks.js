@@ -30,7 +30,7 @@
  *      judges the identifiers again on both rows);
  *   4. asserts the eChart's Allergies module shows the new allergy;
  *   5. amends it from the list's own "Modify" link and asserts the correction
- *      path's contract: RxAddAllergyController ARCHIVES the original
+ *      path's contract: RxAllergyController ARCHIVES the original
  *      (allergyToArchive -> patient.deleteAllergy) and writes a REPLACEMENT row
  *      rather than updating in place, so the record keeps what was believed when.
  *      Both halves are asserted -- an amend that only adds leaves the allergy
@@ -41,8 +41,8 @@
  *   6. (Finding 178, fixed.) Both rows, the added allergy and its amendment, must carry the
  *      identifier drug-allergy checking needs for a class allergen, its ATC class code, and no
  *      regional_identifier (a class has no DIN, and the column is exported as one), and
- *      RxAddAllergyController must have logged no ERROR in this run's window of the server journal.
- *      RxAddAllergyController used to save this allergy with neither identifier, which silently turned
+ *      RxAllergyController must have logged no ERROR in this run's window of the server journal.
+ *      RxAllergyController used to save this allergy with neither identifier, which silently turned
  *      drug-allergy checking off for it: the shortcut posted a DrugRef id of another product (finding
  *      215). (This step replaces step 3's old "either identifier" assertion, which read an empty pair
  *      as set: the SQL helper trimmed the trailing empty columns off the row, leaving both fields
@@ -227,7 +227,7 @@ async function runStep(cancellation, label, body) {
 }
 
 /**
- * ERROR lines RxAddAllergyController wrote to the server journal since `since`, as a count (never the
+ * ERROR lines the classes that save an allergy wrote to the server journal since `since`, as a count (never the
  * lines: the server's message can name a drug and a patient-linked id). `unit` is the systemd unit
  * (CARLOS_LOG_JOURNAL_UNIT). The first line of a logged error names the logger, so a stack trace's
  * continuation lines are not counted twice.
@@ -270,7 +270,7 @@ function journalActionErrors(unit, since, { run = spawnSync } = {}) {
   // cannot masquerade as a clean empty interval.
   assert(read(['-n', '1']).length > 0, 'The actual server unit has no readable journal history');
   return read(['--since', stamp], true).filter(({ MESSAGE }) => /\bERROR\b/.test(MESSAGE)
-    && MESSAGE.includes('RxAddAllergyController')).length;
+    && /\b(?:RxAllergy(?:Controller|Service)|Allergy(?:Composer|DrugIdentifierResolver))\b/.test(MESSAGE)).length;
 }
 
 function waitForListReload(page) {
@@ -319,10 +319,10 @@ async function main({ cancellation }) {
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await assertNotErrorPage(page, 'allergy page');
     const [reactionResponse] = await Promise.all([
-      page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rx/addReaction2'), { timeout: 30000 }),
+      page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rx/addReaction'), { timeout: 30000 }),
       page.locator('input[value="Penicillin"]').click(),
     ]);
-    assert(reactionResponse.status() < 400, `addReaction2 returned HTTP ${reactionResponse.status()}`);
+    assert(reactionResponse.status() < 400, `addReaction returned HTTP ${reactionResponse.status()}`);
     const form = page.locator('#RxAddAllergyForm');
     await form.waitFor({ state: 'visible', timeout: 30000 });
     assert((await form.locator('input[name="name"]').inputValue()) === 'PENICILLINS', 'reaction form is not for PENICILLINS');
@@ -350,11 +350,11 @@ async function main({ cancellation }) {
     // The save posts in the page and only then reloads the allergy list (rx-allergy-dialog.js,
     // #3488), and the page is already at /rx/showAllergy: wait for that reload, not for the URL.
     const [saveResponse] = await Promise.all([
-      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/rx/addAllergy2'), { timeout: 30000 }),
+      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/rx/addAllergy'), { timeout: 30000 }),
       waitForListReload(page),
       form.locator('input[type="submit"][value="Add Allergy"]').click(),
     ]);
-    assert(saveResponse.status() < 400, `addAllergy2 returned HTTP ${saveResponse.status()}`);
+    assert(saveResponse.status() < 400, `addAllergy returned HTTP ${saveResponse.status()}`);
     await page.waitForURL(/\/rx\/showAllergy/, { timeout: 30000 });
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await assertNotErrorPage(page, 'allergy page after add');
@@ -386,7 +386,7 @@ async function main({ cancellation }) {
     cancellation.throwIfCancelled();
     // 5. Amend the allergy the way the list offers it: the "Modify" link beside the
     // row. This is the correction path a clinician uses when a reaction was recorded
-    // wrongly, and it is not an UPDATE -- RxAddAllergyController archives the original
+    // wrongly, and it is not an UPDATE -- RxAllergyController archives the original
     // (allergyToArchive -> patient.deleteAllergy) and writes a replacement row, so the
     // history of what was believed when is preserved. Both halves are asserted: a
     // version that only added would double-report the allergy, and one that only
@@ -401,10 +401,10 @@ async function main({ cancellation }) {
       `the allergy list offered no Modify link carrying allergyToArchive=${row.id}`);
 
     const [amendFormResponse] = await Promise.all([
-      page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rx/addReaction2'), { timeout: 30000 }),
+      page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rx/addReaction'), { timeout: 30000 }),
       modifyLink.click(),
     ]);
-    assert(amendFormResponse.status() < 400, `addReaction2 (amend) returned HTTP ${amendFormResponse.status()}`);
+    assert(amendFormResponse.status() < 400, `addReaction (amend) returned HTTP ${amendFormResponse.status()}`);
     const amendForm = page.locator('#RxAddAllergyForm');
     await amendForm.waitFor({ state: 'visible', timeout: 30000 });
     // The archive target has to survive onto the form, or the amend silently becomes a
@@ -421,11 +421,11 @@ async function main({ cancellation }) {
     await amendForm.locator('select[name="severityOfReaction"]').selectOption('1');
     await fillStartDate(page, amendForm, '2024-01-15');
     const [amendResponse] = await Promise.all([
-      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/rx/addAllergy2'), { timeout: 30000 }),
+      page.waitForResponse((response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/rx/addAllergy'), { timeout: 30000 }),
       waitForListReload(page),
       amendForm.locator('input[type="submit"][value="Save Changes"]').click(),
     ]);
-    assert(amendResponse.status() < 400, `addAllergy2 (amend) returned HTTP ${amendResponse.status()}`);
+    assert(amendResponse.status() < 400, `addAllergy (amend) returned HTTP ${amendResponse.status()}`);
     await page.waitForURL(/\/rx\/showAllergy/, { timeout: 30000 });
     await page.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     await assertNotErrorPage(page, 'allergy page after amend');
@@ -505,13 +505,13 @@ async function main({ cancellation }) {
         if (stored.atc !== PENICILLINS_ATC_CLASS) problems.push(`${what} has atc ${stored.atc || 'empty'}, not ${PENICILLINS_ATC_CLASS}`);
         if (stored.regionalId !== '') problems.push(`${what} has the regional_identifier ${stored.regionalId}, which a class does not have`);
       }
-      if (observed.loggedErrors > 0) problems.push(`RxAddAllergyController logged ${observed.loggedErrors} ERROR line(s) in this run's window`);
+      if (observed.loggedErrors > 0) problems.push(`RxAllergyController logged ${observed.loggedErrors} ERROR line(s) in this run's window`);
       assert(problems.length === 0,
         `The saved allergy does not carry the identifiers drug-allergy checking needs: ${problems.join('; ')}`);
     });
     if (!journalUnit) {
       throw new h.SkipCheck('the allergy rows carry the ATC class code, but CARLOS_LOG_JOURNAL_UNIT is not set, so there is no server journal '
-        + 'to show RxAddAllergyController logged no error');
+        + 'to show RxAllergyController logged no error');
     }
 
     console.log(`Penicillins allergy ${row.id} added for demographic ${demographicNo}, shown in the eChart, and amended to ${replacement.id} with the original archived`);

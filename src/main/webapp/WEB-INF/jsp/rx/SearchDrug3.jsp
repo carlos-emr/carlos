@@ -1769,8 +1769,8 @@ function renderRxStage() {
        CarlosAllergyAlert.render(document, id, result);
      }
      table._rxAllergyCheck = finish;
-     const url = ctx + "/rx/showAllergy";
-     const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
+     const url = ctx + "/rx/checkDrugAllergies";
+     const data = "demographicNo=<%=demoNo%>&atcCode=" + encodeURIComponent(atcCode) + "&din=" + encodeURIComponent(din || '');
      CarlosAllergyAlert.render(document, id, {pending: true});
      const probe = CarlosAjax.request(url, {method: 'post', postBody: data,
        requestHeaders: {'Accept': 'application/json'},

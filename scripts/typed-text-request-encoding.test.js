@@ -3,7 +3,7 @@
  * Source tests for the pages that put what a user typed, a patient's name or a lab's test name
  * into a request without encoding it (issue #6991):
  *
- *  - WEB-INF/jsp/rx/ShowAllergies2.jsp: the allergy search posted its JSON as written.
+ *  - WEB-INF/jsp/rx/ShowAllergies2.jsp: the allergy search posted the typed text as written.
  *  - WEB-INF/jsp/rx/prescribe.jsp: the diagnosis-code lookup appended the typed keyword.
  *  - WEB-INF/jsp/oscarMDS/Search.jsp: the lab search appended names, health number and dates.
  *  - WEB-INF/jsp/oscarMDS/Index.jsp: the inbox the search opens repeated them in its own request
@@ -45,47 +45,30 @@ function slice(source, from, to, what) {
   return source.slice(start, end + to.length);
 }
 
-test('shouldEncodeTheSearchJson_whenTheAllergySearchIsSent', () => {
-  const page = read('rx', 'ShowAllergies2.jsp');
-  const script = slice(page, 'var form = $("#searchAllergy2");',
-    'sendSearchRequest(url, param, "#searchResultsContainer");', 'the allergy search request');
-  assert.ok(!script.includes('<%') && !script.includes('${'), 'the allergy search script must stay free of JSP');
+test('shouldLeaveTheEncodingToJQuery_whenTheAllergySearchIsSent', () => {
+  for (const module of ['rx', 'carlosrx']) {
+    const script = slice(read(module, 'ShowAllergies2.jsp'), 'var form = $("#searchAllergy2");',
+      '"#searchResultsContainer");', 'the allergy search request');
+    const sent = [];
+    vm.runInNewContext(script, {
+      $: (target) => (target === '#searchAllergy2'
+        ? { attr: () => `/carlos/${module}/searchAllergy`, serialize: () => 'the encoded form' }
+        : { addClass() {} }),
+      sendSearchRequest: (...request) => sent.push(request),
+    });
 
-  // The search form: the typed text, a ticked type box, the UI-only "select all" box and an unticked box.
-  const controls = [
-    { name: 'searchString', type: 'text', value: TYPED },
-    { name: 'type4', type: 'checkbox', checked: true },
-    { name: 'typeSelectAll', type: 'checkbox', checked: true },
-    { name: 'type3', type: 'checkbox', checked: false },
-  ];
-  const wrap = (el) => ({
-    attr: (key) => (key === 'name' ? el.name : el.type),
-    is: (selector) => (selector === ':checked' ? !!el.checked : selector === `:${el.type}`),
-    val: () => el.value,
-  });
-  const sent = [];
-  const context = {
-    $: (target) => {
-      if (target === '#searchAllergy2') {
-        return {
-          attr: () => '/carlos/rx/searchAllergy2',
-          find: () => ({ each(callback) { controls.forEach((el) => callback.call(el)); } }),
-        };
-      }
-      if (typeof target === 'string') { return { addClass() {} }; }
-      return wrap(target);
-    },
-    sendSearchRequest: (url, param, target) => sent.push({ url, param, target }),
-  };
-  vm.createContext(context);
-  vm.runInContext(script, context);
+    assert.deepEqual(sent, [[`/carlos/${module}/searchAllergy`, 'the encoded form', '#searchResultsContainer']]);
+  }
+});
 
-  assert.equal(sent.length, 1);
-  assertDecodable(sent[0].param, 'the allergy search');
-  // What the server reads: one jsonData parameter holding the whole search.
-  const received = new URLSearchParams(sent[0].param);
-  assert.deepEqual([...received.keys()], ['jsonData']);
-  assert.deepEqual(JSON.parse(received.get('jsonData')), { searchString: TYPED, type4: true, submit: 'Search' });
+test('shouldNameTheCheckedKindsAsTrue_inEverySearchForAnAllergen', () => {
+  // The server reads any other value of a box as "not checked" and would look among no allergens at all.
+  for (const page of [['rx', 'ShowAllergies2.jsp'], ['rx', 'ChooseAllergy2.jsp'],
+    ['carlosrx', 'allergyRecords.jspf'], ['carlosrx', 'ChooseAllergy2.jsp']]) {
+    const boxes = read(...page).match(/<input type="checkbox" name="type[1-4]"[^>]*>/g);
+    assert.equal(boxes.length, 4, page.join('/'));
+    for (const box of boxes) assert.match(box, /value="true"/, page.join('/'));
+  }
 });
 
 test('shouldEncodeTheKeyword_whenADiagnosisCodeIsLookedUp', () => {

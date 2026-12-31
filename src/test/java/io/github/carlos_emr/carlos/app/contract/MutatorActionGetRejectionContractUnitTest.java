@@ -825,13 +825,8 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
                         "_rx",
                         "u"),
-                // Deleting / re-activating an allergy, staging a favourite, adding a favourite and
-                // editing or deleting one are writes; each rejects non-POST before anything else
-                // (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController",
-                        "_allergy",
-                        "u"),
+                // Staging a favourite, adding a favourite and editing or deleting one are writes; each
+                // rejects non-POST before anything else (#3908).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
                         "_rx",
@@ -860,11 +855,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
                         "_rx",
                         "w"),
-                // Adding an allergy and writing the script to the encounter note are chart writes.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController",
-                        "_allergy",
-                        "w"),
+                // Writing the script to the encounter note is a chart write.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                         "_rx",
@@ -1160,11 +1151,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // changes the
                     // drug and rejects GET/HEAD (#3908). Covered by ViewUpdateFormControllerUnitTest.
                     "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
-                    // Allergy display: the page and allergyData stay GET-compatible; method=reorder
-                    // rewrites
-                    // allergy positions and rejects non-POST with 405 (#3908). Covered by
-                    // RxShowAllergyControllerTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController",
                     // Prescription stash: deletePrescribe and the legacy action=delete remove a
                     // staged card and
                     // are POST-only; setStashIndex / action=edit cursor moves stay verb-open. Issue
@@ -1577,17 +1563,14 @@ class MutatorActionGetRejectionContractUnitTest {
                     // deletion/discontinue/clears are POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController",
                     "io.github.carlos_emr.carlos.prescript.web.RxHideCppController",
                     "io.github.carlos_emr.carlos.prescript.web.RxReorderController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's

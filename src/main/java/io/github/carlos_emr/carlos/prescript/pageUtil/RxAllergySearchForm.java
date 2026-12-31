@@ -20,75 +20,38 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
-/**
- * The fields of a request to {@link RxSearchAllergyController}.
- *
- * @since 2026-12-29
- */
-public class RxSearchAllergyForm {
+import java.util.ArrayList;
+import java.util.List;
 
-    private String searchString = null;
-    private boolean type5 = false;
-    private boolean type4 = false;
-    private boolean type3 = false;
-    private boolean type2 = false;
-    private boolean type1 = false;
+import io.github.carlos_emr.carlos.prescript.util.RxDrugRef;
 
-    public String getSearchString() {
-        return searchString;
-    }
+/** The text to look for in DrugRef and the kinds of allergens to look among. */
+public record RxAllergySearchForm(String searchString, boolean type1, boolean type2, boolean type3, boolean type4) {
 
-    public void setSearchString(String searchString) {
-        this.searchString = searchString;
-    }
-
-    public boolean isType5() {
-        return type5;
-    }
-
-    public void setType5(boolean type5) {
-        this.type5 = type5;
-    }
-
-    public boolean isType4() {
-        return type4;
-    }
-
-    public void setType4(boolean type4) {
-        this.type4 = type4;
-    }
-
-    public boolean isType3() {
-        return type3;
-    }
-
-    public void setType3(boolean type3) {
-        this.type3 = type3;
-    }
-
-    public boolean isType2() {
-        return type2;
-    }
-
-    public void setType2(boolean type2) {
-        this.type2 = type2;
-    }
-
-    public boolean isType1() {
-        return type1;
-    }
-
-    public void setType1(boolean type1) {
-        this.type1 = type1;
+    /** The categories of DrugRef that the ticked kinds stand for. */
+    List<String> categories() {
+        List<String> categories = new ArrayList<>();
+        if (type1) {
+            categories.add(String.valueOf(RxDrugRef.CAT_BRAND));
+        }
+        if (type2) {
+            categories.add(String.valueOf(RxDrugRef.CAT_GENERIC));
+            categories.add(String.valueOf(RxDrugRef.CAT_COMPOSITE_GENERIC));
+        }
+        if (type3) {
+            categories.add(String.valueOf(RxDrugRef.CAT_ACTIVE_INGREDIENT));
+        }
+        if (type4) {
+            categories.add(String.valueOf(RxDrugRef.CAT_ATC));
+            categories.add(String.valueOf(RxDrugRef.CAT_AHFS));
+        }
+        return categories;
     }
 }

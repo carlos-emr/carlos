@@ -3781,7 +3781,7 @@ only for such an allergy, and the column's decision is `EXACT_NATIVE_ALLERGY_SOU
 (`CdsExportAllergyMapper.CARRIED_RULES`). It covers:
 
 - `providerNo` and the First Databank identifiers `HICL_SEQNO`, `HIC_SEQNO`, `AGCSP` and `AGCCS`.
-  No CARLOS screen writes them (`RxAddAllergyController`, `RxPatientData.addAllergy` and the CDS
+  No CARLOS screen writes them (`RxAllergyService` and the CDS
   importer leave them NULL), but the OSCAR 19 migration copies all five
   (`debian/assets/o19-manifest/o19map_schema.json`, table `allergies`, class `copy`), so a
   migrated chart carries them. CDS 5.2 allergies have no author element.
@@ -3830,12 +3830,12 @@ writes a boolean, every screen and the importer write through it, and the OSCAR 
 the flag OSCAR 19's own allergy entity wrote, supplying a value for a NULL (`PRIMITIVE_COLUMNS` in
 `o19map_schema.json`). An imported allergy is unaffected: the importer writes none of these columns, and CARLOS
 amends an allergy by archiving it and adding a row. A brand allergen saved after
-the DrugRef lookup returned no DIN (`TYPECODE` 13 without a DIN, which `RxAddAllergyController` keeps)
+the DrugRef lookup returned no DIN (`TYPECODE` 13 without a DIN, which `AllergyComposer` keeps)
 is named by its description, with its product ATC class in `CARLOS.Allergy.Atc.v1` when DrugRef gave
 one (A23, `DRUGREF_BRAND_WITHOUT_RESOLVED_DIN`). An allergen picked under the allergy search's
-"ATC Class" heading (DrugRef category 8, `RxSearchAllergyController`) is saved as `TYPECODE` 8 with
+"ATC Class" heading (DrugRef category 8, `AllergenSearchService`) is saved as `TYPECODE` 8 with
 its search id in `drugref_id` and no class code, because `ChooseAllergy2.jsp` posts none for a
-search result (`RxAddAllergyController`). It is named by its description like the generic, ingredient
+search result (`AllergyComposer`). It is named by its description like the generic, ingredient
 and AHFS class results (`DRUGREF_SEARCH_CATEGORY_NOT_A_DRUG_CODE`, the search id
 `DRUGREF_SEARCH_ID_IS_NOT_A_DRUG_CODE`); only a type 8 allergy filed under its class code (the
 Penicillin and Sulfa shortcuts) writes `CARLOS.Allergy.Atc.v1`.

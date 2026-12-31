@@ -7,3 +7,8 @@ rx/managePharmacy|rx/ViewManagePharmacy2|rx/ViewViewPharmacy|carlosrx/managePhar
 # rx-2, drug database
 rx/updateDrugrefDB|carlosrx/updateDrugrefDB	*	*	. && ^new 404 	rx-2	each question has an address of its own
 *	*	body	S~function getDrugRefStatus\([^)]*\) \{.*?if \(!json \|\| !json\.lastUpdate~(version of the drug database)~	rx-2	the prescribing pages ask for the version with GET
+# rx-3, allergies
+rx/showAllergy|carlosrx/allergies	*	*	. && ^new (?:400 GET|405 POST)$	rx-3	the list is opened by links; the operations that were posted here have addresses of their own
+rx/addAllergy2|rx/addReaction2|rx/searchAllergy2|rx/deleteAllergy2?|carlosrx/addAllergy2|carlosrx/addReaction2|carlosrx/searchAllergy2|carlosrx/deleteAllergy2?	*	*	. && ^new 404 	rx-3	the second names are gone, the status has two addresses
+rx/searchAllergy|carlosrx/searchAllergy	*	*	. && ^new 400 	rx-3	a search needs a text; the JSON text is no field of the form
+*	*	body	(?:add|delete|search)Allergy2?|addReaction2?|(?:in|re)activateAllergy|checkDrugAllergies|data-(?:url|params)|value="true"	rx-3	the pages name the addresses of the operations

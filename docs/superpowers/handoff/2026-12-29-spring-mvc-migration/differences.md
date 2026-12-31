@@ -177,7 +177,7 @@ D154. A missing section flag or note selection could cause a server error. A sec
 
 ## Searching for an allergen
 
-D155. An unreadable allergy search could cause a server error. CARLOS returns 400 before a lookup if it cannot read the submitted JSON object. A valid object still supplies the search text and categories on both prescription screens. `RxAllergySearchJsonUnitTest` checks all four addresses with GET and POST.
+D155. An unreadable allergy search could cause a server error. The search sends the search text and the categories as the fields of its form, and CARLOS returns 400 before a lookup if the search text is missing. `RxAllergyControllerUnitTest` checks both prescription screens.
 
 ## Editing an Ontario bill from an appointment
 
@@ -221,7 +221,7 @@ D165. The notes panel could show a server error when the demographic service ref
 
 ## Allergy search categories
 
-D166. In both the Rx and CarlosRx allergy choosers, ticking a category could send a search with no categories selected. Browsers submit `on` for these four checkboxes and the old search recognized only `true`. Both choosers now search the selected brand names, generic names, ingredients or drug classes. The change applies only to these four fields. JSON searches still supply their own criteria. `RxAllergySearchJsonUnitTest` checks the categories sent to DrugRef for each box, combinations, omitted and repeated fields, explicit booleans and JSON.
+D166. In both the Rx and CarlosRx allergy choosers, ticking a category could send a search with no categories selected. Browsers submit `on` for a checkbox without a value and the search recognizes only `true`. The four checkboxes of every search form now have the value `true`, so the selected brand names, generic names, ingredients or drug classes are searched. `RxAllergyControllerUnitTest` checks the categories for each box, `scripts/typed-text-request-encoding.test.js` checks the boxes.
 
 ## Saved form XML
 

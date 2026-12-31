@@ -45,7 +45,6 @@ const CHANGED_INSTRUCTIONS = '2 tab PO BID x 30 days';
 const TIMEOUT = 30000;
 const q = h.sqlString;
 const isPost = route => response => response.request().method() === 'POST' && h.pathOnly(response.url()).endsWith(route);
-// The allergy page posts to the numbered routes (rx/searchAllergy2, rx/addReaction2).
 const isPostTo = route => response => response.request().method() === 'POST' && h.pathOnly(response.url()).includes(route);
 const squash = text => String(text).replace(/\s+/g, ' ').trim();
 
@@ -182,7 +181,7 @@ async function workflow(s) {
 
   await s.step('a drug the patient is allergic to shows the allergy alert as it is staged; removing the card stages nothing', async () => {
     const [allergyCheck] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/showAllergy')(r), { timeout: 60000 }),
+      rx.waitForResponse(r => isPost('/rx/checkDrugAllergies')(r), { timeout: 60000 }),
       stageFromSearch(rx, DRUG_TERM, DRUG_NAME),
     ]);
     h.assert(allergyCheck.status() < 400, `The allergy check answered HTTP ${allergyCheck.status()}`);

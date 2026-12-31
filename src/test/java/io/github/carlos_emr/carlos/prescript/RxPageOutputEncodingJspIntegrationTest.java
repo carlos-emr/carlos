@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.service.AllergenSearchService;
 import io.github.carlos_emr.carlos.prescript.service.RxPharmacyService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -365,12 +366,12 @@ class RxPageOutputEncodingJspIntegrationTest {
 
     @Test
     void shouldDistinguishAnUnavailableAllergySearchFromNoMatches() throws Exception {
-        Document unavailable = render("ChooseAllergy2.jsp",
-                request -> request.setAttribute("allergySearchUnavailable", Boolean.TRUE));
+        Document unavailable = render("ChooseAllergy2.jsp", request -> {});
         assertThat(unavailable.select("#searchResultsContainer [role=alert]").text()).contains("Try a more specific search term or try again later");
         assertThat(unavailable.text()).doesNotContain("Search returned no results");
 
-        Document empty = render("ChooseAllergy2.jsp", request -> {});
+        Document empty = render("ChooseAllergy2.jsp", request -> request.setAttribute("allergens",
+                new AllergenSearchService.Allergens(Map.of(), Map.of(), new AllergenSearchService.DrugClasses(Map.of(), true))));
         assertThat(empty.select("#searchResultsContainer").text()).contains("Search returned no results");
         assertThat(empty.select("#searchResultsContainer [role=alert]")).isEmpty();
     }
@@ -387,13 +388,12 @@ class RxPageOutputEncodingJspIntegrationTest {
 
         Document page = render("ChooseAllergy2.jsp", request -> {
             request.setAttribute("oscarProperties", settings);
-            request.setAttribute("allergies", new Allergy[]{found});
-            request.setAttribute("allergyResults", Map.of("13", List.of(found)));
-            request.setAttribute("flatMap", Map.of("FAKE", found));
-            request.setAttribute("allergyClassesUnavailable", Boolean.TRUE);
+            request.setAttribute("allergens", new AllergenSearchService.Allergens(Map.of("13", List.of(found)),
+                    Map.of("FAKE", found), new AllergenSearchService.DrugClasses(
+                            Map.of("9", List.of(new AllergenSearchService.DrugClass("77", "FAKE class " + SCRIPT))), false)));
         });
 
-        assertShownAsText(page, "FAKE allergy " + SCRIPT);
+        assertShownAsText(page, "FAKE allergy " + SCRIPT, "FAKE class " + SCRIPT);
         assertThat(page.select("#searchResultsContainer [role=alert]").text()).contains("Drug classes");
         assertThat(page.select("#searchResultsContainer a[data-id=9]").text()).contains("FAKE allergy");
     }

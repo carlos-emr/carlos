@@ -90,12 +90,12 @@
     }
     request.setAttribute("patient", patient);
     LoggedInInfo allergyLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    // Inactivate, Reactivate and Modify post to RxDeleteAllergyController, which requires _allergy
+    // Inactivate, Reactivate and Modify post to RxAllergyController, which requires _allergy
     // update for this patient; the buttons follow that rule. The legacy _allergies object can
     // still withhold them: only when a row names this login's role or provider number does it
     // need delete, as the former SecurityManager.hasDeleteAccess check required.
     SecurityInfoManager allergySecurity = SpringUtils.getBean(SecurityInfoManager.class);
-    // Opening the reaction form requires Rx write. Saving requires both allergy checks.
+    // Opening the reaction form and saving it require allergy write. The buttons stay with those who prescribe.
     boolean canAddAllergy = allergyLoggedInInfo != null
             && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_rx", "w", null)
             && allergySecurity.hasPrivilege(allergyLoggedInInfo, "_allergy", "w", null)
@@ -163,16 +163,10 @@
                     //--> delete allergy.
                     $(".deleteAllergyLink").on("click", function (event) {
                         event.preventDefault();
-                        var action = this.textContent.trim();
-                        var param = this.dataset.params;
-                        var allergyId = param.split("&")[0];
-                        allergyId = allergyId.split("=")[1].trim()
-                        $("#allergy_" + allergyId).addClass("highLightRow");
+                        $("#allergy_" + new URLSearchParams(this.dataset.params).get("ID")).addClass("highLightRow");
 
-                        var path = "${ pageContext.servletContext.contextPath }/carlosrx/deleteAllergy2";
-
-                        if (confirm(action + " this Allergy?")) {
-                            sendSearchRequest(path, param, ".Step1Text");
+                        if (confirm(this.textContent.trim() + " this Allergy?")) {
+                            sendSearchRequest(this.dataset.url, this.dataset.params, ".Step1Text");
                         }
                     });
 
@@ -180,7 +174,7 @@
                     $(".modifyAllergyLink").on("click", function (event) {
                         event.preventDefault();
                         var param = this.dataset.params;
-                        sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction2",
+                        sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction",
                             param, "#addAllergyDialogue");
                     });
 
@@ -217,52 +211,10 @@
                     if (isEmpty()) {
                         $(".highLightButton").removeClass("highLightButton");
                         var form = $("#searchAllergy2");
-                        var url = form.attr('action');
-                        var json = {};
-
-                        // Build JSON with boolean values for checkboxes (Jackson expects boolean, not "on"/"off")
-                        form.find('input:enabled[name]:not([type=submit]):not([type=button]), select:enabled[name], textare:enabled[name]')
-                            .each(function () {
-                                const $elem = $(this);
-                                const name = $elem.attr('name');
-                                const rawType = ($elem.attr('type') || '').toLowerCase();
-                                const isCheckbox = rawType === 'checkbox' || $elem.is(':checkbox');
-                                const isRadio = rawType === 'radio' || $elem.is(':radio');
-
-                                // Skip unchecked radios/checkboxes (serializeArray behavior)
-                                if ((isCheckbox || isRadio) && !$elem.is(':checked')) {
-                                    return;
-                                }
-
-                                // Checkbox → boolean true
-                                if (isCheckbox) {
-                                    // Skip typeSelectAll - UI-only field
-                                    if (name !== 'typeSelectAll') {
-                                        json[name] = true;
-                                    }
-                                    return;
-                                }
-
-                                // Radio → actual value
-                                if (isRadio) {
-                                    json[name] = $elem.val() || '';
-                                    return;
-                                }
-
-                                // Other input/select/textarea → value
-                                json[name] = $elem.val() || '';
-                            });
-
-                        json.submit = 'Search';
-                        // servlet looks for "jsonData" request parameter. The typed search text is
-                        // inside it, so it is encoded: a bare "%", "&" or "+" would otherwise change
-                        // or break the request (#6991).
-                        param = "jsonData=" + encodeURIComponent(JSON.stringify(json));
-
                         // thinking action
                         $('#searchString').addClass('ajax-loader');
 
-                        sendSearchRequest(url, param, "#searchResultsContainer");
+                        sendSearchRequest(form.attr("action"), form.serialize(), "#searchResultsContainer");
                     }
                 });
 
@@ -313,17 +265,11 @@
             --%>
             function submitAddReaction(actionUrl, id, type, name) {
                 $(".highLightButton").removeClass("highLightButton");
-                // The fragment's anchors still point at the legacy /carlosrx/addReaction route; this page
-                // has always driven the addReaction2 dialogue, so normalize onto it.
-                var path = (actionUrl || "").replace(/\/carlosrx\/addReaction$/, "/carlosrx/addReaction2");
-                if (path.indexOf("/carlosrx/addReaction2") < 0) {
-                    path = "${ pageContext.servletContext.contextPath }/carlosrx/addReaction2";
-                }
                 var param = "ID=" + encodeURIComponent(id)
                     + "&type=" + encodeURIComponent(type)
                     + "&name=" + encodeURIComponent(name);
 
-                sendSearchRequest(path, param, "#addAllergyDialogue");
+                sendSearchRequest(actionUrl, param, "#addAllergyDialogue");
                 $("#searchResultsContainer").html("");
             }
 
@@ -367,7 +313,7 @@
                         if (!current() || !renderSearchResults(data, target, path)) {
                             return;
                         }
-                        if (path.indexOf("deleteAllergy") >= 0) location.reload();
+                        if (target === ".Step1Text") location.reload();
                     },
                     <%-- A refused request (#3355: a 403 from CSRFGuard) used to leave the spinner
                          turning with nothing said. Say which step failed instead. --%>
@@ -420,13 +366,13 @@
             }
 
             <%-- The Penicillin and Sulfa shortcuts record an ATC class allergen (#4576): type 8 (ATC
-                 Class), no DrugRef id, and the class code, which RxAddReactionController carries onto the
+                 Class), no DrugRef id, and the class code, which RxAllergyController carries onto the
                  dialogue form. The form checks for NKDA when the drug classification is known. --%>
             function addAtcClassAllergy(name, atc, buttonValue) {
                 $(".highLightButton").removeClass("highLightButton");
                 var param = "ID=&type=8&name=" + encodeURIComponent(name) + "&atc=" + encodeURIComponent(atc);
 
-                sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction2",
+                sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction",
                     param, "#addAllergyDialogue");
                 $("input[value='" + buttonValue + "']").addClass("highLightButton");
             }
@@ -477,7 +423,7 @@
                 if (isEmpty() == true) {
                     name = name.toUpperCase();
                     if (confirm("Adding custom allergy: " + name)) {
-                        sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction2",
+                        sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction",
                             "ID=0&type=0&name=" + encodeURIComponent(name), "#addAllergyDialogue");
                         $("input[value='Custom Allergy']").addClass("highLightButton");
                     }
@@ -498,7 +444,7 @@
 
             function addCustomNKDA() {
                 $(".highLightButton").removeClass("highLightButton");
-                sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction2",
+                sendSearchRequest("${ pageContext.servletContext.contextPath }/carlosrx/addReaction",
                     "ID=0&type=0&" + paramNKDA, "#addAllergyDialogue");
                 $("input[value='NKDA']").addClass("highLightButton");
             }

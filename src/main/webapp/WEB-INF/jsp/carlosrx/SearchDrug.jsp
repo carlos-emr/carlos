@@ -1641,8 +1641,8 @@ function renderRxStage() {
     }
 
    function checkAllergy(id,atcCode,din){
-     const url = ctx + "/carlosrx/allergies";
-     const data="method=allergyData&demographicNo=<%=demoNo%>&atcCode="+encodeURIComponent(atcCode)+"&din="+encodeURIComponent(din || '')+"&id="+ encodeURIComponent(id) +"&rand="+ Math.floor(Math.random()*10001);
+     const url = ctx + "/carlosrx/checkDrugAllergies";
+     const data = "demographicNo=<%=demoNo%>&atcCode=" + encodeURIComponent(atcCode) + "&din=" + encodeURIComponent(din || '');
      const target = document.getElementById('alleg_tbl_' + id);
      if (!target) return;
      // Save supersedes staging probes even if a new card reuses its ID.

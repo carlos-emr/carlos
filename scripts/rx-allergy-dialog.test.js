@@ -47,7 +47,7 @@ function fakePage({ fetchImpl, withStatusRegion = true } = {}) {
     const inserted = [];
     const form = fakeElement({
         id: 'RxAddAllergyForm',
-        action: 'https://emr.example/carlos/rx/addAllergy2',
+        action: 'https://emr.example/carlos/rx/addAllergy',
         firstChild: null,
         querySelector(selector) {
             if (selector === '.allergySaveStatus') return withStatusRegion ? statusRegion : (inserted[0] || null);
@@ -218,7 +218,7 @@ test('a 409 stale-amendment refusal keeps the entries and sends the clinician to
     assert.doesNotMatch(page.statusRegion.textContent, /changed or inactivated|second version/);
     assert.match(page.statusRegion.textContent, /review the patient\u2019s current allergies/);
     assert.equal(page.submitButton.disabled, false);
-    // Only /rx/addAllergy2's own 409 is the stale refusal; one after the redirect stays unconfirmed.
+    // Only /rx/addAllergy's own 409 is the stale refusal; one after the redirect stays unconfirmed.
     assert.match(dialogModule.saveFailureMessage(409, null, true), /^The allergy save could not be confirmed/);
 });
 
@@ -361,11 +361,12 @@ test('without fetch the allergy form is not taken over and posts the classic way
 
 test('a failed dialogue request names the step and what it means for the chart, never echoing the URL', () => {
     const cases = [
-        ['/carlos/rx/addReaction2', 403, /^The allergy details form could not be opened: the server refused the request \(HTTP 403\); your session may have ended\. Nothing was saved\.$/],
-        ['/carlos/rx/addReaction2?ID=0&name=%3Cscript%3E', 200, /^The allergy details form could not be opened: the server answered with an unexpected page/],
-        ['/carlos/rx/deleteAllergy2', 0, /^The allergy could not be inactivated: the server could not be reached\. Reload this page to check/],
-        ['/carlos/rx/searchAllergy2', 503, /Try a more specific search term or try again later/],
-        ['/carlos/rx/searchAllergy2', 500, /^The allergy search did not complete: the server answered HTTP 500\. Nothing was saved\.$/],
+        ['/carlos/rx/addReaction', 403, /^The allergy details form could not be opened: the server refused the request \(HTTP 403\); your session may have ended\. Nothing was saved\.$/],
+        ['/carlos/rx/addReaction?ID=0&name=%3Cscript%3E', 200, /^The allergy details form could not be opened: the server answered with an unexpected page/],
+        ['/carlos/rx/inactivateAllergy', 0, /^The allergy could not be inactivated: the server could not be reached\. Reload this page to check/],
+        ['/carlos/rx/reactivateAllergy', 409, /Reload this page to check the allergy’s current status/],
+        ['/carlos/rx/searchAllergy', 503, /Try a more specific search term or try again later/],
+        ['/carlos/rx/searchAllergy', 500, /^The allergy search did not complete: the server answered HTTP 500\. Nothing was saved\.$/],
         ['/carlos/rx/unknown', 502, /^The allergy request did not complete: the server answered HTTP 502\. Reload this page/],
     ];
     for (const [url, status, expected] of cases) {
@@ -379,7 +380,7 @@ test('reportRequestFailure fills the page region as text and clearRequestFailure
     const page = fakePage({ fetchImpl: () => assert.fail('no save expected') });
     const dialog = dialogModule.create(page.win);
 
-    dialog.reportRequestFailure('/carlos/rx/addReaction2', 403);
+    dialog.reportRequestFailure('/carlos/rx/addReaction', 403);
     assert.match(page.requestRegion.textContent, /could not be opened/);
     assert.equal(page.requestRegion.style.display, 'block');
 
@@ -431,12 +432,12 @@ function allergyPageContext({ iNKDA = '0' } = {}) {
 test('the allergy page reports a refused dialogue request instead of spinning silently (#3355)', () => {
     const { context, calls } = allergyPageContext();
 
-    context.sendSearchRequest('/carlos/rx/addReaction2', 'ID=&type=8&name=PENICILLINS&atc=J01C', '#addAllergyDialogue');
+    context.sendSearchRequest('/carlos/rx/addReaction', 'ID=&type=8&name=PENICILLINS&atc=J01C', '#addAllergyDialogue');
     assert.equal(calls.ajax.length, 1);
     assert.equal(typeof calls.ajax[0].error, 'function', 'the dialogue request has no error handler');
     calls.ajax[0].error({ status: 403 });
 
-    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction2', status: 403 }]);
+    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction', status: 403 }]);
     assert.ok(calls.removedLoader > 0, 'the spinner was left turning');
     assert.deepEqual(calls.replaced, []);
 });
@@ -448,19 +449,19 @@ test('a class shortcut asks for the dialogue of an ATC class allergen, with no D
     context.addAtcClassAllergy('PENICILLINS', 'J01C', 'Penicillin');
 
     assert.equal(calls.ajax.length, 1);
-    assert.equal(calls.ajax[0].url, '/carlos/rx/addReaction2');
+    assert.equal(calls.ajax[0].url, '/carlos/rx/addReaction');
     assert.equal(calls.ajax[0].type, 'POST');
     assert.equal(calls.ajax[0].data, 'ID=&type=8&name=PENICILLINS&atc=J01C');
     assert.deepEqual(calls.highlighted, [{ selector: "input[value='Penicillin']", name: 'highLightButton' }]);
 });
 
-test('a class shortcut archives an active NKDA entry, as any drug allergy does', () => {
-    // ID=0 would read as a free-text allergen and leave "No Known Drug Allergies" active beside it.
+// The form itself offers to replace the entry, see carlosrx-nkda.test.js.
+test('a class shortcut opens the dialogue beside an active NKDA entry', () => {
     const { context, calls } = allergyPageContext({ iNKDA: '77' });
 
     context.addAtcClassAllergy('SULFONAMIDES', 'J01E', 'Sulfa');
 
-    assert.equal(calls.ajax[0].data, 'ID=&type=8&name=SULFONAMIDES&atc=J01E&nkdaId=77');
+    assert.equal(calls.ajax[0].data, 'ID=&type=8&name=SULFONAMIDES&atc=J01E');
 });
 
 test('the class shortcuts take their class codes from AllergyAtcClass and post no fixed DrugRef id', () => {
@@ -491,17 +492,17 @@ test('the class shortcuts take their class codes from AllergyAtcClass and post n
 test('an answer without the dialogue fragment is reported and never replaces the container with nothing', () => {
     const { context, calls } = allergyPageContext();
 
-    context.sendSearchRequest('/carlos/rx/addReaction2', 'ID=0&type=0&name=X', '#addAllergyDialogue');
+    context.sendSearchRequest('/carlos/rx/addReaction', 'ID=0&type=0&name=X', '#addAllergyDialogue');
     calls.ajax[0].success('<html><body>Please log in</body></html>');
 
     assert.deepEqual(calls.replaced, [], 'replaceWith() with nothing would delete the dialogue container');
     assert.equal(calls.emptied, undefined, 'the open dialogue must keep its contents');
-    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction2', status: 200 }]);
+    assert.deepEqual(calls.reports, [{ url: '/carlos/rx/addReaction', status: 200 }]);
 });
 
 test('a search response without the results fragment clears stale matches and allows retry', () => {
     const { context, calls } = allergyPageContext();
-    const url = '/carlos/rx/searchAllergy2';
+    const url = '/carlos/rx/searchAllergy';
     const target = '#searchResultsContainer';
     const results = '<td data-target="#searchResultsContainer">Match</td>';
     const loginPage = '<html><body>Please log in</body></html>';
@@ -528,17 +529,17 @@ test('a search response without the results fragment clears stale matches and al
 test('a usable answer is rendered and clears an earlier failure; a failed inactivation does not reload', () => {
     const { context, calls } = allergyPageContext();
 
-    context.sendSearchRequest('/carlos/rx/addReaction2', 'ID=0&type=0&name=X', '#addAllergyDialogue');
+    context.sendSearchRequest('/carlos/rx/addReaction', 'ID=0&type=0&name=X', '#addAllergyDialogue');
     calls.ajax[0].success('<td id="addAllergyDialogue" data-target="#addAllergyDialogue"></td>');
     assert.equal(calls.replaced.length, 1);
     assert.equal(calls.replaced[0].selector, '#addAllergyDialogue');
     assert.equal(calls.cleared, 1);
     assert.equal(calls.reloads, 0);
 
-    context.sendSearchRequest('/carlos/rx/deleteAllergy2', 'ID=5&demographicNo=7&action=delete', '.Step1Text');
+    context.sendSearchRequest('/carlos/rx/inactivateAllergy', 'ID=5&demographicNo=7', '.Step1Text');
     calls.ajax[1].success('<html>login</html>');
     assert.equal(calls.reloads, 0, 'a reload would wipe the failure the clinician needs to see');
-    assert.deepEqual(calls.reports.at(-1), { url: '/carlos/rx/deleteAllergy2', status: 200 });
+    assert.deepEqual(calls.reports.at(-1), { url: '/carlos/rx/inactivateAllergy', status: 200 });
 
     calls.ajax[1].success('<td class="Step1Text" data-target=".Step1Text"></td>');
     assert.equal(calls.reloads, 1);
@@ -553,7 +554,7 @@ test('page-supplied messages are used, with {0} filled in, and English covers an
         msgOpenFormFailed: '???rx.allergyDialog.msgOpenFormFailed???',
     };
     assert.equal(dialogModule.saveFailureMessage(403, french), 'Allergie NON enregistrée : le serveur a refusé la demande (HTTP 403).');
-    assert.equal(dialogModule.requestFailureMessage('/carlos/rx/addReaction2', 403, french),
+    assert.equal(dialogModule.requestFailureMessage('/carlos/rx/addReaction', 403, french),
         'The allergy details form could not be opened: le serveur a refusé la demande (HTTP 403). Nothing was saved.',
         'a missing bundle key (???key???) must fall back to English, not be shown');
 
@@ -601,7 +602,7 @@ test('the script, allergyDialog.jspf and every locale bundle carry the same mess
 
 test('a failed allergy search clears previous matches and permits a retry', () => {
     const { context, calls } = allergyPageContext();
-    const url = '/carlos/rx/searchAllergy2';
+    const url = '/carlos/rx/searchAllergy';
     const target = '#searchResultsContainer';
     context.sendSearchRequest(url, 'searchString=Synthetic', target);
     calls.ajax[0].error({ status: 503 });

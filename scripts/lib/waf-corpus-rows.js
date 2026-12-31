@@ -113,8 +113,8 @@ const FACTS = {
   },
   'allergy-add': {
     title: 'allergy add',
-    corpusStep: 'allergy add: the clinical corpus saves through /rx/addAllergy2 and lands exactly',
-    rules: ['1113'], route: 'rx/addAllergy2', method: 'POST', args: ['reactionDescription'],
+    corpusStep: 'allergy add: the clinical corpus saves through /rx/addAllergy and lands exactly',
+    rules: ['1113'], route: 'rx/addAllergy', method: 'POST', args: ['reactionDescription'],
   },
   'measurement-data': {
     title: 'measurement dialog (instruction)',

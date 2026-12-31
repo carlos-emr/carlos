@@ -32,7 +32,7 @@ test('the injected reaction form and its return links carry the window of the sa
         context.create('123', token).install({document});
         const fields = new URLSearchParams('demographicNo=123');
         const form = {
-            getAttribute() { return '/clinic/carlosrx/addAllergy2'; },
+            getAttribute() { return '/clinic/carlosrx/addAllergy'; },
             querySelectorAll() { return [{value: fields.get('demographicNo')}]; },
             querySelector() { return fields.has('chartContext'); },
             appendChild(input) { fields.append(input.name, input.value); }
@@ -85,7 +85,7 @@ test('a new allergy search clears previous choices while pending and after a fai
     const form = '#addAllergyDialogue';
     contents.set(form, 'unsaved reaction');
     function search(term) {
-        state.sendSearchRequest('/carlosrx/searchAllergy2', term, results);
+        state.sendSearchRequest('/carlosrx/searchAllergy', term, results);
         return requests.shift();
     }
     for (const fail of [request => request.error({status: 503}), request => request.success('')]) {
@@ -115,20 +115,20 @@ test('later allergy choices supersede delayed forms and searches without suppres
     state.document['rx-allergy-saving']();
     requests.shift().success('stale');
     state.document.RxAddAllergyForm = {};
-    state.sendSearchRequest('/deleteAllergy2', 'blocked', '.Step1Text');
+    state.sendSearchRequest('/inactivateAllergy', 'blocked', '.Step1Text');
     assert.equal(requests.length, 0);
     delete state.document.RxAddAllergyForm;
     state.sendSearchRequest('/lookup', 'stale', '#addAllergyDialogue');
-    state.sendSearchRequest('/deleteAllergy2', 'one', '.Step1Text');
+    state.sendSearchRequest('/inactivateAllergy', 'one', '.Step1Text');
     requests.shift().success('stale');
-    state.sendSearchRequest('/deleteAllergy2', 'two', '.Step1Text');
+    state.sendSearchRequest('/inactivateAllergy', 'two', '.Step1Text');
     state.sendSearchRequest('/lookup', 'blocked', '#addAllergyDialogue');
     assert.equal(requests.length, 1);
     assert.equal(state.document.body.inert, true);
     requests[0].error({status: 409});
     requests.shift().complete();
     assert.equal(state.document.body.inert, false);
-    state.sendSearchRequest('/deleteAllergy2', 'retry', '.Step1Text');
+    state.sendSearchRequest('/inactivateAllergy', 'retry', '.Step1Text');
     requests[0].success('updated');
     assert.deepEqual(rendered, ['latest', 'latest', 'failure', 'updated', 'reload']);
 });
@@ -152,20 +152,23 @@ test('standalone generic and compound result groups expand and collapse from the
 test('a later allergy lookup cannot erase or replace an unconfirmed status change', () => {
     const dialog = require('../src/main/webapp/carlosrx/js/rx-allergy-dialog.js');
     const markup = read('jsp/carlosrx/allergyRecords.jspf');
-    const regions = {allergyChangeStatus: {style: {}}, allergyRequestStatus: {style: {}}};
-    for (const id of Object.keys(regions)) assert.ok(markup.includes('id="' + id + '"'));
-    const page = dialog.create({document: {getElementById: id => regions[id]}});
-    page.reportRequestFailure('/clinic/carlosrx/deleteAllergy2?demographicNo=2', 0);
-    const warning = regions.allergyChangeStatus.textContent;
-    assert.ok(warning);
-    page.reportRequestFailure('/clinic/carlosrx/searchAllergy2', 500);
-    assert.ok(regions.allergyRequestStatus.textContent);
-    page.reportRequestFailure('/clinic/carlosrx/searchAllergy2', 503);
-    assert.match(regions.allergyRequestStatus.textContent, /Try a more specific search term or try again later/);
-    page.clearRequestFailure();
-    assert.equal(regions.allergyRequestStatus.style.display, 'none');
-    assert.equal(regions.allergyChangeStatus.textContent, warning);
-    assert.equal(regions.allergyChangeStatus.style.display, 'block');
+    for (const address of ['inactivateAllergy', 'reactivateAllergy']) {
+        assert.ok(markup.includes('"' + address + '"'));
+        const regions = {allergyChangeStatus: {style: {}}, allergyRequestStatus: {style: {}}};
+        for (const id of Object.keys(regions)) assert.ok(markup.includes('id="' + id + '"'));
+        const page = dialog.create({document: {getElementById: id => regions[id]}});
+        page.reportRequestFailure('/clinic/carlosrx/' + address + '?demographicNo=2', 0);
+        const warning = regions.allergyChangeStatus.textContent;
+        assert.ok(warning);
+        page.reportRequestFailure('/clinic/carlosrx/searchAllergy', 500);
+        assert.ok(regions.allergyRequestStatus.textContent);
+        page.reportRequestFailure('/clinic/carlosrx/searchAllergy', 503);
+        assert.match(regions.allergyRequestStatus.textContent, /Try a more specific search term or try again later/);
+        page.clearRequestFailure();
+        assert.equal(regions.allergyRequestStatus.style.display, 'none');
+        assert.equal(regions.allergyChangeStatus.textContent, warning);
+        assert.equal(regions.allergyChangeStatus.style.display, 'block');
+    }
 });
 
 test('an allergy save freezes edits and dialog changes until a failure restores the form', async () => {
@@ -175,7 +178,7 @@ test('an allergy save freezes edits and dialog changes until a failure restores 
     const attributes = new Map();
     const button = {};
     const form = {
-        action: '/clinic/carlosrx/addAllergy2',
+        action: '/clinic/carlosrx/addAllergy',
         setAttribute: attributes.set.bind(attributes), getAttribute: attributes.get.bind(attributes),
         removeAttribute: attributes.delete.bind(attributes), querySelector: () => ({}), querySelectorAll: () => [button]
     };
@@ -222,7 +225,7 @@ test('a timeout before headers or while reading a save releases the allergy form
         const button = {};
         const status = {};
         const attributes = new Map();
-        const form = {action: '/carlosrx/addAllergy2', setAttribute: attributes.set.bind(attributes),
+        const form = {action: '/carlosrx/addAllergy', setAttribute: attributes.set.bind(attributes),
             getAttribute: attributes.get.bind(attributes), removeAttribute: attributes.delete.bind(attributes),
             querySelector: () => status, querySelectorAll: () => [button]};
         const page = dialog.create({document, Event, URLSearchParams, FormData: class {}, fetch});
