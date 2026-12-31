@@ -66,7 +66,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 @PageController
 public class EctDisplayDecisionSupportAlertsController extends EctDisplayController {
-    private static final String cmd = "Guidelines";
+    private static final String CMD = "Guidelines";
     private static final Logger logger = MiscUtils.getLogger();
     private final DSService dsService;
 
@@ -88,14 +88,14 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
 
             //set lefthand module heading and link
             String winName = "dsalert" + bean.demographicNo;
-            String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=list&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + cmd;
+            String dsPath = request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=list&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD;
             Dao.setLeftHeading(messages.text("global.decisionSupportAlerts"));
             Dao.setLeftPopup(500, 950, winName, dsPath);
 
             //set the right hand heading link
             Dao.setRightPopup(500, 950, winName, dsPath);
 
-            Dao.setRightHeadingID(cmd);  //no menu so set div id to unique id for this action
+            Dao.setRightHeadingID(CMD);  //no menu so set div id to unique id for this action
 
             String url;
 
@@ -120,7 +120,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
                         NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                         winName = dsConsequence.getConsequenceType().toString() + bean.demographicNo;
 
-                        url = "popupPage(500,950,'" + winName + "','" + request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + dsGuideline.getId() + "&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + cmd + "'); return false;";
+                        url = "popupPage(500,950,'" + winName + "','" + request.getContextPath() + "/encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + dsGuideline.getId() + "&provider_no=" + bean.providerNo + "&demographic_no=" + bean.demographicNo + "&parentAjaxId=" + CMD + "'); return false;";
                         //Date date = (Date)curform.get("formDateAsDate");
                         //String formattedDate = DateUtils.getDate(date,dateFormat,request.getLocale());
                         key = StringUtils.maxLenString(dsConsequence.getText(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES);
@@ -145,7 +145,7 @@ public class EctDisplayDecisionSupportAlertsController extends EctDisplayControl
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayDecisionSupportAlerts")

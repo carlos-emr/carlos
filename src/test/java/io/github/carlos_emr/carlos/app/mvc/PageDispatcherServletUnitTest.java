@@ -33,6 +33,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.server.RequestPath;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -68,7 +70,7 @@ class PageDispatcherServletUnitTest {
     void start() {
         RUNS.clear();
         pages = new PageServletFixture(Answers.class, Methods.class, Failures.class, Form.class, CheckedForm.class,
-                Upload.class, Bare.class, BrokenConstructor.class);
+                Upload.class, Bare.class, Box.class, BrokenConstructor.class);
     }
 
     @AfterEach
@@ -229,6 +231,22 @@ class PageDispatcherServletUnitTest {
         public String halfSentThenUnknown(HttpServletResponse response) throws IOException {
             response.flushBuffer();
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
+    /** A box of a larger page: it shows a page of its own where it stands. */
+    @Controller
+    @PublicPage
+    public static class Box {
+
+        @GetMapping("/fail/box")
+        public String fail() {
+            throw new IllegalStateException(SECRET);
+        }
+
+        @ExceptionHandler(PageFault.class)
+        public String failed() {
+            return "encounter/LeftNavBarError";
         }
     }
 
@@ -799,6 +817,20 @@ class PageDispatcherServletUnitTest {
 
             assertThat(response.getStatus()).isEqualTo(500);
             assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/own.jsp");
+        }
+
+        @Test
+        @DisplayName("should show the page of a box in the place of the box")
+        void shouldIncludePageOfController_whenABoxFails() throws Exception {
+            MockHttpServletRequest request = pages.signedIn("GET", "/outer");
+            request.setAttribute("jakarta.servlet.include.request_uri", "/carlos/fail/box");
+            request.setAttribute("jakarta.servlet.include.servlet_path", "/fail/box");
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getIncludedUrl()).isEqualTo("/WEB-INF/jsp/encounter/LeftNavBarError.jsp");
+            assertThat(response.getForwardedUrl()).isNull();
+            assertHidden(request);
         }
 
         @ParameterizedTest

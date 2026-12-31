@@ -512,11 +512,15 @@ public String failed() {
 }
 ```
 
+A handler for `PageFault` always names a page. It must not write to the response: what the failed handler wrote may still be
+in there, and the text would end up behind it.
+
 A module with an error page of its own has a class with `@ControllerAdvice` for its package. `OntarioBillingFailures`
 and `McedtFailures` are examples. Their methods call `IncidentLog.expected(…)`, so that these cases get a number as
-well. An `@ExceptionHandler` answers like any other handler: it returns the name of a page, or takes the response and
-writes to it. It names the exceptions of its module. CARLOS does not start with one that takes `SecurityException`,
-`AccessDeniedException` or a type above or below them, such as `Exception`: it would answer a refusal as well.
+well. An `@ExceptionHandler` for another exception answers like any other handler: it returns the name of a page, or takes
+the response and writes to it. It names the exceptions of its module. CARLOS does not start with one that takes
+`SecurityException`, `AccessDeniedException` or a type above or below them, such as `Exception`: it would answer a refusal
+as well.
 
 ## Language
 

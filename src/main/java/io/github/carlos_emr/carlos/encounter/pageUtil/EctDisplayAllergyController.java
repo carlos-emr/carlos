@@ -62,7 +62,7 @@ import io.github.carlos_emr.carlos.util.DateUtils;
 @PageController
 public class EctDisplayAllergyController extends EctDisplayController {
 
-    private static final String cmd = "allergies";
+    private static final String CMD = "allergies";
 
     public EctDisplayAllergyController(SecurityInfoManager securityInfoManager,
             OscarAppointmentDao oscarAppointmentDao) {
@@ -88,7 +88,7 @@ public class EctDisplayAllergyController extends EctDisplayController {
 
             // set righthand link to same as left so we have visual consistency with other modules
             Dao.setRightPopup(580, 900, winName, allergyPath);
-            Dao.setRightHeadingID(cmd); // no menu so set div id to unique id for this action
+            Dao.setRightHeadingID(CMD); // no menu so set div id to unique id for this action
 
             // grab all of the diseases associated with patient and add a list item for each
 
@@ -150,7 +150,7 @@ public class EctDisplayAllergyController extends EctDisplayController {
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayAllergy")

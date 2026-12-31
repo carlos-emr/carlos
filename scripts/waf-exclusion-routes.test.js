@@ -955,20 +955,31 @@ function loadedRoutes() {
 
 const PAGES_DIR = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp');
 
-/** The forms of a page that are sent by POST to more than one address: { fields, targets: Map(address -> line) }. */
+/**
+ * The forms of a page that are sent by POST to more than one address: { fields, targets: Map(address -> line) }.
+ *
+ * An address counts if the page writes it out: in `action`, in the `formaction` of a button, or in a script of the page as
+ * `….action = '…'`, there for the form that the script names by number or name, or for the only form of the page. Not seen
+ * are an address that an expression chooses, one that a script gets from a variable, and scripts in files of their own.
+ */
 function formsWithSeveralAddresses(source) {
   // Comments and expressions become blanks: an address then begins with its slash, and no quote or ">" in them misleads.
   const text = source.replace(/<%--[\s\S]*?--%>|<%[\s\S]*?%>|\$\{[^}]*\}/g, (part) => part.replace(/[^\n]/g, ' '));
-  const attributes = (from, to) => [...text.slice(from, to).matchAll(/\s(action|formaction|method|name)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)]
+  const attributes = (from, to) => [...text.slice(from, to).matchAll(/\s(action|formaction|method|name|id)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)]
     .map((found) => ({ name: found[1].toLowerCase(), value: (found[2] ?? found[3]).trim(), index: from + found.index }));
-  return [...text.matchAll(/<form\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi)].flatMap((tag) => {
+  const tags = [...text.matchAll(/<form\b(?:"[^"]*"|'[^']*'|[^"'>])*>/gi)];
+  const scripted = [...text.matchAll(/(?:[[(]\s*['"]?(\w+)['"]?\s*[\])]|\b(\w+))\.action\s*=\s*(["'])([^"']*)\3/g)]
+    .map((found) => ({ form: found[1] ?? found[2], value: found[4].trim(), index: found.index }));
+  return tags.flatMap((tag, number) => {
     const inside = tag.index + tag[0].length;
     const end = text.toLowerCase().indexOf('</form', inside);
     const own = attributes(tag.index, inside);
     const rest = attributes(inside, end < 0 ? text.length : end);
     if (own.find(({ name }) => name === 'method')?.value.toLowerCase() !== 'post') return [];
+    const names = [String(number), ...own.filter(({ name }) => name === 'name' || name === 'id').map(({ value }) => value)];
     const targets = new Map();
-    for (const { value, index } of [...own.filter(({ name }) => name === 'action'), ...rest.filter(({ name }) => name === 'formaction')]) {
+    for (const { value, index } of [...own.filter(({ name }) => name === 'action'), ...rest.filter(({ name }) => name === 'formaction'),
+      ...scripted.filter(({ form }) => tags.length === 1 || names.includes(form))]) {
       const address = /^\/[A-Za-z][\w./]*/.exec(value)?.[0];
       if (address && !targets.has(address)) targets.set(address, text.slice(0, index).split('\n').length);
     }
@@ -976,14 +987,22 @@ function formsWithSeveralAddresses(source) {
   });
 }
 
-/** Address -> the fields whose text the exclusions let through there when it is sent by POST. */
+/**
+ * "Print" of these clinical forms sends all their texts here, but the generated exclusions for such texts cover the
+ * addresses that save a form (REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf). So the firewall can refuse to print a
+ * form that it lets a user save. An address leaves this list together with that gap.
+ */
+const PRINTS_WITHOUT_EXCLUSIONS = ['/form/createpdf', '/form/formmhassessmentprint', '/form/formmhoutcomeprint', '/form/formmhreferralprint'];
+
+/** Address -> field -> the groups of rules that do not read the field there when it is sent by POST. */
 function exemptFieldsByAddress(policies) {
   const fields = new Map();
   for (const rule of policies.flatMap((policy) => [...policy.values()])) {
     if (rule.shape !== 'exact' || !rule.args.size || (rule.hasMethodLink && !rule.methods.has('POST'))) continue;
     for (const { text } of expandRoutePattern(rule.route)) {
-      if (!fields.has(`/${text}`)) fields.set(`/${text}`, new Set());
-      for (const name of rule.args) fields.get(`/${text}`).add(name);
+      if (!fields.has(`/${text}`)) fields.set(`/${text}`, new Map());
+      const here = fields.get(`/${text}`);
+      for (const [name, groups] of rule.removals) here.set(name, new Set([...(here.get(name) ?? []), ...groups]));
     }
   }
   return fields;
@@ -992,10 +1011,12 @@ function exemptFieldsByAddress(policies) {
 /** Buttons that send a field to an address where the firewall reads it as code, although it does not at another button. */
 function unevenButtons(file, source, exempt) {
   return formsWithSeveralAddresses(source).flatMap((form) => {
-    const texts = [...form.fields].filter((name) => [...form.targets.keys()].some((address) => exempt.get(address)?.has(name)));
-    return [...form.targets].map(([address, line]) => ({ address, line, missing: texts.filter((name) => !exempt.get(address)?.has(name)) }))
-      .filter(({ missing }) => missing.length)
-      .map(({ address, line, missing }) => `${file}:${line}: sends ${missing.join(', ')} to ${address}, which no exclusion names for it`);
+    const groups = (address, name) => [...(exempt.get(address)?.get(name) ?? [])];
+    return [...form.targets].flatMap(([address, line]) => [...form.fields].flatMap((name) => {
+      const missing = new Set([...form.targets.keys()].flatMap((other) => groups(other, name)));
+      groups(address, name).forEach((group) => missing.delete(group));
+      return missing.size ? [{ address, text: `${file}:${line}: sends ${name} to ${address}, where no exclusion names it for ${[...missing].sort().join(', ')}` }] : [];
+    }));
   });
 }
 
@@ -1144,13 +1165,20 @@ test('shouldExemptTheSameFields_forEveryButtonOfAForm', () => {
     forms += formsWithSeveralAddresses(source).length;
     return unevenButtons(name, source, exempt);
   });
-  assert.ok(forms >= 3, `expected forms with several addresses, found ${forms}`);
-  assert.deepEqual(problems, []);
-  // The check itself: one of two buttons goes to an address that no rule names for the field.
-  const page = '<form method="post" action="<%= ctx("a>b") %>/a/Save"><textarea name="notes"></textarea>\n'
-    + '<button formaction="${ctx}/a/Cancel">x</button></form>';
-  assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', new Set(['notes', 'other'])]])),
-    ['p.jsp:2: sends notes to /a/Cancel, which no exclusion names for it']);
+  assert.ok(forms >= 10, `expected 10+ forms with several addresses, found ${forms}`);
+  const isKnown = ({ address }) => PRINTS_WITHOUT_EXCLUSIONS.includes(address);
+  assert.deepEqual(problems.filter((problem) => !isKnown(problem)).map(({ text }) => text), []);
+  assert.deepEqual([...new Set(problems.filter(isKnown).map(({ address }) => address))].sort(), PRINTS_WITHOUT_EXCLUSIONS,
+    'an address without a gap has no place on the list');
+  // The check itself: a button, or a script, sends the form to an address whose rule leaves something out for the field.
+  const page = '<form method="post" name="F" action="<%= ctx("a>b") %>/a/Save"><textarea name="notes"></textarea>\n'
+    + '<button formaction="${ctx}/a/Cancel">x</button></form>\n'
+    + '<form method="post" action="/a/Other"></form>\n'
+    + '<script>document.forms[0].action = "<%= ctx %>/a/Copy"; document.F.action=\'/a/Cut\'; document.G.action = "/a/Else";</script>';
+  const notes = (...groups) => new Map([['notes', new Set(groups)], ['other', new Set(['xss'])]]);
+  assert.deepEqual(unevenButtons('p.jsp', page, new Map([['/a/Save', notes('sqli', 'xss')], ['/a/Copy', notes('xss')], ['/a/Cut', notes('sqli', 'xss')]])).map(({ text }) => text),
+    ['p.jsp:2: sends notes to /a/Cancel, where no exclusion names it for sqli, xss',
+      'p.jsp:4: sends notes to /a/Copy, where no exclusion names it for sqli']);
 });
 
 test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFixes', () => {

@@ -15,7 +15,7 @@ From the work on the move to Spring MVC. "Repaired" means in this branch or in t
 | Messages of another patient's chart can be listed through the delete request with `boxType=3` | messenger | open |
 | Queries and patient sets are saved with read right on `_report` only | reports | open |
 | `ViewDemographicCohort` writes on GET and does not ask for the right for the patient | reports | open |
-| Addresses of the appointment card: no question for the patient's right, no audit row | appointment | open |
+| `/appointment/appointmentaddrecordprint`: no audit row, and the author comes from the request | appointment | open |
 | `/provider/SaveMyGroup` does not check the site | preferences | open |
 | A MCEDT file is stored for users with read right only | MCEDT | repaired in patch integration-1; also in release/2026.08 |
 | Drafts of chart notes are deleted by GET | classic chart | open |
@@ -35,10 +35,10 @@ For the owner, not for the repository (rule 14 of `modules/ANSWERS.md`). Read in
    `POST /provider/CppPreferencesSave`. Its tests have run and pass, except for one about a French label. No case
    covers a GET with `method=save`, and the list test `MovedOperationsUnitTest` fails because the address ignores the old parameter instead of refusing it (repair in the notes: `params = "!method"`, then such a GET is 400). Before
    `HttpMethodGuardFilter` goes: make that repair, add the case, and check that no row of `property` changes. It is open in the base as long as the patch is not in.
-2. **Appointment cards** `/appointment/appointmentaddrecordcard` and `/appointment/appointmentaddrecordprint` (the patch of `admin-2` has the module's appointment part). Right `_appointment` w is checked, but not the right for the ONE patient
-   whose number comes with the request (`appointmentaddrecordprint.jsp:90-122`, `appointmentaddrecordcard.jsp:94-155`): the page answers with the name of that patient, and an appointment is stored for him. Neither page writes an
-   audit row. The author of the appointment is taken from the request as well (`creator`, print :111), so a record can carry the number of another provider. No link leads to the two addresses. Proposal: ask
-   `hasPrivilege(user, "_demographic", "r", number)` as the normal appointment form does, take the author from the session, write the audit row; or remove both addresses, which is a decision of the owner.
+2. **Appointment cards.** `/appointment/appointmentaddrecordcard` asks for the right for the patient (`AppointmentPatientAccess.require`) and stores the appointment through `ScheduleManager`; release/2026.08 does the same.
+   `/appointment/appointmentaddrecordprint` needs `_appointment` w and stores an appointment as well, but it writes no audit row and takes the author from the request (`appointmentaddrecordprint.jsp:111`), so a record can carry the
+   number of another provider. No link leads to it. Proposal: take the author from the session and write the audit row, or remove the address, which is a decision of the owner. It asks for `_demographic` r for
+   the patient, through `DemographicManager`, but not for `_appointment` for this patient, as in release/2026.08; both stay. The form for a new appointment (`addappointment.jsp`) asks for the role's right only.
 3. **Access restrictions of a group** (`groupnoacl.jsp:66-88`, `/admin/GroupNoAcl`): saving removes all restrictions of the group and then stores the chosen ones one by one, without a transaction. If the second part fails, the group has no
    restriction any more, and nobody is told: every provider sees its schedule. Proposal: one `@Transactional` method when the page's code moves into a service (the plan names the move, not the reason).
 4. **`/provider/UserPreference` is gone in `admin.patch`.** It was a second place to change the password: it stored the new password before the rest of the form and accepted every name that began with `pref.`. The one

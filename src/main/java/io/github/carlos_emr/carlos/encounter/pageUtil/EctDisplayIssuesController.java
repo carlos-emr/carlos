@@ -55,7 +55,7 @@ import java.util.List;
 
 @PageController
 public class EctDisplayIssuesController extends EctDisplayController {
-    private static final String cmd = "unresolvedIssues";
+    private static final String CMD = "unresolvedIssues";
 
     private final CaseManagementManager caseManagementMgr;
 
@@ -80,7 +80,7 @@ public class EctDisplayIssuesController extends EctDisplayController {
         // set righthand link to same as left so we have visual consistency with other modules
         String url = "return false;";
         navBarDisplayDAO.setRightURL(url);
-        navBarDisplayDAO.setRightHeadingID(cmd); // no menu so set div id to unique id for this action
+        navBarDisplayDAO.setRightHeadingID(CMD); // no menu so set div id to unique id for this action
 
         // grab all of the diseases associated with patient and add a list item for each
         List<CaseManagementIssue> issues = null;
@@ -129,7 +129,7 @@ public class EctDisplayIssuesController extends EctDisplayController {
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     public boolean containsIssue(String[] issues, String issueCode) {

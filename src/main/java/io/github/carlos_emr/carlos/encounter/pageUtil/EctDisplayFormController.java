@@ -66,8 +66,8 @@ public class EctDisplayFormController extends EctDisplayController {
     private static final Logger logger = MiscUtils.getLogger();
     private static final ObjectMapper FORM_ACTION_JSON = new ObjectMapper();
 
-    private static final String cmd = "forms";
-    private static final String menuId = "1";
+    private static final String CMD = "forms";
+    private static final String MENU_ID = "1";
     private final FormHistory formHistory;
     private final StartedFormMarkResolver marks;
 
@@ -98,7 +98,7 @@ public class EctDisplayFormController extends EctDisplayController {
                 Dao.setLeftPopup(600, 700, winName, request.getContextPath() + "/encounter/ViewFormlist?demographic_no=" + bean.demographicNo);
 
                 // we're going to display a pop up menu of forms so we set the menu title and id num of menu
-                Dao.setRightHeadingID(menuId);
+                Dao.setRightHeadingID(MENU_ID);
                 Dao.setMenuHeader(messages.text("encounter.LeftNavBar.AddFrm"));
                 // Refresh the Forms module after a new form opened from this menu closes.
                 Dao.setTrackHeadingPopups(true);
@@ -138,7 +138,7 @@ public class EctDisplayFormController extends EctDisplayController {
                 for (ChartForms.Offer offer : forms.offered().stream().sorted(Comparator.comparing(ChartForms.Offer::label, EctFormData.CHART_ORDER)).toList()) {
                     String window = NavBarDisplayDAO.popupWindowHash(offer.label() + bean.demographicNo) + "new";
                     String address = (offer.url().startsWith("/") ? request.getContextPath() : "") + offer.url()
-                            + "&provNo=" + bean.providerNo + "&parentAjaxId=" + cmd + appointment;
+                            + "&provNo=" + bean.providerNo + "&parentAjaxId=" + CMD + appointment;
                     Dao.addPopUpMenu(700, 960, window, address);
                     Dao.addPopUpText(offer.label());
                     // JSON arguments let the legacy dispatcher invoke the same guard without eval.
@@ -147,7 +147,7 @@ public class EctDisplayFormController extends EctDisplayController {
                             "openEncounterForm.apply(null," + FORM_ACTION_JSON.writeValueAsString(new String[] {address, window, offer.label()}) + ");",
                             BGCOLOUR);
                 }
-                Dao.setRightURL("return !showMenu('" + menuId + "', event);");
+                Dao.setRightURL("return !showMenu('" + MENU_ID + "', event);");
 
                 // sort module items, i.e. forms, from most recently edited to more distant
                 Dao.sortItems(NavBarDisplayDAO.DATESORT_ASC);
@@ -186,7 +186,7 @@ public class EctDisplayFormController extends EctDisplayController {
 
     @Override
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayForms")
