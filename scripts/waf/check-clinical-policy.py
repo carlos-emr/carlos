@@ -434,7 +434,7 @@ PLANNER_LISTS = (
 
 
 def planner_list_cases(repo, inbound):
-    """The XML of the lists of the pregnancy and the annual review planner, exempted by 1191."""
+    """The XML of the lists of the pregnancy and the annual review planner, exempted by 1343."""
     cases = []
     markup = {"expect": "inbound", "signatures": ("941100",)}
     for route, name in PLANNER_LISTS:
