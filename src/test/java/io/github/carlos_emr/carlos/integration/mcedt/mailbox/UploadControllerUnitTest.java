@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.ui.ExtendedModelMap;
 
@@ -266,7 +267,10 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheUploadBeforeItIsRead_whenTheUserMayOnlyRead(String name, String content) throws Exception {
         authorizeEndpoint("r", "_admin.billing");
         try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(UploadController.class)) {
-            assertThat(pages.send(form(pages, name, content)).getStatus()).isEqualTo(403);
+            MockHttpServletResponse refused = pages.send(form(pages, name, content));
+
+            assertThat(refused.getStatus()).isEqualTo(403);
+            assertThat(refused.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
         }
         assertThat(outbox.resolve(name)).doesNotExist();
     }

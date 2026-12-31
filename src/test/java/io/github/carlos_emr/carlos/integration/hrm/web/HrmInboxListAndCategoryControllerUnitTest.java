@@ -299,11 +299,9 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("columns[0][data]", "report_date");
         request.setParameter("order[0][dir]", "desc");
 
-        when(hrmDocumentDao.query(eq("999001"), eq(false), eq(false), eq(false),
-                eq(0), eq(10), eq("reportDate"), eq("DESC")))
+        when(hrmDocumentDao.query("999001", false, false, false, 0, 10, "reportDate", "DESC"))
                 .thenReturn(List.of(lockedDoc, visibleENotif));
-        when(hrmDocumentDao.queryForCount(eq("999001"), eq(false), eq(false), eq(false),
-                eq(0), eq(10), eq("reportDate"), eq("DESC")))
+        when(hrmDocumentDao.queryForCount("999001", false, false, false, 0, 10, "reportDate", "DESC"))
                 .thenReturn(2L);
 
         send();

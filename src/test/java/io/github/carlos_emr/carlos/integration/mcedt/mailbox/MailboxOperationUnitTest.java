@@ -54,7 +54,7 @@ class MailboxOperationUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeMailbox() {
-        try (var service = delegates; var outbox = files) {
+        try (var _ = delegates; var _ = files) {
             if (pages != null) {
                 pages.close();
             }
