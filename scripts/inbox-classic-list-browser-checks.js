@@ -56,6 +56,7 @@ function indexHtml(listView) {
         .replace(/<c:forEach[\s\S]*?<\/c:forEach>/g, '')
         .replace(/<oscar:oscarPropertiesCheck[\s\S]*?<\/oscar:oscarPropertiesCheck>/g, '')
         .replace(/<c:if [\s\S]*?<\/c:if>/g, '').replace(/<c:when [\s\S]*?<\/c:when>/g, '')
+        .replace(/<carlos:script src="([^"]+)"\/>/g, '<script src="$1"></script>')
         .replace(/<c:set [^>]*\/>|<\/?c:(?:choose|otherwise)>|<fmt:setBundle [^>]*\/>/g, '')
         .replace(/\$\{([^{}]*)\}/g, (_, expression) => {
             const inner = (/^carlos:\w+\((.*)\)$/.exec(expression.trim()) || [null, expression.trim()])[1];
@@ -117,6 +118,8 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
         const rows = raw.filter(item => !state.hidden.has(keyOf(item)));
         return contentHtml(rows, {page, listView: query.get('isListView') === 'true', end: raw.length === 0});
     };
+    // Before the server starts: a page that this fixture cannot draw fails the check at once instead of leaving it waiting.
+    const index = indexHtml(listView);
     const server = http.createServer((req, res) => {
         const url = new URL(req.url, 'http://fixture');
         const send = (text, type = 'text/html; charset=UTF-8', status = 200) => {
@@ -131,7 +134,7 @@ async function withInbox({listView = true, docs = [], labs = [], height = 700, h
             if (!taken) normal();
             return;
         }
-        if (url.pathname === '/documentManager/inboxManage' || url.pathname === '/oscarMDS/Index') return send(indexHtml(listView));
+        if (url.pathname === '/documentManager/inboxManage' || url.pathname === '/oscarMDS/Index') return send(index);
         if (url.pathname === '/csrfguard') return send('var masterTokenValue = "FAKE-TOKEN";', 'application/javascript');
         if (url.pathname === '/oscarMDS/FileLabs') {
             let data = '';
