@@ -158,7 +158,6 @@ io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil
 io.github.carlos_emr.carlos.hospitalReportManager.HrmDisplayNameResolver
 io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao
 io.github.carlos_emr.carlos.hospitalReportManager.service.HrmRoutingService
-io.github.carlos_emr.carlos.inboxhub.inboxdata.LabDataController
 io.github.carlos_emr.carlos.integration.fhir.builder.SenderFactory
 io.github.carlos_emr.carlos.integration.fhir.manager.OscarFhirResourceManager
 io.github.carlos_emr.carlos.integration.fhir.model.Immunization

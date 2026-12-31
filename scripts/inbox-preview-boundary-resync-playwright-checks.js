@@ -27,10 +27,10 @@
  * loaded and more pages pending (hasMoreData true). A lab card is acknowledged
  * from its iframe, and the check observes the mechanism:
  *
- *   - ONE BOUNDARY REQUEST, NOT A RE-FETCH: exactly one displayInboxView POST
+ *   - ONE BOUNDARY REQUEST, NOT A RE-FETCH: exactly one InboxhubView POST
  *     is made between the click and the card disappearing, and it asks for the
  *     LAST LOADED page (the only page the removal can have changed), not for
- *     the list from page 1; no displayInboxList request at all.
+ *     the list from page 1; no InboxhubList request at all.
  *   - THE OTHER CARDS KEPT THEIR DOCUMENTS: a value set on each surviving
  *     iframe's window before the click is still there afterwards. A re-fetch,
  *     or a merge that MOVED a card, would have reloaded them.
@@ -58,8 +58,8 @@ const {
   widenToAnyProvider,
 } = require('./inbox-preview-acknowledge-playwright-checks');
 
-const VIEW_PATTERN = /Inboxhub\?method=displayInboxView/;
-const LIST_PATTERN = /Inboxhub\?method=displayInboxList/;
+const VIEW_PATTERN = /InboxhubView$/;
+const LIST_PATTERN = /InboxhubList$/;
 
 async function openInbox(context, schedulePage, recorder, timeout) {
   assert(await schedulePage.locator('#inboxLink').count() > 0,
@@ -70,7 +70,7 @@ async function openInbox(context, schedulePage, recorder, timeout) {
   return inbox;
 }
 
-/** The page number a displayInboxView POST body asked for, or null. */
+/** The page number a InboxhubView POST body asked for, or null. */
 function pageOf(postData) {
   const match = /(?:^|&)page=(\d+)(?:&|$)/.exec(postData || '');
   return match ? Number(match[1]) : null;
@@ -174,10 +174,10 @@ async function main({throwIfCancelled = () => {}} = {}) {
       `The acknowledged result ${target.identity} is still on screen; the clinician would see a result they have already dealt with`);
     // 2. THE REGRESSION ITSELF: one boundary request for the last loaded page, and nothing else.
     const listFetches = requests.filter((request) => LIST_PATTERN.test(request.url));
-    assert(listFetches.length === 0, `acknowledging in preview mode fetched the LIST (${listFetches.length} displayInboxList request(s))`);
+    assert(listFetches.length === 0, `acknowledging in preview mode fetched the LIST (${listFetches.length} InboxhubList request(s))`);
     const viewFetches = requests.filter((request) => VIEW_PATTERN.test(request.url));
     assert(viewFetches.length === 1,
-      `expected exactly one displayInboxView request (the boundary page), saw ${viewFetches.length}: `
+      `expected exactly one InboxhubView request (the boundary page), saw ${viewFetches.length}: `
       + viewFetches.map((request) => `page=${pageOf(request.body)}`).join(', ')
       + (viewFetches.length > 1 ? ' -- more than one means the search was re-run from page 1 and every card re-rendered' : ''));
     assert(pageOf(viewFetches[0].body) === loadedPages,

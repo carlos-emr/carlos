@@ -54,14 +54,14 @@ function inbox() {
   const form = { status: 'N' };
   const radios = { statusNew: { checked: true }, statusAcknowledged: { checked: false },
     ackToggle: { checked: false },
-    // The form's hidden query.acknowledgedToday field, rendered disabled for a New search.
+    // The form's hidden acknowledgedToday field, rendered disabled for a New search.
     acknowledgedTodayId: { disabled: true } };
   const viewMode = { value: 'false', disabled: false };
   function jQuery(selector) {
     if (selector === '#inboxSearchForm') {
       // Like jQuery's serialize, a disabled field is left out.
-      return { serialize: () => 'query.viewMode=false&query.searchProviderNo=999998&query.status=' + form.status
-        + (radios.acknowledgedTodayId.disabled ? '' : '&query.acknowledgedToday=true') };
+      return { serialize: () => 'viewMode=false&searchProviderNo=999998&status=' + form.status
+        + (radios.acknowledgedTodayId.disabled ? '' : '&acknowledgedToday=true') };
     }
     return { prop() { return this; }, hide() { return this; } };
   }
@@ -76,7 +76,7 @@ function inbox() {
     inboxhubResultSetGeneration: 0, inboxSearchFormData: '', filter: '',
     ackToggleState: false, listBoundary: null, inboxContextPath: '/carlos',
     updateInboxhubListProgress() {},
-    changeValueElementByName(name, value) { assert.equal(name, 'query.status'); form.status = value; },
+    changeValueElementByName(name, value) { assert.equal(name, 'status'); form.status = value; },
     document: { getElementById: id => (id === 'btnViewMode' ? viewMode : radios[id] || null) },
     ShowSpin() {}, HideSpin() {}, toastErrorMessage() { throw new Error('no page should fail here'); },
     addDataInInboxhubListTable() {},
@@ -113,8 +113,8 @@ test('the toggled list asks for today\'s acknowledgements, not the whole acknowl
   page.context.toggleAcknowledged(true);
 
   assert.equal(page.requests.length, 1);
-  assert.equal(page.params(0).get('query.status'), 'A');
-  assert.equal(page.params(0).get('query.acknowledgedToday'), 'true',
+  assert.equal(page.params(0).get('status'), 'A');
+  assert.equal(page.params(0).get('acknowledgedToday'), 'true',
     'an unbounded status=A request loads every result the provider ever acknowledged');
   assert.equal(page.params(0).get('page'), '1');
   assert.equal(page.radios.statusAcknowledged.checked, true, 'the search panel still shows the status listed');
@@ -133,8 +133,8 @@ test('every later page of the toggled list keeps the same bound', () => {
   assert.equal(page.requests.length, 3, 'one request per click');
   for (const index of [1, 2]) {
     assert.equal(page.params(index).get('page'), String(index + 1));
-    assert.equal(page.params(index).get('query.status'), 'A');
-    assert.equal(page.params(index).get('query.acknowledgedToday'), 'true',
+    assert.equal(page.params(index).get('status'), 'A');
+    assert.equal(page.params(index).get('acknowledgedToday'), 'true',
       'a page without the bound pages through the whole history from that offset on');
   }
 });
@@ -146,8 +146,8 @@ test('turning the toggle off asks for the New list without the acknowledgement b
   page.context.toggleAcknowledged(false);
 
   const last = page.params(page.requests.length - 1);
-  assert.equal(last.get('query.status'), 'N');
-  assert.equal(last.get('query.acknowledgedToday'), null, 'the New list is not limited to today');
+  assert.equal(last.get('status'), 'N');
+  assert.equal(last.get('acknowledgedToday'), null, 'the New list is not limited to today');
   assert.equal(page.radios.statusNew.checked, true);
 });
 
@@ -164,8 +164,8 @@ test('a status picked in the search panel replaces the toggle, so later refreshe
   page.context.fetchInboxhubData();
 
   const last = page.params(page.requests.length - 1);
-  assert.equal(last.get('query.status'), 'A');
-  assert.equal(last.get('query.acknowledgedToday'), null,
+  assert.equal(last.get('status'), 'A');
+  assert.equal(last.get('acknowledgedToday'), null,
     'the panel\'s Acknowledged status reaches the whole history');
   assert.equal(page.radios.ackToggle.checked, false, 'the toolbar no longer claims to list today only');
 });
@@ -177,7 +177,7 @@ test('a search that never used the toggle is not bounded by it', () => {
 
   page.context.fetchInboxhubData();
 
-  assert.equal(page.params(0).get('query.acknowledgedToday'), null);
+  assert.equal(page.params(0).get('acknowledgedToday'), null);
 });
 
 test('the Search button keeps the toggle, because the form itself carries it', () => {
@@ -202,7 +202,7 @@ test('the page rendered for a submitted search starts with the toggle it asked f
   // the submitted search was the toggle's own: Acknowledged status plus the flag.
   const field = jsp.slice(jsp.lastIndexOf('<input', jsp.indexOf('id="acknowledgedTodayId"')),
     jsp.indexOf('/>', jsp.indexOf('id="acknowledgedTodayId"')) + 2);
-  assert.match(field, /name="query\.acknowledgedToday"/);
+  assert.match(field, /name="acknowledgedToday"/);
   assert.match(field, /value="true"/);
   assert.ok(field.includes("${query.acknowledgedToday and query.status eq 'A' ? '' : 'disabled'}"),
     'the field is sent only for the toggle\'s own search');

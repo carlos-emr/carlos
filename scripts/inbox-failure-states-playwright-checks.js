@@ -37,11 +37,11 @@ async function workflow(s) {
       'A','application/pdf','2099-12-31 12:00:00','2099-12-31',0,1,0);
     INSERT INTO ctl_document (module,module_id,document_no,status) VALUES ('demographic',${patient},${bad},'A');
     INSERT INTO providerLabRouting (provider_no,lab_no,lab_type,status,timestamp) VALUES (${h.sqlString(provider)},${bad},'DOC','N',NOW())`);
-  const route = `/web/inboxhub/Inboxhub?method=displayInboxForm&query.patientLastName=${encodeURIComponent(marker)}&query.viewMode=false&query.searchAll=true`;
+  const route = `/web/inboxhub/Inboxhub?patientLastName=${encodeURIComponent(marker)}&viewMode=false&searchAll=true`;
   const inbox = await s.context.newPage();
   // A missing item can occupy a whole database page. Keep the real endpoint
   // and isolate that case without creating a full page of invalid clinical rows.
-  await inbox.route(/\/web\/inboxhub\/Inboxhub\?method=displayInbox(?:List|View)$/, async routed => {
+  await inbox.route(/\/web\/inboxhub\/Inboxhub(?:List|View)$/, async routed => {
     const data = new URLSearchParams(routed.request().postData());
     data.set('pageSize', '1');
     await routed.continue({ postData: data.toString() });

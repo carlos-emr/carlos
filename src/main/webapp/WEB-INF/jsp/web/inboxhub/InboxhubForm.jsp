@@ -55,34 +55,34 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         </h2>
         <div id="collapseSearch" class="accordion-collapse collapse show" aria-labelledby="headingSearch" data-bs-parent="#inbox-hub-search">
             <div class="accordion-body">
-                 <form action="${pageContext.request.contextPath}/web/inboxhub/Inboxhub?method=displayInboxForm" method="post" id="inboxSearchForm" data-revoke-state="${carlos:forHtmlAttribute(param.inboxhubRevokeState)}" onsubmit="return validatePatientOptions();">
+                 <form action="${pageContext.request.contextPath}/web/inboxhub/Inboxhub" method="post" id="inboxSearchForm" data-revoke-state="${carlos:forHtmlAttribute(param.inboxhubRevokeState)}" onsubmit="return validatePatientOptions();">
                     <div class="m-2">
-                        <input type="hidden" name="query.viewMode" id="btnViewMode" value="${query.viewMode ? 'true' : 'false'}">
+                        <input type="hidden" name="viewMode" id="btnViewMode" value="${query.viewMode ? 'true' : 'false'}">
 
                         <div class="mb-1">
                             <!--Provider-->
                             <label class="fw-bold text-uppercase">
                                 <fmt:message key="inbox.inboxmanager.msgProviders"/>
                             </label>
-                            <input type="hidden" name="query.searchAll" id="searchProviderAll" value="${carlos:forHtmlAttribute(query.searchAll)}"/>
+                            <input type="hidden" name="searchAll" id="searchProviderAll" value="${carlos:forHtmlAttribute(query.searchAll)}"/>
                             <!-- Any Provider -->
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="providerRadios" value="option1" id="anyProvider" ${query.searchAll eq 'true' ? 'checked' : ''} onClick="changeValueElementByName('query.searchAll', 'true');toggleInputVisibility('specificProvider', 'specificProviderId', 200);"/>
+                                <input class="form-check-input" type="radio" name="providerRadios" value="option1" id="anyProvider" ${query.searchAll eq 'true' ? 'checked' : ''} onClick="changeValueElementByName('searchAll', 'true');toggleInputVisibility('specificProvider', 'specificProviderId', 200);"/>
                                 <label class="form-check-label" for="anyProvider"><fmt:message key="oscarMDS.search.formAnyProvider"/></label>
                             </div>
                             <!-- No Provier -->
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="providerRadios" value="option2" id="noProvider" ${query.searchAll eq 'false' ? 'checked' : ''} onClick="changeValueElementByName('query.searchAll', 'false');toggleInputVisibility('specificProvider', 'specificProviderId', 200);"/>
+                                <input class="form-check-input" type="radio" name="providerRadios" value="option2" id="noProvider" ${query.searchAll eq 'false' ? 'checked' : ''} onClick="changeValueElementByName('searchAll', 'false');toggleInputVisibility('specificProvider', 'specificProviderId', 200);"/>
                                 <label class="form-check-label" for="noProvider"><fmt:message key="oscarMDS.search.formNoProvider"/></label>
                             </div>
                             <!-- Specific Provider -->
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="providerRadios" value="option3" id="specificProvider" ${query.searchAll eq '' ? 'checked' : ''} onclick="changeValueElementByName('query.searchAll', ''); changeValueElementByName('query.searchProviderNo', document.getElementsByName('query.searchProviderNo')[0].value);toggleInputVisibility('specificProvider', 'specificProviderId', 200);" />
+                                <input class="form-check-input" type="radio" name="providerRadios" value="option3" id="specificProvider" ${query.searchAll eq '' ? 'checked' : ''} onclick="changeValueElementByName('searchAll', ''); changeValueElementByName('searchProviderNo', document.getElementsByName('searchProviderNo')[0].value);toggleInputVisibility('specificProvider', 'specificProviderId', 200);" />
                                 <label class="form-check-label" for="specificProvider"><fmt:message key="oscarMDS.search.formSpecificProvider"/></label>
                                 <div id="specificProviderId" class="ms-3">
-                                    <input type="hidden" name="query.searchProviderNo" id="findProvider" value="${carlos:forHtmlAttribute(query.searchProviderNo)}"/>
+                                    <input type="hidden" name="searchProviderNo" id="findProvider" value="${carlos:forHtmlAttribute(query.searchProviderNo)}"/>
                                     <div class="input-group input-group-sm">
-                                        <input class="form-control pe-0 m-1" type="text" id="autocompleteProvider" name="query.searchProviderName" value="<carlos:encode value='${query.searchProviderName}' context="htmlAttribute"/>" placeholder="<fmt:message key='inboxhub.form.providerPlaceholder'/>"/>
+                                        <input class="form-control pe-0 m-1" type="text" id="autocompleteProvider" name="searchProviderName" value="<carlos:encode value='${query.searchProviderName}' context="htmlAttribute"/>" placeholder="<fmt:message key='inboxhub.form.providerPlaceholder'/>"/>
                                     </div>
                                 </div>
                             </div>
@@ -94,29 +94,29 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                                 <fmt:message key="inbox.inboxmanager.msgPatinets"/>
                             </label>
                             <!-- All Patients (including unmatched) -->
-                            <input type="hidden" name="query.unmatched" id="unmatchedId" value="${carlos:forHtmlAttribute(query.unmatched)}"/>
+                            <input type="hidden" name="unmatched" id="unmatchedId" value="${carlos:forHtmlAttribute(query.unmatched)}"/>
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="patientsRadios" value="patientsOption1" id="allPatients" ${query.unmatched eq 'false' and query.patientFirstName eq '' and query.patientLastName eq '' and query.patientHealthNumber eq '' ? 'checked' : ''} onClick="changeValueElementByName('query.unmatched', 'false');toggleInputVisibility('specificPatients', 'specificPatientsId', 200);"/>
+                                <input class="form-check-input" type="radio" name="patientsRadios" value="patientsOption1" id="allPatients" ${query.unmatched eq 'false' and query.patientFirstName eq '' and query.patientLastName eq '' and query.patientHealthNumber eq '' ? 'checked' : ''} onClick="changeValueElementByName('unmatched', 'false');toggleInputVisibility('specificPatients', 'specificPatientsId', 200);"/>
                                 <label class="form-check-label" for="allPatients"><fmt:message key="oscarMDS.search.formAllPatients"/></label>
                             </div>
                             <!-- Unmatched to Existing Patient -->
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="patientsRadios" value="patientsOption2" id="unmatchedPatients" ${query.unmatched eq 'true' ? 'checked' : ''} onClick="changeValueElementByName('query.unmatched', 'true');toggleInputVisibility('specificPatients', 'specificPatientsId', 200);" />
+                                <input class="form-check-input" type="radio" name="patientsRadios" value="patientsOption2" id="unmatchedPatients" ${query.unmatched eq 'true' ? 'checked' : ''} onClick="changeValueElementByName('unmatched', 'true');toggleInputVisibility('specificPatients', 'specificPatientsId', 200);" />
                                 <label class="form-check-label" for="unmatchedPatients"><fmt:message key="oscarMDS.search.formExistingPatient"/></label>
                             </div>
                             <!-- Specific Patient(s) -->
                             <div class="form-check">
-                                <input class="form-check-input" type="radio" name="patientsRadios" value="patientsOption3" id="specificPatients" ${query.unmatched eq 'false' and (query.patientFirstName ne '' or query.patientLastName ne '' or query.patientHealthNumber ne '') ? 'checked' : ''} onClick="changeValueElementByName('query.unmatched', 'false');toggleInputVisibility('specificPatients', 'specificPatientsId', 200);"/>
+                                <input class="form-check-input" type="radio" name="patientsRadios" value="patientsOption3" id="specificPatients" ${query.unmatched eq 'false' and (query.patientFirstName ne '' or query.patientLastName ne '' or query.patientHealthNumber ne '') ? 'checked' : ''} onClick="changeValueElementByName('unmatched', 'false');toggleInputVisibility('specificPatients', 'specificPatientsId', 200);"/>
                                 <label class="form-check-label" for="specificPatients"><fmt:message key="oscarMDS.search.formSpecificPatients"/></label> <br>
                                 <div id="specificPatientsId" class="d-grid ms-3">
                                     <div class="input-group input-group-sm">
-                                        <input class="form-control pe-0 m-1" type="text" name="query.patientFirstName" id="inputFirstName" value="<carlos:encode value='${query.patientFirstName}' context="htmlAttribute"/>" placeholder="<fmt:message key='admin.provider.formFirstName'/>"/>
+                                        <input class="form-control pe-0 m-1" type="text" name="patientFirstName" id="inputFirstName" value="<carlos:encode value='${query.patientFirstName}' context="htmlAttribute"/>" placeholder="<fmt:message key='admin.provider.formFirstName'/>"/>
                                     </div>
                                     <div class="input-group input-group-sm">
-                                        <input class="form-control pe-0 mb-1 mx-1" type="text" name="query.patientLastName" id="inputLastName" value="<carlos:encode value='${query.patientLastName}' context="htmlAttribute"/>" placeholder="<fmt:message key='admin.provider.formLastName'/>"/>
+                                        <input class="form-control pe-0 mb-1 mx-1" type="text" name="patientLastName" id="inputLastName" value="<carlos:encode value='${query.patientLastName}' context="htmlAttribute"/>" placeholder="<fmt:message key='admin.provider.formLastName'/>"/>
                                     </div>
                                     <div class="input-group input-group-sm">
-                                        <input class="form-control pe-0 mb-1 mx-1" type="text" name="query.patientHealthNumber" id="inputHIN" value="<carlos:encode value='${query.patientHealthNumber}' context="htmlAttribute"/>" placeholder="<fmt:message key='oscarMDS.index.msgHealthNumber'/>"/>
+                                        <input class="form-control pe-0 mb-1 mx-1" type="text" name="patientHealthNumber" id="inputHIN" value="<carlos:encode value='${query.patientHealthNumber}' context="htmlAttribute"/>" placeholder="<fmt:message key='oscarMDS.index.msgHealthNumber'/>"/>
                                     </div>
                                     <div class="text-danger d-none ms-1" id="specificPatientErrorMessage"><fmt:message key="inboxhub.form.specificPatientError"/></div>
                                 </div>
@@ -132,7 +132,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                                 <div class="inbox-form-datepicker-wrapper mb-1 d-flex">
                                     <label class="my-auto pe" for="startDate"><fmt:message key="inboxhub.form.startDate"/></label>
                                     <div class="input-group input-group-sm d-inline-flex">
-                                        <input class="form-control pe-0 inbox-form-datepicker-input" type="text" placeholder="<fmt:message key='inboxhub.form.datePlaceholder'/>" id="startDate" name="query.startDate" value="${carlos:forHtmlAttribute(query.startDate)}"/>
+                                        <input class="form-control pe-0 inbox-form-datepicker-input" type="text" placeholder="<fmt:message key='inboxhub.form.datePlaceholder'/>" id="startDate" name="startDate" value="${carlos:forHtmlAttribute(query.startDate)}"/>
                                         <span class="input-group-text" for="startDate" id="startDateIcon"><i class="fa-solid fa-calendar"></i></span>
                                     </div>
                                     <i class="fa-solid fa-circle-xmark clear-btn" aria-hidden="true" id="clearStartDate"></i>
@@ -140,7 +140,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                                 <div class="inbox-form-datepicker-wrapper d-flex">
                                     <label class="my-auto" for="endDate"><fmt:message key="inboxhub.form.endDate"/></label>
                                     <div class="input-group input-group-sm d-inline-flex">
-                                        <input class="form-control pe-0 inbox-form-datepicker-input" type="text" placeholder="<fmt:message key='inboxhub.form.datePlaceholder'/>" id="endDate" name="query.endDate" value="${carlos:forHtmlAttribute(query.endDate)}"/>
+                                        <input class="form-control pe-0 inbox-form-datepicker-input" type="text" placeholder="<fmt:message key='inboxhub.form.datePlaceholder'/>" id="endDate" name="endDate" value="${carlos:forHtmlAttribute(query.endDate)}"/>
                                         <span class="input-group-text" for="endDate" id="endDateIcon"><i class="fa-solid fa-calendar"></i></span>
                                     </div>
                                     <i class="fa-solid fa-circle-xmark clear-btn" aria-hidden="true" id="clearEndDate"></i>
@@ -154,17 +154,17 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                                 <fmt:message key="inbox.inboxmanager.msgType"/>
                             </label>
                             <div class="form-check">
-                                <input type="checkbox" class="form-check-input" name="query.doc" value="true" ${query.doc || (!query.doc && !query.lab && !query.hrm) ? 'checked' : ''} id="btnDoc" autocomplete="off">
+                                <input type="checkbox" class="form-check-input" name="doc" value="true" ${query.doc || (!query.doc && !query.lab && !query.hrm) ? 'checked' : ''} id="btnDoc" autocomplete="off">
                                 <label class="form-check-label" for="btnDoc"><fmt:message key="inbox.inboxmanager.msgTypeDocs"/></label><br>
                             </div>
                             <div class="form-check">
-                                <input type="checkbox" class="form-check-input" name="query.lab" value="true" ${query.lab || (!query.doc && !query.lab && !query.hrm) ? 'checked' : ''} id="btnLab" autocomplete="off">
+                                <input type="checkbox" class="form-check-input" name="lab" value="true" ${query.lab || (!query.doc && !query.lab && !query.hrm) ? 'checked' : ''} id="btnLab" autocomplete="off">
                                 <label class="form-check-label" for="btnLab"><fmt:message key="inbox.inboxmanager.msgTypeLabs"/></label><br>
                             </div>
 
                             <c:if test="${!CarlosProperties.getInstance().isBritishColumbiaBillingRegion()}">
                                 <div class="form-check">
-                                    <input type="checkbox" class="form-check-input" name="query.hrm" value="true" ${query.hrm || (!query.doc && !query.lab && !query.hrm) ? 'checked' : ''} id="btnHRM" autocomplete="off">
+                                    <input type="checkbox" class="form-check-input" name="hrm" value="true" ${query.hrm || (!query.doc && !query.lab && !query.hrm) ? 'checked' : ''} id="btnHRM" autocomplete="off">
                                     <label class="form-check-label" for="btnHRM"><fmt:message key="inbox.inboxmanager.msgTypeHRM"/></label><br>
                                 </div>
                             </c:if>
@@ -175,31 +175,31 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                             <label class="fw-bold text-uppercase">
                                 <fmt:message key="inbox.inboxmanager.msgReviewStatus"/>
                             </label>
-                            <input type="hidden" name="query.status" id="statusId" value="${carlos:forHtmlAttribute(query.status)}"/>
+                            <input type="hidden" name="status" id="statusId" value="${carlos:forHtmlAttribute(query.status)}"/>
                             <%-- The toolbar's Acknowledged-today toggle, kept in the form so the Search button's
                                  full-page submit keeps it too (otherwise status=A comes back unbounded and pages in
                                  the whole acknowledged history). Disabled, and so never sent, while the toggle is off;
                                  syncAcknowledgedTodayField() keeps it in step with ackToggleState. --%>
-                            <input type="hidden" name="query.acknowledgedToday" id="acknowledgedTodayId" value="true"
+                            <input type="hidden" name="acknowledgedToday" id="acknowledgedTodayId" value="true"
                                 ${query.acknowledgedToday and query.status eq 'A' ? '' : 'disabled'}/>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="statusReview" id="statusAll" value="All"
-                                    ${empty query.status ? 'checked' : ''} onclick="changeValueElementByName('query.status', ''); clearAcknowledgedToggle();">
+                                    ${empty query.status ? 'checked' : ''} onclick="changeValueElementByName('status', ''); clearAcknowledgedToggle();">
                                 <label class="form-check-label" for="statusAll"><fmt:message key="inbox.inboxmanager.msgAll"/>
                             </div>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="statusReview" id="statusNew" value="N"
-                                    ${query.status eq 'N' ? 'checked' : ''} onclick="changeValueElementByName('query.status', 'N'); clearAcknowledgedToggle();">
+                                    ${query.status eq 'N' ? 'checked' : ''} onclick="changeValueElementByName('status', 'N'); clearAcknowledgedToggle();">
                                 <label class="form-check-label" for="statusNew"><fmt:message key="inbox.inboxmanager.msgNew"/></label>
                             </div>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="statusReview" id="statusAcknowledged" value="A"
-                                    ${query.status eq 'A' ? 'checked' : ''} onclick="changeValueElementByName('query.status', 'A'); clearAcknowledgedToggle();">
+                                    ${query.status eq 'A' ? 'checked' : ''} onclick="changeValueElementByName('status', 'A'); clearAcknowledgedToggle();">
                                 <label class="form-check-label" for="statusAcknowledged"><fmt:message key="inbox.inboxmanager.msgAcknowledged"/></label>
                             </div>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="statusReview" id="statusFiled" value="F"
-                                    ${query.status eq 'F' ? 'checked' : ''} onclick="changeValueElementByName('query.status', 'F'); clearAcknowledgedToggle();">
+                                    ${query.status eq 'F' ? 'checked' : ''} onclick="changeValueElementByName('status', 'F'); clearAcknowledgedToggle();">
                                 <label class="form-check-label" for="statusFiled"><fmt:message key="inbox.inboxmanager.msgFiled"/></label>
                             </div>
                         </div>
@@ -209,20 +209,20 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
                             <label class="fw-bold text-uppercase">
                                 <fmt:message key="inbox.inboxmanager.msgResultStatus"/>
                             </label>
-                            <input type="hidden" name="query.abnormal" id="abnormalId" value="${carlos:forHtmlAttribute(query.abnormal)}"/>
+                            <input type="hidden" name="abnormal" id="abnormalId" value="${carlos:forHtmlAttribute(query.abnormal)}"/>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="abnormalResult" id="abnormalAll" value="All"
-                                    ${query.abnormal eq 'all' ? 'checked' : ''} onclick="changeValueElementByName('query.abnormal', 'all')">
+                                    ${query.abnormal eq 'all' ? 'checked' : ''} onclick="changeValueElementByName('abnormal', 'all')">
                                 <label class="form-check-label" for="abnormalAll"><fmt:message key="inbox.inboxmanager.msgAll"/></label>
                             </div>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="abnormalResult" id="Abnormal" value="Abnormal"
-                                    ${query.abnormal eq 'abnormalOnly' ? 'checked' : ''} onclick="changeValueElementByName('query.abnormal', 'abnormalOnly')">
+                                    ${query.abnormal eq 'abnormalOnly' ? 'checked' : ''} onclick="changeValueElementByName('abnormal', 'abnormalOnly')">
                                 <label class="form-check-label" for="Abnormal"><fmt:message key="global.abnormal"/></label>
                             </div>
                             <div class="form-check">
                                 <input type="radio" class="form-check-input" name="abnormalResult" id="abnormalNormal" value="Normal"
-                                    ${query.abnormal eq 'normalOnly' ? 'checked' : ''} onclick="changeValueElementByName('query.abnormal', 'normalOnly')">
+                                    ${query.abnormal eq 'normalOnly' ? 'checked' : ''} onclick="changeValueElementByName('abnormal', 'normalOnly')">
                                 <label class="form-check-label" for="abnormalNormal"><fmt:message key="inbox.inboxmanager.msgNormal"/></label>
                             </div>
                         </div>
@@ -295,9 +295,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     });
 
     function changeValueElementByName(name, newValue) {
-        let inPatient = document.getElementsByName(name);
-        if (inPatient && inPatient.length > 0) {
-            inPatient[0].value = newValue;
+        const field = document.querySelector('#inboxSearchForm [name="' + name + '"]');
+        if (field) {
+            field.value = newValue;
         }
     }
 
@@ -374,7 +374,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
 
         // If the "patientsOption1" radio is selected, clear the patient details fields
         if (selectedValue === "patientsOption1") {
-            ['query.patientFirstName', 'query.patientLastName', 'query.patientHealthNumber'].forEach(fieldName => {
+            ['patientFirstName', 'patientLastName', 'patientHealthNumber'].forEach(fieldName => {
                 changeValueElementByName(fieldName, '')
             });
         }
@@ -430,8 +430,11 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // unsubmitted edits. Keep totals dirty until a matching first list
         // page is accepted. View mode alone does not change the counts.
         const submitted = jQuery("#inboxSearchForm").serialize();
+        // The radio buttons only write into the fields beside them.
+        const uncounted = ['viewMode', 'providerRadios', 'patientsRadios', 'statusReview', 'abnormalResult',
+            'inboxhubRevokeState', 'CSRF-TOKEN'];
         const countFilters = data => data.split('&')
-            .filter(field => field.startsWith('query.') && !field.startsWith('query.viewMode=')).join('&');
+            .filter(field => !uncounted.includes(field.split('=')[0])).join('&');
         if (inboxSearchFormData && countFilters(submitted) !== countFilters(inboxSearchFormData)) {
             inboxhubTotalsDirty = true;
         }
@@ -440,7 +443,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // fall back to the same patient's All link, including on manual edits.
         if (filter || globalThis.activeTypeFilter) {
             const query = new URLSearchParams(submitted);
-            const types = ['doc', 'lab', 'hrm'].filter(type => query.has('query.' + type));
+            const types = ['doc', 'lab', 'hrm'].filter(type => query.has(type));
             const category = new URLSearchParams(filter);
             const selected = category.get('typeFilter');
             if (selected && selected !== 'all' && types.length && !types.includes(selected)) {
@@ -953,7 +956,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // clearedCount measures departures from New. The very same change
         // can add to Acknowledged or Filed, or leave All unchanged. Let the
         // caller reload those rows and totals together, including opener calls.
-        const status = submitted.get('query.status');
+        const status = submitted.get('status');
         if (status !== 'N') {
             if (rapidReviewState && (itemEl.length || isInboxhubItemHandled(segmentId, resolvedType))) {
                 // A popup can remove the row before its broadcast. Capture the
@@ -972,8 +975,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         const newLabs = resolvedType === 'HL7';
         const missingVersions = newLabs && clearedRowsFrom(clearedCount) > 1
             && (!Array.isArray(affectedVersionIds) || !affectedVersionIds.length);
-        const provider = submitted.get('query.searchProviderNo');
-        const otherInbox = submitted.get('query.searchAll') || (provider && provider !== searchProviderNo);
+        const provider = submitted.get('searchProviderNo');
+        const otherInbox = submitted.get('searchAll') || (provider && provider !== searchProviderNo);
         if (otherInbox || missingVersions || (resolvedType === 'HL7' && !Array.isArray(versionMetadata))) {
             // A cached sender can omit the affected IDs. Acknowledgements also
             // affect only the current provider's routing rows. In either case
@@ -1144,7 +1147,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         // merge has landed, when the clinician has scrolled to the end meanwhile.
         isFetchingData = true;
         const generation = inboxhubResultSetGeneration;
-        const url = inboxContextPath + "/web/inboxhub/Inboxhub?method=displayInboxView";
+        const url = inboxContextPath + "/web/inboxhub/InboxhubView";
         const request = jQuery.ajax({
             url: url,
             method: 'POST',
@@ -1246,7 +1249,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
      */
     function resetInboxFilters() {
         var ctxPath = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>";
-        window.location.href = ctxPath + '/web/inboxhub/Inboxhub?method=displayInboxForm';
+        window.location.href = ctxPath + '/web/inboxhub/Inboxhub';
     }
 
     /**
@@ -1423,7 +1426,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     function toggleAcknowledged(checked) {
         ackToggleState = checked;
         inboxhubTotalsDirty = true;
-        changeValueElementByName('query.status', checked ? 'A' : 'N');
+        changeValueElementByName('status', checked ? 'A' : 'N');
         // Also update the radio buttons in the search panel to stay in sync
         var radioId = checked ? 'statusAcknowledged' : 'statusNew';
         var radio = document.getElementById(radioId);
@@ -1447,7 +1450,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
     }
 
     /**
-     * Mirrors ackToggleState into the search form's hidden query.acknowledgedToday field, enabled
+     * Mirrors ackToggleState into the search form's hidden acknowledgedToday field, enabled
      * only while the toggle is on, so both the AJAX requests (which serialize the form) and the
      * Search button's full-page submit carry the bound exactly when the toggle is on.
      */
@@ -1491,7 +1494,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         const requestedPage = boundary?.page ?? page;
         updateInboxhubListProgress();
         currentFetchRequest = jQuery.ajax({
-            url: inboxContextPath + "/web/inboxhub/Inboxhub?method=displayInboxList",
+            url: inboxContextPath + "/web/inboxhub/InboxhubList",
             method: 'POST',
             data: inboxSearchFormData + filter + "&page=" + requestedPage + "&pageSize=" + listPageSize
                 + (page === 1 && globalThis.inboxhubTotalsDirty ? "&refreshTotals=true" : ""),
@@ -1526,7 +1529,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA
         ShowSpin(true);
         isFetchingData = true;
         const generation = inboxhubResultSetGeneration;
-        const url = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>/web/inboxhub/Inboxhub?method=displayInboxView";
+        const url = "<carlos:encode value='${pageContext.request.contextPath}' context="javaScript"/>/web/inboxhub/InboxhubView";
         currentFetchRequest = jQuery.ajax({
 			url: url,
 			method: 'POST',

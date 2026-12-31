@@ -60,6 +60,10 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   an unknown choice is refused with 400 and not stored. The page says when a choice was not stored (DEF-099). A document that is stored but cannot be put into the inbox or the queue is now reported in the answer: before, a
   failure in the inbox went only into the log. The inbox and the queue are written together or not at all, and the document stays in both cases. A file that breaks off while it is written leaves nothing behind. Test:
   `DocumentUploadCleanRoomUnitTest`, `DocumentUploadPreferencesServiceUnitTest`, `UploadedDocumentPersisterIntegrationTest`, `scripts/document-uploader.test.js`. Recordings: the two addresses, table `property`.
+- documents-13 Inbox Hub. The form, the list, the groups of patients and the preview have an address each (`/web/inboxhub/Inboxhub`, `InboxhubList`, `InboxhubPatients`, `InboxhubView`) instead of `Inboxhub` with `method`; the
+  link `Inboxhub?method=displayInboxForm`, which other pages and bookmarks use, is still answered. The fields have plain names (`status` instead of `query.status`). A missing page number means the first page and is no
+  longer logged as an error; an unreadable number is refused with 400. Rights and lists are the same. Test: `InboxhubControllerUnitTest`, `InboxResultsLoaderUnitTest`, `HrmInboxVersionsIntegrationTest`,
+  `scripts/inbox*.test.js`. Recordings: the three addresses and the names of the fields.
 
 ## Found, not changed
 

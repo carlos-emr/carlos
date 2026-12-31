@@ -181,7 +181,7 @@ class InboxhubFormRapidReviewUnitTest {
         String toggleAcknowledged = extractToggleAcknowledged(jsp);
 
         assertThat(toggleAcknowledged)
-                .contains("changeValueElementByName('query.status', checked ? 'A' : 'N');")
+                .contains("changeValueElementByName('status', checked ? 'A' : 'N');")
                 .contains("fetchInboxhubData();")
                 .doesNotContain("startDate")
                 .doesNotContain("_flatpickr")

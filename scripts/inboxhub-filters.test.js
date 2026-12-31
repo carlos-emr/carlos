@@ -106,11 +106,11 @@ test('every review status this check drives is one the form renders, with its va
   for (const filter of STATUS_FILTERS) {
     const id = filter.id.replace('#', '');
     assert.ok(FORM_JSP.includes(`id="${id}"`), `the inbox form has no ${filter.id} radio`);
-    assert.ok(FORM_JSP.includes(`changeValueElementByName('query.status', '${filter.value}')`),
-      `${filter.id} does not write '${filter.value}' into query.status`);
+    assert.ok(FORM_JSP.includes(`changeValueElementByName('status', '${filter.value}')`),
+      `${filter.id} does not write '${filter.value}' into status`);
   }
   // And "All" writes the empty value the partition is measured against.
-  assert.ok(FORM_JSP.includes("changeValueElementByName('query.status', '')"));
+  assert.ok(FORM_JSP.includes("changeValueElementByName('status', '')"));
 });
 
 test('the completion signal is the one the page actually uses', () => {

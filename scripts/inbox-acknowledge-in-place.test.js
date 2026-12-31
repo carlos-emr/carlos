@@ -176,7 +176,7 @@ function setup(mode, items, shortPreview = false, hasMoreData = false, page = 1)
   // fixture records the request and lets a test hand back a page of cards.
   jQuery.ajax = options => {
     assert.equal(options.method, 'POST');
-    assert.match(options.url, /Inboxhub\?method=displayInboxView$/);
+    assert.match(options.url, /InboxhubView$/);
     const request = { aborted: false, abort() { this.aborted = true; state.boundaryAborted++; options.error({}, 'abort'); } };
     state.boundaryRequests.push(Object.assign(options, { request }));
     return request;
@@ -204,7 +204,7 @@ function setup(mode, items, shortPreview = false, hasMoreData = false, page = 1)
     HTMLFormElement: {prototype: {submit() { assert.equal(this, form); state.submits++; }}},
     filter: '', activeTypeFilter: null, ackToggleState: false,
     hasMoreData, isFetchingData: false, currentFetchRequest: null, rapidReviewState: false,
-    page, pageSize: 20, listPageSize: 100, inboxSearchFormData: 'query.status=N', inboxContextPath: '/carlos',
+    page, pageSize: 20, listPageSize: 100, inboxSearchFormData: 'status=N', inboxContextPath: '/carlos',
     showInboxhubStats() {}, updateInboxhubListProgress() {},
     // The real one empties the screen through resetDataPageCount(); the bookkeeping half of
     // that reset is run here so a fetch has the same effect on the pending-advance state.
@@ -565,7 +565,7 @@ test('dropping a card in place asks the server for nothing at all', () => {
 /*
  * THE PAGE BOUNDARY.
  *
- * The server pages by OFFSET, not by cursor: LabDataController turns the page number into
+ * The server pages by OFFSET, not by cursor: InboxResultsLoader turns the page number into
  * `page - 1` and the DAOs multiply it out (HRMDocumentToProviderDao:
  * `setFirstResult(page * pageSize)`). An acknowledged result leaves the New set, so every
  * later result shifts up by one and the next page number starts one item too far in -- the
@@ -842,7 +842,7 @@ test('revocation carries category and toolbar state through a full reload', () =
 
 test('restored category state cannot append unrelated query parameters', () => {
   const inbox = setup('list', []);
-  inbox.form.raw = JSON.stringify({filter: '&demographicFilter=0&typeFilter=hrm&query.searchAll=true'});
+  inbox.form.raw = JSON.stringify({filter: '&demographicFilter=0&typeFilter=hrm&searchAll=true'});
   inbox.context.restoreInboxhubAfterHrmRevoke();
   assert.equal(inbox.context.filter, '&demographicFilter=0&typeFilter=hrm');
 });

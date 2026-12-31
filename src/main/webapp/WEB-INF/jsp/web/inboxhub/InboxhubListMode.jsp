@@ -167,7 +167,7 @@
         } else {
             windowprops = "height=660, width=960, location=no, scrollbars=yes, menubars=no, toolbars=no, resizable=yes, top=0, left=0";
         }
-        // LabDataController already URL-encodes each parameter, including duplicateLabIds.
+        // InboxResultsLoader already URL-encodes each parameter, including duplicateLabIds.
         var popup = window.open(page, "labreport", windowprops);
         if (popup != null) {
             if (popup.opener == null) {

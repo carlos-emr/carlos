@@ -4,7 +4,7 @@
     SPDX-License-Identifier: GPL-3.0-or-later
 
     Render unmatched counts immediately. Only the authorized sidebar request supplies
-    patientRows and patientPage, already filtered and bounded by ManageInboxhubController.
+    patientRows and patientPage, already filtered and bounded by InboxhubController.
 --%>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
