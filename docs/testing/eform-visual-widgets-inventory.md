@@ -13,9 +13,10 @@ independent xBoxes and two grouped radios, with distinct generated names/IDs and
 explicit selected/empty defaults. Native Pre-Check, placement, double-click,
 Group Yellow Radios, descriptive-title prompt and Group Completed controls are
 used. No generated template HTML or handlers are substituted. Native Page Setup
-sets 600x800 CSS content within the native one-page Letter PDF. Actual PDF
-geometry is pinned independently at 612x792 points, with CSS-to-point positions
-converted at 0.75.
+sets a custom 600 × 800 CSS pixel page. At 72 PDF points per 96 CSS pixels,
+the single sheet must measure 450 × 600 points. The check rejects a fallback
+to Letter and verifies each control at its authored position using the same
+conversion.
 
 An owned 100x60 red/black PNG is isolated fixture setup in the real image library;
 the native Images selector binds and places it. The supported wet signature is

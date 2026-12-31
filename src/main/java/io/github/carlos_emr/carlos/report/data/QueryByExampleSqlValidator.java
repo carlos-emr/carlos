@@ -181,6 +181,7 @@ public final class QueryByExampleSqlValidator {
             "mobile_proof",
             "mobile_revocation",
             "native_form_answer",
+            "native_form_binding",
             "native_form_delivery",
             "native_form_draft",
             "native_form_instance",

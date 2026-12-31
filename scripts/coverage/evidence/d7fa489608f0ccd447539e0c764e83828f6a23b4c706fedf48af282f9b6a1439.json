@@ -1,0 +1,180 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b3eceb5bea3d6494fb5d4cafb89477a87ec64655",
+  "comparisonSha256": "110d26737269221878c679e850ab65b6625c28865abaa838889eebc8a6993ce9",
+  "baselineCommit": "50882a36227aa17a1a4dc9ec54b5a50a61104e8d",
+  "baselineSourceTree": "b3eceb5bea3d6494fb5d4cafb89477a87ec64655",
+  "baselineReportSha256": "a7017519244522e426705680381c5d7ee8cf3fcbb19f4cb33279e81aab2cd26a",
+  "baselineLane": "PR 7933 native forms and CDS, 423 passing JUnit tests, including MariaDB store fixtures. Focused JaCoCo 0.8.16 run.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
+      "executableLines": 474,
+      "lines": 18.776371308016877,
+      "instructions": 19.511201629327903,
+      "branches": 20.37037037037037,
+      "sourceBlob": "0bc8c51c78bef7b2fb3c7fb6cf2ade244d6e4a01"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportIndirectPatientScopeReadSupport.java": {
+      "executableLines": 278,
+      "lines": 94.60431654676259,
+      "instructions": 96.64469742360696,
+      "branches": 88.88888888888889,
+      "sourceBlob": "47b90d679af6e4b45627cc16e50aa1822aaf2a41"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryPlanner.java": {
+      "executableLines": 329,
+      "lines": 67.78115501519757,
+      "instructions": 66.44934804413239,
+      "branches": 54.94505494505494,
+      "sourceBlob": "cb37ef62b61c4a21da19dacff4de9ee0e6552345"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDataSummaryRegistry.java": {
+      "executableLines": 203,
+      "lines": 98.52216748768473,
+      "instructions": 98.64960909737029,
+      "branches": 92.10526315789474,
+      "sourceBlob": "e5ec3cc3ed245cab3e23c8c80f075d5688f0602e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEncounterFormComposer.java": {
+      "executableLines": 75,
+      "lines": 96.0,
+      "instructions": 95.25691699604744,
+      "branches": 81.3953488372093,
+      "sourceBlob": "5a81117f7068d99e3806a704e842f3fd2f23a231"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportEngineFormComposer.java": {
+      "executableLines": 142,
+      "lines": 100.0,
+      "instructions": 98.77800407331975,
+      "branches": 91.78082191780823,
+      "sourceBlob": "7565268bf66951546f9f1579fbb5d698fa070b6a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSourceSchemaValidator.java": {
+      "executableLines": 143,
+      "lines": 74.82517482517483,
+      "instructions": 82.0754716981132,
+      "branches": 59.23076923076923,
+      "sourceBlob": "3f38bee66a46330d89743778549f64f145e3a30c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportSourceCatalogue.java": {
+      "executableLines": 254,
+      "lines": 94.48818897637796,
+      "instructions": 95.41284403669725,
+      "branches": 65.27777777777777,
+      "sourceBlob": "6ba89182099958ec38d25b351c4d61d8fed052c0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsExportSourceReadLock.java": {
+      "executableLines": 153,
+      "lines": 1.3071895424836601,
+      "instructions": 1.556420233463035,
+      "branches": 0.0,
+      "sourceBlob": "4e646ca17ba0891323ebd8c660ca8f9284cdbdb4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsFormSources.java": {
+      "executableLines": 63,
+      "lines": 95.23809523809524,
+      "instructions": 94.64788732394366,
+      "branches": 73.4375,
+      "sourceBlob": "d3959a133fa5ff57d3c83003d68f2a903d6c42d1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/availability/FormAvailability.java": {
+      "executableLines": 79,
+      "lines": 91.13924050632912,
+      "instructions": 88.98809523809524,
+      "branches": 86.9047619047619,
+      "sourceBlob": "d17be696edff0e5ad6a87cc1586211569d3e2996"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/Generation.java": {
+      "executableLines": 193,
+      "lines": 96.89119170984456,
+      "instructions": 96.03590127150336,
+      "branches": 84.21052631578948,
+      "sourceBlob": "6d75b40bfeb46b2a1f33b02c7840bead2c12aa92"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/catalog/InstalledForms.java": {
+      "executableLines": 200,
+      "lines": 94.5,
+      "instructions": 94.95530012771393,
+      "branches": 85.71428571428571,
+      "sourceBlob": "691898a871f9bf380eae9bbeb97c9f404d0f4276"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/compiler/StorageCompiler.java": {
+      "executableLines": 226,
+      "lines": 65.04424778761062,
+      "instructions": 56.41268338854709,
+      "branches": 38.16568047337278,
+      "sourceBlob": "7c5ed0fdd2a03af37c6c389b5e3c92635859de45"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/history/ChartHistory.java": {
+      "executableLines": 250,
+      "lines": 98.4,
+      "instructions": 96.31087063453025,
+      "branches": 89.59107806691449,
+      "sourceBlob": "f534f9d81ff015ca81ea54c2b3c47f64cb7ad88a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/plan/FormPlan.java": {
+      "executableLines": 60,
+      "lines": 81.66666666666667,
+      "instructions": 90.01751313485114,
+      "branches": 72.22222222222223,
+      "sourceBlob": "8067cd57562d21887bf970f4e3813e90fcc3d5ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/ContinuedStore.java": {
+      "executableLines": 107,
+      "lines": 48.598130841121495,
+      "instructions": 39.61693548387097,
+      "branches": 22.727272727272727,
+      "sourceBlob": "f6b5182602263ec8467354dc011b2e1bf04837e0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/GenericStore.java": {
+      "executableLines": 84,
+      "lines": 82.14285714285714,
+      "instructions": 75.25906735751295,
+      "branches": 53.7037037037037,
+      "sourceBlob": "aa19599b8fc78b234ce69726cbe523573cb05814"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/LiveTableLoader.java": {
+      "executableLines": 69,
+      "lines": 78.26086956521739,
+      "instructions": 86.46288209606988,
+      "branches": 62.745098039215684,
+      "sourceBlob": "76b367c3f9c3a8cb2797314c6880ac7390be83de"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/MappedStore.java": {
+      "executableLines": 153,
+      "lines": 18.30065359477124,
+      "instructions": 13.356401384083044,
+      "branches": 3.932584269662921,
+      "sourceBlob": "f74b04f0eb4db78fb24909eea4de03439da98100"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectory.java": {
+      "executableLines": 28,
+      "lines": 42.857142857142854,
+      "instructions": 49.65986394557823,
+      "branches": 100.0,
+      "sourceBlob": "513feb13ed8e3f7302860461265d0a5e14c9a2f9"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/RecordDirectoryDao.java": {
+      "executableLines": 180,
+      "lines": 6.111111111111111,
+      "instructions": 2.161100196463654,
+      "branches": 0.0,
+      "sourceBlob": "d092191053844822f184258cd41fa9a5e37c88ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/SourceInventory.java": {
+      "executableLines": 212,
+      "lines": 76.88679245283019,
+      "instructions": 72.29769639692853,
+      "branches": 52.94117647058823,
+      "sourceBlob": "acf0f77253e933daf46a3fb8b2556cba4941146d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/WriterBindings.java": {
+      "executableLines": 134,
+      "lines": 96.26865671641791,
+      "instructions": 88.51148851148851,
+      "branches": 68.42105263157895,
+      "sourceBlob": "688ae998f2e330f331d2666faaf85e78b828020c"
+    }
+  }
+}

@@ -228,10 +228,10 @@ public final class CdsExportSourceCatalogue {
             for (var row : schema.path("tables")) {
                 String table = row.get(0).asText();
                 identifier(table);
-                // formRourke2009 alone may be a non-transactional legacy table; it is read only
+                // Only the reviewed pinned root may be a non-transactional legacy table; it is read only
                 // under the pinned source read lock (CdsExportSourceReadLock).
                 if (!"InnoDB".equals(row.get(1).asText())
-                        && !(table.equals("formRourke2009")
+                        && !(table.equals(CdsExportSourceReadLock.TABLE)
                                 && Set.of("Aria", "MyISAM").contains(row.get(1).asText())
                                 && Set.of(Disposition.REQUIRE_EMPTY, Disposition.DOCUMENT)
                                         .contains(rulings.get(table)))) invalid();

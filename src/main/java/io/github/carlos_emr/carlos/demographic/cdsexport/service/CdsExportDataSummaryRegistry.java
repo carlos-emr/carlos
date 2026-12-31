@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,8 +38,7 @@ import java.util.Set;
  * <p>A <em>root</em> table makes one record per row: an encounter-form revision, an eForm instance,
  * a consultation request or response, a tickler, an e-mail, a fax, a message, a consent and so on.
  * A <em>child</em> table's row joins the one record its link columns name (a tickler comment
- * joins its tickler; a Rourke checkbox value joins the Rourke revision its form_name and form_id
- * name). A child row whose parent is not part of this chart, or whose link names more than one
+ * joins its tickler, a checkbox joins the revision identified by its owner and discriminator). A child row whose parent is not part of this chart, or whose link names more than one
  * candidate record, becomes its own record instead of being guessed into one.
  *
  * <p>The CDS 5.2 {@code ReportClass} of each kind is a reviewed choice recorded here; the maintainer
@@ -47,9 +47,7 @@ import java.util.Set;
  * @since 2026-11-13
  */
 public final class CdsExportDataSummaryRegistry {
-    private static final String FORM_ID_COLUMN = "form_id";
     public static final String ENGINE_REVISIONS = "native_form_revision";
-    private static final String ROURKE_2017_TABLE = "formRourke2017";
 
     /** One exported record kind: its SubClass label and its CDS 5.2 ReportClass. */
     public enum Kind {
@@ -198,71 +196,7 @@ public final class CdsExportDataSummaryRegistry {
     }
 
     /** Encounter-form tables: every saved row is one revision of the form. */
-    static final List<String> FORMS =
-            List.of(
-                    "form2MinWalk",
-                    "formAdfV2",
-                    "formAlpha",
-                    "formAnnual",
-                    "formAnnualV2",
-                    "formBCAR",
-                    "formBCAR2007",
-                    "formBCAR2012",
-                    "formBCAR2020",
-                    "formBCBirthSumMo",
-                    "formBCBirthSumMo2008",
-                    "formBCClientChartChecklist",
-                    "formBCHP",
-                    "formBCINR",
-                    "formBCNewBorn",
-                    "formBCNewBorn2008",
-                    "formBPMH",
-                    "formCaregiver",
-                    "formCESD",
-                    "formchf",
-                    "formConsult",
-                    "formCostQuestionnaire",
-                    "formCounseling",
-                    "formDischargeSummary",
-                    "formFalls",
-                    "formGripStrength",
-                    "formGrowth0_36",
-                    "formGrowthChart",
-                    "formHomeFalls",
-                    "formImmunAllergy",
-                    "formIntakeInfo",
-                    "formInternetAccess",
-                    "formInvoice",
-                    "formLabReq",
-                    "formLabReq07",
-                    "formLabReq10",
-                    "formLateLifeFDIDisability",
-                    "formLateLifeFDIFunction",
-                    "formMentalHealth",
-                    "formMentalHealthForm1",
-                    "formMentalHealthForm14",
-                    "formMentalHealthForm42",
-                    "formMMSE",
-                    "formPalliativeCare",
-                    "formPeriMenopausal",
-                    "formPositionHazard",
-                    "formreceptionassessment",
-                    "formRhImmuneGlobulin",
-                    "formRourke",
-                    "formRourke2006",
-                    "formRourke2009",
-                    ROURKE_2017_TABLE,
-                    "formRourke2020",
-                    "formSatisfactionScale",
-                    "formSelfAdministered",
-                    "formSelfAssessment",
-                    "formSelfEfficacy",
-                    "formSelfManagement",
-                    "formSF36",
-                    "formSF36Caregiver",
-                    "formTreatmentPref",
-                    "formVTForm",
-                    "wcb");
+    static final List<String> FORMS = CdsFormSources.reviewed().roots();
 
     private static final Map<String, Rule> RULES = rules();
 
@@ -317,7 +251,7 @@ public final class CdsExportDataSummaryRegistry {
     private static Map<String, Rule> rules() {
         var rules = new LinkedHashMap<String, Rule>();
         for (String form : FORMS)
-            root(rules, form, Kind.ENCOUNTER_FORM, true, new Event("formCreated", null), Map.of());
+            root(rules, form, Kind.ENCOUNTER_FORM, true, new Event(CdsFormSources.reviewed().created(), null), Map.of());
         // Forms of the generic engine: the revisions of one record are numbered together.
         rules.put(
                 ENGINE_REVISIONS,
@@ -339,52 +273,17 @@ public final class CdsExportDataSummaryRegistry {
                         List.of("demographic_no", "revision_id"),
                         List.of("demographic_no", "revision_id"),
                         null));
-        // Children of encounter-form revisions.
-        child(
-                rules,
-                "form_boolean_value",
-                Kind.ENCOUNTER_FORM,
-                null,
-                new Link(ROURKE_2017_TABLE, List.of(FORM_ID_COLUMN), List.of("ID"), "form_name"),
-                new Link("formRourke2020", List.of(FORM_ID_COLUMN), List.of("ID"), "form_name"));
-        child(
-                rules,
-                "native_form_note",
-                Kind.ENCOUNTER_FORM,
-                null,
-                new Link(ROURKE_2017_TABLE, List.of("demographic_no", FORM_ID_COLUMN),
-                        List.of("demographic_no", "ID"), "form_class", "Rourke2017"));
-        child(
-                rules,
-                "formBCAR2020Data",
-                Kind.ENCOUNTER_FORM,
-                new Event("field_edited", null),
-                new Link("formBCAR2020", List.of(FORM_ID_COLUMN), List.of("id"), null));
-        child(
-                rules,
-                "formBCAR2020Text",
-                Kind.ENCOUNTER_FORM,
-                new Event("field_edited", null),
-                new Link("formBCAR2020", List.of(FORM_ID_COLUMN), List.of("id"), null));
-        // The annual review planner is opened from these three forms with their revision id.
-        child(
-                rules,
-                "desannualreviewplan",
-                Kind.ENCOUNTER_FORM,
-                new Event("des_date", "des_time"),
-                new Link("formAnnual", List.of("form_no"), List.of("ID"), null),
-                new Link("formAnnualV2", List.of("form_no"), List.of("ID"), null),
-                new Link("formAdfV2", List.of("form_no"), List.of("ID"), null));
-        // The antenatal planner is opened from the BC antenatal record pages with their id.
-        child(
-                rules,
-                "desaprisk",
-                Kind.ENCOUNTER_FORM,
-                new Event("desaprisk_date", "desaprisk_time"),
-                new Link("formBCAR", List.of("form_no"), List.of("ID"), null),
-                new Link("formBCAR2007", List.of("form_no"), List.of("ID"), null),
-                new Link("formBCAR2012", List.of("form_no"), List.of("ID"), null));
+        for (var relation : CdsFormSources.reviewed().children()) {
+            var event = relation.date() == null ? null : new Event(relation.date(), relation.time());
+            var links = relation.links().stream()
+                    .map(link -> new Link(link.parent(), link.childColumns(), link.parentColumns(),
+                            link.constantColumn(), link.discriminator()))
+                    .toArray(Link[]::new);
+            child(rules, relation.table(), Kind.ENCOUNTER_FORM, event, links);
+        }
+
         root(rules, "workflow", Kind.WORKFLOW, false, new Event("create_date_time", null), Map.of());
+
         // eForms.
         root(rules, "eform_data", Kind.EFORM, false, new Event("form_date", "form_time"), Map.of());
         child(

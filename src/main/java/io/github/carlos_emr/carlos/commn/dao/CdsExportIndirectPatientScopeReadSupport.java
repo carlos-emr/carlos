@@ -18,6 +18,7 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportSourceCatalogue;
 import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsExportReviewException;
 import java.util.*;
@@ -96,8 +97,7 @@ final class CdsExportIndirectPatientScopeReadSupport {
 
     /**
      * One parent chain. {@code constantColumn}/{@code constantValue}, when present, restrict the
-     * scoped row to the parent table it names (form_boolean_value.form_name names its Rourke
-     * table), compared as exact bytes; the literal comes from the compiled scope list, never data.
+     * scoped row to the parent table it names, compared as exact bytes; the literal comes from the compiled scope list, never data.
      */
     private record Chain(
             List<Step> steps,
@@ -587,21 +587,12 @@ final class CdsExportIndirectPatientScopeReadSupport {
                 "ereferral_request_id",
                 "id",
                 "demographic_no");
-        add(result, "formBCAR2020Data", "formBCAR2020", "form_id", "id", "demographic_no");
-        add(result, "formBCAR2020Text", "formBCAR2020", "form_id", "id", "demographic_no");
+        for (var child : CdsFormSources.reviewed().children()) {
+            if (child.owner() != null && result.putIfAbsent(child.table(), formScope(child)) != null)
+                throw new IllegalStateException("CDS_EXPORT_INDIRECT_SCOPE_INVALID");
+        }
         // A message belongs to every chart msgDemoMap links it to.
         add(result, "messagetbl", "msgDemoMap", "messageid", "messageID", "demographic_no");
-        // Rourke checkbox values name their form table in form_name; the same form_id in the
-        // other Rourke table is a different record, and a row naming neither belongs to no chart.
-        result.put(
-                "form_boolean_value",
-                new Scope(
-                        List.of(
-                                new Variant(
-                                        "d.`form_name` is not null and CAST(d.`form_name` AS"
-                                                + " BINARY)=CAST('formRourke2017' AS BINARY)",
-                                        rourke("formRourke2017")),
-                                new Variant(null, rourke("formRourke2020")))));
         // Listed children of removed features (LISTED): counted per chart, never exported.
         add(result, "caisi_form_data", "caisi_form_instance", "instance_id", "id", "client_id");
         legacyLaboratories(result);
@@ -685,14 +676,20 @@ final class CdsExportIndirectPatientScopeReadSupport {
                                         new Chain(List.of(steps), "demographic_no", false, null)))));
     }
 
-    private static Chain rourke(String form) {
-        return new Chain(
-                List.of(new Step(form, "form_id", "ID")),
-                "demographic_no",
-                false,
-                null,
-                "form_name",
-                form);
+    /** The last branch also tests its discriminator inside the chain. Unknown values belong to no patient. */
+    private static Scope formScope(CdsFormSources.Child child) {
+        var variants = new ArrayList<Variant>();
+        for (var link : child.links()) {
+            var step = new Step(link.parent(), link.childColumns().getFirst(), link.parentColumns().getFirst());
+            var chain = new Chain(List.of(step), child.owner(), false, null, link.constantColumn(), link.discriminator());
+            String condition = null;
+            if (variants.size() + 1 < child.links().size()) {
+                String column = "d.`" + link.constantColumn() + "`";
+                condition = column + " is not null and CAST(" + column + " AS BINARY)=CAST('" + link.discriminator() + "' AS BINARY)";
+            }
+            variants.add(new Variant(condition, chain));
+        }
+        return new Scope(variants);
     }
 
     private static Chain document(String childColumn, Unlinked unlinked) {

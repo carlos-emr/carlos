@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-"""Run the 1.0.59.100, .101, .102 and .103 upgrade cases on a disposable local MariaDB server."""
+"""Run the 1.0.59.100, .101, .102, .103 and .134 upgrade cases on a disposable local MariaDB server."""
 import itertools
 import os
 import re
@@ -12,6 +12,7 @@ import unittest
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1] / 'database/mysql/migration'
+BINDING = (ROOT / 'common/V1.0.59.134__native_form_binding.sql').read_text()
 RECEIPTS = next((ROOT / 'common').glob('V1.0.59.100__*.sql')).read_text()
 REQUISITION = (ROOT / 'on/V1.0.59.101__preserve_labreq07_order_fields.sql').read_text()
 REQUISITION_TABLE = re.search(r'CREATE TABLE `formLabReq07` \(.*?\n\)[^;]*;', (ROOT / 'on/V1.0.1__on_schema.sql').read_text(), re.DOTALL).group()
@@ -45,6 +46,23 @@ class HistoryUpgrade(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0, 'Expected an explicit refusal')
             self.assertIn(refusal, result.stderr)
         return result.stdout.splitlines()
+
+    def test_reapplying_a_binding_preserves_the_first_decision(self):
+        self.sql(BINDING)
+        self.sql("INSERT INTO native_form_binding (form_key, backend, manifest_sha256, evidence, lastUpdateUser) "
+                 "VALUES ('synthetic', 'GENERIC', REPEAT('a', 32), '{}', 'FAKE')")
+        read = 'SELECT * FROM native_form_binding'
+        before = self.sql(read)
+        self.sql(BINDING)
+        self.assertEqual(before, self.sql(read))
+        self.sql('ALTER TABLE native_form_binding DROP CONSTRAINT ck_native_binding_writer')
+        self.sql(BINDING, refusal='Review the conflicting native_form_binding')
+        self.assertEqual(before, self.sql(read))
+
+    def test_a_conflicting_binding_definition_is_not_adopted(self):
+        self.sql('CREATE TABLE native_form_binding (form_key VARCHAR(128) PRIMARY KEY)')
+        self.sql(BINDING, refusal='Review the conflicting native_form_binding')
+        self.assertEqual(len(self.sql('SHOW COLUMNS FROM native_form_binding')), 1)
 
     def test_a_repeated_receipt_migration_keeps_every_receipt_and_adds_missing_note_storage(self):
         # A repaired or interrupted upgrade runs the statements again. A receipt ties a record to the release that wrote it.

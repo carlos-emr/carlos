@@ -35,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -140,8 +139,7 @@ public class FormAvailability {
     /** A form can claim a source that none of its presentations stores in. Its records would open as "no such record". */
     private static Handler reads(Handler handler, String source) {
         FormPlan plan = handler.plan();
-        if (handler.problem() != null || Stream.concat(Stream.of(plan), plan.alternates().values().stream())
-                .anyMatch(presentation -> source.equals(presentation.storage().source()))) return handler;
+        if (handler.problem() != null || source.equals(plan.readerFor(source).numbering())) return handler;
         return new Handler(plan, HandlerProblem.of(HandlerState.INVALID, plan.id(), plan.title(), "no presentation reads the source " + source));
     }
 
@@ -160,6 +158,10 @@ public class FormAvailability {
      * @param shown {@code plan} or one of its alternates
      */
     public Handler toWrite(FormPlan plan, FormPlan shown) {
+        if (plan.historical() != null && !plan.numbering().equals(shown.numbering())) {
+            return new Handler(shown, HandlerProblem.of(HandlerState.STORAGE_MISMATCH, plan.id(), plan.title(),
+                    "This installation writes shared revisions. Reconcile source " + shown.numbering() + " before editing its records."));
+        }
         String key = shown.alternate() != null ? plan.manifest() + ' ' + shown.alternate()
                 : plan.alternates().entrySet().stream().filter(older -> older.getValue() == shown).map(older -> plan.manifest() + ' ' + older.getKey())
                 .findFirst().orElse(plan.manifest());

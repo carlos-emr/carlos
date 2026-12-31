@@ -416,6 +416,7 @@ msgdemomap	MsgDemoMap	9		-
 mygroup	MyGroup	17		-
 mygroupaccessrestriction	MyGroupAccessRestriction	3		-
 native_form_answer	NativeFormAnswer	1		-
+native_form_binding		2		sql:insert:form/engine/store/WriterBindings#activate
 native_form_delivery	NativeFormDelivery	2		-
 native_form_draft	NativeFormDraft	2		bulk:delete:form/engine/store/DraftDao#delete sql:insert:form/engine/store/DraftDao#keep sql:insert:form/engine/store/DraftDao#keep
 native_form_instance	NativeFormInstance	4		-

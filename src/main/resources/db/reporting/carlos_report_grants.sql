@@ -477,6 +477,7 @@ INSERT INTO carlos_report_tables (table_name, access, excluded_columns, reason) 
 ('mygroup', 'reportable', 'import_archived_', 'Columns an OSCAR 19 import keeps beside the CARLOS ones'),
 ('MyGroupAccessRestriction', 'reportable', 'import_archived_', 'Columns an OSCAR 19 import keeps beside the CARLOS ones'),
 ('native_form_answer', 'restricted', NULL, 'Clinical answers of native forms require chart and form authorization'),
+('native_form_binding', 'restricted', NULL, 'Site storage decisions, release pins and historical source evidence'),
 ('native_form_delivery', 'restricted', NULL, 'Clinical content of confirmed native form operations and work for other systems'),
 ('native_form_draft', 'restricted', NULL, 'Unsaved clinical answers, private to one user'),
 ('native_form_instance', 'restricted', NULL, 'Patient and author of each native form record'),

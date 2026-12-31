@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
+import io.github.carlos_emr.carlos.demographic.cdsexport.support.CdsFormSources;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportDateDto;
@@ -115,7 +116,7 @@ public class CdsExportEncounterFormComposer implements CdsExportDataSummaryOccur
         requireRevision(group, revision);
         var paper = engine.print(reader, revision, captured(group, revision, Map.of()));
         var metadata = new LinkedHashMap<String, String>();
-        String created = snapshot(group) ? "recorded_at" : "formCreated";
+        String created = snapshot(group) ? "recorded_at" : CdsFormSources.reviewed().created();
         CdsExportDateDto event = snapshot(group) ? group.event() : date(root.text(created));
         if (event != null) metadata.put(created, "Reports/EventDateTime");
         String providerNo = root.text("provider_no");

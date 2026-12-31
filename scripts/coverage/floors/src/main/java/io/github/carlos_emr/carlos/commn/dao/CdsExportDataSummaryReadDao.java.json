@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 479,
+    "executableLines": 474,
     "lines": 95.58823529411765,
-    "instructions": 94.0891472868217,
-    "branches": 73.3974358974359,
-    "sourceBlob": "8818ff6b9f76c817580bb22cc9736651c22c82ce"
+    "instructions": 94.17515274949083,
+    "branches": 73.80952380952381,
+    "sourceBlob": "d90264a0ff1e7c02284102bba801ab557fd7dbc7"
   },
-  "evidenceSha256": "6bfe13ffc73895e874e4ed8ee0679983918af937a23c51ac3b1ee09da8f61b55"
+  "evidenceSha256": "62ccacd6958ad81d3d1b0d48f48bfd032b0e2f28e364067ed5c5c9a459f1ae8e"
 }

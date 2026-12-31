@@ -24,8 +24,7 @@ import java.sql.SQLException;
 import java.util.Objects;
 
 /**
- * The READ lock of the one legacy table that may not be transactional ({@code formRourke2009},
- * Aria or MyISAM in the baseline schema), held on a dedicated unpooled connection only while a
+ * The READ lock of the one legacy table that may not be transactional (Aria or MyISAM in the baseline schema), held on a dedicated unpooled connection only while a
  * capture reads that table. No connection or arbitrary SQL escapes.
  *
  * <p>An InnoDB table is read from the capture's snapshot and needs no lock. A non-transactional
@@ -48,7 +47,7 @@ import java.util.Objects;
  */
 public final class CdsExportSourceReadLock implements AutoCloseable {
     /** The only table of the reviewed profiles that may use a non-transactional engine. */
-    public static final String TABLE = "formRourke2009";
+    public static final String TABLE = CdsFormSources.reviewed().pinnedRoot();
 
     /** Opens the dedicated physical connection a pin locks through. */
     @FunctionalInterface

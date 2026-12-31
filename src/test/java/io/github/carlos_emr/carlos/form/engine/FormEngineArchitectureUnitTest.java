@@ -120,6 +120,32 @@ class FormEngineArchitectureUnitTest {
                 .flatMap(lines -> lines).map(place -> directory.resolve(place).toString()).toList());
     }
 
+    @Test
+    @DisplayName("should keep package identities, recipient mappings and edition branches out of CDS export")
+    void shouldKeepFormsDeclarative_inExportSources() throws IOException {
+        Path export = JAVA.getParent().getParent().resolve("demographic/cdsexport");
+        var sources = json(Path.of("src/main/resources/cds-export/form-sources.json"));
+        var tables = new TreeSet<String>();
+        sources.path("roots").forEach(root -> tables.add(root.asText()));
+        sources.path("children").forEach(child -> tables.add(child.path("table").asText()));
+        assertThat(tables).isNotEmpty();
+        var literals = Pattern.compile("\"(?:" + tables.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")\"");
+        Path dao = JAVA.getParent().getParent().resolve("commn/dao");
+        assertThat(findings(literals, export, dao.resolve("CdsExportIndirectPatientScopeReadSupport.java"),
+                dao.resolve("CdsExportDataSummaryReadDao.java"))).isEmpty();
+        var branches = Pattern.compile("(?:edition|recipient|linkId|formId)\\(\\)\\s*\\.equals\\(\\s*\"|"
+                + "\"[^\"]+\"\\.equals\\([^)]*\\.(?:edition|recipient|linkId|formId)\\(|"
+                + "switch\\s*\\([^)]*\\.(?:edition|recipient|linkId|formId)\\(|\"form[A-Z][A-Za-z0-9_]*\"");
+        var service = export.resolve("service");
+        var identities = formNames();
+        for (String name : List.of("CdsExportEngineFormComposer", "CdsExportEncounterFormComposer",
+                "CdsExportDataSummaryRegistry", "CdsExportDataSummaryPlanner", "CdsExportSavedFormXml")) {
+            var file = service.resolve(name + ".java");
+            assertThat(findings(identities, file)).isEmpty();
+            assertThat(findings(branches, file)).isEmpty();
+        }
+    }
+
     /** Any name of a form as a word of its own. */
     private static Pattern formNames() throws IOException {
         var names = names();
