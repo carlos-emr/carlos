@@ -108,7 +108,7 @@ class DxResearchQuickListInputUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldSaveACodeFromTheSelectedSystemUnderTheSignedInProvider() throws Exception {
-        doReturn(new Icd9()).when(icd9).findByCodingSystem("401");
+        doReturn(new Icd9()).when(icd9).findByCode("401");
 
         assertThat(pages.send(add("icd9")).getForwardedUrl()).isEqualTo(OPEN);
 

@@ -131,7 +131,7 @@ public class DxResearchUpdateQuickListController extends PageSupport {
             }
 
             //need to validate the dxresearch code before write to the database
-            AbstractCodeSystemModel<?> codingSystemEntity = dao.findByCodingSystem(xml_research[i]);
+            AbstractCodeSystemModel<?> codingSystemEntity = dao.findByCode(xml_research[i]);
             boolean isCodingSystemEntitySet = codingSystemEntity != null;
             if (!isCodingSystemEntitySet) {
                 valid = false;
