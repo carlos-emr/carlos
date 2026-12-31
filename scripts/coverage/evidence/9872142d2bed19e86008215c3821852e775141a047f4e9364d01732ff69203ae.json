@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0b7df3f21db90158b40111bea8f318c256df1133",
+  "comparisonSha256": "891ecdde49ed1be8d60e226b4c4b6b284b31c432cc09e97fbbf0101dedec72ba",
+  "baselineCommit": "923e8140698fedc8272f780c9b169c53400b2b0a",
+  "baselineSourceTree": "0b7df3f21db90158b40111bea8f318c256df1133",
+  "baselineReportSha256": "a72bba53b10ec2a13e38b85fff71cd484355e12fda874a1cc1a6447efbbe19cc",
+  "baselineLane": "Issue 7929 release checks, 424 passing JUnit tests including MariaDB writer activation, JaCoCo 0.8.16.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/form/engine/store/WriterBindings.java": {
+      "executableLines": 134,
+      "lines": 96.26865671641791,
+      "instructions": 88.51148851148851,
+      "branches": 68.42105263157895,
+      "sourceBlob": "352105648de38a3d5e8c20a4cfcf0ec5a33bd69a"
+    }
+  }
+}
