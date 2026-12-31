@@ -33,3 +33,4 @@ encounter/EditDepartments	*	*	. && ^new (400|404|405) 	Dnew-chart-9	opens a depa
 encounter/ShowAllInstitutions	*	*	. && ^new (400|405) 	Dnew-chart-9	opens an institution by GET only
 encounter/UpdateInstitutionDepartment	POST	*	. && ^new (400|404) 	Dnew-chart-9	a number that cannot be read and an unknown institution are refused
 encounter/oscarConsultationRequest/ConsultationFormFax	*	*	. && ^new 404 	Dnew-chart-10	sending and cancelling the fax have an address each
+encounter/RequestConsultation	*	*	. && ^new 404 	Dnew-chart-11	each button of the consultation request has an address of its own

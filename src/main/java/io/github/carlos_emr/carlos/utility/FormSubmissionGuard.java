@@ -126,8 +126,8 @@ public final class FormSubmissionGuard {
         /** {@code encounter/AddService} from Consultation configuration &gt; Add Service. */
         CONSULTATION_SERVICE_ADD,
         /**
-         * {@code encounter/RequestConsultation} from the form of a new consultation request (Submit,
-         * Submit And Print Preview, Submit And Fax), bound to the patient.
+         * {@code encounter/RequestConsultationCreate}, {@code …CreateAndPrintPreview} and {@code …CreateAndFax}
+         * from the form of a new consultation request, bound to the patient.
          */
         CONSULTATION_CREATE,
         /** {@code Pregnancy} from the patient-bound Add pregnancy form. */

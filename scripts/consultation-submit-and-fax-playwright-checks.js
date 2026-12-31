@@ -11,7 +11,7 @@
  *
  * User path: the patient's consultation list (ViewDisplayDemographicConsultationRequests) ▸ New Consultation ▸ the owned
  * service and consultant through their pickers ▸ reason ▸ Letterhead (expand) ▸ Additional Fax Recipients: name + fax ▸
- * Add Recipient ▸ Submit And Fax (encounter/RequestConsultation) ▸ the fax cover page ▸ Send.
+ * Add Recipient ▸ Submit And Fax (encounter/RequestConsultationCreateAndFax) ▸ the fax cover page ▸ Send.
  * Asserted:
  *   1. Add Recipient refuses a number that isn't a fax number (its alert, no row) and lists a valid one with its name.
  *   2. Submit And Fax saves exactly one request for the owned patient with the chosen service, consultant and reason, and

@@ -25,8 +25,8 @@ import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
  */
 record ConsultationCreateSubmission(String requestId, String digest, boolean signatureNotApplied) {
 
-    /** Not part of the referral: the two tokens, and which of the submit buttons was pressed. */
-    private static final Set<String> NOT_CONTENT = Set.of(FormSubmissionGuard.PARAMETER, "CSRF-TOKEN", "submission");
+    /** The two tokens are not part of the referral. */
+    private static final Set<String> NOT_CONTENT = Set.of(FormSubmissionGuard.PARAMETER, "CSRF-TOKEN");
 
     /** @return the text for {@link FormSubmissionGuard.Claim#saved} */
     String result() {

@@ -25575,7 +25575,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25590,7 +25590,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25601,11 +25601,11 @@
         "T15"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestController.java": {
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [
@@ -25620,7 +25620,7 @@
       "reason": "Consultation request and fax tests exercise sender and recipient preparation before submission.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationFaxSubmitControllerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationRequestControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/EctConsultationFormRequestUtilUnitTest.java"
       ],
       "checks": [

@@ -1249,7 +1249,9 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/billing/CA/ON/AddEditServiceCodeAdd", ("description",), ()),
         ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest", "activeText", "inactiveText"), ()),
         # Fields added to existing rules.
-        ("/carlos/encounter/RequestConsultation", ("address",), ()),
+        *[(f"/carlos/encounter/RequestConsultation{operation}", ("address",), ())
+          for operation in ("Create", "CreateAndPrintPreview", "CreateAndFax", "Update", "UpdateAndPrintPreview",
+                            "UpdateAndFax", "PrintPreview")],
         ("/carlos/rx/RxReason", ("archiveReason",), ()),
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],

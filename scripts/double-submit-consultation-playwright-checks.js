@@ -66,7 +66,7 @@ async function workflow(s) {
       await form.locator('#urgency').selectOption('1');
       const reason = `${marker}-${mode.tag} double submit`;
       await form.locator('textarea[name="reasonForConsultation"]').fill(reason);
-      const route = /\/encounter\/RequestConsultation$/;
+      const route = /\/encounter\/RequestConsultationCreate$/;
       const posts = watchPosts(form.context(), route);
       const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
       const submit = form.locator('input[name="submitSaveOnly"]');
@@ -75,7 +75,7 @@ async function workflow(s) {
         AND reason=${h.sqlString(reason)}`, { min: 1, quietMs: 3500 });
       if (disarm) await disarm();
       posts.stop();
-      console.log(`    (${posts.seen.length} RequestConsultation POST(s))`);
+      console.log(`    (${posts.seen.length} RequestConsultationCreate POST(s))`);
       v.record(mode.label, count, { exactly: 1 });
       if (!form.isClosed()) await form.close().catch(() => {});
     });

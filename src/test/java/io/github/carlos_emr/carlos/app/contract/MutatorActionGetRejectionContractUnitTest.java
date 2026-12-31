@@ -483,10 +483,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
                 // --- encounter / consultation ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
-                        "_con",
-                        "w"),
                 // Ocean eReferral attach/edit queues patient records for an external service;
                 // rejects
                 // GET/HEAD before auth. Registered explicitly (the encounter package is not
@@ -1437,7 +1433,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",

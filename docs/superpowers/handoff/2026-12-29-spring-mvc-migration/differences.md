@@ -290,6 +290,13 @@ Dnew-chart-10. The cover page for the fax of a consultation request sends to `/e
 - A failure that the page does not expect leads to the general error page with an incident number. Before, the consultation request opened again with status 500.
 - `ConsultationFaxSubmitControllerUnitTest`, `FaxCoverPageJspIntegrationTest`, `Batch5CharacterizationTest`.
 
+Dnew-chart-11. Each button of the consultation request sends to an address of its own: `/encounter/RequestConsultationCreate`, `…CreateAndPrintPreview`, `…CreateAndFax`, `…Update`, `…UpdateAndPrintPreview`, `…UpdateAndFax` and `…PrintPreview`, which prints the form without saving it. All answer POST only. The field `submission` with the text of the button and the common address `/encounter/RequestConsultation` are gone (404).
+- A request without `submission`, or with a text that no button has, saved nothing and still led to the page that confirms a saved request.
+- `submission=And Fax`, the cover page for a stored request without saving it, had no button and is gone.
+- A failure that the page does not expect leads to the general error page with an incident number. Before, the request opened again with status 500.
+- An hour that is not a number, together with PM, is refused with 400 like an impossible date. Before, it ended in an error with status 500.
+- `ConsultationRequestControllerUnitTest`, `ConsultationFormRequestJspIntegrationTest`, `consultation-appointment-date-only.test.js`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

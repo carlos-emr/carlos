@@ -58,12 +58,12 @@ confirmation would report a message as sent that never was, so the compose page 
 with HTTP 409, what was submitted and `messenger.CreateMessage.msgChangedAfterSend`; that
 rendering has a new token, and sending from it delivers the changed message once.
 
-The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for Submit,
-Submit And Print Preview and Submit And Fax. The spinner that covers the page stops a second mouse
+The form of a new consultation request uses `CONSULTATION_CREATE`, bound to the patient, for its three
+save buttons (`/encounter/RequestConsultationCreate`, `…CreateAndPrintPreview`, `…CreateAndFax`). The spinner that covers the page stops a second mouse
 click, but not a second Enter, and the print preview and the fax cover page are rendered straight
 from the POST, so a reload sends the form again. `ConsultationFormRequest.jsp` issues a token at
 each rendering of a new request, a refused one shown again included.
-`EctConsultationFormRequestController` claims it after the privilege checks and before it validates
+`ConsultationRequestController` claims it after the privilege checks and before it validates
 anything, because the first save has used up a drawn signature and the signature check would ask a
 repeat to sign again. What it records (`ConsultationCreateSubmission`) is the request's id, a
 SHA-256 of the posted fields, and whether the save warned that the signature was left out. A

@@ -143,11 +143,6 @@ async function requestPrintPreview(page, fixture) {
       throw new Error('Consultation form not found');
     }
 
-    const submission = form.elements.submission;
-    const previousSubmission = submission ? submission.value : '';
-    if (submission) {
-      submission.value = 'And Print Preview';
-    }
     const body = new URLSearchParams(new FormData(form));
     const csrfEl = form.querySelector('input[name="CSRF-TOKEN"]') || document.querySelector('input[name="CSRF-TOKEN"]');
     const csrfToken = csrfEl ? csrfEl.value || '' : '';
@@ -155,27 +150,21 @@ async function requestPrintPreview(page, fixture) {
       body.append('CSRF-TOKEN', csrfToken);
     }
 
-    try {
-      const response = await fetch(form.action, {
-        method: 'POST',
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'X-Requested-With': 'XMLHttpRequest',
-          'CSRF-TOKEN': csrfToken,
-        },
-        body,
-      });
-      return {
-        status: response.status,
-        contentType: response.headers.get('content-type') || '',
-        text: await response.text(),
-      };
-    } finally {
-      if (submission) {
-        submission.value = previousSubmission;
-      }
-    }
+    const response = await fetch(form.action.replace(/[^/]+$/, 'RequestConsultationPrintPreview'), {
+      method: 'POST',
+      headers: {
+        'Accept': 'application/json',
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'X-Requested-With': 'XMLHttpRequest',
+        'CSRF-TOKEN': csrfToken,
+      },
+      body,
+    });
+    return {
+      status: response.status,
+      contentType: response.headers.get('content-type') || '',
+      text: await response.text(),
+    };
   });
 
   if (preview.status !== 200) {
@@ -283,9 +272,9 @@ async function workflow(s) {
   const form = {demographicNo: patient, service, specialist, sendTo: '', providerNo: account.providerNo,
     newSignature: 'true', signatureImg: '', signatureProviderNo: account.providerNo, newSignatureImg: '',
     reasonForConsultation: reason, 'CSRF-TOKEN': csrf};
-  async function submit(extra) {
+  async function submit(operation, extra) {
     consultationsClean = false; // Register write intent before dispatch, including a lost HTTP response.
-    const response = await context.request.post(h.appUrl(config.baseUrl, '/encounter/RequestConsultation'), {
+    const response = await context.request.post(h.appUrl(config.baseUrl, `/encounter/${operation}`), {
       headers: {'CSRF-TOKEN': csrf}, form: {...form, ...extra},
     });
     try {
@@ -295,7 +284,7 @@ async function workflow(s) {
   let requestId;
   await s.step('unsigned request shows the manual pad and generates a preview', async () => {
     h.assert(await stampStatus() === 204, 'Owned provider unexpectedly has an existing stamp; refusing to overwrite it');
-    await submit({submission: 'Submit Consultation Request'});
+    await submit('RequestConsultationCreate', {});
     requestId = fixture.requestId('signature');
     await runScenario(context, config, {name: 'unsigned', requestId, demographicNo: patient, expectSignature: false}, fixture);
   });
@@ -308,7 +297,7 @@ async function workflow(s) {
     h.assert(!state.signatureImg, 'Provider-stamp scenario unexpectedly used a stored signature');
   });
   await s.step('saved signature survives removal of the provider stamp in the request and PDF', async () => {
-    await submit({submission: 'Update Consultation Request', requestId, newSignature: 'false'});
+    await submit('RequestConsultationUpdate', {requestId, newSignature: 'false'});
     const signatureId = sql.value(`SELECT signature_img FROM consultationRequests WHERE requestId=${requestId} AND demographicNo=${patient}`);
     h.assert(/^[1-9]\d*$/.test(signatureId), 'The application did not persist a DigitalSignature');
     h.assert(sql.value(`SELECT COUNT(*) FROM DigitalSignature WHERE id=${signatureId} AND demographicId=${patient}

@@ -97,7 +97,6 @@ class FormSubmissionGuardWiringRegressionTest {
             "/demographic/DemographicAddRecord",
             "/admin/ProviderAddARecord",
             "/encounter/AddService",
-            "/encounter/RequestConsultation",
             "/Pregnancy"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {

@@ -144,7 +144,10 @@ class ClinicalProseWafExclusionRegressionTest {
      */
     static Stream<Arguments> exemptedProseRoutes() {
         return Stream.of(
-                Arguments.of("1100", "/carlos/encounter/RequestConsultation", "POST",
+                Arguments.of("1100", "/carlos/encounter/(?:RequestConsultationCreate"
+                                + "|RequestConsultationCreateAndPrintPreview|RequestConsultationCreateAndFax"
+                                + "|RequestConsultationUpdate|RequestConsultationUpdateAndPrintPreview"
+                                + "|RequestConsultationUpdateAndFax|RequestConsultationPrintPreview)", "POST",
                         List.of("reasonForConsultation", "clinicalInformation", "concurrentProblems",
                                 "currentMedications", "allergies", "appointmentNotes", "address")),
                 Arguments.of("1101", "/carlos/encounter/(?:AddSpecialist|UpdateSpecialist)", "POST",

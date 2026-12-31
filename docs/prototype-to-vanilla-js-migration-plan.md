@@ -855,7 +855,7 @@ fetch(url, {
 
 **The handlers that Prototype calls reach read request parameters** — none of them parses the request body directly (no `getInputStream()` or `getReader()` usage). This means the `Content-Type: application/x-www-form-urlencoded` requirement is absolute. Switching to `application/json` bodies would silently break ALL parameter reads.
 
-**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `EctConsultationFormRequestController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController` and `listNotes()` of `CaseManagementViewController`.
+**Handlers that answer JSON set the content type `application/json`**, so callers can use `response.json()`: `DocumentPreviewController`, `ConsultationClinicalDataController`, `ConsultationPrintPreviewController`, `DmsInboxManageController`, `isNoteEdited()` of `CaseManagementEntryController` and `listNotes()` of `CaseManagementViewController`.
 
 ### JSP Fragments with Inline Scripts (`evalScripts: true` Critical)
 
