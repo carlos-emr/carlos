@@ -52,6 +52,22 @@ Contracts with the outside stay whole. They are described in [frozen.tsv](tables
 4. Each adapter has a contract test with requests as the real caller sends them: missing and repeated fields, a refusal, an error, the answer with its status, headers, type and bytes.
 5. An adapter without a proven caller is not written. A contract is not dropped or changed without a decision of the owner.
 
+## Access stays by role
+
+Decided by the owner on 31 December 2026: "make it secure but don't break what was working", "receptionists have to see everyone", "we do not need to get granular by
+patient, yet, though it would be good to be able to", "doctors and moas nurses and emr admins different rights", and model it so that more can be done with it later, without
+big changes now.
+
+- **The model is the one of `release/2026.08`.** The role decides what a person may see and do, and that holds for any patient. Doctors, nurses, MOAs, receptionists and
+  administrators keep the rights they have. A clinic can give its roles more rights than the shipped rows, so the shipped rows alone do not prove that nobody loses something.
+- **No new check for a single patient.** Checks for a patient that the release makes stay as they are at the same place. One that this work has added comes out again.
+- **A real hole is closed, narrowly:** a page without any right, a download that skips the right its page asks for, a user with read rights who can store something. Before the
+  repair three questions are answered with facts: does the normal way to the same thing ask for this right already? Can everybody who sees the link still open the page? Does no
+  normal way of work end in a 403? If one answer is no, the owner decides.
+- **Ready for more, without building it now:** a page declares its right in one place, and every question goes through `SecurityInfoManager`, which can already answer for one
+  patient. No second way to ask is added, so finer rules can come later without touching each page.
+- A report linked with the requisition of another patient, or a save on the wrong record, is a fault in the data, not a question of access. It is repaired.
+
 ## Checked in a real browser, all the way
 
 The owner on 31 December 2026: "are you looking at the browser for those tests? playwright etc?" Until then the Playwright checks of the repository had only been adapted and checked for their syntax. That proves nothing about a page. From now on:

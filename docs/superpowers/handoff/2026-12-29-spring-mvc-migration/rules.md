@@ -148,6 +148,8 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - A handler does not write through a DAO, nor through an old helper class that fetches its DAO itself (SCOPE.md, row 11): that class becomes a service first. Each write is a method of a service with `@Transactional`, and writes that belong together are one method.
   `Login2Action` keeps its name until its contract with carlos-ctl has moved.
 - Code that you do not touch stays as it is: no reformatting, no renaming on the way.
+- **Access:** no check is added for a single patient, and a right for a role is added only after the three questions in [SCOPE.md](SCOPE.md), "Access stays by role". The report names
+  every right that a page asks now and did not ask on the release.
 
 ## 8. Tests
 
