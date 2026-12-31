@@ -118,8 +118,8 @@ public class FaxController {
                     EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request));
         }
         return switch (prepared) {
-            case FaxPreparation.Ready(String file, int patient) -> {
-                record(model, file, form.transactionType(), form.transactionId(), patient);
+            case FaxPreparation.Ready ready -> {
+                record(model, ready.file(), form.transactionType(), form.transactionId(), ready.demographicNo());
                 model.addAttribute("accounts", accounts);
                 model.addAttribute("letterheadFax", form.letterheadFax());
                 model.addAttribute("professionalSpecialistName", form.recipient());
@@ -130,13 +130,13 @@ public class FaxController {
                 model.addAttribute("missingContentMessage", EFormRenderMessage.NOT_FAXED.text(request));
                 yield missingContent(form, incomplete, model);
             }
-            case FaxPreparation.Busy(var fields) -> {
+            case FaxPreparation.Busy busy -> {
                 EFormRenderCapacityResponse.offer(request, response, EFormRenderApprovalService.Operation.FAX,
-                        fields);
+                        busy.fields());
                 yield "eform/EFormRenderCapacity";
             }
-            case FaxPreparation.Failed(String message) -> {
-                model.addAttribute("errorMessage", message);
+            case FaxPreparation.Failed failed -> {
+                model.addAttribute("errorMessage", failed.message());
                 yield "fax/EFormFaxError";
             }
         };
@@ -211,19 +211,19 @@ public class FaxController {
             throw explained(refused, request);
         }
         return switch (result) {
-            case FaxCoverPageService.Result.Queued(var jobs) -> {
+            case FaxCoverPageService.Result.Queued queued -> {
                 record(model, form.getFaxFilePath(), form.getTransactionType(), form.getTransactionId(),
                         form.getDemographicNo());
                 model.addAttribute("faxSuccessful", true);
-                model.addAttribute("faxJobList", jobs);
+                model.addAttribute("faxJobList", queued.faxes());
                 yield COVER_PAGE;
             }
-            case FaxCoverPageService.Result.Correction(String message, var copies) -> {
+            case FaxCoverPageService.Result.Correction correction -> {
                 record(model, form.getFaxFilePath(), form.getTransactionType(), form.getTransactionId(),
                         form.getDemographicNo());
                 model.addAttribute("accounts", faxes.getFaxGatewayAccounts(user));
-                FaxCoverForm.correction(request, message, form.getRecipient(),
-                        form.getRecipientFaxNumber(), form.getSenderFaxNumber(), copies);
+                FaxCoverForm.correction(request, correction.message(), form.getRecipient(),
+                        form.getRecipientFaxNumber(), form.getSenderFaxNumber(), correction.copies());
                 yield COVER_PAGE;
             }
             case FaxCoverPageService.Result.Uncertain _ -> {

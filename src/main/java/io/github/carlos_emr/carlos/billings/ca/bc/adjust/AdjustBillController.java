@@ -79,8 +79,13 @@ public class AdjustBillController {
         this.bills = bills;
     }
 
-    /** @param close whether the window closes itself, after a save that asked for it */
-    @GetMapping(ADDRESS)
+    /**
+     * A page from before the update still names its button in {@code submit} or {@code submitOperation}: it gets a refusal
+     * instead of the page, so that nobody takes the page for a stored change.
+     *
+     * @param close whether the window closes itself, after a save that asked for it
+     */
+    @GetMapping(value = ADDRESS, params = {"!submit", "!submitOperation"})
     public String show(@RequestParam(name = "billingmaster_no", required = false) String claim,
             @RequestParam(defaultValue = "false") boolean close, LoggedInInfo user, Model model) {
         if (claim == null || !CLAIM_NUMBER.matcher(claim).matches()) {

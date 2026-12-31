@@ -169,8 +169,8 @@ io.github.carlos_emr.carlos.documentManager.actions.DocumentInformationControlle
 io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController	destFolder:String destination:String docFile:MultipartFile filedata:MultipartFile provider:String queue:String source:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController	categorykey:String demographicID:String doctype:String function:String functionid:String queueId:String refileDocumentNo:String viewstatus:String	-
 io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController	categorykey:String curUser:String doctype:String function:String functionid:String source:String undelDocumentNo:String view:String viewstatus:String	-
-io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController	docId:int	-
 io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController	demographicNo:int eFormId:int renderApproval:String	-
+io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController	docId:int	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentPreviewController	curPage:int pdfDir:String pdfName:String queueId:String	-
 io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController	defaultEntryMode:String defaultImageType:String defaultQueue:String degrees:int entryMode:String imageType:String lastdemographic_no:String pdfDir:String pdfExtractPageNumber:String pdfName:String pdfNo:String pdfPageNumber:String queueId:String sourceRevision:String	-
 io.github.carlos_emr.carlos.documentManager.actions.PreparedPdfController	previewToken:String	-
@@ -179,7 +179,6 @@ io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchController	codeType:
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController	codeSystem:String keyword:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxQuickListController	quickListItems:List quickListName:String selectedCodingSystem:String xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String	-
 io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController	demographicNo:Integer did:Integer forward:String providerNo:String quickList:String selectedCodingSystem:String startdate:String status:String ticked:List xml_research1:String xml_research2:String xml_research3:String xml_research4:String xml_research5:String xml_research:List	-
-io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchLoadQuickListItemsController	quickListName:String	-
 io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController	autoClose:String demographicNo:int fdid:int renderApproval:String	-
 io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearchController	keyword:String	-
 io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController	demographic_no:String eform_name:String	-
@@ -198,12 +197,6 @@ io.github.carlos_emr.carlos.eform.web.PatientEFormController	callpage:String fdi
 io.github.carlos_emr.carlos.eform.web.VisualEFormEditorController	fid:String	-
 io.github.carlos_emr.carlos.email.action.EmailComposeController	additionalURLParams:String bodyEmail:String demographicId:Integer draft:String emailAttachmentKey:String emailPDFPassword:String emailPDFPasswordClue:String emailPasswordProposed:boolean encryptedMessage:String fdid:Integer internalComment:String isEmailAttachmentEncrypted:boolean isEmailEncrypted:boolean logId:Integer openEFormAfterEmail:boolean patientChartOption:String receiverEmailAddress:List senderConfigId:Integer subjectEmail:String unconfirmedEmailCopy:boolean	-
 io.github.carlos_emr.carlos.email.admin.ManageEmailsController	dateBegin:String dateEnd:String demographic_no:Integer emailStatus:EmailStatus logId:Integer senderEmailAddress:String	-
-io.github.carlos_emr.carlos.eform.EFormAttachDocsController	attachedDocs:String[] demoNo:String providerNo:String requestId:String	-
-io.github.carlos_emr.carlos.eform.actions.AddGroupController	groupName:String	-
-io.github.carlos_emr.carlos.eform.actions.AddToGroupController	fid:String groupName:String	-
-io.github.carlos_emr.carlos.eform.actions.HtmlEditController	fid:String formFileName:String formHtml:String formName:String formSubject:String patientIndependent:boolean roleType:String showLatestFormOnly:boolean	-
-io.github.carlos_emr.carlos.eform.upload.HtmlUploadController	formName:String patientIndependent:boolean roleType:String showLatestFormOnly:boolean subject:String	-
-io.github.carlos_emr.carlos.eform.upload.UploadEFormAttachmentController	uploadFileName:String	-
 io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.ImmunizationSetController	chkSetId:List name:String numCols:String numRows:String setId:int setName:String stat:int	-
 io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationScheduleController	chkSet:List scheduleVersion:int tblSet:int	-
 io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController	demographicNo:String documents:String requestId:String waitingBatches:String	-

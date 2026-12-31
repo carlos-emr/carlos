@@ -1500,15 +1500,13 @@
 /prevention/ViewPreventionIndex	GET,POST	io.github.carlos_emr.carlos.prevention.web.PreventionPageController#showPreventions	right:_prevention:r	view:/WEB-INF/jsp/prevention/index.jsp
 /prevention/ViewPreventionListManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showList	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionListManager.jsp
 /prevention/ViewPreventionManager	GET	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#showNotifications	right:_prevention:w	view:/WEB-INF/jsp/prevention/PreventionManager.jsp
-/prevention/printPrevention	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintController#execute	right:_prevention:r on-failure:error	error=view:/WEB-INF/jsp/prevention/index.jsp
+/prevention/printPrevention	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintController#print	right:_prevention:r	view:/WEB-INF/jsp/prevention/index.jsp
 /previewEForm	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.EFormPreviewController#preview	sign-in	-
 /previewEncounterForm	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewEncounterForm	sign-in	-
 /previewHrmReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewHospitalReport	sign-in	-
 /previewLabReport	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewLabReport	sign-in	-
 /previewPreparedPdf	GET	io.github.carlos_emr.carlos.documentManager.actions.PreparedPdfController#show	sign-in	-
 /previewStoredDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AttachmentPreviewController#previewDocument	sign-in	-
-/prevention/printPrevention	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionPrintController#print	right:_prevention:r	view:/WEB-INF/jsp/prevention/index.jsp
-/previewDocs	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentPreviewController#execute	sign-in	fetchDocuments=view:/WEB-INF/jsp/documentManager/attachDocument.jsp
 /printReferralLabelAction	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#print	right:_demographic:r	-
 /printReferralLabelChecklist	GET	io.github.carlos_emr.carlos.commn.web.ReferralLabelController#printList	right:_demographic:r	-
 /programs/ProgramAdmin	GET	io.github.carlos_emr.carlos.programs.web.ProgramAdminController#list	right:_admin,_admin.programs:r	view:/WEB-INF/jsp/programs/programAdminList.jsp
@@ -1773,9 +1771,6 @@
 /schedule/workspace/events	GET	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceEventsController#show	right:_appointment:r	-
 /schedule/workspace/move	POST	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveController#move	right:_appointment:w	-
 /schedule/workspace/poll	GET	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceEventsController#refresh	right:_appointment:r	-
-/schedule/workspace/events	GET	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceEventsController#events	right:_appointment:r	-
-/schedule/workspace/move	POST	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveController#move	right:_appointment:w	-
-/schedule/workspace/poll	GET	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceEventsController#events	right:_appointment:r	-
 /schedule/workspace/status	POST	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController#changeStatus	right:_appointment:w	-
 /searchProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#search	right:_admin:r	-
 /securityError	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showMissingRight	sign-in	view:/WEB-INF/jsp/error/securityError.jsp
