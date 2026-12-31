@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {test} = require('node:test');
-const {contextPath, formValues, links, moveScript, remaining, rightsBlock} = require('./finish-page');
+const {contextPath, formValues, links, moveScript, remaining, rightsBlock, withLook} = require('./finish-page');
 
 const TAGLIB = '<%@ taglib uri="carlos" prefix="carlos" %>\n';
 const there = () => true;
@@ -212,5 +212,16 @@ test('the command writes the page and says what is left', (t) => {
   fs.writeFileSync(file, '<%@ page isELIgnored="true" %>');
   assert.equal(spawnSync(process.execPath, [tool, file], {encoding: 'utf8'}).stderr, 'This page has EL switched off\n');
   assert.equal(spawnSync(process.execPath, [tool], {encoding: 'utf8'}).status, 1);
-  assert.deepEqual(remaining('<%-- <% --%>'), {java: 0, rights: 0, blocks: 0, handlers: 0, addresses: 0, links: 0});
+  assert.deepEqual(remaining('<%-- <% --%>'), {java: 0, rights: 0, blocks: 0, handlers: 0, addresses: 0, links: 0, look: 0});
+});
+
+test('the old look becomes classes and styles, and the page links the file with the classes', () => {
+  const STYLES = '<carlos:stylesheet href="/css/carlosPage.css"/>\n';
+  const cell = '<td class="align-right" style="width: 5%">x</td>';
+  assert.equal(withLook(TAGLIB + '<head>\n  <link href="a.css" rel="stylesheet"></head><td width="5%" align="right">x</td>'),
+    TAGLIB + `<head>\n  ${STYLES}  <link href="a.css" rel="stylesheet"></head>${cell}`);
+  assert.equal(withLook(TAGLIB + '<head></head><td align=right width=5%>x</td>'), TAGLIB + `<head>${STYLES}</head>${cell}`);
+  // A part of a page has no head, and a page without an old look needs no classes.
+  assert.equal(withLook('<td width="5%" align="right">x</td>'), cell);
+  assert.equal(withLook('<head></head><td>x</td>'), '<head></head><td>x</td>');
 });

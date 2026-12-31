@@ -13,10 +13,13 @@
  *                          that asks for the same right
  *   --values props         a page of a medical form: props.getProperty("x", "") becomes ${page.values.x}
  *   --move js/lab/reviews.js   moves the first script block without values of the server into this new file
+ *   --look                 attributes and elements for the look, such as align and <center>, become classes of
+ *                          css/carlosPage.css and styles
  *   --dry-run              changes nothing
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const {look} = require('./lib/page-look');
 
 const WEBAPP = path.join(__dirname, '../src/main/webapp');
 const RESERVED = new Set(['and', 'or', 'not', 'eq', 'ne', 'lt', 'gt', 'le', 'ge', 'true', 'false', 'null', 'instanceof', 'empty', 'div', 'mod']);
@@ -273,6 +276,17 @@ function moveScript(source, file) {
   return {page: withTaglib(page), script};
 }
 
+/** The page with classes and styles for its look, and with the file that has the classes before its own style sheets. */
+function withLook(source) {
+  const {page} = look(source);
+  if (page === source || /["']\/css\/carlosPage\.css["']/.test(page)) return page;
+  const first = /[ \t]*(?:<carlos:stylesheet\b|<link\b[^>]*\brel\s*=\s*["']?stylesheet\b|<style\b|<\/head>)/i.exec(page);
+  // A part of a page has no head: the page around it links the file.
+  if (!first) return page;
+  const indent = /^[ \t]*/.exec(first[0])[0];
+  return withTaglib(page.slice(0, first.index) + `${indent}<carlos:stylesheet href="/css/carlosPage.css"/>\n` + page.slice(first.index));
+}
+
 /** What a person still has to do. */
 function remaining(source) {
   const text = source.replace(/<%--[\s\S]*?--%>/g, '');
@@ -280,6 +294,7 @@ function remaining(source) {
   return {
     java: count(/<%(?![@-])/g), rights: count(/<security:oscarSec\b/g), blocks: blocks(source).length,
     handlers: count(/\son[a-z]+\s*=\s*["']/gi), addresses: count(/["']\s*javascript:/gi), links: count(/<script\b[^>]*\bsrc\b/gi),
+    look: look(source).old,
   };
 }
 
@@ -289,11 +304,12 @@ function main(args) {
   while (args.length) {
     const argument = args.shift();
     if (argument === '--dry-run') options.dryRun = true;
+    else if (argument === '--look') options.look = true;
     else if (['--mark', '--values', '--move'].includes(argument)) options[argument.slice(2)] = args.shift();
     else files.push(argument);
   }
   if (files.length !== 1 || Object.values(options).includes(undefined) || files[0].startsWith('-')) {
-    throw new Error('Usage: finish-page.js <page> [--mark "_object r"] [--values props] [--move js/x.js] [--dry-run]');
+    throw new Error('Usage: finish-page.js <page> [--mark "_object r"] [--values props] [--move js/x.js] [--look] [--dry-run]');
   }
   const [file] = files;
   const old = fs.readFileSync(file, 'utf8');
@@ -302,6 +318,7 @@ function main(args) {
   if (options.mark) page = rightsBlock(page, options.mark);
   page = links(contextPath(page));
   if (options.values) page = formValues(page, options.values);
+  if (options.look) page = withLook(page);
   if (options.move) {
     const target = path.join(WEBAPP, options.move);
     if (fs.existsSync(target)) throw new Error(`${options.move} is there already`);
@@ -317,7 +334,7 @@ function main(args) {
   console.log(Object.keys(before).map((kind) => `${kind} ${before[kind]} -> ${after[kind]}`).join(', '));
 }
 
-module.exports = {contextPath, links, rightsBlock, formValues, moveScript, remaining};
+module.exports = {contextPath, links, rightsBlock, formValues, moveScript, withLook, remaining};
 
 if (require.main === module) {
   try {
