@@ -280,6 +280,14 @@ git worktree add --detach ../cds-reference fe36b4c7da064b42d8d87e743bed4e2a402cd
 python3 scripts/ci/test-retired-cds-exports.py --reference ../cds-reference
 ```
 
+The Spring pages of the retired export have a runner of their own, at the last revision that had them.
+Most cases are the same; this one also checks chart isolation and failed report writes:
+
+```sh
+git worktree add --detach ../cds-spring-reference a1ba233e9c28d6f34220ebc5121e7d8f2dd0efd0
+python3 scripts/ci/test-retired-spring-cds-exports.py --reference ../cds-spring-reference
+```
+
 For chart comparisons use a trusted pre-removal WAR with an independently recorded
 SHA-256, a current WAR and an installed test image built from
 `scripts/ci/cds-export-installed-runtime.Dockerfile` with the companion
