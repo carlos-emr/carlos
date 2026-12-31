@@ -61,6 +61,8 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 public final class BillingViewController
         extends PageSupport {
 
+    private static final String BILLING_NO = "billing_no";
+
     /** Request attribute: the billing numbers (digits) of every bill the rendered receipt combines. */
     static final String RECEIPT_BILLING_NOS = "receiptBillingNos";
 
@@ -82,12 +84,8 @@ public final class BillingViewController
     @Outcome(name = "private", view = "/WEB-INF/jsp/billing/CA/BC/billReceipt.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute BillingViewForm form) throws IOException,
             ServletException {
-        // ON callers no longer enter this BC action — they hit
-        // billing/CA/ON/ViewBillingOB2 (BillingOB2ViewController) directly.
-        // The historic "if billregion==ON, redirect" crossover has been
-        // dropped along with the corresponding name="ON" result mapping.
         BillingViewBean bean = new BillingViewBean();
-        String billingNoParam = request.getParameter("billing_no");
+        String billingNoParam = request.getParameter(BILLING_NO);
         if (billingNoParam == null || !billingNoParam.matches("\\d{1,9}")) {
             log.warn("Invalid billing_no rejected");
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -96,7 +94,7 @@ public final class BillingViewController
         bean.loadBilling(billingNoParam);
         BillingBillingManager bmanager = new BillingBillingManager();
         ArrayList<BillingItem> billItem = new ArrayList<BillingItem>();
-        String[] billingN = request.getParameterValues("billing_no");
+        String[] billingN = request.getParameterValues(BILLING_NO);
         if (billingN == null) {
             log.warn("Missing billing_no parameter values");
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
@@ -143,9 +141,9 @@ public final class BillingViewController
         bean.setPatientHCType(demo.getHcType());
         bean.setPatientAge(demo.getAge());
         form.setBillingNo(bean.getBillingNo());
-        log.debug("End Demo Call billing No{}", LogSafe.sanitize(request.getParameter("billing_no")));
+        log.debug("End Demo Call billing No{}", LogSafe.sanitize(request.getParameter(BILLING_NO)));
         //Loading bill Recipient Data
-        List<BillRecipient> billRecipList = bean.getBillRecipient(request.getParameter("billing_no"));
+        List<BillRecipient> billRecipList = bean.getBillRecipient(request.getParameter(BILLING_NO));
         if (!billRecipList.isEmpty()) {
             log.debug("Filling recep with last details");
             BillRecipient rec = billRecipList.get(0);

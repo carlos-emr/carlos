@@ -31,12 +31,12 @@
 
     Purpose:
         HTML form for editing a single INR billing row's service code and
-        diagnostic code before re-submission. Posts to DbUpdateINRbilling.
+        diagnostic code, or removes it. Posts to DbUpdateINRbilling or
+        DbDeleteINRbilling.
 
     Data binding:
         All dynamic values come from request attribute `inrUpdateModel`
-        (an InrBillingUpdateViewModel built by InrBillingUpdateController).
-        No scriptlets — DAO access lives in the assembler.
+        (an InrBillingUpdateViewModel).
 
     @since 2026-04-26
 --%>
@@ -48,49 +48,6 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
     <title>UPDATE INR BILLING</title>
-    <script language="JavaScript">
-        <!--
-        var remote = null;
-
-        function rs(n, u, w, h, x) {
-            args = "width=" + w + ",height=" + h + ",resizable=yes,scrollbars=yes,status=0,top=60,left=30";
-            remote = window.open(u, n, args);
-            if (remote != null) {
-                if (remote.opener == null)
-                    remote.opener = self;
-            }
-            if (x == 1) {
-                return remote;
-            }
-        }
-
-        function onUnbilled() {
-            if (confirm("You are about to delete the inr billing record, are you sure?")) {
-                serviceform.inraction.value = "delete";
-                serviceform.inraction.type = "submit";
-                serviceform.submit();
-            } else {
-                serviceform.inraction.value = "no_delete";
-                window.close()
-            }
-        }
-
-        var awnd = null;
-
-        function ScriptAttach() {
-            f0 = escape(document.serviceform.xml_diagnostic_detail.value);
-            f1 = document.serviceform.xml_dig_search1.value;
-            awnd = rs('att', '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingDigSearch?name=' + f0 + '&search=' + f1, 600, 600, 1);
-            awnd.focus();
-        }
-
-        function OtherScriptAttach() {
-            t0 = escape(document.serviceform.xml_other1.value);
-            awnd = rs('att', '${pageContext.request.contextPath}/billing/CA/ON/ViewBillingCodeSearch?name=' + t0 + '&name1=' + "" + '&name2=' + "" + '&search=', 600, 600, 1);
-            awnd.focus();
-        }
-        //-->
-    </script>
     <link rel="stylesheet" href="${pageContext.request.contextPath}/web.css"/>
 </head>
 
@@ -158,11 +115,11 @@
                         <tr>
                             <td width="29%"><font
                                     face="Verdana, Arial, Helvetica, sans-serif" color="#0000FF"
-                                    size="1"><b><i> <input type="SUBMIT" value="update"
-                                                           name="inraction"> </i></b></font></td>
+                                    size="1"><b><i> <input type="SUBMIT" value="update"> </i></b></font></td>
                             <td width="50%"><font
                                     face="Verdana, Arial, Helvetica, sans-serif" size="1"> <input
-                                    type="SUBMIT" value="delete" name="inraction"> </font></td>
+                                    type="SUBMIT" value="delete"
+                                    formaction="${pageContext.request.contextPath}/billing/CA/ON/inr/DbDeleteINRbilling"> </font></td>
                         </tr>
                     </table>
                     <p><font face="Verdana" color="#0000FF"><b><i> </i></b></font> <br>

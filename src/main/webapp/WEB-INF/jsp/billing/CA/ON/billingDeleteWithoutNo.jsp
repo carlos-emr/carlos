@@ -28,7 +28,7 @@
 <%--
     billingDeleteWithoutNo.jsp (view) - Ontario billing removal result page.
     Displays success/failure and closes the popup via BroadcastChannel refresh.
-    Rendered by BillingDeleteWithoutNoController.
+    Rendered by ClaimUnbillController.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

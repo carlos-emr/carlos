@@ -3,7 +3,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingFilenameImportDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -13,8 +13,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulatio
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulationController;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMriController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -22,9 +20,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
-import io.github.carlos_emr.carlos.util.OscarDownload;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -37,12 +33,10 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -172,7 +166,6 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         extract.setOhipCenter("4");
         extract.setGroupNo("0000");
         extract.setSpecialty("00");
-        extract.seteFlag("1");
         var original = billingDao.findByProviderStatusAndDates(LOCAL, LOCAL, List.of("O"), null);
         assertThat(original).singleElement().satisfies(claim -> assertThat(claim.getAppointmentNo()).isZero());
         extract.dbQueryForProvider(LOCAL);
@@ -210,8 +203,6 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
             request.addParameter("year", "2025");
             request.addParameter("diskId", String.valueOf(ids[0]));
             request.addParameter("filename", occupied + ".001");
-            request.addParameter("homepath", "ohipdownload");
-            request.getSession().setAttribute("ohipdownload", home.toString());
             request.getSession().setAttribute("user", LOCAL);
             var login = new LoggedInInfo();
             login.setLoggedInProvider(new Provider(LOCAL));
@@ -229,15 +220,11 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
             snapshot.executeWithoutResult(status -> {
                 assertThat(access.canDownload(login, occupied + ".001", false)).isTrue();
                 transaction.retireUnpublishedDisk(ids[0]);
-                // The surrounding transaction still sees the attempted allocation. The guarded servlet must start a fresh read.
+                // The surrounding transaction still sees the attempted allocation. The guarded download must start a fresh read.
                 assertThat(access.canDownload(login, occupied + ".001", false)).isTrue();
-                try (var spring = mockStatic(SpringUtils.class)) {
-                    spring.when(() -> SpringUtils.getBean(BillingOnFileAccessService.class)).thenReturn(access);
-                    var response = new MockHttpServletResponse();
-                    assertDoesNotThrow(() -> new OscarDownload().doGet(request, response));
-                    assertThat(response.getStatus()).isEqualTo(403);
-                    assertThat(response.getContentAsByteArray()).isEmpty();
-                }
+                var downloads = new OhipFileDownloadService(access, mock(BillingFilenameImportDao.class));
+                assertThatThrownBy(() -> downloads.open(login, occupied + ".001"))
+                        .isInstanceOf(SecurityException.class).hasMessageContaining("bills of providers");
             });
             var history = new BillingOnMriViewModelAssembler(providerDao, billActivityDao, providerDataDao,
                     providerBillCenterDao, security, reviews, lookup, access);
@@ -320,13 +307,13 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         var generation = new BillingOnMriViewModelAssembler(providerDao, billActivityDao, providerDataDao,
                 providerBillCenterDao, security, reviews, lookup, fileAccess);
 
+        BillingOnMriViewModel generationView;
+        BillingOhipSimulationViewModel simulationView;
         try (var properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
-            assertThat(new ViewBillingOhipSimulationController(security, simulation).execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ViewBillingOnMriController(generation).execute(request)).isEqualTo(PageSupport.SUCCESS);
+            simulationView = simulation.assemble(login, BillingOnProviderScope.forLogin(security, login));
+            generationView = generation.assemble(request, login);
         }
-        var simulationView = (BillingOhipSimulationViewModel) request.getAttribute("simulationModel");
-        var generationView = (BillingOnMriViewModel) request.getAttribute("mriModel");
         var fixtureIds = List.of(ADMIN, LOCAL, OTHER);
         assertThat(simulationView.getProviders()).extracting(BillingOhipSimulationViewModel.ProviderOption::providerNo)
                 .filteredOn(fixtureIds::contains).containsExactlyInAnyOrderElementsOf(expectedProviders);

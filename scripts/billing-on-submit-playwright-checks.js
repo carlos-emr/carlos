@@ -304,7 +304,7 @@ async function saveFromReview(page, label) {
   ]);
   assert(saveResponse.status() < 400, `${label} save returned HTTP ${saveResponse.status()}`);
   const savePostData = new URLSearchParams(saveResponse.request().postData() || '');
-  assert(savePostData.get('billingAction') === 'SAVE', `${label} save posted billingAction=${savePostData.get('billingAction')}`);
+  assert(!savePostData.has('billingAction'), `${label} save posted billingAction=${savePostData.get('billingAction')}`);
   await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
   const body = await page.locator('body').innerText().catch(() => '');
   assert(!/Save Failed|billingFailed|CARLOS Error/i.test(body), `${label} save page reported a failure: ${body.slice(0, 300)}`);
@@ -357,7 +357,6 @@ async function billOhipOrWsib(context, recorder, { label, billType, expectPayPro
       { xml_billtype: 'ODP' },
     ]) {
       const fields = new URLSearchParams(form.fields);
-      fields.set('billingAction', 'SAVE');
       for (const [key, value] of Object.entries(changes)) fields.set(key, value);
       const response = await page.request.post(form.action, {
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, data: fields.toString(),

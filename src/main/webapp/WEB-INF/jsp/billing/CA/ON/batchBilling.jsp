@@ -21,12 +21,9 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports batchBilling in the Ontario billing workflow.
-  Expected request model data includes: batchModel. After a refused submit the
-  action shows this form again with batchModel.refusalMessage, the ticked rows
-  (row.checked) and the rows refused (row.refused); nothing was billed.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  The batch billing list: the entries of a provider and a service code, to be billed for one service date or taken out of
+  the list. When nothing was billed or removed, the page comes back with the reason, the rows still ticked, and the
+  rows that were refused marked and not ticked.
 --%>
 <!DOCTYPE html>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -46,23 +43,7 @@
     <link rel="stylesheet" href="${ctx}/css/fontawesome-all.min.css">
 
     <title><fmt:message key="admin.admin.btnBatchBilling"/></title>
-    <script type="text/javascript">
-        <!--
-
-        function askFirst(method) {
-            if (confirm('<fmt:message key="billing.batchbilling.msgConfirmDelete"/>')) {
-                setMethod(method);
-            }
-
-            return false;
-        }
-
-        function setMethod(val) {
-            var element = document.getElementById("method");
-            element.value = val;
-            document.forms["serviceform"].submit();
-        }
-
+    <script>
         var selected = false;
 
         // Ticks every row, or unticks every row. A row the last Generate refused (marked data-refused) is not ticked
@@ -82,56 +63,23 @@
             selected = !selected;
         }
 
-        function jumpMenu(targ, provider) {
-            var servicecode = document.getElementById("service_code");
-            var service = servicecode.options[servicecode.selectedIndex].value;
-            var providerNo = provider.options[provider.selectedIndex].value;
+        function showProvider(provider) {
+            var serviceCode = document.getElementById("service_code").value;
 
-            if (providerNo != "#") {
-                var url = '${ctx}/billing/CA/ON/BatchBill?provider_no=' + encodeURIComponent(providerNo) + '&service_code=' + encodeURIComponent(service);
-                if (targ === 'window') {
-                    window.location = url;
-                } else {
-                    // Legacy contract supports targ="self" / "parent"; resolve
-                    // dynamically without using eval so we keep behavior parity
-                    // without an arbitrary-code-execution sink.
-                    var target = window[targ];
-                    if (target && typeof target.location !== 'undefined') {
-                        target.location = url;
-                    } else {
-                        window.location = url;
-                    }
-                }
+            if (provider !== "#") {
+                window.location = '${ctx}/billing/CA/ON/BatchBill?provider_no=' + encodeURIComponent(provider)
+                    + '&service_code=' + encodeURIComponent(serviceCode);
             }
-
         }
-
-        function init() {
-            <c:if test="${batchModel.selectableRowsAvailable}">
-            Calendar.setup({
-                inputField: "BillDate",
-                ifFormat: "%Y-%m-%d",
-                showsTime: false,
-                button: "billDate_cal",
-                singleClick: true,
-                step: 1
-            });
-            </c:if>
-        }
-
-        //-->
     </script>
 
 </head>
 
 <body>
 <h3><fmt:message key="admin.admin.btnBatchBilling"/></h3>
-<%-- A refused submit (rows already billed on the service date, a patient record not found, a failed save) comes
-     back to this form with nothing billed: the reason here, the rows ticked again and the refused rows marked and
-     unticked below, so a second submit bills the rest. --%>
-<c:if test="${not empty batchModel.refusalMessage}">
+<c:if test="${not empty actionErrors}">
 <div class="alert alert-warning" role="alert" id="batchBillingRefusal">
-    <carlos:encode value="${batchModel.refusalMessage}" context="html"/>
+    <carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/>
 </div>
 </c:if>
 
@@ -139,12 +87,11 @@
 
     <div class="row card card-body bg-body-tertiary d-print-none">
 
-        <form name="serviceform" method="post" action="BatchBill" class="d-flex flex-wrap align-items-center gap-2">
-            <input type="hidden" id="method" name="method" value="">
-
+        <form name="serviceform" method="post" action="${ctx}/billing/CA/ON/BatchBillGenerate"
+              class="d-flex flex-wrap align-items-center gap-2">
             <div class="col-md-2">
                 <fmt:message key="billing.batchbilling.msgProvider"/><br>
-                <select name="providers" class="form-select" onChange="jumpMenu('window',this)">
+                <select name="providers" class="form-select" onchange="showProvider(this.value)">
                     <option value="#"><b><fmt:message key="billing.batchbilling.msgProvider"/></b></option>
                     <option value="all" ${batchModel.providerView eq 'all' ? 'selected' : ''}><fmt:message key="billing.batchbilling.msgAllProvider"/></option>
                     <c:forEach var="__p" items="${batchModel.providers}">
@@ -180,13 +127,6 @@
     </div><!--row well-->
 
     <div class="row">
-
-        <input type="hidden" name="verCode"
-               value="V03"> <input type="hidden" name="curUser"
-                                   value="${carlos:forHtmlAttribute(batchModel.userNo)}"> <input type="hidden" name="curDate"
-                                                                value="${carlos:forHtmlAttribute(batchModel.nowDate)}"> <input type="hidden"
-                                                                                             name="curTime"
-                                                                                             value="${carlos:forHtmlAttribute(batchModel.nowTime)}">
 
         <c:choose>
         <c:when test="${batchModel.rowsAvailable}">
@@ -252,11 +192,14 @@
                         </div>
                     </div>
 
+                    <fmt:message key="billing.batchbilling.btnSubmit" var="generateText"/>
+                    <fmt:message key="billing.batchbilling.btnRemove" var="removeText"/>
+                    <fmt:message key="billing.batchbilling.msgConfirmDelete" var="removeQuestion"/>
                     <div class="col-md-4">
-                        <input type="button" class="btn btn-primary" onclick="return setMethod('doBatchBill');"
-                               value="<fmt:message key="billing.batchbilling.btnSubmit"/>">
-                        <input type="button" class="btn btn-secondary" onclick="return askFirst('remove');"
-                               value="<fmt:message key="billing.batchbilling.btnRemove"/>">
+                        <input type="submit" class="btn btn-primary" value="${carlos:forHtmlAttribute(generateText)}">
+                        <input type="submit" class="btn btn-secondary" value="${carlos:forHtmlAttribute(removeText)}"
+                               formaction="${ctx}/billing/CA/ON/BatchBillRemove"
+                               onclick="return confirm('${carlos:forJavaScriptAttribute(removeQuestion)}');">
                     </div>
                 </td>
             </tr>

@@ -160,9 +160,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
         request.setParameter("payType", "P");
 
-        String result = service.addThirdPartyPayment(loggedInInfo, request);
-
-        assertThat(result).isEqualTo("success");
+        service.addThirdPartyPayment(loggedInInfo, request);
 
         // BillingONCHeader1Dao / BillingONPaymentDao both extend AbstractDaoImpl
         // which uses the JPA EntityManager — flush() pushes pending writes
@@ -234,9 +232,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         request.setParameter("payMethod", String.valueOf(persistedPaymentType.getId()));
         request.setParameter("payType", "R");
 
-        String result = service.addThirdPartyPayment(loggedInInfo, request);
-
-        assertThat(result).isEqualTo("success");
+        service.addThirdPartyPayment(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
 
@@ -364,7 +360,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         // The Flyway schema persists payment dates to whole seconds.
         long before = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toEpochMilli();
 
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
 
@@ -1632,7 +1628,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         postVersionedCorrection(currentVersion());
         request.setParameter("comment", "fixed");
 
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        service.updateInvoice(loggedInInfo, request);
 
         assertThat(reloadWithItems().getComment()).isEqualTo("fixed");
     }
@@ -1671,7 +1667,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         postVersionedCorrection(rendered);
         request.setParameter("comment", "fixed");
 
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        service.updateInvoice(loggedInInfo, request);
 
         BillingONCHeader1 reloaded = reloadWithItems();
         assertThat(reloaded.getComment()).isEqualTo("fixed");
@@ -1684,7 +1680,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         prepareCorrection("HCP");
         postVersionedCorrection(currentVersion());
         request.setParameter("comment", "first");
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
 
@@ -1824,7 +1820,7 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         persistedHeader.setPayProgram("HCP");
         prepareCorrection("HCP");
         request.removeParameter("submit");
-        assertThat(service.updateInvoice(loggedInInfo, request)).isEqualTo("submitClose");
+        service.updateInvoice(loggedInInfo, request);
         entityManager.flush();
         entityManager.clear();
         assertThat(bCh1Dao.find(persistedHeader.getId()).getStatus()).isEqualTo("S");

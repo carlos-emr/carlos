@@ -29,12 +29,7 @@
 <!DOCTYPE html>
 <%--
     manageBillingLocation.jsp (view) - Ontario billing clinic-location admin.
-    Rendered by ManageBillingLocationController which:
-      - enforces _admin.billing w
-      - on `submit=Delete` (POST), removes the named clinic location
-      - resolves the location list + the three echoed parameters into
-        ${manageLocationModel}.
-    Pure presentation here.
+    Shows the locations and adds or deletes them; the controller passes them in manageLocationModel.
     @since 2006
 --%>
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
@@ -51,50 +46,6 @@
         <script language="JavaScript">
             <!--
 
-            function selectprovider(s) {
-                if (self.location.href.lastIndexOf("&providerview=") > 0) a = self.location.href.substring(0, self.location.href.lastIndexOf("&providerview="));
-                else a = self.location.href;
-                self.location.href = a + "&providerview=" + s.options[s.selectedIndex].value;
-            }
-
-            function openBrWindow(theURL, winName, features) {
-                window.open(theURL, winName, features);
-            }
-
-            function setfocus() {
-                this.focus();
-                document.ADDAPPT.keyword.focus();
-                document.ADDAPPT.keyword.select();
-            }
-
-            function valid(form) {
-                if (validateServiceType(form)) {
-                    form.action = "${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingformAdd"
-                    form.submit()
-                } else {
-                }
-            }
-
-            function validateServiceType() {
-                if (document.servicetypeform.typeid.value == "MFP") {
-                    alert("<fmt:message key="billing.manageBillingLocation.msgServiceTypeExists"/>");
-                    return false;
-                } else {
-                    return true;
-                }
-
-            }
-
-            function refresh() {
-                var u = self.location.href;
-                var idx = u.lastIndexOf("view=1");
-                if (idx > 0) {
-                    self.location.href = u.substring(0, idx) + "view=0" + u.substring(idx + 6);
-                } else {
-                    history.go(0);
-                }
-            }
-
             function confirmthis(lno) {
                 if (confirm("Are you sure that you want to delete the location " + lno + "?")) {
                     return true;
@@ -110,27 +61,21 @@
     <body>
     <h3><fmt:message key="admin.admin.btnAddBillingLocation"/></h3>
     <div class="container-fluid card card-body bg-body-tertiary">
+        <c:if test="${not empty actionErrors}">
+            <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="errorMessage"/></div>
+        </c:if>
         <table>
             <tr>
                 <td width="3%"></td>
                 <td width="30%" align="left" valign="top">
                     <form name="serviceform" method="post"
-                          action="DbManageBillingLocation"><B><fmt:message key="billing.manageBillingLocation.msgCodeDescription"/></B> <br>
-                        <input style="width:40px" type="text" name="location1" size="4"> <input type="text"
-                                                                                                name="location1desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location2" size="4"> <input type="text"
-                                                                                                name="location2desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location3" size="4"> <input type="text"
-                                                                                                name="location3desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location4" size="4"> <input type="text"
-                                                                                                name="location4desc"
-                                                                                                size="30"> <br>
-                        <input style="width:40px" type="text" name="location5" size="4"> <input type="text"
-                                                                                                name="location5desc"
-                                                                                                size="30"> <br>
+                          action="${pageContext.request.contextPath}/billing/CA/ON/DbManageBillingLocation"><B><fmt:message key="billing.manageBillingLocation.msgCodeDescription"/></B> <br>
+                        <c:forEach var="line" items="${newLocations}" varStatus="row">
+                        <input style="width:40px" type="text" name="location${row.count}" size="4"
+                               value="${carlos:forHtmlAttribute(line.number)}"> <input type="text"
+                               name="location${row.count}desc" size="30"
+                               value="${carlos:forHtmlAttribute(line.description)}"> <br>
+                        </c:forEach>
                         <br>
                         <input class="btn btn-primary" type="submit" name="action"
                                value="<fmt:message key="billing.manageBillingLocation.btnAdd"/>">
@@ -150,19 +95,19 @@
 
                         <c:choose>
                             <c:when test="${empty manageLocationModel.locations}">
-                                <tr><td colspan="3">Unable to load billing locations.</td></tr>
+                                <tr><td colspan="3"><fmt:message key="billing.manageBillingLocation.msgNone"/></td></tr>
                             </c:when>
                             <c:otherwise>
                                 <c:forEach var="clinicLocation" items="${manageLocationModel.locations}">
                                     <tr>
                                         <form name="serviceform" method="post"
-                                              action="${pageContext.request.contextPath}/billing/CA/ON/ManageBillingLocation"
+                                              action="${pageContext.request.contextPath}/billing/CA/ON/ManageBillingLocationDelete"
                                               onsubmit="return confirmthis('<carlos:encode value='${clinicLocation.clinicLocationNo}' context='javaScriptAttribute'/>');">
                                             <td align="center"><carlos:encode value="${clinicLocation.clinicLocationNo}" context="html"/>
                                             </td>
                                             <td><carlos:encode value="${clinicLocation.clinicLocationName}" context="html"/>
                                             </td>
-                                            <td align="center"><input class="btn btn-secondary" type="submit" name="submit"
+                                            <td align="center"><input class="btn btn-secondary" type="submit"
                                                                       value="Delete"/> <input type="hidden" name="location_no"
                                                                                               value="<carlos:encode value='${clinicLocation.clinicLocationNo}' context='htmlAttribute'/>"/>
                                             </td>

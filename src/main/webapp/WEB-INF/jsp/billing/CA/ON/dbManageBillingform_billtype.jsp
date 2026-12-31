@@ -23,7 +23,7 @@
 <%--
     dbManageBillingform_billtype.jsp (WEB-INF view)
 
-    View fragment for ManageBillingFormBillTypeSaveController (ON billing).
+    Shown when the type of bill of a service code form has been saved.
     Submits the parent window's service form and closes the popup.
 
     @since 2026-04-05

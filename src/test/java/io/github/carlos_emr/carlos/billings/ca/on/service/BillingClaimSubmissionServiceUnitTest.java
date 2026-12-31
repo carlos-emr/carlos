@@ -26,8 +26,10 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService.Payment;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -72,12 +74,12 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         mockitoCloseable = MockitoAnnotations.openMocks(this);
-        service = new BillingClaimSubmissionService(mockPersister, mockLookupService, mockBillingServiceDao);
         patient = new io.github.carlos_emr.carlos.commn.model.Demographic();
         patient.setDemographicNo(123); patient.setLastName("Doe"); patient.setFirstName("Jane");
         var patientManager = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         when(patientManager.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(123))).thenReturn(patient);
-        registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class, patientManager);
+        service = new BillingClaimSubmissionService(mockPersister, mockLookupService, mockBillingServiceDao,
+                new BillingPatientNameLoader(patientManager));
     }
 
     @org.junit.jupiter.api.AfterEach
@@ -159,9 +161,9 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSettleNetItemAmounts_whenCanonicalActionOverridesEchoedSubmitLabel() {
+    void shouldSettleNetItemAmounts_whenTheBillIsPaidInFull() {
         MockHttpServletRequest request = settlePrintRequest();
-        var submission = service.getSubmission(request);
+        var submission = service.getSubmission(request, Payment.IN_FULL);
         assertThat(submission.header().getStatus()).isEqualTo("S");
         assertThat(submission.header().getPaid()).isEqualTo("85.00");
         assertThat(submission.items()).extracting(BillingClaimItemDto::getPaid)
@@ -173,29 +175,29 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = settlePrintRequest();
         request.setParameter("total_payment", "9999.00");
         request.setParameter("paid_0", "0.01");
-        assertThat(service.getSubmission(request).header().getPaid()).isEqualTo("85.00");
+        assertThat(service.getSubmission(request, Payment.IN_FULL).header().getPaid()).isEqualTo("85.00");
     }
 
     @Test
     void shouldRejectSettlePrint_whenDiscountExceedsItemFee() {
         MockHttpServletRequest request = settlePrintRequest();
         request.setParameter("discount_0", "60.01");
-        assertThatThrownBy(() -> service.getSubmission(request)).isInstanceOf(BillingValidationException.class);
+        assertThatThrownBy(() -> service.getSubmission(request, Payment.IN_FULL)).isInstanceOf(BillingValidationException.class);
     }
 
     @Test
     void shouldRejectSettlePrint_whenHeaderAndItemTotalsDiffer() {
         MockHttpServletRequest request = settlePrintRequest();
         request.setParameter("total", "999.00");
-        assertThatThrownBy(() -> service.getSubmission(request)).isInstanceOf(BillingValidationException.class);
+        assertThatThrownBy(() -> service.getSubmission(request, Payment.IN_FULL)).isInstanceOf(BillingValidationException.class);
     }
 
     @Test
     void shouldPersistDerivedSettlementTotals_inPrivateInvoiceExtensions() {
         MockHttpServletRequest request = settlePrintRequest();
-        var envelope = service.getSubmission(request).toLegacyArrayList();
+        var envelope = service.getSubmission(request, Payment.IN_FULL).toLegacyArrayList();
         when(mockPersister.add3rdBillExt(anyMap(), eq(1234), same(envelope))).thenReturn(true);
-        assertThat(service.addPrivateBillExtRecord(request, envelope, 1234)).isTrue();
+        assertThat(service.addPrivateBillExtRecord(request, envelope, 1234, Payment.IN_FULL)).isTrue();
         verify(mockPersister).add3rdBillExt(argThat(values ->
                 "85.00".equals(values.get("total_payment"))
                         && "15.00".equals(values.get("total_discount"))), eq(1234), same(envelope));
@@ -205,28 +207,16 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     void shouldRejectMinistrySettlement_whenPrivatePrintActionIsPosted() {
         MockHttpServletRequest request = settlePrintRequest();
         request.setParameter("xml_billtype", "HCP");
-        assertThatThrownBy(() -> service.getSubmission(request)).isInstanceOf(BillingValidationException.class)
+        assertThatThrownBy(() -> service.getSubmission(request, Payment.IN_FULL)).isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("private billing program");
     }
 
     @Test
-    void shouldKeepInvoiceUnpaid_whenSavePrintIsSelected() {
+    void shouldKeepInvoiceUnpaid_whenThePaymentIsAsEntered() {
         MockHttpServletRequest request = settlePrintRequest();
-        request.setParameter("billingAction", "SAVE_PRINT");
-        var submission = service.getSubmission(request);
+        var submission = service.getSubmission(request, Payment.AS_ENTERED);
         assertThat(submission.header().getStatus()).isEqualTo("P");
         assertThat(submission.items()).extracting(BillingClaimItemDto::getPaid).containsExactly("0.00", "0.00");
-    }
-
-    @Test
-    void shouldLeavePaidBlank_whenNoSaveActionIsPosted() {
-        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
-        request.setParameter("total_payment", "25.00");
-        request.setParameter("totalItem", "0");
-
-        ArrayList claim = service.getBillingClaimObj(request);
-
-        assertThat(((BillingClaimHeaderDto) claim.get(0)).getPaid()).isEmpty();
     }
 
     @Test
@@ -234,14 +224,13 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = settlePrintRequest();
         request.setParameter("discount_0", "60.00");
         request.setParameter("discount_1", "40.00");
-        var submission = service.getSubmission(request);
+        var submission = service.getSubmission(request, Payment.IN_FULL);
         assertThat(submission.header().getStatus()).isEqualTo("S");
         assertThat(submission.header().getPaid()).isEqualTo("0.00");
     }
 
     private MockHttpServletRequest settlePrintRequest() {
         MockHttpServletRequest request = standardBillingRequest("PAT", "Suivant");
-        request.setParameter("billingAction", "SETTLE_PRINT");
         request.setParameter("totalItem", "2");
         request.setParameter("total", "100.00");
         request.setParameter("gstBilledTotal", "100.00");
@@ -322,10 +311,9 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldPassExplicitBillingId_toPrivateBillExtPersist() {
         ArrayList<Object> claim = new ArrayList<>();
-        when(mockRequest.getParameter("submit")).thenReturn("Save");
         when(mockPersister.add3rdBillExt(anyMap(), eq(4321), same(claim))).thenReturn(true);
 
-        boolean saved = service.addPrivateBillExtRecord(mockRequest, claim, 4321);
+        boolean saved = service.addPrivateBillExtRecord(mockRequest, claim, 4321, Payment.AS_ENTERED);
 
         assertThat(saved).isTrue();
         verify(mockPersister).add3rdBillExt(anyMap(), eq(4321), same(claim));
@@ -376,7 +364,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("percCodeSubtotal_1", "62.75");
         request.setParameter("xserviceUnit_1", "3");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         assertThat(header.getHin()).isEqualTo("1234567890");
@@ -411,7 +399,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_location", "12");
         request.setParameter("totalItem", "0");
 
-        assertThatThrownBy(() -> service.getBillingClaimObj(request))
+        assertThatThrownBy(() -> service.getBillingClaimObj(request, Payment.AS_ENTERED))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("xml_location")
                 .hasMessageContaining("malformed");
@@ -423,7 +411,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_provider", "999998");
         request.setParameter("totalItem", "0");
 
-        assertThatThrownBy(() -> service.getBillingClaimObj(request))
+        assertThatThrownBy(() -> service.getBillingClaimObj(request, Payment.AS_ENTERED))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("xml_provider")
                 .hasMessageContaining("malformed");
@@ -435,7 +423,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("xml_visittype", "0");
         request.setParameter("totalItem", "0");
 
-        assertThatThrownBy(() -> service.getBillingClaimObj(request))
+        assertThatThrownBy(() -> service.getBillingClaimObj(request, Payment.AS_ENTERED))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("xml_visittype")
                 .hasMessageContaining("malformed");
@@ -447,7 +435,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.removeParameter("xml_billtype");
         request.setParameter("totalItem", "0");
 
-        assertThatThrownBy(() -> service.getBillingClaimObj(request))
+        assertThatThrownBy(() -> service.getBillingClaimObj(request, Payment.AS_ENTERED))
                 .isInstanceOf(BillingValidationException.class)
                 .hasMessageContaining("xml_billtype")
                 .hasMessageContaining("missing required field");
@@ -464,7 +452,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("percCodeSubtotal_0", "33.70");
         request.setParameter("xserviceUnit_0", "1");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         List<BillingClaimItemDto> items = (List<BillingClaimItemDto>) claim.get(1);
@@ -481,7 +469,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.removeParameter("submit");
         request.setParameter("totalItem", "0");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         assertThat(header.getStatus()).isEqualTo("O");
@@ -494,7 +482,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         patient.setLastName("O'Neil-Jane"); patient.setFirstName("");
         request.setParameter("totalItem", "0");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         assertThat(header.lastName()).isEqualTo("ONeilJane");
@@ -507,7 +495,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.removeParameter("demographic_name");
         request.setParameter("totalItem", "0");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         assertThat(header.lastName()).isEqualTo("Doe");
@@ -516,56 +504,39 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldBuildPrivateClaimItems_asPaidStatus() {
-        MockHttpServletRequest request = standardBillingRequest("PAT", "Settle");
+        MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
+        request.setParameter("total_payment", "100.00");
         request.setParameter("totalItem", "1");
         request.setParameter("xserviceCode_0", "P001");
         request.setParameter("percCodeSubtotal_0", "100.00");
         request.setParameter("xserviceUnit_0", "1");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         List<BillingClaimItemDto> items = (List<BillingClaimItemDto>) claim.get(1);
         assertThat(header.payProgram()).isEqualTo("PAT");
         assertThat(header.getPaid()).isEqualTo("100.00");
-        assertThat(header.getStatus()).isEqualTo("S");
+        assertThat(header.getStatus()).isEqualTo("P");
         assertThat(items).singleElement()
                 .satisfies(item -> assertThat(item.getStatus()).isEqualTo("P"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT"})
-    void shouldRecordTheTypedPaymentOnTheHeader_whenTheReviewPageSavesAPrivateBill(String billingAction) {
-        // As the review page posts it: page 1's "Next" button echoed back as submit, the save
-        // itself in billingAction, and the payment typed on the review page in total_payment.
+    @Test
+    void shouldRecordTheTypedPaymentOnTheHeader_whenAPrivateBillIsSaved() {
+        // As the review page sends it: the Next button of the form as "submit", and the payment that was typed on the
+        // review page in total_payment.
         MockHttpServletRequest request = standardBillingRequest("PAT", "Next");
-        request.setParameter("billingAction", billingAction);
         request.setParameter("total_payment", "40.00");
         request.setParameter("totalItem", "1");
         request.setParameter("xserviceCode_0", "_OMA_A007");
         request.setParameter("percCodeSubtotal_0", "100.00");
         request.setParameter("xserviceUnit_0", "1");
 
-        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
+        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request, Payment.AS_ENTERED).get(0);
 
         assertThat(header.getPaid()).isEqualTo("40.00");
         assertThat(header.getStatus()).isEqualTo("P");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Save & Print Invoice", "Settle & Print Invoice", "Save", "Save & Add Another Bill"})
-    void shouldRecordTheTypedPaymentOnTheHeader_whenALegacySaveButtonIsPosted(String submit) {
-        // Posts that name the save in "submit" and send no billingAction still count.
-        MockHttpServletRequest request = standardBillingRequest("PAT", submit);
-        request.setParameter("total_payment", "40.00");
-        request.setParameter("totalItem", "1");
-        request.setParameter("xserviceCode_0", "_OMA_A007");
-        request.setParameter("percCodeSubtotal_0", "100.00");
-        request.setParameter("xserviceUnit_0", "1");
-
-        BillingClaimHeaderDto header = (BillingClaimHeaderDto) service.getBillingClaimObj(request).get(0);
-
-        assertThat(header.getPaid()).isEqualTo("40.00");
     }
 
     @Test
@@ -583,7 +554,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
         request.setParameter("percCodeSubtotal_0", "10.00");
         request.setParameter("xserviceUnit_0", "1");
 
-        ArrayList claim = service.getBillingClaimObj(request);
+        ArrayList claim = service.getBillingClaimObj(request, Payment.AS_ENTERED);
 
         BillingClaimHeaderDto header = (BillingClaimHeaderDto) claim.get(0);
         assertThat(header.getHin()).isEmpty();
@@ -718,7 +689,7 @@ class BillingClaimSubmissionServiceUnitTest extends CarlosUnitTestBase {
             var request = standardBillingRequest(billType, "Save");
             request.setParameter("totalItem", "0");
             request.setParameter("payMethod", "123");
-            assertThat(service.getSubmission(request).header().getPayee()).as(billType).isEqualTo("P");
+            assertThat(service.getSubmission(request, Payment.AS_ENTERED).header().getPayee()).as(billType).isEqualTo("P");
             when(mockPersister.add3rdBillExt(anyMap(), eq(1234))).thenReturn(true);
             assertThat(service.addPrivateBillExtRecord(request, 1234)).isTrue();
         }

@@ -23,7 +23,7 @@
 --%>
 <%--
   Purpose: Scriptlet-free administration view for browsing, downloading, and archiving Ontario MOH EDT files.
-  Paired action: OnMohFilesController populates mohFilesViewModel, roleName, pageLang.
+  Paired action: OnMohFilesController populates mohFilesViewModel, pageLang.
   Client interactions are handled exclusively by external script js/billing-on-moh-files.js.
   @since 2026-12-19
 --%>
@@ -31,13 +31,8 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
 <fmt:setBundle basename="oscarResources"/>
-
-<security:oscarSec roleName="${roleName}" objectName="_admin,_admin.backup,_admin.billing" rights="r" reverse="true">
-    <c:redirect url="/securityError?type=_admin.billing"/>
-</security:oscarSec>
 
 <!DOCTYPE html>
 <html lang="${carlos:forHtmlAttribute(not empty pageLang ? pageLang : pageContext.request.locale.language)}">
@@ -89,14 +84,8 @@
         </div>
     </c:if>
 
-    <c:if test="${not empty mohFilesViewModel.unzipMessage}">
-        <div class="alert alert-warning" role="alert">
-            <carlos:encode value="${mohFilesViewModel.unzipMessage}" context="html"/>
-        </div>
-    </c:if>
-
     <form id="mohViewDispatchForm" method="post"
-          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles"
+          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/oscarBilling/DocumentErrorReportOpen"
           data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}">
         <input type="hidden" id="filename" name="filename" value="">
         <input type="hidden" id="reportFolder" name="folder"
@@ -104,7 +93,7 @@
     </form>
 
     <form id="mohUnzipForm" method="post"
-          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles">
+          action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/MOHFilesUnzip">
         <input type="hidden" id="unzipFilename" name="unzipfile" value="">
         <input type="hidden" id="unzipFolder" name="folder"
                value="${carlos:forHtmlAttribute(mohFilesViewModel.selectedFolder)}">
@@ -113,7 +102,7 @@
     <c:choose>
         <c:when test="${mohFilesViewModel.inboxSelected}">
             <form id="mohArchiveForm" method="post"
-                  action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles">
+                  action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/MOHFilesArchive">
                 <input type="hidden" name="folder"
                        value="${carlos:forHtmlAttribute(mohFilesViewModel.selectedFolder)}">
                 <div class="mb-3">
@@ -146,7 +135,7 @@
                                     <td><carlos:encode value="${file.lastModifiedDate}" context="html"/></td>
                                     <td>
                                         <a class="btn btn-sm btn-outline-secondary"
-                                           href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles?folder=${carlos:forUriComponent(mohFilesViewModel.selectedFolder)}&amp;download=${carlos:forUriComponent(file.displayName)}">Download</a>
+                                           href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/MOHFilesDownload?folder=${carlos:forUriComponent(mohFilesViewModel.selectedFolder)}&amp;download=${carlos:forUriComponent(file.displayName)}">Download</a>
                                     </td>
                                 </tr>
                             </c:forEach>
@@ -190,7 +179,7 @@
                                 <c:if test="${mohFilesViewModel.directAccessPermitted}">
                                     <td>
                                         <a class="btn btn-sm btn-outline-secondary"
-                                           href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/moveMOHFiles?folder=${carlos:forUriComponent(mohFilesViewModel.selectedFolder)}&amp;download=${carlos:forUriComponent(file.displayName)}">Download</a>
+                                           href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/MOHFilesDownload?folder=${carlos:forUriComponent(mohFilesViewModel.selectedFolder)}&amp;download=${carlos:forUriComponent(file.displayName)}">Download</a>
                                     </td>
                                 </c:if>
                             </tr>

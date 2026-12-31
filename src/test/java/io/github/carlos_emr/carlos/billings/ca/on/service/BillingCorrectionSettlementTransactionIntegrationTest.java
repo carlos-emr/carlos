@@ -136,13 +136,14 @@ class BillingCorrectionSettlementTransactionIntegrationTest extends CarlosTestBa
                 CountDownLatch secondStarted = new CountDownLatch(1);
                 var second = executor.submit(() -> {
                     secondStarted.countDown();
-                    return secondService.updateInvoice(operator(), secondRequest);
+                    secondService.updateInvoice(operator(), secondRequest);
+                    return null;
                 });
                 assertThat(secondStarted.await(10, TimeUnit.SECONDS)).isTrue();
                 assertThatThrownBy(() -> second.get(200, TimeUnit.MILLISECONDS))
                         .isInstanceOf(TimeoutException.class);
                 releaseFirst.countDown();
-                assertThat(first.get(10, TimeUnit.SECONDS)).isEqualTo("submitClose");
+                first.get(10, TimeUnit.SECONDS);
                 assertThatThrownBy(() -> second.get(10, TimeUnit.SECONDS))
                         .hasCauseInstanceOf(BillingCorrectionRefusedException.class);
             } finally {

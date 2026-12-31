@@ -26,7 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.ManageBillingFormViewModel;
@@ -36,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.dao.CtlDiagCodeDao;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Assembles a {@link ManageBillingFormViewModel} for {@code manageBillingform.jsp}
@@ -70,20 +68,15 @@ public class ManageBillingFormViewModelAssembler {
     }
 
     /**
-     * Build the view model for the active request.
-     *
-     * @param request live request — supplies {@code billingform},
-     *                {@code reportAction}, and {@code errorMessage}
-     * @return populated view model
+     * @param form the chosen form, {@code 000} for a new one or {@code ***} for the premiums; {@code null} stands for the
+     *             form that the clinic has set as its default
+     * @param tab  {@code servicecode} or {@code dxcode}
      */
-    public ManageBillingFormViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
+    public ManageBillingFormViewModel assemble(String form, String tab) {
         ManageBillingFormViewModel.Builder b = ManageBillingFormViewModel.builder();
 
-        String defaultView = CarlosProperties.getInstance().getProperty("default_view", "");
-        String clinicView = request.getParameter("billingform") == null
-                ? defaultView : request.getParameter("billingform");
-        String reportAction = request.getParameter("reportAction") == null
-                ? "" : request.getParameter("reportAction");
+        String clinicView = form == null ? CarlosProperties.getInstance().getProperty("default_view", "") : form;
+        String reportAction = tab == null ? "" : tab;
         b.clinicView(clinicView).reportAction(reportAction);
 
         // Service-type drop-down options (rendered in every tab).
@@ -119,26 +112,9 @@ public class ManageBillingFormViewModelAssembler {
             b.currentServiceTypeName(sg.lastSeenServiceTypeName);
         }
 
-        // Unique service-types table for the manageBillingform_add.jspf
-        // right-hand panel, with an explicit loaded flag for lookup failure.
-        List<io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow> uniqueRowsRaw =
-                ctlBillingServiceDao.getUniqueServiceTypes();
-        boolean uniqueLoaded = uniqueRowsRaw != null;
-        List<ManageBillingFormViewModel.UniqueServiceTypeRow> uniqueRows = new ArrayList<>();
-        if (uniqueLoaded) {
-            for (io.github.carlos_emr.carlos.billings.ca.on.dto.UniqueServiceTypeRow row : uniqueRowsRaw) {
-                uniqueRows.add(new ManageBillingFormViewModel.UniqueServiceTypeRow(
-                        row.serviceType(), row.serviceTypeName()));
-            }
-        }
-        b.uniqueServiceTypes(uniqueRows).uniqueServiceTypesLoaded(uniqueLoaded);
-
-        // Echo the request parameters that the JSPs need to round-trip via
-        // hidden inputs / display values, keeping the body free of scriptlets.
-        Map<String, String> echoes = new LinkedHashMap<>();
-        putEcho(echoes, request, "billingform");
-        putEcho(echoes, request, "errorMessage");
-        b.requestParamEchoes(echoes);
+        b.uniqueServiceTypes(ctlBillingServiceDao.getUniqueServiceTypes().stream()
+                .map(row -> new ManageBillingFormViewModel.UniqueServiceTypeRow(row.serviceType(), row.serviceTypeName()))
+                .toList());
 
         return b.build();
     }
@@ -251,11 +227,6 @@ public class ManageBillingFormViewModelAssembler {
         List<Integer> out = new ArrayList<>(to - from + 1);
         for (int i = from; i <= to; i++) out.add(i);
         return out;
-    }
-
-    private static void putEcho(Map<String, String> echoes, HttpServletRequest request, String name) {
-        String v = request.getParameter(name);
-        echoes.put(name, v == null ? "" : v);
     }
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }

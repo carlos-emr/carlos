@@ -26,6 +26,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 import io.github.carlos_emr.carlos.billings.ca.on.support.OnEdtFolder;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.util.zip;
 import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -52,16 +53,24 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
- * File transfer service handling secure Ontario MOH EDT downloads and non-overwriting archive
- * moves.
+ * What is done with the files in the Ontario MOH EDT folders: secure downloads, non-overwriting archive moves and
+ * unpacking ZIP files.
  *
  * @since 2026-12-19
  */
 @Service
 public class OnMohFileTransferService {
 
+    private static final String FILE_NOT_FOUND_MESSAGE = "Requested file was not found.";
+    private static final String INVALID_FOLDER_KEY = "billing.moveMohFiles.error.invalidFolder";
+    private static final String INVALID_LOCATION_KEY = "billing.moveMohFiles.error.invalidFileLocation";
+
     /** Audit action name recorded when an MOH return file is downloaded. */
     public static final String DOWNLOAD_AUDIT_ACTION = "billing.moh.download";
+
+    /** What the user sees when a ZIP file cannot be unpacked safely; the reason is in the log only. */
+    public static final String GENERIC_UNZIP_FAILURE_MESSAGE =
+            "Unable to extract the selected Ontario MOH archive file.";
 
     private static final Logger logger = MiscUtils.getLogger();
 
@@ -78,16 +87,16 @@ public class OnMohFileTransferService {
     }
 
     /**
-     * Plain-text localized outcomes accumulated during an archive batch operation.
+     * What there is to tell the user after files were archived or unpacked, as translated plain text.
      *
      * @param infoMessages List&lt;String&gt; localized informational messages
      * @param errorMessages List&lt;String&gt; localized error messages
      * @since 2026-12-19
      */
-    public record ArchiveOutcome(List<String> infoMessages, List<String> errorMessages) {
+    public record TransferOutcome(List<String> infoMessages, List<String> errorMessages) {
 
         /** Defensively snapshots message lists. */
-        public ArchiveOutcome {
+        public TransferOutcome {
             infoMessages = infoMessages == null ? List.of() : List.copyOf(infoMessages);
             errorMessages = errorMessages == null ? List.of() : List.copyOf(errorMessages);
         }
@@ -136,7 +145,7 @@ public class OnMohFileTransferService {
             String safeComponent = PathValidationUtils.validatePathComponent(downloadFileName, "download");
             Path logicalPath = baseDir.toPath().resolve(safeComponent);
             if (Files.isSymbolicLink(logicalPath)) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Requested file was not found.");
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, FILE_NOT_FOUND_MESSAGE);
                 return;
             }
             File validated = PathValidationUtils.validatePath(safeComponent, baseDir);
@@ -149,7 +158,7 @@ public class OnMohFileTransferService {
         }
 
         if (!Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS)) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Requested file was not found.");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, FILE_NOT_FOUND_MESSAGE);
             return;
         }
 
@@ -167,10 +176,10 @@ public class OnMohFileTransferService {
                     ContentDispositionHeader.attachment(downloadFileName, "moh-file"));
             stream.transferTo(response.getOutputStream());
         } catch (NoSuchFileException _) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Requested file was not found.");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, FILE_NOT_FOUND_MESSAGE);
         } catch (FileSystemException e) {
             if (!Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS)) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Requested file was not found.");
+                response.sendError(HttpServletResponse.SC_NOT_FOUND, FILE_NOT_FOUND_MESSAGE);
                 return;
             }
             throw e;
@@ -187,16 +196,16 @@ public class OnMohFileTransferService {
      * @param sourceFolder OnEdtFolder validated source EDT folder
      * @param rawFileNames List&lt;String&gt; raw filenames submitted for archiving
      * @param locale Locale resolved message-bundle locale
-     * @return ArchiveOutcome plain-text localized info and error messages
+     * @return TransferOutcome plain-text localized info and error messages
      */
-    public ArchiveOutcome archiveFiles(
+    public TransferOutcome archiveFiles(
             OnEdtFolder sourceFolder, List<String> rawFileNames, Locale locale) {
         List<String> infos = new ArrayList<>();
         List<String> errors = new ArrayList<>();
 
         if (sourceFolder != OnEdtFolder.INBOX) {
-            errors.add(formatLocalized(locale, "billing.moveMohFiles.error.invalidFolder"));
-            return new ArchiveOutcome(infos, errors);
+            errors.add(formatLocalized(locale, INVALID_FOLDER_KEY));
+            return new TransferOutcome(infos, errors);
         }
 
         Optional<String> sourceConfigured = sourceFolder.resolveConfiguredPath();
@@ -204,8 +213,8 @@ public class OnMohFileTransferService {
         if (sourceConfigured.isEmpty() || archiveConfigured.isEmpty()) {
             logger.warn("Ontario MOH EDT archive configuration missing (source={}, archiveConfigured={})",
                     sourceFolder.propertyKey(), archiveConfigured.isPresent());
-            errors.add(formatLocalized(locale, "billing.moveMohFiles.error.invalidFolder"));
-            return new ArchiveOutcome(infos, errors);
+            errors.add(formatLocalized(locale, INVALID_FOLDER_KEY));
+            return new TransferOutcome(infos, errors);
         }
 
         File sourceDir;
@@ -219,62 +228,113 @@ public class OnMohFileTransferService {
         } catch (IOException | SecurityException e) {
             logger.error("Unable to prepare Ontario MOH archive directories: {}",
                     LogSafe.exceptionTrace(e));
-            errors.add(formatLocalized(locale, "billing.moveMohFiles.error.invalidFolder"));
-            return new ArchiveOutcome(infos, errors);
+            errors.add(formatLocalized(locale, INVALID_FOLDER_KEY));
+            return new TransferOutcome(infos, errors);
         }
 
         for (String rawFileName : rawFileNames) {
-            if (!filenameValidator.isValidFilename(rawFileName)) {
-                logger.warn("Rejected invalid Ontario MOH filename for archive: {}",
-                        LogSafe.sanitize(rawFileName));
-                errors.add(formatLocalized(
-                        locale, "billing.moveMohFiles.error.invalidFileLocation", rawFileName));
-                continue;
-            }
-
-            try {
-                PathValidationUtils.validatePathComponent(rawFileName, "mohFile");
-                File validatedSource = PathValidationUtils.validatePath(rawFileName, sourceDir);
-                File validatedTarget = PathValidationUtils.validatePath(rawFileName, archiveDir);
-                Path sourcePath = validatedSource.toPath();
-                Path targetPath = validatedTarget.toPath();
-
-                if (!Files.exists(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
-                    errors.add(formatLocalized(
-                            locale, "billing.moveMohFiles.error.fileMissing", rawFileName));
-                    continue;
-                }
-                if (!Files.isRegularFile(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
-                    logger.warn("Rejected non-regular Ontario MOH archive source: {}",
-                            LogSafe.sanitize(rawFileName));
-                    errors.add(formatLocalized(
-                            locale, "billing.moveMohFiles.error.invalidFileLocation", rawFileName));
-                    continue;
-                }
-
-                // Move without StandardCopyOption.REPLACE_EXISTING so archive collisions fail safely.
-                Files.move(sourcePath, targetPath);
-                infos.add(formatLocalized(
-                        locale, "billing.moveMohFiles.info.archived", rawFileName));
-            } catch (SecurityException e) {
-                logger.warn("Blocked Ontario MOH archive location violation: {}",
-                        LogSafe.exceptionTrace(e));
-                errors.add(formatLocalized(
-                        locale, "billing.moveMohFiles.error.invalidFileLocation", rawFileName));
-            } catch (FileAlreadyExistsException e) {
-                logger.warn("Refused overwriting existing archived Ontario MOH file: {}",
-                        LogSafe.sanitize(rawFileName));
-                errors.add(formatLocalized(
-                        locale, "billing.moveMohFiles.error.archiveFailed", rawFileName));
-            } catch (IOException e) {
-                logger.error("Failed archiving Ontario MOH file from {}: {}",
-                        sourceFolder.folderCode(), LogSafe.exceptionTrace(e));
-                errors.add(formatLocalized(
-                        locale, "billing.moveMohFiles.error.archiveFailed", rawFileName));
-            }
+            archiveFile(rawFileName, sourceDir, archiveDir, locale, infos, errors);
         }
 
-        return new ArchiveOutcome(infos, errors);
+        return new TransferOutcome(infos, errors);
+    }
+
+    /** Moves one file. A name that is not valid, or that the archive has already, is an error of this file only. */
+    private void archiveFile(String rawFileName, File sourceDir, File archiveDir, Locale locale,
+                             List<String> infos, List<String> errors) {
+        if (!filenameValidator.isValidFilename(rawFileName)) {
+            logger.warn("Rejected invalid Ontario MOH filename for archive: {}",
+                    LogSafe.sanitize(rawFileName));
+            errors.add(formatLocalized(
+                    locale, INVALID_LOCATION_KEY, rawFileName));
+            return;
+        }
+
+        try {
+            PathValidationUtils.validatePathComponent(rawFileName, "mohFile");
+            File validatedSource = PathValidationUtils.validatePath(rawFileName, sourceDir);
+            File validatedTarget = PathValidationUtils.validatePath(rawFileName, archiveDir);
+            Path sourcePath = validatedSource.toPath();
+            Path targetPath = validatedTarget.toPath();
+
+            if (!Files.exists(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
+                errors.add(formatLocalized(
+                        locale, "billing.moveMohFiles.error.fileMissing", rawFileName));
+                return;
+            }
+            if (!Files.isRegularFile(sourcePath, LinkOption.NOFOLLOW_LINKS)) {
+                logger.warn("Rejected non-regular Ontario MOH archive source: {}",
+                        LogSafe.sanitize(rawFileName));
+                errors.add(formatLocalized(
+                        locale, INVALID_LOCATION_KEY, rawFileName));
+                return;
+            }
+
+            // Move without StandardCopyOption.REPLACE_EXISTING so archive collisions fail safely.
+            Files.move(sourcePath, targetPath);
+            infos.add(formatLocalized(
+                    locale, "billing.moveMohFiles.info.archived", rawFileName));
+        } catch (SecurityException e) {
+            logger.warn("Blocked Ontario MOH archive location violation: {}",
+                    LogSafe.exceptionTrace(e));
+            errors.add(formatLocalized(
+                    locale, INVALID_LOCATION_KEY, rawFileName));
+        } catch (FileAlreadyExistsException e) {
+            logger.warn("Refused overwriting existing archived Ontario MOH file: {}",
+                    LogSafe.sanitize(rawFileName));
+            errors.add(formatLocalized(
+                    locale, "billing.moveMohFiles.error.archiveFailed", rawFileName));
+        } catch (IOException e) {
+            logger.error("Failed archiving Ontario MOH file from {}: {}",
+                    OnEdtFolder.INBOX.folderCode(), LogSafe.exceptionTrace(e));
+            errors.add(formatLocalized(
+                    locale, "billing.moveMohFiles.error.archiveFailed", rawFileName));
+        }
+    }
+
+    /**
+     * Unpacks a ZIP file of the inbox or the archive into its own folder.
+     *
+     * @param folder OnEdtFolder folder that holds the ZIP file
+     * @param zipFileName String raw name of the ZIP file, without a path
+     * @param locale Locale resolved message-bundle locale
+     * @return TransferOutcome one message, about the success or the failure
+     */
+    public TransferOutcome unzipFile(OnEdtFolder folder, String zipFileName, Locale locale) {
+        if (!folder.directAccessPermitted()) {
+            return failure(formatLocalized(locale, INVALID_FOLDER_KEY));
+        }
+        Optional<String> configuredPath = folder.resolveConfiguredPath();
+        if (configuredPath.isEmpty()) {
+            logger.warn("Ontario MOH EDT directory is not configured for {}", folder.propertyKey());
+            return failure(GENERIC_UNZIP_FAILURE_MESSAGE);
+        }
+        if (!filenameValidator.isValidZipFilename(zipFileName)) {
+            logger.warn("Rejected invalid Ontario MOH unzip filename: {}", () -> LogSafe.sanitize(zipFileName));
+            return failure(GENERIC_UNZIP_FAILURE_MESSAGE);
+        }
+        try {
+            File directory = PathValidationUtils.resolveConfiguredDirectory(configuredPath.get(), folder.propertyKey());
+            PathValidationUtils.validatePathComponent(zipFileName, "unzipfile");
+            File zipFile = PathValidationUtils.validatePath(zipFileName, directory);
+            if (!Files.isRegularFile(zipFile.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                logger.warn("Rejected non-regular Ontario MOH unzip target: {}", () -> LogSafe.sanitize(zipFileName));
+                return failure(GENERIC_UNZIP_FAILURE_MESSAGE);
+            }
+            if (!zip.unzipXML(directory.getAbsolutePath(), zipFileName)) {
+                logger.warn("Ontario MOH archive extraction returned false for {}", () -> LogSafe.sanitize(zipFileName));
+                return failure(GENERIC_UNZIP_FAILURE_MESSAGE);
+            }
+        } catch (SecurityException e) {
+            logger.warn("Blocked unsafe Ontario MOH unzip request: {}", LogSafe.exceptionTrace(e));
+            return failure(GENERIC_UNZIP_FAILURE_MESSAGE);
+        }
+        return new TransferOutcome(
+                List.of(formatLocalized(locale, "billing.moveMohFiles.info.unzipped", zipFileName)), List.of());
+    }
+
+    private static TransferOutcome failure(String message) {
+        return new TransferOutcome(List.of(), List.of(message));
     }
 
     /**

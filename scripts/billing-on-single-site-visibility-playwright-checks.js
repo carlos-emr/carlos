@@ -102,7 +102,7 @@ async function workflow(s) {
     const simulationForm = simulation.locator('form#serviceform');
     await simulationForm.locator('#summaryView').waitFor({ state: 'visible' }); // Only rendered in single-site mode.
     const generation = await context.newPage();
-    await h.gotoApp(generation, s.config.baseUrl, '/billing/CA/ON/ViewBillingOHIPreport');
+    await h.gotoApp(generation, s.config.baseUrl, '/billing/CA/ON/ViewBillingONMRI');
     const generationForm = generation.locator('form[name="form1"]');
     await generationForm.waitFor();
     const physicianOption = `select[name="providers"] option[value="${doctor}"]`;
@@ -162,7 +162,7 @@ async function checkTeamHistory(s, { disk, html, doctor, writeOwnedFile }) {
   context.on('page', page => h.wireStrictPage(page, 'billing-on-single-site-visibility', s.recorder));
   await h.login(context, { ...s.config, testUser: login.username }, s.recorder);
   const page = await context.newPage();
-  const url = '/billing/CA/ON/ViewBillingOHIPreport';
+  const url = '/billing/CA/ON/ViewBillingONMRI';
   const form = page.locator('form[name="form1"]');
   await s.step('a team with no eligible biller gets empty provider lists and cannot simulate or generate a report', async () => {
     await h.gotoApp(page, s.config.baseUrl, '/billing/CA/ON/ViewBillingOHIPsimulation');

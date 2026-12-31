@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
@@ -67,7 +68,7 @@ class BillingShortcutPg2ValidationUnitTest {
                 mock(DemographicDao.class),
                 mock(BillingServiceDao.class),
                 mock(BillingPercLimitDao.class),
-                mock(BillingClaimSubmissionService.class));
+                mock(BillingClaimSubmissionService.class), mock(BillingPatientNameLoader.class));
     }
 
     private static int invokeParseRequiredInt(String name, String value) throws Exception {

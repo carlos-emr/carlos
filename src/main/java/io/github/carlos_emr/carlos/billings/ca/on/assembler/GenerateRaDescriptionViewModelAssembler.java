@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.RaHeader;
 import io.github.carlos_emr.carlos.util.DateUtils;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -130,7 +131,7 @@ public class GenerateRaDescriptionViewModelAssembler {
         // Practitioner premiums: load each row's OHIP-mapped provider dropdown
         // options. RaHeaderTotalsPersister, which the controller calls first,
         // stores the rows themselves.
-        b.premiumRows(loadPremiumRows(raNo, request.getLocale()));
+        b.premiumRows(loadPremiumRows(raNo, LocaleUtils.resolveBundleLocale(request)));
 
         return b.build();
     }

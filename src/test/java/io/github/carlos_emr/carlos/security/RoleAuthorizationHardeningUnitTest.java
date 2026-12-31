@@ -27,13 +27,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingReportCenterController;
+import io.github.carlos_emr.carlos.billings.ca.on.web.BillingReportController;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -43,17 +42,12 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
  * Verifies exact live active role matching (rejecting substring matches such as
  * {@code clinic_administrator} or {@code pseudo_doctor} and ignoring stale
- * {@code session["userrole"]}) in {@link ViewBillingReportCenterController}.
+ * {@code session["userrole"]}) in {@link BillingReportController}.
  *
  * @since 2026-12-05
  */
@@ -91,17 +85,19 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("ViewBillingReportCenterController exact role dispatch")
-    class ViewBillingReportCenterTests {
+    @DisplayName("BillingReportController exact role dispatch")
+    class BillingReportCenterTests {
 
         private ReportProviderDao reportProviderDao;
 
         @BeforeEach
         void setUpBilling() {
             reportProviderDao = createAndRegisterMock(ReportProviderDao.class);
-            when(reportProviderDao.findByAction("ohipreport")).thenReturn(List.of());
-            when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_report"), eq("r"), isNull()))
-                    .thenReturn(true);
+        }
+
+        private String center() {
+            return new BillingReportController(securityInfoManager, reportProviderDao, null, null, null, null)
+                    .showCenter(null, null, null, loggedInInfo, new ExtendedModelMap());
         }
 
         @ParameterizedTest
@@ -112,9 +108,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("userrole", "admin,doctor");
             when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(customRole)));
 
-            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute(request);
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
+            assertThat(center()).isEqualTo("billing/CA/ON/billingReportCenter");
         }
 
         @ParameterizedTest
@@ -124,9 +118,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
             request.getSession().setAttribute("userrole", "receptionist");
             when(securityInfoManager.getRoles(loggedInInfo)).thenReturn(List.of(role(activeRoleName)));
 
-            String result = new ViewBillingReportCenterController(securityInfoManager, reportProviderDao).execute(request);
-
-            assertThat(result).isEqualTo("newReport");
+            assertThat(center()).isEqualTo("forward:/billing/CA/ON/ViewBillingONNewReport");
         }
     }
 

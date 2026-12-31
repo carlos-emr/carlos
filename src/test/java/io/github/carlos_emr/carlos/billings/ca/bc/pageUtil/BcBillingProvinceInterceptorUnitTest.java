@@ -91,12 +91,9 @@ class BcBillingProvinceInterceptorUnitTest {
 
     @Test
     void shouldRetainTheGenericProvinceRouter_onOntario() throws Exception {
-        BillingController router = mock(BillingController.class);
-        when(router.execute(any())).thenReturn("ON");
+        MockHttpServletResponse response = send("ON", BillingController.class, new BillingController(), "/billing");
 
-        MockHttpServletResponse response = send("ON", BillingController.class, router, "/billing");
-
-        assertThat("forward:" + response.getForwardedUrl()).isEqualTo(PageRoutes.of("/billing").outcomes().get("ON"));
+        assertThat(response.getForwardedUrl()).isEqualTo("/billing/CA/ON/billingView");
     }
 
     private static MockHttpServletResponse send(String province, Class<?> type, Object controller, String address)
@@ -108,6 +105,7 @@ class BcBillingProvinceInterceptorUnitTest {
                                                 String address) throws Exception {
         CarlosProperties properties = mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn(province);
+        when(properties.get("billregion")).thenReturn(province);
         try (PageServletFixture pages = fixture(type, controller);
              MockedStatic<CarlosProperties> configuration = mockStatic(CarlosProperties.class)) {
             configuration.when(CarlosProperties::getInstance).thenReturn(properties);

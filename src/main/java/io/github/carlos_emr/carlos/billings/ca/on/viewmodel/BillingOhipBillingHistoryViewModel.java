@@ -35,8 +35,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
  *
  * <p>Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipBillingHistoryViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOB2ViewController})
  * and exposed to the JSP as request attribute {@code ob2Model}.</p>
  *
  * <p>Eliminates the 6 inline {@code SpringUtils.getBean} lookups the JSP
@@ -47,6 +45,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
  * @since 2026-04-26
  */
 public final class BillingOhipBillingHistoryViewModel {
+
+    private static final String NOT_AVAILABLE_LAST_NAME = "Available";
 
     private final boolean billLoaded;
     private final String demoNo;
@@ -108,11 +108,11 @@ public final class BillingOhipBillingHistoryViewModel {
         this.providerFirst = BillingViewStrings.nullToEmpty(b.providerFirst);
         this.providerLast = BillingViewStrings.nullToEmpty(b.providerLast);
         this.apptProviderFirst = b.apptProviderFirst == null ? "Not" : b.apptProviderFirst;
-        this.apptProviderLast = b.apptProviderLast == null ? "Available" : b.apptProviderLast;
+        this.apptProviderLast = b.apptProviderLast == null ? NOT_AVAILABLE_LAST_NAME : b.apptProviderLast;
         this.asstProviderFirst = b.asstProviderFirst == null ? "Not" : b.asstProviderFirst;
-        this.asstProviderLast = b.asstProviderLast == null ? "Available" : b.asstProviderLast;
+        this.asstProviderLast = b.asstProviderLast == null ? NOT_AVAILABLE_LAST_NAME : b.asstProviderLast;
         this.creatorFirst = b.creatorFirst == null ? "Not" : b.creatorFirst;
-        this.creatorLast = b.creatorLast == null ? "Available" : b.creatorLast;
+        this.creatorLast = b.creatorLast == null ? NOT_AVAILABLE_LAST_NAME : b.creatorLast;
         this.billDetailLoaded = b.billDetailLoaded;
         this.serviceCode = BillingViewStrings.nullToEmpty(b.serviceCode);
         this.serviceDesc = BillingViewStrings.nullToEmpty(b.serviceDesc);

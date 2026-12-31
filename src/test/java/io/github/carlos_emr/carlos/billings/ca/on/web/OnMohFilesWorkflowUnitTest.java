@@ -28,13 +28,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohFilesViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnMohFileTransferService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator;
@@ -45,7 +46,6 @@ import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.WebUtils;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -68,9 +68,11 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 
 /**
- * Clean-room unit tests for Ontario MOH return-files management ({@code billing/CA/ON/moveMOHFiles}).
+ * Ontario MOH return-files management: the list, the download, the archive and the unpacking of ZIP files.
  *
  * @since 2026-12-19
  */
@@ -95,9 +97,9 @@ class OnMohFilesWorkflowUnitTest {
 
     private SecurityInfoManager security;
     private LoggedInInfo loggedInInfo;
-    private OnMohFilenameValidator validator;
-    private OnMohFileTransferService transferService;
-    private OnMohFilesViewModelAssembler assembler;
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final MockHttpSession session = new MockHttpSession();
+    private OnMohFilesController controller;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -119,11 +121,10 @@ class OnMohFilesWorkflowUnitTest {
 
         security = mock(SecurityInfoManager.class);
         loggedInInfo = mock(LoggedInInfo.class);
-        when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
 
-        validator = new OnMohFilenameValidator();
-        transferService = new OnMohFileTransferService(validator);
-        assembler = new OnMohFilesViewModelAssembler(validator);
+        controller = new OnMohFilesController(
+                new OnMohFileTransferService(new OnMohFilenameValidator()), new OnMohFilesViewModelAssembler());
+        request.setSession(session);
     }
 
     @AfterEach
@@ -136,17 +137,22 @@ class OnMohFilesWorkflowUnitTest {
 
     @Test
     void shouldThrowSecurityException_whenBillingWritePrivilegeDenied() {
-        when(security.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(false);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
+        when(security.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(false);
 
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-
-            OnMohFilesController action = new OnMohFilesController(transferService, assembler);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request))
+        for (String handler : List.of("show", "download", "archive", "unzip")) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            assertThatThrownBy(() -> DeclaredRights.check(controller, handler, security, request))
+                    .as(handler)
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_admin.billing)");
+        }
+    }
+
+    @Test
+    void shouldAnswerOnlyPosts_forArchiveAndUnzip() {
+        for (String handler : List.of("archive", "unzip")) {
+            assertThat(DeclaredMethods.of(OnMohFilesController.class, handler)).as(handler).containsExactly("POST");
         }
     }
 
@@ -165,27 +171,18 @@ class OnMohFilesWorkflowUnitTest {
         Files.setLastModifiedTime(older, FileTime.from(Instant.parse("2026-10-01T10:00:00Z")));
         Files.setLastModifiedTime(newer, FileTime.from(Instant.parse("2026-12-01T10:00:00Z")));
 
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        MockHttpSession session = new MockHttpSession();
-        session.setAttribute("userrole", "admin");
-        session.setAttribute("user", "100");
         WebUtils.addInfoMessage(session, "Pre-existing notice");
-        request.setSession(session);
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
-        String result = executeAction(request, response);
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
+        OnMohFilesViewModel vm = open(null);
+
         assertThat(session.getAttribute("backupfilepath")).isNull();
         assertThat(WebUtils.popInfoMessages(session)).isNull();
-
-        OnMohFilesViewModel vm = (OnMohFilesViewModel) request.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
         assertThat(vm.isInboxSelected()).isTrue();
         assertThat(vm.isDirectAccessPermitted()).isTrue();
         assertThat(vm.getFiles())
                 .extracting(OnMohFilesViewModel.MohFileEntryDto::getDisplayName)
                 .containsExactly("newer.txt", "older.txt");
         assertThat(vm.getInfoMessages()).containsExactly("Pre-existing notice");
-        assertThat(request.getAttribute(OnMohFilesController.ROLE_NAME_ATTR)).isEqualTo("admin,100");
     }
 
     /** "No files" must mean that CARLOS looked: a biller who trusts it stops waiting for ministry files. */
@@ -217,7 +214,7 @@ class OnMohFilesWorkflowUnitTest {
         Files.delete(inboxDir);
         OnMohFilesViewModel unread = open("inbox");
 
-        try (JspRenderServer server = JspRenderServer.builder(pages).jsp(PAGE).grantRole("admin", "r").start()) {
+        try (JspRenderServer server = JspRenderServer.builder(pages).jsp(PAGE).start()) {
             assertThat(pageText(server, empty)).contains("No files found in this folder.");
             assertThat(pageText(server, unread))
                     .contains("CARLOS could not read this folder")
@@ -226,11 +223,8 @@ class OnMohFilesWorkflowUnitTest {
     }
 
     private static String pageText(JspRenderServer server, OnMohFilesViewModel page) throws Exception {
-        return server.render(PAGE, request -> {
-            request.getSession().setAttribute("userrole", "admin");
-            request.setAttribute(OnMohFilesController.ROLE_NAME_ATTR, "admin");
-            request.setAttribute(OnMohFilesController.VIEW_MODEL_ATTR, page);
-        }).assertOk().document().text();
+        return server.render(PAGE, request -> request.setAttribute(OnMohFilesController.VIEW_MODEL_ATTR, page))
+                .assertOk().document().text();
     }
 
     /** Archiving the first file creates the archive folder, and the other two are created on first use as well. */
@@ -248,34 +242,22 @@ class OnMohFilesWorkflowUnitTest {
         }
     }
 
-    private OnMohFilesViewModel open(String folder) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        request.setParameter("folder", folder);
-        assertThat(executeAction(request, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
-        return (OnMohFilesViewModel) request.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
+    @Test
+    void shouldShowTheInboxWithTheReason_whenTheFolderIsUnknown() {
+        OnMohFilesViewModel page = open("bogus");
+
+        assertThat(page.isInboxSelected()).isTrue();
+        assertThat(page.getErrorMessages()).containsExactly("Invalid folder selection.");
     }
 
-    @Test
-    void shouldRejectNonPostMutationWithHttp405AndAllowPost_whenMohFileOrUnzipfileProvided() throws Exception {
-        Path file = inboxDir.resolve("keep.txt");
-        Files.writeString(file, "content", StandardCharsets.UTF_8);
+    private OnMohFilesViewModel open(String folder) {
+        Model model = new ExtendedModelMap();
+        assertThat(controller.show(folder, Locale.ENGLISH, request, model)).isEqualTo("billing/CA/ON/viewMOHFiles");
+        return (OnMohFilesViewModel) model.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
+    }
 
-        MockHttpServletRequest archiveGet = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        archiveGet.setParameter("folder", "inbox");
-        archiveGet.setParameter("mohFile", "keep.txt");
-        MockHttpServletResponse response1 = new MockHttpServletResponse();
-        assertThat(executeAction(archiveGet, response1)).isEqualTo(PageSupport.NONE);
-        assertThat(response1.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response1.getHeader("Allow")).isEqualTo("POST");
-        assertThat(Files.exists(file)).isTrue();
-
-        MockHttpServletRequest unzipGet = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        unzipGet.setParameter("folder", "inbox");
-        unzipGet.setParameter("unzipfile", "bundle.zip");
-        MockHttpServletResponse response2 = new MockHttpServletResponse();
-        assertThat(executeAction(unzipGet, response2)).isEqualTo(PageSupport.NONE);
-        assertThat(response2.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response2.getHeader("Allow")).isEqualTo("POST");
+    private static String listOf(String folder) {
+        return "redirect:/billing/CA/ON/moveMOHFiles?folder=" + folder;
     }
 
     @Test
@@ -284,24 +266,17 @@ class OnMohFilesWorkflowUnitTest {
         byte[] content = "FAKE MOH RETURN PAYLOAD\n".getBytes(StandardCharsets.UTF_8);
         Files.write(inboxDir.resolve("report.txt"), content);
 
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        request.setParameter("folder", "inbox");
-        request.setParameter("download", "report.txt");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         List<String> events = new ArrayList<>();
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
-             MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
+        try (MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
             logMock.when(() -> LogAction.addLogSynchronous(eq(loggedInInfo), anyString(), anyString()))
                     .thenAnswer(inv -> {
                         events.add("audit:" + inv.getArgument(2));
                         return null;
                     });
 
-            OnMohFilesController action = new OnMohFilesController(transferService, assembler);
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            controller.download("inbox", "report.txt", loggedInInfo, response);
         }
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
@@ -320,44 +295,27 @@ class OnMohFilesWorkflowUnitTest {
         Files.writeString(outside, "ext", StandardCharsets.UTF_8);
         Files.createSymbolicLink(inboxDir.resolve("sym.txt"), outside);
 
-        // OUTBOX and SENT -> 400
         for (String folder : new String[] {"outbox", "sent", "bogus"}) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-            req.setParameter("folder", folder);
-            req.setParameter("download", "out.txt");
-            MockHttpServletResponse resp = new MockHttpServletResponse();
-            assertThat(executeAction(req, resp)).isEqualTo(PageSupport.NONE);
-            assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            assertThat(downloadStatus(folder, "out.txt")).as(folder).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
-
-        // Dotfile / traversal -> 400
-        for (String bad : new String[] {".env", "../outside2.txt", " "}) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-            req.setParameter("folder", "inbox");
-            req.setParameter("download", bad);
-            MockHttpServletResponse resp = new MockHttpServletResponse();
-            assertThat(executeAction(req, resp)).isEqualTo(PageSupport.NONE);
-            assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        for (String bad : new String[] {".env", "../outside2.txt", " ", null}) {
+            assertThat(downloadStatus("inbox", bad)).as(bad).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
-
-        // Missing or symlink -> 404 (and zero audit logs)
         for (String target : new String[] {"missing.txt", "sym.txt"}) {
-            MockHttpServletRequest req = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-            req.setParameter("folder", "inbox");
-            req.setParameter("download", target);
-            MockHttpServletResponse resp = new MockHttpServletResponse();
-            assertThat(executeAction(req, resp)).isEqualTo(PageSupport.NONE);
-            assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+            assertThat(downloadStatus("inbox", target)).as(target).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         }
-
-        // Unconfigured directory -> 503
         CarlosProperties.getInstance().remove("ONEDT_ARCHIVE");
-        MockHttpServletRequest unconfReq = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        unconfReq.setParameter("folder", "archive");
-        unconfReq.setParameter("download", "any.txt");
-        MockHttpServletResponse unconfResp = new MockHttpServletResponse();
-        assertThat(executeAction(unconfReq, unconfResp)).isEqualTo(PageSupport.NONE);
-        assertThat(unconfResp.getStatus()).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        assertThat(downloadStatus("archive", "any.txt")).isEqualTo(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+    }
+
+    /** The status of a download that is refused, which must not be in the audit log as one. */
+    private int downloadStatus(String folder, String name) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        try (MockedStatic<LogAction> log = mockStatic(LogAction.class)) {
+            controller.download(folder, name, loggedInInfo, response);
+            log.verifyNoInteractions();
+        }
+        return response.getStatus();
     }
 
     @Test
@@ -367,37 +325,11 @@ class OnMohFilesWorkflowUnitTest {
         Files.writeString(inboxDir.resolve("helper.sh"), "#!/bin/sh\n", StandardCharsets.UTF_8);
         Files.writeString(inboxDir.resolve("DEPLOY.SH"), "#!/bin/sh\n", StandardCharsets.UTF_8);
 
-        MockHttpServletRequest listReq = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-        MockHttpServletResponse listResp = new MockHttpServletResponse();
-        assertThat(executeAction(listReq, listResp)).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel vm = (OnMohFilesViewModel) listReq.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
-        assertThat(vm.getFiles())
+        assertThat(open(null).getFiles())
                 .extracting(OnMohFilesViewModel.MohFileEntryDto::getDisplayName)
                 .containsExactly("valid.txt");
-
         for (String shFile : new String[] {"helper.sh", "DEPLOY.SH"}) {
-            MockHttpServletRequest dlReq = new MockHttpServletRequest("GET", "/billing/CA/ON/moveMOHFiles");
-            dlReq.setParameter("folder", "inbox");
-            dlReq.setParameter("download", shFile);
-            MockHttpServletResponse dlResp = new MockHttpServletResponse();
-
-            List<String> auditEvents = new ArrayList<>();
-            try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
-                 MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
-                loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                        .thenReturn(loggedInInfo);
-                logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
-                        .thenAnswer(inv -> {
-                            auditEvents.add(inv.getArgument(2));
-                            return null;
-                        });
-
-                OnMohFilesController action = new OnMohFilesController(transferService, assembler);
-                assertThat(action.execute(dlReq, dlResp)).isEqualTo(PageSupport.NONE);
-            }
-
-            assertThat(dlResp.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-            assertThat(auditEvents).isEmpty();
+            assertThat(downloadStatus("inbox", shFile)).as(shFile).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         }
     }
 
@@ -411,12 +343,8 @@ class OnMohFilesWorkflowUnitTest {
         Files.writeString(inboxDir.resolve(collisionName), "new-version", StandardCharsets.UTF_8);
         Files.writeString(archiveDir.resolve(collisionName), "existing-archived", StandardCharsets.UTF_8);
 
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        request.setParameter("folder", "inbox");
-        request.setParameter("mohFile", new String[] {rawPlusName, collisionName});
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        assertThat(executeAction(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(controller.archive("inbox", List.of(rawPlusName, collisionName), Locale.ENGLISH, request))
+                .isEqualTo(listOf("inbox"));
         assertThat(Files.exists(inboxDir.resolve(rawPlusName))).isFalse();
         assertThat(Files.readString(archiveDir.resolve(rawPlusName), StandardCharsets.UTF_8))
                 .isEqualTo("raw-bytes");
@@ -427,7 +355,7 @@ class OnMohFilesWorkflowUnitTest {
         assertThat(Files.readString(inboxDir.resolve(collisionName), StandardCharsets.UTF_8))
                 .isEqualTo("new-version");
 
-        OnMohFilesViewModel vm = (OnMohFilesViewModel) request.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
+        OnMohFilesViewModel vm = open("inbox");
         assertThat(vm.getInfoMessages()).anyMatch(m -> m.contains(rawPlusName));
         assertThat(vm.getErrorMessages()).anyMatch(m -> m.contains(collisionName));
     }
@@ -449,55 +377,47 @@ class OnMohFilesWorkflowUnitTest {
         Path validZip = inboxDir.resolve("return.zip");
         Files.write(validZip, createZipBytes("L1ES0001", "<REPORT/>"));
 
-        MockHttpServletRequest validReq = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        validReq.setParameter("folder", "inbox");
-        validReq.setParameter("unzipfile", "return.zip");
-        MockHttpServletResponse validResp = new MockHttpServletResponse();
-
-        assertThat(executeAction(validReq, validResp)).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel okVm = (OnMohFilesViewModel) validReq.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
-        assertThat(okVm.getInfoMessages()).anyMatch(msg -> msg.contains("return.zip"));
-        assertThat(okVm.getUnzipMessage()).isEmpty();
+        assertThat(controller.unzip("inbox", "return.zip", Locale.ENGLISH, request)).isEqualTo(listOf("inbox"));
+        OnMohFilesViewModel unzipped = open("inbox");
+        assertThat(unzipped.getInfoMessages()).anyMatch(msg -> msg.contains("return.zip"));
+        assertThat(unzipped.getErrorMessages()).isEmpty();
         assertThat(Files.exists(inboxDir.resolve("L1ES0001.xml"))).isTrue();
 
-        // Traversal or non-.zip filename produces generic error notice.
-        MockHttpServletRequest badReq = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        badReq.setParameter("folder", "inbox");
-        badReq.setParameter("unzipfile", "../evil.zip");
-        MockHttpServletResponse badResp = new MockHttpServletResponse();
-        assertThat(executeAction(badReq, badResp)).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel badVm = (OnMohFilesViewModel) badReq.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
-        assertThat(badVm.getUnzipMessage())
-                .isEqualTo(OnMohFilesViewModelAssembler.GENERIC_UNZIP_FAILURE_MESSAGE);
+        for (String bad : List.of("../evil.zip", "L1ES0001.xml", "missing.zip")) {
+            assertThat(controller.unzip("inbox", bad, Locale.ENGLISH, request)).as(bad).isEqualTo(listOf("inbox"));
+            assertThat(open("inbox").getErrorMessages()).as(bad)
+                    .containsExactly(OnMohFileTransferService.GENERIC_UNZIP_FAILURE_MESSAGE);
+        }
+    }
+
+    @Test
+    void shouldReportAnError_whenTheFolderToUnzipInIsNotConfigured() throws Exception {
+        Files.write(inboxDir.resolve("return.zip"), createZipBytes("L1ES0001", "<REPORT/>"));
+        CarlosProperties.getInstance().remove("ONEDT_INBOX");
+
+        controller.unzip("inbox", "return.zip", Locale.ENGLISH, request);
+
+        assertThat(WebUtils.popErrorMessages(session))
+                .containsExactly(OnMohFileTransferService.GENERIC_UNZIP_FAILURE_MESSAGE);
     }
 
     @Test
     void shouldValidatePostFolderAndSelectionErrors_whenRequiredInputsMissingOrInvalid() throws Exception {
-        MockHttpServletRequest missingFolder = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        missingFolder.setParameter("mohFile", "a.txt");
-        assertThat(executeAction(missingFolder, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel vm1 = (OnMohFilesViewModel) missingFolder.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
-        assertThat(vm1.getErrorMessages()).isNotEmpty();
+        Path file = Files.writeString(inboxDir.resolve("a.txt"), "content", StandardCharsets.UTF_8);
 
-        MockHttpServletRequest emptySelection = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        emptySelection.setParameter("folder", "inbox");
-        assertThat(executeAction(emptySelection, new MockHttpServletResponse())).isEqualTo(PageSupport.SUCCESS);
-        OnMohFilesViewModel vm2 = (OnMohFilesViewModel) emptySelection.getAttribute(OnMohFilesController.VIEW_MODEL_ATTR);
-        assertThat(vm2.getErrorMessages()).isNotEmpty();
-    }
+        controller.archive(null, List.of("a.txt"), Locale.ENGLISH, request);
+        controller.unzip(" ", "a.zip", Locale.ENGLISH, request);
+        assertThat(open("inbox").getErrorMessages())
+                .containsExactly("A folder must be selected.", "A folder must be selected.");
 
-    private String executeAction(MockHttpServletRequest request, MockHttpServletResponse response)
-            throws Exception {
-        try (MockedStatic<LoggedInInfo> loginMock = mockStatic(LoggedInInfo.class);
-             MockedStatic<LogAction> logMock = mockStatic(LogAction.class)) {
-            loginMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                    .thenReturn(loggedInInfo);
-            logMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString()))
-                    .thenAnswer(inv -> null);
+        controller.archive("bogus", List.of("a.txt"), Locale.ENGLISH, request);
+        assertThat(open("inbox").getErrorMessages()).containsExactly("Invalid folder selection.");
 
-            OnMohFilesController action = new OnMohFilesController(transferService, assembler);
-            return action.execute(request, response);
-        }
+        assertThat(controller.archive("inbox", null, Locale.ENGLISH, request)).isEqualTo(listOf("inbox"));
+        controller.archive("inbox", List.of(" "), Locale.ENGLISH, request);
+        controller.unzip("inbox", null, Locale.ENGLISH, request);
+        assertThat(open("inbox").getErrorMessages()).hasSize(3).containsOnly("Please select file(s) to archive.");
+        assertThat(file).exists();
     }
 
     @Test
@@ -506,25 +426,17 @@ class OnMohFilesWorkflowUnitTest {
         Path sentZip = Files.write(sentDir.resolve("sent.zip"), createZipBytes("entry.txt", "SENT"));
         Path archivedFile = Files.writeString(archiveDir.resolve("already.txt"), "ARCHIVE");
 
-        MockHttpServletRequest archiveOutbox = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        archiveOutbox.setParameter("folder", "outbox");
-        archiveOutbox.setParameter("mohFile", "pending.txt");
-        executeAction(archiveOutbox, new MockHttpServletResponse());
-        assertThat(Files.exists(outboxFile)).isTrue();
-        assertThat(Files.exists(archiveDir.resolve("pending.txt"))).isFalse();
+        assertThat(controller.archive("outbox", List.of("pending.txt"), Locale.ENGLISH, request))
+                .isEqualTo(listOf("outbox"));
+        controller.archive("archive", List.of("already.txt"), Locale.ENGLISH, request);
+        controller.unzip("sent", "sent.zip", Locale.ENGLISH, request);
 
-        MockHttpServletRequest archiveSelf = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        archiveSelf.setParameter("folder", "archive");
-        archiveSelf.setParameter("mohFile", "already.txt");
-        executeAction(archiveSelf, new MockHttpServletResponse());
-        assertThat(Files.exists(archivedFile)).isTrue();
-
-        MockHttpServletRequest unzipSent = new MockHttpServletRequest("POST", "/billing/CA/ON/moveMOHFiles");
-        unzipSent.setParameter("folder", "sent");
-        unzipSent.setParameter("unzipfile", "sent.zip");
-        executeAction(unzipSent, new MockHttpServletResponse());
-        assertThat(Files.exists(sentZip)).isTrue();
-        assertThat(Files.exists(sentDir.resolve("entry.txt.xml"))).isFalse();
+        assertThat(WebUtils.popErrorMessages(session)).hasSize(3).containsOnly("Invalid folder selection.");
+        assertThat(outboxFile).exists();
+        assertThat(archiveDir.resolve("pending.txt")).doesNotExist();
+        assertThat(archivedFile).exists();
+        assertThat(sentZip).exists();
+        assertThat(sentDir.resolve("entry.txt.xml")).doesNotExist();
     }
 
     private static byte[] createZipBytes(String entryName, String content) throws Exception {

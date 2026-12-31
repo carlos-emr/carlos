@@ -373,7 +373,7 @@
                                  page's only opener: #654 dropped it with the rest of the
                                  sidebar billing links, which left billingShortcutPg1View
                                  unreachable (#5055). billForm prefers hospital_view, as
-                                 BillingShortcutPg2Service does when it reopens page 1. --%>
+                                 HospitalBillController does when it reopens page 1. --%>
                             <tr>
                                 <td><c:url var="masterRecordHospitalBilling" value="/billing/CA/ON/billingShortcutPg1View">
                                         <c:param name="billRegion" value='<%= prov %>'/>

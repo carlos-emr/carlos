@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Billing History (popup) ▸ Edit
  * (billingONCorrection.jsp popup) ▸ Save; Schedule ▸ Administration ▸ Billing ▸
- * Invoice Reports (ViewBillStatus → ViewBillingONStatus in the #myFrame iframe)
+ * Invoice Reports (ViewBillingONStatus in the #myFrame iframe)
  * ▸ Create Report; Master Record ▸ Billing History ▸ Unbill (confirm).
  *
  * Asserts, against MariaDB after every round trip: a units + diagnostic-code
@@ -210,7 +210,7 @@ async function workflow(s) {
   await s.step('Administration ▸ Billing ▸ Invoice Reports lists the owned bill with its new status', async () => {
     const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
       { context: s.context, recorder: s.recorder, label: 'billing-administration', timeout: 20000 });
-    const link = admin.locator('a[rel$="/billing/CA/ON/ViewBillStatus"]').first();
+    const link = admin.locator('a[rel$="/billing/CA/ON/ViewBillingONStatus"]').first();
     await link.waitFor({ state: 'attached', timeout: 20000 });
     await revealAuditLink(admin, link, 20000);
     await link.click();

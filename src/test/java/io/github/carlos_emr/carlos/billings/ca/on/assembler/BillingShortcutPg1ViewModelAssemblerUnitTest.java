@@ -27,6 +27,7 @@ import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimHeaderDto;
@@ -43,7 +44,6 @@ import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.commn.model.ClinicLocation;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -109,7 +109,6 @@ class BillingShortcutPg1ViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         var patientManager = mock(io.github.carlos_emr.carlos.managers.DemographicManager.class);
         when(patientManager.getDemographic(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyInt()))
                 .thenAnswer(call -> demographicDao.getDemographic(String.valueOf((Integer) call.getArgument(1))));
-        registerMock(io.github.carlos_emr.carlos.managers.DemographicManager.class, patientManager);
         previousIsNewOnBilling = CarlosProperties.getInstance().getProperty("isNewONbilling", "");
         CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
 
@@ -130,7 +129,7 @@ class BillingShortcutPg1ViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 mock(io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class),
                 mock(io.github.carlos_emr.carlos.commn.dao.ClinicNbrDao.class),
-                billingReviewImpl);
+                billingReviewImpl, new BillingPatientNameLoader(patientManager));
 
         request = new MockHttpServletRequest();
         loggedInInfo = mock(LoggedInInfo.class);
@@ -319,8 +318,7 @@ class BillingShortcutPg1ViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
     /**
      * When neither {@code xml_provider} nor {@code providerview} is supplied
-     * the assembler falls back to the logged-in provider passed by
-     * {@code ViewBillingShortcutPg1ViewController}.
+     * the assembler falls back to the signed-in provider.
      */
     @Test
     void shouldFallBackToUserProviderNo_whenBothParamsAbsent() {

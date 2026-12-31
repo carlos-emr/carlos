@@ -150,7 +150,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${appointment}`) === 't',
       'Opening the bill form without saving changed the appointment status');
   });
-  const { admin, frame: report } = await openAdminFrame(s, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+  const { admin, frame: report } = await openAdminFrame(s, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
   const search = opts => runInvoiceReport(admin, report, { date, billingProvider: pat.provider, billingContext, demographic: patient, ...opts });
 
   await s.step('Invoice Reports status filters list only the owned bills carrying that status', async () => {
@@ -181,14 +181,14 @@ async function workflow(s) {
       correction.locator('#thirdPartyPymnt a', { hasText: 'Payments List' }),
       { context, recorder: s.recorder, label: 'third-party-payments', timeout: 20000 });
     await payments.locator('#editPayment').waitFor({ state: 'visible' });
-    h.assert(await payments.locator('input[name="itemId0"]').inputValue() === pat.itemId, 'The payment form is not for the owned item');
+    h.assert(await payments.locator('input[name="itemId"]').inputValue() === pat.itemId, 'The payment form is not for the owned item');
     await payments.locator('#payment0').fill(patTotal);
     await payments.locator('#payment0').dispatchEvent('change');
     let response;
     const dialogs = await h.withExpectedDialogs(payments, async () => {
       const reloaded = payments.waitForEvent('load', { timeout: 20000 });
       [response] = await Promise.all([
-        awaitResponse(context, '/billing/CA/ON/billingON3rdPayments'),
+        awaitResponse(context, '/billing/CA/ON/billingON3rdPaymentsSave'),
         payments.locator('#saveAndSettleBtn').click(),
       ]);
       await reloaded;

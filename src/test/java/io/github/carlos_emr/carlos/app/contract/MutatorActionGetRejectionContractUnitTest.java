@@ -392,34 +392,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                         "_admin.billing",
                         "w"),
-                // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
-                // and refuse anything but POST before their submission token is claimed.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
-                        "_billing",
-                        "w"),
-                // Ontario INR record update/delete (#7154 A11): refuses anything but POST after its
-                // privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
-                        "_admin.billing",
-                        "w"),
-                // Ontario fee schedule apply (#7154 D3): merges or inserts billingservice rows,
-                // and refuses anything but POST after its privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
-                        "_admin.billing",
-                        "w"),
-                // Ontario Manage Billing Form add (#7154 D4): creates a billing form and refuses
-                // anything but POST before its privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
-                        "_admin.billing",
-                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -1101,16 +1073,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    // Ontario billing: dual-purpose pages reject GET only when mutation-intent
-                    // params exist.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
-                    // Ontario third-party payments window (#7154 C1): listing and viewing payments
-                    // permit GET; method=savePayment and method=deletePayment write and need POST,
-                    // refused before any DAO call. Covered by conditionalMethodMutators() and
-                    // BillingOnPaymentsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
                     // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
@@ -1474,7 +1436,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.InrBillingRecordUpdateController",
                     // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
                     // saves registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
@@ -1485,19 +1446,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
-                    // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFilesController",
-                    // Ontario payments window (#7154 C1), conditional mutator above.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
-                    // Ontario Manage Billing Form add (#7154 D4), unconditional mutator above.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
@@ -1751,11 +1700,6 @@ class MutatorActionGetRejectionContractUnitTest {
 
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
-                // Ontario payments window (#7154 C1): the two write dispatches.
-                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
-                        "_billing", "w", "savePayment"),
-                Arguments.of("io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentsController",
-                        "_billing", "w", "deletePayment"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "delete"),
                 Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "save"),

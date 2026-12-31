@@ -1,6 +1,6 @@
 27	0	src/main/webapp/WEB-INF/jsp/admin/UsageReport.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/addQueue.jsp
-75	0	src/main/webapp/WEB-INF/jsp/admin/admin.jsp
+74	0	src/main/webapp/WEB-INF/jsp/admin/admin.jsp
 1	1	src/main/webapp/WEB-INF/jsp/admin/adminbackupdownload.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/admindisplaymygroup.jsp
 6	0	src/main/webapp/WEB-INF/jsp/admin/adminnewgroup.jsp
@@ -62,7 +62,7 @@
 18	0	src/main/webapp/WEB-INF/jsp/admin/updatedemographicprovider.jsp
 26	0	src/main/webapp/WEB-INF/jsp/admin/uploadEntryText.jsp
 9	0	src/main/webapp/WEB-INF/jsp/administration/index.jsp
-86	0	src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf
+85	0	src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf
 36	2	src/main/webapp/WEB-INF/jsp/appointment/addappointment.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentTypeList.jsp
 2	0	src/main/webapp/WEB-INF/jsp/appointment/appointmentaddrecordcard.jsp

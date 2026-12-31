@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -45,7 +46,8 @@ class GstControlJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
                 .bean(SecurityInfoManager.class, security)
-                .controller(GstControlController.class, () -> new GstControlController(RATE))
+                .controller(GstController.class, () -> new GstController(mock(GstReportViewModelAssembler.class), RATE))
+                .jsp("/WEB-INF/jsp/admin/gstControl.jsp")
                 .start();
     }
 
@@ -77,6 +79,16 @@ class GstControlJspIntegrationTest {
                 .isEqualTo("Enter the GST percent as a whole number, for example 5 or 13. Nothing was saved.");
         assertThat(page.select("#gstPercent").val()).isEqualTo("13");
         verify(RATE, never()).setCurrentPercent(any());
+    }
+
+    /** A page that cut or cleaned the text would turn 100.5 into 100 and 5.5 into 55, and the server would save that. */
+    @Test
+    void shouldSendThePercentAsTyped_withoutALimitOrAScriptThatChangesIt() throws Exception {
+        Document page = server.open("/admin/GstControl").render(request -> { }).assertOk().document();
+
+        assertThat(page.select("#gstPercent").hasAttr("maxlength")).isFalse();
+        assertThat(page.select("#gstPercent").attr("inputmode")).isEqualTo("numeric");
+        assertThat(page.html()).doesNotContain("extractNums", "submitcheck", "replace(/\\D/g");
     }
 
     @Test

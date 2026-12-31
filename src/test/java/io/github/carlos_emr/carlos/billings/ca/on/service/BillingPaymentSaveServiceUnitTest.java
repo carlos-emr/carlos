@@ -23,10 +23,13 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyPaymentForm;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONExtDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
@@ -44,6 +47,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -51,6 +59,7 @@ import org.mockito.MockitoAnnotations;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -59,6 +68,7 @@ import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -70,6 +80,7 @@ import static org.mockito.Mockito.when;
  *   <li>Zero sums skip ext upserts BUT pay-method always upserts</li>
  *   <li>Unknown selection silently skipped (does NOT fail the whole batch)</li>
  *   <li>Per-item payment+discount=0 short-circuit</li>
+ *   <li>The form of the payments window: what is refused, and which sum a row counts in</li>
  *   <li>Mid-loop DAO failure propagates so @Transactional rolls back</li>
  * </ul>
  */
@@ -95,7 +106,7 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
         svc = new BillingPaymentSaveService(bCh1Dao, bExtDao, bItemDao, bPaymentDao,
                 bItemPaymentDao, bTransactionDao, thirdPartyService);
         // Default: ext lookups return zero (mimics no-prior-ext-row).
-        when(bExtDao.getAccountVal(org.mockito.ArgumentMatchers.anyInt(), anyString()))
+        when(bExtDao.getAccountVal(anyInt(), anyString()))
                 .thenReturn(BigDecimal.ZERO);
         // Default: parent payment persist assigns a generated id (mimics Hibernate).
         doAnswer(inv -> {
@@ -146,7 +157,7 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
         when(bExtDao.getAccountVal(eq(101), anyString())).thenReturn(BigDecimal.ZERO);
         BillingONItem item = itemForBill(101);
         when(bItemDao.find(11)).thenReturn(item);
-        when(bTransactionDao.getTransTemplate(eq(ch1), eq(item), any(), anyString(), org.mockito.ArgumentMatchers.anyInt()))
+        when(bTransactionDao.getTransTemplate(eq(ch1), eq(item), any(), anyString(), anyInt()))
                 .thenReturn(new BillingOnTransaction());
 
         BillingPaymentSaveService.Line line = new BillingPaymentSaveService.Line(
@@ -585,6 +596,101 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
         h.setDemographicNo(demoNo);
         h.setPayProgram("PAT");
         return h;
+    }
+
+    @Test
+    void shouldAddEachRowToTheSumOfItsKind_whenTheWindowIsSaved() {
+        billWith("O", "PAT");
+        when(bItemDao.find(anyInt())).thenReturn(itemForBill(101));
+        when(bTransactionDao.getTransTemplate(any(), any(), any(), any(), anyInt()))
+                .thenAnswer(unused -> new BillingOnTransaction());
+
+        svc.save(window(" 2026-4-9 ", null, List.of("payment", "payment", "refund", "credit"),
+                List.of(" 10.50 ", "20", "3", "4"), List.of("1", "", "9", "9")), "999998");
+
+        ArgumentCaptor<BillingONPayment> payment = ArgumentCaptor.forClass(BillingONPayment.class);
+        verify(bPaymentDao).persist(payment.capture());
+        assertThat(payment.getValue().getTotal_payment()).isEqualByComparingTo("30.50");
+        assertThat(payment.getValue().getTotal_discount()).as("only a payment has a discount").isEqualByComparingTo("1");
+        assertThat(payment.getValue().getTotal_refund()).isEqualByComparingTo("3");
+        assertThat(payment.getValue().getTotal_credit()).isEqualByComparingTo("4");
+        assertThat(payment.getValue().getPaymentDateFormatted()).isEqualTo("2026-04-09");
+        assertThat(payment.getValue().getPaymentTypeId()).isEqualTo(7);
+        assertThat(payment.getValue().getCreator()).isEqualTo("999998");
+        verify(bItemPaymentDao, times(4)).persist(any(BillingOnItemPayment.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "not-a-number, 0.00,  [not-a-number] is not a valid number",
+            "12abc,        0.00,  [12abc] is not a valid number",
+            "-5.00,        0.00,  [-5.00] cannot be negative",
+            "10.00,        abc,   [abc] is not a valid number"})
+    void shouldRefuseTheWholeForm_whenOneAmountIsWrong(String amount, String discount, String problem) {
+        ThirdPartyPaymentForm form = window("2026-04-09", "S", List.of("payment", "payment", "payment"),
+                List.of("10.00", amount, "5.00"), List.of("0.00", discount, "0.00"));
+
+        assertRefused(form, "Invalid amount on row 1: " + problem + "; payment not saved");
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"2026-02-31", "2026-06-31", "31-01-2026", "2026-13-01", " "})
+    void shouldRefuseTheForm_whenItsDateDoesNotExist(String date) {
+        assertRefused(window(date, "S", List.of("payment"), List.of("10.00"), List.of("0.00")),
+                "Missing or unparseable 'paymentDate' parameter; payment not saved");
+    }
+
+    @Test
+    void shouldRefuseTheForm_whenARowIsNotComplete() {
+        assertRefused(window("2026-04-09", null, List.of("payment"), List.of("10.00"), List.of()),
+                "The rows of the form are not complete; payment not saved");
+        assertRefused(window("2026-04-09", null, List.of("gift"), List.of("10.00"), List.of("0.00")),
+                "Row 0 of the form is not complete; payment not saved");
+        assertRefused(new ThirdPartyPaymentForm(101, "2026-04-09", 7, null, Collections.singletonList(null),
+                List.of("payment"), List.of("10.00"), List.of("0.00"), null),
+                "Row 0 of the form is not complete; payment not saved");
+        assertRefused(new ThirdPartyPaymentForm(null, "2026-04-09", 7, null, null, null, null, null, null),
+                "Missing 'billingNo' parameter; payment not saved");
+    }
+
+    @Test
+    void shouldOnlySettle_whenTheWindowHasNoAmounts() {
+        BillingONCHeader1 invoice = billWith("O", "PAT");
+
+        svc.save(window("2026-04-09", "S", List.of("payment"), List.of("0.00"), List.of("")), "999998");
+
+        assertThat(invoice.getStatus()).isEqualTo("S");
+        verify(bPaymentDao, never()).persist(any());
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "S")
+    void shouldAskForAnAmount_whenThereIsNothingToRecord(String status) {
+        billWith("S", "PAT");
+
+        var form = window("2026-04-09", status, List.of("credit"), List.of("0"), List.of("5"));
+
+        assertThatThrownBy(() -> svc.save(form, "999998"))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessage("Payments, discounts and refunds can't be all zeros!!");
+
+        verify(bCh1Dao, never()).merge(any());
+        verify(bPaymentDao, never()).persist(any());
+    }
+
+    private void assertRefused(ThirdPartyPaymentForm form, String reason) {
+        assertThatThrownBy(() -> svc.save(form, "999998"))
+                .isInstanceOf(BillingValidationException.class).hasMessage(reason);
+        verifyNoInteractions(bCh1Dao, bPaymentDao, bItemPaymentDao, bTransactionDao);
+    }
+
+    /** The payments window of bill 101, with a row for each kind. */
+    private static ThirdPartyPaymentForm window(String date, String status, List<String> kinds, List<String> amounts,
+                                                List<String> discounts) {
+        List<Integer> items = IntStream.range(11, 11 + kinds.size()).boxed().toList();
+        return new ThirdPartyPaymentForm(101, date, 7, status, items, kinds, amounts, discounts, null);
     }
 
     private static BillingONItem itemForBill(int billNo) {

@@ -4,7 +4,7 @@
  * Ontario Billing Correction opened from Administration: invoice / OHIP claim number lookup, Rebill
  * OHIP, Settle All and Reprint.
  *
- * User path: Schedule ▸ Administration ▸ Billing ▸ Billing Correction (ViewBillingCorrection?admin in
+ * User path: Schedule ▸ Administration ▸ Billing ▸ Billing Correction (BillingONCorrection?admin in
  * the #dynamic-content iframe) ▸ invoice number ▸ Search ▸ Rebill OHIP / Settle All / Reprint
  * (the correction links under Save). billing-on-correction-delete drives the same page from Billing
  * History (units, dx, status dropdown); this check covers the Administration entry and the three
@@ -62,7 +62,7 @@ async function workflow(s) {
   const admin = await openAdministration(s);
   let frame;
   const reopen = async () => {
-    const link = admin.locator('a.xlink[rel*="/billing/CA/ON/ViewBillingCorrection"]').first();
+    const link = admin.locator('a.xlink[rel*="/billing/CA/ON/BillingONCorrection"]').first();
     await link.waitFor({ state: 'attached', timeout: 20000 });
     await revealAuditLink(admin, link, 20000);
     await link.click();

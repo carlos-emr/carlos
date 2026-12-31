@@ -71,7 +71,8 @@ const NAME = 'billing-on-issue-7141';
 const STEP_COUNT = 10;
 const CODE = 'A007A';
 const DX = '250';
-const SAVE_ROUTE = /\/billing\/CA\/ON\/BillingShortcutPg2Save/;
+const FIRST_PAGE = /\/billing\/CA\/ON\/billingShortcutPg1View/;
+const CONFIRMATION = /\/billing\/CA\/ON\/billingShortcutPg2View/;
 const DEFAULT_DISK_DIR = '/var/lib/carlos-emr/CarlosDocument/carlos/billing/download';
 const DEFAULT_DOCUMENT_DIR = '/var/lib/carlos-emr/CarlosDocument/carlos/document';
 const DEFAULT_EDT_INBOX = '/var/lib/carlos-emr/CarlosDocument/carlos/onEDTDocs/inbox';
@@ -138,7 +139,7 @@ async function frameNavigation(page, frame, action) {
 /* ---------- A4: hospital (shortcut) billing confirmation ---------- */
 
 async function nextToConfirmation(page) {
-  await navigation(page, () => page.locator('form[name="titlesearch"] [type="submit"][name="submit"]').click(), SAVE_ROUTE);
+  await navigation(page, () => page.locator('form[name="titlesearch"] [type="submit"]').click(), CONFIRMATION);
   await h.assertNotErrorPage(page, 'shortcut confirmation');
   check(/Confirmation/.test(await page.locator('body').innerText()), 'Next did not show the Confirmation page');
 }
@@ -172,7 +173,7 @@ async function stepA4(s) {
 
     // Back to Edit, choose N/A (the clinic number), Next: only now is it "Not Applicable".
     const dialogs = await h.withExpectedDialogs(page, async () => {
-      await navigation(page, () => page.locator('input[type="submit"][name="button"][value="Back to Edit"]').click(), SAVE_ROUTE);
+      await navigation(page, () => page.locator('input[type="submit"][value="Back to Edit"]').click(), FIRST_PAGE);
     });
     check(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Back to Edit did not ask once before returning');
     await page.locator('form[name="titlesearch"]').waitFor();
@@ -384,7 +385,7 @@ async function stepA11(s, administration) {
     const shown = popup.getByText(INR_MISSING, { exact: true }).waitFor({ timeout: 20000 }).then(() => 'shown', () => 'absent');
     const posted = s.context.waitForEvent('response', { timeout: 20000, predicate: r => r.request().method() === 'POST'
       && new URL(r.url()).pathname.endsWith('/billing/CA/ON/inr/DbUpdateINRbilling') });
-    await popup.locator('input[name="inraction"][value="update"]').click({ noWaitAfter: true });
+    await popup.locator('input[type="submit"][value="update"]').click({ noWaitAfter: true });
     const response = await posted;
     check(response.status() === 200, `The INR update answered HTTP ${response.status()}`);
     await Promise.race([closed, shown]);
@@ -521,7 +522,7 @@ async function stepA12(s, administration) {
   // The patient record of one ticked row is deleted while the page is open.
   sql.execute('DELETE FROM demographic WHERE demographic_no=? AND last_name=?', [gone, `${s.marker}-A12b`]);
   check(sql.value('SELECT COUNT(*) FROM demographic WHERE demographic_no=?', [gone]) === '0', 'The patient record was not deleted');
-  await frameNavigation(admin, batch, () => batch.locator('input[type="button"].btn-primary').click());
+  await frameNavigation(admin, batch, () => batch.locator('input[type="submit"].btn-primary').click());
   const expected = format(ROWS_NOT_FOUND, '1', '2');
   const shown = await refusalText(batch);
   check(shown.includes(expected), 'Generate did not explain the missing patient record (billing.batchbilling.rowsNotFound); '
@@ -552,14 +553,14 @@ async function stepA13(s, administration) {
     }
     await batchBox(batch, removed).check();
     const first = await h.withExpectedDialogs(admin, () => frameNavigation(admin, batch,
-      () => batch.locator('input[type="button"].btn-secondary').click()));
+      () => batch.locator('input[type="submit"].btn-secondary').click()));
     check(first.length === 1 && first[0].text === REMOVE_CONFIRM, 'Remove did not ask once before removing');
     await expectValue(sql, countQueued, '0', 'The first window did not remove the row (precondition)', [removed, p]);
 
     // The second window still shows that row: post the same removal again, with the other row.
     for (const demo of fixture.demos) await batchBox(stale, demo).check();
     const second = await h.withExpectedDialogs(stale, () => navigation(stale,
-      () => stale.locator('input[type="button"].btn-secondary').click()));
+      () => stale.locator('input[type="submit"].btn-secondary').click()));
     check(second.length === 1 && second[0].text === REMOVE_CONFIRM, 'Remove in the second window did not ask once');
     const shown = await refusalText(stale);
     if (!shown.includes(ROW_NOT_IN_BATCH)) {
@@ -622,7 +623,7 @@ async function stepB3(s, administration) {
   bytes = Buffer.from(text, 'latin1');
 
   const admin = await administration();
-  const { frame, status } = await uploadMohFile(s, admin, raName, text, '/servlet/io.github.carlos_emr.DocumentUploadServlet');
+  const { frame, status } = await uploadMohFile(s, admin, raName, text, '/billing/CA/ON/RaUpload');
   check(status === 200, `The RA upload answered HTTP ${status}`);
   await raRow(frame, marker).first().waitFor({ state: 'visible', timeout: 30000 });
   const ids = raIds();

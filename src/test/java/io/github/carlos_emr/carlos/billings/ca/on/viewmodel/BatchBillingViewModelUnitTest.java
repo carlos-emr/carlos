@@ -46,7 +46,8 @@ class BatchBillingViewModelUnitTest {
         List<BatchBillingViewModel.ClinicOption> clinics = new ArrayList<>();
         clinics.add(new BatchBillingViewModel.ClinicOption("c", "Clinic"));
         List<BatchBillingViewModel.Row> rows = new ArrayList<>();
-        rows.add(new BatchBillingViewModel.Row("v", "demo", "provider", "A001A", "10", "401", "2026-04-28"));
+        rows.add(new BatchBillingViewModel.Row("v", "demo", "provider", "A001A", "10", "401", "2026-04-28",
+                false, false));
 
         BatchBillingViewModel model = BatchBillingViewModel.builder()
                 .providers(providers)

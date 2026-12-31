@@ -23,61 +23,87 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRefusedException;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
-
-import org.springframework.web.bind.annotation.GetMapping;
-
 /**
- * GET-only view gate for the Ontario billing correction page. Mapped at
- * {@code billing/CA/ON/BillingONCorrection} — the URL the
- * {@code popupPage(...)} callers in {@code billingONStatus.jsp},
- * {@code billingONHistory.jsp}, and {@code editappointment.jsp} hit
- * with {@code ?billing_no=N} to render the correction form.
- *
- * <p>State-mutating POSTs go to dedicated sibling actions:</p>
- * <ul>
- *   <li>{@link UpdateBillingOnCorrectionController} —
- *       {@code billing/CA/ON/UpdateBillingONCorrection} (Save /
- *       Save&amp;Correct Another / admin-submit)</li>
- *   <li>{@link AddThirdPartyPaymentController} —
- *       {@code billing/CA/ON/Add3rdPartyPayment} (record a 3rd-party
- *       payment or refund)</li>
- * </ul>
- *
- * <p>Pre-refactor, this class held all five concerns (gate, assemble,
- * updateInvoice, add3rdPartyPayment, plus three private helpers) and
- * dispatched on a {@code request.getParameter("method")} string switch
- * — 753 lines. The current shape is a 90-line view-only gate; mutation
- * logic lives in {@link BillingCorrectionService}, called from the two
- * sibling action classes above.</p>
+ * The correction of an Ontario bill: the page, and the two ways to save it. Whether the user may correct this bill, and
+ * whether the bill is still the one that the page showed, is for {@link BillingCorrectionService} to check.
  *
  * @since 2026-04-25
  */
-@PageController
-public class BillingCorrectionController extends PageSupport {
-    private final BillingOnCorrectionViewModelAssembler assembler;
+@Controller
+public class BillingCorrectionController {
 
-    public BillingCorrectionController(BillingOnCorrectionViewModelAssembler assembler) {
-        this.assembler = assembler;
+    private static final String PAGE = "billing/CA/ON/billingONCorrection";
+
+    private final BillingOnCorrectionViewModelAssembler form;
+    private final BillingCorrectionService bills;
+
+    public BillingCorrectionController(BillingOnCorrectionViewModelAssembler form, BillingCorrectionService bills) {
+        this.form = form;
+        this.bills = bills;
     }
 
+    /** The bill of {@code billing_no} or {@code claim_no}; without them the page only asks for a number. */
     @GetMapping("/billing/CA/ON/BillingONCorrection")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("correctionModel", form.assemble(request, user));
+        return PAGE;
+    }
 
-        // Build the view model and render the form.
-        request.setAttribute("correctionModel", assembler.assemble(request, loggedInInfo));
-        return SUCCESS;
+    /**
+     * Saves the correction and closes the window. Administration shows the page in a frame that nobody can close; its form
+     * sends {@code adminSubmit}, and the page stays, says that the bill is saved and asks for the next number.
+     */
+    @PostMapping(value = "/billing/CA/ON/UpdateBillingONCorrection", params = "submit!=Save&Correct Another")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String save(@RequestParam(name = "xml_billing_no", defaultValue = "") String billNo,
+                       @RequestParam(name = "adminSubmit", required = false) String administration,
+                       HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
+        return save(billNo, administration == null, request, response, user, model);
+    }
+
+    /** Saves the correction and asks for the number of the next bill. */
+    @PostMapping("/billing/CA/ON/UpdateBillingONCorrectionCorrectAnother")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String saveAndCorrectAnother(@RequestParam(name = "xml_billing_no", defaultValue = "") String billNo,
+                                        HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+                                        Model model) {
+        return save(billNo, false, request, response, user, model);
+    }
+
+    private String save(String billNo, boolean closeWindow, HttpServletRequest request, HttpServletResponse response,
+                        LoggedInInfo user, Model model) {
+        if (billNo.isEmpty()) {
+            return show(request, user, model);
+        }
+        try {
+            bills.updateInvoice(user, request);
+        } catch (BillingCorrectionRefusedException refused) {
+            // Nothing of the correction is saved. Any other BillingValidationException gets the general page of the module.
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            response.setHeader("Cache-Control", "no-store");
+            model.addAttribute("correctionRefusalKey", refused.messageKey());
+            model.addAttribute("correctionRefusalArgument", refused.argument());
+            // The service has read the number before it could refuse, so this cannot fail.
+            model.addAttribute("correctionBillingNo", Integer.valueOf(billNo));
+            return "billing/CA/ON/billingCorrectionRefused";
+        }
+        return closeWindow ? "forward:/close.html"
+                : CommittedBillingView.render(form, request, response, user, billNo, PAGE);
     }
 }

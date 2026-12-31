@@ -31,12 +31,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // ViewBillingCodeSearchController enforces _billing r and assembles the
-    // view model with the BillingServiceDao lookup + nameF validation
-    // the JSP body used to perform inline. Defensive fallback: empty stub
-    // if forwarded here without the canonical action.
-    %>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
@@ -76,8 +70,10 @@
     </tr>
 </table>
 <form name="servicecode" id="servicecode" method="post"
-      action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeUpdate">
-    <table width="600" border="1">
+      action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeConfirm">
+    <c:if test="${codeSearchModel.hasNameFRaw}"><input type="hidden" name="nameF" value="<carlos:encode value='${codeSearchModel.nameFRaw}' context='htmlAttribute'/>"/></c:if>
+</form>
+    <table id="servicecodes" width="600" border="1">
         <tr bgcolor="#CCCCFF">
             <td width="12%"><b><font face="Arial, Helvetica, sans-serif"
                                      size="2">Code</font></b></td>
@@ -89,15 +85,15 @@
             <c:set var="__color" value="${__rowStatus.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}"/>
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" name="code_<carlos:encode value='${__row.code}' context='htmlAttribute'/>" <c:if test="${__row.preChecked}">checked</c:if>>
+                                  size="2"><input type="checkbox" form="servicecode" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>" <c:if test="${__row.preChecked}">checked</c:if>>
                 <carlos:encode value="${__row.code}" context="html"/>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="hidden" name="codedesc_<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
-                                                  value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>"><input type="text" name="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
-                                                                                value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>" size="50"><input
-                    type="submit"
-                    name="update" value="update <carlos:encode value='${__row.code}' context='htmlAttribute'/>"></font></td>
+                                  size="2"><form method="post" action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeUpdate"><input
+                    type="hidden" name="code" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><input
+                    type="text" name="description" aria-label="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"
+                    value="<carlos:encode value='${__row.description}' context='htmlAttribute'/>" size="50"><input
+                    type="submit" value="update <carlos:encode value='${__row.code}' context='htmlAttribute'/>"></form></font></td>
         </tr>
         </c:forEach>
 
@@ -116,9 +112,8 @@
         </script>
         </c:if>
     </table>
-    <input type="submit" name="update" value="Confirm"><input
+    <input type="submit" form="servicecode" value="Confirm"><input
         type="button" name="cancel" value="Cancel"
-        onclick="javascript:window.close()"> <c:if test="${codeSearchModel.hasNameFRaw}"><input type="hidden" name="nameF" value="<carlos:encode value='${codeSearchModel.nameFRaw}' context='htmlAttribute'/>"/></c:if>
-</form>
+        onclick="javascript:window.close()">
 </body>
 </html>

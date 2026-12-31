@@ -377,7 +377,7 @@
             var d = elementName;
             t0 = escape("document.forms[0].elements[\'" + d + "\'].value");
             t1 = escape("document.forms[0].elements[\'" + name2 + "\'].value");
-            awnd = rs('att', (billingContextPath + '/billing/CA/ON/ViewSearchRefDoc?param=' + t0 + '&param2=' + t1 + '&submit=Search&keyword=' + document.forms[0].elements[name2].value), 1000, 800, 1);
+            awnd = rs('att', (billingContextPath + '/billing/CA/ON/ViewSearchRefDoc?param=' + t0 + '&param2=' + t1 + '&keyword=' + encodeURIComponent(document.forms[0].elements[name2].value)), 1000, 800, 1);
             //awnd.focus();
         }
 
@@ -539,8 +539,8 @@
         function prepareBack() {
             document.forms[0].services_checked.value = "<carlos:encode value='${formModel.requestContext.requestParamEchoes["services_checked"]}' context='javaScript'/>";
             if (document.forms[0].services_checked.value == "") document.forms[0].services_checked.value = 0;
-            // Use the relative URL (path + query) — BillingOnSaveController's open-redirect
-            // guard rejects absolute URLs (must start with "/", not "//"). Sending
+            // Use the relative URL (path + query): the save goes back only to an address of this server and
+            // rejects absolute URLs (must start with "/", not "//"). Sending
             // location.href here previously triggered a "Rejected url_back parameter"
             // WARN and the post-save redirect lost the form context.
             document.forms[0].url_back.value = location.pathname + location.search;

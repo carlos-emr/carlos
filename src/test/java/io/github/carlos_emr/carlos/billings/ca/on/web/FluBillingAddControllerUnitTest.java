@@ -22,194 +22,86 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.commn.model.BillingService;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billings.ca.on.service.FluBillingPersistenceService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for {@link FluBillingAddController} pinning the gate contract after
- * the conversion from {@code SpringUtils.getBean} field-init to constructor
- * injection.
- *
- * <p>Covered:
- * <ul>
- *   <li>GET request → 405 with {@code Allow: POST}</li>
- *   <li>missing session → {@code SecurityException} before {@code hasPrivilege}</li>
- *   <li>missing privilege → {@code SecurityException}</li>
- *   <li>the bill creator is the session provider, never the posted {@code doccreator} (#7154 F7)</li>
- * </ul>
- *
- * @since 2026-04-29
- */
-@DisplayName("FluBillingAddController")
 @Tag("unit")
 @Tag("billing")
-class FluBillingAddControllerUnitTest extends CarlosUnitTestBase {
+@DisplayName("The bill for a flu shot")
+class FluBillingAddControllerUnitTest {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private AutoCloseable mockitoCloseable;
+    private static final String ADDRESS = "/billing/CA/ON/specialtyBilling/fluBilling/DbAddFluBilling";
 
-    @Mock
-    private SecurityInfoManager mockSecurityInfoManager;
+    private final FluBillingPersistenceService bills = mock(FluBillingPersistenceService.class);
+    private final FluBillingAddController controller = new FluBillingAddController(bills);
 
-    @Mock
-    private BillingDao mockBillingDao;
-
-    @Mock
-    private BillingDetailDao mockBillingDetailDao;
-
-    @Mock
-    private BillingServiceDao mockBillingServiceDao;
-
-    @Mock
-    private io.github.carlos_emr.carlos.billings.ca.on.service.FluBillingPersistenceService mockFluBillingPersistenceService;
-
-    @Mock
-    private LoggedInInfo mockLoggedInInfo;
-
-    private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
-
-    @BeforeEach
-    void setUp() {
-        mockitoCloseable = MockitoAnnotations.openMocks(this);
-
-        mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
-
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(true);
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (mockitoCloseable != null) mockitoCloseable.close();
-    }
-
-    private FluBillingAddController newAction() {
-        return new FluBillingAddController(
-                mockBillingDao, mockBillingDetailDao, mockBillingServiceDao,
-                mockFluBillingPersistenceService);
+    private PageServletFixture servlet() {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        return PageServletFixture.with(rights, FluBillingAddController.class, () -> controller);
     }
 
     @Test
-    void shouldReturn405WithAllowHeader_whenMethodIsGet() throws Exception {
-        mockRequest.setMethod("GET");
+    void shouldNeedTheRightToChangeBillingSettings_forTheBill() {
+        DeclaredRights.assertNeeds(controller, "save", "w", "_admin.billing");
+    }
 
-        FluBillingAddController action = newAction();
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldSayWhetherTheBillWasSaved_byItsProviderWhoIsSignedIn(boolean saved) throws Exception {
+        when(bills.save(any(), eq("999998"))).thenReturn(saved);
+        try (PageServletFixture pages = servlet()) {
+            MockHttpServletRequest request = pages.signedIn("POST", ADDRESS);
+            request.setParameter("functionid", "101");
+            request.setParameter("doccreator", "spoofed");
 
-        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
+            var response = pages.send(request);
+
+            assertThat(response.getForwardedUrl())
+                    .isEqualTo("/WEB-INF/jsp/billing/CA/ON/specialtyBilling/fluBilling/dbAddFluBilling.jsp");
+            assertThat(request.getAttribute("billSaved")).isEqualTo(saved);
+        }
+        ArgumentCaptor<FluBillForm> form = ArgumentCaptor.forClass(FluBillForm.class);
+        verify(bills).save(form.capture(), eq("999998"));
+        assertThat(form.getValue().functionid()).isEqualTo(101);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldSaveNothing_whenTheRequestIsNoPost(String method) throws Exception {
+        try (PageServletFixture pages = servlet()) {
+            var response = pages.send(pages.signedIn(method, ADDRESS));
+
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
+        verifyNoInteractions(bills);
     }
 
     @Test
-    void shouldCheckPrivilegeBeforePostMethodGate_whenMethodIsGet() {
-        mockRequest.setMethod("GET");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(false);
+    void shouldNameNoValue_whenTheFormIsLogged() {
+        FluBillForm form = new FluBillForm(101, "FAKE,Patient", "9876543225", "2026-01-01", "F", "ON", "FAKE", "1",
+                "123456##999998", "1", 1, "1", 0, "2026-10-05", "09:00", "2026-10-05", "G590A", "896", "O", "00");
 
-        FluBillingAddController action = newAction();
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.billing");
-    }
-
-    @Test
-    void shouldThrowSecurityException_whenSessionMissing() {
-        mockRequest.setMethod("POST");
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(null);
-
-        FluBillingAddController action = newAction();
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.billing)");
-    }
-
-    @Test
-    void shouldThrowSecurityException_whenLackingPrivilege() {
-        mockRequest.setMethod("POST");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(false);
-
-        FluBillingAddController action = newAction();
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.billing");
-    }
-
-    // --- #7154 F7: the creator is the session provider, not a request parameter ---
-
-    private Billing postFluBill() throws Exception {
-        mockRequest.setMethod("POST");
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        mockRequest.setParameter("functionid", "101");
-        mockRequest.setParameter("svcCode", "G590A");
-        mockRequest.setParameter("providers", "123456##999998");
-        mockRequest.setParameter("clinicNo", "1");
-        mockRequest.setParameter("appointment_no", "0");
-        BillingService fee = new BillingService();
-        fee.setValue("12.34");
-        when(mockBillingServiceDao.findByServiceCode("G590A")).thenReturn(java.util.List.of(fee));
-
-        assertThat(newAction().execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo(PageSupport.SUCCESS);
-
-        ArgumentCaptor<Billing> saved = ArgumentCaptor.forClass(Billing.class);
-        verify(mockFluBillingPersistenceService).persistFluBilling(saved.capture(), any());
-        return saved.getValue();
-    }
-
-    @Test
-    void shouldRecordTheSessionProviderAsCreator_whenDoccreatorIsPosted() throws Exception {
-        mockRequest.setParameter("doccreator", "spoofed");
-
-        assertThat(postFluBill().getCreator()).isEqualTo("999998");
-    }
-
-    @Test
-    void shouldRecordTheSessionProviderAsCreator_whenDoccreatorIsAbsent() throws Exception {
-        assertThat(postFluBill().getCreator()).isEqualTo("999998");
+        assertThat(form).hasToString("FluBillForm");
     }
 }

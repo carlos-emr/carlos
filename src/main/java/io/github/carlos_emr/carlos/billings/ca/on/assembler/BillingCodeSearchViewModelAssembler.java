@@ -21,12 +21,17 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCodeSearchViewModel;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingCodeSelectionViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.IchppccodeDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
@@ -117,6 +122,15 @@ public class BillingCodeSearchViewModelAssembler {
             rows.add(new BillingCodeSearchViewModel.CodeRow(code, desc, false));
         }
         return finalize(rows, null);
+    }
+
+    /** The first three ticked codes, in capitals. */
+    // FindSecBugs IMPROPER_UNICODE: the codes are letters and digits of the fee schedule, written in capitals on a bill; not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "the codes are letters and digits of the fee schedule, written in capitals on a bill; not a security or authorization decision")
+    public BillingCodeSelectionViewModel assembleSelection(List<String> selected, String nameF) {
+        List<String> codes = Stream.concat(Objects.requireNonNullElse(selected, List.<String>of()).stream(), Stream.of("", "", ""))
+                .limit(3).map(code -> code.toUpperCase(Locale.ROOT)).toList();
+        return new BillingCodeSelectionViewModel(codes.get(0), codes.get(1), codes.get(2), validateNameF(nameF));
     }
 
     private BillingCodeSearchViewModel finalize(List<BillingCodeSearchViewModel.CodeRow> rows, String nameF) {

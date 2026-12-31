@@ -31,14 +31,9 @@ import java.util.List;
  * OHIP-extract simulation admin form.
  *
  * <p>Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulationController})
- * and exposed to the JSP as request attribute {@code simulationModel}.</p>
- *
- * <p>The simulation HTML preview is built when
- * {@code submit=Create Report} is posted; otherwise the field is empty
- * and the JSP renders only the form.</p>
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler}
+ * and exposed to the JSP as request attribute {@code simulationModel}. The preview is
+ * empty until a report is asked for; the JSP then renders only the form.</p>
  *
  * @since 2026-04-25
  */

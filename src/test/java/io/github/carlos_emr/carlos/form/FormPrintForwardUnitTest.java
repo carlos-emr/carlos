@@ -93,10 +93,8 @@ class FormPrintForwardUnitTest extends CarlosUnitTestBase {
     /**
      * The token appended to the form's own action instead of assigned to the field.
      *
-     * <p>Matched only on a line that also names {@code .action}, because {@code submit=} appears in
-     * URLs for other endpoints too — {@code formConsultant.jsp} builds a referring-doctor search
-     * against {@code /billing/CA/ON/ViewSearchRefDoc?...&submit=Search}, which this action never
-     * sees and no result here is declared for.</p>
+     * <p>Matched only on a line that also names {@code .action}, because {@code submit=} may appear in
+     * addresses of other pages too, which this action never sees and no result here is declared for.</p>
      */
     private static final Pattern SUBMIT_IN_ACTION = Pattern.compile("[?&]submit=([A-Za-z]+)");
 

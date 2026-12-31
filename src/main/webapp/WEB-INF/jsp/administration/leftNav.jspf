@@ -199,11 +199,11 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<li><a href="${ctx}/billing/CA/ON/ViewBillingOHIPsimulation?html=" class="contentLink"><fmt:message key="admin.admin.btnSimulationOHIPDiskette"/></a></li>
 
 					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingOHIPreport"><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingONMRI"><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
 					</security:oscarSec>
 					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
 					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingCorrection?admin&billing_no="><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
+						class="xlink" rel="${ctx}/billing/CA/ON/BillingONCorrection?admin&billing_no="><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
 					<li><a href='javascript:void(0);'
 						class="xlink" rel="${ctx}/billing/CA/ON/BatchBill?service_code=all"><fmt:message key="admin.admin.btnBatchBilling"/></a></li>
 					</security:oscarSec>
@@ -238,12 +238,12 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					</oscar:oscarPropertiesCheck>
 					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}<%= oscarVariables.getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA") %>"><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewGenRA"><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
 					</security:oscarSec>
 					<!--  li><a href='javascript:void(0);' onclick ='popupPage(600,1000,"${ctx}/billing/CA/ON/billingOBECEA.jsp");return false;'><fmt:message key="admin.admin.btnEDTBillingReportGenerator"/></a></li-->
 					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
 					<li><a href='javascript:void(0);'
-						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillStatus"><fmt:message key="admin.admin.invoiceRpts"/></a></li>
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingONStatus"><fmt:message key="admin.admin.invoiceRpts"/></a></li>
 		                        <li><a href='javascript:void(0);'
 		                                class="xlink" rel="${ctx}/billing/CA/ON/endYearStatement"><fmt:message key="admin.admin.endYearStatement"/></a></li>
 					</security:oscarSec>

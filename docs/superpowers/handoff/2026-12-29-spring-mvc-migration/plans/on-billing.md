@@ -17,7 +17,7 @@ Binding: `docs/billing-ontario-module.md` (layers, POST for writes, GET and POST
 3. **Functions without a page** ("Add Batch Billing", "Add INR", flu billing) and the deletion of a payment keep their POST addresses, get no button, and are findings for the maintainers. Without "Add Batch Billing" the batch
    list stays empty for ever; the texts of the missing pages are still in the message files.
 4. **British Columbia twin** of the address editor: the shared code is in `BillingThirdPartyService` and an assembler (done).
-5. `BillingONCorrection` accepts a POST again (405 today, against the module document). `billing?billRegion=on` in lower case: accept both cases and amend rule 3 of section 4 of the module document.
+5. `BillingONCorrection` stays GET: after the alias has gone, only links and a GET form open it. `billing?billRegion=on` in lower case: accept both cases and amend rule 3 of section 4 of the module document.
    "Back to Edit" of the review page posts the bill text to `/billing/CA/ON/billingView`, so firewall rules 1099 and 1134 must name that address as well. Each with an entry in the list of differences.
 6. **Rights stay exactly as they are**, also where they look uneven. Refusal texts take the `Locale` argument of the handler.
 7. The defects of section 6 are repaired with the class they lie in, each with a test and an entry in the list of differences, except the ones marked "found, not changed".
@@ -64,8 +64,10 @@ Order: batch → save and review → hospital bill → correction → files → 
 
 | class | goes to |
 |---|---|
-| BillingOnSave, BillingShortcutPg2Save | `BillingEntryController.save`, `.saveHospitalBill` |
-| BillingCorrection, BillingCorrectionReview, -Valid, -Submit, UpdateBillingOnCorrection | `BillingCorrectionController`: show, review, validate, submit, update |
+| BillingOnSave | `BillingEntryController.save` (done) |
+| BillingShortcutPg2Save | `HospitalBillController` (done) |
+| BillingCorrection, UpdateBillingOnCorrection | `BillingCorrectionController` (done) |
+| BillingCorrectionReview, -Valid, -Submit | `BillingCorrectionReviewController`: the older correction, which writes other tables (done) |
 | BillingCodeUpdate, BillingDiagUpdate, BillingResearchCodeUpdate | `BillingOnCodeSearchController.updateServiceCodes`, `.updateDiagnoses`, … |
 | ViewBillingOhipSimulation | `OhipClaimFileController.showSimulation` |
 | ViewGenRa | `RemittanceAdviceController.showOldReport` |
@@ -107,7 +109,7 @@ The joined controllers are `BillingEntryController`, `BillingHistoryController`,
 | `on/service/OhipClaimFileService.java:563,595` | links inside the generated report | stay (address unchanged) |
 | `on/service/BillingShortcutPg2Service.java:904-930` | address of page 1 for the next bill | stays |
 | `ON/billingONMRI.jsp:87,239`, `ON/onGenRA.jsp:184-204`, `ON/billingONHistory.jsp:72-73` | `carlosPostForm`/form action by script | stay; `dboperation: 'delete_bill'` goes |
-| `jsp/admin/admin.jsp:377`, `jsp/administration/leftNav.jspf:240`, `ON/onGenRAsettle.jsp:45`, `ON/onGenRAsettle35.jsp:44` | property `RA_FORWORD` | stays (frozen) |
+| `jsp/admin/admin.jsp:377`, `jsp/administration/leftNav.jspf:240`, `ON/onGenRAsettle.jsp:45`, `ON/onGenRAsettle35.jsp:44` | property `RA_FORWORD` | done: they name `/billing/CA/ON/ViewGenRA`, and the property is not read any more |
 
 Shared with pages of other modules: the window `ViewSearchRefDoc` is opened by `jsp/form/formConsultant.jsp:440` (sends `submit=Search`), `js/demographic/record-navigation.js:235`,
 `js/demographic/registration.js:180`, `jsp/demographic/demographiceditdemographic.js.jsp:224`; `ViewBillingDigSearch` by `js/providerPreferences.js:207`, `jsp/provider/providerDefaultDxCode.jsp:56`,
@@ -156,7 +158,7 @@ rule 1134 `…/(?:BillingONSave|BillingONSaveAddAnother|BillingONSavePrint|Billi
   (`documentBean`), DocumentErrorReportUpload → billingLreport (`filename`), ViewGenReport → ViewGenGroupReport → ViewBillingONMRI (`skippedProviders`). The last three stay forwards.
 - **Targets of a forward keep the method of the request**, so they need GET and POST: `billingView`, `billingShortcutPg1View`, `billingLreport`, `ViewBillingONMRI`, `ViewBillingONNewReport`,
   `ViewBillingONStatus`, `ViewOnGenRA`, `BillingONCorrection`, `billingON3rdPayments`, `ViewBillingOHIPsimulation`; `ViewGenRADesc` (from `ApplyPractitionerPremium`, British Columbia) stays POST.
-- **Session attribute for a servlet:** `ohipdownload` (`web/ViewBillingOnMriController.java:125`), read by `OscarDownload`: stays.
+- **Session attribute for a servlet:** `ohipdownload`, read by `OscarDownload`: gone, the download has the address `OhipFileDownload`.
 - **Writes by DAO in a controller** (against the layer rule; into the service that exists): CreatePaymentType, UpdatePaymentType, RemovePaymentType, BillingDeleteNoAppt, BillingDeleteWithoutNo,
   BillingDeleteWithBillNo, ViewInrBillingGeneration (also writes `<script>self.close()` itself), ViewOnInrBillingGeneration, BatchBill `add`.
 - **JSON written by hand:** the three payment-type controllers and the three `…Ajax` controllers. **Unused collaborators:** `demographicCustDao` (:91) and `errorReportService` (:94) of the report upload.

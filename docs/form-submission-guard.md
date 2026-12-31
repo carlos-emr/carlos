@@ -146,8 +146,8 @@ above (`ProviderAddSubmission`):
 The Ontario invoice's payments window (`billing/CA/ON/billingON3rdPayments`) uses
 `BILLING_ON_PAYMENT`, bound to the invoice number. Before it, a second click of Save, a resend
 after a lost response, or Save followed by Save & settle on the same page recorded the payment
-again and added it to the invoice's paid total again. `listPayments` issues the token and
-`savePayment` claims it once the invoice number parses. The window posts by AJAX and reads a
+again and added it to the invoice's paid total again. The window is drawn with the token, and
+`billingON3rdPaymentsSave` claims it. The window posts by AJAX and reads a
 JSON answer, so the verdicts are answered in that shape: `ALREADY_SAVED` writes nothing and
 answers `{"ret":0}` like the first save, and `IN_PROGRESS`, `UNCONFIRMED` and `STALE` answer
 `{"ret":1}` with the `global.formSubmission.*` text (`FormSubmissionGuard.messageKey`) instead of
@@ -174,7 +174,8 @@ invoice: the entry page records a digest of the invoice header and its detail ro
 made to a row in place counts too), and the submit locks the invoice row and refuses the
 correction if the digest has changed. `update_date` holds only a day, so it cannot show this.
 
-The Ontario bill correction (`billing/CA/ON/UpdateBillingONCorrection`, #7154 A18) checks the
+The Ontario bill correction (`billing/CA/ON/UpdateBillingONCorrection` and
+`UpdateBillingONCorrectionCorrectAnother`, #7154 A18) checks the
 stored bill the same way, without a submission token. The correction page posts
 `correctionVersion`, a digest computed by `BillingOnCorrectionVersion` when the page renders:
 the header fields the save writes, every line of the bill (deleted lines included, in id order)
@@ -187,16 +188,22 @@ payment extension rows, so a payment recorded in the Payments window while the p
 not a conflict. A post with no `correctionVersion` (a page opened before the check existed) is
 saved unchecked. The legacy `BillingCorrectionSubmit` route is not covered.
 
+The Ontario hospital bill (`billing/CA/ON/BillingShortcutPg2Save` and `BillingShortcutPg2SaveAndBack`) uses
+`BILLING_ON_HOSPITAL_SAVE`, bound to the patient. The confirmation (`billingShortcutPg2.jsp`) issues the token each time it
+is shown. `BillingShortcutPg2Service.save` writes the claims of all service dates in one transaction and calls
+`claim.storageStarted()` first. A repeat writes nothing and ends as the first post did. `ABSENT` is saved, as for the bill
+review.
+
 INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
 #7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
-for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both generate
-actions refuse `GET`/`HEAD` before they claim it, and refuse `ABSENT` as `STALE` (HTTP 409), since
-every rendering carries a token. A repeat of a billed rendering bills nothing and ends as the first
-post did: the legacy action closes the window, the Ontario claim action redirects to the report.
-The run is now one `TransactionTemplate` that calls `claim.storageStarted()` first; it used to
-commit each row on its own. Inside it the selected rows are locked (`BillingInrDao.findForUpdate`)
-in ascending id order, so two runs over the same rows queue rather than deadlock.
-Each successful run records the INR source row and service date in the same transaction as the bills. Both generation routes check these receipts and the
+for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both addresses
+refuse `ABSENT` as `STALE` (HTTP 409), since every rendering carries a token. A repeat of a billed
+rendering bills nothing and ends as the first post did: `ViewInrGenINRbilling` closes the window,
+`ViewInrOnGenINRbilling` goes back to the report. `InrBatchBillingService` bills all rows in one
+transaction, which calls `claim.storageStarted()` first. Inside it the selected rows are locked
+(`BillingInrDao.findForUpdate`) in ascending id order, so two runs over the same rows queue rather
+than deadlock. Each successful run records the INR source row and service date in the same
+transaction as the bills. Both addresses check these records and the
 row's recorded Last Bill Date. If any row was already billed for the requested date, the
 whole batch is refused: nothing is written, the response is HTTP 409,
 and the page is shown again with a banner (`billing.inr.alreadyBilledRows`) that counts the rows.
@@ -254,7 +261,7 @@ otherwise refuse the repeat as a duplicate of the patient it just created.
 2. Render the token into the form as `FormSubmissionGuard.PARAMETER`. In a scriptlet page, encode
    the token for the HTML attribute: `<carlos:encode ... context="htmlAttribute"/>` or
    `SafeEncode.forHtmlAttribute(...)`. A page with a view model can get it as a model attribute
-   instead (see `ViewBillingOnReviewController`). A page that echoes every request parameter back
+   instead (see `BillingEntryController`). A page that echoes every request parameter back
    (the Ontario bill review) must skip `carlosFormSubmission`.
 3. In the `@PostMapping` handler, call `attempt()` first, after any right it checks itself. Handle
    the verdicts as in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and

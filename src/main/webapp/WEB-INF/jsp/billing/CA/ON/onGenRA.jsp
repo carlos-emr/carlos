@@ -22,7 +22,8 @@
 --%>
 <%--
   Purpose: Supports onGenRA in the Ontario billing workflow.
-  Expected request model data includes: onGenRAModel.
+  Expected request model data includes: onGenRAModel; after an upload also actionErrors, raImportFailed,
+  raImportOutcome, raInboxCopyFailed, raInboxNameTaken and the raAlreadyImported values (RaUploadController).
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
@@ -31,13 +32,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="documentBean" class="io.github.carlos_emr.DocumentBean" scope="request"/>
-<%
-    // Defensive top-of-page model resolver. The canonical entrypoint is
-    // billing/CA/ON/ViewOnGenRA which assembles the model up front; any
-    // forward that lands here directly gets the privilege check + assembler
-    // re-run inline so the body can stay 100% EL.
-    %>
 <fmt:setBundle basename="oscarResources"/>
 <html>
 <head>
@@ -94,10 +88,12 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <h3><fmt:message key="admin.admin.btnBillingReconciliation"/></h3>
 
-<%-- Surface RA-import failures so the operator doesn't see a clean page
-     when the import service silently rolled back. The controller sets
-     `raImportFailed=true` on the request when OnRaImportService
-     returned false (file unreadable / parse failure). --%>
+<%-- The form was refused before a file was read, for example because the file is too large. --%>
+<c:if test="${not empty actionErrors}">
+    <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/></div>
+</c:if>
+<%-- Without this the operator would see a clean list after an import that was rolled back,
+     or after a file that could not be stored. --%>
 <c:if test="${raImportFailed}">
     <c:choose>
         <c:when test="${raImportOutcome eq 'IMPORT_BUSY'}">
@@ -114,7 +110,7 @@
         </c:otherwise>
     </c:choose>
 </c:if>
-<%-- DocumentUploadServlet sets `raInboxCopyFailed=true` when an uploaded file was
+<%-- raInboxCopyFailed: an uploaded file was
      stored for import but its copy for Ministry file management (ONEDT_INBOX)
      could not be made. The import is unaffected, so this is a warning. --%>
 <c:if test="${raInboxCopyFailed}">
@@ -124,7 +120,7 @@
         details. Copy it there yourself if you manage Ministry files in CARLOS.
     </div>
 </c:if>
-<%-- DocumentUploadServlet sets `raInboxNameTaken=true` when an uploaded file was
+<%-- raInboxNameTaken: an uploaded file was
      stored for import but the Ministry inbox (ONEDT_INBOX) already holds a different
      file under the same name. Nothing was written there: a copy under another name
      would import this RA a second time from the MOH files page, and a copy over the
@@ -137,7 +133,7 @@
         MOH files page first if it has not been imported.
     </div>
 </c:if>
-<%-- OnRaImportService sets raAlreadyImported when it rolls back a confirmed or possible
+<%-- raAlreadyImported: the import was rolled back, because the file is a confirmed or possible
      copy of an imported remittance advice. The banner identifies the prior file. --%>
 <c:if test="${raAlreadyImported}">
     <div class="alert alert-warning" role="alert">

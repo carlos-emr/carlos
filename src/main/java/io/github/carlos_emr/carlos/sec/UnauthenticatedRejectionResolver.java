@@ -53,6 +53,7 @@ public final class UnauthenticatedRejectionResolver {
             "/patientlistbyappt",
             "/servlet/BackupDownload",
             "/servlet/OscarDownload",
+            "/billing/CA/ON/OhipFileDownload",
             "/contentRenderingServlet",
             "/imageRenderingServlet",
             "/eform/createpdf",

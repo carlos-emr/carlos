@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import java.util.List;
 
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -68,15 +69,14 @@ class BillingClaimSubmissionServiceMultisiteUnitTest extends CarlosUnitTestBase 
     void setUp() {
         previousMultisites = CarlosProperties.getInstance().getProperty("multisites");
         CarlosProperties.getInstance().setProperty("multisites", "on");
-        service = new BillingClaimSubmissionService(mock(BillingOnClaimPersister.class),
-                mock(BillingOnLookupService.class), mock(BillingServiceDao.class));
         Demographic patient = new Demographic();
         patient.setDemographicNo(123);
         patient.setLastName("Doe");
         patient.setFirstName("Jane");
         DemographicManager patientManager = mock(DemographicManager.class);
         when(patientManager.getDemographic(any(), eq(123))).thenReturn(patient);
-        registerMock(DemographicManager.class, patientManager);
+        service = new BillingClaimSubmissionService(mock(BillingOnClaimPersister.class),
+                mock(BillingOnLookupService.class), mock(BillingServiceDao.class), new BillingPatientNameLoader(patientManager));
     }
 
     @AfterEach

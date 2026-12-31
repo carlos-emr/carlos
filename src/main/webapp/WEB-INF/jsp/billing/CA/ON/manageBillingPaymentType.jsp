@@ -27,9 +27,7 @@
 --%>
 <%--
     manageBillingPaymentType.jsp (view) - Ontario billing payment type list.
-    Rendered by PaymentTypeController#listAllType which exposes
-    ${paymentTypeList}. _billing w privilege is enforced upstream.
-    Pure presentation here.
+    Shows ${paymentTypeList}.
     @since 2001
 --%>
 <!DOCTYPE html>

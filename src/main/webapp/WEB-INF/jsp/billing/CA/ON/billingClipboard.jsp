@@ -27,8 +27,7 @@
 --%>
 <%--
     Ontario Billing clipboard popup. Two free-text textareas posted to
-    ViewPrintBillingClipboard for a print-preview render. Pure presentation,
-    no model lookups; ViewBillingClipboardController enforces _billing r.
+    ViewPrintBillingClipboard for a print-preview render.
 
     @since 2006
 --%>

@@ -25,7 +25,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
 
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 /**
  * Immutable view model for {@code manageBillingform.jsp} and its three included
@@ -48,8 +47,6 @@ import java.util.Map;
  *       service tab</li>
  *   <li>{@code currentServiceTypeName} — last-seen service group name (used by
  *       hidden {@code type} field)</li>
- *   <li>{@code requestParamEchoes} — request-parameter passthroughs the JSP
- *       echoes inline</li>
  * </ul>
  *
  * @since 2026-04-25
@@ -87,8 +84,6 @@ public final class ManageBillingFormViewModel {
     private final List<ServiceGroup> serviceGroups;
     private final String currentServiceTypeName;
     private final List<UniqueServiceTypeRow> uniqueServiceTypes;
-    private final boolean uniqueServiceTypesLoaded;
-    private final Map<String, String> requestParamEchoes;
 
     private ManageBillingFormViewModel(Builder b) {
         this.clinicView = BillingViewStrings.nullToEmpty(b.clinicView);
@@ -106,9 +101,6 @@ public final class ManageBillingFormViewModel {
         this.currentServiceTypeName = BillingViewStrings.nullToEmpty(b.currentServiceTypeName);
         this.uniqueServiceTypes = b.uniqueServiceTypes == null
                 ? Collections.emptyList() : List.copyOf(b.uniqueServiceTypes);
-        this.uniqueServiceTypesLoaded = b.uniqueServiceTypesLoaded;
-        this.requestParamEchoes = b.requestParamEchoes == null
-                ? Collections.emptyMap() : Map.copyOf(b.requestParamEchoes);
     }
 
     public static Builder builder() { return new Builder(); }
@@ -123,9 +115,6 @@ public final class ManageBillingFormViewModel {
     public String getCurrentServiceTypeName() { return currentServiceTypeName; }
     public List<UniqueServiceTypeRow> getUniqueServiceTypes() { return uniqueServiceTypes; }
     /** True when the unique service-type lookup completed and rows can be rendered. */
-    public boolean isUniqueServiceTypesLoaded() { return uniqueServiceTypesLoaded; }
-    /** Request echoes support JSP hidden fields / banners without scriptlet reads from the raw request. */
-    public Map<String, String> getRequestParamEchoes() { return requestParamEchoes; }
 
     public static final class Builder {
         private String clinicView;
@@ -137,8 +126,6 @@ public final class ManageBillingFormViewModel {
         private List<ServiceGroup> serviceGroups;
         private String currentServiceTypeName;
         private List<UniqueServiceTypeRow> uniqueServiceTypes;
-        private boolean uniqueServiceTypesLoaded;
-        private Map<String, String> requestParamEchoes;
 
         public Builder clinicView(String v) { this.clinicView = v; return this; }
         public Builder reportAction(String v) { this.reportAction = v; return this; }
@@ -160,10 +147,6 @@ public final class ManageBillingFormViewModel {
         public Builder currentServiceTypeName(String v) { this.currentServiceTypeName = v; return this; }
         public Builder uniqueServiceTypes(List<UniqueServiceTypeRow> v) {
             this.uniqueServiceTypes = v == null ? null : List.copyOf(v); return this;
-        }
-        public Builder uniqueServiceTypesLoaded(boolean v) { this.uniqueServiceTypesLoaded = v; return this; }
-        public Builder requestParamEchoes(Map<String, String> v) {
-            this.requestParamEchoes = v == null ? null : Map.copyOf(v); return this;
         }
 
         public ManageBillingFormViewModel build() { return new ManageBillingFormViewModel(this); }

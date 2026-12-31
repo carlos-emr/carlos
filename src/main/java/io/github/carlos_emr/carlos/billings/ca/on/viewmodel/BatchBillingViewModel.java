@@ -27,25 +27,13 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Immutable view model for {@code billing/CA/ON/batchBilling.jsp}, the
- * provider/service-code-filtered batch-billing review page.
- *
- * <p>Bundles the provider dropdown, service-code dropdown, clinic-location
- * dropdown, and batch-bill rows the JSP renders, plus the user-no /
- * current-date / current-time hidden form values it forwards on submit.
- * Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController})
- * and exposed as request attribute {@code batchModel}.</p>
+ * What {@code billing/CA/ON/batchBilling.jsp} shows, under the name {@code batchModel}: the filters with their choices and
+ * the entries of the batch billing list that they leave.
  *
  * @since 2026-04-25
  */
 public final class BatchBillingViewModel {
 
-    private final String userNo;
-    private final String nowDate;
-    private final String nowTime;
     private final String defaultBillDate;
 
     private final String providerView;
@@ -56,16 +44,11 @@ public final class BatchBillingViewModel {
     private final List<String> serviceCodes;
     private final List<ClinicOption> clinicLocations;
 
-    private final boolean rowsAvailable;
     private final boolean filterApplied;
     private final List<Row> rows;
-    private final String refusalMessage;
     private final String refusedRowLabelKey;
 
     private BatchBillingViewModel(Builder b) {
-        this.userNo = BillingViewStrings.nullToEmpty(b.userNo);
-        this.nowDate = BillingViewStrings.nullToEmpty(b.nowDate);
-        this.nowTime = BillingViewStrings.nullToEmpty(b.nowTime);
         this.defaultBillDate = BillingViewStrings.nullToEmpty(b.defaultBillDate);
         this.providerView = BillingViewStrings.nullToEmpty(b.providerView);
         this.serviceCode = BillingViewStrings.nullToEmpty(b.serviceCode);
@@ -76,19 +59,14 @@ public final class BatchBillingViewModel {
                 : List.copyOf(b.serviceCodes);
         this.clinicLocations = b.clinicLocations == null ? Collections.<ClinicOption>emptyList()
                 : List.copyOf(b.clinicLocations);
-        this.rowsAvailable = b.rowsAvailable;
         this.filterApplied = b.filterApplied;
         this.rows = b.rows == null ? Collections.<Row>emptyList()
                 : List.copyOf(b.rows);
-        this.refusalMessage = BillingViewStrings.nullToEmpty(b.refusalMessage);
         this.refusedRowLabelKey = BillingViewStrings.nullToEmpty(b.refusedRowLabelKey);
     }
 
     public static Builder builder() { return new Builder(); }
 
-    public String getUserNo() { return userNo; }
-    public String getNowDate() { return nowDate; }
-    public String getNowTime() { return nowTime; }
     public String getDefaultBillDate() { return defaultBillDate; }
     public String getProviderView() { return providerView; }
     public String getServiceCode() { return serviceCode; }
@@ -97,25 +75,14 @@ public final class BatchBillingViewModel {
     public List<String> getServiceCodes() { return serviceCodes; }
     public List<ClinicOption> getClinicLocations() { return clinicLocations; }
     /** Whether there are any current or removed submitted rows to show. */
-    public boolean isRowsAvailable() { return rowsAvailable; }
+    public boolean isRowsAvailable() { return !rows.isEmpty(); }
     /** Whether any current row can be selected to submit or remove. */
     public boolean isSelectableRowsAvailable() {
         return rows.stream().anyMatch(row -> row.getRemovedSelectionNumber() == 0);
     }
-    /**
-     * {@code true} when the user submitted a non-default provider/service-code
-     * filter selection. Distinguishes "no rows match" (filterApplied=true,
-     * rowsAvailable=false) from "no filter yet" (filterApplied=false). The
-     * legacy JSP rendered different hint text in each case.
-     */
+    /** Whether the user has chosen a provider and a fee code. The page says something else when no row matches them. */
     public boolean isFilterApplied() { return filterApplied; }
     public List<Row> getRows() { return rows; }
-
-    /**
-     * Why the submitted batch was refused, nothing in it billed, when the form is shown again after a refusal; empty
-     * otherwise. The text names rows by count only, never by patient or fee code.
-     */
-    public String getRefusalMessage() { return refusalMessage; }
 
     /** The message key of the label beside each refused row ({@link Row#isRefused()}); empty when none are. */
     public String getRefusedRowLabelKey() { return refusedRowLabelKey; }
@@ -163,12 +130,6 @@ public final class BatchBillingViewModel {
         private final boolean selected;
         private final boolean refused;
         private final int removedSelectionNumber;
-
-        public Row(String checkboxValue, String demoName, String providerName, String serviceCode,
-                   String billingAmount, String diagnosticCode, String lastBilledDate) {
-            this(checkboxValue, demoName, providerName, serviceCode, billingAmount, diagnosticCode, lastBilledDate,
-                    false, false);
-        }
 
         /**
          * @param selected whether the row was ticked in a batch that was refused; the form shows it ticked again
@@ -219,9 +180,6 @@ public final class BatchBillingViewModel {
     }
 
     public static final class Builder {
-        private String userNo;
-        private String nowDate;
-        private String nowTime;
         private String defaultBillDate;
         private String providerView;
         private String serviceCode;
@@ -229,15 +187,10 @@ public final class BatchBillingViewModel {
         private List<ProviderOption> providers;
         private List<String> serviceCodes;
         private List<ClinicOption> clinicLocations;
-        private boolean rowsAvailable;
         private boolean filterApplied;
         private List<Row> rows;
-        private String refusalMessage;
         private String refusedRowLabelKey;
 
-        public Builder userNo(String v) { this.userNo = v; return this; }
-        public Builder nowDate(String v) { this.nowDate = v; return this; }
-        public Builder nowTime(String v) { this.nowTime = v; return this; }
         public Builder defaultBillDate(String v) { this.defaultBillDate = v; return this; }
         public Builder providerView(String v) { this.providerView = v; return this; }
         public Builder serviceCode(String v) { this.serviceCode = v; return this; }
@@ -245,10 +198,8 @@ public final class BatchBillingViewModel {
         public Builder providers(List<ProviderOption> v) { this.providers = v; return this; }
         public Builder serviceCodes(List<String> v) { this.serviceCodes = v; return this; }
         public Builder clinicLocations(List<ClinicOption> v) { this.clinicLocations = v; return this; }
-        public Builder rowsAvailable(boolean v) { this.rowsAvailable = v; return this; }
         public Builder filterApplied(boolean v) { this.filterApplied = v; return this; }
         public Builder rows(List<Row> v) { this.rows = v; return this; }
-        public Builder refusalMessage(String v) { this.refusalMessage = v; return this; }
         public Builder refusedRowLabelKey(String v) { this.refusedRowLabelKey = v; return this; }
 
         public BatchBillingViewModel build() { return new BatchBillingViewModel(this); }

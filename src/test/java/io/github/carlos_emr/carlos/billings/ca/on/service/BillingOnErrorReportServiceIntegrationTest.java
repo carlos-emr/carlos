@@ -146,8 +146,7 @@ public class BillingOnErrorReportServiceIntegrationTest extends CarlosTestBase {
     void shouldPersistStatusChange_whenRecordExists() {
         BillingONEAReport seeded = persistEAReport('N');
 
-        boolean updated = service.updateErrorReportStatus(
-                String.valueOf(seeded.getId()), "Y");
+        boolean updated = service.updateErrorReportStatus(seeded.getId(), "Y");
 
         assertThat(updated)
                 .as("updateErrorReportStatus should return true on a real row")
@@ -167,7 +166,7 @@ public class BillingOnErrorReportServiceIntegrationTest extends CarlosTestBase {
     @DisplayName("should return false and not throw when record id does not exist")
     void shouldReturnFalse_whenRecordIdDoesNotExist() {
         // No row seeded — pick an id that won't collide.
-        boolean updated = service.updateErrorReportStatus("999999999", "Y");
+        boolean updated = service.updateErrorReportStatus(999999999, "Y");
 
         assertThat(updated)
                 .as("updateErrorReportStatus must return false on a missing id "

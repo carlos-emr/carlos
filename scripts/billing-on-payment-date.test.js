@@ -42,7 +42,7 @@ async function openWindow(t) {
   page.on('dialog', dialog => { state.dialogs.push(dialog.message()); return dialog.accept(); });
   await page.route('**/*', route => {
     const { pathname } = new URL(route.request().url());
-    if (pathname === ROUTE && route.request().method() === 'POST') {
+    if (pathname === ROUTE + 'Save') {
       state.posts.push(new URLSearchParams(route.request().postData()));
       return route.fulfill({ json: { ret: 0 } });
     }
@@ -89,7 +89,7 @@ for (const button of ['saveBtn', 'saveAndSettleBtn']) {
       await reloaded;
       assert.equal(posts.length, 1);
       assert.equal(posts[0].get('paymentDate'), '2026-02-28');
-      assert.equal(posts[0].get('payment0'), '12.50');
+      assert.equal(posts[0].get('payment'), '12.50');
       assert.equal(posts[0].get('status'), button === 'saveBtn' ? null : 'S');
       assert.deepEqual(dialogs, ['Save payments successfully!']);
     });

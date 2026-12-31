@@ -33,7 +33,7 @@ import java.util.Map;
  * Immutable view model for {@code billingONStatus.jsp}.
  *
  * <p>Populated by
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnStatusController}
+ * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler}
  * and exposed as request attribute {@code statusModel}. Captures the request
  * parameter echoes + default-value resolution together with all rendering data
  * (provider list, multisite site/provider options, billing forms, visit

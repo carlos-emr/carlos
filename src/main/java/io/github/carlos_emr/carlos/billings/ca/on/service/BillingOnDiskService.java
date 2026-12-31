@@ -52,12 +52,10 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.springframework.beans.factory.ObjectFactory;
 /**
- * Shared mutation service for the two MOH disk-creation forward-shim JSPs:
- * {@code ongenreport.jsp} (new disk for current period) and
- * {@code onregenreport.jsp} (regenerate an existing disk by id). Both pages
- * iterated providers, used {@link BillingDiskCreationService} +
- * {@link OhipClaimFileService} to write OHIP/HTML disk files, and
- * {@code <jsp:forward>}'d to {@code ViewBillingONMRI}.
+ * Writes the claim files of a Ministry disk: a new disk for a period, or an
+ * existing one once more. Goes through the providers and writes the OHIP and
+ * HTML files with {@link BillingDiskCreationService} and
+ * {@link OhipClaimFileService}.
  *
  * <p>{@link OhipClaimFileService} is {@code @Scope("prototype")} — per-claim
  * mutable state; sharing one instance across two concurrent disk generations
@@ -68,6 +66,9 @@ import org.springframework.beans.factory.ObjectFactory;
  */
 @org.springframework.stereotype.Service
 public class BillingOnDiskService {
+
+    private static final String PROVIDER_WARNING = "Provider ";
+    private static final String DISK_WARNING = "Disk ";
 
     /** Request attribute carrying non-fatal generation warnings to the MRI page. */
     public static final String GENERATION_WARNINGS_ATTRIBUTE = "ohipGenerationWarnings";
@@ -107,9 +108,8 @@ public class BillingOnDiskService {
     }
 
     /**
-     * Run the {@code ongenreport.jsp} flow: create new solo/group disks for
-     * the requested provider(s) over the requested date range, then write
-     * the OHIP claim files and HTML previews.
+     * Creates new solo/group disks for the requested provider(s) over the
+     * requested date range, then writes the OHIP claim files and HTML previews.
      */
     @SuppressWarnings("unchecked")
     public void generateNewDisk(HttpServletRequest request) {
@@ -197,11 +197,11 @@ public class BillingOnDiskService {
         List<String> problems = new ArrayList<>();
         for (BillingProviderDto member : providers) {
             if (!OhipProviderFields.isWellFormedBillingNumber(member.getOhipNo())) {
-                problems.add("Provider " + member.getProviderNo() + ": the OHIP billing number must be exactly "
+                problems.add(PROVIDER_WARNING + member.getProviderNo() + ": the OHIP billing number must be exactly "
                         + OhipProviderFields.BILLING_NUMBER_LENGTH + " digits.");
             }
             if (!OhipProviderFields.isWellFormedSpecialtyCode(member.getSpecialtyCode())) {
-                problems.add("Provider " + member.getProviderNo() + ": the specialty code must be exactly "
+                problems.add(PROVIDER_WARNING + member.getProviderNo() + ": the specialty code must be exactly "
                         + OhipProviderFields.SPECIALTY_CODE_LENGTH + " digits.");
             }
         }
@@ -211,8 +211,8 @@ public class BillingOnDiskService {
     }
 
     /**
-     * Run the {@code onregenreport.jsp} flow: regenerate the existing disk
-     * keyed by {@code diskId}, rewriting the OHIP claim file and HTML preview.
+     * Writes the OHIP claim file and the HTML preview of the disk
+     * {@code diskId} once more.
      */
     @SuppressWarnings("unchecked")
     public void regenerateDisk(HttpServletRequest request) {
@@ -540,11 +540,11 @@ public class BillingOnDiskService {
             String refiledResult = regenerated ? " and were left out of this regenerated file."
                     : "." + NO_CLAIM_RECORDS_WRITTEN;
             if (originalFileKept) refiledResult = ". These claims remain in the original file.";
-            addGenerationWarning(request, "Disk " + diskId + ": claims " + claimNumbers(refiledClaims)
+            addGenerationWarning(request, DISK_WARNING + diskId + ": claims " + claimNumbers(refiledClaims)
                     + " were sent again on another disk" + refiledResult);
         }
         if (!unverifiedClaims.isEmpty()) {
-            addGenerationWarning(request, "Disk " + diskId + ": claims " + claimNumbers(unverifiedClaims)
+            addGenerationWarning(request, DISK_WARNING + diskId + ": claims " + claimNumbers(unverifiedClaims)
                     + " link to a different batch whose disk record is missing. Their batch links were kept."
                     + (regenerated ? " The replacement excluded these claims." : noClaimsResult));
         }
@@ -578,7 +578,7 @@ public class BillingOnDiskService {
         String claimLevel = plainText(writer.getErrorMsg());
         if (!claimLevel.isEmpty()) {
             String context = regenerated ? "" : "Proposed replacement. ";
-            addGenerationWarning(request, "Provider " + providerNo + ": " + context + claimLevel + result);
+            addGenerationWarning(request, PROVIDER_WARNING + providerNo + ": " + context + claimLevel + result);
         }
     }
 
@@ -632,7 +632,7 @@ public class BillingOnDiskService {
                     + " (provider(s) " + String.join(", ", omitted) + " inactive or without an OHIP number); nothing was regenerated.");
         }
         if (!omitted.isEmpty()) {
-            addGenerationWarning(request, "Disk " + diskId + ": provider(s) " + String.join(", ", omitted)
+            addGenerationWarning(request, DISK_WARNING + diskId + ": provider(s) " + String.join(", ", omitted)
                     + " are no longer billable and were left out of the regenerated file; their claims remain marked billed on this disk.");
         }
     }
@@ -831,8 +831,8 @@ public class BillingOnDiskService {
 
     /**
      * Whether a generated claim batch contains at least one claim item.
-     * Originally reported and fixed for {@code ongenreport.jsp} by Sebastian
-     * Ibanez in openo-beta/Open-O PR #2510.
+     * Originally reported and fixed by Sebastian Ibanez in openo-beta/Open-O
+     * PR #2510.
      */
     static boolean hasClaimRecords(OhipClaimFileService objFile) {
         return objFile.getRecordCount() > 0;

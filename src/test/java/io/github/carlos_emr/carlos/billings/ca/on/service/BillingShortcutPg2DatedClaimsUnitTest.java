@@ -12,6 +12,7 @@ import java.util.List;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billing.CA.BillingPatientNameLoader;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
@@ -28,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,6 +78,7 @@ import static org.mockito.Mockito.when;
 @Tag("unit")
 @Tag("billing")
 class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
+    private static final String PROVIDER = "999998";
 
     private static final String UNIT_ERROR =
             "Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.";
@@ -88,8 +89,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
     private BillingDetailDao billingDetailDao;
     private BillingServiceDao billingServiceDao;
     private BillingClaimSubmissionService submissionService;
+    private final DemographicManager patients = mock(DemographicManager.class);
     private BillingShortcutPg2Service service;
-    private final LoggedInInfo user = mock(LoggedInInfo.class);
     private String previousNewBilling;
 
     @BeforeEach
@@ -102,7 +103,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         submissionService = mock(BillingClaimSubmissionService.class);
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
                 mock(DemographicDao.class), billingServiceDao, mock(BillingPercLimitDao.class),
-                submissionService);
+                submissionService, new BillingPatientNameLoader(patients));
         when(submissionService.addBillingRecord(any()))
                 .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
         // No fee ends unless a test says so (endingFee).
@@ -141,7 +142,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                 """)
         void shouldShowEachDateWithItsOwnCharge_whenSeveralDatesAreChosen(String scenario, String days,
                                                                            String charges, String billTotal) {
-            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar(days), "X729A", "2"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill(calendar(days), "X729A", "2"));
 
             String html = model.getCalculationHtml();
             String[] day = days.split(" ");
@@ -170,9 +171,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldSaveEachDateAtTheChargeItShowed_whenTheBillIsConfirmed(String scenario, String days,
                                                                           String fees, String charges) {
             MockHttpServletRequest request = bill(calendar(days), "X729A", "2");
-            confirm(request);
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             String[] day = days.split(" ");
             String[] fee = fees.split(" ");
@@ -187,17 +187,14 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             assertThat(lines.getAllValues()).as(scenario)
                     .extracting(claim -> claim.getFirst().code() + " " + claim.getFirst().unit() + " x " + claim.getFirst().price())
                     .containsExactly("X729A 2 x " + fee[0], "X729A 2 x " + fee[1]);
-            assertThat(model.getCalculationHtml()).endsWith("<br>Billing records were added.<br>");
-            assertThat(model.getPostSaveAction()).isEqualTo(BillingShortcutPg2ViewModel.PostSaveAction.CLOSE_WINDOW);
         }
 
         @Test
         void shouldSaveEachDateAtItsOwnFee_onLegacyBillingPath() throws Exception {
             CarlosProperties.getInstance().setProperty("isNewONbilling", "false");
             MockHttpServletRequest request = legacyBill(calendar("2026-11-08 2026-11-02"), "X729A", "2");
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<Billing> claims = ArgumentCaptor.forClass(Billing.class);
             verify(billingDao, times(2)).persist(claims.capture());
@@ -213,8 +210,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldShowTheSingleDateCalculationAsBefore_whenOneDateIsChosen() {
-            BillingShortcutPg2ViewModel model = service.assemble(
-                    bill(calendar("2026-04-02"), "A007A", "1", "E409A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(
+                    bill(calendar("2026-04-02"), "A007A", "1", "E409A", "1"));
 
             assertThat(model.getCalculationHtml())
                     .startsWith("<tr><td colspan='2'>Calculation</td></tr><tr bgcolor='#EEEEFF'>")
@@ -225,8 +222,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldSayThePercentageWarningOnce_whenSeveralDatesIgnoreItsUnit() {
-            BillingShortcutPg2ViewModel model = service.assemble(
-                    bill(calendar("2026-11-02 2026-11-08"), "X729A", "1", "E409A", "3"), user);
+            BillingShortcutPg2ViewModel model = service.review(
+                    bill(calendar("2026-11-02 2026-11-08"), "X729A", "1", "E409A", "3"));
 
             assertThat(model.getCombinedMsgs())
                     .containsOnlyOnce("Warning: percentage code E409A is billed once; its unit count was ignored.");
@@ -235,8 +232,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldSayTheUnitErrorOnce_whenEveryDateRefusesTheUnit() {
-            BillingShortcutPg2ViewModel model = service.assemble(
-                    bill(calendar("2026-11-02 2026-11-08"), "X729A", "100"), user);
+            BillingShortcutPg2ViewModel model = service.review(
+                    bill(calendar("2026-11-02 2026-11-08"), "X729A", "100"));
 
             assertThat(model.getCombinedMsgs()).containsOnlyOnce(UNIT_ERROR);
             assertThat(model.getCalculationHtml()).isEmpty();
@@ -249,11 +246,10 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             when(submissionService.addBillingRecord(any()))
                     .thenReturn(new BillingClaimSubmissionService.SaveResult(false, 0));
             MockHttpServletRequest request = bill(calendar("2026-11-02 2026-11-08"), "X729A", "2");
-            confirm(request);
 
             // The service's class-level transaction rolls back on this throw, so no claim of the
             // bill stays behind, and the page never reports a bill that was not saved.
-            assertThatThrownBy(() -> service.assemble(request, user))
+            assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                     .isInstanceOf(BillingValidationException.class)
                     .hasMessage("Bill save rolled back: a hospital claim header was not written");
             verify(submissionService, times(1)).addBillingRecord(any());
@@ -268,7 +264,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"2026-11-10 2026-11-04", "2026-11-04 2026-11-10"})
         void shouldNameTheCodeAndTheDate_whenACodeHasNoFeeOnAChosenDate(String days) {
-            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar(days), "X730A", "2"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill(calendar(days), "X730A", "2"));
 
             assertThat(model.getCombinedMsgs())
                     .contains("<font color='red'>Error: service code X730A has no fee on 2026-11-04. Use Back to"
@@ -284,8 +280,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         @ParameterizedTest
         @ValueSource(strings = {"2026-11-10 2026-11-04", "2026-11-04 2026-11-10"})
         void shouldStillPriceTheOtherCodes_whenOneCodeHasNoFeeOnADate(String days) {
-            BillingShortcutPg2ViewModel model = service.assemble(
-                    bill(calendar(days), "X730A", "2", "X731A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(
+                    bill(calendar(days), "X730A", "2", "X731A", "1"));
 
             assertThat(model.getCombinedMsgs())
                     .containsOnlyOnce("has no fee")
@@ -297,8 +293,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldNameEveryDate_whenACodeHasNoFeeOnSeveralDates() {
-            BillingShortcutPg2ViewModel model = service.assemble(
-                    bill(calendar("2026-11-03 2026-11-04"), "X730A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(
+                    bill(calendar("2026-11-03 2026-11-04"), "X730A", "1"));
 
             assertThat(model.getCombinedMsgs())
                     .contains("service code X730A has no fee on 2026-11-03.", "service code X730A has no fee on 2026-11-04.");
@@ -307,7 +303,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldEncodeTheCode_whenAnUnpricedCodeCarriesMarkup() {
-            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar("2026-11-04"), "<i>X</i>", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill(calendar("2026-11-04"), "<i>X</i>", "1"));
 
             assertThat(model.getCombinedMsgs()).contains("service code &lt;i&gt;X&lt;/i&gt; has no fee").doesNotContain("<i>");
             assertThat(model.getCalculationHtml()).contains(">&lt;i&gt;X&lt;/i&gt;<").doesNotContain("<i>");
@@ -324,7 +320,6 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                 throws Exception {
             CarlosProperties.getInstance().setProperty("isNewONbilling", String.valueOf(newBilling));
             MockHttpServletRequest request = legacyBill(calendar(days), "X730A", "2", "X731A", "1");
-            confirm(request);
 
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
@@ -333,10 +328,9 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldSaveEveryClaim_whenTheDatesAreMovedOntoTheFee() {
             MockHttpServletRequest request = bill(calendar("2026-11-10 2026-11-07"), "X730A", "2", "X731A", "1");
-            assertThat(service.assemble(request, user).isSaveRefused()).isFalse();
-            confirm(request);
+            assertThat(service.review(request).isSaveRefused()).isFalse();
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             InOrder saves = inOrder(submissionService);
             saves.verify(submissionService).getHospitalSubmission(any(), eq("2026-11-10"), eq("22.45"), any());
@@ -347,12 +341,11 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldBillTheZeroFee_whenTheFeeInForceIsZero() {
             fees("X732A", "2026-11-01", "0.00");
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "X731A", "1", "X732A", "1");
-            BillingShortcutPg2ViewModel review = service.assemble(request, user);
+            BillingShortcutPg2ViewModel review = service.review(request);
             assertThat(review.getCombinedMsgs()).doesNotContain("Error");
             assertThat(review.isSaveRefused()).isFalse();
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("11.11"), lines.capture());
@@ -371,13 +364,12 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldRefuseTheBill_whenNoServiceDateIsChosen(String billDate) throws Exception {
             MockHttpServletRequest request = bill(billDate, "A007A", "1");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs()).contains("Error: no service date was chosen. " + PICK_FROM_CALENDAR);
             assertThat(model.getCalculationHtml()).isEmpty();
             assertThat(model.getTotalAmount()).isEqualTo("0.00");
             assertThat(model.isSaveRefused()).isTrue();
-            confirm(request);
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
         }
@@ -387,21 +379,20 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldRefuseTheBill_whenAChosenDateIsNotADate(String text) throws Exception {
             MockHttpServletRequest request = bill(calendar("2026-04-02 " + text), "A007A", "1");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs())
                     .contains("Error: \"" + SafeEncode.forHtml(text) + "\" is not a service date. " + PICK_FROM_CALENDAR);
             // The real date is still priced, so the page shows what it would cost.
             assertThat(model.getCalculationHtml()).endsWith("Total: 30.00</td></tr>");
             assertThat(model.isSaveRefused()).isTrue();
-            confirm(request);
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
         }
 
         @Test
         void shouldEncodeTheText_whenAChosenDateCarriesMarkup() {
-            BillingShortcutPg2ViewModel model = service.assemble(bill("<b>2026</b>", "A007A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill("<b>2026</b>", "A007A", "1"));
 
             assertThat(model.getCombinedMsgs())
                     .contains("\"&lt;b&gt;2026&lt;/b&gt;\" is not a service date.")
@@ -410,7 +401,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldPriceTheDate_whenTheListHasBlankLinesAroundIt() {
-            BillingShortcutPg2ViewModel model = service.assemble(bill("\n 2026-04-02 \r\n\n", "A007A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill("\n 2026-04-02 \r\n\n", "A007A", "1"));
 
             assertThat(model.getCombinedMsgs()).isEmpty();
             assertThat(model.isSaveRefused()).isFalse();
@@ -424,14 +415,13 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             // request lists one twice, and it would bill that day twice.
             MockHttpServletRequest request = bill(calendar(days), "X729A", "1");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs())
                     .containsOnlyOnce("Error: service date 2026-11-02 is listed more than once. " + PICK_FROM_CALENDAR);
             assertThat(model.getCalculationHtml()).containsOnlyOnce("Calculation for 2026-11-02")
                     .endsWith("<b>Total for 2 claims: 35.79</b></td></tr>");
             assertThat(model.isSaveRefused()).isTrue();
-            confirm(request);
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
         }
@@ -450,9 +440,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             request.setParameter("serviceUnit2", "2");
             // Row 4 (serviceDate3) is not posted at all; row 5 has no unit, which bills one.
             request.setParameter("serviceDate4", "X731A");
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("58.01"), lines.capture());
@@ -470,14 +459,13 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldSaveATickedCodeAtEachDatesFee_whenSeveralDatesAreChosen(String days) {
             // Page 1 posts the grid's fee as it reads it today; the review prices each date itself.
             MockHttpServletRequest request = tick(bill(calendar(days)), "X729A", "2");
-            BillingShortcutPg2ViewModel review = service.assemble(request, user);
+            BillingShortcutPg2ViewModel review = service.review(request);
             assertThat(review.getCalculationHtml())
                     .contains("Total for 2026-11-02: 24.68", "Total for 2026-11-08: 46.90")
                     .doesNotContain("99.99");
             assertThat(review.isSaveRefused()).isFalse();
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             String[] day = days.split(" ");
             InOrder saves = inOrder(submissionService);
@@ -500,7 +488,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldNameTheDate_whenATickedCodeHasNoFeeOnIt(String days) throws Exception {
             MockHttpServletRequest request = tick(bill(calendar(days), "X731A", "1"), "X730A", "2");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs())
                     .containsOnlyOnce("has no fee")
@@ -512,7 +500,6 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                     .contains("Total for 2026-11-04: 11.11", "Total for 2026-11-10: 22.45")
                     .doesNotContain("99.99");
             assertThat(model.isSaveRefused()).isTrue();
-            confirm(request);
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
         }
@@ -523,7 +510,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             request.setParameter("price_xml_E409A", "");
             request.setParameter("perc_xml_E409A", "0.9");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getTotalAmount()).isEqualTo("45.00");
             assertThat(model.getCalculationHtml()).contains("Percentage : 30.00 x 0.50 = 15.00");
@@ -534,9 +521,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = "")
         void shouldBillOneUnit_whenTheTickedCodeHasNoCount(String unit) {
             MockHttpServletRequest request = tick(bill(calendar("2026-11-08")), "X731A", unit);
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("11.11"), lines.capture());
@@ -547,9 +533,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldBillTheCodeInCapitals_whenTheGridNamesItInLowerCase() {
             MockHttpServletRequest request = tick(bill(calendar("2026-11-08")), "x729a", "3");
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-08"), eq("70.35"), lines.capture());
@@ -565,7 +550,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             request.setParameter("code_xml_", "checked");
             request.setParameter("xcode_xml_X729A", "checked");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs()).isEmpty();
             assertThat(model.getTotalAmount()).isEqualTo("11.11");
@@ -584,7 +569,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldRefuseTheDateTheFeeHasEnded_whenItsTerminationDateIsReached(String days) {
             endingFee("X733A", "2026-11-05");
 
-            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar(days), "X733A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill(calendar(days), "X733A", "1"));
 
             assertThat(model.getCombinedMsgs())
                     .containsOnlyOnce("is not billable")
@@ -601,7 +586,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldSayTheFeeHasNoTerminationDate_whenNoneIsStored() {
             endingFee("X733A", null);
 
-            BillingShortcutPg2ViewModel model = service.assemble(bill(calendar("2026-11-04"), "X733A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(bill(calendar("2026-11-04"), "X733A", "1"));
 
             assertThat(model.getCombinedMsgs()).contains("Error: service code X733A is not billable on 2026-11-04:"
                     + " its fee has no termination date, which an administrator can set. Use Back to Edit to change"
@@ -616,9 +601,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             MockHttpServletRequest request = ticked
                     ? tick(bill(calendar("2026-11-04 2026-11-06"), "A007A", "1"), "X733A", "1")
                     : bill(calendar("2026-11-04 2026-11-06"), "A007A", "1", "X733A", "1");
-            assertThat(service.assemble(request, user).getCombinedMsgs())
+            assertThat(service.review(request).getCombinedMsgs())
                     .contains("service code X733A is not billable on 2026-11-06");
-            confirm(request);
 
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
@@ -626,7 +610,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
 
         @Test
         void shouldAskWhetherTheCodeIsInForceOnEachDate_whenSeveralDatesAreChosen() {
-            service.assemble(bill(calendar("2026-11-02 2026-11-08"), "X729A", "1"), user);
+            service.review(bill(calendar("2026-11-02 2026-11-08"), "X729A", "1"));
 
             verify(billingServiceDao).findBillingCodesByCodeAndTerminationDate("X729A",
                     ConversionUtils.fromDateString("2026-11-02"));
@@ -652,7 +636,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             storedFee("X734A", value, percentage);
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs()).contains("<font color='red'>Error: service code X734A has no fee on"
                     + " 2026-11-04: its stored fee is not a number. Use Back to Edit to change the date or the code;"
@@ -662,7 +646,6 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
                             + "<td align='right'>No fee on 2026-11-04</td></tr>")
                     .endsWith("Total: 30.00</td></tr>");
             assertThat(model.isSaveRefused()).isTrue();
-            confirm(request);
 
             assertRefusedUnpriced(request);
             verifyNoClaimWritten();
@@ -673,8 +656,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldNameTheCode_whenItsStoredPercentageIsNotANumber(String percentage) {
             storedFee("X734A", ".00", percentage);
 
-            BillingShortcutPg2ViewModel model = service.assemble(
-                    bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1"), user);
+            BillingShortcutPg2ViewModel model = service.review(
+                    bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1"));
 
             assertThat(model.getCombinedMsgs()).contains("Error: service code X734A has no fee on 2026-11-04: its"
                     + " stored percentage is not a number. Use Back to Edit to change the date or the code; an"
@@ -689,7 +672,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             storedFee("X734A", value, "0.50");
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
 
-            BillingShortcutPg2ViewModel model = service.assemble(request, user);
+            BillingShortcutPg2ViewModel model = service.review(request);
 
             assertThat(model.getCombinedMsgs()).doesNotContain("Error");
             assertThat(model.getCalculationHtml()).contains("Percentage : 30.00 x 0.50 = 15.00");
@@ -700,10 +683,9 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         void shouldBillTheZeroFee_whenNoPercentageIsStored() {
             storedFee("X734A", "0.00", null);
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "A007A", "1", "X734A", "1");
-            assertThat(service.assemble(request, user).isSaveRefused()).isFalse();
-            confirm(request);
+            assertThat(service.review(request).isSaveRefused()).isFalse();
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("30.00"), lines.capture());
@@ -735,9 +717,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
             }).toList();
             when(billingServiceDao.findByServiceCodeAndLatestDate(eq("X735A"), any())).thenReturn(found);
             MockHttpServletRequest request = bill(calendar("2026-11-04"), "X735A", "1");
-            confirm(request);
 
-            service.assemble(request, user);
+            service.save(request, PROVIDER, null);
 
             ArgumentCaptor<List<BillingServiceLine>> lines = linesCaptor();
             verify(submissionService).getHospitalSubmission(any(), eq("2026-11-04"), eq("12.00"), lines.capture());
@@ -833,7 +814,6 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         if (billDate != null) {
             request.setParameter("billDate", billDate);
         }
-        request.setParameter("submit", "Next");
         request.setParameter("xml_billtype", "ODP | Bill OHIP");
         request.setParameter("dxCode", "250");
         return request;
@@ -845,9 +825,7 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(123);
         patient.setLastName("FAKE-Doe");
         patient.setFirstName("FAKE-Jane");
-        DemographicManager patientManager = mock(DemographicManager.class);
-        when(patientManager.getDemographic(any(), eq(123))).thenReturn(patient);
-        registerMock(DemographicManager.class, patientManager);
+        when(patients.getDemographic(any(), eq(123))).thenReturn(patient);
         Field id = Billing.class.getDeclaredField("id");
         id.setAccessible(true);
         doAnswer(call -> {
@@ -869,13 +847,8 @@ class BillingShortcutPg2DatedClaimsUnitTest extends CarlosUnitTestBase {
         return request;
     }
 
-    private static void confirm(MockHttpServletRequest request) {
-        request.setParameter("addition", "Confirm");
-        request.setParameter("button", "Save");
-    }
-
     private void assertRefusedUnpriced(MockHttpServletRequest request) {
-        assertThatThrownBy(() -> service.assemble(request, user))
+        assertThatThrownBy(() -> service.save(request, PROVIDER, null))
                 .isInstanceOfSatisfying(BillingValidationException.class,
                         refused -> assertThat(refused.publicReason()).isEqualTo(PublicReason.HOSPITAL_DATE_NOT_PRICED));
     }

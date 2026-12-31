@@ -176,7 +176,7 @@ async function workflow(s) {
     billDate = await batch.locator('#BillDate').inputValue();
     h.assert(/^\d{4}-\d{2}-\d{2}$/.test(billDate), 'The batch service date is not prefilled as YYYY-MM-DD');
     for (const [demo] of rows) await batch.locator(`input[name="bill"][value*=";${demo};"]`).check();
-    await frameNavigation(admin, batch, () => batch.locator('input[type="button"].btn-primary').click());
+    await frameNavigation(admin, batch, () => batch.locator('input[type="submit"].btn-primary').click());
     await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no IN (${patients()})`, '2',
       'Generating the batch did not create one claim per ticked row');
     // A percentage-only claim has a 0.00 base, so the configured minimum is what it bills.
@@ -200,7 +200,7 @@ async function workflow(s) {
     for (const demo of demos) await batch.locator(`input[name="bill"][value*=";${demo};"]`).check();
     const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === batch, timeout: 30000 });
     navigated.catch(() => {});
-    await batch.locator('input[type="button"].btn-primary').click();
+    await batch.locator('input[type="submit"].btn-primary').click();
     await navigated;
     await batch.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(batch, 'administration frame');
@@ -300,7 +300,7 @@ async function workflow(s) {
     h.assert(!(await box(patient).isChecked()) && await box(ids.other).isChecked(),
       'Select All a third time did not bring back the rows that can be billed');
     // Generate again, as the message says: the row still ticked is billed, the marked one is not billed twice.
-    await frameNavigation(admin, batch, () => batch.locator('input[type="button"].btn-primary').click());
+    await frameNavigation(admin, batch, () => batch.locator('input[type="submit"].btn-primary').click());
     await expectValue(sql, `SELECT COUNT(*) FROM billing_on_cheader1 WHERE demographic_no IN (${patients()})`, '6',
       'Generating the rest of the refused batch did not bill the row still ticked');
     h.assert(billedOn(patient) === '1' && billedOn(ids.other) === '1',

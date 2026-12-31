@@ -21,10 +21,9 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Purpose: Supports batcherror in the Ontario billing workflow.
-  Keep request setup in the controller and use CARLOS encoding helpers
-  for dynamic output rendered by the page.
+  Why nothing in a batch was billed or removed, when the list itself cannot be shown.
 --%>
+<!DOCTYPE html>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -32,19 +31,13 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <title>Batch Saved</title>
-
-    <script type="text/javascript">
-        function exit() {
-            self.close();
-        }
-
-
-    </script>
+    <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
+    <title><fmt:message key="admin.admin.btnBatchBilling"/></title>
 </head>
-<body style="background-color:#C4D9E7;" onload='setTimeout("exit();",5000)'>
-
-<carlos:encode value="${error}" context="html"/>
-
+<body>
+<h3><fmt:message key="admin.admin.btnBatchBilling"/></h3>
+<div class="alert alert-warning" role="alert">
+    <carlos:messages value="${actionErrors}" cssClass="list-unstyled mb-0"/>
+</div>
 </body>
 </html>

@@ -38,6 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import java.util.Collections;
 import java.util.List;
@@ -47,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -222,7 +224,10 @@ class ServiceCodePersisterUnitTest {
         int updated = persister.updateDescriptionByServiceCode("A001A", "New desc");
 
         assertThat(updated).isEqualTo(2);
-        verify(dao, times(2)).merge(any(BillingService.class));
+        InOrder order = inOrder(dao);
+        order.verify(dao).lockForDatedFeeWrite();
+        order.verify(dao).findByServiceCode("A001A");
+        order.verify(dao, times(2)).merge(any(BillingService.class));
         assertThat(a.getDescription()).isEqualTo("New desc");
         assertThat(b.getDescription()).isEqualTo("New desc");
     }

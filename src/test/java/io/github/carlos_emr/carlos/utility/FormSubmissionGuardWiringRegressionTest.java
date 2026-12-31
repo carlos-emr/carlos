@@ -78,14 +78,12 @@ class FormSubmissionGuardWiringRegressionTest {
                 "FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_CREATE, demo)", "<% } %>");
     }
 
-    @Test
-    void shouldRenderTheIssuedToken_inTheOntarioBillReview() throws IOException {
-        String review = read(JSP.resolve(Path.of("billing", "CA", "ON", "billingONReview.jsp")));
-        String controller = read(Path.of("src", "main", "java", "io", "github", "carlos_emr", "carlos", "billings", "ca",
-                "on", "web", "ViewBillingOnReviewController.java"));
+    @ParameterizedTest
+    @ValueSource(strings = {"billingONReview.jsp", "billingShortcutPg2.jsp"})
+    void shouldSendTheTokenOfTheReview_inEachOntarioBill(String page) throws IOException {
+        String review = read(JSP.resolve(Path.of("billing", "CA", "ON", page)));
 
         assertThat(review).contains("name=\"" + FormSubmissionGuard.PARAMETER + "\" value=\"<carlos:encode value='${formSubmissionToken}'");
-        assertThat(controller).contains("request.setAttribute(\"formSubmissionToken\", FormSubmissionGuard.issue(");
     }
 
     @ParameterizedTest(name = "{0} shows the refusal page")
@@ -93,6 +91,8 @@ class FormSubmissionGuardWiringRegressionTest {
             "/appointment/AddRecord",
             "/appointment/appointmentgrouprecords",
             "/billing/CA/ON/BillingONSave",
+            "/billing/CA/ON/BillingShortcutPg2Save",
+            "/billing/CA/ON/BillingShortcutPg2SaveAndBack",
             "/billing/CA/ON/Add3rdPartyPayment",
             "/demographic/DemographicAddRecord",
             "/admin/ProviderAddARecord",
@@ -101,8 +101,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "/Pregnancy"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {
-        assertThat(PageRoutes.of(address).page(FormSubmissionGuard.REFUSED_RESULT))
-                .isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(PageRoutes.of(address).pages()).contains("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
         assertThat(JSP.resolve(Path.of("common", "formSubmissionRefused.jsp"))).exists();
     }
 

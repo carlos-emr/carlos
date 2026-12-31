@@ -68,6 +68,14 @@ import org.apache.commons.lang3.StringUtils;
 @org.springframework.stereotype.Service
 public class BillingOnNewReportViewModelAssembler {
 
+    private static final String DESCRIPTION_COLUMN = "DESCRIPTION";
+    private static final String PATIENT_COLUMN = "PATIENT";
+    private static final String SERVICE_DATE_COLUMN = "SERVICE DATE";
+    private static final String BILLING_DATE_COLUMN = "Billing Date";
+    private static final String BILLING_NO_COLUMN = "Billing No";
+    private static final String CLAIM_COLUMN = "Claim";
+    private static final String SEARCH_BILL_QUERY = "&dboperation=search_bill&hotclick=0";
+
     private final ReportProviderDao reportProviderDao;
     private final SiteDao siteDao;
     private final OscarAppointmentDao appointmentDao;
@@ -217,7 +225,7 @@ public class BillingOnNewReportViewModelAssembler {
                              String xmlAppointmentDate, boolean multisites,
                              String selectedSite, String defaultBillForm,
                              String contextPath, ReportRows out) {
-        out.headers = Arrays.asList("SERVICE DATE", "TIME", "PATIENT", "DESCRIPTION", "COMMENTS");
+        out.headers = Arrays.asList(SERVICE_DATE_COLUMN, "TIME", PATIENT_COLUMN, DESCRIPTION_COLUMN, "COMMENTS");
         for (BillingOnNewReportUnbilledRow row :
                 appointmentDao.findBillingOnNewReportUnbilledRows(providerView, xmlVdate, xmlAppointmentDate)) {
             if (multisites) {
@@ -225,10 +233,10 @@ public class BillingOnNewReportViewModelAssembler {
                 if (StringUtils.isNotBlank(location) && !location.equals(selectedSite)) continue;
             }
             Map<String, BillingOnNewReportViewModel.ReportCell> cells = new LinkedHashMap<>();
-            cells.put("SERVICE DATE", textCell(row.appointmentDate()));
+            cells.put(SERVICE_DATE_COLUMN, textCell(row.appointmentDate()));
             cells.put("TIME", textCell(firstFive(row.startTime())));
-            cells.put("PATIENT", textCell(row.name()));
-            cells.put("DESCRIPTION", textCell(row.reason()));
+            cells.put(PATIENT_COLUMN, textCell(row.name()));
+            cells.put(DESCRIPTION_COLUMN, textCell(row.reason()));
             cells.put("COMMENTS", buildBillLink(defaultBillForm, providerView, contextPath, row));
             out.values.add(BillingOnNewReportViewModel.rowOf(cells));
         }
@@ -266,7 +274,7 @@ public class BillingOnNewReportViewModelAssembler {
                            String xmlAppointmentDate, boolean multisites,
                            String selectedSite, String contextPath,
                            ReportRows out) {
-        out.headers = Arrays.asList("SERVICE DATE", "TIME", "PATIENT", "DESCRIPTION", "ACCOUNT");
+        out.headers = Arrays.asList(SERVICE_DATE_COLUMN, "TIME", PATIENT_COLUMN, DESCRIPTION_COLUMN, "ACCOUNT");
         for (BillingOnNewReportBilledRow row :
                 headerDao.findBillingOnNewReportBilledRows(providerView, xmlVdate, xmlAppointmentDate)) {
             if (multisites) {
@@ -274,13 +282,13 @@ public class BillingOnNewReportViewModelAssembler {
                 if (StringUtils.isNotBlank(clinic) && !clinic.equals(selectedSite)) continue;
             }
             Map<String, BillingOnNewReportViewModel.ReportCell> cells = new LinkedHashMap<>();
-            cells.put("SERVICE DATE", textCell(row.billingDate()));
+            cells.put(SERVICE_DATE_COLUMN, textCell(row.billingDate()));
             cells.put("TIME", textCell(firstFive(row.billingTime())));
-            cells.put("PATIENT", textCell(row.demographicName()));
+            cells.put(PATIENT_COLUMN, textCell(row.demographicName()));
 
             String reason = describeStatus(row.status());
             String note = describeApptDoctor(row.apptProviderNo(), row.providerNo());
-            cells.put("DESCRIPTION", textCell(reason + "(" + note + ")"));
+            cells.put(DESCRIPTION_COLUMN, textCell(reason + "(" + note + ")"));
             cells.put("ACCOUNT", buildCorrectionLink(contextPath, row.id(), reason));
             out.values.add(BillingOnNewReportViewModel.rowOf(cells));
         }
@@ -291,8 +299,8 @@ public class BillingOnNewReportViewModelAssembler {
         return BillingOnNewReportViewModel.ReportCell.popup(
                 id,
                 contextPath
-                + "/billing/CA/ON/ViewBillingCorrection?billing_no=" + urlParam(id)
-                + "&dboperation=search_bill&hotclick=0",
+                + "/billing/CA/ON/BillingONCorrection?billing_no=" + urlParam(id)
+                + SEARCH_BILL_QUERY,
                 700,
                 720,
                 reason);
@@ -301,7 +309,7 @@ public class BillingOnNewReportViewModelAssembler {
     private void runPaid(String providerView, String xmlVdate,
                          String xmlAppointmentDate, String contextPath,
                          ReportRows out) {
-        out.headers = Arrays.asList("No", "Billing No", "HIN", "Claim", "Paid", "Billing Date");
+        out.headers = Arrays.asList("No", BILLING_NO_COLUMN, "HIN", CLAIM_COLUMN, "Paid", BILLING_DATE_COLUMN);
         BillingOnNewReportTotalsCalculator totalsCalculator = new BillingOnNewReportTotalsCalculator();
 
         List<Integer> billingNos = new ArrayList<>();
@@ -326,22 +334,22 @@ public class BillingOnNewReportViewModelAssembler {
                 sAmountpay = row.amountPay();
                 Map<String, BillingOnNewReportViewModel.ReportCell> cells = new LinkedHashMap<>();
                 cells.put("No", textCell(String.valueOf(nNo)));
-                cells.put("Billing No", buildBillingNoLink(contextPath, billingNo));
+                cells.put(BILLING_NO_COLUMN, buildBillingNoLink(contextPath, billingNo));
                 cells.put("HIN", textCell(row.hin()));
-                cells.put("Claim", textCell(sAmountclaim));
+                cells.put(CLAIM_COLUMN, textCell(sAmountclaim));
                 cells.put("Paid", textCell(sAmountpay));
-                cells.put("Billing Date", textCell(formatDateStr(row.serviceDate())));
+                cells.put(BILLING_DATE_COLUMN, textCell(formatDateStr(row.serviceDate())));
                 out.values.add(BillingOnNewReportViewModel.rowOf(cells));
                 totalsCalculator.addPaidRow(row.amountClaim(), row.amountPay());
             } else {
                 sAmountpay = totalsCalculator.addPaidAmount(sAmountpay, row.amountPay());
                 Map<String, BillingOnNewReportViewModel.ReportCell> cells = new LinkedHashMap<>();
                 cells.put("No", textCell(String.valueOf(nNo)));
-                cells.put("Billing No", buildBillingNoLink(contextPath, billingNo));
+                cells.put(BILLING_NO_COLUMN, buildBillingNoLink(contextPath, billingNo));
                 cells.put("HIN", textCell(row.hin()));
-                cells.put("Claim", textCell(propTotal.get(prevBillingNo)));
+                cells.put(CLAIM_COLUMN, textCell(propTotal.get(prevBillingNo)));
                 cells.put("Paid", textCell(sAmountpay));
-                cells.put("Billing Date", textCell(formatDateStr(row.serviceDate())));
+                cells.put(BILLING_DATE_COLUMN, textCell(formatDateStr(row.serviceDate())));
                 out.values.remove(out.values.size() - 1);
                 out.values.add(BillingOnNewReportViewModel.rowOf(cells));
                 totalsCalculator.addPaidRow(row.amountClaim(), row.amountPay());
@@ -354,7 +362,7 @@ public class BillingOnNewReportViewModelAssembler {
     private void runUnpaid(String providerView, String xmlVdate,
                            String xmlAppointmentDate, String contextPath,
                            ReportRows out) {
-        out.headers = Arrays.asList("No", "Billing No", "Patient", "Claim", "Description",
+        out.headers = Arrays.asList("No", BILLING_NO_COLUMN, "Patient", CLAIM_COLUMN, "Description",
                 "Service Date", "Time");
         BillingOnNewReportTotalsCalculator totalsCalculator = new BillingOnNewReportTotalsCalculator();
 
@@ -371,9 +379,9 @@ public class BillingOnNewReportViewModelAssembler {
             String reason = describeStatus(row.status());
             String note = describeApptDoctor(row.apptProviderNo(), row.providerNo());
             cells.put("Description", textCell(reason + "(" + note + ")"));
-            cells.put("Billing No", buildBillingNoLinkWithTitle(contextPath, row.billingNo(), reason));
+            cells.put(BILLING_NO_COLUMN, buildBillingNoLinkWithTitle(contextPath, row.billingNo(), reason));
             String sAmountclaim = row.total();
-            cells.put("Claim", textCell(sAmountclaim));
+            cells.put(CLAIM_COLUMN, textCell(sAmountclaim));
             totalsCalculator.addUnpaidClaim(row.total());
             out.values.add(BillingOnNewReportViewModel.rowOf(cells));
         }
@@ -387,7 +395,7 @@ public class BillingOnNewReportViewModelAssembler {
                 billingNo,
                 contextPath
                 + "/billing/CA/ON/ViewBillingOB2?billing_no=" + urlParam(billingNo)
-                + "&dboperation=search_bill&hotclick=0",
+                + SEARCH_BILL_QUERY,
                 700,
                 720,
                 "");
@@ -399,7 +407,7 @@ public class BillingOnNewReportViewModelAssembler {
                 billingNo,
                 contextPath
                 + "/billing/CA/ON/ViewBillingOB2?billing_no=" + urlParam(billingNo)
-                + "&dboperation=search_bill&hotclick=0",
+                + SEARCH_BILL_QUERY,
                 700,
                 720,
                 reason);

@@ -56,7 +56,6 @@ It only gets shorter: whoever moves a use away deletes its line. The shared part
 | Module | Left |
 |---|---|
 | Billing BC | `BillingSaveBilling.rejectExpiredBillingSession`, `ViewReceivePayment.manualPaymentTypes`, `ViewBillingCorrectionValid.invoiceNumber`, `BillingCreateBilling.patientsWcbForm`, `BillingBCSetup.handOver` |
-| Billing Ontario | `ViewBillingOnHistory.auditPatientNumber`, `.auditHistoryRead`; `BillingDeleteWithBillNo.deleteBillingByBillNo` (runs inside the transaction of the new bill: write the test for the common rollback first) |
 | Chart | `CaseManagementView.resolveLiveRoleCsv`, `EctIncomingEncounter.setEncounterAttributes`, `EctDisplayForm.edited` |
 | Documents | `NativeFormSave.receipt`, `FrmSetupForm.requireFormId` |
 | Integration | `ViewEReferralSettings.fillPage`, `ExecuteOlisQuery.patientQuery`, `ViewSmartClients.fillPage` |
@@ -108,7 +107,7 @@ POST-only address first. `HttpMethodGuardFilter` and `MutatorActionGetRejectionC
 
 `docs/web-pages.md` has the list "Other lists that name addresses". Also look at:
 
-- nginx and `carlos.properties` (`WAF_RATE_LIMIT_PATHS`, `RA_FORWORD`, `TA_FORWARD`);
+- nginx and `carlos.properties` (`WAF_RATE_LIMIT_PATHS`, `TA_FORWARD`);
 - `RateLimitFilter`, `UserActivityFilter`, `CdsImportMaintenanceFilter`, `CrossOriginOpenerPolicyFilter`, `ResponseDefaultsFilter`,
   `CarlosCsrfGuardFilter`, `Owasp.CsrfGuard.properties`, and in `web.xml` `LogoutBroadcastFilter` and the privacy filter;
 - `UnauthenticatedRejectionResolver`, `carlosrx/RxPageResolver`, `messenger/pageUtil/MsgPdfAttachmentResolver`.

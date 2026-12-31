@@ -40,7 +40,8 @@ Nothing, if the clinic uses the packages as they are. Otherwise:
   Security evaluates [the right a page asks for](web-pages.md#who-may-use-a-page), but it does not sign anybody in.
 - **REST and SOAP clients below `/ws`.** Preserve their methods, input names, response formats and error behavior
   except for [documented corrections](#differences), such as the eForm image list in difference 65.
-- **The database, `carlos.properties` and `carlos-ctl`.** There is no migration and no new setting.
+- **The database, `carlos.properties` and `carlos-ctl`.** There is no migration and no new setting. One setting is no longer read
+  (difference Dnew-on-billing-14).
 - **The way CARLOS is built and started.** It is one WAR on Tomcat 11, and services and data access objects are still
   defined in the XML files of the root context. Only the controllers have a context of their own, written in Java.
 
@@ -59,7 +60,7 @@ Two special cases in the address list are worth noting.
 | Address | Before | Now |
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
-| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
+| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before, except that the claim files of Ontario have an address of their own (difference Dnew-on-billing-15) |
 
 ### Operations with an address of their own
 
@@ -152,6 +153,19 @@ refer to the 1,284 of the old version.
 | Dnew-waf-1 | With the packaged firewall, "Print" of the Mental Health forms, of the British Columbia antenatal, birth and newborn records and of the Invoice got the page "403 Forbidden" when a text held a semicolon or `&` before certain everyday words, `../`, a link to a numeric address at its beginning, or a line that ends in "post op". Saving the same text worked. The same happened with "Print" and the macros of a laboratory report after a comment or a label was typed on it, and with the macros of a document that has such a comment | Such a text is treated in the same way when a form is saved and when it is printed |
 | Dnew-waf-2 | "Print Pdf" of the Position Hazard form put all answers into the address of the new window | It sends them in the body, like the other forms |
 | Dnew-bc-1 | In British Columbia, opening a bill with Adjust Bill led to the error page | The bill opens |
+| Dnew-on-billing-1 | On the page for the OHIP service codes, "Save" and "Add Service Code" saved nothing when CARLOS was shown in French, Spanish, Polish or Portuguese | They save in every language |
+| Dnew-on-billing-2 | When a private service code had been removed in the meantime, a change or a deletion of it was confirmed as done | The page says that the code was not found |
+| Dnew-on-billing-3 | In a new billing favourite the share `100` was stored as `1000`, diagnoses were lost if the first box was empty, and two users could add two favourites with one name | The share is stored as typed and every diagnosis is kept. A name that somebody else has added since the search is refused; only two users who save at the same moment can still add it twice |
+| Dnew-on-billing-4 | In the window that finds the bill-to address of a third-party invoice, "Previous Page" and "Next Page" did not lead to the other results | They do |
+| Dnew-on-billing-5 | When one service of a third-party invoice had a fee that is no number, the payments window was a failure page. A payment for a service that somebody had removed in the meantime was dropped, and the rest was recorded without a word | The window opens and marks that row with "Amount unreadable". The payment is refused, says why, and nothing is recorded |
+| Dnew-on-billing-6 | In batch billing a service date that could not be read led to a failure page, and the ticks were lost. The date `2026-02-30` was billed as 2 March | The page comes back with the reason and with the ticks. A date that does not exist is refused |
+| Dnew-on-billing-7 | A user who may bill but has no right to the disease registry got an empty page instead of the review of an Ontario bill, and could not save it. The shipped receptionist is such a user | The review comes without the boxes of the registry, and the bill can be saved |
+| Dnew-on-billing-8 | A double click on "Save" of the Ontario hospital bill stored its claims twice | They are stored once |
+| Dnew-on-billing-9 | A new billing location without a number or a name was dropped without a word, and one that was too long led to a failure page. The same list said "Unable to load" when it was empty | The page says what is wrong and keeps what was typed. An empty list says so |
+| Dnew-on-billing-10 | When an appointment had several bills of the older kind, taking them back took back only the last one | All of them are taken back |
+| Dnew-on-billing-11 | In Ontario billing a referral doctor whose name has `&`, `#` or `+` could not be found from the billing page and from the consultation form. A new specialty was missing in the suggestions until the next restart | Both are found |
+| Dnew-on-billing-12 | In the report of rejected claims the picture of a record had plus signs and codes such as `%20` instead of its text | It shows the record |
+| Dnew-on-billing-13 | A remittance advice whose file name has `%` or `+` could not be imported from the list of Ministry files | It is imported |
 
 ### Administrators and packagers
 
@@ -179,6 +193,8 @@ refer to the 1,284 of the old version.
 | 47 | An unknown address below `/mfa/` answered 404 without a session | The sign-in page comes, as for every other unknown address |
 | 64 | About 80 addresses answered a wrong HTTP method with a text of their own, with nothing, or without the header `Allow` | All answer alike: 405, the header `Allow` and the general error page |
 | 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
+| Dnew-on-billing-14 | The setting `RA_FORWORD` in `carlos.properties` named the page that came after the upload of a remittance advice and behind the entry "Billing Reconciliation" | CARLOS no longer reads it. The page is always `/billing/CA/ON/ViewGenRA`, which was the value in the packages |
+| Dnew-on-billing-15 | A claim file was downloaded from `/servlet/OscarDownload`, and a remittance advice was sent to `/servlet/io.github.carlos_emr.DocumentUploadServlet` | The addresses are `/billing/CA/ON/OhipFileDownload` and `/billing/CA/ON/RaUpload`. A rule of your own firewall or proxy that names the old ones has to be changed |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:
