@@ -38,12 +38,6 @@
       "disposition": "required installed retake; blocks release readiness"
     },
     {
-      "check": "flowsheet-review-dates",
-      "finding": 368,
-      "step": "include timed readings on the last selected day",
-      "disposition": "A repeat test on an installed system is required before release."
-    },
-    {
       "check": "dashboard-display",
       "finding": 370,
       "step": "print navigation does not overlap the drilldown report heading",
@@ -63,6 +57,12 @@
     }
   ],
   "retiredBrowserExpectations": [
+    {
+      "check": "flowsheet-review-dates",
+      "finding": 368,
+      "step": "include timed readings on the last selected day",
+      "disposition": "Fixed by #7912. Require an installed pass including the limited BP list and Custom Print (#7296)."
+    },
     {
       "check": "xss-poison-master-record",
       "finding": 118,
