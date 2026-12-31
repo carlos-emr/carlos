@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -72,6 +73,9 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
 
     @Mock
     private ScheduleDateOverrideService mockOverrideService;
+
+    @Mock
+    private ScheduleTemplateService mockTemplateService;
 
     private Site clinicA;
     private Site clinicB;
@@ -102,6 +106,10 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
         allowPrivilege("_site_access_privacy", SecurityInfoManager.READ);
     }
 
+    private ScheduleTemplateApplyingController weekSetting() {
+        return new ScheduleTemplateApplyingController(mockSecurityInfoManager, mockSiteDao, mockTemplateService);
+    }
+
     private String saveDate(String provider, String site) throws Exception {
         return new ScheduleDateSaveController(mockSecurityInfoManager, mockSiteDao, mockOverrideService).save(
                 new ScheduleDateForm(provider, "2031-05-14", "1", site, null), mockLoggedInInfo, mockRequest, mockResponse);
@@ -116,10 +124,14 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             // TemplateApplying
             mockRequest.setMethod("POST");
             addRequestParameter("provider_no", OTHER_SITE_PROVIDER);
-            addRequestParameter("delete", "1");
-            assertThatThrownBy(() -> executeAction(new ScheduleTemplateApplyingController(mockSecurityInfoManager)))
+            assertThatThrownBy(() -> weekSetting().show(OTHER_SITE_PROVIDER, mockLoggedInInfo))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage("missing required sec object (_site_access_privacy)");
+            assertThatThrownBy(() -> weekSetting().deletePeriod(OTHER_SITE_PROVIDER, "", "2031-05-14", mockLoggedInInfo,
+                    mockRequest, mockResponse))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (_site_access_privacy)");
+            verifyNoInteractions(mockTemplateService);
 
             // CreateDate
             addRequestParameter("bFirstDisp", "1");
@@ -166,8 +178,7 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
             mockRequest.setMethod("POST");
             addRequestParameter("provider_no", SAME_SITE_PROVIDER);
             addRequestParameter("bFirstDisp", "1");
-            assertThat(executeAction(new ScheduleTemplateApplyingController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(weekSetting().show(SAME_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
             assertThat(executeAction(new ScheduleCreateDateController(mockSecurityInfoManager)))
                     .isEqualTo(PageSupport.SUCCESS);
             assertThat(new ScheduleDatePopupController(mockSecurityInfoManager, mockSiteDao)
@@ -179,8 +190,7 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
 
             // Self provider is always allowed without SiteDao lookup
             addRequestParameter("provider_no", CALLER_PROVIDER);
-            assertThat(executeAction(new ScheduleTemplateApplyingController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(weekSetting().show(CALLER_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
 
             // Public template allowed on template actions
             addRequestParameter("providerid", "Public");
@@ -218,15 +228,13 @@ class ScheduleSiteAccessPrivacyUnitTest extends CarlosWebTestBase {
 
             mockRequest.setMethod("POST");
             addRequestParameter("provider_no", OTHER_SITE_PROVIDER);
-            assertThat(executeAction(new ScheduleTemplateApplyingController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(weekSetting().show(OTHER_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
 
             // Multisite ON, but caller has no _site_access_privacy
             props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
             when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class),
                     eq("_site_access_privacy"), eq(SecurityInfoManager.READ), isNull())).thenReturn(false);
-            assertThat(executeAction(new ScheduleTemplateApplyingController(mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(weekSetting().show(OTHER_SITE_PROVIDER, mockLoggedInInfo)).isEqualTo("schedule/scheduletemplateapplying");
         }
     }
 

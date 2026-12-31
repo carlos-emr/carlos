@@ -142,44 +142,6 @@ class ScheduleControllersTest extends CarlosWebTestBase {
     }
 
     @Nested
-    @DisplayName("ScheduleTemplateApplyingController (_admin.schedule w, POST for delete)")
-    class TemplateApplying {
-        @Test
-        void shouldThrow_whenNoPrivilege() throws Exception {
-            denyAll();
-            assertThatThrownBy(() -> executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager)))
-                    .isInstanceOf(SecurityException.class);
-        }
-
-        @Test
-        void shouldReturn405_whenDeleteOnGet() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            addRequestParameter("delete", "1");
-            String result = executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager));
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        }
-
-        @Test
-        void shouldSucceedOnGetForDisplay() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("GET");
-            assertThat(executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-
-        @Test
-        void shouldSucceed_whenDeleteOnPost() throws Exception {
-            allowPrivilege("_admin.schedule", "w");
-            mockRequest.setMethod("POST");
-            addRequestParameter("delete", "1");
-            assertThat(executeAction(newController(ScheduleTemplateApplyingController.class, mockSecurityInfoManager)))
-                    .isEqualTo(PageSupport.SUCCESS);
-        }
-    }
-
-    @Nested
     @DisplayName("ScheduleFlipViewController (_appointment r)")
     class FlipView {
         @Test

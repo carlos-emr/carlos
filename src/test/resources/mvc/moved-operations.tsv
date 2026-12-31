@@ -81,6 +81,7 @@ old address	parameter=value	new address	old address	firewall
 /schedule/EditTemplate	dboperation=Save	/schedule/EditTemplateSave	-	rule 1180
 /schedule/HolidaySetting	dboperation=Delete	/schedule/HolidaySettingDelete	-	rule 1177
 /schedule/HolidaySetting	dboperation=Save	/schedule/HolidaySettingSave	-	rule 1177
+/schedule/TemplateApplying	delete=1	/schedule/TemplatePeriodDelete	-	-
 /schedule/TemplateCodeSetting	dboperation=Delete	/schedule/TemplateCodeSettingDelete	-	rule 1179
 /schedule/TemplateCodeSetting	dboperation=Edit	/schedule/TemplateCodeSettingEdit	-	sends no text
 /schedule/TemplateCodeSetting	dboperation=Save	/schedule/TemplateCodeSettingSave	-	rule 1179

@@ -44,9 +44,8 @@
     - provider_name (String) — display name of the provider
     - sdate        (String, optional) — schedule start date (yyyy-MM-dd)
     - alternate    (String, optional) — "checked" to enable alternate-week mode
-    - delete       (String, optional) — "1" to delete the current schedule
-    - deldate      (String, optional) — "b" or "all" to also delete schedule dates
 
+    Delete sends the form to schedule/TemplatePeriodDelete, Next to schedule/CreateDate.
     The completed provider selection is published for the subsequent Apply request.
 
     @since 2001-02-01
@@ -59,8 +58,6 @@
 <%@ page import="io.github.carlos_emr.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleDate" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.RSchedule" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.RScheduleDao" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.ScheduleTemplate" %>
@@ -82,7 +79,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%
-    ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
     RScheduleDao rScheduleDao = SpringUtils.getBean(RScheduleDao.class);
     ScheduleTemplateDao scheduleTemplateDao = SpringUtils.getBean(ScheduleTemplateDao.class);
 %>
@@ -190,95 +186,26 @@
         String providerNoForJavaScript = SafeEncode.forJavaScriptBlock(StringUtils.noNull(request.getParameter("provider_no")));
         String providerNameForJavaScript = SafeEncode.forJavaScriptBlock(StringUtils.noNull(request.getParameter("provider_name")));
 
-        if (request.getParameter("delete") != null && request.getParameter("delete").equals("1")) { //delete rschedule
-
-            // Authorization: when site privacy is enabled, verify the current user manages
-            // at least one of the target provider's sites before allowing the delete.
-            if (isSiteAccessPrivacy) {
-                SiteDao authSiteDao = (SiteDao) WebApplicationContextUtils.getWebApplicationContext(application).getBean(SiteDao.class);
-                String deleteProviderNo = request.getParameter("provider_no");
-                boolean canManage = CurProviderNo.equals(deleteProviderNo);
-                if (!canManage && deleteProviderNo != null) {
-                    List<Site> targetSites = authSiteDao.getActiveSitesByProviderNo(deleteProviderNo);
-                    List<Site> curUserSites = authSiteDao.getActiveSitesByProviderNo(CurProviderNo);
-                    for (Site site : targetSites) {
-                        if (curUserSites.contains(site)) {
-                            canManage = true;
-                            break;
-                        }
-                    }
-                }
-                if (!canManage) {
-                    response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                    return;
-                }
-            }
-
-            String[] param = new String[2];
-            String edate = null;
-            param[0] = request.getParameter("provider_no");
-            param[1] = request.getParameter("sdate") != null ? request.getParameter("sdate") : today;
-            RSchedule rs1 = rScheduleDao.search_rschedule_current1(request.getParameter("provider_no"), ConversionUtils.fromDateString(request.getParameter("sdate") != null ? request.getParameter("sdate") : today));
-
-
-            if (rs1 != null) {
-                param[1] = ConversionUtils.toDateString(rs1.getsDate());
-                edate = ConversionUtils.toDateString(rs1.geteDate());
-            }
-
-            List<RSchedule> rsl = rScheduleDao.findByProviderNoAndDates(request.getParameter("provider_no"), MyDateFormat.getSysDate(request.getParameter("sdate") != null ? request.getParameter("sdate") : today));
-
-            for (RSchedule rs : rsl) {
-                rs.setStatus("D");
-                rScheduleDao.merge(rs);
-            }
-
-            rsl = rScheduleDao.findByProviderAvailableAndDate(request.getParameter("provider_no"), "A", MyDateFormat.getSysDate(request.getParameter("sdate") != null ? request.getParameter("sdate") : today));
-            for (RSchedule rs : rsl) {
-                rs.setStatus("D");
-                rScheduleDao.merge(rs);
-            }
-
-            if (request.getParameter("deldate") != null && (request.getParameter("deldate").equals("b") || request.getParameter("deldate").equals("all"))) { //delete scheduledate
-                if (request.getParameter("deldate").equals("b")) {
-                    List<ScheduleDate> sds = scheduleDateDao.findByProviderPriorityAndDateRange(request.getParameter("provider_no"), 'b', MyDateFormat.getSysDate(request.getParameter("sdate") != null ? request.getParameter("sdate") : today), MyDateFormat.getSysDate(edate));
-                    for (ScheduleDate sd : sds) {
-                        sd.setStatus('D');
-                        scheduleDateDao.merge(sd);
-                    }
-                } else {
-                    List<ScheduleDate> sds = scheduleDateDao.findByProviderAndDateRange(request.getParameter("provider_no"), MyDateFormat.getSysDate(request.getParameter("sdate") != null ? request.getParameter("sdate") : today), MyDateFormat.getSysDate(edate));
-                    for (ScheduleDate sd : sds) {
-                        sd.setStatus('D');
-                        scheduleDateDao.merge(sd);
-                    }
-                }
-            }
-            String providerNoParam = URLEncoder.encode(StringUtils.noNull(param.length > 0 ? param[0] : ""), StandardCharsets.UTF_8);
-            String providerNameParam = URLEncoder.encode(StringUtils.noNull(request.getParameter("provider_name")), StandardCharsets.UTF_8);
-            response.sendRedirect(request.getContextPath() + "/schedule/TemplateApplying?provider_no=" + providerNoParam + "&provider_name=" + providerNameParam);
-            return;
+        RscheduleBean scheduleRscheduleBean = new RscheduleBean();
+        java.util.Date selectedDate = ConversionUtils.fromDateString(request.getParameter("sdate") != null ? request.getParameter("sdate") : today);
+        RSchedule selectedRule = rScheduleDao.search_rschedule_current1(reqProviderNo, selectedDate);
+        if (selectedRule == null) {
+            selectedRule = rScheduleDao.search_rschedule_current2(reqProviderNo, selectedDate);
+        }
+        if (selectedRule == null) {
+            scheduleRscheduleBean.provider_no = reqProviderNo;
         } else {
-            RscheduleBean scheduleRscheduleBean = new RscheduleBean();
-            java.util.Date selectedDate = ConversionUtils.fromDateString(request.getParameter("sdate") != null ? request.getParameter("sdate") : today);
-            RSchedule selectedRule = rScheduleDao.search_rschedule_current1(reqProviderNo, selectedDate);
-            if (selectedRule == null) {
-                selectedRule = rScheduleDao.search_rschedule_current2(reqProviderNo, selectedDate);
-            }
-            if (selectedRule == null) {
-                scheduleRscheduleBean.provider_no = reqProviderNo;
-            } else {
-                scheduleRscheduleBean.setRscheduleBean(selectedRule.getProviderNo(), ConversionUtils.toDateString(selectedRule.getsDate()),
-                        ConversionUtils.toDateString(selectedRule.geteDate()), selectedRule.getAvailable(), selectedRule.getDayOfWeek(),
-                        selectedRule.getAvailHourB(), selectedRule.getAvailHour(), selectedRule.getCreator());
-                bOrigAlt = "A".equals(selectedRule.getAvailable()) && request.getParameter("bFirstDisp") == null;
-            }
-            String templateSelection = ScheduleCalendarCache.selectTemplate(session, reqProviderNo, scheduleRscheduleBean);
-            if (templateSelection == null) {
-                RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
-                        "error.refusal.scheduleCalendarChanged", "The calendar open in this session is for another provider.");
-                return;
-            }
+            scheduleRscheduleBean.setRscheduleBean(selectedRule.getProviderNo(), ConversionUtils.toDateString(selectedRule.getsDate()),
+                    ConversionUtils.toDateString(selectedRule.geteDate()), selectedRule.getAvailable(), selectedRule.getDayOfWeek(),
+                    selectedRule.getAvailHourB(), selectedRule.getAvailHour(), selectedRule.getCreator());
+            bOrigAlt = "A".equals(selectedRule.getAvailable()) && request.getParameter("bFirstDisp") == null;
+        }
+        String templateSelection = ScheduleCalendarCache.selectTemplate(session, reqProviderNo, scheduleRscheduleBean);
+        if (templateSelection == null) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
+                    "error.refusal.scheduleCalendarChanged", "The calendar open in this session is for another provider.");
+            return;
+        }
     %>
 
     <head>
@@ -364,12 +291,10 @@
                         return;
                     }
                     form.method = 'post';
-                    form.action = "${pageContext.request.contextPath}/schedule/TemplateApplying";
+                    form.action = "${pageContext.request.contextPath}/schedule/TemplatePeriodDelete";
                     setFormValue(form, 'provider_no', '<%= providerNoForJavaScript %>');
                     setFormValue(form, 'provider_name', '<%= providerNameForJavaScript %>');
                     setFormValue(form, 'sdate', s.options[s.selectedIndex].value);
-                    setFormValue(form, 'delete', '1');
-                    setFormValue(form, 'deldate', 'all');
                     form.submit();
                 }
             }
@@ -1108,9 +1033,6 @@
         </div><!-- card -->
     </form>
     </div><!-- container-fluid -->
-    <%
-        } //end if
-    %>
     </body>
     <%! String getSelectAddr(String s, String[] site, String sel, String[] bgColors, List<String> excludedSites, boolean bMultisites) {
 

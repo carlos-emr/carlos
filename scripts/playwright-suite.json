@@ -14424,7 +14424,7 @@
       "timeoutSec": 600,
       "env": [],
       "fixtures": "Throwaway login (a doctor plus an owned role holding _admin.schedule), its ProviderPreference and one owned day template; two far-future periods on that provider only, made through the week setting. Cleanup deletes every row keyed by the throwaway provider and asserts it. The first step can wait about five and a half minutes for the provider list cache.",
-      "notes": "Schedule Setting \u25b8 week setting \u25b8 period menu \u25b8 Delete (schedule/TemplateApplying delete=1&deldate=all): a cancelled confirm changes nothing; OK marks that period and its dates deleted and leaves the other period; GET and tokenless POST of the delete are refused."
+      "notes": "Schedule Setting \u25b8 week setting \u25b8 period menu \u25b8 Delete (schedule/TemplatePeriodDelete): a cancelled confirm changes nothing; OK marks that period and its dates deleted and leaves the other period; GET and tokenless POST of the delete are refused."
     },
     {
       "name": "document-description-templates",

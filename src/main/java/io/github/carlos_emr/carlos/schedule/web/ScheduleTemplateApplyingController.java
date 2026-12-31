@@ -21,61 +21,66 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import java.io.IOException;
+import java.sql.Date;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
- * Gate action for the template-applying / schedule management page.
- * Enforces schedule admin write privilege before forwarding to the JSP.
- * Delete operations (delete=1) require POST to prevent CSRF on write operations.
+ * The week setting of a provider: which template each day of the week has during a period, and Delete for a period.
+ * The page sends its form to {@link ScheduleCreateDateController}.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleTemplateApplyingController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
+public class ScheduleTemplateApplyingController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
+    private final ScheduleTemplateService templates;
 
-    public ScheduleTemplateApplyingController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleTemplateApplyingController(SecurityInfoManager rights, SiteDao sites, ScheduleTemplateService templates) {
+        this.rights = rights;
+        this.sites = sites;
+        this.templates = templates;
     }
 
-    /**
-     * Validates schedule admin write privilege and enforces POST-only access for delete operations.
-     *
-     * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when a delete arrived via non-POST
-     * @throws SecurityException when the required privilege is missing
-     * @throws Exception if writing the 405 response fails
-     * @since 2026-04-05
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @GetOrPostMapping("/schedule/TemplateApplying")
-    @RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduletemplateapplying.jsp")
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    @GetMapping(value = "/schedule/TemplateApplying", params = "!delete")
+    public String show(@RequestParam(name = "provider_no", required = false) String providerNo, LoggedInInfo user) {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        return "schedule/scheduletemplateapplying";
+    }
 
-        String delete = request.getParameter("delete");
-        boolean isDelete = "1".equals(delete);
-        if (isDelete && !"POST".equalsIgnoreCase(request.getMethod())) {
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    /** @param start the first date of the period that is chosen in the list */
+    @PostMapping("/schedule/TemplatePeriodDelete")
+    public String deletePeriod(@RequestParam("provider_no") String providerNo,
+                               @RequestParam(name = "provider_name", defaultValue = "") String providerName,
+                               @RequestParam("sdate") String start, LoggedInInfo user,
+                               HttpServletRequest request, HttpServletResponse response) throws IOException {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        Date date = ScheduleDateSaveController.calendarDate(start);
+        if (date == null) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
+            return null;
         }
-
-        ScheduleSiteAccessValidator.requireProviderAccess(
-                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
-
-        return SUCCESS;
+        templates.deletePeriod(providerNo, date);
+        return "redirect:" + LocalAddress.of("/schedule/TemplateApplying").with("provider_no", providerNo)
+                .with("provider_name", providerName);
     }
 }
