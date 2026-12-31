@@ -176,11 +176,11 @@ async function workflow(s) {
     await inbox.locator(`input[name="provider"][value="${recipient}"]`).first().check();
   });
 
-  // Background archive POSTs (the old flow) seen while a Send and Archive is pressed: there must be none.
+  // Archive POSTs of the page itself, seen while a Send and Archive is pressed: there must be none.
   async function sendAndArchive() {
     const archivePosts = [];
     const watch = request => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/messenger/DisplayMessages')) archivePosts.push(request);
+      if (request.method() === 'POST' && /\/messenger\/(DisplayMessages|ArchiveMessages|DeleteMessage)$/.test(new URL(request.url()).pathname)) archivePosts.push(request);
     };
     inbox.on('request', watch);
     try {

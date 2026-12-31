@@ -30,8 +30,8 @@
  *      judges the identifiers again on both rows);
  *   4. asserts the eChart's Allergies module shows the new allergy;
  *   5. amends it from the list's own "Modify" link and asserts the correction
- *      path's contract: RxAllergyController ARCHIVES the original
- *      (allergyToArchive -> patient.deleteAllergy) and writes a REPLACEMENT row
+ *      path's contract: RxAllergyService ARCHIVES the original
+ *      (allergyToArchive) and writes a REPLACEMENT row
  *      rather than updating in place, so the record keeps what was believed when.
  *      Both halves are asserted -- an amend that only adds leaves the allergy
  *      recorded twice, one that only archives loses it -- along with
@@ -386,19 +386,13 @@ async function main({ cancellation }) {
     cancellation.throwIfCancelled();
     // 5. Amend the allergy the way the list offers it: the "Modify" link beside the
     // row. This is the correction path a clinician uses when a reaction was recorded
-    // wrongly, and it is not an UPDATE -- RxAllergyController archives the original
-    // (allergyToArchive -> patient.deleteAllergy) and writes a replacement row, so the
+    // wrongly, and it is not an UPDATE -- RxAllergyService archives the original
+    // (allergyToArchive) and writes a replacement row, so the
     // history of what was believed when is preserved. Both halves are asserted: a
     // version that only added would double-report the allergy, and one that only
     // archived would lose it.
-    // allergyToArchive is the last field of the anchor id, so match it as a suffix:
-    // a contains() on "allergyToArchive=12" also matches the row for allergy 123.
-    const archiveSuffix = `allergyToArchive=${row.id}`;
-    const modifyLink = page.locator('a.modifyAllergyLink').filter({ hasText: 'Modify' })
-      .locator(`xpath=self::a[substring(@id, string-length(@id) - ${archiveSuffix.length - 1}) = "${archiveSuffix}"]`)
-      .first();
-    assert(await modifyLink.count() > 0,
-      `the allergy list offered no Modify link carrying allergyToArchive=${row.id}`);
+    const modifyLink = page.locator(`#allergy_${row.id} a.modifyAllergyLink`);
+    assert(await modifyLink.count() === 1, `the allergy list offered no Modify link for allergy ${row.id}`);
 
     const [amendFormResponse] = await Promise.all([
       page.waitForResponse((response) => new URL(response.url()).pathname.endsWith('/rx/addReaction'), { timeout: 30000 }),

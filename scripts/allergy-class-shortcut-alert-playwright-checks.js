@@ -149,7 +149,7 @@ async function prescribe(s, drug) {
     const items = rx.locator('ul.ui-autocomplete li');
     await items.first().waitFor({ state: 'visible' });
     const [probe] = await Promise.all([
-      rx.waitForResponse(r => r.url().includes('/rx/showAllergy') && r.request().method() === 'POST', { timeout: 60000 }),
+      rx.waitForResponse(r => new URL(r.url()).pathname.endsWith('/rx/checkDrugAllergies') && r.request().method() === 'POST', { timeout: 60000 }),
       items.first().click(),
     ]);
     h.assert(probe.status() < 400, `The allergy check answered HTTP ${probe.status()}`);
