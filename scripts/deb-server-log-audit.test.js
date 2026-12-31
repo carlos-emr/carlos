@@ -86,6 +86,7 @@ test('only the exact synthetic renderer probe is baselined at the AP lookup log 
   const probe = audit(t, [prefix + message + 'renderer_missing_ap_1793762614845 fid=1'], {baseline});
   assert.equal(probe.status, 0, probe.out);
   assert.match(probe.out, /apcache-key=renderer_missing_ap_\{n\}/);
+  assert.equal(audit(t, [numbered(prefix + message + 'renderer_missing_ap_1793762614845 fid=1')], {baseline}).status, 0);
   for (const key of ['letterhead', '_ClosingSalutation', '_age', 'gender', 'ageGender', 'unknown',
     'renderer_missing_ap_1', 'renderer_missing_ap_123456', 'renderer_missing_ap_179376261484',
     'renderer_missing_ap_17937626148450', 'renderer_missing_ap_1793762614845suffix']) {
@@ -406,6 +407,9 @@ test('only exact disposable fault routes and their fixture stack are explained',
   }
 });
 
+// What the server appends to the first line of each event of a request.
+const numbered = (text) => text.replace(/^\d{4}-\d\d-\d\d .*$/gm, '$& [request 00000000-0000-4000-8000-0000000000aa]');
+
 const ownUpload = '00000000-0000-4000-8000-000000000001';
 const anotherUpload = '00000000-0000-4000-8000-000000000002';
 
@@ -598,6 +602,18 @@ test('qualifies only the two parser errors observed during one rejected lab uplo
   assert.equal(fixture.inspect([elsewhere]).status, 2);
   const receipt = fs.readFileSync(path.join(fixture.receipts, fs.readdirSync(fixture.receipts)[0]), 'utf8');
   assert.doesNotMatch(receipt, /HL7|SAX|18:00:01|Unexpected|processing/);
+});
+
+test('qualifies the errors of a rejected lab upload whose lines name their request', async t => {
+  for (const block of [invalidLabPair, invalidCmlJournal()].map(numbered)) {
+    const fixture = observedFault(t);
+    const confirm = fixture.mark('invalid-lab');
+    fixture.append(block);
+    await confirm(invalidLab);
+    const owned = fixture.inspect([block], fs.readFileSync(BASELINE, 'utf8'));
+    assert.equal(owned.status, 0, owned.out + owned.err);
+    assert.match(owned.out, /owned request invalid-/);
+  }
 });
 
 test('requires a unique owned response and keeps unrelated errors surfaced', async t => {
