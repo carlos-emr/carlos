@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -525,5 +527,28 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(source)
                 .doesNotContain("new BillingSiteIdService()")
                 .doesNotContain("new io.github.carlos_emr.carlos.demographic.data.DemographicData()");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"checked,123456,Manual", "'',123456,Manual", "checked,'',''", "'','',''"})
+    void shouldKeepSubmittedReferral_whenReturningWithoutCheckbox(String setting, String number, String name) {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String previous = properties.getProperty("billingRefBoxDefault");
+        try {
+            properties.setProperty("billingRefBoxDefault", setting);
+            request.setParameter("demographic_no", "1");
+            request.setParameter("appointment_no", "0");
+            request.setParameter("billForm", "GP");
+            request.setParameter("referralCode", number);
+            request.setParameter("referralDocName", name);
+
+            BillingOnFormViewModel model = assembler.assemble(request, loggedInInfo);
+
+            assertThat(model.getReferralNoDefault()).isEqualTo(number);
+            assertThat(model.getReferralNameDefault()).isEqualTo(name);
+            assertThat(model.getReferralCheckedDefault()).isEmpty();
+        } finally {
+            restoreProperty(properties, "billingRefBoxDefault", previous);
+        }
     }
 }

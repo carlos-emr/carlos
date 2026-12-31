@@ -32,8 +32,7 @@
  * again server-side before anything is persisted or sent.
  *
  * Operator path: Administration > Manage Emails > "Copy and Open as New Email to Patient"
- * opens the compose page from a logged email (the button window.opens the resend URL, which
- * the check opens the same way). Then:
+ * opens the compose page by posting the logged email ID. The check uses the same form.
  *
  *   1. a 1,100-character subject (limit 1,024) is refused by the page with a visible message
  *      and nothing is submitted;
@@ -53,6 +52,7 @@
  */
 
 const h = require('./lib/playwright-harness');
+const {openResend} = require('./lib/email-compose-probe');
 const { runWorkflow } = require('./lib/workflow-session');
 
 const OVERSIZE_SUBJECT = 'S'.repeat(1100);
@@ -88,9 +88,8 @@ async function workflow(session) {
 
   const compose = await context.newPage();
   h.wireStrictPage(compose, 'email-compose', session.recorder);
-  await h.gotoApp(compose, config.baseUrl, `/admin/ManageEmails?method=resendEmail&logId=${logId}`);
+  await openResend(compose, config.baseUrl, logId);
   await h.assertNotErrorPage(compose, 'email compose page');
-  await compose.locator('#emailComposeForm').waitFor({ state: 'attached' });
   h.assert(await compose.locator('#subjectEmail').inputValue() === marker,
     'the compose page did not open with the logged email');
   // The page disables every field when it finds no sender, no valid recipient or an invalid one.

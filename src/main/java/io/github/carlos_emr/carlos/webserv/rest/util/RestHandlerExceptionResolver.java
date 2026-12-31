@@ -22,6 +22,10 @@
  */
 package io.github.carlos_emr.carlos.webserv.rest.util;
 
+import io.github.carlos_emr.carlos.app.MalformedRequestParameters;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1Exception;
+import io.github.carlos_emr.carlos.webserv.oauth.OAuth1ExceptionMapper;
+import io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor;
 import io.github.carlos_emr.carlos.webserv.rest.exceptionMapping.GeneralExceptionMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -126,6 +130,11 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
     public ModelAndView resolveException(HttpServletRequest request, HttpServletResponse response,
                                          Object handler, Exception ex) {
         try {
+            // Handler binding can trigger Tomcat parsing inside Spring, before the servlet's catch.
+            if (MalformedRequestParameters.in(ex) != null) {
+                refuseMalformedParameters(request, response);
+                return new ModelAndView();
+            }
             // 1. Unwrap HttpMessageNotReadableException caused by RestHttpException (e.g., JAXB 400/413)
             //    or Jackson parse exceptions.
             if (ex instanceof HttpMessageNotReadableException readable) {
@@ -167,6 +176,15 @@ public final class RestHandlerExceptionResolver implements HandlerExceptionResol
             return null;
         } catch (IOException ioEx) {
             throw new IllegalStateException("Failed to write REST error response", ioEx);
+        }
+    }
+
+    /** Preserve a committed response and never pass the container's raw message to an error mapper. */
+    public void refuseMalformedParameters(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        OAuthInterceptor.auditMalformedRequest(request);
+        if (!response.isCommitted()) {
+            response.resetBuffer();
+            writeResponseEntity(response, new OAuth1ExceptionMapper().toResponse(new OAuth1Exception(400, "invalid_request")));
         }
     }
 

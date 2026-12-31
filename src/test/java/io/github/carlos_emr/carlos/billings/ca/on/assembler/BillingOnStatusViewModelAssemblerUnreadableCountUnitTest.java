@@ -188,12 +188,17 @@ class BillingOnStatusViewModelAssemblerUnreadableCountUnitTest {
         BillingErrorReportDto rejected = new BillingErrorReportDto();
         rejected.setBilling_no("123");
         rejected.setFee("35.00");
+        BillingErrorReportDto headerOnly = new BillingErrorReportDto();
+        headerOnly.setBilling_no("124");
+        headerOnly.setClaim_error("E01");
         when(errorRepImpl.getErrorRecords(any(BillingProviderDto.class), anyString(),
-                anyString(), anyString())).thenReturn(List.of(rejected));
+                anyString(), anyString())).thenReturn(List.of(rejected, headerOnly));
 
         BillingOnStatusViewModel vm = assembler.assemble(req, loggedInInfo);
 
-        assertThat(vm.getRejectedBillRows()).hasSize(1);
+        assertThat(vm.getRejectedBillRows()).hasSize(2);
+        assertThat(vm.getRejectedBillRows().get(1).formattedFee()).isEqualTo("N/A");
+        assertThat(vm.getRejectedBillRows().get(1).feeUnreadable()).isFalse();
         assertThat(vm.getRejectedBillRows().get(0).formattedFee()).isEqualTo("35.00");
         assertThat(vm.getRejectedBillRows().get(0).feeUnreadable()).isFalse();
     }

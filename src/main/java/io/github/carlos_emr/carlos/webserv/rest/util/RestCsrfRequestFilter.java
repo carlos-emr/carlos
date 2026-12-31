@@ -99,7 +99,12 @@ public final class RestCsrfRequestFilter implements RestRequestFilter {
             return null;
         }
         String method = httpRequest.getMethod();
-        if (!isStateChangingMethod(method)) {
+        // Ocean's hosted toolbar consumes the queue with GET. Spring also routes HEAD to GET.
+        String path = httpRequest.getPathInfo();
+        if (path == null) path = httpRequest.getRequestURI();
+        boolean consumesAttachments = ("GET".equals(method) || "HEAD".equals(method))
+                && path != null && path.matches(".*/consults/getEReferAttachments(?:[.][a-zA-Z0-9]+)?/?");
+        if (!isStateChangingMethod(method) && !consumesAttachments) {
             return httpRequest;
         }
 
@@ -108,6 +113,12 @@ public final class RestCsrfRequestFilter implements RestRequestFilter {
         }
 
         String rejection = evaluateCsrf(httpRequest);
+        if (consumesAttachments) {
+            List<String> modes = headerValues(httpRequest, "Sec-Fetch-Mode");
+            if (modes.size() > 1 || (modes.size() == 1 && AsciiStrings.equalsIgnoreCase("navigate", modes.getFirst().trim()))) {
+                rejection = "navigation";
+            }
+        }
         if (rejection == null) {
             return httpRequest;
         }

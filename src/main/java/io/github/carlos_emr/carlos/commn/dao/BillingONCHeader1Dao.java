@@ -111,6 +111,11 @@ public interface BillingONCHeader1Dao extends AbstractDao<BillingONCHeader1> {
 
     public List<BillingONCHeader1> getInvoicesByIds(List<Integer> ids);
 
+    record TimelineInvoice(BillingONCHeader1 header, Provider biller, Provider creator) { }
+
+    /** Loads the selected chart's headers and both optional provider roles in one batch. */
+    List<TimelineInvoice> getTimelineInvoices(int demographicNo, List<Integer> ids);
+
     record ClaimDiskLink(int claimId, boolean destinationExists) { }
 
     /** Reports which original-file claims link to other disks and whether the disk rows exist. */

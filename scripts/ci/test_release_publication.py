@@ -47,7 +47,50 @@ class ReleasePublicationTest(unittest.TestCase):
         bad = {**good, "id": 124, "conclusion": "failure"}
         with patch.object(gate, "REQUIRED_WORKFLOWS", {"required.yml": {"required"}}), patch.object(
                 gate, "api", return_value=[{"workflow_runs": [good, bad]}]), self.assertRaises(gate.EvidenceError):
-            gate.required_ci("org/repo", "a" * 40)
+            gate.required_ci("org/repo", "a" * 40, "2026.08.0-rc1")
+
+    def test_promotion_requires_the_latest_tag_build_and_its_nested_maven_jobs(self):
+        tag = "2026.08.0-rc1"
+        workflow = "publish-release.yml"
+        build = {**self.run, "path": ".github/workflows/" + workflow, "event": "push",
+                 "head_branch": tag, "display_title": "Build release " + tag}
+        promotion = {**build, "id": 125, "event": "workflow_dispatch", "status": "in_progress",
+                     "display_title": "Promote release " + tag}
+        retry = {**build, "id": 124, "event": "workflow_dispatch"}
+        jobs = [{"name": "Full release verification / " + name, "status": "completed", "conclusion": "success"}
+                for name in ("build", "tests", "H2 unit and integration tests", "Report font and cache matrix",
+                             "MariaDB DAO integration tests", "encode-lint", "jspc")]
+        with patch.object(gate, "REQUIRED_WORKFLOWS", {workflow: gate.REQUIRED_WORKFLOWS[workflow]}):
+            for runs in ([build, promotion], [build, retry, promotion]):
+                with patch.object(gate, "api", side_effect=[[{"workflow_runs": runs}], [{"jobs": jobs}]]) as api:
+                    gate.required_ci("org/repo", build["head_sha"], tag)
+                    self.assertIn(f"/{runs[-2]['id']}/attempts/2/jobs", api.call_args.args[0])
+            for runs in ([promotion], [{**build, "head_branch": "main"}],
+                         [build, {**retry, "conclusion": "failure"}, promotion]):
+                with patch.object(gate, "api", return_value=[{"workflow_runs": runs}]), self.assertRaises(gate.EvidenceError):
+                    gate.required_ci("org/repo", build["head_sha"], tag)
+            with patch.object(gate, "api", side_effect=[[{"workflow_runs": [build]}], [{"jobs": jobs[:-1]}]]), \
+                    self.assertRaisesRegex(gate.EvidenceError, "Full release verification / jspc"):
+                gate.required_ci("org/repo", build["head_sha"], tag)
+
+    def test_cds_performance_requires_all_profiles_from_the_tag_push(self):
+        tag = "2026.08.0-rc1"
+        for workflow, count in (("cds-import-performance.yml", 5), ("cds-export-performance.yml", 4)):
+            required = gate.REQUIRED_WORKFLOWS[workflow]
+            self.assertEqual(len(required), count)
+            run = {**self.run, "path": ".github/workflows/" + workflow, "event": "push", "head_branch": tag}
+            jobs = [{"name": name, "status": "completed", "conclusion": "success"} for name in required]
+            with self.subTest(workflow=workflow), patch.object(gate, "REQUIRED_WORKFLOWS", {workflow: required}):
+                with patch.object(gate, "api", side_effect=[[{"workflow_runs": [run]}], [{"jobs": jobs}]]):
+                    gate.required_ci("org/repo", run["head_sha"], tag)
+                for other in ({**run, "event": "schedule"}, {**run, "head_branch": "main"}):
+                    with patch.object(gate, "api", return_value=[{"workflow_runs": [other]}]), self.assertRaises(
+                            gate.EvidenceError):
+                        gate.required_ci("org/repo", run["head_sha"], tag)
+                jobs[0]["conclusion"] = "skipped"
+                with patch.object(gate, "api", side_effect=[[{"workflow_runs": [run]}], [{"jobs": jobs}]]), \
+                        self.assertRaisesRegex(gate.EvidenceError, "Installed CDS"):
+                    gate.required_ci("org/repo", run["head_sha"], tag)
 
     def test_provenance_binds_war_and_final_packages_to_their_builder_and_commit(self):
         for name in ("carlos.war", "carlos-cyclonedx.json", "carlos-emr_1_amd64.deb", "carlos-ctl_1_all.deb", "carlos.war.sha256"):

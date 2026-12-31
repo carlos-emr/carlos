@@ -40,9 +40,10 @@ permissions:
   contents: read
 
 concurrency:
-  # Every branch push keeps its own qualification; only superseded PR heads cancel.
-  group: package-smoke-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Supersede only earlier qualifying pushes to this branch or updates to this PR.
+  # Manual upgrade checks keep independent groups even when dispatched on the same ref.
+  group: package-smoke-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   build:
@@ -272,7 +273,7 @@ jobs:
             --only application-health --only drug-search --only rx-search-keyboard --only popup-opener-rx-drug-search \
             --only schedule-links --only schedule-month-week-links --only schedule-views \
             --only rx-preview-drug-info --only rx-original-version \
-            --only rx-medication-preservation --only bpmh-form \
+            --only rx-medication-preservation --only rx-strength-quantity --only bpmh-form \
             --only eform-visual-widgets --only admin-audit-log --only audit-log-chart-read --only echart-notes-pagination-retry \
             --only eform-saved-render --only eform-toolbar-fax-recipient \
             --only gap-encounter-eform-save-as-edoc --only document-upload \

@@ -30,7 +30,7 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
-import io.github.carlos_emr.carlos.managers.ProfessionalSpecialistsManager;
+import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
 
@@ -192,7 +192,7 @@ public class EctConAddSpecialist2Action extends ActionSupport {
 
     private boolean saveSpecialist(ProfessionalSpecialist specialist, PhoneColumnForm phones, PhoneFormResult checked) throws IOException {
         try {
-            phones.save(checked, () -> SpringUtils.getBean(ProfessionalSpecialistsManager.class).saveProfessionalSpecialist(
+            phones.save(checked, () -> SpringUtils.getBean(ReferralSpecialistService.class).saveProfessionalSpecialist(
                     LoggedInInfo.getLoggedInInfoFromSession(request), specialist), specialist::getId);
             return true;
         } catch (IllegalArgumentException e) {

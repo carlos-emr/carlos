@@ -106,6 +106,7 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999");
         when(providerDao.getBillableProviders()).thenReturn(Collections.emptyList());
 
+        when(security.readOnlySnapshot(eq(loggedInInfo), any())).thenCallRealMethod();
         when(security.isAllowedAccessToPatientRecord(loggedInInfo, 456)).thenReturn(true);
         assembler = new BillingOnPaymentViewModelAssembler(
                 providerDao, raDetailDao, bCh1Dao, bPremiumDao,
@@ -581,7 +582,7 @@ class BillingOnPaymentViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         when(header.getId()).thenReturn(42);
         when(header.getStatus()).thenReturn(BillingONCHeader1.OPEN);
         when(header.getBillingDate()).thenReturn(new Date());
-        when(header.getDemographicNo()).thenReturn(null);
+        when(header.getDemographicNo()).thenReturn(456);
         when(bCh1Dao.getInvoicesByIds(List.of(42))).thenReturn(List.of(header));
         when(bCh1Dao.findItemsByInvoiceNos(List.of(42))).thenReturn(Collections.emptyList());
         return new RaDetailRowFixture(header);

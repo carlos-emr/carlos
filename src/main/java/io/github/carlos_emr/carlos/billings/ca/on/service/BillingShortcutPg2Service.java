@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnRequestParameters;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
@@ -435,7 +436,7 @@ public class BillingShortcutPg2Service {
         // compare against configured clinic_no. If it begins with that
         // value, the field is "Not Applicable" — the legacy treated SLI
         // codes that match the clinic prefix as N/A.
-        String sliCode = splitOnPipeAfter(request.getParameter("xml_slicode"));
+        String sliCode = BillingOnRequestParameters.sliLabel(request.getParameter("xml_slicode"));
         String clinicNoTrim = io.github.carlos_emr.CarlosProperties.getInstance()
                 .getProperty("clinic_no", "").trim();
         boolean sliNotApplicable = isSliNotApplicable(sliCode, clinicNoTrim);

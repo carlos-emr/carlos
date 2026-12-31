@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/www/admin/SecurityEditVersion.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 21,
-    "lines": 90.48,
-    "instructions": 94.62,
+    "lines": 90.9090909090909,
+    "instructions": 94.73684210526316,
     "branches": 100.0,
-    "sourceBlob": "1796d66a18db90e9d6da78befcb4b5005ddb8c04"
+    "executableLines": 22,
+    "sourceBlob": "f0d4f9ea2be31bf980b8ab725bcb224816cf6f3c"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "02bb2079ba93b74c67313043054f454f993102237553ac9664849ed041857d54"
 }

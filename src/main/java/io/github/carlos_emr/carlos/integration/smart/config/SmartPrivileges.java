@@ -249,13 +249,7 @@ public final class SmartPrivileges {
             SecurityInfoManager securityInfoManager,
             LoggedInInfo loggedInInfo,
             Integer demographicNo) {
-        if (securityInfoManager == null || loggedInInfo == null
-                || demographicNo == null || demographicNo <= 0) {
-            return false;
-        }
-        String demoStr = String.valueOf(demographicNo);
-        return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
-                || securityInfoManager.hasPrivilege(loggedInInfo, CON, "r", demoStr);
+        return referralAccess(securityInfoManager, loggedInInfo, demographicNo, "r", false);
     }
 
     /**
@@ -270,13 +264,7 @@ public final class SmartPrivileges {
             SecurityInfoManager securityInfoManager,
             LoggedInInfo loggedInInfo,
             Integer demographicNo) {
-        if (securityInfoManager == null || loggedInInfo == null
-                || demographicNo == null || demographicNo <= 0) {
-            return false;
-        }
-        String demoStr = String.valueOf(demographicNo);
-        return securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, EREFERRAL_CLINICAL, "r", demoStr)
-                || securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, CON, "r", demoStr);
+        return referralAccess(securityInfoManager, loggedInInfo, demographicNo, "r", true);
     }
 
     /**
@@ -292,13 +280,40 @@ public final class SmartPrivileges {
             SecurityInfoManager securityInfoManager,
             LoggedInInfo loggedInInfo,
             Integer demographicNo) {
-        if (securityInfoManager == null || loggedInInfo == null
-                || demographicNo == null || demographicNo <= 0) {
+        return referralAccess(securityInfoManager, loggedInInfo, demographicNo, "w", false);
+    }
+
+    /** Patient-specific denials also take precedence in the workqueue's batch of read-only decisions. */
+    public static boolean hasEReferralReadAccessOrThrow(SecurityInfoManager.PrivilegeSnapshot access, int patient) {
+        return patient > 0 && !referralReadDenied(access, patient)
+                && (access.hasPrivilegeOrThrow(CON, SecurityInfoManager.READ, Integer.toString(patient))
+                    || access.hasPrivilegeOrThrow(EREFERRAL, SecurityInfoManager.READ, Integer.toString(patient)));
+    }
+
+    private static boolean referralReadDenied(SecurityInfoManager.PrivilegeSnapshot access, int patient) {
+        return access.hasPatientDenialOrThrow(CON, SecurityInfoManager.READ, patient)
+                || access.hasPatientDenialOrThrow(EREFERRAL, SecurityInfoManager.READ, patient);
+    }
+
+    /** Write affordances must respect both patient overrides without locking a listing session. */
+    public static boolean hasEReferralWriteAccessReadOnly(SecurityInfoManager manager, LoggedInInfo info, Integer patient) {
+        return referralAccess(manager, info, patient, "w", true);
+    }
+
+    private static boolean referralAccess(SecurityInfoManager manager, LoggedInInfo info, Integer patient,
+                                          String privilege, boolean readOnly) {
+        if (manager == null || info == null || patient == null || patient <= 0
+                || manager.hasPatientDenial(info, CON, privilege, patient, !readOnly)
+                || manager.hasPatientDenial(info, EREFERRAL, privilege, patient, !readOnly)) {
             return false;
         }
-        String demoStr = String.valueOf(demographicNo);
-        return securityInfoManager.hasPrivilege(loggedInInfo, EREFERRAL_CLINICAL, "w", demoStr)
-                || securityInfoManager.hasPrivilege(loggedInInfo, CON, "w", demoStr);
+        String id = patient.toString();
+        if (readOnly) {
+            return manager.hasPrivilegeReadOnly(info, EREFERRAL, privilege, id)
+                    || manager.hasPrivilegeReadOnly(info, CON, privilege, id);
+        }
+        return manager.hasPrivilege(info, EREFERRAL, privilege, id)
+                || manager.hasPrivilege(info, CON, privilege, id);
     }
 
     /**
@@ -360,6 +375,9 @@ public final class SmartPrivileges {
             rights.forEach(right -> objects.add(right + "$" + demographicNo));
         }
         SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(loggedInInfo, objects);
+        if (demographicNo != null && rights.contains(EREFERRAL) && referralReadDenied(access, demographicNo)) {
+            return false;
+        }
         List<String> held = rights.stream()
                 .filter(right -> access.hasPrivilege(right, SecurityInfoManager.READ, null)).toList();
         return !held.isEmpty() && (demographicNo == null || held.stream().allMatch(right ->

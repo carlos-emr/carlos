@@ -1895,4 +1895,34 @@ public class BillingCorrectionServiceIntegrationTest extends CarlosTestBase {
         entityManager.flush();
         return pt;
     }
+
+    @ParameterizedTest
+    @CsvSource({"NL,NL", "NF,NF", "AB,AB", "ON,ON", "NL,OT"})
+    void shouldKeepDiagnosesWithTheirLinesAndSaveSelectedProvince_whenFeeChangesOnReorderedForm(
+            String storedProvince, String selectedProvince) {
+        persistedHeader.setPayProgram("RMB");
+        persistedHeader.setTotal(new BigDecimal("80.00"));
+        BillingONItem first = persistItem("A007A", "1", "30.00", "O");
+        BillingONItem second = persistItem("K005A", "1", "50.00", "O");
+        BillingONCHeader1 invoice = reloadWithItems();
+        invoice.setProvince(storedProvince);
+        invoice.correctionItems().getFirst().setDx("7159");
+        invoice.correctionItems().getLast().setDx("7150");
+        prepareCorrection("RMB");
+        request.setParameter("status", "O");
+        request.setParameter("hc_type", selectedProvince);
+        request.setParameter("xml_diagnostic_detail", "7150");
+        renderRow(0, "K005A", "1", "50.00");
+        renderRow(1, "A007A", "1", "30.00");
+        request.setParameter("billingamount1", "31.00");
+
+        service.updateInvoice(loggedInInfo, request);
+
+        BillingONCHeader1 saved = reloadWithItems();
+        assertThat(saved.getProvince()).isEqualTo(selectedProvince);
+        assertThat(saved.getTotal()).isEqualByComparingTo("81.00");
+        assertThat(saved.correctionItems())
+                .extracting(BillingONItem::getId, BillingONItem::getDx, BillingONItem::getFee)
+                .containsExactly(tuple(first.getId(), "7159", "31.00"), tuple(second.getId(), "7150", "50.00"));
+    }
 }

@@ -12,7 +12,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -91,12 +90,7 @@ public final class ViewBillingCorrectionValid2Action extends ActionSupport {
             ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
         }
-        Integer patient = submitService.invoicePatient(invoice);
-        if (patient == null || patient <= 0) {
-            ServletActionContext.getResponse().setStatus(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, patient.toString(), "_billing", "w");
+        BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService, invoice);
         request.setAttribute(ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
     }

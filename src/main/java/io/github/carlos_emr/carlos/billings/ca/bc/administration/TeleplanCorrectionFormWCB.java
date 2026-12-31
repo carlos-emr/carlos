@@ -711,7 +711,7 @@ public class TeleplanCorrectionFormWCB {
                 demo.getPostal(),
                 phone.area(),
                 phone.number(),
-                Objects.toString(demo.getHin(), "") + Objects.toString(demo.getVer(), ""),
+                Objects.toString(demo.getHin(), "").trim(),
                 Misc.mysqlEscape(this.w_empname),
                 Misc.mysqlEscape(this.w_emparea),
                 Misc.mysqlEscape(this.w_empphone),

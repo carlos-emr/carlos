@@ -21,7 +21,7 @@ def main():
     download_assets(args.repo, args.tag, assets)
     frozen = candidate(assets, args.tag, source)
     verify_provenance(args.repo, source, assets)
-    required_ci(args.repo, source["commit"])
+    required_ci(args.repo, source["commit"], args.tag)
     war = assets / f"carlos-{args.tag}.war"
     os.environ["CARLOS_RELEASE_DEB_VERSION"] = args.tag.replace("-", "~")
     plan = load_plan(DEFAULT_PLAN)

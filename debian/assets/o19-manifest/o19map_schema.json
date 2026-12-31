@@ -2,7 +2,7 @@
  "format": 9,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-14+dec31481",
+ "SCHEMA_MAP_VERSION": "o19map-14+aee1f7f3",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
@@ -3569,7 +3569,8 @@
    ],
    "chunk_by": "fdid",
    "held": {
-    "replaced_by_fdid": "added by CARLOS (V1.0.59.73__record_eform_replacements.sql); no OSCAR line has it"
+    "replaced_by_fdid": "added by CARLOS (V1.0.59.73__record_eform_replacements.sql); no OSCAR line has it",
+    "stamp_signer": "added by CARLOS (V1.0.59.133__record_verified_eform_stamp_signer.sql); no OSCAR line has it"
    }
   },
   "eform_groups": {
@@ -16066,7 +16067,8 @@
    "showLatestFormOnly",
    "patient_independent",
    "roleType",
-   "replaced_by_fdid"
+   "replaced_by_fdid",
+   "stamp_signer"
   ],
   "eform_groups": [
    "id",
@@ -26873,7 +26875,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-14+9d0df547",
+   "SCHEMA_MAP_VERSION": "o19map-14+5549302c",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -30407,7 +30409,8 @@
      ],
      "chunk_by": "fdid",
      "held": {
-      "replaced_by_fdid": "added by CARLOS (V1.0.59.73__record_eform_replacements.sql); no OSCAR line has it"
+      "replaced_by_fdid": "added by CARLOS (V1.0.59.73__record_eform_replacements.sql); no OSCAR line has it",
+      "stamp_signer": "added by CARLOS (V1.0.59.133__record_verified_eform_stamp_signer.sql); no OSCAR line has it"
      }
     },
     "eform_groups": {
@@ -47629,7 +47632,8 @@
      "showLatestFormOnly",
      "patient_independent",
      "roleType",
-     "replaced_by_fdid"
+     "replaced_by_fdid",
+     "stamp_signer"
     ],
     "eform_groups": [
      "id",

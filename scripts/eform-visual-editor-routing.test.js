@@ -75,3 +75,28 @@ test('missing markup, the legacy shell and other forms are not proven the editor
     assert.equal(authored(html), false, String(html));
   }
 });
+
+test('ordinary and PDF templates drop session tokens without changing the live form', () => {
+  const live = {
+    innerHTML: 'FAKE-token',
+    cloneNode(deep) {
+      assert.equal(deep, true);
+      return {
+        innerHTML: this.innerHTML,
+        querySelectorAll(selector) {
+          assert.equal(selector, 'input[name="CSRF-TOKEN" i]');
+          return [{remove: () => { this.innerHTML = 'safe'; }}];
+        }
+      };
+    }
+  };
+  const sandbox = vm.createContext({window: {pdfEditor: {serialize: copy => copy.innerHTML}}});
+  vm.runInContext(slice('        function serializeTemplate(', '        function generate_eform_source_html('), sandbox);
+  const tokenBootstrap = jsp.indexOf('<%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>');
+  assert.ok(tokenBootstrap > 0 && tokenBootstrap < jsp.indexOf('<div id="eform_container"'));
+  assert.match(jsp, /<form id="inputForm" method="get" action="get">/);
+  assert.equal(sandbox.serializeTemplate(live, null), 'safe');
+  assert.equal(sandbox.serializeTemplate(live, ['page']), 'safe');
+  assert.equal(live.innerHTML, 'FAKE-token');
+  assert.match(jsp, /source \+= serializeTemplate\(htmlElements, pdfPages\)/);
+});

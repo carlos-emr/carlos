@@ -575,8 +575,8 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
             BillingReProcessBill2Action action = new BillingReProcessBill2Action();
             SecurityInfoManager security = mock(SecurityInfoManager.class);
             when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-            when(security.hasPrivilege(org.mockito.Mockito.eq(login), org.mockito.Mockito.eq("_billing"), org.mockito.Mockito.eq("w"), org.mockito.Mockito.anyString())).thenReturn(true);
-            when(security.isAllowedAccessToPatientRecord(org.mockito.Mockito.eq(login), org.mockito.Mockito.anyInt())).thenReturn(true);
+            when(security.hasPrivilege(login, "_billing", "w", "710000")).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(login, 710000)).thenReturn(true);
             ReflectionTestUtils.setField(action, "securityInfoManager", security);
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());

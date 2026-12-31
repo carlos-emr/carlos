@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.commn.dao.ConsultRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultResponseDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
@@ -108,6 +109,22 @@ class SecurityPrivilegeSnapshotUnitTest extends CarlosUnitTestBase {
         var names = new ArrayList<>(OBJECTS);
         for (String patient : patients) for (String object : OBJECTS) names.add(object + "$" + patient);
         return names;
+    }
+
+    @Test
+    void shouldRespectEitherPatientDenialInWorkqueueAndFhir_whenOnlyOtherGlobalRightHeld() {
+        for (String denied : List.of("_con", "_ereferral")) {
+            stored.clear();
+            grant(denied.equals("_con") ? "_ereferral" : "_con", "doctor", "r", 0);
+            grant(denied + "$10", "doctor", "o", 0);
+            var access = security.readOnlySnapshot(info, List.of("_con", "_ereferral", "_con$10", "_ereferral$10",
+                    "_con$11", "_ereferral$11"));
+            assertThat(SmartPrivileges.hasEReferralReadAccessOrThrow(access, 10)).isFalse();
+            assertThat(SmartPrivileges.hasEReferralReadAccessOrThrow(access, 11)).isTrue();
+            assertThat(SmartPrivileges.mayReadResourceType(security, info, "ServiceRequest", 10)).isFalse();
+            assertThat(SmartPrivileges.mayReadResourceType(security, info, "Task", 11)).isTrue();
+        }
+        verifyNoInteractions(session);
     }
 
     /** Every question of the matrix, asked of both the snapshot and the ordinary check. */

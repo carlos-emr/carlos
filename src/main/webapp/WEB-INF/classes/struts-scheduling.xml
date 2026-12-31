@@ -85,10 +85,10 @@
         <action name="tickler/DbTicklerDemoMain" class="io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerDemoMain2Action"/>
         <action name="tickler/DbTicklerMain" class="io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMain2Action"/>
         <action name="tickler/ListTicklers" class="io.github.carlos_emr.carlos.tickler.pageUtil.TicklerList2Action"/>
-        <action name="searchProfessionalSpecialist" class="io.github.carlos_emr.carlos.contactRegistry.ProfessionalSpecialist2Action" method="search">
+        <action name="searchProfessionalSpecialist" class="referralSpecialistAction" method="search">
             <allowed-methods>search</allowed-methods>
         </action>
-        <action name="getProfessionalSpecialist" class="io.github.carlos_emr.carlos.contactRegistry.ProfessionalSpecialist2Action" method="get">
+        <action name="getProfessionalSpecialist" class="referralSpecialistAction" method="get">
             <allowed-methods>get</allowed-methods>
         </action>
         <action name="demographic/Contact" class="io.github.carlos_emr.carlos.commn.web.Contact2Action">

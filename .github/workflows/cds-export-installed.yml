@@ -2,34 +2,16 @@
 name: CDS installed export browser and CLI
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
-    branches: [main, develop, experimental, 'release/*', 'staging/*', 'hotfix/*']
-  push:
-    # A release head must still export after independently green pull requests merge.
-    branches: [main, 'release/**']
-  # No workflow_dispatch: this job runs the carlos-ctl commit named by the
-  # committed pin, a ref computed at run time, so a manual run from the default
-  # branch would execute it with default-branch cache scope (CodeQL cache
-  # poisoning). Pull requests and release pushes cover every qualifying head.
+  workflow_call:
 
 permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: cds-export-installed-${{ github.event.pull_request.number || github.run_id }}
-  # Only the current PR candidate can qualify its exact source/WAR. Supersede
-  # obsolete PR work; independently dispatched runs keep their unique run IDs.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  changes:
-    uses: ./.github/workflows/cds-change-detection.yml
-
   installed-export:
-    needs: changes
-    if: needs.changes.outputs.run-tests == 'true'
+    # The paired CLI ref is computed at runtime. Never run it via manual dispatch.
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
     name: Installed CDS export browser and CLI
     runs-on: ubuntu-24.04
     timeout-minutes: 75

@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.quickbilling;
 
+import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -407,8 +410,33 @@ class QuickBillingBCSessionFormUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getBirthDate()).isEqualTo("00000000");
     }
 
+    @Test
+    void shouldSaveMotherPhnAndWriteDependentSeparately_whenBillingNewborn() throws Exception {
+        Billingmaster claim = savedClaim("BC", "66");
+        assertThat(claim.getPhn()).isEqualTo("9876543210");
+        assertThat(claim.getDependentNum()).isEqualTo("66");
+        createAndRegisterMock(PropertyDao.class);
+        createAndRegisterMock(BillingmasterDAO.class);
+        claim.setBillingmasterNo(123);
+        String record = new TeleplanFileWriter().getClaimDetailRecord(claim, "42");
+        assertThat(record.substring(25, 35)).isEqualTo("9876543210");
+        assertThat(record.substring(39, 41)).isEqualTo("66");
+    }
+
+    @Test
+    void shouldSaveTwelveCharacterRegistration_whenOtherInsurerHasVersion() throws Exception {
+        Billingmaster claim = savedClaim("ON", "AB");
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
+        assertThat(claim.getOinRegistrationNo()).isEqualTo("9876543210AB");
+    }
+
     private Billingmaster savedClaim(String cardType) throws Exception {
+        return savedClaim(cardType, null);
+    }
+
+    private Billingmaster savedClaim(String cardType, String version) throws Exception {
         Demographic patient = patient("1");
+        patient.setVer(version);
         patient.setHcType(cardType);
         when(demographicManager.getDemographic(any(LoggedInInfo.class), eq("1"))).thenReturn(patient);
         add("1", PROVIDER_NO);

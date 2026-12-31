@@ -60,6 +60,15 @@ public final class RestServlet extends HttpServlet {
     @Override
     protected void service(HttpServletRequest request, HttpServletResponse response)
             throws ServletException, IOException {
+        try {
+            dispatch(request, response);
+        } catch (ServletException | IOException | RuntimeException failure) {
+            if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) == null) throw failure;
+            surface.exceptionResolver().refuseMalformedParameters(request, response);
+        }
+    }
+
+    private void dispatch(HttpServletRequest request, HttpServletResponse response) throws ServletException, IOException {
         XmlWireProfile profile;
         try {
             var values = RestRequestContext.headers(request, XmlWireProfile.HEADER);

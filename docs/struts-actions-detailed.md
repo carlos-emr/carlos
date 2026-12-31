@@ -374,7 +374,7 @@ Professional specialist registry.
 
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
-| getProfessionalSpecialist | io.github.carlos_emr.carlos.contactRegistry.ProfessionalSpecialist2Action | Retrieves professional specialist information |
+| getProfessionalSpecialist | io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistAction | Retrieves professional specialist information |
 
 ## Home Module
 
@@ -984,7 +984,7 @@ Professional specialist search.
 
 | Action Name | Class Name | Description |
 |-------------|------------|-------------|
-| searchProfessionalSpecialist | io.github.carlos_emr.carlos.contactRegistry.ProfessionalSpecialist2Action | Searches professional specialists |
+| searchProfessionalSpecialist | io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistAction | Searches professional specialists |
 
 ## Security Module
 

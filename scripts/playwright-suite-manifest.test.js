@@ -963,3 +963,18 @@ test('shouldRefuseIncompleteLabCoverage_whenStrictReleaseHasNoDocumentStore', ()
     assert.match(result.detail, /LAB_UPLOAD_DOCUMENT_STORE/);
   }
 });
+
+test('the strict release requires a clean Master Record walk after finding 118', () => {
+  const check = checks.find(row => row.name === 'xss-poison-master-record');
+  assert.ok(check.tiers.includes('core'));
+  assert.equal(check.expectedFailure, undefined);
+  const strict = { strictRelease: true, env: {} };
+  const pass = runOne(check, strict, child({ status: EXIT_PASS, record: { name: check.name, outcome: 'PASS' } }));
+  assert.equal(pass.outcome, 'PASS');
+  assert.equal(exitCodeFor([pass], strict), EXIT_PASS);
+  const fail = runOne(check, strict, child({
+    record: failureAt('the walk found no output-encoding defect', { name: check.name }),
+  }));
+  assert.equal(fail.outcome, 'FAIL');
+  assert.equal(exitCodeFor([fail], strict), EXIT_FAIL);
+});

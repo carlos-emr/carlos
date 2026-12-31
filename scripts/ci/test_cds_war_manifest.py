@@ -420,7 +420,7 @@ class WarManifestTest(unittest.TestCase):
         text = workflow.read_text()
         self.assertIn("if: always()", text)
         self.assertIn("path: target/cds-performance-*/public/*", text)
-        self.assertIn('uses: ./.github/workflows/cds-change-detection.yml', text)
+        self.assertIn('if-no-files-found: error', text)
         spec = importlib.util.spec_from_file_location(
             'cds_manifest_selection', Path(__file__).with_name('select-cds-tests.py'))
         selection = importlib.util.module_from_spec(spec)
