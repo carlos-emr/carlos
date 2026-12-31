@@ -176,7 +176,7 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                 Arguments.of("ViewBillingOnHistoryController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOnHistoryViewModelAssembler assembler = mock(BillingOnHistoryViewModelAssembler.class);
-                            return harness(() -> PageRequests.answer(new ViewBillingOnHistoryController(assembler), "execute", security, mockRequest, mockResponse), assembler);
+                            return harness(() -> PageRequests.answer(new ViewBillingOnHistoryController(security, assembler), "execute", security, mockRequest, mockResponse), assembler);
                         }),
                 Arguments.of("ViewBillingOnHistorySpecialistController", "_billing",
                         (ActionHarnessFactory) security -> {

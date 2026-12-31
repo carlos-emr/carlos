@@ -162,6 +162,9 @@ public class DocumentService extends AbstractServiceImpl {
     public ResponseEntity<?> uploadPendingDocuments(
             @RequestBody(required = false) DocumentTo1 documentTo1,
             HttpServletRequest request) {
+        if (documentTo1 == null) {
+            return ResponseEntity.badRequest().body(createResponseMap(null, "Failed", "Missing document"));
+        }
         LoggedInInfo loggedInInfo = getLoggedInInfo();
 
         // Validate access
@@ -215,6 +218,9 @@ public class DocumentService extends AbstractServiceImpl {
         String providerNo = doc.getProviderNo();
         if (StringUtils.isEmpty(providerNo)) {
             doc.setProviderNo("0");
+        } else if ("-1".equals(providerNo.strip())) {
+            // Unassigned uploads belong to the shared inbox. Stripping the minus routes them to provider 1.
+            doc.setProviderNo("-1");
         } else {
             // Keep only alphanumeric characters (A–Z, a–z, 0–9)
             providerNo = providerNo.replaceAll("[^A-Za-z0-9]", "");

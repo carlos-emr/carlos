@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -129,6 +130,7 @@ public class BillingReProcessBillController extends PageSupport {
     private static final Pattern BILL_CHECK = Pattern.compile("\\d{1,9}_\\d{1,9}");
 
     private static final Logger logger = MiscUtils.getLogger();
+    private final SecurityInfoManager securityInfoManager;
     private final BillingDao billingDao;
 
     private final BillingmasterDAO billingmasterDAO;
@@ -140,10 +142,12 @@ public class BillingReProcessBillController extends PageSupport {
     private final GstSettingsService gstSettingsService;
     private final BillingNoteDao billingNoteDao;
 
-    public BillingReProcessBillController(@Qualifier("billingBCDaoImpl") BillingDao billingDao,
+    public BillingReProcessBillController(SecurityInfoManager securityInfoManager,
+            @Qualifier("billingBCDaoImpl") BillingDao billingDao,
             @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
             PlatformTransactionManager platformTransactionManager, BillingServiceDao billingServiceDao,
             GstSettingsService gstSettingsService, BillingNoteDao billingNoteDao) {
+        this.securityInfoManager = securityInfoManager;
         this.billingDao = billingDao;
         this.billingmasterDAO = billingmasterDAO;
         this.platformTransactionManager = platformTransactionManager;
@@ -168,7 +172,14 @@ public class BillingReProcessBillController extends PageSupport {
         boolean singleSave = request.getParameter("billingmasterNo") != null;
         if (!massEdit && !singleSave) {
             String opened = request.getParameter("billingmaster_no");
-            return opened != null && BILL_NUMBER.matcher(opened).matches() ? SUCCESS : LIST;
+            if (opened == null || !BILL_NUMBER.matcher(opened).matches()) return LIST;
+            Integer invoice = billingmasterDAO.invoiceNumberForClaim(Integer.parseInt(opened));
+            Billing bill = invoice == null ? null : billingDao.find(invoice);
+            if (bill == null) return LIST;
+            PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                    String.valueOf(bill.getDemographicNo()), "_billing", "w");
+            request.setAttribute("billingmaster_no", opened);
+            return SUCCESS;
         }
         // HTTP method names are case-sensitive (RFC 9110), so only an exact POST may save.
         if (!"POST".equals(request.getMethod())) {
@@ -214,7 +225,7 @@ public class BillingReProcessBillController extends PageSupport {
     private Refusal saveSelection(HttpServletRequest request, BillingReProcessBillForm form,
             boolean massEdit, Map<String, String> notSaved) {
         if (!massEdit) {
-            StoredBill stored = storedBill(form.getBillingmasterNo());
+            StoredBill stored = storedBill(form.getBillingmasterNo(), LoggedInInfo.getLoggedInInfoFromSession(request));
             if (stored == null) {
                 return Refusal.NO_SUCH_BILL;
             }
@@ -227,7 +238,7 @@ public class BillingReProcessBillController extends PageSupport {
         java.util.Arrays.sort(targets);
         for (String target : targets) {
             String[] ids = target.split("_");
-            StoredBill stored = storedBill(ids[1]);
+            StoredBill stored = storedBill(ids[1], LoggedInInfo.getLoggedInInfoFromSession(request));
             if (stored == null || !stored.billNumber().equals(ids[0])) {
                 return Refusal.NO_SUCH_BILL;
             }
@@ -617,7 +628,7 @@ public class BillingReProcessBillController extends PageSupport {
      *
      * @return the bill, or {@code null} when no BC bill has that number
      */
-    StoredBill storedBill(String number) {
+    StoredBill storedBill(String number, LoggedInInfo loggedInInfo) {
         int claimNumber = Integer.parseInt(number);
         Integer invoiceNumber = billingmasterDAO.invoiceNumberForClaim(claimNumber);
         if (invoiceNumber == null) {
@@ -629,6 +640,8 @@ public class BillingReProcessBillController extends PageSupport {
         if (bill == null || billingmaster == null || billingmaster.getBillingNo() != invoiceNumber) {
             return null;
         }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                String.valueOf(bill.getDemographicNo()), "_billing", "w");
         return new StoredBill(billingmaster, bill, String.valueOf(bill.getDemographicNo()),
                 String.valueOf(billingmaster.getBillingNo()));
     }

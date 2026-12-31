@@ -311,6 +311,10 @@ public class EmailManager {
         if (emailLog == null) {
             return null;
         }
+        if (emailStatus == EmailStatus.RESOLVED && emailLog.getDemographic() != null
+                && !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, emailLog.getDemographic().getDemographicNo())) {
+            throw new SecurityException("Email patient access denied");
+        }
         return updateEmailStatus(loggedInInfo, emailLog, emailStatus, errorMessage);
     }
 
@@ -391,7 +395,10 @@ public class EmailManager {
         }
 
         List<EmailLog> resultList = emailLogDao.getEmailStatusByDateDemographicSenderStatus(dateBegin, dateEnd, demographic_no, senderEmailAddress, emailStatus);
-        return retriveEmailStatusResultList(resultList);
+        return retriveEmailStatusResultList(resultList.stream()
+                .filter(log -> log.getDemographic() != null && securityInfoManager.isAllowedAccessToPatientRecord(
+                        loggedInInfo, log.getDemographic().getDemographicNo()))
+                .toList());
     }
 
     /**

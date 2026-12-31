@@ -41,6 +41,8 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.FormBPMH;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
+import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -80,6 +82,32 @@ class BpmhForm2HandlerUnitTest {
         beans = org.mockito.Mockito.mockStatic(SpringUtils.class);
         beans.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         return originals;
+    }
+
+    @Test
+    void shouldUseExactProviderNumber_whenFamilyDoctorIsInternal() {
+        var handler = new BpmhForm2Handler();
+        handler.setBpmhFormBean(new BpmhForm2Bean());
+        handler.setDemographicNo(1001);
+        var contacts = mock(DemographicContactDao.class);
+        handler.setDemographicContactDao(contacts);
+        var doctor = new DemographicContact();
+        doctor.setRole("Family Physician");
+        doctor.setType(DemographicContact.TYPE_PROVIDER);
+        doctor.setContactId("00123");
+        when(contacts.findByDemographicNoAndCategory(1001, DemographicContact.CATEGORY_PROFESSIONAL))
+                .thenReturn(List.of(doctor));
+        var providers = mock(ProviderDao.class);
+        handler.setProviderDao(providers);
+        Provider provider = mock(Provider.class);
+        when(providers.getProvider("00123")).thenReturn(provider);
+        when(provider.getFormattedName()).thenReturn("FAKE, Doctor");
+
+        handler.setFormBeanFamilyDoctor("", "", "");
+
+        assertThat(handler.getBpmhFormBean().getFamilyDrName()).isEqualTo("FAKE, Doctor");
+        assertThat(handler.getBpmhFormBean().getFamilyDrPhone()).isEmpty();
+        assertThat(handler.getBpmhFormBean().getFamilyDrFax()).isEmpty();
     }
 
     @Test

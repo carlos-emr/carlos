@@ -40,10 +40,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Conditional-POST gate for {@code billing/CA/ON/billingONPayment.jsp}. The
  * JSP renders the Payment Received Report (RA billing, premium payments,
- * 3rd-party billing). The original JSP enforced {@code _tasks r} via
- * {@code <security:oscarSec reverse="true">} and computed
- * {@code isTeamBillingOnly} / {@code isThisProviderOnly} flags inline; this
- * action mirrors those checks and additionally builds the
+ * 3rd-party billing). Invoice-only readers see their own payments. The action builds the
  * {@link BillingOnPaymentViewModel} via
  * {@link BillingOnPaymentViewModelAssembler} so the JSP can read pre-resolved
  * records instead of doing 9 inline {@code SpringUtils.getBean} lookups.
@@ -65,11 +62,14 @@ public class BillingOnPaymentController extends PageSupport {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @GetOrPostMapping("/billing/CA/ON/BillingONPayment")
-    @RequiresPrivilege("_tasks")
+    @RequiresPrivilege({"_admin", "_admin.billing", "_admin.invoices"})
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONPayment.jsp")
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        boolean clinic = securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null);
 
         // Self-posting form: require POST when submit-action params are present;
         // allow GET for initial form display.
@@ -81,13 +81,7 @@ public class BillingOnPaymentController extends PageSupport {
         }
 
         boolean isTeamBillingOnly = securityInfoManager.hasPrivilege(loggedInInfo, "_team_billing_only", "r", null);
-        // _admin / _admin.billing override _admin.invoices, mirroring the
-        // <security:oscarSec> stacking the JSP used: invoices grants
-        // single-provider-only mode, but the broader admin objects re-open
-        // the dropdown to all billable providers.
-        boolean isThisProviderOnly = securityInfoManager.hasPrivilege(loggedInInfo, "_admin.invoices", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "r", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null);
+        boolean isThisProviderOnly = !clinic;
 
         try {
             BillingOnPaymentViewModel model = billingONPaymentAssembler.assemble(

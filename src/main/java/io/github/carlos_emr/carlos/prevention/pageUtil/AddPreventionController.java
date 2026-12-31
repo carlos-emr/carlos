@@ -205,19 +205,13 @@ public class AddPreventionController extends PageSupport {
             return NONE;
         }
 
-        String refused = "0";
-        if (given != null && given.equals("refused")) {
-            refused = "1";
-        } else if (given != null && given.equals("ineligible")) {
-            refused = "2";
-        } else if (given != null && given.equals("given_ext")) {
-            refused = "3";
-        } else if (given != null && given.equals("never")) {
-            refused = "1";
-        } else if (given != null && given.equals("previous")) {
-            refused = "2";
-        }
-
+        String refused = switch (given) {
+            case "given", "yes" -> "0";
+            case "refused", "never" -> "1";
+            case "ineligible", "previous" -> "2";
+            case "given_ext" -> "3";
+            case null, default -> null;
+        };
 
         if (neverWarn != null && neverWarn.equals("neverRemind")) {
             neverWarn = "1";
@@ -346,6 +340,10 @@ public class AddPreventionController extends PageSupport {
                 return NONE;
             }
         }
+        if (!deleting && id != null && refused == null && PreventionData.hasUnknownStatus(Integer.parseInt(id))) {
+            closeClaim(claim);
+            return refuseSubmission(request, response, "form.engine.operation.preventionStatus");
+        }
         boolean injection = requestedInjection || storedInjection;
         if (staleSubmission) {
             return refuseSubmission(request, response, "oscarprevention.addpreventiondata.submitStale");
@@ -360,7 +358,8 @@ public class AddPreventionController extends PageSupport {
                 return refuseSubmission(request, response, "prevention.cvc.lotExpired");
             }
             final String recordId = id;
-            final String refusedFlag = refused;
+            // Legacy forms without a status control default to given for new entries.
+            final String refusedFlag = refused == null ? "0" : refused;
             final String neverWarnFlag = neverWarn;
             final PreventionSubmissionGuard.Claim reservation = claim;
             java.util.function.Supplier<Integer> save = () -> {

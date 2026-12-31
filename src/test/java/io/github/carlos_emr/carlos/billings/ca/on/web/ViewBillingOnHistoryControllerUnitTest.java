@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
@@ -71,6 +70,8 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest();
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_billing", "r", "42")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(true);
         when(assembler.assemble(any(), any())).thenReturn(mock(BillingOnHistoryViewModel.class));
     }
 
@@ -78,7 +79,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldAuditTheReadAgainstThePatient_whenTheBillingHistoryIsOpened() throws Exception {
         request.setParameter("demographic_no", "42");
 
-        String result = new ViewBillingOnHistoryController(assembler).execute(request);
+        String result = new ViewBillingOnHistoryController(security, assembler).execute(request);
 
         assertThat(result).isEqualTo(PageSupport.SUCCESS);
         // One row for the page, keyed by the patient like the chart's own read rows; no per-invoice rows.
@@ -115,7 +116,7 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
     void shouldNotAuditAPatientRead_whenNoPatientIsNamed(String demographicNo) throws Exception {
         request.setParameter("demographic_no", demographicNo);
 
-        new ViewBillingOnHistoryController(assembler).execute(request);
+        new ViewBillingOnHistoryController(security, assembler).execute(request);
 
         // The page lists nothing for such a value; there is no patient to file a read under.
         logActionMock.verifyNoInteractions();
@@ -124,11 +125,28 @@ class ViewBillingOnHistoryControllerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldNotAudit_whenTheCallerMayNotReadBilling() {
         request.setParameter("demographic_no", "42");
-        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(false);
+        when(security.hasPrivilege(login, "_billing", "r", "42")).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(new ViewBillingOnHistoryController(assembler), "execute", security, request))
+        assertThatThrownBy(() -> new ViewBillingOnHistoryController(security, assembler).execute(request))
                 .isInstanceOf(SecurityException.class);
 
         logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldRefuseHistory_whenPatientIsLocked() {
+        request.setParameter("demographic_no", "042");
+        when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
+        assertThatThrownBy(() -> new ViewBillingOnHistoryController(security, assembler).execute(request))
+                .isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(assembler);
+    }
+
+    @Test
+    void shouldOpenTheHistory_whenTheRightIsForThisPatientOnly() throws Exception {
+        request.setParameter("demographic_no", "42");
+        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(false);
+
+        assertThat(new ViewBillingOnHistoryController(security, assembler).execute(request)).isEqualTo(PageSupport.SUCCESS);
     }
 }

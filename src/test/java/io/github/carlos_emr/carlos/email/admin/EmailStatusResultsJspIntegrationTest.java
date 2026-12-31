@@ -100,6 +100,7 @@ class EmailStatusResultsJspIntegrationTest {
         LoggedInInfo user = new LoggedInInfo();
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_email", SecurityInfoManager.READ, null)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 7311)).thenReturn(true);
         EmailLogDaoImpl logs = mock(EmailLogDaoImpl.class);
         when(logs.getEmailStatusByDateDemographicSenderStatus(any(), any(), any(), any(), any())).thenReturn(List.of(log));
         EmailManager manager = new EmailManager();

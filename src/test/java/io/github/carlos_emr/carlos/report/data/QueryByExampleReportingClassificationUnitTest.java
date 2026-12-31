@@ -480,4 +480,11 @@ class QueryByExampleReportingClassificationUnitTest {
         }
         return end;
     }
+
+    @Test
+    void shouldExcludeAttachmentPathsAndProviderCredentials_fromReportGrants() {
+        assertThat(classified.get("emailAttachment").reportable()).isFalse();
+        assertThat(classified.get("provider").hides("comments")).isTrue();
+        assertThat(classified.get("providerArchive").hides("comments")).isTrue();
+    }
 }

@@ -90,6 +90,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         registerMock(DocumentAttachmentManager.class, documentAttachmentManager);
         registerMock(DemographicManager.class, demographicManager);
         registerMock(SecurityInfoManager.class, securityInfoManager);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10001))).thenReturn(true);
         registerMock(EmailManager.class, emailManager);
         registerMock(FormsManager.class, mock(FormsManager.class));
         registerMock(PdfPreviewCapabilityService.class, mock(PdfPreviewCapabilityService.class));
@@ -114,7 +115,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
     }
 
     private MockHttpServletRequest resend(int logId) {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ManageEmails");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/ManageEmails");
         request.setSession(session);
         LoggedInInfo.setLoggedInInfoIntoSession(session, new LoggedInInfo());
         request.setParameter("method", "resendEmail");
@@ -189,7 +190,7 @@ class ManageEmailsControllerUnitTest extends CarlosUnitTestBase {
         EmailLog unconfirmed = loggedEmail(10001, 501);
         unconfirmed.setStatus(EmailLog.EmailStatus.UNCONFIRMED);
         when(emailComposeManager.prepareEmailForResend(any(), eq(7001))).thenReturn(unconfirmed);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/admin/ManageEmails");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/admin/ManageEmails");
         request.setSession(session);
         LoggedInInfo.setLoggedInInfoIntoSession(session, new LoggedInInfo());
         request.setParameter("method", "resendEmail");

@@ -1,18 +1,27 @@
 # Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
-name: CDS change detection
+name: CDS functional checks
 
 on:
-  workflow_call:
-    outputs:
-      run-tests:
-        description: CDS files changed, or this is a PR to main or an explicit manual run
-        value: ${{ jobs.changes.outputs.run-tests }}
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches: [main, develop, experimental, 'release/*', 'staging/*', 'hotfix/*']
+  push:
+    branches: [main, 'release/**']
 
 permissions:
   contents: read
+  packages: read
+
+concurrency:
+  # Title and body edits must not cancel a qualifying run for the same head.
+  group: cds-functional-${{ (github.event.action != 'edited' || github.event.changes.base.ref.from != '') && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
+    if: github.event.action != 'edited' || github.event.changes.base.ref.from != ''
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -29,3 +38,23 @@ jobs:
       - name: Select CDS tests
         id: select
         run: python3 scripts/ci/select-cds-tests.py
+
+  native:
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    uses: ./.github/workflows/cds-import-native.yml
+
+  transfer:
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    uses: ./.github/workflows/cds-transfer.yml
+
+  resources:
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    uses: ./.github/workflows/cds-export-resources.yml
+
+  installed:
+    needs: changes
+    if: needs.changes.outputs.run-tests == 'true'
+    uses: ./.github/workflows/cds-export-installed.yml

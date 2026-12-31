@@ -2,29 +2,15 @@
 name: CDS coordinated import and export
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
-    branches: [main, develop, experimental, 'release/*', 'staging/*', 'hotfix/*']
-  push:
-    # A release head must still export after independently green pull requests merge.
-    branches: [main, 'release/**']
+  workflow_call:
   workflow_dispatch:
-
-concurrency:
-  group: cds-transfer-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
   packages: read
 
 jobs:
-  changes:
-    uses: ./.github/workflows/cds-change-detection.yml
-
   coordinated-contracts:
-    needs: changes
-    if: needs.changes.outputs.run-tests == 'true'
     name: CDS transfer / ${{ matrix.shard }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -82,8 +68,6 @@ jobs:
           retention-days: 7
 
   compatibility-contracts:
-    needs: changes
-    if: needs.changes.outputs.run-tests == 'true'
     name: CDS compatibility / ${{ matrix.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40

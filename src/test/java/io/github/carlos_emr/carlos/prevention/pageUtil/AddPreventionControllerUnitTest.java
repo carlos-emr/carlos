@@ -75,6 +75,17 @@ class AddPreventionControllerUnitTest extends CarlosWebTestBase {
         if (data != null) data.close();
     }
 
+    @Test
+    void shouldRequireAStatus_whenEditingAnUnclassifiedImport() throws Exception {
+        mockRequest.setParameter("id", "100");
+        mockRequest.removeParameter("given");
+        data.when(() -> PreventionData.hasUnknownStatus(100)).thenReturn(true);
+
+        assertThat(executeAction(newController(AddPreventionController.class))).isEqualTo("none");
+        assertThat(mockResponse.getStatus()).isEqualTo(409);
+        assertThat(mockResponse.getContentAsString()).contains("given", "refused");
+    }
+
     private void submitCatalogueLot(String date) {
         CVCMedication medication = mock(CVCMedication.class);
         when(catalogue.getMedicationBySnomedConceptId("123456")).thenReturn(medication);

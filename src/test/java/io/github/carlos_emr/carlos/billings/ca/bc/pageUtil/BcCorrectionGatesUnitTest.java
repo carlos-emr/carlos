@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import io.github.carlos_emr.BillingBean;
 import io.github.carlos_emr.BillingDataBean;
 import io.github.carlos_emr.BillingPatientDataBean;
@@ -104,6 +105,10 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         mockitoCloseable.close();
     }
 
+    private ViewBillingCorrectionValidController validation() {
+        return new ViewBillingCorrectionValidController(securityInfoManager, submitService);
+    }
+
     @Test
     void shouldHandTheEntryPageTheInvoiceState_whenItShowsAnInvoice() throws Exception {
         request.setParameter("billing_no", "4242");
@@ -167,7 +172,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     void shouldRefuseTheValidation_whenNotPosted() throws Exception {
         request.setMethod("GET");
 
-        DeclaredMethods.refuse(new ViewBillingCorrectionValidController(submitService), "execute", request, response);
+        DeclaredMethods.refuse(validation(), "execute", request, response);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verifyNoInteractions(submitService);
     }
@@ -177,33 +182,57 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, STATE);
+        when(submitService.invoicePatient(4242)).thenReturn(101);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 101)).thenReturn(true);
 
-        assertThat(new ViewBillingCorrectionValidController(submitService).execute(request)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(validation().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
         assertThat(request.getAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
         verify(submitService, never()).rowState(anyInt());
     }
 
-    @Test
-    void shouldRecordNoState_whenThePostedInvoiceNumberIsNotANumber() throws Exception {
-        request.setMethod("POST");
-        request.setParameter("xml_billing_no", "FAKE-NUMBER");
-
-        assertThat(new ViewBillingCorrectionValidController(submitService).execute(request)).isEqualTo(PageSupport.SUCCESS);
-
-        // No state: the submit refuses the correction as stale instead of applying it unchecked.
-        assertThat(request.getAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE)).isNull();
-        verify(submitService, never()).rowState(anyInt());
-    }
-
-    @Test
-    void shouldReadTheStateNow_whenThePostedPageCarriedNone() throws Exception {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "<not a state>"})
+    void shouldRejectValidation_whenRowStateIsMissingOrMalformed(String state) throws Exception {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
-        request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, "<not a state>");
-        when(submitService.rowState(4242)).thenReturn(STATE);
+        if (state != null) request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, state);
 
-        assertThat(new ViewBillingCorrectionValidController(submitService).execute(request)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE)).isEqualTo(STATE);
+        assertThat(validation().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(submitService);
+    }
+
+    @Test
+    void shouldRejectValidation_whenThePostedInvoiceNumberIsNotANumber() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "FAKE-NUMBER");
+        request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, STATE);
+
+        assertThat(validation().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(submitService);
+    }
+
+    @Test
+    void shouldAnswerNotFound_whenTheInvoiceNamesNoPatient() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "4242");
+        request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, STATE);
+
+        assertThat(validation().execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(404);
+    }
+
+    @Test
+    void shouldRejectValidation_whenInvoicePatientIsLocked() {
+        request.setMethod("POST");
+        request.setParameter("xml_billing_no", "4242");
+        request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, STATE);
+        when(submitService.invoicePatient(4242)).thenReturn(101);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", "101")).thenReturn(true);
+        assertThatThrownBy(() -> validation().execute(request, response)).isInstanceOf(SecurityException.class);
     }
 
     @Test

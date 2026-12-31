@@ -23,6 +23,12 @@
 package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
@@ -31,6 +37,8 @@ import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSu
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Value;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryRegistry.Kind;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -42,6 +50,8 @@ import java.util.List;
 import java.util.Map;
 import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.stream.XMLOutputFactory;
+import javax.xml.stream.XMLStreamException;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
@@ -183,6 +193,21 @@ class CdsExportSavedFormXmlUnitTest {
         assertThat(fields.get("blank").getLocalName()).isEqualTo("text");
         assertThat(fields.get("file").getLocalName()).isEqualTo("binary");
         assertThat(fields.get("file").getAttribute("bytes")).isEqualTo("0");
+    }
+
+    @Test
+    void shouldReportOnlyTheExportError_whenXmlWritingFails() throws Exception {
+        var group = single(new Row("trail", "key", Map.of("answer", Value.text("private answer"))));
+        var factory = mock(XMLOutputFactory.class);
+        when(factory.createXMLStreamWriter(any(OutputStream.class), eq("UTF-8")))
+                .thenThrow(new XMLStreamException("private diagnostic"));
+        try (var factories = mockStatic(XMLOutputFactory.class)) {
+            factories.when(XMLOutputFactory::newDefaultFactory).thenReturn(factory);
+            assertThatThrownBy(() -> CdsExportSavedFormXml.write(group))
+                    .isInstanceOf(IOException.class)
+                    .hasMessage("CDS_EXPORT_SAVED_FORM_XML_WRITE_FAILED")
+                    .hasNoCause();
+        }
     }
 
     private static Group single(Row row) {

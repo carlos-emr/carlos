@@ -146,8 +146,7 @@ public class EctDisplayContactsController extends EctDisplayController {
                         name = c.getLastName() + "," + c.getFirstName();
                         //specialty = c.getSpecialty();
                         workPhone = c.getWorkPhone();
-                    } else {
-                        Contact c = (Contact) o;
+                    } else if (o instanceof Contact c) {
                         name = c.getLastName() + "," + c.getFirstName();
                         workPhone = c.getWorkPhone();
                     }

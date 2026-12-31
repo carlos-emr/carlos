@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicMerged;
+import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -43,6 +44,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.*;
 
@@ -335,6 +337,35 @@ public class OscarLogDaoIntegrationTest extends CarlosTestBase {
     @Nested
     @DisplayName("findReadContentIds")
     class FindReadContentIds {
+
+        @Test
+        @Tag("query")
+        @DisplayName("should use one statement per batch for the current provider's HRM reads")
+        void shouldUseOneStatementPerBatch_forHrmReads() throws Exception {
+            int lastId = OscarLogDaoImpl.READ_BATCH + 1;
+            createOscarLog(null, "100", "read", "hrm", "1");
+            createOscarLog(null, "100", "read", "hrm", String.valueOf(lastId));
+            createOscarLog(null, "200", "read", "hrm", "2");
+            createOscarLog(null, "100", "read", "lab", "3");
+            createOscarLog(null, "100", "write", "hrm", "4");
+
+            List<String> ids = IntStream.rangeClosed(1, lastId).mapToObj(String::valueOf).toList();
+            var stats = entityManager.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+            boolean enabled = stats.isStatisticsEnabled();
+            stats.setStatisticsEnabled(true);
+            try {
+                long before = stats.getPrepareStatementCount();
+                assertThat(dao.findReadContentIds("100", "hrm", ids.subList(0, 18))).containsExactly("1");
+                assertThat(stats.getPrepareStatementCount() - before).isOne();
+
+                before = stats.getPrepareStatementCount();
+                assertThat(dao.findReadContentIds("100", "hrm", ids))
+                        .containsExactlyInAnyOrder("1", String.valueOf(lastId));
+                assertThat(stats.getPrepareStatementCount() - before).isEqualTo(2);
+            } finally {
+                stats.setStatisticsEnabled(enabled);
+            }
+        }
 
         @Test
         @Tag("query")

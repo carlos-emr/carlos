@@ -7,6 +7,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -29,6 +31,7 @@ import io.github.carlos_emr.carlos.demographic.data.DemographicData;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -574,7 +577,10 @@ class BcTeleplanOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         properties.setProperty("billregion", "BC");
         try (var _ = mockConstruction(DemographicData.class,
                 (charts, _) -> when(charts.getDemographic(login, "710000")).thenReturn(patient))) {
-            BillingReProcessBillController action = newController(BillingReProcessBillController.class);
+            SecurityInfoManager security = mock(SecurityInfoManager.class);
+            when(security.hasPrivilege(eq(login), eq("_billing"), eq("w"), anyString())).thenReturn(true);
+            when(security.isAllowedAccessToPatientRecord(eq(login), anyInt())).thenReturn(true);
+            BillingReProcessBillController action = newController(BillingReProcessBillController.class, security);
             BillingReProcessBillForm form = new BillingReProcessBillForm();
             if (fromBillStatus) {
                 request.setParameter("billCheck", claim.getBillingNo() + "_" + claim.getBillingmasterNo());

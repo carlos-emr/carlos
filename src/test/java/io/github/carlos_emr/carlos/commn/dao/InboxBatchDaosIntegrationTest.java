@@ -136,6 +136,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         info.setLabNumber(message.getId());
         info.setAccessionNumber(accession);
         info.setSendingFacility(facility);
+        if ("MDS".equals(type)) info.setHealthNumber("9999999999");
         info.setObrDate(date);
         info.setReportStatus("F");
         info.setFinalResultCount(finals);
@@ -151,6 +152,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         Hl7TextInfo alternate = new Hl7TextInfo();
         alternate.setLabNumber(first);
         alternate.setAccessionNumber("FAKE-SECONDARY");
+        alternate.setHealthNumber("9999999999");
         alternate.setObrDate(date);
         alternate.setReportStatus("F");
         alternate.setFinalResultCount(1);
@@ -315,8 +317,8 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
             long before = stats.getPrepareStatementCount();
             var batch = Hl7textResultsData.preloadInboxVersions(
                     Set.of(first, correction, recycled, noAccession, otherFeed));
-            // Types, ordinary histories, related IDs and the GDML candidates. No other GDML needs routing.
-            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(4);
+            // Types, ordinary histories, their batched routes, related IDs and the GDML candidates.
+            assertThat(stats.getPrepareStatementCount() - before).isEqualTo(5);
             var versions = batch.ordinary();
             assertThat(versions).containsOnlyKeys(first, correction, recycled, noAccession);
             assertThat(batch.specializedTypes()).containsExactlyEntriesOf(Map.of(otherFeed, "GDML"));
@@ -339,7 +341,7 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
             long beforeChart = stats.getPrepareStatementCount();
             assertThat(CommonLabResultData.latestVisibleVersions(visible))
                     .containsExactly(visible.get(1), visible.get(2), visible.get(3));
-            assertThat(stats.getPrepareStatementCount() - beforeChart).isEqualTo(2);
+            assertThat(stats.getPrepareStatementCount() - beforeChart).isEqualTo(3);
 
             for (var entry : versions.entrySet()) {
                 String chain = Hl7textResultsData.getMatchingLabs(entry.getKey().toString());
@@ -662,5 +664,26 @@ class InboxBatchDaosIntegrationTest extends CarlosTestBase {
         assertThat(versions.ordinaryIds(empty)).containsExactly(empty);
         assertThat(versions.ordinaryIds(lone)).containsExactly(lone);
         assertThat(versions.specializedTypes()).containsOnlyKeys(shared, duplicate);
+    }
+
+    @Test
+    void shouldSeparateFeedsAndFacilities_whenAnAccessionAndHealthNumberAreReused() {
+        String date = "2026-12-01 09:00:00";
+        String accession = "FAKE-FEEDS";
+        int first = persistReport("MDS", accession, date, 1, "FAKE");
+        int correction = persistReport("MDS", accession, date, 2, "FAKE");
+        int otherSite = persistReport("MDS", accession, date, 3, "OTHER");
+        int otherFeed = persistReport("CDL", accession, date, 4, "FAKE");
+        hl7TextInfoDao.findLabId(otherFeed).setHealthNumber("9999999999");
+        entityManager.flush();
+        entityManager.clear();
+
+        var inbox = Hl7textResultsData.preloadInboxVersions(Set.of(first, otherSite, otherFeed));
+        for (int id : List.of(first, otherSite, otherFeed)) {
+            String lab = Integer.toString(id);
+            String expected = id == first ? first + "," + correction : lab;
+            assertThat(Hl7textResultsData.getMatchingLabs(lab)).isEqualTo(expected);
+            assertThat(inbox.history(lab)).isEqualTo(expected);
+        }
     }
 }

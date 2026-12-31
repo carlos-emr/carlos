@@ -47,7 +47,7 @@ import io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass;
 import org.springframework.web.bind.annotation.PostMapping;
 
 @PageController
-@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+@RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.WRITE)
 public final class RxAddReactionController extends PageSupport {
     @PostMapping({"/carlosrx/addReaction", "/carlosrx/addReaction2"})
     @Outcome(view = "/WEB-INF/jsp/carlosrx/AddReaction2.jsp")

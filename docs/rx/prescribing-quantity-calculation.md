@@ -77,6 +77,14 @@ A written number of scheduled doses includes the day of the last dose. For examp
 
 For as-needed directions with a rolling maximum, each dose must fit the dose range and every window must meet the limit. With two to three tablets daily as needed for eight days and at most four tablets in any seven days, the most the patient can take is six tablets, three on each of days one and eight. A seventh tablet would require a dose below the stated minimum or a seven-day window above the maximum. When the parser cannot verify that a total respects both the dose spacing and the limit, it leaves the suggestion blank.
 
+For one drop in each eye twice a day, a maximum of two drops **per eye per day** permits all four drops. A maximum of two drops **per day** counts both eyes together and conflicts with the directions. A maximum of two drops **per administration** includes both eyes at each administration. The same distinction applies to ears and nostrils. A shared amount without a clear allocation needs review. A limit naming a particular side also needs review and leaves the prescribed sites intact.
+
+For one tablet daily for two days then two tablets on the third day, a maximum of two tablets **per phase** permits all four tablets. A two-tablet **course** limit conflicts with that order. The card checks a phase limit separately only for bounded, successive steps. Other windows continue across the change of dose. A repeat, parallel step or unclear phase boundary needs review. The card never reduces a mandatory dose to meet a limit.
+
+In the shorthand `1 tablet daily x 2 days then 2 on day 3`, the last count inherits tablets. This interpretation requires a single preceding daily tablet or capsule schedule and the immediately following day. Check the whole text when reviewing these orders. English and French quantity notices highlight exact disputed excerpts that still occur in the current directions.
+
+See the [engineering examples and limitations](sig-engineering-audit.md) for the current readings and assumptions awaiting clinical review.
+
 When deciding whether refills cover a fixed course, the card compares the combined supply with the whole weekday pattern. For example, one tablet on Mondays and Thursdays over 13 weeks uses 26 tablets. Two fills of 13 cover the same course even though each fill ends partway through a week.
 
 For a taper the card stores the first step's dose and frequency with the length of the whole course, and does not recalculate from them.

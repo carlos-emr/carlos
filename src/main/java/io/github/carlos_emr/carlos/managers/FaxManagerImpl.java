@@ -1161,6 +1161,13 @@ public class FaxManagerImpl implements FaxManager {
         }
 
         if (faxJob != null) {
+            Integer patient = faxJob.getDemographicNo();
+            if (patient != null && patient > 0
+                    && (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient)
+                    || !securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.READ, patient.toString())
+                    || !securityInfoManager.hasPrivilege(loggedInInfo, "_fax", SecurityInfoManager.WRITE, patient.toString()))) {
+                throw new SecurityException("Fax patient access denied");
+            }
             // The row lock and outer transaction make concurrent/repeated submissions
             // observe RESENT after the first commit, rather than queueing a second clone.
             if (faxJob.getDirection() == FaxJob.Direction.IN

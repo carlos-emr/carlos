@@ -66,6 +66,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -181,7 +182,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
     @Test
     void shouldEncodeTitleAndIncludeDuplicateLabIds_inEctDisplayHrmNavbar() {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
-        when(oscarLogDao.hasRead("999998", "hrm", "55")).thenReturn(false);
 
         EctSessionBean bean = new EctSessionBean();
         bean.demographicNo = "4242";
@@ -205,6 +205,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
             boolean ok = action.getInfo(bean, request, PageRequests.messages(), dao);
 
             assertThat(ok).isTrue();
+            verify(oscarLogDao).findReadContentIds("999998", "hrm", Set.of("55"));
             assertThat(action.getCmd()).isEqualTo("HRM");
             assertThat(dao.getMap()).isNotNull();
             assertThat(dao.numItems()).isEqualTo(1);
@@ -230,6 +231,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         assertThat(action.getCmd()).isEqualTo("HRM");
         assertThat(action.getInfo(bean, request, PageRequests.messages(), dao)).isTrue();
         assertThat(dao.numItems()).isZero();
+        verifyNoInteractions(oscarLogDao);
     }
 
     @Test

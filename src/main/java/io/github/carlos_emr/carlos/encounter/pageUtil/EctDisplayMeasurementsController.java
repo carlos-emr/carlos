@@ -98,7 +98,7 @@ public class EctDisplayMeasurementsController extends EctDisplayController {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(bean.demographicNo);
 
-        if (patient == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", null)) {
+        if (patient == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_measurement", "r", patient)) {
             return true; //Messurement link won't show up on new CME screen.
         } else {
 

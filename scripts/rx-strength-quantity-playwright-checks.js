@@ -228,6 +228,11 @@ async function workflow(s) {
   const cases = [
     ['1000 mg po tid x 7 days', 0, 0, ''],
     ['Take 5mg po tid x 7 days', 0, 0, ''],
+    ['1 tablet daily x 2 days then 2 tablets daily x 1 day. Max 2 tablets per phase', 1, 1, '4', 'OD', '3'],
+    ['1 tablet daily x 2 days then 2 on day 3. Max 2 tablets per course', 1, 1, '', 'OD', '3'],
+    ['Max 2 comprimés par phase. 1 tablet daily x 2 days then 2 on day 3', 1, 1, '4', 'OD', '3'],
+    ['1 tablet q4 x 7 days', 1, 1, '', ''],
+    ['1 tablet q4h x 7 days', 1, 1, '42', 'Q4H'],
     ['1 sachet le soir 1 mois à renouveler 1 fois', 1, 1, '30', 'QPM', '1', 'M'],
     ['Corvasal Coversyl 5 mg 1 comprimé le matin pendant 3 mois', 0, 0, '', '', '3', 'M'],
     ['Lasix Norvasc 1 tablet daily x 7 days', 0, 0, '', '', '7'],
@@ -430,6 +435,8 @@ async function workflow(s) {
     await waitForCalculation(rx, card, changed);
     h.assert(await rx.locator(`#quantity_${card}`).inputValue() === '' && changed.quantityNotice.includes('pendant 10 jours')
       && !Number(changed.duration), 'The previous duration or quantity survived a disputed ending');
+    h.assert(await rx.locator(`#rxCalculationStatus_${card} mark`).textContent() === 'pendant 10 jours',
+      'The disputed duration was not highlighted');
     await typeQuantity(rx, card, '15');
     await waitForQuantityReview(rx, card);
     await saveOnly(rx);
@@ -567,6 +574,9 @@ async function workflow(s) {
     h.assert(await rx.locator(`#route_${card}`).inputValue() === 'OS', 'The left-eye course lost its site');
     // A leading product name must not obscure a bilateral site before the dose.
     for (const [text, route, quantity, clarify = false] of [
+      ['1 drop per eye BID x 1 day. Maximum 2 drops per eye per day', 'OU', '4'],
+      ['Maximum 2 gouttes par œil par jour. 1 goutte par œil BID pendant 1 jour', 'OU', '4'],
+      ['1 drop per eye BID x 1 day. Maximum 2 drops per administration', 'OU', '4'],
       ['OU 1 goutte BID x 7 jours', 'OU', '28'],
       ['Tobramycin in each eye 1 drop BID x 7 days', 'OU', '28'],
       ["tobramycine dans l'œil gauche 1 goutte matin et soir pendant 1 semaine", 'OS', '14'],

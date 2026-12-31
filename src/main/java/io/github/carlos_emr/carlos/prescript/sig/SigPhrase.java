@@ -129,9 +129,31 @@ sealed interface SigPhrase permits Dose, Schedule, Site, Course, SigPhrase.Metho
      * @param unit   DoseUnit its unit; {@link DoseUnit#DOSE} when it counts doses
      * @param days   int length in days of the period it applies to, 0 when none is written, or {@link #ONE_DOSE}
      * @param perCourse boolean whether the prescriber explicitly wrote “per course”
+     * @param rolling24Hours whether the window moves with the clock
+     * @param scope explicit site or phase restriction, or null for an overall limit
      */
     record Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse,
-                   boolean rolling24Hours) implements SigPhrase {
+                   boolean rolling24Hours, Scope scope) implements SigPhrase {
+
+        /** The original wording is needed when a limit cannot be assigned to a site or phase. */
+        record Scope(Site.Organ site, boolean perPhase, SigText.Span source) {
+        }
+
+        Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse, boolean rolling24Hours) {
+            this(amount, unit, days, perCourse, rolling24Hours, null);
+        }
+
+        boolean perPhase() {
+            return scope != null && scope.perPhase();
+        }
+
+        Site.Organ perSite() {
+            return scope == null ? null : scope.site();
+        }
+
+        Maximum forPeriod(int period) {
+            return new Maximum(amount, unit, period, false, false, scope);
+        }
 
         Maximum(ExactAmount amount, DoseUnit unit, int days, boolean perCourse) {
             this(amount, unit, days, perCourse, false);

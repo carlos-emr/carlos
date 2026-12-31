@@ -19,11 +19,24 @@ from release_verification import DEFAULT_PLAN, ROOT, digest, read_json, source_i
 # Workflow filenames, rather than display names, identify the reviewed entry points.
 # A successful workflow with all its jobs skipped is insufficient.
 REQUIRED_WORKFLOWS = {
-    "maven-project.yml": {"build", "tests", "MariaDB DAO integration tests", "encode-lint", "jspc"},
+    # The release workflow calls Maven once for the tag. GitHub lists the
+    # reusable workflow's jobs under the caller's display name.
+    "publish-release.yml": {
+        "Full release verification / " + job for job in (
+            "build", "tests", "H2 unit and integration tests", "Report font and cache matrix",
+            "MariaDB DAO integration tests", "encode-lint", "jspc")
+    },
     "script-regressions.yml": {"Node Script Regressions"},
     "waf-policy.yml": {"nginx / ModSecurity / CRS regressions"},
     "debian-python-tests.yml": {"Debian Python regressions"},
     "cds-import-native.yml": {"native-contracts"},
+    "cds-import-performance.yml": {
+        "Installed CDS " + profile for profile in ("scaling", "aggregate20", "zip64", "disk-reserve", "disk-enospc")
+    },
+    "cds-export-performance.yml": {
+        "Installed CDS export " + profile for profile in (
+            "native-patients", "native-charts", "imported-patients", "imported-charts")
+    },
     "spotbugs.yml": {"SpotBugs + Find Security Bugs"},
     "pmd.yml": {"PMD Static Analysis"},
     "semgrep.yml": {"Semgrep SAST Analysis"},
@@ -148,10 +161,17 @@ def successful_jobs(repo, run, required):
             raise EvidenceError("Required workflow job did not execute successfully: " + name)
 
 
-def required_ci(repo, commit):
+def required_ci(repo, commit, tag):
     for workflow, jobs in REQUIRED_WORKFLOWS.items():
         runs = [run for page in api(f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={commit}&per_page=100")
                 for run in page["workflow_runs"] if run.get("event") in {"push", "workflow_dispatch"}]
+        if workflow == "publish-release.yml":
+            # Ignore promotion dispatches (including the current one). Select
+            # the latest tag build before inspecting success, so failed retries block.
+            runs = [run for run in runs if run.get("head_branch") == tag
+                    and run.get("display_title") == f"Build release {tag}"]
+        elif workflow in {"cds-import-performance.yml", "cds-export-performance.yml"}:
+            runs = [run for run in runs if run["event"] == "push" and run.get("head_branch") == tag]
         if not runs:
             raise EvidenceError("Required workflow has no execution for this commit: " + workflow)
         latest = max(runs, key=lambda run: run["id"])
@@ -203,7 +223,7 @@ def promotion(repo, tag, run_id, assets):
     if run.get("event") != "workflow_dispatch":
         raise EvidenceError("Qualification must execute explicitly on the release tag")
     successful_jobs(repo, run, {"Release candidate qualification"})
-    required_ci(repo, source["commit"])
+    required_ci(repo, source["commit"], tag)
     with tempfile.TemporaryDirectory(prefix="release-qualification-") as temporary:
         evidence = Path(temporary)
         subprocess.run(["gh", "run", "download", run_id, "--repo", repo, "--name",

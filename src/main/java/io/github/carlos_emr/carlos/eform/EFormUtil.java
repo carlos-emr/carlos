@@ -1999,6 +1999,7 @@ public class EFormUtil {
         eFormData.setFormDate(new Date());
         eFormData.setFormTime(eFormData.getFormDate());
         eFormData.setProviderNo(eForm.getProviderNo());
+        eFormData.setStampSigner(eForm.getStampSigner());
         eFormData.setFormData(eForm.getFormHtml());
         eFormData.setShowLatestFormOnly(eForm.isShowLatestFormOnly());
         eFormData.setPatientIndependent(eForm.isPatientIndependent());

@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "7dfe09a85f76fbc6f4b62dc46f74ead92859d6aefd759a8ea5d1ad32ee0153c9",
+ "migration_sha256": "cf74f4a0a0c29fa1a9534d613b6ce247c5e3ca24fe1502c98276eef8c0a0a478",
  "province": "on",
  "schema": {
   "checks": [
@@ -28199,6 +28199,18 @@
     null,
     null,
     11
+   ],
+   [
+    "eform_data",
+    "stamp_signer",
+    "varchar(255)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_general_ci",
+    null,
+    15
    ],
    [
     "eform_data",

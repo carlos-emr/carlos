@@ -36,6 +36,9 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.commn.dao.EFormValueDao;
+import io.github.carlos_emr.carlos.eform.EFormStampSigner;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import org.apache.logging.log4j.Logger;
@@ -127,11 +130,13 @@ public class AddEFormController extends PageSupport {
     private final EFormFollowUpTicklerService eFormFollowUpTicklerService;
     private final DemographicManager demographicManager;
     private final EFormRenderApprovalService approvalService;
+    private final EFormDataDao eFormDataDao;
+    private final EFormValueDao eFormValueDao;
 
     public AddEFormController(SecurityInfoManager securityInfoManager, EformDataManager eformDataManager,
             DocumentAttachmentManager documentAttachmentManager, PlatformTransactionManager platformTransactionManager,
             EFormFollowUpTicklerService eFormFollowUpTicklerService, DemographicManager demographicManager,
-            EFormRenderApprovalService approvalService) {
+            EFormRenderApprovalService approvalService, EFormDataDao eFormDataDao, EFormValueDao eFormValueDao) {
         this.securityInfoManager = securityInfoManager;
         this.eformDataManager = eformDataManager;
         this.documentAttachmentManager = documentAttachmentManager;
@@ -139,6 +144,8 @@ public class AddEFormController extends PageSupport {
         this.eFormFollowUpTicklerService = eFormFollowUpTicklerService;
         this.demographicManager = demographicManager;
         this.approvalService = approvalService;
+        this.eFormDataDao = eFormDataDao;
+        this.eFormValueDao = eFormValueDao;
     }
 
     /**
@@ -494,6 +501,14 @@ public class AddEFormController extends PageSupport {
         }
 
         EForm curForm = new EForm(fid, demographicNo, providerNo);
+        int signerIndex = paramNames.indexOf(EFormStampSigner.FIELD);
+        if (signerIndex >= 0) {
+            if (submittedValues.containsKey(EFormStampSigner.FIELD)) {
+                throw new SecurityException("Ambiguous eForm signature stamp");
+            }
+            curForm.setStampSigner(verifiedSigner(paramValues.get(signerIndex), providerNo, claim.copySource(),
+                    formId, patientId));
+        }
         curForm.setContextPath(request.getContextPath());
 		curForm.setRealPath(request.getServletContext().getRealPath(File.separator));
 		curForm.setImagePath(request.getContextPath());
@@ -773,6 +788,21 @@ public class AddEFormController extends PageSupport {
         return closeWithPdfPreview(request, response, loggedInInfo, demographicNo, fdid);
 	}
 	
+    private String verifiedSigner(String requested, String actor, EFormSubmissionGuard.CopySource source,
+                                  int formId, int patientId) {
+        if (source == null || requested.isBlank() || requested.equals(actor)) {
+            return EFormStampSigner.verify(requested, actor, null, null);
+        }
+        // Only the server-issued submission claim identifies the prior revision.
+        var prior = eFormDataDao.find(source.fdid());
+        if (prior == null || !Integer.valueOf(formId).equals(prior.getFormId())
+                || !Integer.valueOf(patientId).equals(prior.getDemographicId())) {
+            throw new SecurityException("Invalid eForm signature source");
+        }
+        var value = eFormValueDao.findByFormDataIdAndKey(source.fdid(), EFormStampSigner.FIELD);
+        return EFormStampSigner.verify(requested, actor, prior, value == null ? null : value.getVarValue());
+    }
+
     /**
      * Whether the submitted form tells its reader that a tickler will be set. Both of the visual
      * editor's named fields must have been sent, blank or not. The forms of the older generator post their

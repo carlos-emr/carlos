@@ -48,7 +48,6 @@ import org.springframework.mock.web.MockHttpSession;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -71,6 +70,7 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
     private MockHttpServletResponse response;
     private DemographicArchiveDao archiveDao;
     private DemographicExtArchiveDao extArchiveDao;
+    private SecurityInfoManager securityInfoManager;
     private DemographicController action;
 
     private final List<DemographicArchive> archives = new ArrayList<>();
@@ -82,9 +82,10 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
         createAndRegisterMock(DemographicDao.class);
         archiveDao = createAndRegisterMock(DemographicArchiveDao.class);
         extArchiveDao = createAndRegisterMock(DemographicExtArchiveDao.class);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), isNull(String.class)))
+        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
+        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq(String.valueOf(DEMOGRAPHIC_NO))))
                 .thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NO))).thenReturn(true);
         when(archiveDao.findByDemographicNoChronologically(DEMOGRAPHIC_NO)).thenReturn(archives);
 
         request = new MockHttpServletRequest();
@@ -235,5 +236,12 @@ class DemographicControllerAddressPhoneHistoryUnitTest extends CarlosUnitTestBas
 
         assertThat(history("phone")).containsOnlyOnce("613-555-0100");
         assertThat(history("address")).containsOnlyOnce("20 FAKE Second Ave, Faketown,ON,K1A0A1");
+    }
+
+    @Test
+    void shouldRefuseHistory_whenPatientIsLocked() {
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(DEMOGRAPHIC_NO))).thenReturn(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        org.mockito.Mockito.verifyNoInteractions(archiveDao, extArchiveDao);
     }
 }

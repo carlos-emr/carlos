@@ -189,6 +189,10 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
                     .thenReturn(flowsheetConfig);
             var action = newController(EctDisplayMeasurementsController.class, security, flowsheetDao);
             assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
+            org.mockito.Mockito.verify(security, org.mockito.Mockito.atLeastOnce())
+                    .hasPrivilege(user, "_measurement", "r", "101");
+            org.mockito.Mockito.verify(security, org.mockito.Mockito.never())
+                    .hasPrivilege(user, "_measurement", "r", null);
             if (trackerEnabled) {
                 assertThat(panel.getItem(0).getURL())
                         .contains("ViewHealthTracker?demographic_no=101&template=tracker&appointmentNo=0'");

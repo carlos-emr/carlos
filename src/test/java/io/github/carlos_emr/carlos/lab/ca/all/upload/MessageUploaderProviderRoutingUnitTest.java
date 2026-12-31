@@ -43,6 +43,8 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.dao.FileUploadCheckDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
@@ -255,4 +257,21 @@ class MessageUploaderProviderRoutingUnitTest extends CarlosUnitTestBase {
         assertThat(MessageUploader.mergeLabLabels(null, " AST | ALT ")).isEqualTo("AST | ALT");
     }
 
+    @Test
+    void shouldResolveEachSpireRecipientSeparately_whenNamesIncludeTitlesAndDegrees() {
+        var providers = createAndRegisterMock(ProviderDao.class);
+        Provider first = new Provider();
+        first.setProviderNo("101");
+        first.setFirstName("Alice");
+        Provider second = new Provider();
+        second.setProviderNo("102");
+        second.setFirstName("Bob");
+        when(providers.getProviderLikeFirstLastName("%Alice%", "First")).thenReturn(List.of(first));
+        when(providers.getProviderLikeFirstLastName("%Bob%", "Second")).thenReturn(List.of(second));
+
+        assertThat(MessageUploader.findProvidersForSpireLab(null)).isEmpty();
+        assertThat(MessageUploader.findProvidersForSpireLab(List.of(
+                "Dr. Alice A First MD, Dr Bob Second M.D.", "Alice First"))).containsExactly("101", "102");
+        verify(providers, never()).getProviderLikeFirstLastName("%Alice%", "Second");
+    }
 }

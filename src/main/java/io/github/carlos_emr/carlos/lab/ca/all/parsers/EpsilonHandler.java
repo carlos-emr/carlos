@@ -71,6 +71,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 public class EpsilonHandler extends DefaultGenericHandler {
     private ORU_R01 msg = null;
+    private final ArrayList<ArrayList<Integer>> commentRows = new ArrayList<>();
     private static Logger logger = MiscUtils.getLogger();
 
     public String getString(String s) {
@@ -179,6 +180,7 @@ public class EpsilonHandler extends DefaultGenericHandler {
         // The inherited comment and NTE lookups read the segment names built here, not in super.init.
         segmentNames = GenericSegmentNames.of(terser.getFinder().getRoot());
         obrGroups = new ArrayList<ArrayList<Segment>>();
+        commentRows.clear();
         ORU_R01_RESPONSE response = msg.getRESPONSE();
         for (int i = 0; i < response.getORDER_OBSERVATIONReps(); i++) {
             ORU_R01_ORDER_OBSERVATION order = response.getORDER_OBSERVATION(i);
@@ -187,6 +189,23 @@ public class EpsilonHandler extends DefaultGenericHandler {
                 obxSegs.add(order.getOBSERVATION(j).getOBX());
             }
             obrGroups.add(obxSegs);
+            // MedHealth also uses FT for narrative lines continuing a numeric result
+            // under the same test code. Keep those lines in their original position.
+            var comments = new ArrayList<Integer>();
+            String precedingTest = null;
+            for (int j = 0; j < obxSegs.size(); j++) {
+                String test = getObservationHeader(i, j);
+                if (!"FT".equals(getOBXValueType(i, j))) {
+                    precedingTest = test;
+                } else if ((test.isBlank() || test.equals(precedingTest) || "COMMENT".equalsIgnoreCase(test))
+                        && getOBXAbnormalFlag(i, j).isBlank() && getOBXUnits(i, j).isBlank()
+                        && getOBXReferenceRange(i, j).isBlank()) {
+                    comments.add(j);
+                } else {
+                    precedingTest = null;
+                }
+            }
+            commentRows.add(comments);
         }
     }
 
@@ -412,25 +431,14 @@ public class EpsilonHandler extends DefaultGenericHandler {
         return "";
     }
 
-    /** A comment row (value type FT) has no name; the views print its text elsewhere or as plain text. */
     @Override
     public boolean isOBXNameWithheld(int i, int j) {
-        return "FT".equals(getOBXValueType(i, j));
+        return java.util.Collections.binarySearch(commentRows.get(i), j) >= 0;
     }
 
+    @Override
     public String getOBXName(int i, int j) {
-        String ret = "";
-        try {
-            // leave the name blank if the value type is 'FT' this is because it
-            // is a comment, if the name is blank the obx segment will not be displayed
-            OBX obxSeg = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
-            if ((obxSeg.getValueType().getValue() != null) && (!obxSeg.getValueType().getValue().equals("FT")))
-                ret = getString(obxSeg.getObservationIdentifier().getText().getValue());
-        } catch (Exception e) {
-            logger.error("Error returning OBX name", e);
-        }
-
-        return ret;
+        return isOBXNameWithheld(i, j) ? "" : getObservationHeader(i, j);
     }
 
     public String getOBXResult(int i, int j) {
@@ -469,60 +477,15 @@ public class EpsilonHandler extends DefaultGenericHandler {
         return comment.replaceAll("\\\\\\.br\\\\", "<br />");
     }
 
+    @Override
     public String getOBRComment(int i, int j) {
-        String comment = "";
-
-        // update j to the number of the comment not the index of a comment array
-        j++;
-        try {
-            Terser terser = new Terser(msg);
-
-            int obxCount = getOBXCount(i);
-            int count = 0;
-            int l = 0;
-            OBX obxSeg = null;
-
-            while (l < obxCount && count < j) {
-
-                obxSeg = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
-                if (getString(obxSeg.getValueType().getValue()).equals("FT")) {
-                    count++;
-                }
-                l++;
-
-            }
-            l--;
-
-            int k = 0;
-            String nextComment = Terser.get(obxSeg, 5, k, 1, 1);
-            while (nextComment != null) {
-                comment = comment + nextComment.replaceAll("\\\\\\.br\\\\", "<br />");
-                k++;
-                nextComment = Terser.get(obxSeg, 5, k, 1, 1);
-            }
-
-        } catch (Exception e) {
-            logger.error("getOBRComment error", e);
-            comment = "";
-        }
-        if (comment.equals(getOBXResult(i, j))) comment = "";
-        return comment;
+        if (j < 0 || j >= getOBRCommentCount(i)) return "";
+        return getOBXResult(i, commentRows.get(i).get(j)).replace("\\.br\\", "<br />");
     }
 
+    @Override
     public int getOBRCommentCount(int i) {
-        int count = 0;
-        try {
-            for (int j = 0; j < getOBXCount(i); j++) {
-                if (getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getValueType().getValue()).equals("FT"))
-                    count++;
-            }
-        } catch (Exception e) {
-            logger.error("Error getting OBRCommentCount");
-        }
-
-
-        return count;
-
+        return commentRows.get(i).size();
     }
 
     /**

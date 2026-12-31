@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -79,11 +80,15 @@ public class BillingOnHistoryViewModelAssembler {
      *         doesn't resolve or the lookup fails.
      */
     public BillingOnHistoryViewModel assemble(LoggedInInfo loggedInInfo, String demographicNo) {
-        String safeDemoNo = demographicNo == null ? "" : demographicNo;
+        String safeDemoNo = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
+        if (safeDemoNo == null) {
+            return BillingOnHistoryViewModel.builder().demographicNo("").patientDisplayName("").rows(List.of()).build();
+        }
+        PatientRecordAccess.require(securityInfoManager, loggedInInfo, safeDemoNo, "_billing", "r");
         PatientNameLookup patientName = resolvePatientName(loggedInInfo, safeDemoNo);
 
         boolean canEdit = loggedInInfo != null
-                && securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null);
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", safeDemoNo);
 
         boolean warnOnDelete = CarlosProperties.getInstance()
                 .getBooleanProperty("warnOnDeleteBill", "true");
@@ -106,26 +111,13 @@ public class BillingOnHistoryViewModelAssembler {
     private record PatientNameLookup(String displayName, boolean unavailable) {}
 
     private PatientNameLookup resolvePatientName(LoggedInInfo loggedInInfo, String demographicNo) {
-        if (demographicNo.isEmpty() || loggedInInfo == null) return new PatientNameLookup("", false);
-        try {
-            Demographic demo = demographicManager.getDemographic(
-                    loggedInInfo, Integer.parseInt(demographicNo));
-            if (demo != null) {
-                return new PatientNameLookup(nullToEmpty(demo.getLastName()) + ", "
-                        + nullToEmpty(demo.getFirstName()), false);
-            }
-        } catch (NumberFormatException e) {
-            // Non-numeric demographicNo is a programming-side invariant
-            // violation (caller should have validated); log at DEBUG so
-            // ops can grep for it without spamming production.
-            MiscUtils.getLogger().debug(
-                    "Non-numeric demographicNo [{}] in resolvePatientName; rendering blank",
-                    io.github.carlos_emr.carlos.utility.LogSafe.sanitize(demographicNo), e);
-            return new PatientNameLookup("", false);
-        } catch (RuntimeException ex) {
-            MiscUtils.getLogger().warn(
-                    "Could not look up demographic for billing history display", ex);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demographicNo)) {
             return new PatientNameLookup("", true);
+        }
+        Demographic demo = demographicManager.getDemographic(loggedInInfo, Integer.parseInt(demographicNo));
+        if (demo != null) {
+            return new PatientNameLookup(nullToEmpty(demo.getLastName()) + ", "
+                    + nullToEmpty(demo.getFirstName()), false);
         }
         return new PatientNameLookup("", false);
     }

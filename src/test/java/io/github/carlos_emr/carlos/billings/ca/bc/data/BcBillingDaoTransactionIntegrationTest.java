@@ -135,6 +135,8 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
         var user = Mockito.mock(LoggedInInfo.class);
         var access = Mockito.mock(SecurityInfoManager.class);
         Mockito.when(access.hasPrivilege(user, "_billing", "w", null)).thenReturn(true);
+        Mockito.when(access.hasPrivilege(Mockito.eq(user), Mockito.eq("_billing"), Mockito.eq("w"), Mockito.anyString())).thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(Mockito.eq(user), Mockito.anyInt())).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");
@@ -148,7 +150,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
              var patients = Mockito.mockConstruction(DemographicData.class, (data, ignored) ->
                      Mockito.when(data.getDemographic(Mockito.eq(user), Mockito.anyString())).thenReturn(demo))) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            var controller = newController(BillingReProcessBillController.class);
+            var controller = newController(BillingReProcessBillController.class, access);
             DeclaredRights.check(controller, "execute", access, request);
             assertThat(controller.execute(request, response, new BillingReProcessBillForm())).isEqualTo(PageSupport.NONE);
             assertThat(patients.constructed()).hasSize(1);
@@ -179,6 +181,10 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                 .bcAdjustment(masters.getBilling(billId), masters.getBillingmaster(masterId), "", ""));
         request.getSession().setAttribute("user", "BC54");
         var user = Mockito.mock(LoggedInInfo.class);
+        var access = Mockito.mock(SecurityInfoManager.class);
+        Mockito.when(access.hasPrivilege(Mockito.eq(user), Mockito.eq("_billing"), Mockito.eq("w"), Mockito.anyString()))
+                .thenReturn(true);
+        Mockito.when(access.isAllowedAccessToPatientRecord(Mockito.eq(user), Mockito.anyInt())).thenReturn(true);
         var demo = new Demographic();
         demo.setFirstName("FAKE");
         demo.setLastName("TEST");
@@ -202,7 +208,7 @@ class BcBillingDaoTransactionIntegrationTest extends CarlosTestBase {
                          throw new IllegalStateException("synthetic note failure");
                      }).when(note).addNote(Mockito.eq(line), Mockito.any(), Mockito.any()))) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            var action = newController(BillingReProcessBillController.class);
+            var action = newController(BillingReProcessBillController.class, access);
             BillingReProcessBillForm form = new BillingReProcessBillForm();
             form.setBillingmasterNo(line);
             form.setLocationVisit("00");

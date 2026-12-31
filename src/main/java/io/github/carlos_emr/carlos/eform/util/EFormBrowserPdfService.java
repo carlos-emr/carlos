@@ -691,7 +691,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
             + "  return { right: right, bottom: bottom, has: true };\n"
             + "};\n"
             + "const pageNodes = Array.from(document.body ? document.body.querySelectorAll('*') : [])\n"
-            + "  .filter((el) => /^page\\d+$/i.test(el.id));\n"
+            + "  .filter((el) => /^page_?\\d+$/i.test(el.id));\n"
             + "let excludedCount = 0;\n"
             + "let excludedHeight = 0;\n"
             + "let decorativeExcludedCount = 0;\n"
@@ -2313,7 +2313,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         for (int index = 0; index < pages.size(); index++) {
             PageSize page = pages.get(index);
             boolean last = index == pages.size() - 1;
-            // The id came through the /^page\d+$/i geometry filter, so it is a safe CSS id selector.
+            // The id came through the /^page_?\d+$/i geometry filter, so it is a safe CSS id selector.
             css.append('#').append(page.id()).append(" {");
             if (!uniform) {
                 css.append(" page: carlosPage").append(index + 1).append(';');

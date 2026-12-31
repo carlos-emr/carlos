@@ -23,10 +23,17 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.io.IOException;
@@ -38,6 +45,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -198,16 +207,96 @@ class EctDisplayHRMControllerUnitTest {
         assertThat(HrmReportDisplayRequest.earlierVersionsParameter(longList + ",x")).isEmpty();
     }
 
+    @Test
+    @DisplayName("should batch only displayed report ids and refresh read status for each provider")
+    void shouldBatchReadStatus_forEachRender() {
+        List<HashMap<String, Object>> reports = new ArrayList<>();
+        for (int id = 1; id <= 18; id++) {
+            reports.add(report(id, "FAKE " + id, java.time.LocalDate.of(2026, 1, id).toString(), "91,92"));
+        }
+        Set<String> ids = reports.stream().map(row -> row.get("id").toString()).collect(Collectors.toSet());
+        OscarLogDao log = mock(OscarLogDao.class);
+        when(log.findReadContentIds("999998", "hrm", ids)).thenReturn(Set.of("17")).thenReturn(Set.of("17", "18"));
+        when(log.findReadContentIds("099999", "hrm", ids)).thenReturn(Set.of("18"));
+
+        NavBarDisplayDAO first = render(reports, "999998", log);
+        assertThat(first.numItems()).isEqualTo(18);
+        assertThat(first.getItem(0).getTitle()).isEqualTo("*FAKE 18*");
+        assertThat(first.getItem(0).getBgColour()).isEqualTo("#FF6600");
+        assertThat(first.getItem(0).getURL()).contains("Display?id=18&segmentID=18&demographicNo=1&duplicateLabIds=91,92");
+        assertThat(first.getItem(1).getTitle()).isEqualTo("FAKE 17");
+        assertThat(first.getAutoCompleteItems().get(16).bgColour()).isEqualTo("#FFFFFF");
+        assertThat(first.getAutoCompleteItems().get(17).bgColour()).isEqualTo("#FF6600");
+        verify(log).findReadContentIds("999998", "hrm", ids);
+        verifyNoMoreInteractions(log);
+
+        NavBarDisplayDAO second = render(reports, "099999", log);
+        assertThat(second.getItem(0).getTitle()).isEqualTo("FAKE 18");
+        assertThat(second.getItem(1).getTitle()).isEqualTo("*FAKE 17*");
+        assertThat(render(reports, "999998", log).getItem(0).getTitle()).isEqualTo("FAKE 18");
+        verify(log).findReadContentIds("099999", "hrm", ids);
+        verify(log, times(2)).findReadContentIds("999998", "hrm", ids);
+        verifyNoMoreInteractions(log);
+    }
+
+    @Test
+    @DisplayName("should skip invalid rows and deduplicate the lookup without collapsing displayed rows")
+    void shouldQueryDistinctValidIds_forMixedRows() {
+        OscarLogDao log = mock(OscarLogDao.class);
+        List<HashMap<String, Object>> reports = new ArrayList<>();
+        reports.add(null);
+        reports.add(new HashMap<>());
+        reports.add(report(0, "FAKE zero", "", null));
+        reports.add(report(-1, "FAKE invalid", "", null));
+        assertThat(render(reports, "999998", log).numItems()).isZero();
+        assertThat(render(List.of(), "999998", log).numItems()).isZero();
+        verifyNoInteractions(log);
+
+        reports.add(report(7, "FAKE first", "2026-01-01", null));
+        HashMap<String, Object> duplicate = report(7, "FAKE second", "2026-01-02", null);
+        duplicate.put("id", " 7 ");
+        reports.add(duplicate);
+        NavBarDisplayDAO panel = render(reports, "999998", log);
+        assertThat(panel.numItems()).isEqualTo(2);
+        assertThat(panel.getItem(0).getTitle()).isEqualTo("*FAKE second*");
+        assertThat(panel.getItem(1).getTitle()).isEqualTo("*FAKE first*");
+        verify(log).findReadContentIds("999998", "hrm", Set.of("7"));
+        verifyNoMoreInteractions(log);
+    }
+
+    @Test
+    @DisplayName("should keep unavailable reports visible and neutral when read status cannot be resolved")
+    void shouldKeepNeutralDisplay_whenReadStatusIsUnavailable() {
+        var reports = List.of(report(7, "FAKE unavailable", "Unknown date", null));
+        OscarLogDao log = mock(OscarLogDao.class);
+        assertNeutral(render(reports, null, log));
+        assertNeutral(render(reports, " ", log));
+        verifyNoInteractions(log);
+        assertNeutral(render(reports, "999998", null));
+        when(log.findReadContentIds("999998", "hrm", Set.of("7"))).thenThrow(new IllegalStateException());
+        assertNeutral(render(reports, "999998", log));
+        verify(log).findReadContentIds("999998", "hrm", Set.of("7"));
+        verifyNoMoreInteractions(log);
+    }
+
+    private static void assertNeutral(NavBarDisplayDAO panel) {
+        assertThat(panel.getItem(0).getTitle()).isEqualTo("FAKE unavailable");
+        assertThat(panel.getItem(0).getBgColour()).isEqualTo("#FFFFFF");
+        assertThat(panel.getAutoCompleteItems().getFirst().bgColour()).isEqualTo("#FFFFFF");
+    }
+
     /** The section of FAKE patient 1 as provider 999998 sees it; {@code readIds} are the reports that provider has opened. */
     private static NavBarDisplayDAO section(List<HashMap<String, Object>> reports, String... readIds) {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
         OscarLogDao readLog = mock(OscarLogDao.class);
+        when(readLog.findReadContentIds(eq("999998"), eq("hrm"), anySet())).thenReturn(Set.of(readIds));
+        return render(reports, "999998", readLog);
+    }
+
+    private static NavBarDisplayDAO render(List<HashMap<String, Object>> reports, String providerNo, OscarLogDao readLog) {
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
         when(security.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
-        for (String readId : readIds) {
-            when(readLog.hasRead("999998", "hrm", readId)).thenReturn(true);
-        }
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
         request.setContextPath("/carlos");

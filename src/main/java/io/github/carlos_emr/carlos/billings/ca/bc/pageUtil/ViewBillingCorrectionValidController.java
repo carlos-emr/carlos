@@ -15,12 +15,15 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import org.springframework.web.bind.annotation.PostMapping;
 
@@ -31,8 +34,8 @@ import org.springframework.web.bind.annotation.PostMapping;
  * billing migration to gate direct-access paths behind Struts2 actions.
  *
  * <p>Hands the page the state of the invoice the correction started from (issue #7114), as
- * {@value BcCorrectionStaging#ROW_STATE_ATTRIBUTE}: the state the entry page posted, or, from a page that posted none,
- * the state now. The page stages it with the correction, and the submit refuses the correction if
+ * {@value BcCorrectionStaging#ROW_STATE_ATTRIBUTE}: the state the entry page posted. Missing or malformed state is
+ * refused. The page stages it with the correction, and the submit refuses the correction if
  * the invoice no longer has it. Accepts only POST, which is how the entry page sends it.</p>
  *
  * @since 2026-04-13
@@ -45,12 +48,16 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
     /** At most the ten digits of {@link Integer#MAX_VALUE}, the largest invoice number. */
     private static final Pattern INVOICE_NUMBER = Pattern.compile("[0-9]{1,10}");
 
+    private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
 
     /**
-     * @param submitService reads the invoice's state when the entry page posted none
+     * @param securityInfoManager asks for the patient of the invoice
+     * @param submitService resolves the stored patient of the invoice
      */
-    public ViewBillingCorrectionValidController(BillingCorrectionSubmitService submitService) {
+    public ViewBillingCorrectionValidController(SecurityInfoManager securityInfoManager,
+                                                BillingCorrectionSubmitService submitService) {
+        this.securityInfoManager = securityInfoManager;
         this.submitService = submitService;
     }
 
@@ -66,19 +73,22 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
     @PostMapping("/billing/CA/BC/ViewBillingCorrectionValid")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionValid.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String rowState = request.getParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE);
-        if (rowState == null || !ROW_STATE.matcher(rowState).matches()) {
-            rowState = currentRowState(request.getParameter("xml_billing_no"));
+        Integer invoice = invoiceNumber(request.getParameter("xml_billing_no"));
+        if (invoice == null || rowState == null || !ROW_STATE.matcher(rowState).matches()) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
         }
+        Integer patient = submitService.invoicePatient(invoice);
+        if (patient == null || patient <= 0) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        PatientRecordAccess.require(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
+                patient.toString(), "_billing", "w");
         request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
-    }
-
-    /** The invoice's state now, or null when the number names no invoice (the submit then refuses). */
-    private String currentRowState(String billingNo) {
-        Integer invoice = invoiceNumber(billingNo);
-        return invoice == null ? null : submitService.rowState(invoice);
     }
 
     /**

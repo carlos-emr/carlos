@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
@@ -72,6 +73,12 @@ public class FrmBCAR2020Controller extends PageSupport {
         }
         if ("print".equals(request.getParameter("method"))) {
             return print(request, response);
+        }
+        String patient = OscarRoleObjectPrivilege.canonicalizePositiveDemographicNo(request.getParameter("demographic_no"));
+        LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (patient == null || !securityInfoManager.hasPrivilege(actor, "_form", "r", patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(actor, Integer.valueOf(patient))) {
+            throw new SecurityException("BC-AR access denied");
         }
         return "pg1";
     }

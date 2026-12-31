@@ -165,6 +165,8 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
                 .thenReturn(true);
 
+        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_billing", "w", "1")).thenReturn(true);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
         CarlosProperties properties = org.mockito.Mockito.mock(CarlosProperties.class);
         when(properties.getProperty("billregion", "")).thenReturn("BC");
         when(properties.getProperty("billregion")).thenReturn("BC");
@@ -205,9 +207,18 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
     void shouldOpenAdjustBillPage_forEditLinkWithBillingmasterNo() throws Exception {
         request.setMethod("GET");
         request.addParameter("billingmaster_no", "41");
+        Billing invoice = new Billing();
+        invoice.setDemographicNo(1);
+        when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
+        when(mockBillingDao.find(7)).thenReturn(invoice);
 
-        assertThat(newController(BillingReProcessBillController.class).execute(request, response, new BillingReProcessBillForm())).isEqualTo(PageSupport.SUCCESS);
-        verifyNoInteractions(mockBillingmasterDao, mockBillingDao, mockBillingHistoryDao);
+        var controller = newController(BillingReProcessBillController.class);
+        assertThat(controller.execute(request, response, new BillingReProcessBillForm())).isEqualTo(PageSupport.SUCCESS);
+        assertThat(request.getAttribute("billingmaster_no")).isEqualTo("41");
+        verifyNoInteractions(mockBillingHistoryDao);
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(false);
+        assertThatThrownBy(() -> controller.execute(request, response, new BillingReProcessBillForm()))
+                .isInstanceOf(SecurityException.class);
     }
 
     @ParameterizedTest(name = "billingmaster_no=[{0}]")
@@ -298,7 +309,7 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
         form.setDemoNo("2");
         form.setBillNumber("999");
 
-        BillingReProcessBillController.StoredBill target = action.storedBill(action.submittedForm(form).getBillingmasterNo());
+        BillingReProcessBillController.StoredBill target = action.storedBill(action.submittedForm(form).getBillingmasterNo(), mockLoggedInInfo);
 
         assertThat(target.billingmaster()).isSameAs(stored);
         assertThat(target.demographicNo()).isEqualTo("1");
@@ -312,12 +323,12 @@ class BillingReProcessBillControllerUnitTest extends CarlosUnitTestBase {
     void shouldRefuseStaleEdit_whenInvoiceOrClaimDisappearsOrMovesBeforeLock() {
         when(mockBillingmasterDao.invoiceNumberForClaim(41)).thenReturn(7);
         var action = newController(BillingReProcessBillController.class);
-        assertThat(action.storedBill("41")).isNull();
+        assertThat(action.storedBill("41", mockLoggedInInfo)).isNull();
         when(mockBillingDao.findForUpdate(7)).thenReturn(invoice);
-        assertThat(action.storedBill("41")).isNull();
+        assertThat(action.storedBill("41", mockLoggedInInfo)).isNull();
         claim.setBillingNo(8);
         when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(claim);
-        assertThat(action.storedBill("41")).isNull();
+        assertThat(action.storedBill("41", mockLoggedInInfo)).isNull();
     }
 
     private String submitCurrent(BillingReProcessBillController action) throws Exception {

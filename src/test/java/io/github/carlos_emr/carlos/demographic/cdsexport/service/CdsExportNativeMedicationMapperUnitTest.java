@@ -27,9 +27,12 @@ import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExpor
 import static io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportNativeHistoryMapperUnitTest.render;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.demographic.cds.contract.CdsExactNumeric;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.*;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportMedicationDto.Field;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
+import io.github.carlos_emr.carlos.prescript.util.RxUtil;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.junit.jupiter.api.*;
@@ -390,6 +393,55 @@ class CdsExportNativeMedicationMapperUnitTest {
         fields.put("archived", null);
         assertThatThrownBy(() -> mapper.map(27, medication(fields), List.of(), Map.of()))
                 .isInstanceOf(java.io.IOException.class);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            300 mg/day in 3 divided doses x 10 days | TABLET | 100 mg |
+            300 mg/day divided TID x 10 days | TABLET | 100 mg | TID
+            10 units SC daily if glucose above 10 mmol/L x 7 days | INJECTION | 100 units/mL |
+            en cas d’angoisse prendre 1 comprimé le matin 1 comprimé le soir pendant 3 mois | TABLET | 100 mg |
+            1 comprimé le matin 1 comprimé le soir pendant 3 mois en cas d’angoisse | TABLET | 100 mg |
+            maximum 4 comprimés par jour en cas de douleur pendant 2 semaines | TABLET | 100 mg | PRN
+            """)
+    void shouldWriteTheAuthoredDirectionsWithoutInventingADose_whenTheAdministrationIsUnresolved(
+            String text, String form, String strength, String frequency) throws Exception {
+        Prescription rx = new Prescription(0, "999998", 27);
+        rx.setDrugForm(form);
+        rx.setDosage(strength);
+        rx.setSpecial(text);
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isZero();
+        assertThat(rx.getTakeMax()).isZero();
+
+        var fields = source();
+        fields.put("special", rx.getSpecial());
+        fields.put("special_instruction", null);
+        fields.put("drug_form", rx.getDrugForm());
+        fields.put("dosage", rx.getDosage());
+        fields.put("unit", rx.getUnit());
+        fields.put("route", rx.getRoute());
+        fields.put("duration", rx.getDuration());
+        fields.put("durunit", rx.getDurationUnit());
+        fields.put("quantity", rx.getDispenseQuantityText());
+        fields.put("repeat", Integer.toString(rx.getRepeat()));
+        fields.put("freqcode", rx.getFrequencyCode());
+        fields.put("prn", rx.getPrn() ? "1" : "0");
+        fields.put("takemin", Float.toString(rx.getTakeMin()));
+        fields.put("takemax", Float.toString(rx.getTakeMax()));
+        var zero = new CdsExactNumeric(CdsExactNumeric.Codec.IEEE754_BINARY32_V1, "00000000");
+        var row = new CdsExportCapturedTextRowDto("drugs", CdsExportPatientTableSourceReader.key(51),
+                fields, Map.of("takemin", zero, "takemax", zero));
+        var result = mapper.map(27, row, List.of(), Map.of());
+        String xml = new String(render(CdsCategory.MEDICATIONS_AND_TREATMENTS,
+                writer -> mapper.write(result, writer)), StandardCharsets.UTF_8);
+        assertThat(xml).contains("<cds:PrescriptionInstructions>" + text + "</cds:PrescriptionInstructions>")
+                .doesNotContain("<cds:Dosage>");
+        if (frequency == null) {
+            assertThat(xml).doesNotContain("<cds:Frequency>");
+        } else {
+            assertThat(xml).contains("<cds:Frequency>" + frequency + "</cds:Frequency>");
+        }
     }
 
     @Test

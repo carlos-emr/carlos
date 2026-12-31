@@ -108,7 +108,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"_demographic", "_casemgmt.notes"})
+    @ValueSource(strings = {"_demographic", "_eChart", "_casemgmt.notes"})
     void shouldRefuseHistory_whenPatientReadPrivilegeIsDenied(String object) {
         when(security.hasPrivilege(user, object, "r", "101")).thenReturn(false);
         assertRefused();
@@ -224,7 +224,7 @@ class CaseManagementNoteHistoryAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"_demographic", "_casemgmt.notes", "record", "domain"})
+    @ValueSource(strings = {"_demographic", "_eChart", "_casemgmt.notes", "record", "domain"})
     void shouldRefuseIssueHistory_beforeAnyClinicalLookupWhenPatientReadAccessIsMissing(String boundary) {
         prepareIssueHistory();
         if ("record".equals(boundary)) when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(false);

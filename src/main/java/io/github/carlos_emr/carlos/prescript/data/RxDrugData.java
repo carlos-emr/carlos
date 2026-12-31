@@ -1082,6 +1082,19 @@ public class RxDrugData {
 
 
     public class Interaction implements Comparable<Interaction> {
+        Interaction copy() {
+            Interaction result = new Interaction();
+            result.significance = significance;
+            result.affectingatc = affectingatc;
+            result.affectingdrug = affectingdrug;
+            result.evidence = evidence;
+            result.effect = effect;
+            result.affecteddrug = affecteddrug;
+            result.affectedatc = affectedatc;
+            result.comment = comment;
+            return result;
+        }
+
         /** Show major, moderate and minor interactions first. All ungraded warnings tie for last. */
         @Override
         public int compareTo(Interaction other) {

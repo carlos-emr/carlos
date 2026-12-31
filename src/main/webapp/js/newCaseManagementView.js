@@ -327,7 +327,6 @@
     var calendar;
     var reloadWindows = new Object();
     var updateDivTimer = null;
-    var reloadDivUrl;
     var echartDoctorPanels = [];
     if (chartSettings.showFamilyDoctor === "true") {
         echartDoctorPanels.push({path: "/encounter/displayFamilyDoctor", id: "fDoc"});
@@ -335,24 +334,11 @@
     if (chartSettings.showReferringDoctor === "true") {
         echartDoctorPanels.push({path: "/encounter/displayReferringDoctor", id: "rDoc"});
     }
-    var reloadDiv;
     var activeCCWindows = [];
 
     function openCCEHRWindow(url, demographicNo) {
         var w = window.open(url, 'CC_EHR_' + demographicNo, 'width=800,height=650');
         activeCCWindows.push(w);
-    }
-
-    function checkLengthofObject(o) {
-        var c = 0;
-        for (var attr in o) {
-            if (o.hasOwnProperty(attr)) {
-                ++c;
-            }
-        }
-
-        return c;
-
     }
 
     function popupPage(vheight, vwidth, name, varpage) { //open a new popup window
@@ -364,7 +350,9 @@
         }
         var page = "" + varpage;
         windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
-        openWindows[name] = window.open(page, name, windowprops);
+        var popup = window.open(page, name, windowprops);
+        if (!popup) return false;
+        openWindows[name] = popup;
 
         if (page.indexOf("/encounter/oscarMeasurements/SetupMeasurements") !== -1
                 || page.indexOf("/encounter/oscarMeasurements/ViewTemplateFlowSheet") !== -1
@@ -372,41 +360,26 @@
             registerMeasurementWindow(openWindows[name]);
         }
 
-        if (openWindows[name] != null) {
-            if (openWindows[name].opener == null) {
-                openWindows[name].opener = self;
-            }
-            openWindows[name].focus();
-            if (updateDivTimer == null) {
-                updateDivTimer = setInterval(
-                    function () {
+        if (popup.opener == null) popup.opener = self;
+        popup.focus();
+        if (updateDivTimer == null) {
+            updateDivTimer = setInterval(function () {
+                Object.keys(openWindows).forEach(function (key) {
+                    if (openWindows[key] && !openWindows[key].closed) return;
 
-                        if (checkLengthofObject(openWindows) > 0) {
-                            for (var name in openWindows) {
-                                if (openWindows[name].closed && reloadWindows[name] != undefined) {
-                                    reloadDivUrl = reloadWindows[name];
-                                    reloadDiv = reloadWindows[name + "div"];
-
-                                    loadDiv(reloadDiv, reloadDivUrl, 0);
-
-                                    delete reloadWindows[name];
-                                    var divName = name + "div";
-                                    delete reloadWindows[divName];
-                                    delete openWindows[name];
-                                }
-
-                            }
-
-                        }
-                        if (checkLengthofObject(openWindows) == 0) {
-                            clearInterval(updateDivTimer);
-                            updateDivTimer = null;
-                        }
-
-                    }, 1000);
-            }
+                    var url = reloadWindows[key];
+                    var div = reloadWindows[key + "div"];
+                    delete openWindows[key];
+                    delete reloadWindows[key];
+                    delete reloadWindows[key + "div"];
+                    if (url != null) loadDiv(div, url, 0);
+                });
+                if (Object.keys(openWindows).length === 0) {
+                    clearInterval(updateDivTimer);
+                    updateDivTimer = null;
+                }
+            }, 1000);
         }
-
     }
 
     function urlencode(str) {

@@ -147,7 +147,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                 forPrint.put(toPrint, in);
             } else if (printStyle != null && printStyle.equals("range")) {
                 Date sdate = UtilDateUtilities.StringToDate(request.getParameter("sDate" + toPrint));
-                Date edate = UtilDateUtilities.StringToDate(request.getParameter("eDate" + toPrint));
+                Date edate = UtilDateUtilities.endOfDay(UtilDateUtilities.StringToDate(request.getParameter("eDate" + toPrint)));
                 Hashtable dates = new Hashtable();
                 dates.put("sdate", sdate);
                 dates.put("edate", edate);

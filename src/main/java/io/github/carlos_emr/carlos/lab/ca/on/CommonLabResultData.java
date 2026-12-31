@@ -1019,15 +1019,16 @@ public class CommonLabResultData {
             CommonLabResultData data = new CommonLabResultData();
             record ForwardVersion(int id, String type) { }
             List<ForwardVersion> versions = new ArrayList<>();
+            List<List<Integer>> hl7Chains = new ArrayList<>();
             // Resolve the complete selection before any write. An uncertain CML chain cannot
             // forward only some versions, or leave earlier selections committed on refusal.
             for (String[] flaggedLab : flaggedLabs) {
                 String chain = expectedPatient != null && LabResultData.HL7TEXT.equals(flaggedLab[1])
                         ? data.getMatchingLabsForMutation(flaggedLab[0], flaggedLab[1])
                         : data.getMatchingLabsForWrite(flaggedLab[0], flaggedLab[1]);
-                for (String id : chain.split(",")) {
-                    versions.add(new ForwardVersion(Integer.parseInt(id), flaggedLab[1]));
-                }
+                var ids = java.util.Arrays.stream(chain.split(",")).map(Integer::valueOf).toList();
+                if (LabResultData.HL7TEXT.equals(flaggedLab[1]) && ids.size() > 1) hl7Chains.add(ids);
+                for (int id : ids) versions.add(new ForwardVersion(id, flaggedLab[1]));
             }
             var transaction = new TransactionTemplate(SpringUtils.getBean(PlatformTransactionManager.class));
             transaction.setIsolationLevel(org.springframework.transaction.TransactionDefinition.ISOLATION_READ_COMMITTED);
@@ -1042,6 +1043,7 @@ public class CommonLabResultData {
                     // take the report lock of that table and never the lab routing lock.
                     versions.stream().filter(version -> !LabResultData.HRM.equals(version.type()))
                             .map(ForwardVersion::id).distinct().sorted().forEach(providerLabRoutingDao::lockRoutingReport);
+                    hl7Chains.forEach(CommonLabResultData::requireSingleHl7Chart);
                     List<Integer> hospitalReports = versions.stream()
                             .filter(version -> LabResultData.HRM.equals(version.type()))
                             .map(ForwardVersion::id).distinct().sorted().toList();
@@ -1225,6 +1227,7 @@ public class CommonLabResultData {
                             @Override public void afterCompletion(int result) { completion[0] = result; }
                         });
                 versions.forEach(providerLabRoutingDao::lockRoutingReport);
+                if (LabResultData.HL7TEXT.equals(type) && versions.size() > 1) requireSingleHl7Chart(versions);
                 if (actor != null) versions.forEach(id -> requireReportWrite(actor, id, type, null));
                 for (Integer version : versions) {
                     if (!updateReportStatus(version, provider, 'F', "", type)) {
@@ -1236,6 +1239,25 @@ public class CommonLabResultData {
             // A failed commit may have an unknown outcome. The caller must not silently retry it.
             throw new FilingFailure(failure, completion[0] != -1
                     && completion[0] != org.springframework.transaction.support.TransactionSynchronization.STATUS_ROLLED_BACK);
+        }
+    }
+
+    /**
+     * A patient match can change while a forward or filing waits for the report locks.
+     * Check each selected chain separately under those locks, before writing any route.
+     * A zero route may be the unmatched copy of a correction with the same HIN.
+     */
+    private static void requireSingleHl7Chart(List<Integer> versions) {
+        var owners = patientLabRoutingDao.findDemographicNosByLabTypeAndLabNos(PatientLabRoutingDao.HL7, versions);
+        Integer chart = null;
+        for (var assignments : owners.values()) {
+            if (assignments.size() != 1) throw new LabAssignmentReviewService.Changed();
+            Integer patient = assignments.iterator().next();
+            if (PatientLabRoutingDao.UNMATCHED.equals(patient)) continue;
+            if (patient == null || patient < 0 || (chart != null && !chart.equals(patient))) {
+                throw new LabAssignmentReviewService.Changed();
+            }
+            chart = patient;
         }
     }
 

@@ -165,9 +165,15 @@ class FrmBCAR2020ControllerPatientAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void stillDispatchesTheReadOnlyPageOnGet() throws Exception {
+    void shouldDispatchReadOnlyPage_whenPatientAccessGranted() throws Exception {
         when(request.getMethod()).thenReturn("GET");
-        assertThat(newController(FrmBCAR2020Controller.class).execute(request, response)).isEqualTo("pg1");
+        String patient = String.valueOf(PATIENT);
+        when(request.getParameter("demographic_no")).thenReturn(patient);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)).thenReturn(true);
+        var controller = newController(FrmBCAR2020Controller.class);
+        assertThatThrownBy(() -> controller.execute(request, response)).isInstanceOf(SecurityException.class);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(true);
+        assertThat(controller.execute(request, response)).isEqualTo("pg1");
         verifyNoInteractions(formDao, dataDao, textDao, response);
     }
 

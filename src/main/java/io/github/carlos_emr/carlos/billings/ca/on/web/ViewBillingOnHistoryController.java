@@ -27,11 +27,13 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryViewModelAssembler;
 
@@ -47,21 +49,27 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistoryView
 @PageController
 public class ViewBillingOnHistoryController extends PageSupport {
 
+    private final SecurityInfoManager securityInfoManager;
     private final BillingOnHistoryViewModelAssembler billingONHistoryAssembler;
 
-    public ViewBillingOnHistoryController(BillingOnHistoryViewModelAssembler billingONHistoryAssembler) {
+    public ViewBillingOnHistoryController(SecurityInfoManager securityInfoManager,
+                                          BillingOnHistoryViewModelAssembler billingONHistoryAssembler) {
+        this.securityInfoManager = securityInfoManager;
         this.billingONHistoryAssembler = billingONHistoryAssembler;
     }
+
     @GetOrPostMapping("/billing/CA/ON/ViewBillingONHistory")
-    @RequiresPrivilege("_billing")
+    @RequiresSignIn("checks _billing, for the patient when the request names one")
     @Outcome(view = "/WEB-INF/jsp/billing/CA/ON/billingONHistory.jsp")
     public String execute(HttpServletRequest request) throws Exception {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        BillingOnHistoryViewModel model = billingONHistoryAssembler
-                .assemble(loggedInInfo, request.getParameter("demographic_no"));
+        String patient = auditPatientNumber(request.getParameter("demographic_no"));
+        PatientRecordAccess.requireCanonicalOrGeneral(securityInfoManager, loggedInInfo, patient, "_billing", "r");
+
+        BillingOnHistoryViewModel model = billingONHistoryAssembler.assemble(loggedInInfo, patient);
         request.setAttribute("historyModel", model);
-        auditHistoryRead(loggedInInfo, request.getParameter("demographic_no"));
+        auditHistoryRead(loggedInInfo, patient);
 
         return SUCCESS;
     }

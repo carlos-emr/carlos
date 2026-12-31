@@ -79,6 +79,16 @@ public class EForm extends EFormBase {
     private static EFormDataDao eFormDataDao() { return SpringUtils.getBean(EFormDataDao.class); }
     private static Logger log = MiscUtils.getLogger();
 
+    private String stampSigner;
+
+    public String getStampSigner() {
+        return stampSigner;
+    }
+
+    public void setStampSigner(String stampSigner) {
+        this.stampSigner = stampSigner;
+    }
+
     private String appointment_no = "-1";
     private HashMap<String, String> sql_params = new HashMap<String, String>();
     private String parentAjaxId = null;
@@ -280,6 +290,7 @@ public class EForm extends EFormBase {
                 this.fdid = fdid;
                 this.fid = eFormData.getFormId().toString();
                 this.providerNo = eFormData.getProviderNo();
+                this.stampSigner = eFormData.getStampSigner();
                 this.demographicNo = eFormData.getDemographicId().toString();
                 this.formName = eFormData.getFormName();
                 this.formSubject = eFormData.getSubject();

@@ -161,19 +161,8 @@ public final class MessageUploader {
         }
 
         // get actual ohip numbers based on doctor first and last name for spire lab
-        if (h instanceof SpireHandler) {
-            List<String> docNames = ((SpireHandler) h).getDocNames();
-            //logger.debug("docNames:");
-            for (int i = 0; i < docNames.size(); i++) {
-                logger.debug(i + " " + docNames.get(i));
-            }
-            if (docNames != null) {
-                docNums = findProvidersForSpireLab(docNames);
-            }
-        }
-        logger.debug("docNums:");
-        for (int i = 0; i < docNums.size(); i++) {
-            logger.debug(i + " " + docNums.get(i));
+        if (h instanceof SpireHandler spire) {
+            docNums = findProvidersForSpireLab(spire.getDocNames());
         }
 
         String obrDate = observationDateForStorage(h);
@@ -392,36 +381,33 @@ public final class MessageUploader {
      * Finds the providers that are associated with a spire lab.  (need to do this using doctor names, as
      * spire labs don't have a valid ohip number associated with them).
      */
-    private static ArrayList<String> findProvidersForSpireLab(List<String> docNames) {
-        List<String> docNums = new ArrayList<String>();
-        ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
+    static ArrayList<String> findProvidersForSpireLab(List<String> docNames) {
+        var docNums = new java.util.LinkedHashSet<String>();
+        if (docNames == null) return new ArrayList<>();
+        ProviderDao providerDao = SpringUtils.getBean(ProviderDao.class);
+        for (String group : docNames) {
+            if (group == null) continue;
+            for (String name : group.split(",")) {
+                String[] parts = name.strip().split("\\s+");
+                int first = parts[0].matches("(?i)Dr\\.?") ? 1 : 0;
+                int last = parts.length - 1;
+                if (parts[last].matches("(?i)M\\.?D\\.?")) last--;
+                if (first >= last) continue;
 
-        for (int i = 0; i < docNames.size(); i++) {
-            String[] firstLastName = docNames.get(i).split("\\s");
-            if (firstLastName != null && firstLastName.length >= 2) {
-                //logger.debug("Searching for providers with first and last name: " + firstLastName[0] + " " + firstLastName[firstLastName.length-1]);
-                List<Provider> provList = providerDao.getProviderLikeFirstLastName("%" + firstLastName[0] + "%", firstLastName[firstLastName.length - 1]);
-                if (provList != null) {
-                    int provIndex = findProviderWithShortestFirstName(provList);
-                    if (provIndex != -1 && provList.size() >= 1 && !provList.get(provIndex).getProviderNo().equals("0")) {
-                        docNums.add(provList.get(provIndex).getProviderNo());
-                        //logger.debug("ADDED1: " + provList.get(provIndex).getProviderNo());
-                    } else {
-                        // prepend 'dr ' to first name and try again
-                        provList = providerDao.getProviderLikeFirstLastName("dr " + firstLastName[0], firstLastName[1]);
-                        if (provList != null) {
-                            provIndex = findProviderWithShortestFirstName(provList);
-                            if (provIndex != -1 && provList.size() == 1 && !provList.get(provIndex).getProviderNo().equals("0")) {
-                                //logger.debug("ADDED2: " + provList.get(provIndex).getProviderNo());
-                                docNums.add(provList.get(provIndex).getProviderNo());
-                            }
-                        }
+                List<Provider> matches = providerDao.getProviderLikeFirstLastName(
+                        "%" + parts[first] + "%", parts[last]);
+                int index = findProviderWithShortestFirstName(matches);
+                if (index >= 0 && !"0".equals(matches.get(index).getProviderNo())) {
+                    docNums.add(matches.get(index).getProviderNo());
+                } else {
+                    matches = providerDao.getProviderLikeFirstLastName("dr " + parts[first], parts[last]);
+                    if (matches != null && matches.size() == 1 && !"0".equals(matches.getFirst().getProviderNo())) {
+                        docNums.add(matches.getFirst().getProviderNo());
                     }
                 }
             }
         }
-
-        return (ArrayList<String>) docNums;
+        return new ArrayList<>(docNums);
     }
 
     /**

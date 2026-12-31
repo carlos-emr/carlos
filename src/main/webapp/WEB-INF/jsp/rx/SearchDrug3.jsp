@@ -251,7 +251,7 @@ if (rx_enhance!=null && rx_enhance.equals("true")) {
         <script type="text/javascript" src="${ctx}/js/checkDate.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-input-validation.js"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-sig-card.js"
-                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-qe1bxp2s2AS6f9vaxYXLZRWsV3zWdpmQn3Pn0DIqTXTA99QLEpFeVsk6PlRLxd4G"></script>
+                data-rx-action-path="${carlos:forHtmlAttribute(rxActionPath)}" integrity="sha384-HOP+txCsmNVCIbKNrjZO1/m36cNj+GP1q2A+7U/XAB+vI4i31XXuIcAfl83f9NPz"></script>
         <script type="text/javascript" src="${ctx}/share/javascript/rx-hide-cpp.js"></script>
 
 

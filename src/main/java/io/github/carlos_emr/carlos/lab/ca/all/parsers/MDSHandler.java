@@ -105,7 +105,6 @@ public class MDSHandler implements MessageHandler {
             terser = new Terser(msg);
 
             int obrCount = getOBRCount();
-            String[] segments = terser.getFinder().getCurrentGroup().getNames();
             obrGroups = new ArrayList();
 
             /*
@@ -259,44 +258,18 @@ public class MDSHandler implements MessageHandler {
      * Methods to get information about the Observation Request
      */
     public int getOBRCount() {
-        if (obrGroups != null) {
-            return (obrGroups.size());
-        } else {
-            int i = 0;
-            String test;
-            try {
-                // For ORU_R01 v2.3 messages, OBR segments are in RESPONSE/ORDER_OBSERVATION groups
-                // Try group structure first (official HAPI)
-                test = terser.get("/RESPONSE/ORDER_OBSERVATION(0)/OBR-2-1");
-                if (test != null) {
-                    // Successfully found OBR using group structure, count all ORDER_OBSERVATION groups
-                    // Safety limit to prevent infinite loops
-                    final int MAX_OBR_COUNT = 1000;
-                    while (test != null && i < MAX_OBR_COUNT) {
-                        i++;
-                        test = terser.get("/RESPONSE/ORDER_OBSERVATION(" + i + ")/OBR-2-1");
-                    }
-                    if (i >= MAX_OBR_COUNT) {
-                        logger.warn("Reached maximum OBR count limit: " + MAX_OBR_COUNT);
-                    }
-                } else {
-                    // Fallback to flat structure (old HAPI compatibility)
-                    test = terser.get("/.OBR-2-1");
-                    i = 1;
-                    final int MAX_OBR_COUNT = 1000;
-                    while (test != null && i < MAX_OBR_COUNT) {
-                        i++;
-                        test = terser.get("/.OBR" + i + "-2-1");
-                    }
-                    if (i >= MAX_OBR_COUNT) {
-                        logger.warn("Reached maximum OBR count limit: " + MAX_OBR_COUNT);
-                    }
-                    i = i - 1;
-                }
-            } catch (Exception e) {
-                logger.debug("Error counting OBR segments: {}", LogSafe.exceptionTrace(e));
-            }
-            return i;
+        if (obrGroups != null) return obrGroups.size();
+        if (msg == null) return 0;
+        // Count actual groups, never optional OBR-2. Probing successive paths with
+        // Terser can also create a phantom order at the end of the message.
+        try {
+            Structure[] responses = msg.getAll("RESPONSE");
+            if (responses.length == 0) return 0;
+            var response = (ca.uhn.hl7v2.model.Group) responses[0];
+            return Math.min(1000, response.getAll("ORDER_OBSERVATION").length);
+        } catch (HL7Exception e) {
+            // Legacy flat messages have no RESPONSE group.
+            return (int) rawHL7Body.lines().filter(line -> line.startsWith("OBR|")).limit(1000).count();
         }
     }
 
@@ -403,6 +376,7 @@ public class MDSHandler implements MessageHandler {
     public String getOBXResultStatus(int i, int j) {
         String resultStatus = getOBXField("11-1", i, j);
 
+        if (StringUtils.isBlank(resultStatus)) return "";
         switch (resultStatus.charAt(0)) {
             case 'C':
                 resultStatus = "Edited";

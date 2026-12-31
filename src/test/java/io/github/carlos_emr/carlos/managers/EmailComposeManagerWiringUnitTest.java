@@ -50,6 +50,8 @@ class EmailComposeManagerWiringUnitTest {
         EmailLogDaoImpl logs = mock(EmailLogDaoImpl.class);
         LoggedInInfo info = mock(LoggedInInfo.class);
         EmailLog log = new EmailLog();
+        log.setDemographic(new io.github.carlos_emr.carlos.commn.model.Demographic(7311));
+        when(security.isAllowedAccessToPatientRecord(info, 7311)).thenReturn(true);
         when(logs.find(Integer.valueOf(5))).thenReturn(log);
         try (var context = new AnnotationConfigApplicationContext()) {
             var beans = context.getBeanFactory();

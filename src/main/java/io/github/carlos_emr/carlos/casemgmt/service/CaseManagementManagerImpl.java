@@ -2665,22 +2665,19 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         note.setProviderNo(providerNo);
         note.setDemographic_no(demographicNo);
 
-        if (!CarlosProperties.getInstance().isPropertyActive("encounter.empty_new_note")) {
-            OscarAppointmentDao appointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
-            String encounterText = "";
-            try {
-                Appointment appointment = appointmentDao.find(Integer.parseInt(appointmentNo));
-                encounterText = "[" + UtilDateUtilities.DateToString(appointment.getAppointmentDate(),
-                        "dd-MMM-yyyy", locale) + " .: " + StringUtils.defaultString(appointment.getReason()) + "] \n";
-                note.setAppointmentNo(Integer.parseInt(appointmentNo));
-            } catch (Exception e) {
-                logger.error("error parsing appointmentNo", e);
+        note.setNote("");
+        if (StringUtils.isNotBlank(appointmentNo)) {
+            int id = Integer.parseInt(appointmentNo);
+            if (id <= 0) throw new IllegalArgumentException("Invalid appointment");
+            Appointment appointment = SpringUtils.getBean(OscarAppointmentDao.class).find(id);
+            if (appointment == null || appointment.getDemographicNo() != Integer.parseInt(demographicNo)) {
+                throw new IllegalArgumentException("Invalid appointment");
             }
-
-            note.setNote(encounterText);
-
-        } else {
-            note.setNote("");
+            if (!CarlosProperties.getInstance().isPropertyActive("encounter.empty_new_note")) {
+                note.setNote("[" + UtilDateUtilities.DateToString(appointment.getAppointmentDate(),
+                        "dd-MMM-yyyy", locale) + " .: " + StringUtils.defaultString(appointment.getReason()) + "] \n");
+                note.setAppointmentNo(id);
+            }
         }
 
         if (encType == null || encType.equals("")) {

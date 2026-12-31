@@ -2,27 +2,17 @@
 name: CDS installed resource contracts
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, edited]
-    branches: [main, develop, experimental, 'release/*', 'staging/*', 'hotfix/*']
+  push:
+    tags: ['20*']
+  schedule:
+    - cron: '17 3 * * 0'  # Sunday, 03:17 UTC on the default branch
 
 permissions:
   contents: read
   packages: read
 
-concurrency:
-  group: cds-import-performance-${{ github.event.pull_request.number || github.run_id }}
-  # Qualify the current PR source/WAR instead of queueing behind obsolete proofs.
-  # Independently dispatched runs retain their unique run IDs and finish normally.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  changes:
-    uses: ./.github/workflows/cds-change-detection.yml
-
   installed-resource-profile:
-    needs: changes
-    if: needs.changes.outputs.run-tests == 'true'
     name: Installed CDS ${{ matrix.profile }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -66,24 +56,13 @@ jobs:
           sudo find /usr/local -maxdepth 1 -type d -name 'julia[0-9]*' -exec rm -rf -- {} +
           docker image prune --all --force
           df -h "$GITHUB_WORKSPACE"
-      - name: Resolve exact paired CLI source
-        id: cli
-        run: |
-          python3 - <<'PY'
-          import os, pathlib, re
-          rows = dict(line.split('=',1) for line in pathlib.Path('debian/carlos-ctl.pin').read_text().splitlines()
-                      if line and not line.startswith('#'))
-          ref = rows.get('fallback','')
-          if not re.fullmatch(r'[0-9a-f]{40}',ref):
-              raise SystemExit('This installed candidate gate requires an exact pinned companion source commit')
-          with open(os.environ['GITHUB_OUTPUT'],'a') as output:
-              output.write('ref='+ref+'\n')
-          PY
       - name: Checkout paired CLI
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: carlos-emr/carlos-ctl
-          ref: ${{ steps.cli.outputs.ref }}
+          # Scheduled jobs have default-branch cache access. Use a reviewed literal
+          # commit. The harness verifies it against debian/carlos-ctl.pin before building.
+          ref: 5981350ead63df57292e55aad6dbec0aee66cdca
           path: target/cds-ctl-source
           persist-credentials: false
       - name: Start Java25 build container

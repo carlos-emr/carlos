@@ -31,7 +31,7 @@ package io.github.carlos_emr.carlos.commn.web;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFieldKind;
 
@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
 import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
 import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -80,15 +81,18 @@ public class DemographicController extends PageSupport {
     }
 
     @GetOrPostMapping("/demographicSupport")
-    @RequiresPrivilege("_demographic")
+    @RequiresSignIn("checks _demographic, for the patient when the request asks for a patient's history")
     public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
         String method = request.getParameter("method");
-        if ("getSubdivisionCodes".equals(method)) {
-            return getSubdivisionCodes(request, response);
-        } else if ("getCountryAndProvinceCodes".equals(method)) {
-            return getCountryAndProvinceCodes(request, response);
-        } else if ("getAddressAndPhoneHistoryAsJson".equals(method)) {
+        if ("getAddressAndPhoneHistoryAsJson".equals(method)) {
             return getAddressAndPhoneHistoryAsJson(request, response);
+        }
+        if (!securityInfoManager.hasPrivilege(LoggedInInfo.getLoggedInInfoFromSession(request),
+                "_demographic", "r", null)) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if ("getCountryAndProvinceCodes".equals(method)) {
+            return getCountryAndProvinceCodes(request, response);
         } else if ("checkForDuplicates".equals(method)) {
             return checkForDuplicates(request, response);
         }
@@ -206,7 +210,13 @@ public class DemographicController extends PageSupport {
     public String getAddressAndPhoneHistoryAsJson(HttpServletRequest request, HttpServletResponse response)
             throws Exception {
 
-        String demographicNo = request.getParameter("demographicNo");
+        String demographicNo = OscarRoleObjectPrivilege
+                .canonicalizePositiveDemographicNo(request.getParameter("demographicNo"));
+        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (demographicNo == null || !securityInfoManager.hasPrivilege(login, "_demographic", "r", demographicNo)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(login, Integer.valueOf(demographicNo))) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
 
         if (demographicNo != null) {
             List<DemographicArchive> archives = demographicArchiveDao.findByDemographicNoChronologically(Integer.parseInt(demographicNo));
