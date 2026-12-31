@@ -91,7 +91,7 @@ SECURITY_FILES = {
     "OAuth1ParamParser.java",
     "OscarRequestTokenService.java",
     "ManageDocumentController.java",
-    "DocumentUpload2Action.java",
+    "DocumentUploadService.java",
     "SRFaxProviderClient.java",
     "EForm.java",
     "SecurityInfoManagerImpl.java",
