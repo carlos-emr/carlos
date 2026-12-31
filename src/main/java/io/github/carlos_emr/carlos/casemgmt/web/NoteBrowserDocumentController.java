@@ -124,9 +124,8 @@ public class NoteBrowserDocumentController {
         String error = "";
         try {
             change.run();
-        } catch (SecurityException refused) {
-            throw refused;
         } catch (Exception failure) {
+            // Also a SecurityException: the rights were asked before, so it is a folder of documents that is missing.
             LOGGER.error("A document of the note browser could not be changed: {}", LogSafe.exceptionTrace(failure));
             error = "Document update failed.";
         }

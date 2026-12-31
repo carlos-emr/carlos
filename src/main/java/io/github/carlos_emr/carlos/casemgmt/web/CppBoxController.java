@@ -136,13 +136,14 @@ public class CppBoxController {
         String provider = ChartRequestProvider.of(request, user);
         List<WantedBox> wanted = requireBoxes(request);
         requireProgramDomain(provider, patient);
+        String program = program(request);
 
         Map<String, Object> before = new HashMap<>();
         BOX_ATTRIBUTES.forEach(name -> before.put(name, request.getAttribute(name)));
         List<DrawnBox> drawn = new ArrayList<>();
         try {
             for (WantedBox box : wanted) {
-                drawn.add(draw(box, user, provider, patient, request, response));
+                drawn.add(draw(box, user, provider, patient, program, request, response));
             }
         } finally {
             before.forEach(request::setAttribute);
@@ -185,14 +186,14 @@ public class CppBoxController {
         return values == null ? new String[0] : values;
     }
 
-    private DrawnBox draw(WantedBox box, LoggedInInfo user, String provider, String patient, HttpServletRequest request,
-            HttpServletResponse response) {
+    private DrawnBox draw(WantedBox box, LoggedInInfo user, String provider, String patient, String program,
+            HttpServletRequest request, HttpServletResponse response) {
         try {
             BOX_ATTRIBUTES.forEach(request::removeAttribute);
             String[] codes = {box.issueCode()};
             Set<String> readable = new HashSet<>();
             if (!mayRead(user, patient, List.of(codes), readable)
-                    || !fillBox(request, user, provider, patient, program(request), codes, readable)) {
+                    || !fillBox(request, user, provider, patient, program, codes, readable)) {
                 return new DrawnBox(box.id(), HttpServletResponse.SC_FORBIDDEN, null);
             }
             return include(box, provider, patient, request, response);

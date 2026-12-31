@@ -216,6 +216,16 @@ class CaseManagementViewBatchNotesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheWholeBatch_whenTheWindowIsNotOneOfThisChart() {
+        request.setParameter("demographicNo", "101");
+        request.setParameter("chartContext", "forged.context");
+        addPanel("divR1I1", "SocHistory", "encounter.socHistory.title", "996633");
+
+        assertThatThrownBy(this::listBatch).isInstanceOf(SecurityException.class);
+        verify(manager, never()).getActiveNotes(anyString(), any());
+    }
+
+    @Test
     @DisplayName("should evaluate and isolate each CPP quadrant independently in a single batch")
     void shouldIsolateForbiddenAndFailingQuadrants_withoutAbortingSiblingPanels() throws Exception {
         request.setParameter("demographicNo", "101");
