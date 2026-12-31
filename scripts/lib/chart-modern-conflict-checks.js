@@ -186,10 +186,10 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
         const dialogs = await h.withExpectedDialogs(chart, async () => {
           await chart.locator(NOTE).press('ArrowLeft'); await loaded;
         });
-        // The browser asks a second time when the editor holds text beyond the acknowledged draft (#7849).
-        h.assert(dialogs.length >= 1 && dialogs.length <= 2 && dialogs.slice(1).every(d => d.type === 'beforeunload')
+        // The editor holds the refused text, so the browser asks a second time before the chart goes away (#7849).
+        h.assert(dialogs.length === 2 && dialogs[1].type === 'beforeunload'
           && dialogs[0].type === 'confirm' && dialogs[0].text === `${form.message}\n Do you wish to reopen the chart now?`,
-          'Accepted modern reopen did not use exactly its actual copy-first confirmation');
+          'Accepted modern reopen did not ask exactly twice: its copy-first confirmation, then the browser about the unsaved text');
         await waitForNavbars(chart, 30000); await pause(chart); await pauseLockRenewal([chart]);
         const reopened = await formIdentity(chart);
         h.assert(reopened.timeOrigin !== form.timeOrigin && reopened.url === form.url
@@ -224,8 +224,13 @@ async function checkModernAutosaveConflict(s, { chart, otherChart, patient, othe
         const afterA = readPatientState(s.sql, patient);
         assertPatientStateUnchanged({ ...beforeA, drafts: afterA.drafts }, afterA, 'Modern retry clinical state');
         assertPatientStateUnchanged(beforeB, readPatientState(s.sql, otherPatient), 'Modern retry bystander');
-        h.assert(same(readOtherDrafts(), otherDrafts) && same(s.sql.rows(LOCKS), [...locks.otherLocks, acquired[0]]
-          .sort((a, b) => Number(a[0]) - Number(b[0]))), 'Modern retry changed other drafts or lost its fresh lock');
+        // A draft save renews its own lock once that is 30 seconds old (#6992): only the time may move, and only forward.
+        const kept = s.sql.rows(LOCKS); const mine = kept.find(row => row[0] === acquired[0][0]);
+        const withoutTime = row => row.filter((_, i) => LOCK_COLUMNS[i] !== 'lock_acquired');
+        const lockTime = row => row[LOCK_COLUMNS.indexOf('lock_acquired')];
+        h.assert(same(readOtherDrafts(), otherDrafts) && same(kept.filter(row => row !== mine), locks.otherLocks)
+          && mine && same(withoutTime(mine), withoutTime(acquired[0])) && lockTime(mine) >= lockTime(acquired[0]),
+        'Modern retry changed other drafts or lost its fresh lock');
         evidence.reopen = { dialogs, newDocument: true, samePatientProgram: true, freshLockId: acquired[0][0], rawTextPersisted: true };
         await bounded(Promise.all(requests.map(item => item.terminalPromise)), 'Original native Request terminal events');
         const witness = await passive.finish(requests.length);

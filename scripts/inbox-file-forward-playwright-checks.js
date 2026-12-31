@@ -129,11 +129,18 @@ async function setMode(inbox, mode) {
   // A CHECKED #btnViewMode2 is preview mode: its label then offers "List mode".
   if (await toggle.isChecked() !== (mode === 'preview')) await inbox.locator('#btnViewModeLabel').click();
   if (mode === 'preview') {
-    // Only the list has the "load more" button that settle() asks for (#7713). The cards load while they are scrolled to.
+    // Only the list has the "load more" button that settle() presses (#7713). The preview asks for its next page
+    // while it is scrolled to the end, with this function of the page. The callers compare the cards with an exact
+    // set, so every page has to be here: a card on a later one must not stay out of sight.
     await inbox.locator('#inboxViewItems').waitFor({ state: 'attached', timeout: TIMEOUT });
-    await inbox.waitForFunction(() => !window.isFetchingData, null, { timeout: TIMEOUT });
-    h.assert(!await inbox.locator('#ajaxErrorToast').isVisible(), 'Inbox preview failed to load');
-    return;
+    const deadline = Date.now() + TIMEOUT;
+    for (;;) {
+      await inbox.waitForFunction(() => !window.isFetchingData, null, { timeout: TIMEOUT });
+      h.assert(!await inbox.locator('#ajaxErrorToast').isVisible(), 'Inbox preview failed to load');
+      if (await inbox.evaluate(() => window.hasMoreData) === false) return;
+      h.assert(Date.now() < deadline, 'Inbox preview did not reach the end of the result set');
+      await inbox.evaluate(() => window.fetchInboxhubViewData());
+    }
   }
   await inbox.locator('#inboxhubListModeTableBody').waitFor({ state: 'attached', timeout: TIMEOUT });
   await settle(inbox, TIMEOUT);

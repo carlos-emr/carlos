@@ -27,6 +27,8 @@ async function observeOwnedReload(page, form) {
   const cdp = await page.context().newCDPSession(page);
   const before = (await cdp.send('Page.getFrameTree')).frameTree.frame;
   const operations = new Map();
+  // Chromium can report the answer to a request before the request itself: keep every answer for either order.
+  const answers = new Map();
   let closed = false;
   const handlers = {
     'Network.requestWillBeSent': event => {
@@ -37,13 +39,14 @@ async function observeOwnedReload(page, form) {
       operations.set(event.requestId, { requestId: event.requestId, frameId: event.frameId,
         loaderId: event.loaderId, timestamp: event.timestamp, wallTime: event.wallTime,
         method: event.request.method, type: event.type, endpoint: event.request.url,
-        bodyAvailable: fields !== null, bodyMatches: fields === null ? null : kind !== null, kind });
+        bodyAvailable: fields !== null, bodyMatches: fields === null ? null : kind !== null, kind, ...answers.get(event.requestId) });
     },
     'Network.responseReceivedExtraInfo': event => {
-      const operation = operations.get(event.requestId); if (!operation) return;
-      operation.ackCount = (operation.ackCount || 0) + 1;
-      operation.acknowledgment = { requestId: event.requestId, status: event.statusCode,
-        application: Object.keys(event.headers || {}).some(name => name.toLowerCase() === h.APPLICATION_HEADER) };
+      const answer = { ackCount: (answers.get(event.requestId)?.ackCount || 0) + 1,
+        acknowledgment: { requestId: event.requestId, status: event.statusCode,
+          application: Object.keys(event.headers || {}).some(name => name.toLowerCase() === h.APPLICATION_HEADER) } };
+      answers.set(event.requestId, answer);
+      const operation = operations.get(event.requestId); if (operation) Object.assign(operation, answer);
     },
     'Network.loadingFinished': event => {
       const operation = operations.get(event.requestId); if (operation) {
