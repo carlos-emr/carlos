@@ -72,7 +72,7 @@
 
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><carlos:encode value="${__row.code}" context="html"/>
+                                  size="2"><input type="checkbox" id="selected${__rowStatus.index}" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>"><label for="selected${__rowStatus.index}">${carlos:forHtml(__row.code)}</label>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
                                   size="2"><carlos:encode value="${__row.description}" context="html"/>

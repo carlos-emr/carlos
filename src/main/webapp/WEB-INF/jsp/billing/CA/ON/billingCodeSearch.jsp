@@ -75,18 +75,18 @@
 </form>
     <table id="servicecodes" width="600" border="1">
         <tr bgcolor="#CCCCFF">
-            <td width="12%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Code</font></b></td>
-            <td width="88%"><b><font face="Arial, Helvetica, sans-serif"
-                                     size="2">Description</font></b></td>
+            <th scope="col" width="12%" style="text-align: left"><font face="Arial, Helvetica, sans-serif"
+                                     size="2">Code</font></th>
+            <th scope="col" width="88%" style="text-align: left"><font face="Arial, Helvetica, sans-serif"
+                                     size="2">Description</font></th>
         </tr>
 
         <c:forEach var="__row" items="${codeSearchModel.rows}" varStatus="__rowStatus">
             <c:set var="__color" value="${__rowStatus.index % 2 == 0 ? '#FFFFFF' : '#EEEEFF'}"/>
         <tr bgcolor="<carlos:encode value='${__color}' context='htmlAttribute'/>">
             <td width="12%"><font face="Arial, Helvetica, sans-serif"
-                                  size="2"><input type="checkbox" form="servicecode" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>" <c:if test="${__row.preChecked}">checked</c:if>>
-                <carlos:encode value="${__row.code}" context="html"/>
+                                  size="2"><input type="checkbox" form="servicecode" id="selected${__rowStatus.index}" name="selected" value="<carlos:encode value='${__row.code}' context='htmlAttribute'/>" <c:if test="${__row.preChecked}">checked</c:if>>
+                <label for="selected${__rowStatus.index}">${carlos:forHtml(__row.code)}</label>
             </font></td>
             <td width="88%"><font face="Arial, Helvetica, sans-serif"
                                   size="2"><form method="post" action="${pageContext.request.contextPath}/billing/CA/ON/BillingCodeUpdate"><input

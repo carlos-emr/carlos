@@ -136,7 +136,8 @@
                 <tr id="itemPayment<carlos:encode value='${rowItem.id}' context='htmlAttribute'/>" BGCOLOR="#EEEEFF">
                     <td width="30%">
                         <div align="right">
-                            <select id="sel${itr.index}" name="sel" onchange="allowDiscount(this, ${itr.index})">
+                            <fmt:message key="billing.billingON3rdPayments.entryTypeOf" var="entryTypeOf"><fmt:param value="${rowItem.serviceCode}"/></fmt:message>
+                            <select id="sel${itr.index}" name="sel" aria-label="${carlos:forHtmlAttribute(entryTypeOf)}" onchange="allowDiscount(this, ${itr.index})">
                                 <option value="payment">Payment</option>
                                 <option value="credit">Refund Credit / Overpayment</option>
                                 <option value="refund">Refund / Write off</option>
@@ -144,9 +145,10 @@
                         </div>
                     </td>
                     <td width="70%" align="left">
+                        <fmt:message key="billing.billingON3rdPayments.amountOf" var="amountOf"><fmt:param value="${rowItem.serviceCode}"/></fmt:message>
                         <input type="text" name="payment" id="payment${itr.index}" value="0.00" WIDTH="8" HEIGHT="20"
-                               border="0" hspace="2" maxlength="50" onchange="checkAmount(this)"/>
-                        Discount <input type="text" id="discount${itr.index}" name="discount" value="0.00"
+                               aria-label="${carlos:forHtmlAttribute(amountOf)}" border="0" hspace="2" maxlength="50" onchange="checkAmount(this)"/>
+                        <label for="discount${itr.index}">Discount</label> <input type="text" id="discount${itr.index}" name="discount" value="0.00"
                                         onchange="checkAmount(this)">
                     </td>
                 </tr>
@@ -172,7 +174,7 @@
                         <div align="right"><font face="arial">Payment Type:</font></div>
                     </td>
                     <td align="left">
-                        <table width="100%">
+                        <table width="100%" role="presentation">
                             <c:forEach var="billingPaymentType" items="${paymentsViewModel.paymentTypes}" varStatus="ttr">
                                 <c:if test="${ttr.index % 2 == 0}">
                                     <tr>
@@ -181,7 +183,7 @@
                                     <input type="radio" name="paymentType"
                                         id="paymentType${billingPaymentType.id}"
                                         value="${billingPaymentType.id}" ${ttr.index == 0 ? "checked" : ""}/>
-                                    ${carlos:forHtml(billingPaymentType.paymentType)}
+                                    <label for="paymentType${billingPaymentType.id}">${carlos:forHtml(billingPaymentType.paymentType)}</label>
                                 </td>
                                 <c:if test="${ttr.index % 2 != 0}">
                                     </tr>
@@ -196,7 +198,8 @@
         <table border="0" cellpadding="0" cellspacing="0" width="100%">
             <tr bgcolor="#CCCCFF">
                 <td nowrap align="center">
-                    <input type="text" name="paymentDate" id="paymentDate" onDblClick="calToday(this)" size="10"
+                    <fmt:message key="billing.billingCorrection.3rdPartyPaymentDate" var="paymentDateText"/>
+                    <input type="text" name="paymentDate" id="paymentDate" aria-label="${carlos:forHtmlAttribute(paymentDateText)}" onDblClick="calToday(this)" size="10"
                            value="<carlos:encode value='${paymentsViewModel.today}' context='htmlAttribute'/>">
                     <a id="btn_date"><img title="Calendar" src="${pageContext.request.contextPath}/images/cal.gif" alt="Calendar" border="0"/></a>
                     <input type="button" id="saveBtn" value="    Save  " onclick="savePayment(null)"/>

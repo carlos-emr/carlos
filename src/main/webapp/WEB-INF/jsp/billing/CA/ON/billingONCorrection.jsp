@@ -829,20 +829,16 @@
                 <div class="col-md-10">
 
                     <c:if test="${correctionModel.canEditBilling}">
-                    <c:choose>
-                    <c:when test="${adminContext}">
+                    <c:if test="${adminContext}">
                     <input type="hidden" name="adminSubmit" value="adminSubmit">
+                    </c:if>
                     <input class="btn btn-primary" type="submit" id="saveCorrection" onclick="return validateAllItems();"
                            value="Save">
-                    </c:when>
-                    <c:otherwise>
-                    <input class="btn btn-primary" type="submit" id="saveCorrection" onclick="return validateAllItems();"
-                           value="Save">
+                    <c:if test="${not adminContext}">
                     <input class="btn btn-secondary" type="submit" onclick="return validateAllItems();"
                            formaction="${pageContext.request.contextPath}/billing/CA/ON/UpdateBillingONCorrectionCorrectAnother"
                            value="Save&Correct Another">
-                    </c:otherwise>
-                    </c:choose>
+                    </c:if>
                     </c:if>
 
                     <c:if test="${not empty correctionModel.billingNo}">

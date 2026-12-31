@@ -161,16 +161,16 @@
             <table width="100%">
                 <tr>
                     <td style="width:30%; text-align:right">
-                        <input type="radio" name="reportAction" value="servicecode"
+                        <input type="radio" id="reportServiceCodes" name="reportAction" value="servicecode"
                                <c:if test="${manageBillingformModel.reportAction eq 'servicecode'}">checked</c:if>>
-                        <fmt:message key="billing.manageBillingform.formServiceCode"/>
-                        <input type="radio" name="reportAction" value="dxcode"
+                        <label for="reportServiceCodes"><fmt:message key="billing.manageBillingform.formServiceCode"/></label>
+                        <input type="radio" id="reportDiagnoses" name="reportAction" value="dxcode"
                                <c:if test="${manageBillingformModel.reportAction eq 'dxcode'}">checked</c:if>>
-                        <fmt:message key="billing.manageBillingform.formDxCode"/></td>
+                        <label for="reportDiagnoses"><fmt:message key="billing.manageBillingform.formDxCode"/></label></td>
                     <td style="width:40%; text-align: center">
                         <div style="align:right">
-                            <fmt:message key="billing.manageBillingform.formSelectForm"/>&nbsp;&nbsp;
-                            <select name="billingform">
+                            <label for="billingform"><fmt:message key="billing.manageBillingform.formSelectForm"/></label>&nbsp;&nbsp;
+                            <select id="billingform" name="billingform">
                                 <option value="000" <c:if test="${manageBillingformModel.clinicView eq '000'}">selected</c:if>><fmt:message key="billing.manageBillingform.formAddDelete"/></option>
                                 <option value="***" <c:if test="${manageBillingformModel.clinicView eq '***'}">selected</c:if>><fmt:message key="billing.manageBillingform.formManagePremium"/></option>
                                 <c:forEach var="opt" items="${manageBillingformModel.serviceTypes}">

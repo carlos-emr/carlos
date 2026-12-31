@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlBillingService;
 import io.github.carlos_emr.carlos.commn.model.CtlBillingServicePremium;
 import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static io.github.carlos_emr.carlos.billings.ca.on.web.PressedButton.press;
@@ -195,6 +196,12 @@ class BillingConfigurationPagesJspIntegrationTest {
         ArgumentCaptor<List<CtlBillingServicePremium>> added = ArgumentCaptor.captor();
         verify(configuration).addPremiumServiceCodes(added.capture());
         assertThat(added.getValue()).extracting(CtlBillingServicePremium::getServiceCode).containsExactly("Q012A");
+    }
+
+    @Test
+    void shouldNameEveryField_forAScreenReader() throws Exception {
+        assertThat(FieldNames.missingOn(page("/billing/CA/ON/ManageBillingLocation"))).isEmpty();
+        assertThat(FieldNames.missingOn(page(FORMS, "billingform", "000"))).isEmpty();
     }
 
     @Test

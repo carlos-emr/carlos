@@ -33,6 +33,9 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <title>View payment details</title>
+    <style>
+        th[scope=row] { font-weight: normal; text-align: right; }
+    </style>
 </head>
 <body>
 
@@ -66,32 +69,32 @@
 <hr/>
 <table width="100%" border="0">
     <tr align="right">
-        <td width="86%">Date:</td>
+        <th scope="row" width="86%">Date:</th>
         <td><carlos:encode value="${payment.paymentDate}" context="html"/>
         </td>
     </tr>
     <tr align="right">
-        <td width="86%">Payment type:</td>
+        <th scope="row" width="86%">Payment type:</th>
         <td><carlos:encode value="${payment.paymentType}" context="html"/>
         </td>
     </tr>
     <tr align="right">
-        <td width="86%">Payment:</td>
+        <th scope="row" width="86%">Payment:</th>
         <td><carlos:encode value="${payment.total.paid}" context="html"/>
         </td>
     </tr>
     <tr align="right">
-        <td width="86%">Discount:</td>
+        <th scope="row" width="86%">Discount:</th>
         <td><carlos:encode value="${payment.total.discount}" context="html"/>
         </td>
     </tr>
     <tr align="right">
-        <td width="86%">Refund Credit / Overpayment:</td>
+        <th scope="row" width="86%">Refund Credit / Overpayment:</th>
         <td><carlos:encode value="${payment.total.credit}" context="html"/>
         </td>
     </tr>
     <tr align="right">
-        <td width="86%">Refund / Write off:</td>
+        <th scope="row" width="86%">Refund / Write off:</th>
         <td><carlos:encode value="${payment.total.refund}" context="html"/>
         </td>
     </tr>
