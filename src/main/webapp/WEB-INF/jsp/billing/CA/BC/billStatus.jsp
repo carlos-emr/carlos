@@ -68,7 +68,7 @@
 %>
 
 <%
-    java.text.NumberFormat nf = java.text.NumberFormat.getCurrencyInstance();
+    java.text.NumberFormat nf = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA);
     String user_no;
     user_no = (String) session.getAttribute("user");
     int nItems = 0;

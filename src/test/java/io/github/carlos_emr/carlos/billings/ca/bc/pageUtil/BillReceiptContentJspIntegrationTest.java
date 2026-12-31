@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import org.jsoup.nodes.Document;
 import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterAll;
@@ -143,6 +144,24 @@ class BillReceiptContentJspIntegrationTest {
 
         assertThat(page.body().text()).doesNotContain("Adjustment");
         assertThat(amount(page, "Balance")).isEqualTo("0.00");
+    }
+
+    @Test
+    void shouldPrintTheAmountsLikeInCanada_whateverTheLanguageOfTheServerIs() throws Exception {
+        history(history("30.00", 1, "CASH"));
+        Locale server = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.FRENCH);
+
+            Document page = receipt();
+
+            assertThat(amount(page, "Total:")).isEqualTo("100.00");
+            assertThat(amount(page, "Payments:")).isEqualTo("30.00");
+            assertThat(amount(page, "Balance")).isEqualTo("70.00");
+            assertThat(page.text()).doesNotContain("\u00a4");
+        } finally {
+            Locale.setDefault(server);
+        }
     }
 
     private static void history(Object[]... rows) {

@@ -508,9 +508,9 @@
                                                     </td>
                                                     <td align="right"><carlos:encode value='<%= bill.names().diagnoses().get(0).code() %>' context="html"/>&nbsp;<carlos:encode value='<%= bill.names().diagnoses().get(1).code() %>' context="html"/>&nbsp;<carlos:encode value='<%= bill.names().diagnoses().get(2).code() %>' context="html"/>
                                                     </td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(unitTotal).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(unitTotal).replace('$', ' ') %>" context="html"/>
                                                     </td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(lnTotal).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(lnTotal).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <%
@@ -542,7 +542,7 @@
                                                     <td colspan="2"><carlos:encode value='<%= Objects.toString(item.getArchiveDate(), "") %>' context="html"/>
                                                     </td>
 
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(amtReceived * -1.0).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(amtReceived * -1.0).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <%
@@ -598,28 +598,28 @@
                                                         </table>
                                                     </td>
                                                     <td align="right">Subtotal:</td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(bill.total()).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(bill.total()).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td align="right">Total:</td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(bill.total()).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(bill.total()).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td align="right">Payments:</td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalPayments).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(totalPayments).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <tr>
                                                     <td align="right">Refunds:</td>
-                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(totalRefunds).replace('$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(totalRefunds).replace('$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <% if (hasAdjustments) { %>
                                                 <tr>
                                                     <td align="right"><fmt:message key="billing.bc.invoice.adjustments"/></td>
-                                                    <td align="right"><carlos:encode value="<%= org.apache.commons.lang3.StringUtils.replaceChars(java.text.NumberFormat.getCurrencyInstance().format(totalAdjustments), '$', ' ') %>" context="html"/>
+                                                    <td align="right"><carlos:encode value="<%= org.apache.commons.lang3.StringUtils.replaceChars(java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(totalAdjustments), '$', ' ') %>" context="html"/>
                                                     </td>
                                                 </tr>
                                                 <% } %>
@@ -633,7 +633,7 @@
                                                     <%-- What MSPReconcile.getAmountOwing gives for the same bills. --%>
                                                     <%double gtotal = UtilMisc.toCurrencyDouble(bill.total() - totalPayments - totalRefunds - totalAdjustments);%>
                                                     <td align="right">
-                                                        <strong><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance().format(gtotal).replace('$', ' ') %>" context="html"/>
+                                                        <strong><carlos:encode value="<%= java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA).format(gtotal).replace('$', ' ') %>" context="html"/>
                                                         </strong></td>
                                                 </tr>
                                                 <tr>
