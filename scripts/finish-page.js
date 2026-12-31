@@ -260,6 +260,9 @@ function isMovable({attributes, text}) {
     && !/<%|\$\{|#\{|\\\$|\\#|<\\%|%\\>|<\/?[a-z]\w*:[a-z]|document\.currentScript/i.test(text);
 }
 
+/** A comment, or a text in quotes. */
+const COMMENT_OR_TEXT = /\/\*[\s\S]*?\*\/|\/\/[^\n]*|(["'])(?:\\[\s\S]|(?!\1)[^\\\n])*\1|`(?:\\[\s\S]|[^\\`])*`/g;
+
 /**
  * Moves the first block without values of the server into a file that is linked at the same place without defer, so it
  * runs at the same moment and its functions keep their global names.
@@ -269,6 +272,9 @@ function moveScript(source, file) {
   if (!block) throw new Error('No script block without values of the server');
   const notice = [...source.matchAll(/<%--([\s\S]*?)--%>/g)].map((comment) => comment[1]).find((comment) => /Copyright/.test(comment));
   const text = block.text.replace(/^\s*<!--[^\n]*\n/, '').replace(/\n[ \t]*(?:\/\/\s*)?-->\s*$/, '\n').replace(/^\s*\n|\s+$/g, '');
+  if ((text.match(COMMENT_OR_TEXT) ?? []).some((part) => !part.startsWith('/') && part.includes('\n'))) {
+    throw new Error('A text in the script block runs over several lines, and its spaces belong to it: move the block by hand');
+  }
   const indent = Math.min(...text.split('\n').filter((line) => line.trim()).map((line) => /^[ \t]*/.exec(line)[0].length));
   const script = (notice ? `/*${notice.replaceAll('*/', '* /').trimEnd()}\n */\n` : '')
     + text.split('\n').map((line) => line.slice(indent).trimEnd()).join('\n') + '\n';
@@ -276,10 +282,12 @@ function moveScript(source, file) {
   return {page: withTaglib(page), script};
 }
 
+const LOOK_LINK = /["']\/css\/carlosPage\.css["']/;
+
 /** The page with classes and styles for its look, and with the file that has the classes before its own style sheets. */
 function withLook(source) {
   const {page} = look(source);
-  if (page === source || /["']\/css\/carlosPage\.css["']/.test(page)) return page;
+  if (page === source || LOOK_LINK.test(page)) return page;
   const first = /[ \t]*(?:<carlos:stylesheet\b|<link\b[^>]*\brel\s*=\s*["']?stylesheet\b|<style\b|<\/head>)/i.exec(page);
   // A part of a page has no head: the page around it links the file.
   if (!first) return page;
@@ -318,7 +326,9 @@ function main(args) {
   if (options.mark) page = rightsBlock(page, options.mark);
   page = links(contextPath(page));
   if (options.values) page = formValues(page, options.values);
+  const before = page;
   if (options.look) page = withLook(page);
+  const isPart = page !== before && !LOOK_LINK.test(page);
   if (options.move) {
     const target = path.join(WEBAPP, options.move);
     if (fs.existsSync(target)) throw new Error(`${options.move} is there already`);
@@ -330,8 +340,9 @@ function main(args) {
     }
   }
   if (!options.dryRun && page !== old) fs.writeFileSync(file, page);
-  const [before, after] = [remaining(old), remaining(page)];
-  console.log(Object.keys(before).map((kind) => `${kind} ${before[kind]} -> ${after[kind]}`).join(', '));
+  const [first, last] = [remaining(old), remaining(page)];
+  console.log(Object.keys(first).map((kind) => `${kind} ${first[kind]} -> ${last[kind]}`).join(', '));
+  if (isPart) console.log('The pages around this part must link /css/carlosPage.css');
 }
 
 module.exports = {contextPath, links, rightsBlock, formValues, moveScript, withLook, remaining};

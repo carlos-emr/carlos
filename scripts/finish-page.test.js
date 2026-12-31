@@ -194,6 +194,14 @@ test('a block with something of the server, or with another meaning, is not move
   }
 });
 
+test('a block is not moved when one of its texts runs over several lines', () => {
+  for (const text of ["`<ul>\n      <li>`", "'a \\\n      b'", '"a \\\n      b"']) {
+    assert.throws(() => moveScript(`<script>\n    let x = ${text};\n    // it's\n</script>`, 'js/x.js'), /runs over several lines/, text);
+  }
+  const {script} = moveScript("<script>\n    /* `a\n       b` */\n    f(`a`); // don't\n    f(`b`, 'c');\n</script>", 'js/x.js');
+  assert.equal(script, "/* `a\n   b` */\nf(`a`); // don't\nf(`b`, 'c');\n");
+});
+
 test('the command writes the page and says what is left', (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'finish-page-'));
   t.after(() => fs.rmSync(folder, {recursive: true}));
@@ -208,6 +216,13 @@ test('the command writes the page and says what is left', (t) => {
 
   execFileSync(process.execPath, [tool, file]);
   assert.equal(fs.readFileSync(file, 'utf8'), TAGLIB + '<carlos:script src="/js/carlosPage.js"/><a onclick="f()" href="<%= x %>">');
+
+  // A part has no head for the link to the classes.
+  const AROUND = 'The pages around this part must link /css/carlosPage.css\n';
+  for (const [source, says] of [['<td align="left">x</td>', true], ['<td>x</td>', false], ['<head></head><td align="left">x</td>', false]]) {
+    fs.writeFileSync(file, source);
+    assert.equal(execFileSync(process.execPath, [tool, file, '--look'], {encoding: 'utf8'}).endsWith(AROUND), says, source);
+  }
 
   fs.writeFileSync(file, '<%@ page isELIgnored="true" %>');
   assert.equal(spawnSync(process.execPath, [tool, file], {encoding: 'utf8'}).stderr, 'This page has EL switched off\n');

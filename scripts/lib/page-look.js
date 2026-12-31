@@ -21,6 +21,7 @@ function length(value) {
 
 // Each of these takes the value of an attribute and gives the classes and styles for it, or null if it does not know it.
 const nothing = () => ({});
+const unknown = () => null;
 const measure = (property) => (value) => (length(value) ? {styles: [`${property}: ${length(value)}`]} : null);
 const color = (property) => (value) => (COLOR.test(value) ? {styles: [`${property}: ${value}`]} : null);
 const oneOf = (values) => (value) => values[value.toLowerCase()] ?? null;
@@ -48,12 +49,14 @@ function fontFace(value) {
   return names.length && names.every((name) => /^[a-z][\w -]*$/i.test(name)) ? {styles: [`font-family: ${names.join(', ')}`]} : null;
 }
 
-const CELL = {width: measure('width'), height: measure('height'), align, valign, bgcolor: background, nowrap: () => ({classes: ['no-wrap']})};
-const ROWS = {align, valign, bgcolor: background};
+const CELL = {width: measure('width'), height: measure('height'), align, valign, bgcolor: background, bordercolor: unknown, nowrap: () => ({classes: ['no-wrap']})};
+const ROWS = {align, valign, bgcolor: background, bordercolor: unknown};
+/** With one of these a browser draws other lines for border, also for border="0". */
+const LINES = ['bordercolor', 'rules', 'frame'];
 const KNOWN = {
   table: {
     width: measure('width'), height: measure('height'), bgcolor: background, valign: nothing, cellspacing: cells('spacing'), cellpadding: cells('padding'),
-    border: oneOf({0: {}, '0px': {}, 1: {classes: ['cell-borders']}}),
+    border: oneOf({0: {}, '0px': {}, 1: {classes: ['cell-borders']}}), bordercolor: unknown, rules: unknown, frame: unknown,
     align: oneOf({center: {styles: ['margin-left: auto', 'margin-right: auto']}, left: {styles: ['float: left']}, right: {styles: ['float: right']}}),
   },
   tbody: ROWS, thead: ROWS, tfoot: ROWS, tr: {...ROWS, height: measure('height'), width: nothing}, td: CELL, th: CELL,
@@ -119,9 +122,10 @@ function changeOf({name, attributes}) {
     change.styles.push(...found.styles ?? []);
     change.removed.push(...names);
   };
+  const hasOtherLines = name === 'table' && LINES.some((attribute) => attributes.has(attribute));
   for (const [attribute, {value, isOfServer}] of attributes) {
     const known = KNOWN[name][attribute];
-    if (known) take([attribute], isOfServer ? null : known(value));
+    if (known) take([attribute], isOfServer || (attribute === 'border' && hasOtherLines) ? null : known(value));
   }
   const around = name === 'body' ? MARGINS.filter((attribute) => attributes.has(attribute)) : [];
   if (around.length) take(around, around.some((attribute) => attributes.get(attribute).isOfServer) ? null : margins(attributes));

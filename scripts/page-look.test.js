@@ -38,6 +38,8 @@ test('an element stays as it is where the tool does not know what it means', () 
     '<img width="5" height="5">', '<input size="5">', '<canvas width="5">',
     '<%-- <td align="left"> --%>', '<!-- <td align="left"> -->', '<script>a = \'<td align="left">\';</script>',
     '<font size="${s}">a</font><font color="red">b</font>', '<c:if test="${a}"><center></c:if>',
+    // Each of the other three changes what border means: border="0" is what keeps this table without a line.
+    '<table border="1" bordercolor="#666">', '<table border="0" bordercolor="#ccc">', '<table border="1" rules="rows">', '<table border="1" frame="box">',
   ]) {
     assert.equal(written(same), same);
   }
@@ -47,6 +49,7 @@ test('an element stays as it is where the tool does not know what it means', () 
 test('the tags with an old look are counted, also those that stay', () => {
   assert.equal(look('<td align="left"><td ${a} align="left"><td ${a} id="b"><td width="${w}"><center></center><p class="a">').old, 4);
   assert.equal(look(written('<td align="left"><td width="${w}">')).old, 1);
+  assert.equal(look('<table bordercolor="#ccc"><tr bordercolor="#ccc"><td bordercolor="#ccc">').old, 3);
 });
 
 test('a browser draws the same', async () => {

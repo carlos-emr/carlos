@@ -630,12 +630,13 @@ node scripts/finish-page.js src/main/webapp/WEB-INF/jsp/lab/reviews.jsp --mark "
 | Always | `<%= request.getContextPath() %>` becomes `${pageContext.request.contextPath}`. Links to scripts and style sheets become `<carlos:script>` and `<carlos:stylesheet>` |
 | `--mark "_lab r"` | Removes the block at the top that asks for a right, if the mark of the handler asks for the same or more. Give the mark of the handler, not that of the page. Do not use it for a page that another page includes |
 | `--values props` | For medical forms. `props.getProperty("x", "")` becomes `${page.values.x}` in the same encoder, and the state of a box becomes `${page.checked('x')}` |
-| `--move js/lab/reviews.js` | Moves the first script block without values of the server into a new file. The link has no `defer`, so the block runs at the same moment as before, and its functions keep their global names |
-| `--look` | Attributes such as `align`, `bgcolor`, `width`, `cellpadding` and elements such as `<center>`, `<font>` become classes of `/css/carlosPage.css` and styles. Values from the server stay |
+| `--move js/lab/reviews.js` | Moves the first script block without values of the server into a new file. The link has no `defer`, so the block runs at the same moment as before, and its functions keep their global names. It refuses a block with a text over several lines, because the spaces in it belong to the text |
+| `--look` | Attributes such as `align`, `bgcolor`, `width`, `cellpadding` and elements such as `<center>`, `<font>` become classes of `/css/carlosPage.css` and styles. Values from the server stay, and so does the `border` of a table with `bordercolor`, `rules` or `frame`. The page must link the style sheet. For a part, all pages around it must |
 | `--dry-run` | Changes nothing |
 
 After `--look`, compare the pictures. The classes are weaker than every style sheet of the page, as the attributes were. A
-`style` is stronger. If a picture differs, a style sheet of the page had won against the attribute: take that `style` away.
+`style` is stronger, also than the rules for print. If a picture differs, a style sheet of the page had won against the attribute:
+take that `style` away.
 
 It has no parser for Java or JSP. Compare the page afterwards, as after your own changes. A moved script is still an old
 script: put it into a function, bind its events and add `defer` when you finish the page.
