@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
@@ -28,7 +27,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
-
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
@@ -36,30 +35,30 @@ import org.springframework.web.bind.annotation.PostMapping;
  * a page that is left says it with a beacon. It changes nothing in the chart. A refusal tells an open page that its editor
  * is gone, before more is typed into it.
  */
-@PageController
-public class NativeFormWindowController extends FormRouteController {
+@Controller
+public class NativeFormWindowController {
     private static final Set<String> FIELDS = Set.of("token", "open");
 
-    private final transient FormLifecycle forms;
+    private final FormLifecycle forms;
+    private final FormAudit audit;
 
     public NativeFormWindowController(FormLifecycle forms, FormAudit audit) {
-        super(audit);
         this.forms = forms;
-    }
-
-    @Override
-    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
-        JsonBody body = JsonBody.read(call.request(), FIELDS);
-        boolean open = body.requiredFlag("open");
-        String token = token(body);
-        requireSame(forms, call, token);
-        forms.window(call.user(), call.session(), token, open);
-        JsonReply.send(response, JsonNodeFactory.instance.objectNode().put("open", open));
+        this.audit = audit;
     }
 
     @PostMapping("/form/nativeWindow")
     @RequiresSignIn("checks the right of the form for the patient; a refusal is answered with JSON")
-    public String nativeWindow(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        return execute(request, response);
+    public void nativeWindow(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        NativeFormResponse.send(request, response, audit, this::window);
+    }
+
+    private void window(NativeFormResponse.Call call) throws FormRefusal, RequestRefused, IOException {
+        JsonBody body = JsonBody.read(call.request(), FIELDS);
+        boolean open = body.requiredFlag("open");
+        String token = body.token();
+        call.requireEditor(forms, token);
+        forms.window(call.user(), call.session(), token, open);
+        JsonReply.send(call.response(), JsonNodeFactory.instance.objectNode().put("open", open));
     }
 }

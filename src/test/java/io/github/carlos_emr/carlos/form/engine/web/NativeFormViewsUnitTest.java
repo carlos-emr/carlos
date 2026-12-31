@@ -180,6 +180,7 @@ class NativeFormViewsUnitTest {
         assertThat(found).containsExactly("form/exportForms ExportFormsController",
                 "form/native NativeFormController", "form/nativeAsset NativeFormAssetController", "form/nativeDraft NativeFormDraftController",
                 "form/nativeExport NativeFormExportController", "form/nativeHandlers NativeHandlersController",
+                "form/nativeHandlersExport NativeHandlersController",
                 "form/nativeHistory NativeHistoryController", "form/nativeInvoke NativeFormInvokeController", "form/nativeReport NativeFormReportController",
                 "form/nativeSave NativeFormSaveController", "form/nativeWindow NativeFormWindowController");
     }

@@ -78,12 +78,6 @@
                         <tr>
                             <td>
                                 <table>
-
-                                <c:if test="${not empty messages}">
-                                    <tr>
-                                    <c:forEach var="msg" items="${messages}"><carlos:encode value="${msg}"/><br></c:forEach>
-                                    </tr>
-                                </c:if>
                                     <tr>
                                         <td>
                                     <tr>
@@ -100,7 +94,7 @@
                                         <th align="left" class="Header" width="10"><fmt:message key="encounter.oscarMeasurements.MeasurementAction.headingDelete"/>
                                         </th>
                                     </tr>
-                                    <c:forEach var="measurementType" items="${measurementTypes.measurementTypeVector}" varStatus="ctr">
+                                    <c:forEach var="measurementType" items="${page.types}">
                                     <tr class="data">
                                         <td width="5">
                                             <c:url var="exportMeasurementUrl" value="/encounter/oscarMeasurements/ViewExportMeasurement">

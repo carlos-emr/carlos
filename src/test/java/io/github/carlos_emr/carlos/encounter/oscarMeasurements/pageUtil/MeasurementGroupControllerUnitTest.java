@@ -273,11 +273,10 @@ class MeasurementGroupControllerUnitTest {
 
     // An existing group
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldListTheGroups_alsoBehindAChangeOfTheStyleSheet(String method) throws Exception {
+    @Test
+    void shouldListTheGroups_toChooseFrom() throws Exception {
         when(groups.names()).thenReturn(List.of(GROUP));
-        assertThat(send(method, "SetupGroupList").getForwardedUrl()).isEqualTo(PAGES + "SelectMeasurementGroup.jsp");
+        assertThat(send("GET", "SetupGroupList").getForwardedUrl()).isEqualTo(PAGES + "SelectMeasurementGroup.jsp");
         assertThat(request.getAttribute("groups")).isEqualTo(List.of(GROUP));
     }
 

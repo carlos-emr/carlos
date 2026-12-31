@@ -94,7 +94,7 @@ without a container.
 
 - **Field names are derived, not stored.** An input is named after its flowsheet
   item's *measurement type* — the weight row posts as `WT`. The derivation escapes
-  rather than strips: `EctAddMeasurementTypeController` accepts `^[\w\s,.?]*$`, so
+  rather than strips: `MeasurementTypeForm` accepts `^[\w\s,.?]*$`, so
   `FOO BAR` and `FOOBAR` are both creatable and stripping would give them one
   field name, one posted parameter, and a value written under the wrong type.
   Anything outside `[A-Za-z0-9]` becomes `_` plus its four-digit hex code, and a

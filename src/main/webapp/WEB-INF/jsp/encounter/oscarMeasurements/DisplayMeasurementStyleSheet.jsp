@@ -74,14 +74,6 @@
                             <td>
                                 <table>
                                     <tr>
-                                        <c:if test="${not empty messages}">
-                                            <c:forEach var="msg" items="${messages}">
-                                                <carlos:encode value="${msg}"/>
-                                                <br>
-                                            </c:forEach>
-                                        </c:if>
-                                    </tr>
-                                    <tr>
                                         <td>
                                     <tr>
                                         <td align="left" class="Header" width="300"><fmt:message key="encounter.oscarMeasurements.Measurements.headingStyleSheetName"/>
@@ -89,7 +81,7 @@
                                         <td align="left" class="Header" width="10"><fmt:message key="encounter.oscarMeasurements.MeasurementAction.headingDelete"/>
                                         </td>
                                     </tr>
-                                    <c:forEach var="styleSheet" items="${styleSheets.styleSheetNameVector}" varStatus="ctr">
+                                    <c:forEach var="styleSheet" items="${page.styleSheets}">
                                     <tr class="data">
                                         <td width="300">${carlos:forHtml(styleSheet.styleSheetName)}</td>
                                         <td width="10">

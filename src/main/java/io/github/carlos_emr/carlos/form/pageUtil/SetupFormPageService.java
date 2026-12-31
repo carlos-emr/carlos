@@ -28,23 +28,29 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import java.io.File;
-import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.sql.SQLException;
-import java.util.*;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.Set;
+import java.util.stream.Stream;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CppTextLoader;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
@@ -64,19 +70,24 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
- * Reads the record, the patient's prefill and the measurements of an XML-defined form and shows its page.
+ * Reads the record, the patient's prefill and the measurements of an XML-defined form for its page.
  * {@link FrmSetupFormController} opens the form with it, and {@link FrmFormController} shows a refused
  * save again.
  */
 @Service
 public class SetupFormPageService {
 
+    private static final Logger logger = MiscUtils.getLogger();
     private static final String VT_FORM = "VTForm";
+    // The endings of the three fields of a measurement
+    private static final String VALUE = "Value";
+    private static final String DATE = "Date";
+    private static final String COMMENTS = "Comments";
 
     private final SecurityInfoManager securityInfoManager;
     private final EncounterFormDao encounterFormDao;
@@ -97,167 +108,163 @@ public class SetupFormPageService {
     }
 
     /**
-     * Shows the page of a measurement form, for a new record or a stored one. A refused save is shown
+     * Prepares the page of a measurement form, for a new record or a stored one. A refused save is shown
      * again the same way, with the values the clinician typed in place of the stored ones and the
      * refusal reasons (the {@code actionErrors} request attribute the page lists):
      * {@link FrmFormController} asks for that in the same request, before anything is written
      * (issue #4674).
      *
-     * @param demo      the patient, whose record the caller already checked the right to open
+     * @param patientNo the patient, whose record the caller already checked the right to open
      * @param formId    the record the form is opened from ({@code 0} for a new form)
-     * @param formName  a registered SetupForm name the caller already validated
+     * @param formName  a name that {@link SetupFormNameResolver#registeredName} has returned
      * @param submitted typed values keyed as the page names its fields ({@code WTValue}, ...), or null
-     * @return {@link PageSupport#NONE}: the page is forwarded to directly
+     * @return the name of the page
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: the caller accepts only a registered form name of letters, digits and underscores, and PathValidationUtils keeps the file in the form directory. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "the caller accepts only a registered form name of letters, digits and underscores, and PathValidationUtils keeps the file in the form directory")
-    String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo, String demo,
-            String formId, String formName, Map<String, String> submitted) throws IOException, ServletException {
-        Map<String, Object> values = new HashMap<>();
-        values.put("formId", formId);
+    String show(HttpServletRequest request, LoggedInInfo user, String patientNo, String formId, String formName,
+            Map<String, String> submitted) {
         // An existing record must belong to the explicit patient before any clinical prefill.
-        Properties currentRec;
-        try {
-            currentRec = loadFormRecord(formName, formId, demo);
-        } catch (IllegalArgumentException foreignRecord) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
-            return PageSupport.NONE;
-        } catch (SQLException lookupFailure) {
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Unable to read form record");
-            return PageSupport.NONE;
-        }
-        Demographic patient = new DemographicData().getDemographic(loggedInInfo, demo);
+        Properties stored = storedRecord(formName, formId, patientNo);
+        Demographic patient = new DemographicData().getDemographic(user, patientNo);
         if (patient == null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
-            return PageSupport.NONE;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         request.setAttribute("formPatient", patient);
-        request.setAttribute("formDemographicNo", demo);
-        String ongoingConcerns = "";
-        if (VT_FORM.equals(formName)) {
-            if (securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", demo)
-                    && securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "r", demo)
-                    && securityInfoManager.hasPrivilege(loggedInInfo, "_casemgmt.notes", "r", demo)) {
-                ongoingConcerns = new CppTextLoader(caseManagementManager, securityInfoManager)
-                        .load(request, loggedInInfo, demo, CaseManagementManager.IssueType.CONCERNS);
-            } else {
-                // Form-only access remains useful, but missing chart rights must not look like
-                // an empty clinical history. Do not query clinical notes in this branch.
-                ongoingConcerns = "Unavailable (chart access required)";
-            }
-        }
-        
-        String today = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
-        String visitCod = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
-
-        var fluShot = getFluShotHistory(demo);
-        List<String> drugLists = getDrugList(loggedInInfo, demo, fluShot.billingDate());
-        List allergyList = getDrugAllegyList(loggedInInfo, demo);
-
+        request.setAttribute("formDemographicNo", patientNo);
+        String today = LocalDate.now().toString();
         request.setAttribute("today", today);
-        //specifically for VT Form
-        if (VT_FORM.equals(formName) && fluShot.unavailable()) {
-            // Keep this request-only warning separate from prescriptions and editable answers.
-            request.setAttribute("fluShotHistoryWarning", LocaleUtils.getMessage(request, "form.vt.fluShotHistoryUnavailable"));
-        }
-        request.setAttribute("drugs", drugLists);
-        request.setAttribute("allergies", allergyList);
-        request.setAttribute("ongoingConcerns", ongoingConcerns.isEmpty() ? "None" : ongoingConcerns);
-        if (currentRec != null) {
-            values.put("visitCod", currentRec.getProperty("visitCod", ""));
-            values.put("diagnosisVT", currentRec.getProperty("Diagnosis", ""));
-            values.put("subjective", currentRec.getProperty("Subjective", ""));
-            values.put("objective", currentRec.getProperty("Objective", ""));
-            values.put("assessment", currentRec.getProperty("Assessment", ""));
-            values.put("plan", currentRec.getProperty("Plan", ""));
-        } else {
-            values.put("visitCod", visitCod);
-        }
+        addChart(request, user, patientNo, VT_FORM.equals(formName));
 
-        try {
-            MiscUtils.getLogger().debug("formId=" + formId + "opening " + formName + ".xml");
-            // Validate the form XML file path to prevent path traversal
-            String formDirPath = request.getSession().getServletContext().getRealPath("/form/");
-            if (formDirPath == null) {
-                throw new IOException("Cannot resolve form directory path — exploded WAR deployment required");
-            }
-            File formDir = new File(formDirPath);
-            File validatedForm = PathValidationUtils.validatePath(formName + ".xml", formDir);
-            try (InputStream is = new FileInputStream(validatedForm)) {
-            Vector measurementTypes = EctFindMeasurementTypeUtil.checkMeasurmentTypes(is, formName); // deepcode ignore java/XXE: XXE protection applied internally via XmlUtils.createSecureJaxbSource()
-            EctMeasurementTypesBean mt;
-
-            for (int i = 0; i < measurementTypes.size(); i++) {
-                mt = (EctMeasurementTypesBean) measurementTypes.elementAt(i);
-                request.setAttribute(mt.getType(), mt.getType());
-                request.setAttribute(mt.getType() + "Display", mt.getTypeDisplayName());
-                request.setAttribute(mt.getType() + "Desc", mt.getTypeDesc());
-                request.setAttribute(mt.getType() + "MeasuringInstrc", mt.getMeasuringInstrc());
-
-                addLastData(mt, demo);
-                request.setAttribute(mt.getType() + "LastData", mt.getLastData() == null ? "" : mt.getLastData());
-                request.setAttribute(mt.getType() + "LDDate", mt.getLastDateEntered() == null ? "" : mt.getLastDateEntered());
-
-                if (currentRec != null) {
-                    values.put(mt.getType() + "Value", currentRec.getProperty(mt.getType() + "Value", ""));
-                    values.put(mt.getType() + "Date", currentRec.getProperty(mt.getType() + "Date", ""));
-                    values.put(mt.getType() + "Comments", currentRec.getProperty(mt.getType() + "Comments", ""));
-                    request.setAttribute(mt.getType() + "Date", currentRec.getProperty(mt.getType() + "Date", ""));
-                    request.setAttribute(mt.getType() + "Comments", currentRec.getProperty(mt.getType() + "Comments", ""));
-                } else {
-                    // Set default values for new form entries
-                    String initialDate = VT_FORM.equals(formName)
-                            && ("iEx".equals(mt.getType()) || "WHR".equals(mt.getType())) ? "" : today;
-                    values.put(mt.getType() + "Value", "");
-                    values.put(mt.getType() + "Date", initialDate);
-                    request.setAttribute(mt.getType() + "Date", initialDate);
-                    request.setAttribute(mt.getType() + "Comments", "");
-                }
-
-            }
-            } // end try-with-resources (InputStream is)
-        }
-		/*
-		catch (SQLException e) {
-		    MiscUtils.getLogger().error("Error", e);
-		}
-		/*catch (Exception e) {
-		    MiscUtils.getLogger().error("Error", e);
-		} */ catch (IOException e) {
-            MiscUtils.getLogger().debug("IO error.");
-            MiscUtils.getLogger().debug("Error, file " + formName + ".xml not found.");
-            MiscUtils.getLogger().debug("This file must be placed at www/form");
-            MiscUtils.getLogger().error("Error", e);
-        }
-        if (submitted != null) {
-            // A refused save shows what was typed, not the stored record. The page restores every
-            // formValues entry into its field; Date and Comments are also read as request attributes.
-            for (Map.Entry<String, String> field : submitted.entrySet()) {
-                values.put(field.getKey(), field.getValue());
-                if (field.getKey().endsWith("Date") || field.getKey().endsWith("Comments")) {
-                    request.setAttribute(field.getKey(), field.getValue());
-                }
-            }
-        }
         // Keep patient identity and clinical prefill in this request, never in the shared session.
+        Map<String, Object> values = recordValues(stored, today);
+        values.put("formId", formId);
+        addMeasurements(request, values, formName, patientNo, stored, today);
+        if (submitted != null) {
+            showAsTyped(request, values, submitted);
+        }
         request.setAttribute("formValues", values);
-        request.getRequestDispatcher("/WEB-INF/jsp/form/form" + formName + ".jsp").forward(request, response);
-        return PageSupport.NONE;
+        return "form/form" + formName;
     }
 
-    private List<String> getDrugList(LoggedInInfo loggedInInfo, String demographicNo, String fluShot) {
-        List<String> drugs = new LinkedList<>();
-
-        if (fluShot != null) drugs.add(fluShot + "     Flu Shot");
-
-        RxPatientData.Patient p = RxPatientData.getPatient(loggedInInfo, Integer.parseInt(demographicNo));
-        RxPrescriptionData.Prescription[] prescribedDrugs = p.getPrescribedDrugsUnique();
-        if (prescribedDrugs.length == 0 && fluShot == null) drugs = null;
-        for (int i = 0; i < prescribedDrugs.length; i++) {
-            drugs.add(medicationLine(prescribedDrugs[i]));
+    private Properties storedRecord(String formName, String formId, String patientNo) {
+        try {
+            return loadFormRecord(formName, formId, patientNo);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        } catch (SQLException unreadable) {
+            throw new IllegalStateException("The form record cannot be read", unreadable);
         }
+    }
 
-        return drugs;
+    /** The medications, the allergies and the ongoing concerns of the patient. */
+    private void addChart(HttpServletRequest request, LoggedInInfo user, String patientNo, boolean vascularTracker) {
+        String concerns = vascularTracker ? ongoingConcerns(request, user, patientNo) : "";
+        request.setAttribute("ongoingConcerns", concerns.isEmpty() ? "None" : concerns);
+
+        FluShotHistory fluShot = fluShotHistory(patientNo);
+        if (vascularTracker && fluShot.unavailable()) {
+            // Keep this request-only warning separate from prescriptions and editable answers.
+            request.setAttribute("fluShotHistoryWarning",
+                    LocaleUtils.getMessage(request, "form.vt.fluShotHistoryUnavailable"));
+        }
+        RxPatientData.Patient chart = RxPatientData.getPatient(user, Integer.parseInt(patientNo));
+        List<String> drugs = new ArrayList<>();
+        if (fluShot.billingDate() != null) {
+            drugs.add(fluShot.billingDate() + "     Flu Shot");
+        }
+        for (RxPrescriptionData.Prescription prescribed : chart.getPrescribedDrugsUnique()) {
+            drugs.add(medicationLine(prescribed));
+        }
+        List<String> allergies = Arrays.stream(chart.getActiveAllergies())
+                .map(allergy -> allergy.getEntryDate() + " " + allergy.getDescription() + " "
+                        + Allergy.getTypeDesc(allergy.getTypeCode()))
+                .toList();
+        // Without an entry the page finds nothing here.
+        request.setAttribute("drugs", drugs.isEmpty() ? null : drugs);
+        request.setAttribute("allergies", allergies.isEmpty() ? null : allergies);
+    }
+
+    private String ongoingConcerns(HttpServletRequest request, LoggedInInfo user, String patientNo) {
+        if (Stream.of("_demographic", "_eChart", "_casemgmt.notes").allMatch(
+                object -> securityInfoManager.hasPrivilege(user, object, SecurityInfoManager.READ, patientNo))) {
+            return new CppTextLoader(caseManagementManager, securityInfoManager)
+                    .load(request, user, patientNo, CaseManagementManager.IssueType.CONCERNS);
+        }
+        // Form-only access remains useful, but missing chart rights must not look like
+        // an empty clinical history. Do not query clinical notes in this branch.
+        return "Unavailable (chart access required)";
+    }
+
+    /** What the page shows in the fields that are not measurements. */
+    private static Map<String, Object> recordValues(Properties stored, String today) {
+        Map<String, Object> values = new HashMap<>();
+        if (stored == null) {
+            values.put("visitCod", today);
+            return values;
+        }
+        Map.of("visitCod", "visitCod", "diagnosisVT", "Diagnosis", "subjective", "Subjective",
+                "objective", "Objective", "assessment", "Assessment", "plan", "Plan")
+                .forEach((field, column) -> values.put(field, stored.getProperty(column, "")));
+        return values;
+    }
+
+    /** The measurements of the form, the last reading of each, and what is stored in or suggested for its fields. */
+    private void addMeasurements(HttpServletRequest request, Map<String, Object> values, String formName,
+            String patientNo, Properties stored, String today) {
+        try (InputStream definition = request.getServletContext().getResourceAsStream("/form/" + formName + ".xml")) {
+            if (definition == null) {
+                throw new FileNotFoundException("no definition");
+            }
+            // deepcode ignore java/XXE: XXE protection applied internally via XmlUtils.createSecureJaxbSource()
+            for (Object type : EctFindMeasurementTypeUtil.checkMeasurmentTypes(definition, formName)) {
+                addMeasurement(request, values, formName, patientNo, stored, today, (EctMeasurementTypesBean) type);
+            }
+        } catch (IOException unreadable) {
+            logger.error("The definition of the form {} cannot be read ({})", formName,
+                    unreadable.getClass().getSimpleName());
+        }
+    }
+
+    private void addMeasurement(HttpServletRequest request, Map<String, Object> values, String formName,
+            String patientNo, Properties stored, String today, EctMeasurementTypesBean measurement) {
+        String type = measurement.getType();
+        addLastData(measurement, patientNo);
+        request.setAttribute(type, type);
+        request.setAttribute(type + "Display", measurement.getTypeDisplayName());
+        request.setAttribute(type + "Desc", measurement.getTypeDesc());
+        request.setAttribute(type + "MeasuringInstrc", measurement.getMeasuringInstrc());
+        request.setAttribute(type + "LastData", Objects.toString(measurement.getLastData(), ""));
+        request.setAttribute(type + "LDDate", Objects.toString(measurement.getLastDateEntered(), ""));
+
+        String date;
+        String comments;
+        if (stored != null) {
+            date = stored.getProperty(type + DATE, "");
+            comments = stored.getProperty(type + COMMENTS, "");
+            values.put(type + VALUE, stored.getProperty(type + VALUE, ""));
+            values.put(type + COMMENTS, comments);
+        } else {
+            // The Vascular Tracker has no field for these two, so it must not suggest a date for them.
+            date = VT_FORM.equals(formName) && Set.of("iEx", "WHR").contains(type) ? "" : today;
+            comments = "";
+            values.put(type + VALUE, "");
+        }
+        values.put(type + DATE, date);
+        request.setAttribute(type + DATE, date);
+        request.setAttribute(type + COMMENTS, comments);
+    }
+
+    /**
+     * A refused save shows what was typed, not the stored record. The page restores every
+     * {@code formValues} entry into its field; dates and comments are also read as request attributes.
+     */
+    private static void showAsTyped(HttpServletRequest request, Map<String, Object> values,
+            Map<String, String> submitted) {
+        submitted.forEach((field, typed) -> {
+            values.put(field, typed);
+            if (field.endsWith(DATE) || field.endsWith(COMMENTS)) {
+                request.setAttribute(field, typed);
+            }
+        });
     }
 
     String medicationLine(RxPrescriptionData.Prescription medication) {
@@ -269,38 +276,25 @@ public class SetupFormPageService {
         return date + "    " + RxPrescriptionData.getFullOutLine(medication.getSpecial());
     }
 
-    private List getDrugAllegyList(LoggedInInfo loggedInInfo, String demographicNo) {
-        List allergyLst = new LinkedList();
-
-        RxPatientData.Patient p = RxPatientData.getPatient(loggedInInfo, Integer.parseInt(demographicNo));
-        Allergy[] allergies = p.getActiveAllergies();
-        if (allergies.length == 0) allergyLst = null;
-        for (int i = 0; i < allergies.length; i++) {
-            Allergy allergy = allergies[i];
-            allergyLst.add(allergies[i].getEntryDate() + " " + allergy.getDescription() + " " + Allergy.getTypeDesc(allergy.getTypeCode()));
-        }
-
-        return allergyLst;
-    }
-
     /**
      * A matching bill with no date has an empty display date and still shows the Flu Shot line.
      * A null display date means no line. Only a failed lookup requires a warning.
      */
-    private record FluShotHistory(String billingDate, boolean unavailable) {}
+    private record FluShotHistory(String billingDate, boolean unavailable) {
+    }
 
-    private FluShotHistory getFluShotHistory(String demoNo) {
+    private FluShotHistory fluShotHistory(String patientNo) {
         try {
-            List<Object[]> billings = billingDao.findBillings(ConversionUtils.fromIntString(demoNo),
-                Arrays.asList(new String[]{"G590A", "G591A"}));
+            List<Object[]> billings = billingDao.findBillings(ConversionUtils.fromIntString(patientNo),
+                    Arrays.asList("G590A", "G591A"));
             if (billings.isEmpty()) {
                 return new FluShotHistory(null, false);
             }
-            Object[] container = billings.get(0);
-            Billing billing = (Billing) container[0];
+            Billing billing = (Billing) billings.getFirst()[0];
             return new FluShotHistory(ConversionUtils.toDateString(billing.getBillingDate()), false);
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error retrieving flu shot billing date for demographic " + demoNo, e);
+        } catch (RuntimeException unreadable) {
+            logger.error("The flu shots of the patient cannot be read from the bills{}",
+                    LogSafe.exceptionTrace(unreadable));
             return new FluShotHistory(null, true);
         }
     }

@@ -28,9 +28,10 @@ import java.util.List;
  * @param problems name and sentence of everything that could not be read; without records this does not mean "none saved"
  * @param previousUrl null on the first page
  * @param nextUrl null on the last page
+ * @param confidentiality statement of the clinic for the end of the paper, empty when it has set none
  */
 public record HistoryPage(String language, int patient, String form, List<Row> rows, List<Problem> problems, int total, int page, int pages,
-                          String previousUrl, String nextUrl, String formsUrl) {
+                          String previousUrl, String nextUrl, String formsUrl, String confidentiality) {
     public HistoryPage {
         rows = List.copyOf(rows);
         problems = List.copyOf(problems);

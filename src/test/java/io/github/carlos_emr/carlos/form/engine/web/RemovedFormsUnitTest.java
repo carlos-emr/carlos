@@ -50,7 +50,7 @@ class RemovedFormsUnitTest {
 
     private FormExplanation explanation() {
         assertThat(exchange.response.getStatus()).isEqualTo(503);
-        return (FormExplanation) exchange.request.getAttribute("formExplanation");
+        return (FormExplanation) exchange.request.getAttribute("page");
     }
 
     @Test

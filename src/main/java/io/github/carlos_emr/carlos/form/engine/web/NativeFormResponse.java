@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,24 +30,39 @@ import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import org.apache.logging.log4j.Logger;
 
-/** The native form script expects JSON for every refusal, including failures before the record is read. */
+/**
+ * What the routes for the script of a form page have in common. Every refusal is JSON, also a failure before the record is
+ * read, so the script never receives an HTML page from here and a failed request is never mistaken for a finished one.
+ */
 final class NativeFormResponse {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
     private NativeFormResponse() { }
 
-    @FunctionalInterface
-    interface Handler {
-        void answer(LoggedInInfo user, HttpSession session, FormAddress address) throws FormRefusal, RequestRefused, IOException;
+    /** One accepted request. The address only names what the browser believes to be open. */
+    record Call(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, HttpSession session, FormAddress address) {
+        /**
+         * The log names the form and patient of the address, so they have to be those of the editor. A route reads its whole
+         * request, then asks this, and only then changes something.
+         */
+        void requireEditor(FormLifecycle forms, String token) throws FormRefusal {
+            forms.requireSame(user, session, token, address.form(), address.patient());
+        }
     }
 
-    static void send(HttpServletRequest request, HttpServletResponse response, FormAudit audit, Handler handler) throws IOException {
+    /** Sends the complete answer, or throws before the first byte. */
+    @FunctionalInterface
+    interface Route {
+        void answer(Call call) throws FormRefusal, RequestRefused, IOException;
+    }
+
+    static void send(HttpServletRequest request, HttpServletResponse response, FormAudit audit, Route route) throws IOException {
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
         HttpSession session = request.getSession(false);
         FormAddress address = FormAddress.NONE;
         try {
             address = FormAddress.of(request);
-            handler.answer(user, session, address);
+            route.answer(new Call(request, response, user, session, address));
         } catch (RequestRefused refusal) {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");
             JsonReply.refuse(response, refusal);

@@ -109,7 +109,6 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/InsideLabUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/pageUtil/LabUploadController.java",
@@ -130,9 +129,7 @@ class UploadActionBindingSecurityUnitTest {
                 // View gates that render upload forms but do not receive multipart files.
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBenefitScheduleUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java",
-                // Form XML import page gate; the sibling FrmXmlUploadController receives multipart data.
-                "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewFormXmlUploadController.java"
+                "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java"
         );
     }
 
@@ -145,14 +142,9 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImage", File.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.ImageUploadController", "setImageFileName", String.class),
-                binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController", "setFile", File.class),
-                binding("io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController", "setFileFileName", String.class),
                 // Letter template upload (issue #3963): set through withUploadedFiles only.
                 binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFile", File.class),
                 binding("io.github.carlos_emr.carlos.report.pageUtil.ManagePatientLettersController", "setReportFileFileName", String.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1", File.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1ContentType", String.class),
-                binding("io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController", "setFile1FileName", String.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFile", File.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFileFileName", String.class),

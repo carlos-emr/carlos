@@ -20,7 +20,6 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
@@ -28,130 +27,75 @@
  */
 package io.github.carlos_emr.carlos.dashboard.admin;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.ConfiguredReportQuery;
 import io.github.carlos_emr.carlos.report.data.ReportLimitNotice;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-@PageController
-public class ExportResultsController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-    private final DashboardManager dashboardManager;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
-    public ExportResultsController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager) {
-        this.securityInfoManager = securityInfoManager;
-        this.dashboardManager = dashboardManager;
+/** The rows behind an indicator of a dashboard as a CSV file. */
+@Controller
+public class ExportResultsController {
+
+    private final SecurityInfoManager rights;
+    private final DashboardManager dashboards;
+
+    public ExportResultsController(SecurityInfoManager rights, DashboardManager dashboards) {
+        this.rights = rights;
+        this.dashboards = dashboards;
     }
 
-    @GetOrPostMapping("/web/dashboard/display/ExportResults")
+    @PostMapping("/web/dashboard/display/ExportResults")
     @RequiresPrivilege("_demographic")
-    @Outcome(name = "unauthorized", view = "/WEB-INF/jsp/error/securityError.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.WRITE, null)) {
-            return "unauthorized";
+    public void export(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
+            @RequestParam Integer indicatorId, @RequestParam(required = false) String sharedMetricLabel)
+            throws IOException {
+        if (!rights.hasPrivilege(user, "_tickler", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_tickler)");
         }
-
-        String providerNo;
-        int indicatorId;
+        String provider = provider(user);
+        String csv;
         try {
-            providerNo = dashboardManager.getRequestedProviderNo(loggedInInfo);
-            indicatorId = Integer.parseInt(request.getParameter("indicatorId"));
-        } catch (IllegalArgumentException _) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        String indicatorName = request.getParameter("indicatorName");
-        String metricLabel = request.getParameter("sharedMetricLabel");
-
-        String csvFile;
-        try {
-            if (metricLabel != null && !metricLabel.isBlank() && !"null".equals(metricLabel)) {
-                csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId, metricLabel);
-            } else if (providerNo != null) {
-                csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, providerNo, indicatorId);
-            } else {
-                csvFile = dashboardManager.exportDrilldownQueryResultsToCSV(loggedInInfo, indicatorId);
-            }
+            // The page writes "null" for an indicator without slices.
+            csv = StringUtils.isBlank(sharedMetricLabel) || "null".equals(sharedMetricLabel)
+                    ? dashboards.exportDrilldownQueryResultsToCSV(user, provider, indicatorId)
+                    : dashboards.exportDrilldownQueryResultsToCSV(user, provider, indicatorId, sharedMetricLabel);
         } catch (RuntimeException failure) {
-            // The export query runs under the reporting row and time limits. The query handler has
-            // logged a limit refusal once as a warning; the container's error page names the limit
-            // and the setting an administrator can raise. Nothing has been written yet.
-            ConfiguredReportQuery.LimitExceededException refusal = ReportLimitNotice.find(failure);
-            if (refusal == null) {
+            // Where a limit of the reports stopped the query, the error page names it and the setting that raises it.
+            if (!ReportLimitNotice.publish(request, failure)) {
                 throw failure;
             }
-            ReportLimitNotice.publish(request, refusal.limit(), refusal.value());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Dashboard export stopped by a report limit");
-            return NONE;
+            return;
         }
-
-        if (indicatorName == null || indicatorName.isEmpty()) {
-            indicatorName = "indicator_data-" + System.currentTimeMillis() + ".csv";
-        } else {
-            String baseName = sanitizeBaseFilename(indicatorName);
-            indicatorName = baseName + "-" + System.currentTimeMillis() + ".csv";
+        if (csv == null) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
-
-        if (csvFile == null) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
-
-        byte[] bytes = csvFile.getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = csv.getBytes(StandardCharsets.UTF_8);
         response.setContentType("text/csv;charset=UTF-8");
-        response.setHeader("Content-Disposition", "attachment; filename=\"" + indicatorName + "\"");
+        response.setHeader("Content-Disposition",
+                "attachment; filename=\"indicator_data-" + System.currentTimeMillis() + ".csv\"");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setContentLength(bytes.length);
         response.getOutputStream().write(bytes); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- UTF-8 CSV attachment with nosniff; not an HTML response
-
-        return NONE;
     }
 
-    /**
-     * Sanitizes a value to be used in an HTTP header to prevent response splitting attacks.
-     * Removes all control characters including carriage return and line feed.
-     * 
-     * @param filename The value to sanitize
-     * @return The sanitized header value safe for use in HTTP headers
-     */
-    private String sanitizeBaseFilename(String filename) {
-        if (filename == null || filename.trim().isEmpty()) {
-            return "indicator_data";
+    private String provider(LoggedInInfo user) {
+        try {
+            return dashboards.getRequestedProviderNo(user);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        
-        // Remove dangerous characters
-        String sanitized = filename
-            .replaceAll("[\r\n\u0000-\u001F\u007F-\u009F]", "")  // Control characters
-            .replaceAll("[\"\\\\;]", "")  // Quotes, backslashes, semicolons
-            .replaceAll("[/\\*?<>|:]", "_")  // File system reserved characters
-            .replaceAll("\\.csv$", "")  // Remove .csv if already present
-            .trim();
-        
-        // Ensure not empty after sanitization
-        if (sanitized.isEmpty()) {
-            return "indicator_data";
-        }
-        
-        // Limit length (leaving room for timestamp and .csv)
-        if (sanitized.length() > 100) {
-            sanitized = sanitized.substring(0, 100);
-        }
-        
-        return sanitized;
     }
 }

@@ -23,30 +23,23 @@
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.form.service.EncounterFormMenuPersister;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Administration ▸ Select Forms with forms that share a display order, as the BC seed has them: the page listed one
@@ -60,7 +53,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
 
     private final List<EncounterForm> forms = new ArrayList<>();
-    private MockHttpServletRequest request;
+    private EncounterFormMenuPersister menu;
+    private SelectFormsController page;
 
     @BeforeEach
     void setUp() {
@@ -82,34 +76,22 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
             forms.add(form);
         });
         EncounterFormDao dao = createAndRegisterMock(EncounterFormDao.class);
-        when(dao.findAll()).thenAnswer(invocation -> new ArrayList<>(forms));
-        when(dao.findByFormName(anyString())).thenAnswer(invocation ->
-                forms.stream().filter(f -> f.getFormName().equals(invocation.getArgument(0))).toList());
-
-        request = new MockHttpServletRequest("POST", "/form/select");
-        LoggedInInfo info = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
-        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(dao.findAll()).thenReturn(forms);
+        when(dao.findAllForUpdate()).thenReturn(forms);
+        menu = new EncounterFormMenuPersister(dao);
+        page = new SelectFormsController(dao, menu);
     }
 
     private int order(String name) {
         return forms.stream().filter(f -> f.getFormName().equals(name)).findFirst().orElseThrow().getDisplayOrder();
     }
 
-    private List<String> shownOnThePage() throws Exception {
-        newController(FrmSetupSelectController.class).execute(request);
+    private List<String> shownOnThePage() {
+        ExtendedModelMap model = new ExtendedModelMap();
+        page.show(model);
         @SuppressWarnings("unchecked")
-        Collection<EncounterForm> shown = (Collection<EncounterForm>) request.getAttribute("formShownVector");
+        List<EncounterForm> shown = (List<EncounterForm>) model.get("formShownVector");
         return shown.stream().map(EncounterForm::getFormName).toList();
-    }
-
-    private void press(String button, String formName) throws Exception {
-        FrmSelectController select = newController(FrmSelectController.class);
-        FrmSelectForm form = new FrmSelectForm();
-        form.setForward(button);
-        form.setSelectedDeleteTypes(new String[]{formName});
-        select.execute(form);
     }
 
     private List<Integer> shownOrders() {
@@ -118,14 +100,14 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldListEveryShownForm_byOrderThenName() throws Exception {
+    void shouldListEveryShownForm_byOrderThenName() {
         assertThat(shownOnThePage()).containsExactly("BC-AR", "BC-AR 2007", "BC-LabourBirth", "BC-NewBorn",
                 "BC Birth Sum 2008", "BC-NewBorn 2008", "Rourke2017");
     }
 
     @Test
-    void shouldHideOnlyTheChosenForm_whenItSharesItsOrder() throws Exception {
-        press("delete", "BC-AR");
+    void shouldHideOnlyTheChosenForm_whenItSharesItsOrder() {
+        menu.hide(List.of("BC-AR"));
 
         assertThat(order("BC-AR")).isZero();
         assertThat(shownOnThePage()).containsExactly("BC-AR 2007", "BC-LabourBirth", "BC-NewBorn",
@@ -134,20 +116,57 @@ class SelectFormsSharedOrderUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldMoveOneFormUpAndDown_whenItSharedItsOrder() throws Exception {
-        press("up", "BC-AR 2007");
+    void shouldMoveOneFormUpAndDown_whenItSharedItsOrder() {
+        menu.moveUp(List.of("BC-AR 2007"));
         assertThat(shownOnThePage()).startsWith("BC-AR 2007", "BC-AR", "BC-LabourBirth");
         assertThat(shownOrders()).doesNotHaveDuplicates();
 
-        press("down", "BC-AR 2007");
-        press("down", "BC-AR 2007");
+        menu.moveDown(List.of("BC-AR 2007"));
+        menu.moveDown(List.of("BC-AR 2007"));
         assertThat(shownOnThePage()).startsWith("BC-AR", "BC-LabourBirth", "BC-AR 2007", "BC-NewBorn");
         assertThat(shownOrders()).containsExactly(1, 2, 3, 4, 5, 6, 7);
     }
 
+    /** The page of another administrator, or an old one, still offers a form that has been hidden meanwhile. */
     @Test
-    void shouldHideARemovedCaisiForm_whenRenumbering() throws Exception {
-        press("up", "BC-NewBorn");
+    void shouldChangeNothing_whenAHiddenFormIsHiddenAgain() {
+        menu.hide(List.of("BC-AR 2020"));
+
+        assertThat(shownOnThePage()).containsExactly("BC-AR", "BC-AR 2007", "BC-LabourBirth", "BC-NewBorn",
+                "BC Birth Sum 2008", "BC-NewBorn 2008", "Rourke2017");
+        assertThat(shownOrders()).containsExactly(1, 2, 3, 4, 5, 6, 7);
+    }
+
+    @Test
+    void shouldPutTheChosenFormsAtTheEnd_inTheOrderOfTheirNames() {
+        menu.show(List.of("BC-AR 2020", "FAKE not there", "Discharge Summary"));
+
+        assertThat(shownOnThePage()).containsExactly("BC-AR", "BC-AR 2007", "BC-LabourBirth", "BC-NewBorn",
+                "BC Birth Sum 2008", "BC-NewBorn 2008", "Rourke2017", "BC-AR 2020");
+        assertThat(order("Discharge Summary")).isZero();
+    }
+
+    @Test
+    void shouldKeepTheEndsWhereTheyAre_whenTheyAreMovedBeyondThem() {
+        menu.moveUp(List.of("BC-AR", "BC-AR 2020"));
+        menu.moveDown(List.of("Rourke2017", "BC-AR 2020"));
+
+        assertThat(shownOnThePage()).containsExactly("BC-AR", "BC-AR 2007", "BC-LabourBirth", "BC-NewBorn",
+                "BC Birth Sum 2008", "BC-NewBorn 2008", "Rourke2017");
+    }
+
+    @Test
+    void shouldMoveSeveralFormsTogether_inBothDirections() {
+        menu.moveDown(List.of("BC-AR", "BC-AR 2007"));
+        assertThat(shownOnThePage()).startsWith("BC-LabourBirth", "BC-AR", "BC-AR 2007", "BC-NewBorn");
+
+        menu.moveUp(List.of("BC-AR", "BC-AR 2007"));
+        assertThat(shownOnThePage()).startsWith("BC-AR", "BC-AR 2007", "BC-LabourBirth", "BC-NewBorn");
+    }
+
+    @Test
+    void shouldHideARemovedCaisiForm_whenRenumbering() {
+        menu.moveUp(List.of("BC-NewBorn"));
 
         assertThat(order("Discharge Summary")).isZero();
     }

@@ -84,12 +84,7 @@
                                         <td>
                                     <tr>
                                         <td colspan="2">
-                                            <c:if test="${not empty messages}">
-                                                <c:forEach var="msg" items="${messages}">
-                                                    ${carlos:forHtml(msg)}
-                                                    <br>
-                                                </c:forEach>
-                                            </c:if>
+                                            <carlos:messages value="${actionMessages}" cssClass="actionMessage"/>
                                         </td>
                                     </tr>
                                     <tr>
@@ -117,11 +112,11 @@
                                         <th align="left" class="td.tite"><fmt:message key="encounter.oscarMeasurements.Measurements.headingValidation"/>
                                         </th>
                                         <td><select name="validation" id="validation">
-                                            <c:forEach var="validation" items="${validations}">
+                                            <c:forEach var="validation" items="${page.rules}">
                                                 <option value="${validation.id}">
-                                                        ${validation.name}
+                                                        ${carlos:forHtml(validation.name)}
                                                 </option>
-                                            </c:forEach>\
+                                            </c:forEach>
                                         </select></td>
                                     </tr>
                                     <tr>

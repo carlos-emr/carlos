@@ -10,10 +10,8 @@ import ca.ontario.health.edt.ResourceAccess;
 import ca.ontario.health.edt.TypeListData;
 import ca.ontario.health.edt.TypeListResult;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
 import io.github.carlos_emr.carlos.commn.dao.QuickListDao;
 import io.github.carlos_emr.carlos.commn.dao.QuickListUserDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementCSSLocation;
 import io.github.carlos_emr.carlos.commn.model.QuickList;
 import io.github.carlos_emr.carlos.commn.model.QuickListUser;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
@@ -21,12 +19,9 @@ import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctStyleSheetBean;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctStyleSheetBeanHandler;
 import io.github.carlos_emr.carlos.providers.bean.ProviderNameBean;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import java.util.ArrayList;
 import java.util.List;
 
 import org.apache.commons.lang3.SerializationUtils;
@@ -72,18 +67,6 @@ class SessionValueSerializationUnitTest extends CarlosUnitTestBase {
         assertThat(SerializationUtils.clone(new dxQuickListBean("FAKE list")).getQuickListName()).isEqualTo("FAKE list");
         assertThat(SerializationUtils.clone(new dxResearchCodingSystem()).getCodingSystems())
                 .containsExactly(new dxResearchCodingSystem().getCodingSystems());
-    }
-
-    @Test
-    void shouldKeepTheStyleSheets_whenCopiedBySerialization() {
-        var location = new MeasurementCSSLocation();
-        location.setId(3);
-        location.setLocation("FAKE.css");
-        when(createAndRegisterMock(MeasurementCSSLocationDao.class).findAll()).thenReturn(new ArrayList<>(List.of(location)));
-
-        assertThat(SerializationUtils.clone(new EctStyleSheetBeanHandler()).getStyleSheetNameVector())
-                .extracting(EctStyleSheetBean::getCssId, EctStyleSheetBean::getStyleSheetName)
-                .containsExactly(tuple(3, "FAKE.css"));
     }
 
     @Test

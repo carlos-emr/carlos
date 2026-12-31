@@ -25,8 +25,9 @@ package io.github.carlos_emr.carlos.form.engine.web;
  * @param isPatientPrinted the line with the patient's name also stands on paper
  * @param noScript text for a browser that does not run scripts
  * @param json page data; every character that could end the script element or start markup is escaped in it
+ * @param confidentiality statement of the clinic for the end of the paper, empty when it has set none
  */
-public record FormPage(String title, String language, int patient, boolean isPatientPrinted, String noScript, String json) {
+public record FormPage(String title, String language, int patient, boolean isPatientPrinted, String noScript, String json, String confidentiality) {
     @Override
     public String toString() {
         return "FormPage[" + title + "]";

@@ -113,7 +113,7 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
     private MockHttpServletResponse export(MockHttpServletRequest request) throws Exception {
         var response = new MockHttpServletResponse();
         PageRequests.open(request, response);
-        assertEquals("none", newController(ExportResultsController.class).execute(request, response));
+        PageRequests.answer(newController(ExportResultsController.class), "export", security, request, response);
         return response;
     }
 

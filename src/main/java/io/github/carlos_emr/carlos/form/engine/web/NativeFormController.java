@@ -19,11 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
@@ -42,11 +38,8 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +47,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 
 /**
@@ -61,27 +56,20 @@ import org.springframework.web.bind.annotation.GetMapping;
  * page that explains it, with the matching HTTP status. An address that names only the source of a record opens it with
  * whatever is installed for that source, or explains why nothing is.
  */
-@PageController
-public class NativeFormController extends PageSupport {
+@Controller
+public class NativeFormController {
     private static final Logger LOGGER = MiscUtils.getLogger();
-    private static final Set<String> VIEWS = Set.of("edit", "print", "history");
-    /**
-     * The page has no inline script, handler or style of its own, so an answer that became markup could still do nothing.
-     * The one inline style that is allowed, by its hash, belongs to PrivacyStatementAppendingFilter, for a page that does not
-     * print the statement itself. Without it the statement would stand on the screen as well. A test compares the hash.
-     */
-    static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' "
-            + "'sha256-66gyIALw/qAv+0lCS4d9NejhO225bwd8BPdyCXK7svA='; img-src 'self' blob: data:; "
-            + "font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; "
-            + "frame-ancestors 'self'";
+    private static final String EDIT = "edit";
+    private static final String HISTORY = "history";
+    private static final Set<String> VIEWS = Set.of(EDIT, "print", HISTORY);
 
-    private final transient FormLifecycle forms;
-    private final transient FormPageAssembler pages;
-    private final transient FormHistory history;
-    private final transient FormCatalog catalog;
-    private final transient FormAccess access;
-    private final transient SecurityInfoManager security;
-    private final transient FormAudit audit;
+    private final FormLifecycle forms;
+    private final FormPageAssembler pages;
+    private final FormHistory history;
+    private final FormCatalog catalog;
+    private final FormAccess access;
+    private final SecurityInfoManager security;
+    private final FormAudit audit;
 
     public NativeFormController(FormLifecycle forms, FormPageAssembler pages, FormHistory history, FormCatalog catalog, FormAccess access,
                              SecurityInfoManager security, FormAudit audit) {
@@ -94,77 +82,64 @@ public class NativeFormController extends PageSupport {
         this.audit = audit;
     }
 
-    @GetMapping("/form/native")
-    @RequiresSignIn("checks _demographic for the patient")
-    @Outcome(view = "/WEB-INF/jsp/form/engine/form.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws IOException, ServletException {
-        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        response.setHeader(ResponseDefaultsFilter.CONTENT_SECURITY_POLICY_HEADER, POLICY);
-        JsonReply.noStore(response);
-
+    @GetMapping(FormUrls.FORM)
+    @RequiresSignIn("checks _demographic and the right of the form for the patient")
+    public String show(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model) {
+        PageHeaders.send(response);
         FormAddress address = FormAddress.NONE;
+        FormExplanation explanation;
         try {
             address = FormAddress.of(request);
             if (address.patient() == 0) throw new RequestRefused("The address does not name a patient.");
             // Enforces host chart privileges and locks the session on blocked patients before source lookup or explanations.
             requireAccess(user, address);
-            if (address.form() == null) return openBySource(address, user, request, response);
-            String view = view(request);
-            // Without a number this would be a new form or another record than the one that was meant.
-            if (view.equals("history") && address.record() == null) throw new RequestRefused("The address does not name a saved record.");
-            OpenedForm opened = forms.open(user, request.getSession(false), new OpenRequest(address.form(), address.patient(), address.record(),
-                    address.source(), text(request, "entry"), text(request, "page"), FormAddress.positive(request, "appointmentNo"),
-                    parameters(request), !view.equals("edit")));
-            request.setAttribute("nativeForm", pages.page(opened, ContainerRequestPath.contextPath(request), view));
-            request.setAttribute(PageTexts.CONFIDENTIALITY, PageTexts.confidentiality());
-            StoredRecord record = opened.record();
-            audit.write(user, FormAudit.Event.OPENED, address.form(), record == null ? null : record.ref().source(),
-                    record == null ? null : Integer.toString(record.ref().id()), opened.demographicNo(), view);
-            return SUCCESS;
-        } catch (RequestRefused refusal) {
+            if (address.form() == null) return openBySource(address, user, request, response, model);
+            model.addAttribute("page", open(address, user, request));
+            return "form/engine/form";
+        } catch (RequestRefused _) {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");
-            explain(FormExplanation.Reason.INVALID, null, null, address, user, request, response);
+            explanation = explain(FormExplanation.Reason.INVALID, null, null, address, user, request);
         } catch (FormRefusal refusal) {
             audit.write(user, FormAudit.Event.of(refusal), address, FormAudit.detail(refusal));
-            switch (refusal.code()) {
-                case DENIED -> throw new SecurityException("missing required sec object (" + address.right(catalog) + ")");
-                case UNAVAILABLE -> explain(FormExplanation.Reason.UNAVAILABLE, name(address, user), refusal.getMessage(), address, user, request, response);
-                // Who asked for the newest record is told where it is. About a number the answer is always the same.
-                case NOT_FOUND -> explain(FormExplanation.Reason.NOT_FOUND, null, address.namesRecord() ? null : refusal.getMessage(), address, user, request, response);
-                default -> explain(FormExplanation.Reason.INVALID, null, null, address, user, request, response);
-            }
+            explanation = explain(refusal, address, user, request);
         } catch (HistoryUnavailable failure) {
-            audit.write(user, FormAudit.Event.UNAVAILABLE, address, "history");
-            explain(FormExplanation.Reason.UNAVAILABLE, failure.problem().label(), failure.problem().clinical(), address, user, request, response);
+            audit.write(user, FormAudit.Event.UNAVAILABLE, address, HISTORY);
+            explanation = explain(FormExplanation.Reason.UNAVAILABLE, failure.problem().label(), failure.problem().clinical(), address, user, request);
         } catch (SecurityException denied) {
             audit.write(user, FormAudit.Event.REFUSED, address, "denied");
             throw denied;
         } catch (RuntimeException failure) {
             LOGGER.error("A form could not be opened ({})", LogSafe.exceptionTrace(failure));
-            if (response.isCommitted()) throw failure;
             audit.write(user, FormAudit.Event.REFUSED, address, "failed");
-            explain(FormExplanation.Reason.FAILED, null, null, address, user, request, response);
+            explanation = explain(FormExplanation.Reason.FAILED, null, null, address, user, request);
         }
-        return NONE;
+        return explanation.show(model, response);
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: the target is a route of CARLOS that the history composed with URI-encoded parameters. See docs/static-analysis-workflows.md
+    private FormPage open(FormAddress address, LoggedInInfo user, HttpServletRequest request) throws RequestRefused, FormRefusal {
+        String view = view(request);
+        // Without a number this would be a new form or another record than the one that was meant.
+        if (view.equals(HISTORY) && address.record() == null) throw new RequestRefused("The address does not name a saved record.");
+        OpenedForm opened = forms.open(user, request.getSession(false), new OpenRequest(address.form(), address.patient(), address.record(),
+                address.source(), text(request, "entry"), text(request, "page"), FormAddress.positive(request, "appointmentNo"),
+                parameters(request), !view.equals(EDIT)));
+        FormPage page = pages.page(opened, ContainerRequestPath.contextPath(request), view);
+        StoredRecord record = opened.record();
+        audit.write(user, FormAudit.Event.OPENED, address.form(), record == null ? null : record.ref().source(),
+                record == null ? null : Integer.toString(record.ref().id()), opened.demographicNo(), view);
+        return page;
+    }
+
     /** An address of a list for a record whose handler was missing when the list was made. It may be installed by now. */
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "the target is a route of CARLOS that the history composed with URI-encoded parameters")
-    private String openBySource(FormAddress address, LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
-            throws RequestRefused, FormRefusal, IOException, ServletException {
+    private String openBySource(FormAddress address, LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model)
+            throws RequestRefused, FormRefusal {
         if (address.source() == null || !address.namesRecord()) throw new RequestRefused("The address does not name a form.");
         HistoryEntry entry = entry(address, address.source(), user)
                 .orElseThrow(() -> new FormRefusal(FormRefusal.Code.NOT_FOUND, "There is no such saved form for this patient."));
         HandlerProblem problem = entry.problem();
-        if (problem == null) {
-            response.sendRedirect(ContainerRequestPath.localPath(request, entry.url()));
-            return NONE;
-        }
+        if (problem == null) return "redirect:" + entry.url();
         audit.write(user, FormAudit.Event.UNAVAILABLE, address, problem.state().name().toLowerCase(Locale.ROOT));
-        explain(FormExplanation.Reason.UNAVAILABLE, entry.label(), problem.clinical(), address, user, request, response);
-        return NONE;
+        return explain(FormExplanation.Reason.UNAVAILABLE, entry.label(), problem.clinical(), address, user, request).show(model, response);
     }
 
     private Optional<HistoryEntry> entry(FormAddress address, String formOrSource, LoggedInInfo user) {
@@ -194,17 +169,26 @@ public class NativeFormController extends PageSupport {
         PatientRecordAccess.require(security, user, patient, address.right(catalog), SecurityInfoManager.READ);
     }
 
-    private void explain(FormExplanation.Reason reason, String form, String sentence, FormAddress address, LoggedInInfo user, HttpServletRequest request,
-                         HttpServletResponse response) throws ServletException, IOException {
+    private FormExplanation explain(FormRefusal refusal, FormAddress address, LoggedInInfo user, HttpServletRequest request) {
+        return switch (refusal.code()) {
+            case DENIED -> throw new SecurityException("missing required sec object (" + address.right(catalog) + ")");
+            case UNAVAILABLE -> explain(FormExplanation.Reason.UNAVAILABLE, name(address, user), refusal.getMessage(), address, user, request);
+            // Who asked for the newest record is told where it is. About a number the answer is always the same.
+            case NOT_FOUND -> explain(FormExplanation.Reason.NOT_FOUND, null, address.namesRecord() ? null : refusal.getMessage(), address, user, request);
+            default -> explain(FormExplanation.Reason.INVALID, null, null, address, user, request);
+        };
+    }
+
+    private FormExplanation explain(FormExplanation.Reason reason, String form, String sentence, FormAddress address, LoggedInInfo user, HttpServletRequest request) {
         // Only somebody who may see this form of this patient gets the name of the patient and the way to the chart.
         boolean visible = address.patient() > 0 && access.chart(user, address.patient()).readable(address.right(catalog));
-        FormExplanation.of(reason, PageTexts.locale(user, request), form, sentence, address.source() == null ? address.form() : address.source(),
-                visible ? address.patient() : 0).show(request, response);
+        return FormExplanation.of(reason, PageTexts.locale(user, request), form, sentence, address.source() == null ? address.form() : address.source(),
+                visible ? address.patient() : 0);
     }
 
     private static String view(HttpServletRequest request) throws RequestRefused {
         String view = text(request, "view");
-        if (view == null) return "edit";
+        if (view == null) return EDIT;
         if (!VIEWS.contains(view)) throw new RequestRefused("The view is not valid.");
         return view;
     }

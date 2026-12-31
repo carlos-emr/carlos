@@ -326,7 +326,7 @@ async function workflow(s) {
   await s.step('Delete in View All Measurement Types removes every owned type and records each row', async () => {
     const popup = await open('View All Measurement Types', 'delete-measurement-types');
     for (const t of types) for (const box of await listedType(popup, t).locator('input[name="deleteCheckbox"]').all()) await box.check();
-    await landOn(popup, 'DeleteMeasurementTypes', () => popup.getByRole('button', {name: 'Delete', exact: true}).click());
+    await landOn(popup, 'SetupDisplayMeasurementTypes', () => popup.getByRole('button', {name: 'Delete', exact: true}).click());
     h.assert(types.every(t => typeRows(t).length === 0), 'The owned measurement types were not deleted');
     const deleted = [...types.map(t => [t.type, t.display, t.instruction]), [created.type, created.display, instruction2]];
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementTypeDeleted WHERE (type,typeDisplayName,measuringInstruction) IN
@@ -353,7 +353,7 @@ async function workflow(s) {
     await popup.close();
     const list = await open('View All Style Sheet', 'delete-style-sheet');
     await list.locator('tr.data').filter({hasText: cssName}).locator('input[name="deleteCheckbox"]').check();
-    await landOn(list, 'DeleteMeasurementStyleSheet', () => list.getByRole('button', {name: 'Delete', exact: true}).click());
+    await landOn(list, 'SetupDisplayMeasurementStyleSheet', () => list.getByRole('button', {name: 'Delete', exact: true}).click());
     h.assert(sql.value(`SELECT COUNT(*) FROM measurementCSSLocation WHERE location=${q(cssName)}`) === '0',
       'Delete did not remove the unused style sheet');
     // Upload copies without replacing, so a file left behind blocks re-adding the same name.

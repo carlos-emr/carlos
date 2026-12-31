@@ -322,6 +322,7 @@ All routes are extensionless page addresses, declared on the classes of `form/en
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version. The stored zero of a box to tick (control `checkbox`, `radio` or `hidden`) means "not ticked" and never "no": the item has no answer, and what is stored is in the extension `stored-value`. A question with yes and no keeps `valueBoolean` false |
 | `form/nativeHistory` | GET | History list of one form and patient |
 | `form/nativeHandlers` | GET | Administration report (`_admin` or `_admin.eform` … read) |
+| `form/nativeHandlersExport` | GET | The same report as a CSV file, with the same rights and the same choice of lines |
 
 Opening, saving, printing, exporting, a refused access and a missing handler are audited with form id, record and outcome, never with answers. Requests with duplicate parameters or an unknown record are refused. All pages use one content security policy: scripts and styles from this server only, no inline script or handler.
 

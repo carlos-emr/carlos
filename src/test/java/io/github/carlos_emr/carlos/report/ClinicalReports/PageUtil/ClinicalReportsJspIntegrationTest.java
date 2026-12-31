@@ -13,10 +13,9 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicSetsDao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypeLoader;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
@@ -80,9 +79,6 @@ class ClinicalReportsJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        MeasurementTypeDao measurementTypes = mock(MeasurementTypeDao.class);
-        when(measurementTypes.findAllOrderByName()).thenReturn(List.of());
-        when(measurementTypes.findAllOrderById()).thenReturn(List.of());
         DemographicSetsDao patientSets = mock(DemographicSetsDao.class);
         when(patientSets.findSetNames()).thenReturn(List.of());
         ProviderDataDao providers = mock(ProviderDataDao.class);
@@ -102,8 +98,7 @@ class ClinicalReportsJspIntegrationTest {
                 .grantRole("doctor", "r", security)
                 .bean(DemographicManager.class, patients)
                 .bean(DemographicCustDao.class, mock(DemographicCustDao.class))
-                .bean(MeasurementTypeDao.class, measurementTypes)
-                .bean(ValidationsDao.class, mock(ValidationsDao.class))
+                .bean(MeasurementTypeLoader.class, mock(MeasurementTypeLoader.class))
                 .bean(DemographicSetsDao.class, patientSets)
                 .bean(ProviderDataDao.class, providers)
                 .start();

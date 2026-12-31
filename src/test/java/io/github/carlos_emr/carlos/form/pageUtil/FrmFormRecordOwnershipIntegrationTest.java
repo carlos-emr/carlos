@@ -18,10 +18,12 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import javax.sql.DataSource;
 import java.sql.Connection;
@@ -31,6 +33,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -112,9 +115,15 @@ public class FrmFormRecordOwnershipIntegrationTest {
         DemographicManager patients = mock(DemographicManager.class);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(patients);
-        assertThat(setup ? newController(FrmSetupFormController.class).execute(request, response) : newController(FrmFormController.class).execute(request, response, PageRequests.messages()))
-                .isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        if (setup) {
+            assertThatThrownBy(() -> newController(FrmSetupFormController.class).show("VTForm", login, request))
+                    .isInstanceOfSatisfying(ResponseStatusException.class,
+                            refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
+        } else {
+            assertThat(newController(FrmFormController.class).execute(request, response, PageRequests.messages()))
+                    .isEqualTo(PageSupport.NONE);
+            assertThat(response.getStatus()).isEqualTo(400);
+        }
         assertThat(response.getForwardedUrl()).isNull();
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat(jdbc.queryForList("SELECT * FROM formVTForm ORDER BY ID")).isEqualTo(before);

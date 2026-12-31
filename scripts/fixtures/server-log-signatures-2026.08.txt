@@ -52,7 +52,7 @@ ERROR reportByTemplate.SQLReporter (SQLReporter.java:215) @LegacyJdbcQuery.valid
 ERROR pageUtil.LabUploadController (LabUploadController.java:219) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
 ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:205) @Hl7TextMessageDaoImpl.findByFileUploadCheckId
 ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:201)
-ERROR pageUtil.FrmFormRHPreventionController (FrmFormRHPreventionController.java:134) @FrmFormRHPreventionController.lambda$execute$0 :: java.lang.IllegalStateException java.sql.SQLException
+ERROR pageUtil.RhImmuneGlobulinController (RhImmuneGlobulinController.java:114) @FrmRecordHelp.saveFormRecord :: java.sql.SQLException
 ERROR pageUtil.DownloadPatientLettersController (DownloadPatientLettersController.java:94) @ManageLetters.getReportData :: java.lang.NumberFormatException
 ERROR pageUtil.CpsoSearchController (CpsoSearchController.java:108) @CpsoPhysicianLoader.findByName :: javax.net.ssl.SSLHandshakeException sun.security.validator.ValidatorException sun.security.provider.certpath.SunCertPathBuilderException
 ERROR managers.EmailManager (EmailManager.java:144) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException java.net.ConnectException org.springframework.mail.MailSendException org.eclipse.angus.mail.util.MailConnectException
@@ -93,7 +93,7 @@ ERROR utility.DbConnectionFilter (DbConnectionFilter.java:87) @carlostest5794.Er
 # Added from the cc63e310 Ubuntu 26.04 Ontario packaged run (full ON Playwright suite), audited with the
 # LogSafe frame matcher; each is provoked by the check its baseline entry names.
 ERROR action.EmailComposeController (EmailComposeController.java:314) @EmailComposeManager.patientAttachmentIds :: io.github.carlos_emr.carlos.utility.PDFGenerationException
-ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:200)
+ERROR service.FormArchiveImportService (FormArchiveImportService.java:121) @JDBCUtil.validateImportFormTable :: io.github.carlos_emr.carlos.util.JDBCUtil$XmlImportException
 ERROR managers.EmailManager (EmailManager.java:157) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException org.springframework.mail.MailSendException
 ERROR mailbox.UploadController (UploadController.java:371) @UploadController.deleteUpload :: java.lang.IllegalArgumentException
 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) @Hl7XmlMessageValidator.requireNoDocumentType :: ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException

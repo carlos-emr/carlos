@@ -5,7 +5,7 @@
  *
  * User path: Schedule ▸ Administration ▸ Customize Measurements (admin iframe) ▸ Edit Measurement
  * Group popup ▸ pick a group ▸ Modify Measurement Style ▸ choose a style sheet ▸ OK
- * (POST encounter/oscarMeasurements/EditMeasurementStyle -> EctEditMeasurementStyleController.changeCSS).
+ * (POST encounter/oscarMeasurements/EditMeasurementStyle -> MeasurementStyleSheetController.assign).
  * measurement-type-group-admin covers the types, instructions, group membership and style-sheet
  * upload; get-reject-measurement-groups probes the membership writes. Nothing drives this action, and
  * it is the one that rewrites the clinic's per-group display style.
@@ -125,7 +125,7 @@ async function workflow(s) {
     if (!(b.length === 1 && b[0][1] === gB && b[0][2] === '0')) {
       problems.push(`group B's style row (key ${css}) was changed: ${JSON.stringify(b)}`);
     }
-    h.assert(problems.length === 0, `${problems.join('; ')} -- Modify Measurement Style wrote the style sheet id into the row's primary key (EctEditMeasurementStyleController.changeCSS)`);
+    h.assert(problems.length === 0, `${problems.join('; ')} -- Modify Measurement Style wrote the style sheet id into the row's primary key (MeasurementStyleSheetPersister.assign)`);
   });
   await editor.close().catch(() => {});
 }

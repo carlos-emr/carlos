@@ -32,9 +32,6 @@ final class PageTexts {
     static final String PREFIX = "form.engine.";
     private static final ResourceBundle.Control EXACT = ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES);
 
-    /** Request attribute with the text that ends a printed page. */
-    static final String CONFIDENTIALITY = "confidentiality";
-
     private PageTexts() { }
 
     /** Statement of the clinic for the end of a printed page, empty when it has set none. */

@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.ExportedForm;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.QuestionnaireResponseComposer;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -46,16 +45,16 @@ public class NativeFormExportController {
     @GetMapping("/form/nativeExport")
     @RequiresSignIn("checks the right of the form for the patient and answers refusals with JSON")
     public void nativeExport(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        NativeFormResponse.send(request, response, audit,
-                (user, session, address) -> export(user, address.requirePatientAndForm(), response));
+        NativeFormResponse.send(request, response, audit, this::export);
     }
 
-    private void export(LoggedInInfo user, FormAddress address, HttpServletResponse response)
-            throws FormRefusal, RequestRefused, IOException {
+    private void export(NativeFormResponse.Call call) throws FormRefusal, RequestRefused, IOException {
+        FormAddress address = call.address().requirePatientAndForm();
         if (!address.namesRecord()) throw new RequestRefused("The address does not name a saved record.");
-        ExportedForm exported = forms.export(user, address.form(), address.patient(), Integer.parseInt(address.record()), address.source());
+        ExportedForm exported = forms.export(call.user(), address.form(), address.patient(), Integer.parseInt(address.record()), address.source());
         byte[] document = QuestionnaireResponseComposer.json(exported).getBytes(StandardCharsets.UTF_8);
-        audit.write(user, FormAudit.Event.EXPORTED, address, null);
+        audit.write(call.user(), FormAudit.Event.EXPORTED, address, null);
+        HttpServletResponse response = call.response();
         JsonReply.noStore(response);
         response.setContentType("application/fhir+json;charset=UTF-8");
         response.setContentLength(document.length);
