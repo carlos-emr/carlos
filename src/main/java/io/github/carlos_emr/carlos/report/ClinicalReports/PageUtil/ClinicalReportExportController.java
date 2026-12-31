@@ -29,14 +29,11 @@ package io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import org.apache.commons.csv.CSVFormat;
-import org.apache.commons.csv.CSVParser;
-import org.apache.commons.csv.CSVRecord;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -47,6 +44,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.report.ClinicalReports.ReportEvaluator;
+import io.github.carlos_emr.carlos.report.CsvSpreadsheet;
 import io.github.carlos_emr.carlos.report.SpreadsheetExport;
 import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -75,8 +73,9 @@ public class ClinicalReportExportController {
     @PostMapping("/report/ClinicalReportExportSpreadsheet")
     public void exportSpreadsheet(@RequestParam(required = false) String exportToken, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String csv = patients(exportToken, user, request);
         ByteArrayOutputStream workbook = new ByteArrayOutputStream();
-        SpreadsheetExport.write(workbook, cells(patients(exportToken, user, request)));
+        CsvSpreadsheet.write(() -> new StringReader(csv), workbook);
         sendPatients("oscarReport.xlsx", SpreadsheetExport.CONTENT_TYPE, workbook.toByteArray(), response);
     }
 
@@ -112,30 +111,6 @@ public class ClinicalReportExportController {
         return ScopedExportDrafts.getClinicalCsv(request.getSession(), user.getLoggedInProviderNo(), token)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.GONE,
                         "Report export has expired; please run the report again"));
-    }
-
-    private static Object[][] cells(String csv) throws IOException {
-        List<Object[]> rows = new ArrayList<>();
-        try (CSVParser lines = CSVParser.parse(csv, CSVFormat.DEFAULT)) {
-            for (CSVRecord line : lines) {
-                rows.add(line.stream().map(ClinicalReportExportController::cell).toArray());
-            }
-        }
-        return rows.toArray(Object[][]::new);
-    }
-
-    /**
-     * The CSV carries one tab before text that a spreadsheet would take for a formula, and before text that begins with a
-     * tab itself. A workbook stores text as text, so the tab goes again.
-     */
-    private static Object cell(String value) {
-        String text = value.startsWith("\t") ? value.substring(1) : value;
-        try {
-            double number = Double.parseDouble(text);
-            return Double.isFinite(number) ? number : text;
-        } catch (NumberFormatException noNumber) {
-            return text;
-        }
     }
 
     /** Patient data: no browser or proxy keeps a copy. The file is complete before the first header is set. */

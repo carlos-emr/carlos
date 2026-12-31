@@ -172,20 +172,22 @@ class ClinicalReportExportControllerUnitTest {
             List<List<String>> rows = rows(download(SPREADSHEET, keep(session, csv("FAKE", text))));
 
             assertThat(rows).as(text).hasSize(1);
-            if (!isNumber(text)) {
-                assertThat(rows.getFirst().getLast()).as(text).isEqualTo(text);
-            }
+            assertThat(rows.getFirst().getLast()).as(text).isEqualTo(text);
         }
     }
 
     @ParameterizedTest
-    @CsvSource({"12, true", "-3.5, true", "2026-12-31: 7.1, false", "NaN, false", "Infinity, false", "555-0100, false"})
-    void shouldStoreNumbersAsNumbers_andEverythingElseAsText(String text, boolean number) throws Exception {
+    @CsvSource({"12, true", "-3.5, true", "6045550100, true", "2026-12-31: 7.1, false", "NaN, false", "Infinity, false",
+            "555-0100, false", "+16045550100, false", "0016045550100, false", "12d, false", "1234567890123456, false"})
+    void shouldStoreNumbersAsNumbers_andPhoneNumbersAsTheyAreWritten(String text, boolean number) throws Exception {
         MockHttpServletResponse response = download(SPREADSHEET, keep(session, csv("Reading") + csv(text)));
 
         try (var workbook = new XSSFWorkbook(new ByteArrayInputStream(response.getContentAsByteArray()))) {
-            assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getCellType())
-                    .isEqualTo(number ? CellType.NUMERIC : CellType.STRING);
+            var cell = workbook.getSheetAt(0).getRow(1).getCell(0);
+            assertThat(cell.getCellType()).isEqualTo(number ? CellType.NUMERIC : CellType.STRING);
+            if (!number) {
+                assertThat(cell.getStringCellValue()).isEqualTo(text);
+            }
         }
     }
 
@@ -297,14 +299,6 @@ class ClinicalReportExportControllerUnitTest {
             printer.println();
         }
         return out.toString();
-    }
-
-    private static boolean isNumber(String text) {
-        try {
-            return Double.isFinite(Double.parseDouble(text));
-        } catch (NumberFormatException _) {
-            return false;
-        }
     }
 
     private static List<List<String>> rows(MockHttpServletResponse response) throws Exception {

@@ -101,7 +101,7 @@ to CSV** and **Export to XLSX** post those (with the page's CSRF token) to
 the report, looks the result up for this session and the signed-in provider, and streams the
 file (`ReportTemplateRunControllerUnitTest` pins the CSV bytes and the XLSX workbook by
 digest). Neither copies the kept CSV: the CSV download writes its bytes as they are, and the
-XLSX export (`ReportCsvSpreadsheet`) reads them one row at a time, twice (once to check every
+XLSX export (`CsvSpreadsheet`) reads them one row at a time, twice (once to check every
 row, so a cell a workbook cannot hold is a 500 before anything is sent, once to write), so an
 export holds one row however large the result and however many run at once. Both downloads,
 and the 410 page, are `Cache-Control: no-store`. Both addresses answer POST only, which keeps

@@ -44,9 +44,9 @@ import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ReportTemplatesDao;
 import io.github.carlos_emr.carlos.commn.model.ReportTemplates;
+import io.github.carlos_emr.carlos.report.CsvSpreadsheet;
 import io.github.carlos_emr.carlos.report.SpreadsheetExport;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvDownloads;
-import io.github.carlos_emr.carlos.report.reportByTemplate.ReportCsvSpreadsheet;
 import io.github.carlos_emr.carlos.report.reportByTemplate.ReportFactory;
 import io.github.carlos_emr.carlos.report.reportByTemplate.Reporter;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -141,7 +141,7 @@ public class ReportTemplateRunController {
         }
         // Every row is checked before the first byte goes out: afterwards an error could only cut the file.
         try {
-            ReportCsvSpreadsheet.check(kept.get());
+            CsvSpreadsheet.check(kept.get()::reader);
         } catch (IOException | UncheckedIOException unreadable) {
             return failed(unreadable, HttpServletResponse.SC_BAD_REQUEST, request, response);
         } catch (IllegalArgumentException tooLarge) {
@@ -149,7 +149,7 @@ public class ReportTemplateRunController {
         }
         response.setContentType(SpreadsheetExport.CONTENT_TYPE);
         response.setHeader("Content-Disposition", "attachment; filename=\"oscarReport.xlsx\"");
-        send(request, response, output -> ReportCsvSpreadsheet.write(kept.get(), output));
+        send(request, response, output -> CsvSpreadsheet.write(kept.get()::reader, output));
         return null;
     }
 

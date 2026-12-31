@@ -25,10 +25,11 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-package io.github.carlos_emr.carlos.report.reportByTemplate;
+package io.github.carlos_emr.carlos.report;
 
 import java.io.IOException;
 import java.io.OutputStream;
+import java.io.Reader;
 import java.math.BigDecimal;
 import java.util.Iterator;
 import java.util.regex.Pattern;
@@ -37,16 +38,20 @@ import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVRecord;
 
-import io.github.carlos_emr.carlos.report.SpreadsheetExport;
-
 /**
- * The kept CSV of a report as an XLSX workbook, read row by row so that no table is ever held whole.
+ * The CSV that the server keeps of a report as an XLSX workbook, read row by row so that no table is ever held whole.
  */
-public final class ReportCsvSpreadsheet {
+public final class CsvSpreadsheet {
 
     private static final Pattern CANONICAL_DECIMAL = Pattern.compile("-?(?:0|[1-9]\\d*+)(?:\\.\\d++)?");
 
-    private ReportCsvSpreadsheet() {
+    /** A CSV that can be read more than once. */
+    @FunctionalInterface
+    public interface Source {
+        Reader open() throws IOException;
+    }
+
+    private CsvSpreadsheet() {
     }
 
     /**
@@ -56,8 +61,8 @@ public final class ReportCsvSpreadsheet {
      * @throws java.io.UncheckedIOException if the CSV cannot be parsed further on
      * @throws IllegalArgumentException if there are too many rows or a cell is too long
      */
-    public static void check(ReportCsvDownloads.Csv csv) throws IOException {
-        try (CSVParser parser = CSVParser.parse(csv.reader(), CSVFormat.DEFAULT)) {
+    public static void check(Source csv) throws IOException {
+        try (CSVParser parser = CSVParser.parse(csv.open(), CSVFormat.DEFAULT)) {
             long rows = 0;
             for (CSVRecord line : parser) {
                 if (++rows > SpreadsheetExport.MAX_ROWS) {
@@ -69,8 +74,8 @@ public final class ReportCsvSpreadsheet {
     }
 
     /** Writes the workbook; the caller has {@linkplain #check checked} the CSV and owns the stream. */
-    public static void write(ReportCsvDownloads.Csv csv, OutputStream output) throws IOException {
-        try (CSVParser parser = CSVParser.parse(csv.reader(), CSVFormat.DEFAULT)) {
+    public static void write(Source csv, OutputStream output) throws IOException {
+        try (CSVParser parser = CSVParser.parse(csv.open(), CSVFormat.DEFAULT)) {
             Iterator<CSVRecord> lines = parser.iterator();
             Iterable<Object[]> rows = () -> new Iterator<>() {
                 private boolean header = true;
