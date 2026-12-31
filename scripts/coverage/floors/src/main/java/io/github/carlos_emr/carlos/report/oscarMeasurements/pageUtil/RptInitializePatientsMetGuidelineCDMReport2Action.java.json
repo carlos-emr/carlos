@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializePatientsMetGuidelineCDMReport2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 260,
+    "executableLines": 172,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "f2d6abd9bf73b189ccc3323695db23cbdaea1a12"
+    "sourceBlob": "ca00bdc39a892f8ba54ecc846bcaa137af62d502"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d6ebdefbaa8a4b23c09a40a480a17c937e84cf83e6188f37b2fe50cca276e9c"
 }

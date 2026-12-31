@@ -31,13 +31,18 @@ package io.github.carlos_emr.carlos.prescript.data;
 
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.Drug;
+import io.github.carlos_emr.carlos.commn.model.DrugReason;
+import io.github.carlos_emr.carlos.commn.dao.DrugReasonDao;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.logging.log4j.Logger;
@@ -141,6 +146,25 @@ public class RxPatientData {
                 || ("internal".equals(location) && hasOutsideProvider(drug))
                 || ("external".equals(location) && !hasOutsideProvider(drug)));
         return rows;
+    }
+
+    /** Request-local details for the rows returned by getMedicationProfile, including linked charts. */
+    public record MedicationDetails(Map<Integer, String> startFormats, Map<Integer, List<DrugReason>> reasons) {
+        public List<DrugReason> reasonsFor(Integer drugId) {
+            return reasons.getOrDefault(drugId, List.of());
+        }
+    }
+
+    /** Load only the visible rows, without changing the profile's saved order. */
+    public static MedicationDetails getMedicationDetails(List<Drug> profile) {
+        List<Integer> ids = profile.stream().map(Drug::getId).filter(Objects::nonNull).distinct().toList();
+        if (ids.isEmpty()) {
+            return new MedicationDetails(Collections.emptyMap(), Collections.emptyMap());
+        }
+        return new MedicationDetails(
+                SpringUtils.getBean(PartialDateDao.class).findFormatsByTableFieldAndIds(
+                        PartialDate.DRUGS, PartialDate.DRUGS_STARTDATE, ids),
+                SpringUtils.getBean(DrugReasonDao.class).findActiveReasonsByDrugIds(ids));
     }
 
     /** Each linked chart has its own order. A swap needs two distinct positions in the open chart. */

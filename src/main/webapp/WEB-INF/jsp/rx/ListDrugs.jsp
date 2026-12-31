@@ -44,7 +44,7 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.commn.dao.DrugReasonDao,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
+<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo,io.github.carlos_emr.carlos.commn.model.DrugReason" %>
 <%@page import="io.github.carlos_emr.carlos.util.*,java.util.*,io.github.carlos_emr.carlos.commn.model.Drug,io.github.carlos_emr.carlos.commn.dao.*" %>
 <%@page import="io.github.carlos_emr.carlos.managers.CodingSystemManager" %>
 
@@ -52,7 +52,6 @@
 <%@ page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPatientData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.PartialDateDao" %>
 <%@ page import="static io.github.carlos_emr.carlos.prescript.util.RxUtil.DateToString" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData" %>
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.UniqueMedicationList" %>
@@ -191,7 +190,6 @@
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.WRITE, rxDemoNo);
     boolean hasRxUpdateAccess = OscarRoleObjectPrivilege.hasPrivilegeWithOptionalOverride(
             loggedInInfo, roleName$, "_rx", null, SecurityInfoManager.UPDATE, rxDemoNo);
-    PartialDateDao partialDateDao = SpringUtils.getBean(PartialDateDao.class);
 
     boolean showall = false;
     if (request.getParameter("show") != null) {
@@ -242,7 +240,7 @@
             List<Drug> prescriptDrugs = RxPatientData.getMedicationProfile(
                     loggedInInfo, patient.getDemographicNo(), showall, request.getParameter("status"),
                     request.getParameter("longTermOnly"), request.getParameter("drugLocation"));
-            DrugReasonDao drugReasonDao = (DrugReasonDao) SpringUtils.getBean(DrugReasonDao.class);
+            RxPatientData.MedicationDetails details = RxPatientData.getMedicationDetails(prescriptDrugs);
 
             List<String> reRxDrugList = bean.getReRxDrugIdList();
 
@@ -255,7 +253,7 @@
                 boolean canWriteRow = localRow && hasRxWriteAccess;
                 boolean canUpdateRow = localRow && hasRxUpdateAccess;
                 boolean canRetireRow = canWriteRow && canUpdateRow && !prescriptDrug.isArchived();
-                String precision = partialDateDao.getFormat(PartialDate.DRUGS, prescriptDrug.getId(), PartialDate.DRUGS_STARTDATE);
+                String precision = details.startFormats().get(prescriptDrug.getId());
                 boolean partial = UniqueMedicationList.partialDate(precision);
                 boolean showExpiry = UniqueMedicationList.recordedEnd(prescriptDrug, partial) != null
                         && !prescriptDrug.isArchived() && !UniqueMedicationList.uncertainDuration(prescriptDrug);
@@ -278,7 +276,7 @@
                     <span><fmt:message key="WriteScript.msgUnknown"/></span>
                 <% } else {
                     String startDate = UtilDateUtilities.DateToString(prescriptDrug.getRxDate());
-                    startDate = partialDateDao.getDatePartial(startDate, precision);
+                    startDate = PartialDate.formatDate(startDate, precision);
                 %>
                 <a id="rxDate_<%=prescriptIdInt%>"   <%=styleColor%><% if (localRow && !noteRow) { %>
                    href="<%= request.getContextPath() %>/rx/ViewStaticScript2?demographicNo=<carlos:encode value='<%= String.valueOf(prescriptDrug.getDemographicId()) %>' context="uriComponent"/>&amp;regionalIdentifier=<carlos:encode value='<%= prescriptDrug.getRegionalIdentifier() %>' context="uriComponent"/>&amp;cn=<carlos:encode value='<%= prescriptDrug.getCustomName() %>' context="uriComponent"/>&amp;bn=<carlos:encode value='<%= bn %>' context="uriComponent"/>"<% } %>><%=startDate%>
@@ -364,7 +362,7 @@
   <%-- DRUG REASON --%>          
             <td style="vertical-align:top;">
             	<% 	
-            		List<DrugReason> drugReasons  = drugReasonDao.getReasonsForDrugID(prescriptDrug.getId(),true);            		            					        	
+                List<DrugReason> drugReasons = details.reasonsFor(prescriptIdInt);
 			
                 if (canWriteRow)
             		{

@@ -31,7 +31,6 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
-import java.math.BigDecimal;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.zone.ZoneOffsetTransition;
@@ -50,7 +49,6 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
-import io.github.carlos_emr.carlos.commn.NativeSql;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementOffsets;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsDeleted;
@@ -1008,12 +1006,12 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date to,
+    public List<Measurement> findByDemoNoTypeDateAndMeasuringInstruction(Integer demoNo, Date from, Date toExclusive,
                                                                          String type, String instruction) {
-        TypedQuery<Measurement> query = createQuery("m", "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3"
-                + "AND m.measuringInstruction = ?4 AND m.demographicId = ?5");
+        TypedQuery<Measurement> query = createQuery("m", "m.dateObserved >= ?1 AND m.dateObserved < ?2 AND m.type = ?3"
+                + " AND m.measuringInstruction = ?4 AND m.demographicId = ?5");
         query.setParameter(1, from);
-        query.setParameter(2, to);
+        query.setParameter(2, toExclusive);
         query.setParameter(3, type);
         query.setParameter(4, instruction);
         query.setParameter(5, demoNo);
@@ -1021,80 +1019,28 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
     }
 
     @Override
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType, String mInstrc) {
-        TypedQuery<Object[]> query = createQuery("SELECT m.demographicId, max(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 AND m.measuringInstruction = ?4 group by m.demographicId", Object[].class);
-        query.setParameter(1, from);
-        query.setParameter(2, to);
-        query.setParameter(3, measurementType);
-        query.setParameter(4, mInstrc);
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Measurement> findByDemographicNoTypeAndDate(Integer demographicNo, Date createDate,
-                                                            String measurementType, String mInstrc) {
-        String sql = "FROM Measurement m " + "WHERE m.createDate = ?1"
-                + "AND m.demographicId = ?2" + "AND m.type = ?3"
-                + "AND m.measuringInstruction = ?4";
-        Query query = entityManager.createQuery(sql);
-        query.setParameter(1, createDate);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, measurementType);
-        query.setParameter(4, mInstrc);
-        return query.getResultList();
-    }
-
-    @NativeSql("measurements")
-    @Override
-    public List<Object[]> findByDemoNoDateTypeMeasuringInstrAndDataField(Integer demographicNo, Date dateEntered,
-                                                                         String measurementType, String mInstrc, String upper, String lower) {
-        String sql = "SELECT dataField FROM measurements " + "WHERE dateEntered = ?1"
-                + " AND demographicNo = ?2" + " AND type = ?3"
-                + " AND measuringInstruction = ?4" + " AND dataField < ?5" + " AND dataField > ?6";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, dateEntered);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, measurementType);
-        query.setParameter(4, mInstrc);
-        query.setParameter(5, new BigDecimal(upper.trim()));
-        query.setParameter(6, new BigDecimal(lower.trim()));
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findLastEntered(Date from, Date to, String measurementType) {
-        TypedQuery<Object[]> query = createQuery("SELECT m.demographicId, MAX(m.createDate)", "m",
-                "m.dateObserved >= ?1 AND m.dateObserved <= ?2 AND m.type = ?3 GROUP BY m.demographicId", Object[].class);
-        query.setParameter(1, from);
-        query.setParameter(2, to);
-        query.setParameter(3, measurementType);
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Measurement> findByDemoNoDateAndType(Integer demoNo, Date createDate, String type) {
-        TypedQuery<Measurement> query = createQuery("m", "m.createDate = ?1 AND m.demographicId = ?2 AND m.type = ?3");
-        query.setParameter(1, createDate);
-        query.setParameter(2, demoNo);
-        query.setParameter(3, type);
-        return query.getResultList();
-    }
-
-    @NativeSql("measurements")
-    @Override
-    public List<Object[]> findByDemoNoDateTypeAndDataField(Integer demographicNo, Date dateEntered, String type,
-                                                           String upper, String lower) {
-        String sql = "SELECT dataField FROM measurements WHERE dateEntered = ?1"
-                + " AND demographicNo = ?2" + " AND type = ?3" + " AND dataField < ?4"
-                + " AND dataField > ?5";
-        Query query = entityManager.createNativeQuery(sql);
-        query.setParameter(1, dateEntered);
-        query.setParameter(2, demographicNo);
-        query.setParameter(3, type);
-        query.setParameter(4, new BigDecimal(upper.trim()));
-        query.setParameter(5, new BigDecimal(lower.trim()));
-        return query.getResultList();
+    public List<String> findLatestObservedValues(Date from, Date toExclusive, String type, String instruction) {
+        // Rank IDs only, before retrieving the potentially large text. The instruction
+        // filter must apply before ranking so a different instruction cannot hide a reading.
+        return entityManager.createQuery("""
+                select m.dataField from Measurement m
+                 where m.id in (
+                     select ranked.readingId from (
+                         select r.id as readingId,
+                                cast(row_number() over (partition by r.demographicId
+                                    order by r.dateObserved desc, r.createDate desc, r.id desc) as Long) as rn
+                           from Measurement r
+                          where r.dateObserved >= :fromDate and r.dateObserved < :toExclusive
+                            and r.type = :type
+                            and (:instruction is null or r.measuringInstruction = :instruction)
+                     ) ranked where ranked.rn = 1
+                 )
+                """, String.class)
+                .setParameter("fromDate", from)
+                .setParameter("toExclusive", toExclusive)
+                .setParameter("type", type)
+                .setParameter("instruction", instruction)
+                .getResultList();
     }
 
     @Override
@@ -1103,7 +1049,8 @@ public class MeasurementDaoImpl extends AbstractDaoImpl<Measurement> implements 
         if (types == null || types.isEmpty()) {
             return byType;
         }
-        TypedQuery<Object[]> query = createQuery("SELECT DISTINCT m.type, m.measuringInstruction", "m", "m.type IN (?1)", Object[].class);
+        TypedQuery<Object[]> query = createQuery("SELECT DISTINCT m.type, m.measuringInstruction", "m",
+                "m.type IN (?1)", Object[].class);
         query.setParameter(1, types);
         for (Object[] row : query.getResultList()) {
             byType.computeIfAbsent((String) row[0], k -> new ArrayList<>()).add((String) row[1]);

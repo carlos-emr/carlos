@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptCheckGuideline.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 75,
-    "lines": 45.33,
-    "instructions": 55.29,
-    "branches": 61.84,
-    "sourceBlob": "7ee17028f16920e0707146800ced18ee07830564"
+    "executableLines": 78,
+    "lines": 96.15384615384616,
+    "instructions": 98.03921568627452,
+    "branches": 86.23853211009174,
+    "sourceBlob": "755c0e6d0448274ad015cb5d5d46befa145ede19"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d6ebdefbaa8a4b23c09a40a480a17c937e84cf83e6188f37b2fe50cca276e9c"
 }

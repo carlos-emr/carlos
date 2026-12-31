@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializeFrequencyOfRelevantTestsCDMReport2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 171,
+    "executableLines": 174,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "9ea38998c79a7dc7fb8f18885c507ef0e23436e4"
+    "sourceBlob": "2ca11d482e89f46c17e59986582080e58b907b06"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d6ebdefbaa8a4b23c09a40a480a17c937e84cf83e6188f37b2fe50cca276e9c"
 }

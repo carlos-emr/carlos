@@ -149,16 +149,24 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldCompareNumericBounds_whenReadingHasTwoDigitsAndAfternoonTimestamp() {
-        Date entered = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
-        createAndPersistWithCreateDate(DEMO_NO, "A1C", "10", today, entered);
+    void shouldRankWithinPeriodAndInstruction_whenEntriesAreLateOrTied() {
+        Date start = java.sql.Timestamp.valueOf("2026-01-01 00:00:00");
+        Date lastDay = java.sql.Timestamp.valueOf("2026-06-30 09:15:00");
+        Date end = java.sql.Timestamp.valueOf("2026-07-01 00:00:00");
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "0.065", lastDay, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "0.096", start, end);
+        createAndPersistWithCreateDate(DEMO_NO, "A1C", "outside", end, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO_2, "A1C", "first", start, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO_2, "A1C", "0.068", start, lastDay);
+        createAndPersistWithCreateDate(DEMO_NO_2, "A1C", "entered earlier", start, start);
+        createAndPersistWithInstruction(DEMO_NO_2, "A1C", "other", lastDay, "Other");
 
-        assertThat(measurementDao.findByDemoNoDateTypeMeasuringInstrAndDataField(
-                DEMO_NO, entered, "A1C", "", "11", "9")).hasSize(1);
-        assertThat(measurementDao.findByDemoNoDateTypeAndDataField(
-                DEMO_NO, entered, "A1C", "11", "9")).hasSize(1);
-        assertThat(measurementDao.findByDemoNoDateTypeAndDataField(
-                DEMO_NO, entered, "A1C", "9", "1")).isEmpty();
+        assertThat(measurementDao.findLatestObservedValues(start, end, "A1C", ""))
+                .containsExactlyInAnyOrder("0.065", "0.068");
+        assertThat(measurementDao.findLatestObservedValues(start, end, "A1C", null))
+                .containsExactlyInAnyOrder("0.065", "other");
+        assertThat(measurementDao.findByDemoNoTypeDateAndMeasuringInstruction(DEMO_NO, start, end, "A1C", ""))
+                .extracting(Measurement::getDataField).containsExactlyInAnyOrder("0.065", "0.096");
     }
 
     @Test
@@ -579,10 +587,9 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         void shouldIncludeMeasurementEnteredDuringEndDay_whenUpperBoundIsDayAfter() {
-            createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today,
-                    java.sql.Timestamp.valueOf("2026-03-04 14:30:12"));
-
-            createAndPersistWithCreateDate(DEMO_NO, "WT", "70", today, today);
+            Date entered = java.sql.Timestamp.valueOf("2026-03-04 14:30:12");
+            createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today, entered);
+            createAndPersistWithCreateDate(DEMO_NO, "WT", "70", today, entered);
 
             List<Integer> ids = measurementDao.findByCreateDate(
                     java.sql.Timestamp.valueOf("2026-03-01 00:00:00"),
@@ -669,27 +676,6 @@ public class MeasurementDaoIntegrationTest extends CarlosTestBase {
     @DisplayName("findLastEntered")
     @Tag("read")
     class FindLastEntered {
-
-        @Test
-        @DisplayName("should group by patient and include both observation bounds before taking the latest entry")
-        void shouldGroupLatestEntryByPatient_whenFilteringByObservationDateAndInstruction() {
-            createAndPersistWithCreateDate(DEMO_NO, "BP", "110/70", yesterday, yesterday);
-            createAndPersistWithCreateDate(DEMO_NO, "BP", "120/80", today, today);
-            createAndPersistWithCreateDate(DEMO_NO_2, "BP", "130/80", yesterday, lastWeek);
-            createAndPersistWithCreateDate(DEMO_NO, "BP", "140/90", tomorrow, nextWeek);
-            createAndPersistWithCreateDate(DEMO_NO_2, "WT", "70", today, nextWeek);
-            Measurement standing = createMeasurement(DEMO_NO, "BP", "115/75", today);
-            standing.setMeasuringInstruction("Standing");
-            standing.setCreateDate(tomorrow);
-            entityManager.persist(standing);
-
-            assertThat(measurementDao.findLastEntered(yesterday, today, "BP"))
-                    .extracting(row -> row[0], row -> ((Date) row[1]).getTime())
-                    .containsExactlyInAnyOrder(tuple(DEMO_NO, tomorrow.getTime()), tuple(DEMO_NO_2, lastWeek.getTime()));
-            assertThat(measurementDao.findLastEntered(yesterday, today, "BP", ""))
-                    .extracting(row -> row[0], row -> ((Date) row[1]).getTime())
-                    .containsExactlyInAnyOrder(tuple(DEMO_NO, today.getTime()), tuple(DEMO_NO_2, lastWeek.getTime()));
-        }
 
         @Test
         @DisplayName("should return most recently entered measurement for demo and type")

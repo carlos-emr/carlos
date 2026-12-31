@@ -15,7 +15,6 @@ import io.github.carlos_emr.carlos.form.model.clinical.FormDischargeSummary;
 import io.github.carlos_emr.carlos.form.model.clinical.FormGrowthChart;
 import io.github.carlos_emr.carlos.form.model.clinical.FormImmunAllergy;
 import io.github.carlos_emr.carlos.form.model.clinical.FormMMSE;
-import io.github.carlos_emr.carlos.form.model.clinical.FormMentalHealth;
 import io.github.carlos_emr.carlos.form.model.clinical.FormMentalHealthForm1;
 import io.github.carlos_emr.carlos.form.model.clinical.FormMentalHealthForm14;
 import io.github.carlos_emr.carlos.form.model.clinical.FormMentalHealthForm42;
@@ -29,14 +28,14 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Registry of the 22 single-table clinical forms migrated from JDBC {@code Frm*Record} classes
+ * Registry of the 21 single-table clinical forms migrated from JDBC {@code Frm*Record} classes
  * to JPA entities (issue #5693).
  *
  * <p>Fifteen forms retired their {@code Frm*Record} classes completely and are routed by
- * {@link FrmRecordFactory} directly to {@link ClinicalForm}. Seven forms keep thin
+ * {@link FrmRecordFactory} directly to {@link ClinicalForm}. Six forms keep thin
  * {@link ClinicalForm} subclasses because existing JSP pages import their constants or call
  * extra provider/CAISI helper methods ({@code FrmchfRecord}, {@code FrmConsultantRecord},
- * {@code FrmDischargeSummaryRecord}, {@code FrmMentalHealthRecord},
+ * {@code FrmDischargeSummaryRecord},
  * {@code FrmMentalHealthForm1Record}, {@code FrmMentalHealthForm14Record},
  * {@code FrmMentalHealthForm42Record}).</p>
  *
@@ -103,11 +102,6 @@ public final class ClinicalForms {
             FormImmunAllergy.class, FormImmunAllergy::new, FormImmunAllergy.columns(),
             ClinicalFormValues.DEFAULT_DATE_FORMAT, ProvinceScope.COMMON, false);
 
-    static final ClinicalFormType<FormMentalHealth> MENTAL_HEALTH = new ClinicalFormType<>(
-            "MentalHealth", Set.of("formmentalhealth", "formmhreferral", "formmhassessment", "formmhoutcome"),
-            "formMentalHealth", FormMentalHealth.class, FormMentalHealth::new, FormMentalHealth.columns(),
-            ClinicalFormValues.DEFAULT_DATE_FORMAT, ProvinceScope.COMMON, true);
-
     static final ClinicalFormType<FormMentalHealthForm1> MENTAL_HEALTH_FORM_1 = new ClinicalFormType<>(
             "MentalHealthForm1", Set.of("formMentalHealthForm1"), "formMentalHealthForm1",
             FormMentalHealthForm1.class, FormMentalHealthForm1::new, FormMentalHealthForm1.columns(),
@@ -166,7 +160,6 @@ public final class ClinicalForms {
             DISCHARGE_SUMMARY,
             GROWTH_CHART,
             IMMUN_ALLERGY,
-            MENTAL_HEALTH,
             MENTAL_HEALTH_FORM_1,
             MENTAL_HEALTH_FORM_14,
             MENTAL_HEALTH_FORM_42,

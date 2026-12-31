@@ -92,6 +92,14 @@ public class PartialDate extends AbstractModel<Integer> implements Serializable 
     public static final Integer PREVENTION_REFUSEDDATE = 8;
     public static final Integer DOC_RECEIVEDDATE = 6;
 
+    /** Apply already loaded precision to a yyyy-MM-dd date without a database lookup. */
+    public static String formatDate(String dateString, String precision) {
+        if (dateString == null || dateString.length() < 10) return dateString;
+        if (YEARONLY.equals(precision)) return dateString.substring(0, 4);
+        if (YEARMONTH.equals(precision)) return dateString.substring(0, 7);
+        return dateString;
+    }
+
     @Override
     public Integer getId() {
         return id;

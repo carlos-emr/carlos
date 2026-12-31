@@ -47,6 +47,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -202,6 +203,8 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReport2Action extends Actio
                     int iNumMInstrc = selection.instructionCount(ctr);
                     ArrayList patients = mData.getPatientsSeen(startDate, endDate);
                     int nbPatients = patients.size();
+                    Date from = ConversionUtils.fromDateString(startDate);
+                    Date toExclusive = RptMeasurementsData.dayAfter(endDate);
 
                     for (int j = 0; j < iNumMInstrc; j++) {
 
@@ -219,7 +222,8 @@ public class RptInitializeFrequencyOfRelevantTestsCDMReport2Action extends Actio
                             for (int k = 0; k < nbPatients; k++) {
                                 String patient = (String) patients.get(k);
 
-                                List<Measurement> ms = dao.findByDemoNoTypeDateAndMeasuringInstruction(ConversionUtils.fromIntString(patient), ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
+                                List<Measurement> ms = dao.findByDemoNoTypeDateAndMeasuringInstruction(
+                                        ConversionUtils.fromIntString(patient), from, toExclusive, measurementType, mInstrc);
                                 nbTest = ms.size();
 
                                 if (nbTest == exact) {

@@ -81,7 +81,7 @@ class FormCatalogPagesJspRegressionTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"formConsultant.jsp", "formmhreferral.jsp", "formmhassessment.jsp", "formmhoutcome.jsp",
+    @ValueSource(strings = {"formConsultant.jsp",
             "formDischargeSummary.jsp", "formDischargeSummaryPrint.jsp"})
     @DisplayName("should keep the session provider's leading zeros for clinical form lookups")
     void shouldRetainProviderIdentifier_whenReadingSessionUser(String page) throws IOException {

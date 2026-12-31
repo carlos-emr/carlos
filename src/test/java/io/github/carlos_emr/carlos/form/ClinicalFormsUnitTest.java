@@ -21,8 +21,15 @@ import org.junit.jupiter.api.Test;
 class ClinicalFormsUnitTest {
 
     @Test
-    void shouldRegisterAllTwentyTwoMigratedForms_withUniqueNamesTablesAndViews() {
-        assertThat(ClinicalForms.all()).hasSize(22);
+    void shouldHaveNoOriginalWriter_evenWithoutAnInstalledPackage() {
+        assertThat(ClinicalForms.forFormClass("MentalHealth")).isEmpty();
+        assertThat(FrmRecordFactory.ALLOWED_FORM_CLASSES).doesNotContain("MentalHealth");
+        assertThat(new FrmRecordFactory().factory("MentalHealth")).isNull();
+    }
+
+    @Test
+    void shouldRegisterAllTwentyOneMigratedForms_withUniqueNamesTablesAndViews() {
+        assertThat(ClinicalForms.all()).hasSize(21);
 
         Set<String> formClasses = new HashSet<>();
         Set<String> tables = new HashSet<>();
@@ -48,11 +55,11 @@ class ClinicalFormsUnitTest {
     }
 
     @Test
-    void shouldKeepSevenDedicatedRecordSubclasses_andRetireFifteenLegacyClasses() {
+    void shouldKeepSixDedicatedRecordSubclasses_andRetireFifteenLegacyClasses() {
         long dedicated = ClinicalForms.all().stream().filter(ClinicalFormType::dedicatedRecordClass).count();
         long retired = ClinicalForms.all().stream().filter(t -> !t.dedicatedRecordClass()).count();
 
-        assertThat(dedicated).isEqualTo(7);
+        assertThat(dedicated).isEqualTo(6);
         assertThat(retired).isEqualTo(15);
     }
 }

@@ -87,9 +87,7 @@ class RawLabelPagesI18nKeysUnitTest {
     @ValueSource(strings = {"admin/providerupdateprovider.jsp", "form/formannualfemaleV2.jsp", "form/formhomefalls.jsp",
             "form/formlatelifeFDIfunction.jsp",
             "form/formintakeinfo.jsp", "form/formPositionHazard.jsp", "form/formselfefficacy.jsp",
-            "form/formMentalHealthForm1.jsp", "form/formMentalHealthForm14.jsp", "form/formMentalHealthForm42.jsp",
-            "form/formmhreferral.jsp", "form/formmhassessment.jsp", "form/formmhoutcome.jsp", "form/formmhreferralprint.jsp",
-            "form/formmhassessmentprint.jsp", "form/formmhoutcomeprint.jsp"})
+            "form/formMentalHealthForm1.jsp", "form/formMentalHealthForm14.jsp", "form/formMentalHealthForm42.jsp"})
     void shouldDefineEveryLabelKey_inEveryLocale(String page) throws IOException {
         Set<String> keys = renderedKeys(page);
         assertThat(keys).as("%s renders message keys", page).isNotEmpty();

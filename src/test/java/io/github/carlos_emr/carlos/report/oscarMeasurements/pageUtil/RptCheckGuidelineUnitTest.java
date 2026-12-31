@@ -33,6 +33,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 
@@ -137,5 +139,34 @@ class RptCheckGuidelineUnitTest extends CarlosUnitTestBase {
         assertThat(check.isYesNoMetGuideline("", "")).isFalse();
         assertThat(check.isYesNoMetGuideline("  ", " ")).isFalse();
         assertThat(check.isYesNoMetGuideline("Provided", "")).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "60, false, false", "60.000000000000000001, true, false", "  9, false, true",
+            ">90, true, false", ">=90, true, false", "<0.05, false, true", "<=0.05, false, true",
+            ">60, true, false", ">=60, false, false", "<60, false, true", "<=60, false, false",
+            ">59, false, false", "<61, false, false", "' >= 61 ', true, false",
+            "negative, false, false", "2 mg, false, false", ">>, false, false", ", false, false"
+    })
+    void shouldMatchOnlyProvenComparisons_whenReadingHasABoundOrText(String reading, boolean above, boolean below) {
+        assertThat(RptCheckGuideline.numericGuideline(">", "60").test(reading)).isEqualTo(above);
+        assertThat(RptCheckGuideline.numericGuideline("<", "60").test(reading)).isEqualTo(below);
+    }
+
+    @Test
+    void shouldRequireStrictlyInteriorNumbers_whenCheckingRange() {
+        var rule = RptCheckGuideline.numericRange("-1", "100");
+        assertThat(List.of("-1", "-0.5", "100", ">90", "<0.05", "negative", "10", "0"))
+                .filteredOn(rule).containsExactly("-0.5", "10", "0");
+    }
+
+    @Test
+    void shouldRetainInclusiveBloodPressureThresholds_whenSomeReadingsAreMalformed() {
+        List<String> readings = List.of("120/80", "110/81", "119/75", "N/A", "negative");
+        assertThat(RptCheckGuideline.percentage(readings,
+                value -> check.isBloodPressureMetGuideline(value, "120/80", "<"))).isEqualTo("(2.0/5.0) 40.0");
+        assertThat(RptCheckGuideline.percentage(readings,
+                value -> check.isBloodPressureMetGuideline(value, "120/80", ">"))).isEqualTo("(1.0/5.0) 20.0");
     }
 }

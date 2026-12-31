@@ -71,7 +71,7 @@ class FrmRecordFactoryUnitTest {
                             "HomeFalls", "ImmunAllergy", "IntakeInfo", "InternetAccess",
                             "Invoice", "LabReq", "LabReq07", "LabReq10",
                             "LateLifeFDIDisability", "LateLifeFDIFunction",
-                            "MMSE", "MentalHealth", "MentalHealthForm1",
+                            "MMSE", "MentalHealthForm1",
                             "MentalHealthForm14", "MentalHealthForm42",
                             "PalliativeCare", "PeriMenopausal",
                             "PositionHazard", "ReceptionAssessment", "RhImmuneGlobulin",

@@ -12,7 +12,7 @@
 // the clinic-wide "patients seen" figure equals SQL. cdm-measurement-report already covers the
 // AACP instruction lists and single-patient numeric guideline/range lines; nothing here repeats it.
 // Fixtures: a per-run measurement type and CDM group (marker names), the runWorkflow patient and
-// a second marker patient, five readings; all deleted and checked gone in cleanup.
+// a second marker patient, four readings; all deleted and checked gone in cleanup.
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
@@ -89,14 +89,26 @@ async function workflow(s) {
       patient_status,provider_no,hc_type,province,roster_status,lastUpdateDate)
     VALUES (${q(`${marker}-B`)},'Workflow','1970','03','04','M','AC',${q(provider)},'ON','ON','NR',NOW()); SELECT LAST_INSERT_ID()`);
   h.assert(/^[1-9]\d*$/.test(second), 'The second patient fixture was not created');
-  // Patient A: 5 forty days ago, 10 ten days ago (latest). Patient B: 20 five hundred days ago
-  // (outside the one-year window), 4 five days ago (latest).
-  const readings = [[patient, '5', 40], [patient, '10', 10], [second, '20', 500], [second, '4', 5]];
+  // A's older reading was entered last. B's out-of-window result shares an import
+  // timestamp with the reading at 09:15 on the end date. Only that reading decides for B.
+  const start = '2026-01-01';
+  const end = '2026-06-30';
+  const readings = [
+    [patient, '5', '2026-02-01 09:00:00', '2026-06-01 10:00:00'],
+    [patient, '>90', '2026-05-10 09:00:00', '2026-05-10 10:00:00'],
+    [second, '20', '2025-12-31 09:00:00', '2026-06-30 09:30:00'],
+    [second, '4', '2026-06-30 09:15:00', '2026-06-30 09:30:00'],
+  ];
   sql.execute(`INSERT INTO measurements (type, demographicNo, providerNo, dataField, measuringInstruction, comments, dateObserved, dateEntered)
-    VALUES ${readings.map(([demographic, value, days]) => `(${q(type)}, ${demographic}, ${q(provider)}, ${q(value)}, ${q(INSTRUCTION)}, '',
-      CONCAT(CURDATE() - INTERVAL ${days} DAY, ' 09:00:00'), CONCAT(CURDATE() - INTERVAL ${days} DAY, ' 09:30:00'))`).join(',')}`);
+    VALUES ${readings.map(([demographic, value, observed, entered]) => `(${q(type)}, ${demographic}, ${q(provider)}, ${q(value)}, ${q(INSTRUCTION)}, '',
+      ${q(observed)}, ${q(entered)})`).join(',')}`);
   h.assert(sql.value(`SELECT COUNT(*) FROM measurements WHERE type=${q(type)}`) === '4', 'The reading fixtures were not created');
-  const [narrowStart, narrowEnd] = sql.rows('SELECT CURDATE() - INTERVAL 45 DAY, CURDATE() - INTERVAL 20 DAY')[0];
+  const narrowStart = '2026-02-01';
+  const narrowEnd = '2026-02-01';
+  async function setWindow(page, suffix, row) {
+    await page.locator(`input[name="startDate${suffix}"]`).nth(row).fill(start);
+    await page.locator(`input[name="endDate${suffix}"]`).nth(row).fill(end);
+  }
   const line = `${type} ${INSTRUCTION} -> `;
   async function secondGroupTab(forward) {
     const other = sql.value(`SELECT name FROM measurementGroup WHERE name<>${q(group)} ORDER BY name LIMIT 1`);
@@ -107,6 +119,7 @@ async function workflow(s) {
   await s.step('"Patients who met guideline" counts the latest in-window reading of each owned patient (> 6: 1 of 2)', async () => {
     const page = await openScreen(s, group, 'patientWhoMetGuideline');
     const row = await rowOf(page, 'measurementType', type);
+    await setWindow(page, 'B', row);
     await page.locator('input[name="patientSeenCheckbox"]').uncheck();
     await page.locator(`input[name="guidelineCheckbox"][value="${row}"]`).check();
     await page.locator('input[name="guidelineB"]').nth(row).fill('6');
@@ -137,6 +150,7 @@ async function workflow(s) {
   await s.step('"Patients in abnormal range" 3 to 5 counts only the owned patient whose latest reading is 4 (1 of 2)', async () => {
     const page = await openScreen(s, group, 'patientInAbnormalRange');
     const row = await rowOf(page, 'measurementTypeC', type);
+    await setWindow(page, 'C', row);
     for (const [field, label] of [['upperBound', 'Upper Bound'], ['lowerBound', 'Lower Bound']]) {
       h.assert(await page.getByRole('columnheader', {name: label, exact: true}).count() === 1,
         `The ${label} heading was replaced by a validation-message template`);
@@ -239,9 +253,10 @@ async function workflow(s) {
   await s.step('"frequency of relevant tests" and "patients seen" equal SQL', async () => {
     const page = await openScreen(s, group, 'freqencyOfReleventTests');
     const row = await rowOf(page, 'measurementTypeD', type);
-    const [start, end] = await Promise.all(['startDateA', 'endDateA'].map(name => page.locator(`input[name="${name}"]`).inputValue()));
+    await setWindow(page, 'D', row);
+    await setWindow(page, 'A', 0);
     const seenSql = `SELECT COUNT(DISTINCT demographicNo) FROM measurements
-      WHERE dateEntered >= STR_TO_DATE(${q(start)}, '%Y-%m-%d') AND dateEntered <= STR_TO_DATE(${q(end)}, '%Y-%m-%d')`;
+      WHERE dateEntered >= STR_TO_DATE(${q(start)}, '%Y-%m-%d') AND dateEntered < STR_TO_DATE(${q(end)}, '%Y-%m-%d') + INTERVAL 1 DAY`;
     await page.locator(`input[name="frequencyCheckbox"][value="${row}"]`).check();
     await page.locator('input[name="exactly"]').nth(row).fill('2');
     await page.locator('input[name="moreThan"]').nth(row).fill('0');

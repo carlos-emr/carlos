@@ -75,7 +75,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Integration and parity suite for the 22 single-table clinical forms migrated from JDBC
+ * Integration and parity suite for the 21 single-table clinical forms migrated from JDBC
  * {@code Frm*Record} classes to JPA entities (issue #5693).
  *
  * <p>Runs on H2 and on the physical MariaDB lanes (generated schema, Ontario Flyway, and BC
@@ -156,7 +156,7 @@ class ClinicalFormDaoIntegrationTest extends CarlosTestBase {
     }
 
     // ------------------------------------------------------------------------------------------
-    // Every column of all 22 tables, against the legacy writer and reader
+    // Every column of all 21 tables, against the legacy writer and reader
     // ------------------------------------------------------------------------------------------
 
     @ParameterizedTest(name = "{0}")
@@ -333,7 +333,7 @@ class ClinicalFormDaoIntegrationTest extends CarlosTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"Consultant,000123", "MentalHealth,123abc", "DischargeSummary,000123"})
+    @CsvSource({"Consultant,000123", "Consultant,123abc", "DischargeSummary,000123"})
     void shouldNeverAttributeAVersionToAnotherNumericProvider_whenTheIdHasPaddingOrLetters(
             String formClass, String provider) throws Exception {
         assertExactAttribution(type(formClass), provider);

@@ -559,3 +559,31 @@ describe('sources of the runtime', () => {
         }
     });
 });
+
+describe('saved page print addresses', () => {
+    const print = {do: 'print', report: 'paper', selection: 'second', save: 'never'};
+    async function open(page, changes = {}) {
+        const {Commands} = await import(DIRECTORY + 'commands.js');
+        const button = {kind: 'button', command: 'copy'};
+        const data = {record: {id: '73', page: 'two'}, behaviour: {commands: {
+            copy: {readOnly: true, steps: [print]}, other: {readOnly: true, steps: [{...print, selection: 'first'}]},
+        }}, layout: {pages: [{id: 'one', items: [{...button, command: 'other'}]},
+            {id: 'two', items: [button, {kind: 'element', items: [button]}]}]}};
+        Object.assign(data.behaviour.commands.copy, changes);
+        const commands = new Commands(data, {subscribe() {}}, {pages: {activePage: 'two'}}, {printReport: step => step});
+        commands.printScreen = () => 'screen';
+        return commands.printAddress(page);
+    }
+
+    it('uses only the explicit page’s single report, even with two copies of the button', async () => {
+        assert.deepEqual(await open('two'), print);
+        assert.equal(await open(null), 'screen');
+        assert.equal(await open('one'), 'screen');
+    });
+
+    it('never launches an editable, conditional or compound command', async () => {
+        assert.equal(await open('two', {readOnly: false}), 'screen');
+        assert.equal(await open('two', {steps: [{...print, when: false}]}), 'screen');
+        assert.equal(await open('two', {steps: [print, {do: 'exit'}]}), 'screen');
+    });
+});

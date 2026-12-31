@@ -84,8 +84,7 @@ class PhoneFormPrefillUnitTest {
         return Stream.of(
                 Arguments.of(ClinicalForms.ADF_V2, "c_phone", HOME),
                 Arguments.of(ClinicalForms.BC_CLIENT_CHART_CHECKLIST, "c_phone", BOTH),
-                Arguments.of(ClinicalForms.CONSULTANT, "p_phone", HOME),
-                Arguments.of(ClinicalForms.MENTAL_HEALTH, "c_homePhone", HOME));
+                Arguments.of(ClinicalForms.CONSULTANT, "p_phone", HOME));
     }
 
     private static Arguments form(Supplier<FrmRecord> factory, String field, String expected) {

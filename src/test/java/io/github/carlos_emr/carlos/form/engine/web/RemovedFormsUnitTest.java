@@ -61,6 +61,13 @@ class RemovedFormsUnitTest {
     }
 
     @Test
+    void shouldExplainARetiredWriter_withoutALedgerEntryForItsTable() throws Exception {
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Gone", false)).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Gone", true)).isTrue();
+        assertThat(explanation().text()).startsWith("What you did last was not saved.").contains("not installed");
+    }
+
+    @Test
     void shouldExplainARegisteredAddress_underTheNameOfTheClinic() throws Exception {
         site.register("FAKE clinic name", "../form/fakegone.jsp?demographic_no=", "form_fakeSource", 1);
         site.describe("fakeSource");
@@ -150,14 +157,14 @@ class RemovedFormsUnitTest {
     @Test
     void shouldSayThatNothingWasSaved_whenTheFormWasRemovedWhileItsPageWasOpen() throws Exception {
         site.register("FAKE annual", "../form/formannual.jsp?demographic_no=", "formAnnual", 1);
-        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual")).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual", false)).isFalse();
 
         engineTables.add("formAnnual");
 
-        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Never")).isFalse();
-        assertThat(removed.explainUnsaved(exchange.request, exchange.response, null)).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Never", false)).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, null, false)).isFalse();
         verifyNoInteractions(audit);
-        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual")).isTrue();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual", false)).isTrue();
         assertThat(explanation().form()).isEqualTo("FAKE annual");
         assertThat(explanation().text()).startsWith("What you did last was not saved.").contains("not installed");
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.UNAVAILABLE), eq(null), eq(null), eq(null), eq(7), eq("removed"));
@@ -169,7 +176,7 @@ class RemovedFormsUnitTest {
         databaseFails = true;
 
         assertThat(removed.explainUninstalled(exchange.request, exchange.response, "/form/formannual")).isFalse();
-        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual")).isFalse();
+        assertThat(removed.explainUnsaved(exchange.request, exchange.response, "Annual", false)).isFalse();
 
         assertThat(exchange.response.getForwardedUrl()).isNull();
     }

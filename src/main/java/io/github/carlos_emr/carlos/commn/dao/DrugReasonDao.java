@@ -31,7 +31,9 @@
 
 package io.github.carlos_emr.carlos.commn.dao;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.DrugReason;
 
@@ -48,6 +50,15 @@ public interface DrugReasonDao extends AbstractDao<DrugReason>, CdsExportPatient
     Boolean hasReason(Integer drugId, String codingSystem, String code, boolean onlyActive);
 
     List<DrugReason> getReasonsForDrugID(Integer drugId, boolean onlyActive);
+
+    /**
+     * Load non-archived reasons in reason ID order for each requested drug.
+     * Drugs with no active reasons have no map entry.
+     *
+     * @param drugIds drug IDs from an authorized medication list
+     * @return active reasons grouped by drug ID
+     */
+    Map<Integer, List<DrugReason>> findActiveReasonsByDrugIds(Collection<Integer> drugIds);
 
     List<DrugReason> getReasonsByIcd9CodeAndDemographicNo(String icd9Code, Integer demographicNo);
 }
