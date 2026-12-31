@@ -28,6 +28,7 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -48,6 +49,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.xml.sax.SAXException;
 
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -87,7 +89,14 @@ public class FlowsheetDefinitionService {
 
     /** @throws FlowsheetNotFoundException if the clinic has no such flowsheet */
     public FlowSheetUserCreated find(int id) {
-        FlowSheetUserCreated flowsheet = flowsheets.find(id);
+        return existing(id, flowsheets.find(id));
+    }
+
+    private FlowSheetUserCreated lock(int id) {
+        return existing(id, flowsheets.findForUpdate(id));
+    }
+
+    private static FlowSheetUserCreated existing(int id, FlowSheetUserCreated flowsheet) {
         if (flowsheet == null) {
             throw new FlowsheetNotFoundException("no flowsheet " + id);
         }
@@ -102,9 +111,13 @@ public class FlowsheetDefinitionService {
         return read(flowsheet).getFlowsheet();
     }
 
-    /** Changes the definition of a flowsheet and stores it. An exception of the change leaves it as it was. */
+    /**
+     * Changes the definition of a flowsheet and stores it. An exception of the change leaves it as it was. Who changes
+     * the same flowsheet at that moment waits, and then changes what is stored here.
+     */
+    @Transactional
     public void change(int id, Consumer<Flowsheet> change) {
-        FlowSheetUserCreated flowsheet = find(id);
+        FlowSheetUserCreated flowsheet = lock(id);
         FlowsheetDocument definition = read(flowsheet);
         change.accept(definition.getFlowsheet());
         store(flowsheet, xml(definition));
@@ -114,8 +127,9 @@ public class FlowsheetDefinitionService {
      * Changes the XML of one item and stores it. The rest of the definition keeps its text, also where it holds
      * something that {@link Flowsheet} does not know.
      */
+    @Transactional
     public void changeItemXml(int id, String type, Consumer<XmlElement> change) {
-        FlowSheetUserCreated flowsheet = find(id);
+        FlowSheetUserCreated flowsheet = lock(id);
         XmlDocument definition;
         try {
             definition = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xmlOf(flowsheet)));
@@ -140,8 +154,21 @@ public class FlowsheetDefinitionService {
                 .orElseThrow(() -> new FlowsheetNotFoundException("no such item in the flowsheet"));
     }
 
+    /** The items below the first heading. A definition without a heading has none. */
     public static Stream<Item> items(Flowsheet flowsheet) {
-        return Arrays.stream(flowsheet.getHeaderArray(0).getItemArray());
+        return flowsheet.sizeOfHeaderArray() == 0 ? Stream.empty()
+                : Arrays.stream(flowsheet.getHeaderArray(0).getItemArray());
+    }
+
+    /** The heading below which the items stand. A definition without one gets it. */
+    public static Header header(Flowsheet flowsheet) {
+        return flowsheet.sizeOfHeaderArray() == 0 ? addHeader(flowsheet) : flowsheet.getHeaderArray(0);
+    }
+
+    private static Header addHeader(Flowsheet flowsheet) {
+        Header header = flowsheet.addNewHeader();
+        header.setDisplayName("General");
+        return header;
     }
 
     /** The code of the measurement or the name of the prevention that an item shows. */
@@ -248,7 +275,7 @@ public class FlowsheetDefinitionService {
         addIndicator(root, "HIGH_1", "#E00000");
         addIndicator(root, "HIGH", "orange");
         addIndicator(root, "LOW", "#9999FF");
-        root.addNewHeader().setDisplayName("General");
+        addHeader(root);
         return definition;
     }
 

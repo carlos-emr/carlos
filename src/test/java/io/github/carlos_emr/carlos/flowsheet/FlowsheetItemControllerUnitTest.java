@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
 
     private static final String WEIGHT = "<item measurement_type=\"WT\" display_name=\"Weight\" graphable=\"no\"/>";
-    private static final String FLU = "<item prevention_type=\"Flu\" display_name=\"Flu vaccine\" graphable=\"no\"/>";
+    private static final String FLU = "<item prevention_type=\"Inf\" display_name=\"Flu vaccine\" graphable=\"no\"/>";
     private static final String WEIGHT_RULE = "<validationRule name=\"Numeric Value: 0 to 300\" maxValue=\"300.0\""
             + " minValue=\"0.0\" isDate=\"\" isNumeric=\"1\" regularExp=\"\" maxLength=\"\" minLength=\"\"/>";
 
@@ -56,7 +56,7 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         assertThat(read("FlowsheetMeasurementTypes").at("/results/0/displayName").asText()).isEqualTo("Weight");
         assertThat(read("FlowsheetValidations").at("/results/0/displayName").asText())
                 .isEqualTo("Numeric Value: 0 to 10");
-        assertThat(read("FlowsheetPreventionTypes").get("results").findValuesAsText("id")).contains("Flu");
+        assertThat(read("FlowsheetPreventionTypes").get("results").findValuesAsText("id")).contains("Inf");
     }
 
     @Test
@@ -76,7 +76,7 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldShowAPrevention_whichHasNoMeasurement() throws Exception {
         define(WEIGHT + FLU);
 
-        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "Flu");
+        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "Inf");
 
         assertThat(item.get("displayName").asText()).isEqualTo("Flu vaccine");
         assertThat(item.get("measuringInstruction").isNull()).isTrue();
@@ -100,7 +100,7 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
 
         change("FlowsheetAddMeasurement", "flowsheetId", "7", "measurementTypeId", "31");
 
-        assertThat(types(stored())).containsExactly("Flu", "WT");
+        assertThat(types(stored())).containsExactly("Inf", "WT");
         assertThat(stored().getMeasurementArray(0).getMeasuringInstrc()).isEqualTo("in kg");
         assertZeroToTen(stored());
     }
@@ -117,6 +117,27 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         assertThat(stored().getRecommendationColour()).isEqualTo("yellow");
     }
 
+    /** An uploaded definition need not have a heading, and the items stand below the first one. */
+    @ParameterizedTest
+    @CsvSource({"FlowsheetAddMeasurement,measurementTypeId,31,WT", "FlowsheetAddPrevention,preventionType,Inf,Inf"})
+    void shouldAddTheHeading_whenTheDefinitionHasNone(String address, String field, String value, String type)
+            throws Exception {
+        flowsheet.setXmlContent("<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"FAKE\"/>");
+
+        change(address, "flowsheetId", "7", field, value);
+
+        assertThat(types(stored())).containsExactly(type);
+    }
+
+    @Test
+    void shouldKnowNoItem_whenTheDefinitionHasNoHeading() throws Exception {
+        flowsheet.setXmlContent("<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"FAKE\"/>");
+
+        assertThat(FlowsheetDefinitionService.items(definitions.definition(7))).isEmpty();
+        assertThat(send("GET", "FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "WT").getStatus()).isEqualTo(404);
+        assertThat(send("POST", "FlowsheetItemRemove", "flowsheetId", "7", "id", "WT").getStatus()).isEqualTo(200);
+    }
+
     @Test
     void shouldKeepOneDescription_whenAMeasurementIsRemovedAndAddedAgain() throws Exception {
         define(FLU, "<measurement type=\"WT\" measuringInstrc=\"in lb\"/>");
@@ -131,20 +152,20 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldAddAPrevention_whichIsNotGraphable() throws Exception {
         define(WEIGHT);
 
-        change("FlowsheetAddPrevention", "flowsheetId", "7", "preventionType", "Flu");
+        change("FlowsheetAddPrevention", "flowsheetId", "7", "preventionType", "Inf");
 
-        assertThat(types(stored())).containsExactly("WT", "Flu");
+        assertThat(types(stored())).containsExactly("WT", "Inf");
         assertThat(stored().getHeaderArray(0).getItemArray(1).getGraphable()).isEqualTo("no");
     }
 
     @ParameterizedTest
-    @CsvSource({"FlowsheetAddMeasurement,measurementTypeId,31", "FlowsheetAddPrevention,preventionType,Flu"})
+    @CsvSource({"FlowsheetAddMeasurement,measurementTypeId,31", "FlowsheetAddPrevention,preventionType,Inf"})
     void shouldKeepOneItem_whenTheTypeIsThereAlready(String address, String field, String type) throws Exception {
         define(WEIGHT + FLU);
 
         change(address, "flowsheetId", "7", field, type);
 
-        assertThat(types(stored())).containsExactly("WT", "Flu");
+        assertThat(types(stored())).containsExactly("WT", "Inf");
     }
 
     @ParameterizedTest
@@ -157,7 +178,7 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"WT", "Flu"})
+    @ValueSource(strings = {"WT", "Inf"})
     void shouldRemoveEveryItemOfTheType_andKeepTheOthers(String type) throws Exception {
         define(WEIGHT + FLU + WEIGHT + FLU + "<item measurement_type=\"BP\"/>");
 

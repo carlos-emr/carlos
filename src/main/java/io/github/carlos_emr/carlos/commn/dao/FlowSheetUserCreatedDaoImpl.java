@@ -31,11 +31,14 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class FlowSheetUserCreatedDaoImpl extends AbstractDaoImpl<FlowSheetUserCreated> implements FlowSheetUserCreatedDao {
@@ -115,5 +118,11 @@ public class FlowSheetUserCreatedDaoImpl extends AbstractDaoImpl<FlowSheetUserCr
         query.setParameter(2, FlowSheetUserCreated.SCOPE_CLINIC);
         query.setParameter(3, name);
         return this.getSingleResultOrNull(query);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public FlowSheetUserCreated findForUpdate(int id) {
+        return entityManager.find(FlowSheetUserCreated.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 }

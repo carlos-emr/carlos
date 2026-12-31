@@ -112,7 +112,7 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"FlowsheetItemWarningSave,monthrange,invalid range", "FlowsheetItemWarningSave,monthrange,1\u0001",
+    @CsvSource({"FlowsheetItemWarningSave,monthrange,invalid range", "FlowsheetItemWarningSave,monthrange,'1\u0001'",
             "FlowsheetItemTargetSave,unknown,5", "FlowsheetItemTargetSave,getDataAsDouble,''"})
     void shouldRefuseARule_thatNothingCanEvaluate(String address, String type, String value) throws Exception {
         define("<item measurement_type=\"WT\"/>");

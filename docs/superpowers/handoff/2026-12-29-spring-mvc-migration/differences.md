@@ -344,6 +344,9 @@ Dnew-chart-25. The pages of the measurement groups show names of groups, types, 
 Dnew-chart-26. A line break in the heading of a column of an immunization set is shown as a line break again, in the schedule of a patient and in the set of the clinic. The pages showed the letters `<br>`.
 - `ImmunizationSchedulePagesJspIntegrationTest`, `ImmunizationSetPagesJspIntegrationTest`.
 
+Dnew-chart-27. Two people who change the same flowsheet at the same moment both keep their change. The second one stored the definition that had been read before the first one was done, and the first change was lost. A definition without a heading, as an uploaded one can be, no longer stops the editor: the list of its items is empty, and the first item that is added brings the heading.
+- `FlowsheetDefinitionServiceIntegrationTest`, `FlowsheetItemControllerUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

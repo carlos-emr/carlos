@@ -128,7 +128,7 @@ public class FlowsheetItemController {
             if (has(flowsheet, type.getType())) {
                 return;
             }
-            Item item = flowsheet.getHeaderArray(0).addNewItem();
+            Item item = FlowsheetDefinitionService.header(flowsheet).addNewItem();
             item.setMeasurementType(type.getType());
             item.setDisplayName(type.getTypeDescription());
             item.setGuideline("todo");
@@ -153,7 +153,7 @@ public class FlowsheetItemController {
             if (has(flowsheet, preventionType)) {
                 return;
             }
-            Item item = flowsheet.getHeaderArray(0).addNewItem();
+            Item item = FlowsheetDefinitionService.header(flowsheet).addNewItem();
             item.setPreventionType(preventionType);
             item.setDisplayName(preventionType);
             item.setGuideline("");
@@ -188,7 +188,7 @@ public class FlowsheetItemController {
     public void remove(@RequestParam int flowsheetId, @RequestParam("id") String type, HttpServletResponse response)
             throws IOException {
         definitions.change(flowsheetId, flowsheet -> {
-            Header header = flowsheet.getHeaderArray(0);
+            Header header = FlowsheetDefinitionService.header(flowsheet);
             for (int position = header.sizeOfItemArray() - 1; position >= 0; position--) {
                 if (type.equals(FlowsheetDefinitionService.typeOf(header.getItemArray(position)))) {
                     header.removeItem(position);

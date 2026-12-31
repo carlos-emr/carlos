@@ -43,6 +43,7 @@ abstract class FlowsheetUnitTestBase extends CarlosUnitTestBase {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), eq("_admin.flowsheet"), anyString(), isNull())).thenReturn(true);
         when(flowsheets.find(7)).thenReturn(flowsheet);
+        when(flowsheets.findForUpdate(7)).thenReturn(flowsheet);
         pages = PageServletFixture.with(rights, type, controller);
     }
 

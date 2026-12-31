@@ -653,6 +653,7 @@
     <!-- A failed change of several immunization sets changes none: ImmunizationPersistersIntegrationTest. -->
     <bean id="immunizationSetPersister" class="io.github.carlos_emr.carlos.encounter.immunization.service.ImmunizationSetPersister" autowire="constructor" />
     <bean id="immunizationSchedulePersister" class="io.github.carlos_emr.carlos.encounter.immunization.service.ImmunizationSchedulePersister" autowire="constructor" />
+    <bean id="flowsheetDefinitionService" class="io.github.carlos_emr.carlos.flowsheet.FlowsheetDefinitionService" autowire="constructor" />
     <bean id="measurementGroupPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupPersister" autowire="constructor" />
     <!-- Real FaxManagerImpl so @Transactional gets a genuine tx proxy (tx:annotation-driven above);
          FaxManagerImplTransactionIntegrationTest exercises real per-recipient persist rollback.
