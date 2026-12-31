@@ -88,7 +88,7 @@
                 List<String> files = (List<String>) request.getAttribute("decisionSupports");
                 for (String file : files) {%>
 
-            <option value="<%=file%>"><%=StringUtils.substringBeforeLast(file, ".")%>
+            <option value="<carlos:encode value='<%= file %>' context="htmlAttribute"/>"><carlos:encode value='<%= StringUtils.substringBeforeLast(file, ".") %>'/>
             </option>
 
             <%}%>

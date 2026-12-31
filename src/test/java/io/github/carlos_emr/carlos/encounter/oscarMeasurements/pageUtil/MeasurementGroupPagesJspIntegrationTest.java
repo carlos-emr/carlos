@@ -49,7 +49,10 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** What the buttons of the pages of the measurement groups send, and where: a FAKE group with one type and one that is outside. */
+/**
+ * What the buttons of the pages of the measurement groups send, and where: a FAKE group with one type and one that is
+ * outside. The names have the characters that end an attribute or begin a tag.
+ */
 @DisplayName("Pages of the measurement groups")
 @Tag("integration")
 @Tag("web")
@@ -57,7 +60,11 @@ class MeasurementGroupPagesJspIntegrationTest {
 
     private static final String PAGES = "/WEB-INF/jsp/encounter/oscarMeasurements/";
     private static final String AREA = "/carlos/encounter/oscarMeasurements/";
-    private static final String GROUP = "FAKE vitals";
+    private static final String GROUP = "FAKE \"vital\" & <i>signs</i>";
+    private static final String HEIGHT = "FAKE Height \"cm\" <b>";
+    private static final String WEIGHT = "FAKE Weight \"kg\" <b>";
+    private static final String STYLE = "FAKE <b>.css";
+    private static final String FILE = "FAKE \"one\" <b>.html";
 
     @TempDir
     static Path directory;
@@ -69,15 +76,15 @@ class MeasurementGroupPagesJspIntegrationTest {
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         MeasurementGroupLoader groups = mock(MeasurementGroupLoader.class);
         when(groups.names()).thenReturn(List.of(GROUP, "FAKE other"));
-        when(groups.typeNames()).thenReturn(List.of("FAKE Height", "FAKE Weight"));
-        when(groups.typeNamesOf(GROUP)).thenReturn(List.of("FAKE Weight"));
-        when(groups.typeNamesOutside(GROUP)).thenReturn(List.of("FAKE Height"));
-        when(groups.decisionSupports()).thenReturn(List.of("FAKE one.html", "FAKE.two.html"));
-        when(groups.decisionSupportOf("14")).thenReturn("FAKE one.html");
+        when(groups.typeNames()).thenReturn(List.of(HEIGHT, WEIGHT));
+        when(groups.typeNamesOf(GROUP)).thenReturn(List.of(WEIGHT));
+        when(groups.typeNamesOutside(GROUP)).thenReturn(List.of(HEIGHT));
+        when(groups.decisionSupports()).thenReturn(List.of(FILE, "FAKE.two.html"));
+        when(groups.decisionSupportOf("14")).thenReturn(FILE);
         MeasurementManager measurements = mock(MeasurementManager.class);
         when(measurements.findGroupId(GROUP)).thenReturn("13");
         when(measurements.findGroupId("FAKE other")).thenReturn("14");
-        when(groups.styleSheets()).thenReturn(List.of(new EctStyleSheetBean("FAKE.css", 4)));
+        when(groups.styleSheets()).thenReturn(List.of(new EctStyleSheetBean(STYLE, 4)));
         server = JspRenderServer.builder(directory)
                 .jsp(PAGES + "SelectMeasurementGroup.jsp", PAGES + "EditMeasurementGroup.jsp", PAGES + "AddMeasurementGroup.jsp",
                         PAGES + "DefineNewMeasurementGroup.jsp", PAGES + "EditMeasurementGroupStyle.jsp",
@@ -124,11 +131,16 @@ class MeasurementGroupPagesJspIntegrationTest {
         return page.select("form select[name=" + field + "] option").eachAttr("value");
     }
 
+    private static List<String> texts(Document page, String field) {
+        return page.select("form select[name=" + field + "] option").stream().map(Element::text).toList();
+    }
+
     @Test
     void shouldGiveEachButtonItsAddress_inTheListOfGroups() throws Exception {
         Document page = render(server.open("/encounter/oscarMeasurements/SetupGroupList"));
 
         assertThat(offered(page, "selectedGroupName")).containsExactly(GROUP, "FAKE other");
+        assertThat(texts(page, "selectedGroupName")).containsExactly(GROUP, "FAKE other");
         assertThat(target(page, "Modify Measurement Types")).isEqualTo(AREA + "SelectMeasurementGroupTypes");
         assertThat(target(page, "Modify Measurement Style")).isEqualTo(AREA + "SelectMeasurementGroupStyle");
         assertThat(target(page, "Modify Decision Support for Group")).isEqualTo(AREA + "SelectMeasurementGroupDecisionSupport");
@@ -141,8 +153,10 @@ class MeasurementGroupPagesJspIntegrationTest {
         Document page = render(server.open("/encounter/oscarMeasurements/SetupEditMeasurementGroup").parameter("groupName", GROUP));
 
         assertThat(page.select("form [name=groupName]").val()).isEqualTo(GROUP);
-        assertThat(offered(page, "selectedAddTypes")).containsExactly("FAKE Height");
-        assertThat(offered(page, "selectedDeleteTypes")).containsExactly("FAKE Weight");
+        assertThat(offered(page, "selectedAddTypes")).containsExactly(HEIGHT);
+        assertThat(texts(page, "selectedAddTypes")).containsExactly(HEIGHT);
+        assertThat(offered(page, "selectedDeleteTypes")).containsExactly(WEIGHT);
+        assertThat(texts(page, "selectedDeleteTypes")).containsExactly(WEIGHT);
         assertThat(target(page, "Add")).isEqualTo(AREA + "EditMeasurementGroupAddTypes");
         assertThat(target(page, "Delete")).isEqualTo(AREA + "EditMeasurementGroupRemoveTypes");
     }
@@ -154,7 +168,7 @@ class MeasurementGroupPagesJspIntegrationTest {
 
         assertThat(page.select("form [name=groupName]").val()).isEqualTo(GROUP);
         assertThat(page.select("form [name=styleSheet]").val()).isEqualTo("4");
-        assertThat(offered(page, "selectedAddTypes")).containsExactly("FAKE Height", "FAKE Weight");
+        assertThat(offered(page, "selectedAddTypes")).containsExactly(HEIGHT, WEIGHT);
         assertThat(target(page, "Add")).isEqualTo(AREA + "AddMeasurementGroup");
     }
 
@@ -162,11 +176,13 @@ class MeasurementGroupPagesJspIntegrationTest {
     void shouldOfferTheStyleSheets_forTheNewAndForTheExistingGroup() throws Exception {
         Document created = render(server.open("/encounter/oscarMeasurements/SetupStyleSheetList"));
         assertThat(offered(created, "styleSheet")).containsExactly("", "4");
+        assertThat(texts(created, "styleSheet")).containsExactly("", STYLE);
         assertThat(target(created, "Continue")).isEqualTo(AREA + "DefineNewMeasurementGroup");
 
         Document existing = render(server.open("/encounter/oscarMeasurements/SelectMeasurementGroupStyle").post()
                 .parameter("selectedGroupName", GROUP));
         assertThat(offered(existing, "styleSheet")).containsExactly("4");
+        assertThat(texts(existing, "styleSheet")).containsExactly(STYLE);
         assertThat(existing.select("form [name=groupName]").val()).isEqualTo(GROUP);
         assertThat(target(existing, "OK")).isEqualTo(AREA + "EditMeasurementStyle");
     }
@@ -176,9 +192,8 @@ class MeasurementGroupPagesJspIntegrationTest {
         Document page = render(server.open("/encounter/oscarMeasurements/SelectMeasurementGroupDecisionSupport").post()
                 .parameter("selectedGroupName", GROUP));
 
-        assertThat(offered(page, "htmlName")).containsExactly("-1", "FAKE one.html", "FAKE.two.html");
-        assertThat(page.select("form select[name=htmlName] option").eachText())
-                .containsExactly("Select Decision Support", "FAKE one", "FAKE.two");
+        assertThat(offered(page, "htmlName")).containsExactly("-1", FILE, "FAKE.two.html");
+        assertThat(texts(page, "htmlName")).containsExactly("Select Decision Support", "FAKE \"one\" <b>", "FAKE.two");
         assertThat(page.select("form [name=groupName]").val()).isEqualTo(GROUP);
         assertThat(target(page, "Add")).isEqualTo(AREA + "MeasurementGroupDecisionSupportAdd");
     }
@@ -189,7 +204,7 @@ class MeasurementGroupPagesJspIntegrationTest {
         Document page = render(server.open("/encounter/oscarMeasurements/SelectMeasurementGroupDecisionSupport").post()
                 .parameter("selectedGroupName", "FAKE other"));
 
-        assertThat(page.select("form strong").eachText()).containsExactly("FAKE other", "FAKE one");
+        assertThat(page.select("form strong").eachText()).containsExactly("FAKE other", "FAKE \"one\" <b>");
         assertThat(page.select("form [name=groupName]").val()).isEqualTo("FAKE other");
         assertThat(target(page, "Remove")).isEqualTo(AREA + "MeasurementGroupDecisionSupportRemove");
         assertThat(page.select("form button:not([type=button])").eachText()).containsExactly("Remove");

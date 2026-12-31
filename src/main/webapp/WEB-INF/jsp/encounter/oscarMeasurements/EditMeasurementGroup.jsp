@@ -99,15 +99,15 @@
                                     <tr>
                                         <td><select multiple="true" name="selectedAddTypes" size="10">
                                             <c:forEach var="allTypeDisplayName" items="${allTypeDisplayNames}">
-                                                <option value="${allTypeDisplayName}">
-                                                        ${allTypeDisplayName}
+                                                <option value="<carlos:encode value='${allTypeDisplayName}' context="htmlAttribute"/>">
+                                                        <carlos:encode value='${allTypeDisplayName}'/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
                                         <td><select multiple="true" name="selectedDeleteTypes" size="10">
                                             <c:forEach var="existingTypeDisplayName" items="${existingTypeDisplayNames}">
-                                                <option value="${existingTypeDisplayName}">
-                                                        ${existingTypeDisplayName}
+                                                <option value="<carlos:encode value='${existingTypeDisplayName}' context="htmlAttribute"/>">
+                                                        <carlos:encode value='${existingTypeDisplayName}'/>
                                                 </option>
                                             </c:forEach>
                                         </select></td>
@@ -124,7 +124,7 @@
                                                    onClick="window.close()"></td>
                                         <td></td>
                                     </tr>
-                                    <input type="hidden" name="groupName" value="<%= groupName %>"/>
+                                    <input type="hidden" name="groupName" value="<carlos:encode value='<%= groupName %>' context="htmlAttribute"/>"/>
                                 </table>
                             </td>
                         </tr>

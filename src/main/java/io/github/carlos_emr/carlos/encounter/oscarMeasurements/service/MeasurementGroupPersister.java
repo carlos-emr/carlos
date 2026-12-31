@@ -36,7 +36,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
-import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /** Changes and deletes a group of measurements. {@link MeasurementGroupCreationService} stores a new one. */
 @Service
@@ -51,8 +52,11 @@ public class MeasurementGroupPersister {
         this.members = members;
     }
 
+    /** Adds each type once; one that the group already has stays as it is. */
     public void addTypes(String groupName, Collection<String> typeNames) {
-        for (String typeName : typeNames) {
+        Set<String> missing = new LinkedHashSet<>(typeNames);
+        members.findByName(groupName).forEach(member -> missing.remove(member.getTypeDisplayName()));
+        for (String typeName : missing) {
             MeasurementGroup member = new MeasurementGroup();
             member.setName(groupName);
             member.setTypeDisplayName(typeName);
@@ -60,11 +64,14 @@ public class MeasurementGroupPersister {
         }
     }
 
+    /** A type that is stored several times goes as a whole: the pages show it by its name only. */
     public void removeTypes(String groupName, Collection<String> typeNames) {
         for (String typeName : typeNames) {
-            List<MeasurementGroup> found = members.findByNameAndTypeDisplayName(groupName, typeName);
-            if (found.size() == 1) {
-                members.remove(found.get(0).getId());
+            for (MeasurementGroup member : members.findByNameAndTypeDisplayName(groupName, typeName)) {
+                // The database finds "BP" for "bp" as well, and those can be two types.
+                if (typeName.equals(member.getTypeDisplayName())) {
+                    members.remove(member.getId());
+                }
             }
         }
     }

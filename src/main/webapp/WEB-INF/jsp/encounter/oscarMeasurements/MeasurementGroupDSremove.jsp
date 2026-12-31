@@ -81,7 +81,7 @@
         <div class="alert alert-warning">
             <h4>Warning!</h4>
             Measurement group <em><strong><carlos:encode value='<%= groupName %>' context="html"/>
-        </strong></em> is associated with the <em><strong><%=valueDisplay%>
+        </strong></em> is associated with the <em><strong><carlos:encode value='<%= valueDisplay %>'/>
         </strong></em> decision support. To remove this association please click on the remove button.
 
             <div style="width:100%;text-align:right;margin-top:10px">

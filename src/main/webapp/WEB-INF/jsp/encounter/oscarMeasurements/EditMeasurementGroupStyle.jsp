@@ -85,7 +85,7 @@
                                             <select name="styleSheet" style="width:250">
                                                 <c:forEach var="allStyleSheet" items="${allStyleSheets}">
                                                     <option value="${allStyleSheet.cssId}">
-                                                            ${allStyleSheet.styleSheetName}
+                                                            <carlos:encode value='${allStyleSheet.styleSheetName}'/>
                                                     </option>
                                                 </c:forEach>
                                             </select></td>

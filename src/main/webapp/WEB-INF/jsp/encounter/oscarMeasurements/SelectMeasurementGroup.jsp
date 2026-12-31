@@ -87,8 +87,8 @@
                                         <td align="left"><fmt:message key="encounter.oscarMeasurements.SelectMeasurementGroup.selectGroup"/>
                                             <select name="selectedGroupName" id="selectedGroupName">
                                                 <c:forEach var="group" items="${groups}">
-                                                    <option value="${group}">
-                                                            ${group}
+                                                    <option value="<carlos:encode value='${group}' context="htmlAttribute"/>">
+                                                            <carlos:encode value='${group}'/>
                                                     </option>
                                                 </c:forEach>
                                             </select></td>

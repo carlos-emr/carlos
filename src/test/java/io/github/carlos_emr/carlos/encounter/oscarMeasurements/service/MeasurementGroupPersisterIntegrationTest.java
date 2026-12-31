@@ -76,6 +76,30 @@ class MeasurementGroupPersisterIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepATypeOnce_whenItIsAddedAgain() {
+        creation.create(GROUP, 0, List.of("FAKE Weight"));
+
+        persister.addTypes(GROUP, List.of("FAKE Weight", "FAKE Height", "FAKE Height"));
+
+        assertThat(membersOf(GROUP)).containsExactlyInAnyOrder("FAKE Weight", "FAKE Height");
+    }
+
+    /** Older groups can have a type twice, and the page shows it as one. */
+    @Test
+    void shouldTakeATypeOut_thatTheGroupHasTwice() {
+        for (int row = 0; row < 2; row++) {
+            MeasurementGroup member = new MeasurementGroup();
+            member.setName(GROUP);
+            member.setTypeDisplayName("FAKE Weight");
+            members.persist(member);
+        }
+
+        persister.removeTypes(GROUP, List.of("FAKE Weight"));
+
+        assertThat(membersOf(GROUP)).isEmpty();
+    }
+
+    @Test
     void shouldDeleteTheGroupWithItsMembers_andNoOther() {
         creation.create(GROUP, 0, List.of("FAKE Weight", "FAKE Height"));
         creation.create(OTHER, 0, List.of("FAKE Weight"));
