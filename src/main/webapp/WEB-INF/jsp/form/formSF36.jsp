@@ -44,6 +44,17 @@
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <carlos:stylesheet href="/css/carlosPage.css"/>
         <carlos:stylesheet href="/share/css/extractedFromPages.css"/>
+        <style>
+            /* The heights of the tables are parts of the window. */
+            html, body, form {
+                height: 100%;
+            }
+
+            /* A row with nothing but a box is as high as the box. */
+            .bigCheckbox, textarea {
+                vertical-align: top;
+            }
+        </style>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
         <carlos:script src="/form/formScripts.js" defer="defer"/>
         <carlos:script src="/js/form/questionnaire.js" defer="defer"/>
