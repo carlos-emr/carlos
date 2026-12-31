@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import java.util.Properties;
+
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.junit.jupiter.api.DisplayName;
@@ -28,13 +30,19 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 
+import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaErrorViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService.ImportOutcome;
+import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService.Mode;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.OnRaErrorViewModel;
@@ -54,16 +62,49 @@ class RemittanceAdviceControllerUnitTest {
     private final OnRaViewModelAssembler advices = mock(OnRaViewModelAssembler.class);
     private final OnRaErrorViewModelAssembler errors = mock(OnRaErrorViewModelAssembler.class);
     private final OnRaSettlementService settlement = mock(OnRaSettlementService.class);
+    private final OnRaImportService imports = mock(OnRaImportService.class);
     private final RemittanceAdviceController controller = new RemittanceAdviceController(advices, errors,
-            settlement);
+            settlement, imports);
     private final HttpServletRequest request = new MockHttpServletRequest();
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
 
     @ParameterizedTest
-    @CsvSource({"show,r", "showErrors,r", "settle,w", "settleWithErrorCode35,w"})
+    @CsvSource({"show,r", "importUploadedFile,w", "showErrors,r", "settle,w", "settleWithErrorCode35,w"})
     void shouldNeedTheRightForBills_forEveryPage(String handler, String level) {
         DeclaredRights.assertNeeds(controller, handler, level, "_billing");
+    }
+
+    @ParameterizedTest
+    @EnumSource(ImportOutcome.class)
+    void shouldShowTheListAndSayWhatFailed_afterAnUpload(ImportOutcome outcome) {
+        when(imports.importDocumentBeanFileOutcome(request)).thenReturn(outcome);
+        OnRaViewModel list = OnRaViewModel.builder().build();
+        when(advices.assemble(request, user)).thenReturn(list);
+
+        assertThat(controller.importUploadedFile(request, user, model)).isEqualTo("billing/CA/ON/onGenRA");
+
+        assertThat(model.getAttribute("onGenRAModel")).isSameAs(list);
+        assertThat(model.getAttribute("raImportFailed")).isEqualTo(outcome.ok() ? null : true);
+        assertThat(model.getAttribute("raImportOutcome")).isEqualTo(outcome.ok() ? null : outcome.name());
+    }
+
+    @Test
+    void shouldAnswerTheMenuAndTheUpload_atTheAddressOfTheInstalledSetting() throws Exception {
+        Properties shipped = new Properties();
+        try (var settings = getClass().getResourceAsStream("/carlos.properties")) {
+            shipped.load(settings);
+        }
+        String address = shipped.getProperty("RA_FORWORD");
+
+        assertThat(address).isEqualTo("/billing/CA/ON/ViewGenRA");
+        assertThat(DeclaredMethods.of(RemittanceAdviceController.class, "importUploadedFile")).containsExactly("POST");
+        assertThat(RemittanceAdviceController.class
+                .getMethod("importUploadedFile", HttpServletRequest.class, LoggedInInfo.class, Model.class)
+                .getAnnotation(PostMapping.class).value()).containsExactly(address);
+        assertThat(RemittanceAdviceController.class
+                .getMethod("show", HttpServletRequest.class, LoggedInInfo.class, Model.class)
+                .getAnnotation(GetMapping.class).value()).contains(address);
     }
 
     @Test

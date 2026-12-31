@@ -27,11 +27,13 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReportCenterViewModel;
@@ -39,12 +41,15 @@ import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingReportControl
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * The billing reports of a provider: which appointments are not billed yet, which are, and which claims are not settled.
  * There are two of them. Doctors and administrators get the newer one; everybody else chooses a report in the report
- * centre. The forms send their choices with POST, links and calendars open the same pages with GET.
+ * centre. The forms send their choices with POST, links and calendars open the same pages with GET. The report of the
+ * payments received stands on its own.
  */
 @Controller
 public class BillingReportController {
@@ -54,16 +59,19 @@ public class BillingReportController {
     private final BillingOnNewReportViewModelAssembler newReports;
     private final BillingReportControlViewModelAssembler choices;
     private final BillingReportFragmentViewModelAssembler reports;
+    private final BillingOnPaymentViewModelAssembler payments;
 
     public BillingReportController(SecurityInfoManager security, ReportProviderDao reportProviders,
                                    BillingOnNewReportViewModelAssembler newReports,
                                    BillingReportControlViewModelAssembler choices,
-                                   BillingReportFragmentViewModelAssembler reports) {
+                                   BillingReportFragmentViewModelAssembler reports,
+                                   BillingOnPaymentViewModelAssembler payments) {
         this.security = security;
         this.reportProviders = reportProviders;
         this.newReports = newReports;
         this.choices = choices;
         this.reports = reports;
+        this.payments = payments;
     }
 
     /** The REST answer with the menu of a user names this address, so it stays as it is. */
@@ -105,5 +113,25 @@ public class BillingReportController {
     public String showNewReport(HttpServletRequest request, LoggedInInfo user, Model model) {
         model.addAttribute("model", newReports.assemble(request, user));
         return "billing/CA/ON/billingONNewReport";
+    }
+
+    /**
+     * The payments of a period: from the Ministry, premiums, and from everybody else. The menu shows the link to those who
+     * have one of these rights; without one of the first two they see only their own payments.
+     */
+    @GetMapping("/billing/CA/ON/BillingONPayment")
+    @RequiresPrivilege({"_admin", "_admin.billing", "_admin.invoices"})
+    public String showPayments(HttpServletRequest request, LoggedInInfo user, Model model) {
+        boolean ownOnly = !security.hasPrivilege(user, "_admin", "r", null)
+                && !security.hasPrivilege(user, "_admin.billing", "r", null);
+        boolean teamOnly = security.hasPrivilege(user, "_team_billing_only", "r", null);
+        try {
+            model.addAttribute("paymentModel", payments.assemble(request, user, ownOnly, teamOnly));
+        } catch (SecurityException noInvoices) {
+            // A provider who may see only their own invoices and has no OHIP number.
+            MiscUtils.getLogger().warn("Payments refused: {}", LogSafe.exceptionTrace(noInvoices));
+            return "redirect:/noRights.html";
+        }
+        return "billing/CA/ON/billingONPayment";
     }
 }

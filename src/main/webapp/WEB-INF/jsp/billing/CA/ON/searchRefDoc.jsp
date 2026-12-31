@@ -120,7 +120,7 @@
     <body>
     <h3><fmt:message key="encounter.oscarConsultationRequest.ConsultationFormRequest.optChooseSpec"/></h3>&nbsp;<carlos:encode value='${refDocModel.keyword}' context='html'/>&nbsp;<input
             type="button" class="btn-link" value="<fmt:message key="report.reportindex.formAllProviders"/>"
-            onclick="location = location.href.replace(/(\?|\&)(keyword)([^&]*)/, '').replace(/(\?|\&)(submit)([^&]*)/, '');">
+            onclick="location = location.href.replace(/(\?|\&)(keyword)([^&]*)/, '');">
     <div class="container-fluid">
         <table style="width:100%" id="tblDocs" class="table table-sm">
             <thead>

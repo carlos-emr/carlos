@@ -35,8 +35,6 @@ import java.util.List;
  * structured records for each sub-report, and the cumulative totals.
  * Populated by
  * {@link io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler#assemble}
- * (invoked from
- * {@link io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPaymentController})
  * and exposed to the JSP as request attribute {@code paymentModel}.</p>
  *
  * <p>Eliminates the 9 inline {@code SpringUtils.getBean} lookups the JSP

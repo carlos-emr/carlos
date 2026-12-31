@@ -69,8 +69,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * across its scriptlet body, exposing structured records (RA rows, premium rows,
  * 3rd-party bill rows with nested item + payment lists) instead of raw entities.
  *
- * <p>Pure read: privilege flags + DAO lookups → DTO. Instantiated by
- * {@code BillingOnPaymentController} on each request.</p>
+ * <p>Pure read: privilege flags + DAO lookups → DTO.</p>
  *
  * <p>The assembler is intentionally large (≈300 lines) because the
  * report aggregates 5 separate result sets and computes per-row

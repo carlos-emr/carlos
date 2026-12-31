@@ -158,7 +158,7 @@ public class BillingOnHistoryViewModelAssembler {
                 }
 
                 String status = nullToEmpty(obj.getStatus());
-                // Hide unbill on already-billed/settled status. BillingDeleteNoApptController refuses
+                // Hide unbill on already-billed/settled status. ClaimUnbillController refuses
                 // the same claims from their stored status, so this is only the courtesy half.
                 boolean unbillLinkShown = !BillingStatus.isSubmittedOrSettled(status);
 

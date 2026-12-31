@@ -44,3 +44,6 @@ billing/CA/ON/ViewBillingOHIPsimulation	*	body	S~ name="submit" value="Create Re
 billing/CA/ON/ViewBillingONNewReport	*	body	S~ViewBillingONReport"~ViewBillingONNewReport"~	on-billing-15	the form names the page itself
 admin/ViewAdmin|administration|administration/|administration/index	*	body	S~/billing/CA/ON/ViewBillStatus"~/billing/CA/ON/ViewBillingONStatus"~	on-billing-15	the link names the page itself
 admin/ViewAdmin|administration|administration/|administration/index	*	body	S~/billing/CA/ON/ViewBillingOHIPreport"~/billing/CA/ON/ViewBillingONMRI"~	on-billing-15	the link names the page itself
+billing|billing/CA/ON/billingView|billing/CA/ON/ViewBillingON	*	body	S~'&submit=Search&keyword='~'&keyword='~	on-billing-16	the search needs no submit
+form/formConsultant	*	body	S~&submit=Search&keyword=~&keyword=~	on-billing-16	the search needs no submit
+billing/CA/ON/ViewSearchRefDoc	*	body	S~\.replace\(/\(\\\?\|\\&\)\(submit\)\(\[\^&\]\*\)/, ''\)~~	on-billing-16	the search needs no submit

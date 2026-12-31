@@ -26,16 +26,12 @@ import java.nio.file.Path;
 import java.util.Base64;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.billings.ca.on.web.ThirdPartyInvoiceController;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -45,29 +41,20 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-
 /**
- * Unit tests for {@link DisplayInvoiceLogoController}: the Ontario third-party invoice's letterhead image is served
+ * The Ontario third-party invoice's letterhead image is served
  * with its bytes, only as an image, under its own file name, and a missing or unusable letterhead answers 404.
  */
-@DisplayName("DisplayInvoiceLogoController")
+@DisplayName("The letterhead of an invoice")
 @Tag("unit")
 @Tag("billing")
-class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
+class InvoiceLetterheadUnitTest {
 
     /** The smallest valid PNG: one opaque pixel. */
     private static final byte[] PNG = Base64.getDecoder().decode(
@@ -77,29 +64,17 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     @TempDir
     Path documentDir;
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private SecurityInfoManager securityInfoManager;
     private DocumentDao documentDao;
     private InvoiceLetterheadResolver resolver;
-    private LoggedInInfo loggedInInfo;
-    private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private String previousDocumentDir;
     private String previousDoctype;
 
     @BeforeEach
     void setUp() {
-        securityInfoManager = mock(SecurityInfoManager.class);
         documentDao = mock(DocumentDao.class);
         resolver = new InvoiceLetterheadResolver(documentDao);
-        loggedInInfo = mock(LoggedInInfo.class);
-
-        request = new MockHttpServletRequest("GET", "/carlos/billing/ca/on/DisplayInvoiceLogo");
         response = new MockHttpServletResponse();
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(true);
 
         CarlosProperties properties = CarlosProperties.getInstance();
         previousDocumentDir = properties.getProperty("DOCUMENT_DIR");
@@ -112,9 +87,6 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void tearDown() {
         restore("DOCUMENT_DIR", previousDocumentDir);
         restore("invoice_head_logo_doctype", previousDoctype);
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
     }
 
     private static void restore(String key, String previous) {
@@ -123,6 +95,10 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
         } else {
             CarlosProperties.getInstance().setProperty(key, previous);
         }
+    }
+
+    private void showLogo() throws Exception {
+        new ThirdPartyInvoiceController(null, null, null, resolver, null).showLogo(response);
     }
 
     /** Files one active letterhead document with the given file name, writing the bytes when given. */
@@ -140,7 +116,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void shouldServeLetterheadBytes_whenLetterheadIsPng() throws Exception {
         letterhead("FAKE-letterhead.png", PNG);
 
-        assertThat(new DisplayInvoiceLogoController(resolver).execute(response)).isEqualTo(PageSupport.NONE);
+        showLogo();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).startsWith("image/png");
@@ -155,7 +131,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void shouldServeImage_forEachImageType(String fileName, String contentType) throws Exception {
         letterhead(fileName, PNG);
 
-        new DisplayInvoiceLogoController(resolver).execute(response);
+        showLogo();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
         assertThat(response.getContentType()).startsWith(contentType);
@@ -169,7 +145,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenLetterheadIsNotAnImage(String fileName) throws Exception {
         letterhead(fileName, "<p>FAKE</p>".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
-        assertThat(new DisplayInvoiceLogoController(resolver).execute(response)).isEqualTo(PageSupport.NONE);
+        showLogo();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -181,7 +157,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenNoLetterheadExists() throws Exception {
         when(documentDao.findByDoctype(DOCTYPE)).thenReturn(List.of());
 
-        assertThat(new DisplayInvoiceLogoController(resolver).execute(response)).isEqualTo(PageSupport.NONE);
+        showLogo();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
@@ -191,7 +167,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
     void shouldAnswerNotFound_whenLetterheadFileIsMissing() throws Exception {
         letterhead("FAKE-missing.png", null);
 
-        assertThat(new DisplayInvoiceLogoController(resolver).execute(response)).isEqualTo(PageSupport.NONE);
+        showLogo();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
     }
@@ -202,7 +178,7 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
         letterhead("FAKE-letterhead.png", PNG);
         CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.resolve("absent").toString());
 
-        assertThat(new DisplayInvoiceLogoController(resolver).execute(response)).isEqualTo(PageSupport.NONE);
+        showLogo();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -227,15 +203,5 @@ class DisplayInvoiceLogoControllerUnitTest extends CarlosUnitTestBase {
 
         letterhead("FAKE-letterhead.pdf", PNG);
         assertThat(resolver.hasServableLogo()).as("not an image type").isFalse();
-    }
-
-    @Test
-    @DisplayName("should refuse a user without billing read before looking for the letterhead")
-    void shouldThrowSecurityException_whenUserCannotReadBilling() {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull())).thenReturn(false);
-
-        assertThatThrownBy(() -> DeclaredRights.check(new DisplayInvoiceLogoController(resolver), "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class);
-
-        verifyNoInteractions(documentDao);
     }
 }

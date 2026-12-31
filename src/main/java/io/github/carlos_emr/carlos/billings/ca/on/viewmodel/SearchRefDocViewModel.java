@@ -28,19 +28,8 @@ import java.util.List;
  * Immutable view model for billing/CA/ON/searchRefDoc.jsp, the
  * referral-doctor search popup invoked from the Ontario billing forms.
  *
- * <p>The legacy JSP scriptlet did all of:</p>
- * <ul>
- *   <li>Direct ProfessionalSpecialistDao lookups by full-name / last-name /
- *       specialty / referral-no</li>
- *   <li>Inline regex extraction of form-index/element-name pairs from the
- *       JS path expressions in request parameters</li>
- *   <li>Per-row choice of typeInData2 vs typeInData3 click handler with
- *       inline SafeEncode.forJavaScriptAttribute composition</li>
- * </ul>
- *
- * <p>All of that now runs in
- * io.github.carlos_emr.carlos.billings.ca.on.web.ViewSearchRefDocController
- * and is exposed to the JSP as request attribute refDocModel.</p>
+ * <p>{@link io.github.carlos_emr.carlos.billings.ca.on.assembler.SearchRefDocViewModelAssembler}
+ * fills it, and the JSP reads it as request attribute refDocModel.</p>
  *
  * <p>Field naming note: the six JS-path slots are stored under generic
  * "fld1..fld6" names (rather than mirroring the inbound query-parameter

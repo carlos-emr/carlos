@@ -29,10 +29,10 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaErrorViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -49,20 +49,37 @@ public class RemittanceAdviceController {
     private final OnRaViewModelAssembler advices;
     private final OnRaErrorViewModelAssembler errors;
     private final OnRaSettlementService settlement;
+    private final OnRaImportService imports;
 
     public RemittanceAdviceController(OnRaViewModelAssembler advices, OnRaErrorViewModelAssembler errors,
-                                      OnRaSettlementService settlement) {
+                                      OnRaSettlementService settlement, OnRaImportService imports) {
         this.advices = advices;
         this.errors = errors;
         this.settlement = settlement;
+        this.imports = imports;
     }
 
-    /** A link opens the list, and the upload of an advice forwards here with POST. */
-    @GetOrPostMapping("/billing/CA/ON/ViewOnGenRA")
+    /** {@code ViewGenRA} is the address that the setting {@code RA_FORWORD} of installed systems names for the menu. */
+    @GetMapping({"/billing/CA/ON/ViewOnGenRA", "/billing/CA/ON/ViewGenRA"})
     @RequiresPrivilege("_billing")
     public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
         model.addAttribute("onGenRAModel", advices.assemble(request, user));
         return "billing/CA/ON/onGenRA";
+    }
+
+    /**
+     * {@code DocumentUploadServlet} stores the file and forwards here. The setting {@code RA_FORWORD} names one address for
+     * the menu and for this, so the import cannot have one of its own.
+     */
+    @PostMapping("/billing/CA/ON/ViewGenRA")
+    @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
+    public String importUploadedFile(HttpServletRequest request, LoggedInInfo user, Model model) {
+        OnRaImportService.ImportOutcome outcome = imports.importDocumentBeanFileOutcome(request);
+        if (!outcome.ok()) {
+            model.addAttribute("raImportFailed", true);
+            model.addAttribute("raImportOutcome", outcome.name());
+        }
+        return show(request, user, model);
     }
 
     @GetMapping("/billing/CA/ON/ViewOnGenRAError")

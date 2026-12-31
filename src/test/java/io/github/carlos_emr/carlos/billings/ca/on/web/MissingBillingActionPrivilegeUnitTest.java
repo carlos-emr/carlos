@@ -7,9 +7,6 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.DocumentBean;
-import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
-import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -30,7 +27,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.concurrent.Callable;
 import java.util.stream.Stream;
 
-import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -82,25 +78,8 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                             io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler assembler =
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class);
                             return harness(() -> PageRequests.answer(new OnMohLReportController(validator, assembler), "show", security, mockRequest, mockResponse), validator, assembler);
-                        }),
-                Arguments.of("ViewGenRaController upload", "_billing",
-                        (ActionHarnessFactory) security -> {
-                            OnRaImportService service = mock(OnRaImportService.class);
-                            mockRequest.setAttribute("documentBean", new DocumentBean());
-                            return harness(() -> PageRequests.answer(new ViewGenRaController(security, service), "execute", security, mockRequest, mockResponse), service);
-                        }),
-                Arguments.of("ViewSearchRefDocController", "_billing",
-                        (ActionHarnessFactory) security -> {
-                            ProfessionalSpecialistDao dao = mock(ProfessionalSpecialistDao.class);
-                            return harness(() -> PageRequests.answer(new ViewSearchRefDocController(dao), "execute", security, mockRequest, mockResponse), dao);
                         })
         );
-    }
-
-    @org.junit.jupiter.api.Test
-    void shouldIncludeTheUploadOfARemittance_inPrivilegeCoverage() {
-        assertThat(actionFactories().map(arguments -> (String) arguments.get()[0]))
-                .contains("ViewGenRaController upload");
     }
 
     @ParameterizedTest(name = "{0} rejects denied {1} privilege")

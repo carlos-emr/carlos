@@ -96,7 +96,7 @@ class BillingOnPartialResultBannersJspIntegrationTest {
                         "RA import failed \u2014 see server log for details.", "table.report-print-table",
                         request -> {
                             request.setAttribute("onGenRAModel", OnRaViewModel.builder().build());
-                            // What ViewGenRaController sets when OnRaImportService reports a failed import.
+                            // What RemittanceAdviceController sets when OnRaImportService reports a failed import.
                             request.setAttribute("raImportFailed", Boolean.TRUE);
                         },
                         request -> request.setAttribute("onGenRAModel", OnRaViewModel.builder().build()))),

@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingCalendarPopup
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnPaymentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
@@ -80,7 +81,8 @@ class BillingReportPagesJspIntegrationTest {
         when(simulations.assemble(any(), any())).thenReturn(simulation().build());
         when(simulations.simulate(any(), any(), any(), any())).thenReturn(simulation().summaryView(true).build());
 
-        var reports = new BillingReportController(rights, providers, newReports, choices, fragments);
+        var reports = new BillingReportController(rights, providers, newReports, choices, fragments,
+                mock(BillingOnPaymentViewModelAssembler.class));
         var calendar = new BillingCalendarController(new BillingCalendarPopupViewModelAssembler());
         var claimFiles = new OhipClaimFileController(mock(BillingOnMriViewModelAssembler.class),
                 mock(BillingOnDiskService.class), mock(OhipReportGenerationService.class), simulations, rights);

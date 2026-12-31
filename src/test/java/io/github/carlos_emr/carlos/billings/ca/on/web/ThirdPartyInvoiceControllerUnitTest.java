@@ -36,6 +36,7 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.billing.CA.ON.util.InvoiceLetterheadResolver;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnCorrectionViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnThirdPartyInvoiceViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionService;
@@ -71,7 +72,7 @@ class ThirdPartyInvoiceControllerUnitTest extends CarlosUnitTestBase {
     private final BillingCorrectionService bills = mock(BillingCorrectionService.class);
     private final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private final ThirdPartyInvoiceController controller =
-            new ThirdPartyInvoiceController(invoice, correction, bills, transactions);
+            new ThirdPartyInvoiceController(invoice, correction, bills, mock(InvoiceLetterheadResolver.class), transactions);
     private MockHttpServletRequest request = new MockHttpServletRequest();
     private MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -100,7 +101,7 @@ class ThirdPartyInvoiceControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"show,r", "addPayment,w"})
+    @CsvSource({"show,r", "showLogo,r", "addPayment,w"})
     void shouldNeedTheRightForBills_forEveryPage(String handler, String level) {
         DeclaredRights.assertNeeds(controller, handler, level, "_billing");
     }

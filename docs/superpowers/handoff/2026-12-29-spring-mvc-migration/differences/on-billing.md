@@ -79,12 +79,20 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `submit=Create Report` is refused with 400. The fields, the report and the entry in the audit log are the same. The links of the Administration to the claim files and to the invoice reports, and the form of the "Ontario
   Billing Report", name the page itself instead of an address that only led to it. Test: `OhipClaimFileControllerUnitTest`, `BillingReportPagesJspIntegrationTest`. Recordings: the form of the simulation, the form of
   `ViewBillingONNewReport`, two links of `/administration` and `/admin/ViewAdmin`.
+- on-billing-16 The last pages of Ontario billing with one operation each. `/billing/CA/ON/BillingDeleteNoAppt` and `/billing/CA/ON/BillingDeleteWithoutNo` answer 400 when the number of the bill or of the appointment is
+  missing or no number; before, they showed "Unable to delete billing record.". Every page sends a number. The older table of bills is now read under a lock as well, so two people cannot take the same bill back at once. The
+  search for a referral doctor needs no `submit=Search` any more: with a keyword it searches, without one it lists everybody. The window, its suggestions, the report of the payments received and the picture of the letterhead
+  answer only GET, and `/billing/CA/ON/BillingONPayment` no longer refuses a link that carries `save`. `DbAddFluBilling`, which no page sends, answers 400 for a number that cannot be read and no longer goes on to the
+  preventions. `/billing?billRegion=on` opens the page of Ontario; before, only `ON` did. Test: `ClaimUnbillControllerUnitTest`, `ClaimUnbillServiceUnitTest`, `ClaimUnbillTransactionIntegrationTest`,
+  `ClaimUnbillPagesJspIntegrationTest`, `ReferralDoctorSearchControllerUnitTest`, `BillingReportControllerUnitTest`, `FluBillingAddControllerUnitTest`, `BillingControllerUnitTest`. Recordings: a script of the billing page, of
+  the consultation form and of the search window.
 
 ## Nothing reaches it
 
 - `/billing/CA/ON/BatchBillAdd`: no page offers it, so nobody can put a patient on the list.
 - `/billing/CA/ON/billingON3rdPaymentsDelete`: the payments window has no button for it.
 - `/billing/CA/ON/BillingDeleteWithBillNo`: deletes the bill that a new one replaces; the save of the new bill does this itself.
+- `/billing/CA/ON/specialtyBilling/fluBilling/DbAddFluBilling`: saves the bill for a flu shot. Its page, `addFluBilling.jsp` of OSCAR 19, is not in CARLOS.
 - `/billing/CA/ON/BillingCorrectionReview`, `BillingCorrectionValid`, `BillingCorrectionSubmit`: the older correction, of the bills in the tables `billing` and `billingdetail`. No page leads to the first two; the third is the form of their page.
 
 ## Addresses that go

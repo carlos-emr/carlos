@@ -96,7 +96,7 @@ class RoleAuthorizationHardeningUnitTest extends CarlosUnitTestBase {
         }
 
         private String center() {
-            return new BillingReportController(securityInfoManager, reportProviderDao, null, null, null)
+            return new BillingReportController(securityInfoManager, reportProviderDao, null, null, null, null)
                     .showCenter(null, null, null, loggedInInfo, new ExtendedModelMap());
         }
 
