@@ -31,13 +31,12 @@ package io.github.carlos_emr.carlos.prescript.web;
 import java.util.Hashtable;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -52,7 +51,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * @since 2026-12-31
  */
 @Controller
-@ResponseStatus(HttpStatus.NO_CONTENT)
 public class PrescriberSettingController {
 
     private final UserPropertyDAO userPropertyDao;
@@ -64,26 +62,30 @@ public class PrescriberSettingController {
     /** The prescribing page asks for it when it opens: the size of the paper on which the prescriber prints. */
     @PostMapping({"/rx/GetRxPageSizeInfo", "/carlosrx/GetRxPageSizeInfo"})
     @RequiresPrivilege("_rx")
-    public void loadPageSize(LoggedInInfo user, HttpServletRequest request) {
+    public void loadPageSize(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
         UserProperty size = userPropertyDao.getProp(user.getLoggedInProviderNo(), UserProperty.RX_PAGE_SIZE);
         request.getSession().setAttribute("rxPageSize", size == null ? null : size.getValue());
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     /** The address of the clinic that the prescriber chose by hand for a print is offered for the next ones. */
     @PostMapping({"/rx/ViewSetDefaultAddr", "/carlosrx/ViewSetDefaultAddr"})
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
     public void rememberAddress(@RequestParam(name = "addr", required = false) String address,
-            HttpServletRequest request) {
+            HttpServletRequest request, HttpServletResponse response) {
         // nosemgrep: tainted-session-from-http-request -- an index into the list of addresses, compared and encoded by the page
         request.getSession().setAttribute("RX_ADDR", address);
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     /** Without a list nothing is hidden any more. */
     @PostMapping({"/rx/ViewUpdateHiddenResources", "/carlosrx/ViewUpdateHiddenResources"})
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    public void showAllResources(@RequestParam(required = false) String hiddenResources, HttpServletRequest request) {
+    public void showAllResources(@RequestParam(required = false) String hiddenResources, HttpServletRequest request,
+            HttpServletResponse response) {
         if (StringUtils.isEmpty(hiddenResources)) {
             request.getSession().setAttribute("hideResources", new Hashtable<>());
         }
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 }

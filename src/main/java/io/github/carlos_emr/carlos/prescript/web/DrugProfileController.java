@@ -14,12 +14,12 @@
 package io.github.carlos_emr.carlos.prescript.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
@@ -145,8 +145,7 @@ public class DrugProfileController {
     /** Records that the drugs of the patient have been compared with what the patient takes. */
     @PostMapping({"/rx/ViewCompleteMedRec", "/carlosrx/ViewCompleteMedRec"})
     @RequiresPrivilege(value = "_measurement", level = SecurityInfoManager.WRITE)
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void completeReconciliation(LoggedInInfo user, HttpServletRequest request) {
+    public void completeReconciliation(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) {
         String named = request.getParameter("demographicNo");
         int demographicNo = RxSessionBeanResolver.requestedDemographicNo(request);
         if (named == null || !named.matches("[0-9]{1,10}") || demographicNo <= 0) {
@@ -154,6 +153,7 @@ public class DrugProfileController {
         }
         RxRequestedPatientAccess.requirePatient(securityInfoManager, user, demographicNo, "_measurement", "w");
         reconciliations.recordCompletion(user, demographicNo);
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     private void requireRightToPatient(LoggedInInfo user, HttpServletRequest request) {
