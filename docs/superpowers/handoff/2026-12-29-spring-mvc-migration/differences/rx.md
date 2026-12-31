@@ -79,6 +79,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `PreventionRecordControllerUnitTest`, `PreventionRecordServiceIntegrationTest`, `DhirReviewServiceUnitTest`, `PreventionPageControllerUnitTest`, `PreventionSettingsControllerUnitTest`,
   `VaccineCatalogueControllerUnitTest`, `RhWorkflowPagesRegressionUnitTest`, `ClinicalProseWafExclusionRegressionTest`, `scripts/prevention-form-links.test.js`, `scripts/prevention-h1n1-options.test.js`.
   Recordings: the stories that press Delete or save a setting send the old forms, which are refused.
+- rx-9 Review of phone numbers (`PhoneReview`): "Mark as seen" is `/admin/phoneReviewMarkSeen`; `/admin/phoneReview` shows the lists. An unknown name of a list and a number of a clinic that cannot be read are refused with 400 before anything is read.
+  Tests: `PhoneReviewControllerUnitTest`, `PhoneReviewViewModelAssemblerUnitTest`, `scripts/phone-numbers-playwright-checks.js`. Recordings: none press the button.
 
 ## Nothing reaches it
 
@@ -101,3 +103,4 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/tickler/DbTicklerDemoMain` | the same for the list of a patient | the list of ticklers of a patient | `CompletePatientTicklers`, `DeletePatientTicklers` | the same |
 | `submit_form=Erase Completely` of both | did the same as Delete | no page | nothing | none known |
 | `/cvc` | searched the vaccine catalogue, chosen by `method` | the page of the preventions and the window of a prevention | `/prevention/FindVaccines`, `/prevention/FindVaccineLots` | a page left open during the update finds no vaccines until it is loaded again |
+| `method=view` of `/admin/phoneReview` | showed the lists, as without it | the menu of the administration | `/admin/phoneReview` | none, it is not read |

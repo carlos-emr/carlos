@@ -959,7 +959,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and ProEditColourControllerUnitTest.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
-                    "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     // DashboardManagerControllerUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
@@ -1370,7 +1369,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
-                    "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
