@@ -38,6 +38,9 @@
             CI starts the scanner after the test JVMs exit. See docs/static-analysis-workflows.md.
         -->
         <sonar.scanner.javaOpts>-Xmx10g</sonar.scanner.javaOpts>
+        <!-- The report of this change set is large; SonarCloud needs more than the default minute to take it. -->
+        <sonar.ws.timeout>300</sonar.ws.timeout>
+        <sonar.scanner.socketTimeout>300</sonar.scanner.socketTimeout>
         <!-- Include webapp (JSP/JS/HTML) and resources in SonarCloud analysis alongside Java sources -->
         <sonar.sources>src/main/java,src/main/resources,src/main/webapp</sonar.sources>
         <!-- Exclude vendored/minified third-party assets to avoid inflating LOC count and generating noise -->
