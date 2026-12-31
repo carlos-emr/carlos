@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "f8022345f707bddc6be223d8c0b5ca9260c9122b",
+  "comparisonSha256": "d21afdeef2908eb7035924d51bafa4fa77c80be4e021275d65ec7e625229b120",
+  "baselineCommit": "61446c68ca2968fc0e1abe67ea1c9d877e8ea44c",
+  "baselineSourceTree": "f8022345f707bddc6be223d8c0b5ca9260c9122b",
+  "baselineReportSha256": "5d9837047bd6394ce1ab926e5ba05768117d21d239b495a08d627b7b7091efaf",
+  "baselineLane": "Issue #7953, focused CDM reports and Measurement DAO suites on Ubuntu 26.04, OpenJDK 25, H2 and MariaDB 11.8.6. 223 passed, 0 skipped. JaCoCo 0.8.16. Local Maven excluded unavailable OpenSAML. Retain higher historical floors.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDao.java": {
+      "executableLines": 6,
+      "lines": 33.333333333333336,
+      "instructions": 13.043478260869565,
+      "branches": 100.0,
+      "sourceBlob": "1b2b49f5fb7ea164ff88ea0d8abac2741184eab3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/MeasurementDaoImpl.java": {
+      "executableLines": 601,
+      "lines": 68.05324459234609,
+      "instructions": 68.52290679304897,
+      "branches": 76.19047619047619,
+      "sourceBlob": "1ac176f2630b6cac4784861e647501a2be8effef"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/data/RptMeasurementsData.java": {
+      "executableLines": 17,
+      "lines": 94.11764705882354,
+      "instructions": 96.92307692307692,
+      "branches": 75.0,
+      "sourceBlob": "ed77a9daf849bce4533f8a8a6d53f6aa13dcfc46"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/CdmReportSelectionValidator.java": {
+      "executableLines": 62,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.22222222222223,
+      "sourceBlob": "14a08842090e540fff505d62aa14f6dc59e21531"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptCheckGuideline.java": {
+      "executableLines": 78,
+      "lines": 96.15384615384616,
+      "instructions": 98.03921568627452,
+      "branches": 86.23853211009174,
+      "sourceBlob": "755c0e6d0448274ad015cb5d5d46befa145ede19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializeFrequencyOfRelevantTestsCDMReport2Action.java": {
+      "executableLines": 174,
+      "lines": 87.35632183908046,
+      "instructions": 89.80099502487562,
+      "branches": 79.03225806451613,
+      "sourceBlob": "2ca11d482e89f46c17e59986582080e58b907b06"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializePatientsInAbnormalRangeCDMReport2Action.java": {
+      "executableLines": 180,
+      "lines": 73.88888888888889,
+      "instructions": 68.08988764044943,
+      "branches": 58.53658536585366,
+      "sourceBlob": "52d271610e1ccae3c6f4e8a1af6a5d35b79b75e6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializePatientsMetGuidelineCDMReport2Action.java": {
+      "executableLines": 172,
+      "lines": 79.65116279069767,
+      "instructions": 80.39950062421973,
+      "branches": 77.63157894736842,
+      "sourceBlob": "ca00bdc39a892f8ba54ecc846bcaa137af62d502"
+    }
+  }
+}

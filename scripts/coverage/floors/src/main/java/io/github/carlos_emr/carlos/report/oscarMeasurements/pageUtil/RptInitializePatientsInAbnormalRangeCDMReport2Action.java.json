@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/RptInitializePatientsInAbnormalRangeCDMReport2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 269,
-    "lines": 57.142857142857146,
-    "instructions": 66.66666666666667,
+    "executableLines": 180,
+    "lines": 73.88888888888889,
+    "instructions": 68.08988764044943,
     "branches": 62.5,
-    "sourceBlob": "e379f6d02c0e12d2e1291a7087980260bf098522"
+    "sourceBlob": "52d271610e1ccae3c6f4e8a1af6a5d35b79b75e6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d6ebdefbaa8a4b23c09a40a480a17c937e84cf83e6188f37b2fe50cca276e9c"
 }

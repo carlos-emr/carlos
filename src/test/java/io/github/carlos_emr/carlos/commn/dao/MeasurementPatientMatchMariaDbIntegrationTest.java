@@ -3,6 +3,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
+import io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil.RptCheckGuideline;
 import io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -225,16 +226,50 @@ class MeasurementPatientMatchMariaDbIntegrationTest {
     }
 
     @Test
-    void shouldKeepNumericBoundsAndTimestampBindings_whenReadingMeasurements() {
+    void shouldPreserveTextAndRankWithinWindow_whenReportingOnMariaDb() {
+        Date start = java.sql.Timestamp.valueOf("2026-06-01 00:00:00");
+        Date observed = java.sql.Timestamp.valueOf("2026-06-30 09:15:00");
+        Date end = java.sql.Timestamp.valueOf("2026-07-01 00:00:00");
+        transaction(em -> {
+            reading(em, PREVIOUS, ">90", observed, observed);
+            reading(em, PREVIOUS, "55", start, end); // Backfilled after the latest observation.
+            reading(em, PREVIOUS, "1", end, observed); // Same import second, outside the window.
+            reading(em, PATIENT, "<0.05", observed, observed);
+            reading(em, PATIENT + 1, "negative", observed, observed);
+            reading(em, PATIENT + 2, "10", observed, observed);
+
+            MeasurementDaoImpl measurements = dao(em);
+            var values = measurements.findLatestObservedValues(start, end, "EGFR", "FAKE");
+            assertThat(values).containsExactlyInAnyOrder(">90", "<0.05", "negative", "10");
+            assertThat(values).filteredOn(RptCheckGuideline.numericGuideline(">", "60")).containsExactly(">90");
+            assertThat(values).filteredOn(RptCheckGuideline.numericGuideline("<", "60"))
+                    .containsExactlyInAnyOrder("<0.05", "10");
+            assertThat(measurements.findLatestObservedValues(start, end, "EGFR", null))
+                    .filteredOn(RptCheckGuideline.numericRange("-1", "100")).containsExactly("10");
+            assertThat(measurements.findByDemoNoTypeDateAndMeasuringInstruction(PREVIOUS, start, end, "EGFR", "FAKE"))
+                    .extracting(Measurement::getDataField).containsExactlyInAnyOrder(">90", "55");
+            return null;
+        });
+    }
+
+    private static void reading(EntityManager em, int patient, String value, Date observed, Date entered) {
+        Measurement measurement = new Measurement();
+        measurement.setDemographicId(patient);
+        measurement.setType("EGFR");
+        measurement.setDataField(value);
+        measurement.setMeasuringInstruction("FAKE");
+        measurement.setProviderNo("999001");
+        measurement.setAppointmentNo(910004);
+        measurement.setDateObserved(observed);
+        measurement.setCreateDate(entered);
+        em.persist(measurement);
+    }
+
+    @Test
+    void shouldKeepTimestampBindings_whenReadingMeasurements() {
         int id = seed("lab_no", LAB);
         transaction(em -> {
             MeasurementDaoImpl measurements = dao(em);
-            assertThat(measurements.findByDemoNoDateTypeMeasuringInstrAndDataField(
-                    PREVIOUS, ENTERED, "GLU", "FAKE fasting", "6", "5")).hasSize(1);
-            assertThat(measurements.findByDemoNoDateTypeAndDataField(
-                    PREVIOUS, ENTERED, "GLU", "6", "5")).hasSize(1);
-            assertThat(measurements.findByDemoNoDateTypeAndDataField(
-                    PREVIOUS, ENTERED, "GLU", "5", "1")).isEmpty();
             assertThat(measurements.findByValue("lab_no", LAB)).extracting(Measurement::getId).containsExactly(id);
             assertThat(measurements.getDatesForMeasurements(PREVIOUS, new String[]{"GLU"}))
                     .extracting(Date::getTime).containsExactly(OBSERVED.getTime());

@@ -33,7 +33,6 @@ import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.apache.struts2.interceptor.parameter.StrutsParameter;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -48,6 +47,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.*;
+import java.util.function.Predicate;
 
 public class RptInitializePatientsInAbnormalRangeCDMReport2Action extends ActionSupport {
     private static final String INVALID_VALUE_MESSAGE = "oscarReport.CDMReport.msgInvalidValue";
@@ -248,154 +248,32 @@ public class RptInitializePatientsInAbnormalRangeCDMReport2Action extends Action
                     if (measurementType == null) {
                         continue;
                     }
-                    // The posted value(mNbInstrcsCN) count is ignored: the rendered list bounds the loop.
-                    int iNumMInstrc = selection.instructionCount(ctr);
-                    double nbMetGL = 0;
-                    double metGLPercentage = 0;
-
-                    for (int j = 0; j < iNumMInstrc; j++) {
-                        metGLPercentage = 0;
-                        nbMetGL = 0;
-
-                        String mInstrc = selection.acceptedMeasuringInstruction(ctr, (String) this.getValue("mInstrcsCheckboxC" + ctr + j));
-                        if (mInstrc != null) {
-                            List<Object[]> os = dao.findLastEntered(ConversionUtils.fromDateString(startDate),
-                                    ConversionUtils.fromDateString(endDate), measurementType, mInstrc);
-                            double nbGeneral = 0;
-                            if (measurementType.compareTo("BP") == 0) {
-                                for (Object[] o : os) {
-                                    Integer demographicNo = (Integer) o[0];
-                                    Date maxDateEntered = (Date) o[1];
-
-                                    for (Measurement m : dao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
-                                        if (checkGuideline.isBloodPressureMetGuideline(m.getDataField(), upper, "<")
-                                                && checkGuideline.isBloodPressureMetGuideline(m.getDataField(), lower, ">")) {
-                                            nbMetGL++;
-                                        }
-                                    }
-                                    nbGeneral++;
-                                }
-                                if (nbGeneral != 0) {
-                                    MiscUtils.getLogger().debug("the total number of patients seen: "
-                                            + nbGeneral + " nb of them pass the test: " + nbMetGL);
-                                    metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
-                                }
-
-                                String[] param = {startDate, endDate, measurementType, mInstrc, lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
-                                MiscUtils.getLogger().debug(msg);
-                                metGLPercentageMsg.add(msg);
-                            } else if (checkGuideline.getValidation(measurementType) == 1) {
-                                for (Object[] o : os) {
-                                    Integer demographicNo = (Integer) o[0];
-                                    Date maxDateEntered = (Date) o[1];
-
-                                    List<Object[]> dfs = dao.findByDemoNoDateTypeMeasuringInstrAndDataField(demographicNo,
-                                            maxDateEntered, measurementType, mInstrc, upper, lower);
-
-                                    if (!dfs.isEmpty()) {
-                                        nbMetGL++;
-                                    }
-                                    nbGeneral++;
-                                }
-
-                                if (nbGeneral != 0) {
-                                    metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
-                                }
-
-                                String[] param = {startDate, endDate, measurementType, mInstrc, lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
-                                MiscUtils.getLogger().debug(msg);
-                                metGLPercentageMsg.add(msg);
-                            } else {
-                                for (Object[] o : os) {
-                                    Integer demographicNo = (Integer) o[0];
-                                    Date maxDateEntered = (Date) o[1];
-
-                                    for (Measurement m : dao.findByDemographicNoTypeAndDate(demographicNo, maxDateEntered, measurementType, mInstrc)) {
-                                        if (checkGuideline.isYesNoMetGuideline(m.getDataField(), upper)) {
-                                            nbMetGL++;
-                                        }
-                                        break;
-                                    }
-                                    nbGeneral++;
-                                }
-                                if (nbGeneral != 0) {
-                                    metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
-                                }
-                                String[] param = {startDate, endDate, measurementType, mInstrc, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                                String msg = getText("oscarReport.CDMReport.msgNbOfPatientsIs", param);
-                                MiscUtils.getLogger().debug(msg);
-                                metGLPercentageMsg.add(msg);
-                            }
-                        }
-                    }
-
-                    // percentage of patients who are in abnormal range for the same test with all measuring instruction
-                    metGLPercentage = 0;
-                    nbMetGL = 0;
-
-                    List<Object[]> os = dao.findLastEntered(ConversionUtils.fromDateString(startDate), ConversionUtils.fromDateString(endDate), measurementType);
-                    double nbGeneral = 0;
-
-                    if (measurementType.compareTo("BP") == 0) {
-                        for (Object[] o : os) {
-                            Integer demographicNo = (Integer) o[0];
-                            Date maxDateEntered = (Date) o[1];
-
-                            for (Measurement m : dao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
-                                if (checkGuideline.isBloodPressureMetGuideline(m.getDataField(), upper, "<")
-                                        && checkGuideline.isBloodPressureMetGuideline(m.getDataField(), lower, ">")) {
-                                    nbMetGL++;
-                                }
-                            }
-                            nbGeneral++;
-                        }
-                        if (nbGeneral != 0) {
-                            MiscUtils.getLogger().debug("the total number of patients seen: " + nbGeneral + " nb of them pass the test: " + nbMetGL);
-                            metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
-                        }
-                        String[] param = {startDate, endDate, measurementType, "", lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
-                        MiscUtils.getLogger().debug(msg);
-                        metGLPercentageMsg.add(msg);
-                    } else if (checkGuideline.getValidation(measurementType) == 1) {
-                        for (Object[] o : os) {
-                            Integer demographicNo = (Integer) o[0];
-                            Date maxDateEntered = (Date) o[1];
-                            List<Object[]> data = dao.findByDemoNoDateTypeAndDataField(demographicNo, maxDateEntered, measurementType, upper, lower);
-                            if (!data.isEmpty()) {
-                                nbMetGL++;
-                            }
-                            nbGeneral++;
-                        }
-
-                        if (nbGeneral != 0) {
-                            metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
-                        }
-                        String[] param = {startDate, endDate, measurementType, "", lower, upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param);
-                        MiscUtils.getLogger().debug(msg);
-                        metGLPercentageMsg.add(msg);
+                    boolean bp = "BP".equals(measurementType);
+                    boolean numeric = !bp && checkGuideline.getValidation(measurementType) == 1;
+                    Predicate<String> matches;
+                    if (bp) {
+                        matches = value -> checkGuideline.isBloodPressureMetGuideline(value, upper, "<")
+                                && checkGuideline.isBloodPressureMetGuideline(value, lower, ">");
+                    } else if (numeric) {
+                        matches = RptCheckGuideline.numericRange(lower, upper);
                     } else {
-                        for (Object[] o : os) {
-                            Integer demographicNo = (Integer) o[0];
-                            Date maxDateEntered = (Date) o[1];
-
-                            for (Measurement m : dao.findByDemoNoDateAndType(demographicNo, maxDateEntered, measurementType)) {
-                                if (checkGuideline.isYesNoMetGuideline(m.getDataField(), upper)) {
-                                    nbMetGL++;
-                                }
-                            }
-                            nbGeneral++;
+                        matches = value -> checkGuideline.isYesNoMetGuideline(value, upper);
+                    }
+                    Date from = ConversionUtils.fromDateString(startDate);
+                    Date toExclusive = RptMeasurementsData.dayAfter(endDate);
+                    List<String> instructions = selection.instructionsWithTotal(ctr,
+                            j -> (String) this.getValue("mInstrcsCheckboxC" + ctr + j));
+                    for (String instruction : instructions) {
+                        List<String> readings = dao.findLatestObservedValues(from, toExclusive, measurementType, instruction);
+                        String result = RptCheckGuideline.percentage(readings, matches);
+                        String label = Objects.toString(instruction, "");
+                        if (bp || numeric) {
+                            String[] param = {startDate, endDate, measurementType, label, lower, upper, result};
+                            metGLPercentageMsg.add(getText("oscarReport.CDMReport.msgNbOfPatientsInAbnormalRange", param));
+                        } else {
+                            String[] param = {startDate, endDate, measurementType, label, upper, result};
+                            metGLPercentageMsg.add(getText("oscarReport.CDMReport.msgNbOfPatientsIs", param));
                         }
-                        if (nbGeneral != 0) {
-                            metGLPercentage = Math.round(nbMetGL / nbGeneral * 100);
-                        }
-                        String[] param = {startDate, endDate, measurementType, "", upper, "(" + nbMetGL + "/" + nbGeneral + ")" + Double.toString(metGLPercentage)};
-                        String msg = getText("oscarReport.CDMReport.msgNbOfPatientsIs", param);
-                        MiscUtils.getLogger().debug(msg);
-                        metGLPercentageMsg.add(msg);
                     }
                 }
             } catch (Exception e) {

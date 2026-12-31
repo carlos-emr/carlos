@@ -22,7 +22,9 @@
 
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.function.IntFunction;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -196,5 +198,19 @@ public final class CdmReportSelectionValidator {
         valid = false;
         MiscUtils.getLogger().warn("CDM report: rejected a measuring instruction that is not part of the selected group");
         return null;
+    }
+
+    /** Selected instruction rows followed by the all-instructions total (null, distinct from ""). */
+    List<String> instructionsWithTotal(int row, IntFunction<String> checkbox) {
+        List<String> instructions = new ArrayList<>();
+        int count = instructionCount(row);
+        for (int j = 0; j < count; j++) {
+            String instruction = acceptedMeasuringInstruction(row, checkbox.apply(j));
+            if (instruction != null) {
+                instructions.add(instruction);
+            }
+        }
+        instructions.add(null);
+        return instructions;
     }
 }

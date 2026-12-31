@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/oscarMeasurements/pageUtil/CdmReportSelectionValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 54,
+    "executableLines": 62,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c9636e1c63d051d7a4bb0563c3bca96e8c54b76f"
+    "sourceBlob": "14a08842090e540fff505d62aa14f6dc59e21531"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d6ebdefbaa8a4b23c09a40a480a17c937e84cf83e6188f37b2fe50cca276e9c"
 }

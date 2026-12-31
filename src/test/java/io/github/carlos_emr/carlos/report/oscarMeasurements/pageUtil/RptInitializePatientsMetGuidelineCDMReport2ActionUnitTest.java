@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.AfterEach;
@@ -50,10 +49,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 
-import java.math.BigDecimal;
-import java.sql.Timestamp;
-import java.util.ArrayList;
 import java.util.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -75,7 +72,7 @@ import static org.mockito.Mockito.when;
 
 /**
  * Unit tests for the request guards on the CDM "patients who met guideline" report: the
- * submitted above/below operator selects a constant statement and is never concatenated, and a
+ * submitted above/below operator stays out of SQL, and a
  * row's hidden type/instruction fields must match what the server rendered for that row.
  */
 @Tag("unit")
@@ -99,28 +96,13 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
         assertThat(RptInitializePatientsMetGuidelineCDMReport2Action.guidelineComparator(raw)).isNull();
     }
 
-    @Test
-    @DisplayName("should bind the guideline and use only a fixed operator in every statement")
-    void shouldUseFixedOperatorAndBoundGuideline_inEveryStatement() {
-        List<String> statements = List.of(
-                RptInitializePatientsMetGuidelineCDMReport2Action.SQL_MET_ABOVE_WITH_INSTRUCTION,
-                RptInitializePatientsMetGuidelineCDMReport2Action.SQL_MET_BELOW_WITH_INSTRUCTION,
-                RptInitializePatientsMetGuidelineCDMReport2Action.SQL_MET_ABOVE,
-                RptInitializePatientsMetGuidelineCDMReport2Action.SQL_MET_BELOW);
-        assertThat(statements).isNotEmpty().allSatisfy(sql -> assertThat(sql).matches(".* AND dataField [<>] :guideline"));
-        assertThat(RptInitializePatientsMetGuidelineCDMReport2Action.SQL_MET_ABOVE_WITH_INSTRUCTION)
-                .contains("measuringInstruction = :measuringInstruction").endsWith("> :guideline");
-        assertThat(RptInitializePatientsMetGuidelineCDMReport2Action.SQL_MET_BELOW).endsWith("< :guideline")
-                .doesNotContain("measuringInstruction");
-    }
-
     /**
      * Drives {@code execute()} with the raw {@code value(...)} request parameters, as Tomcat
-     * delivers them, against a session whose {@code measurementTypes} lists one AACP row.
+     * delivers them, against a session whose {@code measurementTypes} lists one measurement row.
      */
     @Nested
-    @DisplayName("tampered row selectors")
-    class TamperedSelectors {
+    @DisplayName("CDM report results and row selectors")
+    class ReportRows {
 
         private static final String GROUP = "FAKE-OMD-CDM";
         private static final String CURRENT = "Provided/Revised/Reviewed";
@@ -145,7 +127,6 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
 
             request = org.mockito.Mockito.spy(new org.springframework.mock.web.MockHttpServletRequest());
             response = mock(HttpServletResponse.class);
-            HttpSession session = request.getSession();
             servletActionContext = mockStatic(ServletActionContext.class);
             servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
             servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
@@ -158,22 +139,26 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
 
             MeasurementGroup groupRow = new MeasurementGroup();
             groupRow.setName(GROUP);
-            groupRow.setTypeDisplayName("Asthma Action Plan");
+            groupRow.setTypeDisplayName("Fixture measurement");
             when(groupDao.findByName(GROUP)).thenReturn(new ArrayList<>(List.of(groupRow)));
-            MeasurementType aacp = mock(MeasurementType.class);
-            when(aacp.getId()).thenReturn(6);
-            when(aacp.getType()).thenReturn("AACP");
-            when(aacp.getTypeDisplayName()).thenReturn("Asthma Action Plan");
-            when(aacp.getTypeDescription()).thenReturn("Asthma Action Plan");
-            when(aacp.getMeasuringInstruction()).thenReturn(CURRENT);
-            when(aacp.getValidation()).thenReturn("18");
-            when(typeDao.findByTypeDisplayName("Asthma Action Plan")).thenReturn(List.of(aacp));
             when(measurementDao.findDistinctMeasuringInstructionsByTypes(anyCollection()))
                     .thenReturn(Map.of("AACP", List.of("Yes/No")));
+            renderRow("AACP", CURRENT);
+        }
+
+        private void renderRow(String code, String instruction) {
+            MeasurementType row = mock(MeasurementType.class);
+            when(row.getId()).thenReturn(6);
+            when(row.getType()).thenReturn(code);
+            when(row.getTypeDisplayName()).thenReturn("Fixture measurement");
+            when(row.getTypeDescription()).thenReturn("Fixture measurement");
+            when(row.getMeasuringInstruction()).thenReturn(instruction);
+            when(row.getValidation()).thenReturn("18");
+            when(typeDao.findByTypeDisplayName("Fixture measurement")).thenReturn(List.of(row));
             // The same definitions the CDM setup page stores for the report forms, built before the
             // session stub so its DAO calls are not caught inside an in-progress when().
             RptMeasurementTypesBeanHandler definitions = new RptMeasurementTypesBeanHandler(GROUP);
-            session.setAttribute("measurementTypes", definitions);
+            request.getSession().setAttribute("measurementTypes", definitions);
             String context = CdmReportContexts.issue(request, Map.of(CdmReportContexts.MEASUREMENT_TYPES, definitions));
             request.setParameter(CdmReportContexts.PARAMETER, context);
             clearInvocations(measurementDao);
@@ -216,10 +201,10 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             return action;
         }
 
-        private void useNumericValidation() {
+        private void useNumericValidation(String code) {
             MeasurementType type = mock(MeasurementType.class);
             when(type.getValidation()).thenReturn("18");
-            when(typeDao.findByType("AACP")).thenReturn(List.of(type));
+            when(typeDao.findByType(code)).thenReturn(List.of(type));
             Validations numeric = new Validations();
             numeric.setNumeric(true);
             when(validationsDao.find((Object) Integer.valueOf(18))).thenReturn(numeric);
@@ -354,52 +339,96 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             action.setEndDateC(new String[]{"2026-01-01"});
             action.setLowerBound(new String[]{"No"});
             action.setUpperBound(new String[]{"Yes"});
-            when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No")))
+            when(measurementDao.findLatestObservedValues(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No")))
                     .thenThrow(new IllegalStateException("synthetic database fault"));
             org.assertj.core.api.Assertions.assertThatThrownBy(action::execute)
                     .isInstanceOf(IllegalStateException.class).hasMessage("Unable to complete CDM range report");
             verify(request, never()).setAttribute(eq("messages"), any());
         }
 
+        private static final Date START = java.sql.Date.valueOf("2025-01-01");
+        private static final Date EXCLUSIVE_END = java.sql.Date.valueOf("2026-01-02");
+
         @Test
-        void shouldBindNumbersAndFullTimestamps_whenReportingNumericReadings() throws Exception {
-            useNumericValidation();
-            Timestamp entered = Timestamp.valueOf("2025-06-01 14:30:12");
-            List<Object[]> latest = java.util.Collections.singletonList(new Object[] {123, entered});
-            when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No")))
-                    .thenReturn(latest);
-            when(measurementDao.findLastEntered(any(Date.class), any(Date.class), eq("AACP")))
-                    .thenReturn(latest);
-            when(formsDao.runParameterizedNativeQuery(anyString(), any(Object[].class))).thenAnswer(call -> {
-                Object[] parameters = (Object[]) call.getRawArguments()[1];
-                assertThat(parameters).containsSubsequence("dateEntered", entered)
-                        .containsSubsequence("guideline", new BigDecimal("9"));
-                return java.util.Collections.singletonList(new Object[] {"10"});
-            });
-            RptInitializePatientsMetGuidelineCDMReport2Action action = actionForRow0("AACP", "Yes/No");
-            action.setGuidelineB(new String[] {"9"});
+        void shouldIncludeLastDayAndCountAllPatients_whenGuidelineResultsAreQualified() throws Exception {
+            renderRow("EGFR", "");
+            useNumericValidation("EGFR");
+            when(measurementDao.findLatestObservedValues(START, EXCLUSIVE_END, "EGFR", ""))
+                    .thenReturn(List.of(">90", "negative", "<0.05", "60"));
+            when(measurementDao.findLatestObservedValues(START, EXCLUSIVE_END, "EGFR", null))
+                    .thenReturn(List.of("60.01", ">90", "negative", "<0.05"));
+            var action = actionForRow0("EGFR", "");
+            action.setGuidelineB(new String[]{"60"});
 
             assertThat(action.execute()).isEqualTo("success");
-            verify(formsDao, times(2)).runParameterizedNativeQuery(anyString(), any(Object[].class));
+            assertThat(request.getAttribute("messages")).isEqualTo(List.of("(1.0/4.0) 25.0", "(2.0/4.0) 50.0"));
+            verifyNoInteractions(formsDao);
+        }
+
+        @Test
+        void shouldIncludeLastDayAndRequireExactNumbers_whenReportingAbnormalRange() throws Exception {
+            renderRow("EGFR", "");
+            useNumericValidation("EGFR");
+            request.setParameter("value(measurementTypeC0)", "EGFR");
+            request.setParameter("value(mInstrcsCheckboxC00)", "");
+            var action = new RptInitializePatientsInAbnormalRangeCDMReport2Action() {
+                @Override public String getText(String key) { return key; }
+                @Override public String getText(String key, String[] args) {
+                    return key.endsWith("msgNbOfPatientsInAbnormalRange") ? args[6] : key;
+                }
+            };
+            action.setAbnormalCheckbox(new String[]{"0"});
+            action.setStartDateC(new String[]{"2025-01-01"});
+            action.setEndDateC(new String[]{"2026-01-01"});
+            action.setLowerBound(new String[]{"9"});
+            action.setUpperBound(new String[]{"11"});
+            when(measurementDao.findLatestObservedValues(START, EXCLUSIVE_END, "EGFR", ""))
+                    .thenReturn(List.of("10", ">10", "negative", "9"));
+            when(measurementDao.findLatestObservedValues(START, EXCLUSIVE_END, "EGFR", null))
+                    .thenReturn(List.of("11", "10"));
+
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(request.getAttribute("messages")).isEqualTo(List.of("(1.0/4.0) 25.0", "(1.0/2.0) 50.0"));
+        }
+
+        @Test
+        void shouldCountLatestBloodPressureOnce_whenReportingInstructionsAndTotal() throws Exception {
+            renderRow("BP", "Sitting");
+            var action = actionForRow0("BP", "Sitting");
+            action.setGuidelineB(new String[]{"120/80"});
+            when(measurementDao.findLatestObservedValues(START, EXCLUSIVE_END, "BP", "Sitting"))
+                    .thenReturn(List.of("125/85", "N/A"));
+            when(measurementDao.findLatestObservedValues(START, EXCLUSIVE_END, "BP", null))
+                    .thenReturn(List.of("120/80", "119/82", "140/90", "N/A"));
+
+            assertThat(action.execute()).isEqualTo("success");
+            assertThat(request.getAttribute("messages")).isEqualTo(List.of("(1.0/2.0) 50.0", "(2.0/4.0) 50.0"));
+        }
+
+        @Test
+        void shouldUseNextMidnightForBothWindows_whenReportingFrequency() throws Exception {
+            when(measurementDao.findByCreateDate(START, EXCLUSIVE_END)).thenReturn(List.of(123));
+            assertThat(frequencyAction().execute()).isEqualTo("success");
+            verify(measurementDao).findByDemoNoTypeDateAndMeasuringInstruction(123, START, EXCLUSIVE_END, "AACP", "Yes/No");
         }
 
         @ParameterizedTest
         @NullSource
         @ValueSource(strings = {"", "NaN", "Infinity", "not a number"})
         void shouldRejectInvalidNumericGuideline_whenNoInstructionIsSelected(String guideline) throws Exception {
-            useNumericValidation();
+            useNumericValidation("AACP");
             RptInitializePatientsMetGuidelineCDMReport2Action action = actionForRow0("AACP", null);
             action.setGuidelineB(new String[] {guideline});
 
             assertThat(action.execute()).isEqualTo("input");
             assertThat(action.getActionErrors()).containsExactly("oscarReport.CDMReport.msgInvalidValue");
             verifyNoInteractions(formsDao);
-            verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString());
+            verify(measurementDao, never()).findLatestObservedValues(any(Date.class), any(Date.class), anyString(), any());
         }
 
         @Test
         void shouldReportInvalidDatesAndGuidelineTogether() throws Exception {
-            useNumericValidation();
+            useNumericValidation("AACP");
             RptInitializePatientsMetGuidelineCDMReport2Action action = actionForRow0("AACP", null);
             action.setGuidelineB(new String[] {"not a number"});
             action.setStartDateB(new String[] {"invalid"});
@@ -410,7 +439,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
                     "oscarReport.CDMReport.msgInvalidDate", "oscarReport.CDMReport.msgInvalidDate",
                     "oscarReport.CDMReport.msgInvalidValue");
             verifyNoInteractions(formsDao);
-            verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString());
+            verify(measurementDao, never()).findLatestObservedValues(any(Date.class), any(Date.class), anyString(), any());
         }
 
         @Test
@@ -428,7 +457,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             verify(request, times(2)).getParameter("value(mInstrcsCheckbox00)");
             verify(request, times(2)).getParameter("value(mInstrcsCheckbox01)");
             verify(request, never()).getParameter(startsWith("value(mInstrcsCheckbox02"));
-            verify(measurementDao, times(2)).findLastEntered(any(Date.class), any(Date.class), eq("AACP"), anyString());
+            verify(measurementDao, times(2)).findLatestObservedValues(any(Date.class), any(Date.class), eq("AACP"), anyString());
         }
 
         @Test
@@ -485,7 +514,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             String result = action.execute();
 
             assertThat(result).isEqualTo("none");
-            verify(measurementDao, never()).findLastEntered(any(Date.class), any(Date.class), anyString(), anyString());
+            verify(measurementDao, never()).findLatestObservedValues(any(Date.class), any(Date.class), anyString(), anyString());
             verifyNoInteractions(formsDao);
         }
 
@@ -497,8 +526,8 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
             String result = action.execute();
 
             assertThat(result).isEqualTo("success");
-            verify(measurementDao).findLastEntered(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No"));
-            verify(measurementDao).findLastEntered(any(Date.class), any(Date.class), eq("AACP"));
+            verify(measurementDao).findLatestObservedValues(any(Date.class), any(Date.class), eq("AACP"), eq("Yes/No"));
+            verify(measurementDao).findLatestObservedValues(any(Date.class), any(Date.class), eq("AACP"), isNull());
         }
     }
 
@@ -517,7 +546,7 @@ class RptInitializePatientsMetGuidelineCDMReport2ActionUnitTest extends CarlosUn
 
         @Override
         public String getText(String key, String[] args) {
-            return key;
+            return key.endsWith("msgNbOfPatientsMetGuideline") ? args[4] : key;
         }
     }
 }
