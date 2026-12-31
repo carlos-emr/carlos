@@ -20336,7 +20336,7 @@
       ],
       "timeoutSec": 180,
       "fixtures": "Owned FAKE- patient with one owned drug row and one owned measurement row, plus two custom authzReadFixture roles/logins (lab-only without _rx; lab+rx with _rx); cleanup deletes drug, measurement, logins, roles, and owned patient.",
-      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on ChartMeds, rxincl, and actualLab-with-drug endpoints while non-med actualLab succeeds; user with _rx sees picker and medication graph PNG."
+      "notes": "#6325, #6322: user without _rx opens ViewLabValuesGraph without medication picker or drug overlay and receives HTTP 403 on the medication graph and on the lab graph with drugs while the lab graph without drugs succeeds; user with _rx sees picker and medication graph PNG."
     },
     {
       "name": "lab-unlink-archive-measurements",

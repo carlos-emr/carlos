@@ -14,3 +14,5 @@ encounter/oscarMeasurements/RemoveMeasurementMap|encounter/oscarMeasurements/Add
 encounter/oscarMeasurements/RemapMeasurementMap	*	*	. && ^status 200->400$	Dnew-chart-2	a replacement without one of its fields
 # Dnew-chart-3, follow-up measurement
 oscarMeasurement/AddShortMeasurement	*	*	. && ^status (?:200|403)->400$	Dnew-chart-3	without a type, a value or patients
+# Dnew-chart-4, graphs
+encounter/GraphMeasurements	*	*	. && ^status \d+->400$	Dnew-chart-4	a request with method, or without a type

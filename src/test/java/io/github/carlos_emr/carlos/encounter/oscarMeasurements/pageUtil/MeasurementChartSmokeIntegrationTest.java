@@ -61,7 +61,7 @@ class MeasurementChartSmokeIntegrationTest {
         secondaryCollection.addSeries(secondary);
         MeasurementChart chart = MeasurementChart.lines("Synthetic chart", "Days", "kg", collection)
                 .withSecondAxis("C", secondaryCollection)
-                .withGreenReferenceRanges("Reference Range", List.of(new MeasurementChart.ReferenceRange(Instant.ofEpochMilli(1_700_000_000_000L), 55, 70)))
+                .withReferenceRanges("Normal Reference Range", List.of(new MeasurementChart.ReferenceRange(Instant.ofEpochMilli(1_700_000_000_000L), 55, 70)))
                 .withMedications(List.of(Map.of("name", "Synthetic medication", "start", 1_699_900_000_000L, "end", 1_700_100_000_000L)));
         Path project = projectRoot();
         var context = new MockServletContext(project.resolve("src/main/webapp").toUri().toString(), new FileSystemResourceLoader());
@@ -77,14 +77,14 @@ class MeasurementChartSmokeIntegrationTest {
                 assertThat(image.getWidth()).isEqualTo(1000);
                 assertThat(image.getHeight()).isEqualTo(600);
                 // Count pixels by relative colour strength so JPEG compression does not hide the
-                // thin red measurement line or the thin green reference range against the gray plot.
+                // thin red measurement line or the thin blue reference range against the gray plot.
                 int seriesPixels = 0, referencePixels = 0, medicationPixels = 0;
                 for (int x = 40; x < 980; x++) for (int y = 80; y < 580; y++) {
                     int rgb = image.getRGB(x, y);
                     int red = (rgb >>> 16) & 255, green = (rgb >>> 8) & 255, blue = rgb & 255;
                     if (y < 380 && red > green + 25 && red > blue + 25) seriesPixels++;
-                    if (y < 380 && green > red + 25 && green > blue + 25) referencePixels++;
-                    if (y > 450 && blue > red + 30 && blue > green + 15) medicationPixels++;
+                    if (y < 380 && blue > red + 25 && blue > green + 25) referencePixels++;
+                    if (y > 450 && green > red + 30 && green > blue + 30) medicationPixels++;
                 }
                 assertThat(seriesPixels).as("measurement series in %s", format).isGreaterThan(100);
                 assertThat(referencePixels).as("reference range in %s", format).isGreaterThan(100);

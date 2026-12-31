@@ -1,256 +1,215 @@
-/**
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+/*
+ * Copyright (c) 2026 CARLOS EMR Project. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.OutputStream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.Mock;
 import org.mockito.MockedStatic;
-import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.util.UriComponents;
+import org.springframework.web.util.UriComponentsBuilder;
+
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.eform.util.BrowserChartRenderer;
+import io.github.carlos_emr.carlos.eform.util.ChartRenderFailure;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
- * Unit tests for {@link MeasurementGraphController} logout redirect short-circuiting.
+ * The pictures of a patient's values: who gets which, and what the browser gets when one cannot be drawn.
+ *
+ * @since 2026-12-29
  */
-@ExtendWith(MockitoExtension.class)
-@DisplayName("MeasurementGraphController logout redirect")
 @Tag("unit")
-@Tag("clinical")
+@Tag("measurement")
+@DisplayName("MeasurementGraphController")
 class MeasurementGraphControllerUnitTest extends CarlosUnitTestBase {
 
-    @Mock
-    private SecurityInfoManager securityInfoManager;
+    private static final String READINGS = "/encounter/GraphMeasurements?type=WT";
+    private static final String MEDICATIONS = "/encounter/GraphMeasurementsMedications?drug=FAKE1";
+    private static final String LAB =
+            "/encounter/GraphMeasurementsLabResults?labType=HL7&identifier=NULL&testName=FAKE";
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G'};
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0.1", "100", "-5.25", "0"})
-    void shouldPreserveExactNumericResults_forNumericInput(String result) {
-        assertThat(MeasurementGraphController.numericResult(result)).isEqualTo(result);
-    }
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final MeasurementChartLoader charts = mock(MeasurementChartLoader.class);
+    private PageServletFixture pages;
+    private MockedStatic<BrowserChartRenderer> renderer;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        request.setContextPath("/carlos");
-        response = new MockHttpServletResponse();
+        pages = PageServletFixture.with(rights, MeasurementGraphController.class,
+                () -> new MeasurementGraphController(rights, charts));
+        when(rights.hasPrivilege(any(), anyString(), eq("r"), eq("101"))).thenReturn(true);
+        when(rights.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(true);
+        renderer = mockStatic(BrowserChartRenderer.class);
+        renderer.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
+                .thenAnswer(call -> {
+                    call.<OutputStream>getArgument(1).write(PNG);
+                    return null;
+                });
+    }
 
-        registerMock(SecurityInfoManager.class, securityInfoManager);
+    @AfterEach
+    void tearDown() {
+        renderer.close();
+        pages.close();
     }
 
     @Test
-    @DisplayName("should return NONE when graph session is unauthenticated")
-    void shouldReturnNone_whenGraphSessionUnauthenticated() throws Exception {
-        MeasurementGraphController action = newController(MeasurementGraphController.class);
+    void shouldSendThePicture_ofEachKindOfChart() throws Exception {
+        assertPicture(send(READINGS));
+        verify(charts).measurements(any(), eq(101), eq("WT"), isNull());
 
-        String result = action.execute(request, response);
+        assertPicture(send(READINGS + "&type2=HT"));
+        verify(charts).measurements(any(), eq(101), eq("WT"), eq("HT"));
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/logoutPage");
-        verify(securityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), anyString());
-        assertThat(response.getContentType()).isNull();
+        assertPicture(send(MEDICATIONS + "&drug=FAKE2&timeline=v1"));
+        verify(charts).medications(any(), eq(101), eq(new String[]{"FAKE1", "FAKE2"}), eq("v1"));
+
+        assertPicture(send(LAB));
+        verify(charts).labResults(any(), eq(101), eq("HL7"), eq("NULL"), eq("FAKE"));
+
+        assertPicture(send(LAB + "&drug=FAKE1"));
+        verify(charts).labResultsWithMedications(any(), eq(101), eq("HL7"), eq("NULL"), eq("FAKE"),
+                eq(new String[]{"FAKE1"}));
+    }
+
+    private static void assertPicture(MockHttpServletResponse response) {
+        // The page servlet names UTF-8 for every answer.
+        assertThat(response.getContentType()).isEqualTo("image/png;charset=UTF-8");
+        assertThat(response.getContentLength()).isEqualTo(PNG.length);
+        assertThat(response.getContentAsByteArray()).isEqualTo(PNG);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"actualLab", "lab", "ChartMeds", ""})
-    @DisplayName("should refuse a locked patient's graph before drawing any of the patient's data")
-    void shouldRefuseGraph_whenPatientRecordIsLocked(String method) {
-        LoggedInInfo user = new LoggedInInfo();
-        request.getSession().setAttribute("userrole", "doctor");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        request.setParameter("demographic_no", "42");
-        if (!method.isEmpty()) request.setParameter("method", method);
-        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), anyString()))
-                .thenReturn(true);
-        org.mockito.Mockito.when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq(42)))
-                .thenReturn(false);
-        try (MockedStatic<io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString> names =
-                     mockStatic(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString.class)) {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> newController(MeasurementGraphController.class).execute(request, response))
-                    .isInstanceOf(SecurityException.class);
-            names.verifyNoInteractions();
-        }
-        assertThat(response.getContentType()).isNull();
+    @CsvSource({READINGS + ", _measurement", MEDICATIONS + ", _measurement", MEDICATIONS + ", _rx",
+            LAB + ", _measurement", LAB + ", _lab", LAB + "&drug=FAKE1, _rx"})
+    void shouldRefuseAChart_withoutTheRightToWhatItShows(String address, String missing) throws Exception {
+        when(rights.hasPrivilege(any(), eq(missing), any(), any())).thenReturn(false);
+
+        assertThat(send(address).getStatus()).isEqualTo(403);
+        verifyNoInteractions(charts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {READINGS, LAB})
+    void shouldNotAskForPrescriptions_whenAChartShowsNone(String address) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_rx"), any(), any())).thenReturn(false);
+
+        assertPicture(send(address));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {READINGS, MEDICATIONS, LAB})
+    void shouldReadNothing_fromALockedRecord(String address) throws Exception {
+        when(rights.isAllowedAccessToPatientRecord(any(), eq(101))).thenReturn(false);
+
+        assertThat(send(address).getStatus()).isEqualTo(403);
+        verifyNoInteractions(charts);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "&demographicNo=101&demographic_no=202", "&demographicNo=abc"})
+    void shouldAnswer400_withoutOneValidPatient(String patient) throws Exception {
+        assertThat(pages.send(request(READINGS + patient)).getStatus()).isEqualTo(400);
+
+        verify(rights, never()).hasPrivilege(any(), any(), any(), any());
+        verifyNoInteractions(charts);
+    }
+
+    @ParameterizedTest(name = "{0} drugs: {1} pixels")
+    @CsvSource({"0, 600", "20, 600", "21, 630", "25, 750"})
+    void shouldMakeThePictureHigher_whenTheMedicationsNeedTheRoom(int drugs, int height) throws Exception {
+        assertPicture(send("/encounter/GraphMeasurementsMedications?timeline=v1" + "&drug=FAKE".repeat(drugs)));
+
+        renderer.verify(() -> BrowserChartRenderer.write(any(), any(), any(), eq(1000), eq(height), eq("png")));
+    }
+
+    @Test
+    void shouldAnswerOnlyAStatus_whenAnImageOfAPageCannotBeDrawn() throws Exception {
+        rendererFails(new ChartRenderFailure(ChartRenderFailure.Reason.UNAVAILABLE, "FAKE"));
+
+        MockHttpServletResponse response = send(READINGS);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentType()).isNotEqualTo("image/png");
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
 
-    /** A signed-in user who may read this patient's measurements and labs, and the prescriptions only when asked. */
-    private void signInWithRx(boolean mayReadRx, String method, String... drugs) {
-        LoggedInInfo user = new LoggedInInfo();
-        request.getSession().setAttribute("userrole", "doctor");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        request.setParameter("demographic_no", "42");
-        if (method != null) request.setParameter("method", method);
-        if (drugs.length > 0) request.setParameter("drug", drugs);
-        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), anyString()))
-                .thenReturn(true);
-        org.mockito.Mockito.lenient().when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class),
-                org.mockito.ArgumentMatchers.eq("_rx"), anyString(), anyString())).thenReturn(mayReadRx);
-        org.mockito.Mockito.lenient().when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class),
-                org.mockito.ArgumentMatchers.eq(42))).thenReturn(true);
+    @Test
+    void shouldSayWhatIsWrong_whenAGraphInItsOwnWindowCannotBeDrawn() throws Exception {
+        when(charts.measurements(any(), anyInt(), any(), any())).thenThrow(
+                new GraphDataException(GraphDataException.Problem.NO_DATE, "Weight", "FAKE"));
+        MockHttpServletRequest request = request(READINGS + "&demographicNo=101");
+        request.addHeader("Sec-Fetch-Dest", "document");
+
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(response.getContentType()).startsWith("text/html");
+        assertThat(response.getContentAsString()).contains("a stored Weight value has no date").doesNotContain("101");
     }
 
-    /** Runs the graph and returns what stopped it: the refusal, or the sentinel thrown by the first patient-data read. */
-    private Throwable runGraph() {
-        try (MockedStatic<io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString> names =
-                     mockStatic(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString.class)) {
-            names.when(io.github.carlos_emr.carlos.demographic.data.DemographicNameAgeString::getInstance)
-                    .thenThrow(new IllegalStateException("past the gate"));
-            return org.assertj.core.api.Assertions.catchThrowable(() -> newController(MeasurementGraphController.class).execute(request, response));
+    @Test
+    void shouldLogTheKindOfFailure_withoutItsText() throws Exception {
+        rendererFails(new IllegalStateException("FAKE clinical value"));
+
+        try (LogCapture logs = LogCapture.forLogger(MeasurementGraphController.class)) {
+            assertThat(send(READINGS).getStatus()).isEqualTo(500);
+            assertThat(logs.messages()).singleElement().asString()
+                    .contains("INTERNAL_ERROR", "IllegalStateException").doesNotContain("FAKE clinical value");
+            assertThat(logs.events()).allSatisfy(event -> assertThat(event.getThrown()).isNull());
         }
     }
 
-    @ParameterizedTest
-    @CsvSource({"ChartMeds,", "rxincl,", "rxincl,1234", "actualLab,1234"})
-    @DisplayName("should refuse a medication graph without the prescription read right, before any patient data is read")
-    void shouldRefuseMedicationGraph_whenRxReadIsMissing(String method, String drug) {
-        if (drug == null) signInWithRx(false, method); else signInWithRx(false, method, drug);
-
-        Throwable stopped = runGraph();
-
-        assertThat(stopped).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_rx)");
-        verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("_rx"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("42"));
-        assertThat(response.getContentType()).isNull();
-        assertThat(response.getContentAsByteArray()).isEmpty();
+    private void rendererFails(Exception failure) {
+        renderer.when(() -> BrowserChartRenderer.write(any(), any(), any(), anyInt(), anyInt(), anyString()))
+                .thenThrow(failure);
     }
 
-    @ParameterizedTest
-    @CsvSource({"ChartMeds,", "rxincl,", "rxincl,1234", "actualLab,1234"})
-    @DisplayName("should go on to read the patient's data for a medication graph when the prescription read right is held")
-    void shouldGoOnToDrawMedicationGraph_whenRxReadIsHeld(String method, String drug) {
-        if (drug == null) signInWithRx(true, method); else signInWithRx(true, method, drug);
-
-        Throwable stopped = runGraph();
-
-        assertThat(stopped).isInstanceOf(IllegalStateException.class).hasMessage("past the gate");
-        verify(securityInfoManager).hasPrivilege(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("_rx"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("42"));
+    private MockHttpServletResponse send(String address) throws Exception {
+        return pages.send(request(address + "&demographicNo=101"));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"", "inclRef", "lab", "labRef", "actualLab"})
-    @DisplayName("should draw a graph without medications from the measurement right alone, never asking about prescriptions")
-    void shouldNotAskForRx_whenTheGraphHasNoMedications(String method) {
-        signInWithRx(false, method.isEmpty() ? null : method);
-
-        Throwable stopped = runGraph();
-
-        assertThat(stopped).isInstanceOf(IllegalStateException.class).hasMessage("past the gate");
-        verify(securityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), org.mockito.ArgumentMatchers.eq("_rx"),
-                anyString(), anyString());
-    }
-
-    @Test
-    @DisplayName("should name exactly the medication graph methods as drawing prescriptions")
-    void shouldNameTheMedicationGraphMethods_whenAskedWhichDrawPrescriptions() {
-        assertThat(MeasurementGraphController.drawsMedications("ChartMeds", null)).isTrue();
-        assertThat(MeasurementGraphController.drawsMedications("rxincl", null)).isTrue();
-        assertThat(MeasurementGraphController.drawsMedications("actualLab", new String[] {"1234"})).isTrue();
-        assertThat(MeasurementGraphController.drawsMedications("actualLab", null)).isFalse();
-        for (String method : new String[] {null, "", "inclRef", "lab", "labRef", "other"}) {
-            assertThat(MeasurementGraphController.drawsMedications(method, new String[] {"1234"})).as(String.valueOf(method)).isFalse();
-        }
-    }
-
-    @ParameterizedTest
-    @CsvSource({"<0.1,0.1", ">100,100", "<=5,5", ">=10,10", "≤5,5", "≥10,10",
-            "5 mmol/L,5", "5%,5", "'1,234',1234", "+5.2,5.2", "H 7.4,7.4", "2+,2",
-            "l  3.1,3.1", "< 5,5", "H >= 60 mL/min,60", "5 µmol/L,5", "'12,345,678',12345678",
-            "'1,234.5 g/L',1234.5", "3 +,3", "-.5,-.5", "5.,5.", "5 𐐀/L,5"})
-    @DisplayName("should plot the number in a qualified result, as OSCAR 19 does")
-    void shouldPlotTheNumberOfAQualifiedResult_inNumericSeries(String value, String plotted) {
-        assertThat(MeasurementGraphController.numericResult(value)).isEqualTo(plotted);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"Negative", "Pending", "NaN", "Infinity", "+", "-", ".", "+.", "5..2", "3-5",
-            "1:160", "1:40", "12abc34", "2026/10/09", "1e3", "1e-3", "120/80", "0,500", "01,234", "1,23",
-            "h5", "H", "H <", "<<5", "= 5", "1,2345", "1234,567", "1,234,", "5 /L", "5++", "5 mg (repeat)",
-            "4.5 (repeat)", "5 mg 2", "\u20035", "\u0661 mg", "5 mg\tL"})
-    @org.junit.jupiter.params.provider.NullAndEmptySource
-    @DisplayName("should leave out a result that holds no single number")
-    void shouldExcludeResultsWithoutOneNumber_fromNumericSeries(String value) {
-        assertThat(MeasurementGraphController.numericResult(value)).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "-5.2", ".5", "137", "145", "5.7"})
-    void shouldPreservePlainNumbers_inNumericSeries(String value) {
-        assertThat(MeasurementGraphController.numericResult("  " + value + "  ")).isEqualTo(value);
-    }
-
-    @Test
-    void shouldExcludeLongMalformedAndOverflowValues_fromNumericSeries() {
-        assertThat(MeasurementGraphController.numericResult("1".repeat(1000000) + "x")).isNull();
-        assertThat(MeasurementGraphController.numericResult("1".repeat(10000))).isNull();
-        assertThat(MeasurementGraphController.numericResult("9".repeat(400))).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"", ".0", "H", "5 mg"})
-    @DisplayName("should read a value padded to the length limit in one pass")
-    void shouldRejectPaddedValuesWithTrailingText_atTheLengthLimit(String prefix) {
-        String padded = prefix + " ".repeat(1023 - prefix.length());
-
-        assertThat(MeasurementGraphController.numericResult(padded + "!")).isNull();
-        assertThat(MeasurementGraphController.numericResult(padded + " "))
-                .isEqualTo(MeasurementGraphController.numericResult(prefix));
-    }
-
-    @Test
-    void shouldHandleNearLimitWhitespace_withoutBacktrackingOrChangingQualifiedValues() {
-        org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(2), () -> {
-            String spaces = " ".repeat(1000);
-            assertThat(MeasurementGraphController.numericResult(spaces + "!")).isNull();
-            assertThat(MeasurementGraphController.numericResult(".0" + spaces + "!")).isNull();
-            assertThat(MeasurementGraphController.numericResult(".0 mmol" + spaces + "!")).isNull();
-            assertThat(MeasurementGraphController.numericResult(spaces + "5")).isEqualTo("5");
-            assertThat(MeasurementGraphController.numericResult("5 mmol" + spaces)).isEqualTo("5");
-            assertThat(MeasurementGraphController.numericResult(" \tH \t<= \t+1,234.5 \tmmol/L \n"))
-                    .isEqualTo("1234.5");
-        });
+    private MockHttpServletRequest request(String address) {
+        UriComponents parts = UriComponentsBuilder.fromUriString(address).build();
+        MockHttpServletRequest request = pages.signedIn("GET", parts.getPath());
+        parts.getQueryParams().forEach((name, values) -> request.addParameter(name, values.toArray(String[]::new)));
+        return request;
     }
 }

@@ -20976,7 +20976,8 @@
       "reason": "Pins invalid stored values (non-two-part blood pressure, unreadable collection date, prescription without start date) being raised as GraphDataException and answered as a 422 graph page naming the problem (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePageUnitTest.java"
       ],
       "checks": [
@@ -20991,7 +20992,8 @@
       "reason": "Pins a failed graph answering an image load with the bare status and a window load with a short localized page carrying the same status, the right message per failure class and CARLOS error-page styling (#5853).",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/GraphFailurePageUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -21004,9 +21006,9 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphController.java": {
       "reason": "Pins the measurement graph action answering 503/422/500 through the failure page, sending image headers only after a successful render, refusing raw lab sources without lab read, and drawing charts with reference ranges, daily replacement and medication rows correctly (#5853).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphErrorResponseUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphChartMedsHeightUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementGraphControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartLoaderUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/pageUtil/MeasurementChartDataUnitTest.java"
       ],
       "checks": [
         "java-all"

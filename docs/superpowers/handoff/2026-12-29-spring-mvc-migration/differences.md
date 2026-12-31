@@ -259,6 +259,8 @@ Dnew-chart-2. The pages for the mapping of laboratory codes to LOINC codes took 
 
 Dnew-chart-3. `/oscarMeasurement/AddShortMeasurement` without a type or a value answered 200 with an empty body and stored nothing, and without patients 403. All three answer 400. `method=addMeasurements`, which no page or script sends, is gone. `FollowupMeasurementControllerUnitTest`.
 
+Dnew-chart-4. `/encounter/GraphMeasurements` draws the readings of one or two types and answers 400 to any `method`. The medication chart and the chart of a laboratory test have the addresses `GraphMeasurementsMedications` and `GraphMeasurementsLabResults`. The charts `inclRef`, `rxincl`, `lab` and `labRef` are gone; no page linked to them. All three addresses take GET only, and a chart without a type or a test answers 400 instead of an empty picture. The rights are the same, and a locked record is refused before its name is read. `MeasurementGraphControllerUnitTest`, `MeasurementChartLoaderUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
