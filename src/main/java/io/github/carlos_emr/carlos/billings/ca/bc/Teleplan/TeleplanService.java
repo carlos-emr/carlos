@@ -37,6 +37,7 @@ import java.util.OptionalInt;
 
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.io.IOException;
 
 /**
  * @author jay
@@ -51,18 +52,7 @@ public class TeleplanService {
     }
 
 
-    ////////
-//     public int findExpectedSequenceNumber(){
-//        //TETA-022 SEQ NUMBER ERROR. EXPECTED: 0262113 LAST COMMITTED:0262112
-//        String errormsg = "TETA-022 SEQ NUMBER ERROR. EXPECTED: 0262113 LAST COMMITTED:0262112";
-//        int i = errormsg.lastIndexOf("COMMITTED:");
-//        log.debug(i);
-//        log.debug(errormsg.substring(i+10));
-//        return i;
-//    }
-
-
-    public TeleplanAPI getTeleplanAPI(String username, String password) throws Exception {
+    public TeleplanAPI getTeleplanAPI(String username, String password) throws TeleplanLogOnException {
         return loggedIn(new TeleplanAPI(), username, password);
     }
 
@@ -71,7 +61,7 @@ public class TeleplanService {
      * is cancelled once {@link TeleplanAPI#SEND_EXCHANGE_DEADLINE} has passed, so the upload cannot still be running
      * when its record is taken as over and Send again is offered.
      */
-    public TeleplanAPI getTeleplanAPIForSend(String username, String password) throws Exception {
+    public TeleplanAPI getTeleplanAPIForSend(String username, String password) throws TeleplanLogOnException {
         return loggedIn(new TeleplanAPI(TeleplanAPI.SEND_EXCHANGE_DEADLINE), username, password);
     }
 
@@ -91,13 +81,12 @@ public class TeleplanService {
     }
 
 
-    //////
-    public static int findExpectedSequenceNumber(String errormsg) throws Exception {
+    public static int findExpectedSequenceNumber(String errormsg) {
         //TETA-022 SEQ NUMBER ERROR. EXPECTED: 0262113 LAST COMMITTED:0262112
-        log.debug("WORKING FROM ERROR MSG " + errormsg);
+        log.debug("WORKING FROM ERROR MSG {}", errormsg);
         int i = errormsg.lastIndexOf("COMMITTED:");
         if (i == -1) {
-            throw new Exception("Unexpected message " + errormsg);
+            throw new IllegalStateException("Unexpected message " + errormsg);
         }
         String numStr = errormsg.substring(i + 10);
         return Integer.parseInt(numStr);
@@ -113,9 +102,9 @@ public class TeleplanService {
      * @return the sequence number, or empty when Teleplan did not answer the probe: no reply with a result came (the
      *     request failed, or Teleplan redirected it, which is not followed). The caller must then keep the stored
      *     sequence as it is.
-     * @throws Exception when Teleplan answered with a message that names no last committed number
+     * @throws IllegalStateException when Teleplan answered with a message that names no last committed number
      */
-    public OptionalInt getSequenceNumber(TeleplanAPI tAPI, String datacenter) throws Exception {
+    public OptionalInt getSequenceNumber(TeleplanAPI tAPI, String datacenter) throws IOException {
 
         String e = "VS1" + datacenter + "9999999V6242OSCAR_MCMASTER           V1.1      20030930OSCAR MCMASTER                          (905) 575-1300                                                                                   ";
 
@@ -134,7 +123,7 @@ public class TeleplanService {
             log.warn("Teleplan did not answer the sequence number probe; the stored sequence is kept");
             return OptionalInt.empty();
         }
-        log.debug(tr.toString());
+        log.debug("Reply to the sequence number probe: {}", tr);
 
         if (tr.isSuccess()) {
             return OptionalInt.of(0);  // what are the chances!

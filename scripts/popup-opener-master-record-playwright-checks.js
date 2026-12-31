@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ Edit ▸ Referral Doctor "Search #"
  * (billing/CA/ON/ViewSearchRefDoc) ▸ pick ▸ Update Record; Master Record ▸ Other
- * Contacts ▸ Manage Contacts (demographic/Contact?method=manage) ▸ [Add] personal and
+ * Contacts ▸ Manage Contacts (demographic/Contact) ▸ [Add] personal and
  * professional rows ▸ Search: patient (demographic/DemographicSearchChoosePatient caisi mode),
  * external contact (ViewContactSearch), provider (ViewReceptionistFindProvider
  * custom mode), professional specialist (ViewProfessionalSpecialistSearch) ▸ Submit.
@@ -164,7 +164,7 @@ async function workflow(s) {
   };
 
   await s.step('Manage Contacts opens from the Master Record with empty personal and professional lists', async () => {
-    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?method=manage').first(), 'manage-contacts');
+    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?demographic_no=').first(), 'manage-contacts');
     await contacts.locator('form#contactForm').waitFor();
     h.assert(await contacts.locator('#contact_container > *').count() === 0
       && await contacts.locator('#procontact_container > *').count() === 0, 'Manage Contacts opened with rows for a patient that has none');
@@ -216,7 +216,7 @@ async function workflow(s) {
   // first; this step tries all three and names each one that fails.
   await s.step('Specialist, professional-contact and Referral Doctor pickers each hand the pick back and it saves', async () => {
     const failures = [];
-    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?method=manage').first(), 'manage-contacts-2');
+    contacts = await s.popup(master, masterRecordLink(master, '/demographic/Contact?demographic_no=').first(), 'manage-contacts-2');
     await contacts.locator('form#contactForm').waitFor();
     const specialistRow = await addRow('procontact');
     await contacts.locator(`[name="${specialistRow}.type"]`).selectOption('3');

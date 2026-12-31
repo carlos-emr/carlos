@@ -11,6 +11,13 @@ const {csrfTokenPresent} = require('./lib/playwright-ui');
 
 const TYPES = [['72892002', 'Normal'], ['47200007', 'High Risk'], ['16356006', 'Multiple'], ['34801009', 'Ectopic']];
 const GATES = ['_pregnancy', '_newCasemgmt.pregnancy'];
+const OPERATIONS = {list: '', new: 'New', edit: 'Edit', create: 'Create', complete: 'Complete'};
+
+/** The address of an operation, from that of the pregnancy history. */
+function addressOf(history, operation) {
+  assert(operation in OPERATIONS, `Unknown pregnancy operation ${operation}`);
+  return `${history}${OPERATIONS[operation]}`;
+}
 
 function grantPregnancyModule({sql, provider, cleanup}) {
   const owner = sqlString(provider);
@@ -38,9 +45,9 @@ function grantPregnancyModule({sql, provider, cleanup}) {
 
 function isPregnancyPost(response, target, patient, operation) {
   const request = response.request();
-  if (request.method() !== 'POST' || new URL(response.url()).pathname !== new URL(target).pathname) return false;
-  const body = new URLSearchParams(request.postData() || '');
-  return body.get('demographicNo') === String(patient) && body.get('method') === operation;
+  if (request.method() !== 'POST'
+    || new URL(response.url()).pathname !== new URL(addressOf(target, operation)).pathname) return false;
+  return new URLSearchParams(request.postData() || '').get('demographicNo') === String(patient);
 }
 
 function assertPregnancyRedirect(response, target, patient) {
@@ -51,7 +58,7 @@ function assertPregnancyRedirect(response, target, patient) {
   const route = new URL(target);
   assert(redirect.origin === route.origin && redirect.pathname === route.pathname
     && redirect.searchParams.get('demographicNo') === String(patient) && redirect.searchParams.get('saved') === 'true'
-    && !redirect.searchParams.has('method'), 'Pregnancy redirect is not the own-patient read-only history');
+    && redirect.searchParams.size === 2, 'Pregnancy redirect is not the own-patient read-only history');
 }
 
 async function withPatientPrivilege(s, object, privilege, operation) {
@@ -120,8 +127,9 @@ async function workflow(s) {
     csrf = await popup.locator('input[type="hidden"]').evaluateAll(fields => Object.fromEntries(fields
       .filter(field => /csrf/i.test(field.name)).map(field => [field.name, field.value])));
     assert(Object.keys(csrf).length === 1 && Object.values(csrf)[0], 'Pregnancy form has no usable CSRF token');
-    target = await popup.locator('form').getAttribute('action');
-    target = new URL(target, popup.url()).href;
+    const action = new URL(await popup.locator('form').getAttribute('action'), popup.url()).href;
+    assert(/\/Pregnancy(?:Create|Complete)$/.test(action), 'Pregnancy form does not send to an address that writes');
+    target = action.replace(/(?:Create|Complete)$/, '');
   }
   async function save(operation, label) {
     await captureToken();
@@ -150,7 +158,7 @@ async function workflow(s) {
     chart = await s.chart();
     patientsBefore = patientRows();
     const before = snapshot();
-    popup = await s.popup(chart, chart.locator('#pregnancy h3 a[onclick*="method=list"]').first(), 'pregnancy-list');
+    popup = await s.popup(chart, chart.locator('#pregnancy h3 a[onclick*="/Pregnancy?demographicNo="]').first(), 'pregnancy-list');
     await popup.getByRole('heading', {name: 'Pregnancy history', exact: true}).waitFor();
     await popup.reload();
     assert(JSON.stringify(snapshot()) === JSON.stringify(before), 'Pregnancy history GET wrote an episode');
@@ -194,7 +202,7 @@ async function workflow(s) {
   });
   await s.step('repeated create submissions redirect without changing the current episode', async () => {
     const before = snapshot();
-    const replies = await Promise.all([1, 2].map(() => s.context.request.post(target, {form: createSubmission, maxRedirects: 0})));
+    const replies = await Promise.all([1, 2].map(() => s.context.request.post(addressOf(target, 'create'), {form: createSubmission, maxRedirects: 0})));
     for (const reply of replies) {
       assertPregnancyRedirect(reply, target, patient);
       await reply.body();
@@ -222,7 +230,7 @@ async function workflow(s) {
   });
   await s.step('old create form cannot start another pregnancy after completion', async () => {
     const before = snapshot();
-    const reply = await s.context.request.post(target, {form: createSubmission, maxRedirects: 0});
+    const reply = await s.context.request.post(addressOf(target, 'create'), {form: createSubmission, maxRedirects: 0});
     assertPregnancyRedirect(reply, target, patient);
     await reply.body();
     assert(JSON.stringify(snapshot()) === JSON.stringify(before), 'Old create form started another pregnancy after completion');
@@ -230,12 +238,13 @@ async function workflow(s) {
   });
   await s.step('GET mutations, malformed dates, legacy handlers and stale completion are rejected without writes', async () => {
     const before = snapshot();
-    const probe = async (method, data, status, verb = 'post') => {
-      const payload = {...csrf, demographicNo: patient, method, ...data};
+    const probe = async (operation, data, status, verb = 'post') => {
+      const payload = {...csrf, demographicNo: patient, ...data};
+      const address = addressOf(target, operation);
       const response = verb === 'get'
-        ? await s.context.request.get(target, {params: payload})
-        : await s.context.request.post(target, {form: payload});
-      assert(response.status() === status, `Pregnancy ${method} probe did not return ${status}`);
+        ? await s.context.request.get(address, {params: payload})
+        : await s.context.request.post(address, {form: payload});
+      assert(response.status() === status, `Pregnancy ${operation} probe did not return ${status}`);
       await response.body();
       assert(JSON.stringify(snapshot()) === JSON.stringify(before), 'Rejected pregnancy request changed clinical rows');
     };
@@ -243,7 +252,8 @@ async function workflow(s) {
     await probe('complete', {episodeId: id, endDate: '2026-02-03'}, 405, 'get');
     await probe('create', {code: '47200007', startDate: '2026-02-30'}, 400);
     await probe('complete', {episodeId: id, endDate: '2026-02-03', notes: 'Overwritten'}, 409);
-    await probe('saveMeasurementAjax', {}, 400);
+    await probe('list', {method: 'saveMeasurementAjax'}, 400, 'get');
+    await probe('list', {method: 'saveMeasurementAjax'}, 405);
     await probe('list', {demographicNo: 'bad'}, 400, 'get');
     await probe('edit', {episodeId: id, demographic_no: other}, 400, 'get');
     patientsUnchanged();
@@ -251,9 +261,9 @@ async function workflow(s) {
   await s.step('another owned patient episode cannot be read or completed through this chart', async () => {
     const before = snapshot();
     const otherBefore = otherRows();
-    const read = await s.context.request.get(target, {params: {method: 'edit', demographicNo: patient, episodeId: foreignEpisode}});
+    const read = await s.context.request.get(addressOf(target, 'edit'), {params: {demographicNo: patient, episodeId: foreignEpisode}});
     assert(read.status() === 404 && !(await read.text()).includes(otherMarker), 'Foreign pregnancy episode was exposed');
-    const write = await s.context.request.post(target, {form: {...csrf, method: 'complete', demographicNo: patient,
+    const write = await s.context.request.post(addressOf(target, 'complete'), {form: {...csrf, demographicNo: patient,
       episodeId: foreignEpisode, endDate: '2026-02-03', notes: 'Forged completion'}});
     assert(write.status() === 404, 'Foreign pregnancy completion was not refused');
     await write.body();
@@ -265,10 +275,10 @@ async function workflow(s) {
     const before = snapshot();
     const otherBefore = otherRows();
     await withPatientPrivilege(s, `_pregnancy$${patient}`, 'r', async () => {
-      const read = await s.context.request.get(target, {params: {method: 'list', demographicNo: patient}});
+      const read = await s.context.request.get(target, {params: {demographicNo: patient}});
       assert(read.status() === 200 && (await read.text()).includes('Pregnancy history'), 'Read-only pregnancy history is unavailable');
-      for (const method of ['create', 'complete']) {
-        const response = await s.context.request.post(target, {form: {...csrf, method, demographicNo: patient,
+      for (const operation of ['create', 'complete']) {
+        const response = await s.context.request.post(addressOf(target, operation), {form: {...csrf, demographicNo: patient,
           episodeId: id, code: '47200007', startDate: '2026-01-02', endDate: '2026-02-03', notes: 'Denied write'}});
         assert(response.status() === 403 && (await response.text()).includes('insufficient privileges'),
           'Read-only pregnancy write was not denied by the routed authorization check');
@@ -282,9 +292,9 @@ async function workflow(s) {
     const before = snapshot();
     const otherBefore = otherRows();
     await withPatientPrivilege(s, `_demographic$${patient}`, 'o', async () => {
-      const read = await s.context.request.get(target, {params: {method: 'edit', demographicNo: patient, episodeId: id}});
+      const read = await s.context.request.get(addressOf(target, 'edit'), {params: {demographicNo: patient, episodeId: id}});
       assert(read.status() === 403 && !(await read.text()).includes(literalNotes), 'Restricted pregnancy episode was exposed');
-      const write = await s.context.request.post(target, {form: {...csrf, method: 'create', demographicNo: patient,
+      const write = await s.context.request.post(addressOf(target, 'create'), {form: {...csrf, demographicNo: patient,
         code: '47200007', startDate: '2026-01-02', notes: 'Denied write'}});
       assert(write.status() === 403 && (await write.text()).includes('insufficient privileges'),
         'Individual chart restriction did not deny the routed pregnancy write');

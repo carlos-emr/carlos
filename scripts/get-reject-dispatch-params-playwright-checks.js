@@ -7,8 +7,8 @@
  * the `method` value names one. These routes do neither, so until #3394 a GET (which CSRFGuard
  * never checks) wrote with the clinician's session from a link or an <img>:
  *   - messenger/DeleteMessage   the Delete of a message, an address that answers POST alone;
- *   - report/DxresearchReport   method=editDesc rewrote a shared code description (the value
- *                               names no verb the filter knew).
+ *   - report/DxresearchReportEditDescription rewrites a shared code description, an address that
+ *                               answers POST alone.
  * The controllers refuse such a request themselves. The changes of a provider's role and of a
  * role's privileges (#2862's exploit) have an address each, which takes nothing but a POST
  * (admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete, ProviderRoleSetPrimary,
@@ -286,17 +286,16 @@ async function workflow(s) {
     await page.locator('input[name="editingCodeType"]').evaluate((input) => { input.value = 'icd9'; });
     await page.locator('input[name="editingCodeCode"]').evaluate((input, value) => { input.value = value; }, code);
     await page.locator('input[name="editingCodeDesc"]').fill(`${marker} edited`);
-    descriptionSave = await captureRequest(page, (url) => url.pathname.endsWith('/report/DxresearchReport'),
+    descriptionSave = await captureRequest(page, (url) => url.pathname.endsWith('/report/DxresearchReportEditDescription'),
       () => clickAndAwaitReload(page, page.locator('input[type="submit"][name="submit"]'), { label: 'description Modify' }));
-    h.assert(descriptionSave.status === 200 && descriptionSave.params.get('method') === 'editDesc',
-      `Modify did not post method=editDesc (HTTP ${descriptionSave.status})`);
+    h.assert(descriptionSave.status === 302, `Modify was not answered with the report (HTTP ${descriptionSave.status})`);
     assertTokenPosted(descriptionSave, 'The description Modify');
     await h.assertNotErrorPage(page, 'Dx registry report after Modify');
     await expectValue(sql, `SELECT IFNULL(GROUP_CONCAT(description),'') FROM icd9 WHERE icd9=${q(code)}`,
       `${marker} edited`, 'Modify did not save the owned code\'s description');
     await page.close();
 
-    await ledger.probe(s, { label: 'report/DxresearchReport method=editDesc',
+    await ledger.probe(s, { label: 'report/DxresearchReportEditDescription',
       path: descriptionSave.path,
       params: replayParams(descriptionSave.params, { submit: null, editingCodeDesc: `${marker} GET` }),
       snapshot: codeDescription });

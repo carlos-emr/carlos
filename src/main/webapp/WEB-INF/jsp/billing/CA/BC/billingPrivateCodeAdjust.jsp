@@ -35,8 +35,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%@ page import="java.util.*, io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData" %>
-
 <html>
     <head>
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
@@ -69,27 +67,9 @@
         <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingAddPrivateCode?addNew=true" class="btn btn-primary">Add Code</a>
 
         <form action="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingPrivateCodeAdjust" method="get">
-            <%if (request.getAttribute("returnMessage") != null) { %>
-            <%=request.getAttribute("returnMessage")%>
-            <%} %>
+            <carlos:encode value="${returnMessage}"/>
         </form>
-        <%
-
-            String sortOrder = request.getParameter("sortOrder") != null ? request.getParameter("sortOrder") : "";
-            BillingCodeData bcds = new BillingCodeData();
-            ArrayList list = (ArrayList) bcds.findBillingCodesByCode("A", sortOrder.equals("desc") ? 1 : 0);
-            if (list != null) {
-                String arrow = "";
-                String newOrder = "";
-                if (sortOrder.equals("desc")) {
-                    newOrder = "";
-                    arrow = "&uarr;";
-                } else if (sortOrder.equals("")) {
-                    newOrder = "desc";
-                    arrow = "&darr;";
-                }
-        %> <% request.setAttribute("test", list); %>
-        <c:if test="${not empty test}">
+        <c:if test="${not empty codes}">
         <table class="table table-hover table-striped" data-carlos-table data-page-size="0" data-default-sort="1" data-default-order="descending">
 <thead><tr>
             <th scope="col" class="sortable"><span data-table-sort>Service Code</span></th>
@@ -97,17 +77,16 @@
             <th scope="col" class="sortable"><span data-table-sort>Price</span></th>
             <th scope="col">Options</th>
         </tr></thead>
-<tbody><c:forEach var="tableRow" items="${test}" varStatus="tableRowStatus"><tr class="${tableRowStatus.count % 2 == 0 ? 'even' : 'odd'}">
+<tbody><c:forEach var="tableRow" items="${codes}" varStatus="tableRowStatus"><tr class="${tableRowStatus.count % 2 == 0 ? 'even' : 'odd'}">
             <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(tableRow.serviceCode))}" data-sort-type="${carlos:tableSortType(tableRow.serviceCode)}">${carlos:forHtml(tableRow.serviceCode)}</td>
             <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(tableRow.description))}" data-sort-type="${carlos:tableSortType(tableRow.description)}">${carlos:forHtml(tableRow.description)}</td>
             <%-- Price is a String property, which displaytag sorted as text. --%>
             <td data-sort-value="${carlos:forHtmlAttribute(carlos:tableSortValue(tableRow.value))}" data-sort-type="${carlos:tableSortType(tableRow.value)}">${carlos:forHtml(tableRow.value)}</td>
-            <td><a href="ViewBillingEditCode?codeId=${carlos:forUriComponent(tableRow.billingserviceNo)}&amp;code=${carlos:forUriComponent(tableRow.serviceCode)}&amp;desc=${carlos:forUriComponent(tableRow.description)}&amp;value=${carlos:forUriComponent(tableRow.value)}&amp;whereTo=private">Edit</a> <br><a href="#" onclick="deletePrivateCode('${carlos:forJavaScriptAttribute(tableRow.billingserviceNo)}'); return false;">Delete</a></td> <%-- NOSONAR Web:S6844 - the link markup displaytag rendered for this row action, kept as it looked --%>
+            <td><a href="ViewBillingEditCode?codeId=${carlos:forUriComponent(tableRow.billingserviceNo)}&amp;whereTo=private">Edit</a> <br><a href="#" onclick="deletePrivateCode('${carlos:forJavaScriptAttribute(tableRow.billingserviceNo)}'); return false;">Delete</a></td> <%-- NOSONAR Web:S6844 - the link markup displaytag rendered for this row action, kept as it looked --%>
         </tr></c:forEach></tbody>
 </table>
         </c:if>
-<c:if test="${empty test}">Nothing found to display.</c:if>
-        <%}%>
+<c:if test="${empty codes}">Nothing found to display.</c:if>
     </div>
     </body>
 </html>

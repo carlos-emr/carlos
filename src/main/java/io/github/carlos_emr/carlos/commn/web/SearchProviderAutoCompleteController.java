@@ -26,103 +26,65 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.commn.web;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
-import java.util.Hashtable;
+import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.apache.commons.lang3.ObjectUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-
-import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
+import io.github.carlos_emr.carlos.commn.model.ProviderData;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 
-/**
- * @author jackson
- */
+/** The active providers whom a search field lists while the user types "last name" or "last name, first name". */
+@Controller
+@RequiresPrivilege("_admin")
+public class SearchProviderAutoCompleteController {
 
+    private final ProviderDataDao providers;
 
-@PageController
-public class SearchProviderAutoCompleteController extends PageSupport {
-    private static final ObjectMapper objectMapper = new ObjectMapper();
-    private final ProviderDataDao providerDataDao;
-
-    public SearchProviderAutoCompleteController(ProviderDataDao providerDataDao) {
-        this.providerDataDao = providerDataDao;
+    public SearchProviderAutoCompleteController(ProviderDataDao providers) {
+        this.providers = providers;
     }
 
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @GetOrPostMapping("/provider/SearchProvider")
-    @RequiresPrivilege("_admin")
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        if ("labSearch".equals(request.getParameter("method"))) {
-            return labSearch(request, response);
-        }
-        String searchStr = request.getParameter("providerKeyword");
-        if (searchStr == null) {
-            searchStr = request.getParameter("query");
-        }
-        if (searchStr == null) {
-            searchStr = request.getParameter("name");
-        }
-
-        List provList = ProviderData.searchProvider(searchStr, true);
-        Hashtable d = new Hashtable();
-        d.put("results", provList);
-
-        response.setContentType("application/json");
-        ObjectNode jsonArray = objectMapper.valueToTree(d);
-        response.getWriter().write(jsonArray.toString()); // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss, java.servlets.security.servletresponse-writer-xss-deepsemgrep.servletresponse-writer-xss-deepsemgrep -- JSON API response with application/json content-type
-        return null;
-
+    /** The first of the three names that is there counts. */
+    @GetOrPostMapping(value = "/provider/SearchProvider", params = "!method")
+    public void search(@RequestParam(required = false) String providerKeyword, @RequestParam(required = false) String query,
+                       @RequestParam(required = false) String name, HttpServletResponse response) throws IOException {
+        String words = ObjectUtils.firstNonNull(providerKeyword, query, name);
+        if (words == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        JsonResponseWriter.write(response, Map.of("results", find(words).stream().map(provider -> {
+            Map<String, String> entry = new LinkedHashMap<>();
+            entry.put("providerNo", provider.getId());
+            entry.put("firstName", provider.getFirstName());
+            entry.put("lastName", provider.getLastName());
+            entry.put("ohipNo", provider.getOhipNo());
+            return entry;
+        }).toList()));
     }
 
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String labSearch(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    /** The same providers as a jQuery UI field expects them: what it shows, and the number that it sends. */
+    @GetMapping("/provider/SearchProviderForLab")
+    public void searchForLab(@RequestParam String term, HttpServletResponse response) throws IOException {
+        JsonResponseWriter.write(response, find(term).stream().map(provider -> Map.of(
+                "label", provider.getLastName() + ", " + provider.getFirstName(),
+                "value", String.valueOf(provider.getId()))).toList());
+    }
 
-        String searchStr = request.getParameter("term");
-        String firstName, lastName;
-
-        if (searchStr.indexOf(",") != -1) {
-            String[] searchParams = searchStr.split(",", -1);
-            //note - the -1 is added because split discards a last empty string by default, so "smith,".split(",") returns ["smith"], not ["smith",""].
-            //adding the -1 causes split to return the 2 element array in this situation, to avoid an index out of bounds error when setting the firstName
-            lastName = searchParams[0].trim();
-            firstName = searchParams[1].trim();
-        } else {
-            lastName = searchStr;
-            firstName = null;
-        }
-
-        List<io.github.carlos_emr.carlos.commn.model.ProviderData> provList = providerDataDao.findByName(firstName, lastName, true);
-        List<Map<String, String>> results = new ArrayList<>();
-
-        for (io.github.carlos_emr.carlos.commn.model.ProviderData provData : provList) {
-            Map<String, String> item = new LinkedHashMap<>();
-            item.put("label", provData.getLastName() + ", " + provData.getFirstName());
-            item.put("value", String.valueOf(provData.getId()));
-            results.add(item);
-        }
-
-        response.setContentType("application/json");
-        response.getWriter().write(objectMapper.writeValueAsString(results)); // nosemgrep: java.servlets.security.servletresponse-writer-xss.servletresponse-writer-xss, java.servlets.security.servletresponse-writer-xss-deepsemgrep.servletresponse-writer-xss-deepsemgrep -- JSON API response with application/json content-type
-
-        return null;
+    private List<ProviderData> find(String words) {
+        String[] name = words.split(",", -1);
+        return providers.findByName(name.length > 1 ? name[1].trim() : null, name[0].trim(), true);
     }
 }

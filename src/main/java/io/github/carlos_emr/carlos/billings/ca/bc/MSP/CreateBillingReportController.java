@@ -300,8 +300,8 @@ public class CreateBillingReportController extends PageSupport {
                 billSearch = msp.getBillsByType(account, payee, provider, startDate, endDate, !showWCB, !showMSP, !showPriv, !showICBC, repType);
 
 
-                Provider payProv = msp.getProvider(payee, 1);
-                reportParams.put("account", account.equals("ALL") ? "ALL" : payProv.getFullName());
+                Provider acctProv = msp.getProvider(account, 0);
+                reportParams.put("account", account.equals("ALL") ? "ALL" : acctProv.getFullName());
                 //Fill document with report parameter data
                 osc.fillDocumentStream(reportParams, outputStream, docFmt, reportInstream, billSearch.list);
             }

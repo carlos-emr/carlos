@@ -7,8 +7,8 @@
  *
  * User path: Schedule ▸ Administration ▸ Billing ▸ Manage Private Bill (billing/CA/BC/ViewBillingPrivateCodeAdjust,
  * in the #dynamic-content iframe) ▸ Add Code (ViewBillingAddPrivateCode) ▸ Code, Description, Price ▸ Add
- * (POST billing/CA/BC/billingAddCode, whereTo=private) ▸ back on the list ▸ the code's Edit (ViewBillingEditCode) ▸
- * the fee row's edit, Price, save (POST billingEditCode?method=ajaxCodeUpdate) ▸ Back ▸ the code's Delete
+ * (POST billing/CA/BC/billingAddPrivateCode) ▸ back on the list ▸ the code's Edit (ViewBillingEditCode) ▸
+ * the fee row's edit, Price, save (POST billingEditCodeSave) ▸ Back ▸ the code's Delete
  * (POST DeletePrivateCode).
  * Asserted: the menu item opens the list; Add refuses a price that is not a number before anything is posted; Add
  * stores the code with its A prefix, description and price and lists it; Edit's save changes the stored price and
@@ -126,7 +126,7 @@ async function workflow(s) {
       h.assert(await fee.count() === 1, 'Edit does not list the code\'s fee row');
       await fee.getByRole('link', { name: 'edit', exact: true }).click();
       await fee.locator('input[name="value"]').fill('23.45');
-      const saved = admin.waitForResponse(r => r.url().includes('method=ajaxCodeUpdate') && r.request().method() === 'POST', { timeout: TIMEOUT });
+      const saved = admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/BC/billingEditCodeSave') && r.request().method() === 'POST', { timeout: TIMEOUT });
       await fee.getByRole('link', { name: 'save', exact: true }).click();
       h.assert((await saved).status() === 200, 'The fee row save did not answer HTTP 200');
       await expectValue(sql, `SELECT value FROM billingservice WHERE billingservice_no=${Number(id)}`, '23.45', 'The fee row save did not store the new price');

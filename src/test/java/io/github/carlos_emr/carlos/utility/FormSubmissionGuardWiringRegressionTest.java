@@ -98,7 +98,7 @@ class FormSubmissionGuardWiringRegressionTest {
             "/billing/CA/ON/Add3rdPartyPayment",
             "/demographic/DemographicAddRecord",
             "/admin/ProviderAddARecord",
-            "/Pregnancy"
+            "/PregnancyCreate"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {
         PageRoutes.Route route = PageRoutes.of(address);

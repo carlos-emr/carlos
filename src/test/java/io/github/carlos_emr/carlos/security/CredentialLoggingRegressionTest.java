@@ -88,18 +88,6 @@ class CredentialLoggingRegressionTest {
     }
 
     @Test
-    @DisplayName("Teleplan password save should log presence only")
-    void shouldLogPasswordPresenceOnly_forTeleplanPasswordSave() throws IOException {
-        String teleplanDao = readSource("billings/ca/bc/Teleplan/TeleplanUserPassDAO.java");
-
-        assertThat(teleplanDao)
-                .contains("log.debug(\"has password: true\")")
-                .contains("log.debug(\"has password: false\")")
-                .doesNotContain("log.debug(\"has password\" + password)")
-                .doesNotContain("log.debug(\"not password\" + password)");
-    }
-
-    @Test
     @DisplayName("CML upload should not log the key or data derived from it")
     void shouldNotLogKeyOrDerivedData_forCmlUpload() throws IOException {
         assertThat(readSource("lab/service/CmlLabImportService.java"))

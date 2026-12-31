@@ -173,7 +173,7 @@ public class TeleplanFileWriter {
 
     /** Billing-date filters are only available on a preview. Generation always takes all eligible invoices. */
     public TeleplanSubmission preview(LoggedInInfo login, ProviderData[] providers, String centre,
-                                      LocalDate from, LocalDate through) throws Exception {
+                                      LocalDate from, LocalDate through) {
         return buildSubmission(login, true, providers, centre, from, through);
     }
 

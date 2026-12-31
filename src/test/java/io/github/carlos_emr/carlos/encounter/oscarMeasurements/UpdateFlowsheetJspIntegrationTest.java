@@ -4,7 +4,7 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
@@ -35,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 
+import org.apache.commons.lang3.StringUtils;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,8 +59,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
  * Update Flowsheet, opened for an item of a flowsheet and sent as the browser sends it: the rules
  * that are stored must be the rules the item had, whatever kind they are.
@@ -72,6 +71,9 @@ class UpdateFlowsheetJspIntegrationTest {
     private static final String UPDATE = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp";
     private static final String EDIT = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
     private static final Path SHIPPED_FLOWSHEETS = Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets");
+    private static final String CHANGE = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomUpdateMeasurement";
+    private static final String STORED = "/carlos/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor";
+    private static final String REFUSED = EDIT;
     private static final String PROVIDER = "999998";
     private static final String CUSTOM_ITEM = """
             <flowsheet name="fakesheet" display_name="FAKE sheet"><item measurement_type="WT" display_name="Weight" value_name="Weight">
@@ -130,7 +132,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepTheShippedRules_whenTheyAreNotTouched(String item) throws Exception {
         use(periodicHealthVisit());
 
-        assertThat(update("phv", item)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(update("phv", item)).isEqualTo(STORED);
 
         assertThat(rules(storedItem().getRecommendations())).isNotEmpty()
                 .isEqualTo(rules(shippedItem("phv", item).getRecommendations()));
@@ -143,7 +145,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open("fakesheet", "WT");
         assertThat(page.select("select[name=type1c1] option[selected]").eachText()).containsExactly(kind);
 
-        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(PageSupport.ERROR);
+        assertThat(send(page)).as("another kind of rule must not take its place").isEqualTo(REFUSED);
         verify(stored, never()).persist(any());
     }
 
@@ -151,7 +153,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldRefuseTheUpdate_whenTheStrengthIsUnknown() throws Exception {
         use(Files.writeString(files.resolve("fakesheet.xml"), CUSTOM_ITEM.formatted("urgent", "monthrange")));
 
-        assertThat(update("fakesheet", "WT")).isEqualTo(PageSupport.ERROR);
+        assertThat(update("fakesheet", "WT")).isEqualTo(REFUSED);
         verify(stored, never()).persist(any());
     }
 
@@ -161,7 +163,7 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open("phv", "BCTR");
 
         choose(page, "type1c1", "-1");
-        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         assertThat(storedItem().getRecommendations()).isEmpty();
     }
@@ -173,7 +175,7 @@ class UpdateFlowsheetJspIntegrationTest {
 
         choose(page, "strength2", "hidden");
         choose(page, "type2c1", "isMale");
-        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         assertThat(rules(storedItem().getRecommendations())).containsExactly("hidden/: patientAge//>49", "hidden/: isMale//");
     }
@@ -202,11 +204,26 @@ class UpdateFlowsheetJspIntegrationTest {
         Document page = open(flowsheet, item);
 
         page.expectFirst("input[name=display_name]").val("FAKE label");
-        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         MeasurementFlowSheet updated = updated(flowsheet);
         assertThat(updated.getFlowSheetItem(item).getDisplayName()).isEqualTo("FAKE label");
         assertThat(mark(updated, item, high)).as("the marks of the sheet's rules file").isEqualTo("HIGH 1");
+    }
+
+    /** Three colours overlap on purpose: a value gets the last one whose limit it has passed. */
+    @Test
+    void shouldKeepEveryMark_whenNothingIsChanged() throws Exception {
+        use(shipped("painAssistant.xml"));
+        MeasurementFlowSheet before = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("pain");
+        assertThat(List.of(mark(before, "ORSK", "2"), mark(before, "ORSK", "5"), mark(before, "ORSK", "8")))
+                .containsExactly("LOW", "HIGH", "HIGH 1");
+
+        assertThat(update("pain", "ORSK")).isEqualTo(STORED);
+
+        MeasurementFlowSheet after = updated("pain");
+        assertThat(List.of(mark(after, "ORSK", "2"), mark(after, "ORSK", "5"), mark(after, "ORSK", "8")))
+                .containsExactly("LOW", "HIGH", "HIGH 1");
     }
 
     @Test
@@ -220,7 +237,7 @@ class UpdateFlowsheetJspIntegrationTest {
         choose(page, "targettype1c1", "getNumberFromSplit");
         page.expectFirst("input[name=targetvalue1c1]").val(">160/");
         page.expectFirst("input[name=col1][value=HIGH]").attr("checked", "checked");
-        assertThat(send(page)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send(page)).isEqualTo(STORED);
 
         MeasurementFlowSheet updated = updated("diab2");
         assertThat(mark(updated, "BP", "165/100")).isEqualTo("HIGH");
@@ -231,7 +248,7 @@ class UpdateFlowsheetJspIntegrationTest {
     void shouldKeepTheGuidelineEmpty_whenTheItemHasNone() throws Exception {
         use(shipped("omdDiabetesFlowsheet.xml"));
 
-        assertThat(update("diab2", "ECG")).isEqualTo(PageSupport.SUCCESS);
+        assertThat(update("diab2", "ECG")).isEqualTo(STORED);
 
         assertThat(storedItem().getGuideline()).isEmpty();
     }
@@ -312,7 +329,7 @@ class UpdateFlowsheetJspIntegrationTest {
         return MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet(flowsheet).getFlowSheetItem(item);
     }
 
-    private Object update(String flowsheet, String item) throws Exception {
+    private String update(String flowsheet, String item) throws Exception {
         return send(open(flowsheet, item));
     }
 
@@ -342,15 +359,18 @@ class UpdateFlowsheetJspIntegrationTest {
         assertThat(options.select("[value=" + value + "]").attr("selected", "selected")).as(list + " offers " + value).hasSize(1);
     }
 
-    /** Sends the form of the page to the action behind it. */
-    private Object send(Document page) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/FlowSheetCustomAction");
-        for (var entry : page.expectForm("form[action=FlowSheetCustomAction]").formData()) {
-            request.addParameter(entry.key(), entry.value());
+    /** Sends the form of the page to its address, and says where the user is afterwards. */
+    private String send(Document page) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(FlowSheetCustomController.class)) {
+            MockHttpServletRequest request = pages.signedIn("POST", CHANGE);
+            for (var entry : page.expectForm("form[action$=" + CHANGE + "]").formData()) {
+                request.addParameter(entry.key(), entry.value());
+            }
+            request.addPreferredLocale(Locale.ENGLISH);
+            MockHttpServletResponse response = pages.send(request);
+            return response.getForwardedUrl() == null ? StringUtils.substringBefore(response.getRedirectedUrl(), "?")
+                    : response.getForwardedUrl();
         }
-        request.addPreferredLocale(Locale.ENGLISH);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        return newController(FlowSheetCustomController.class).update(request, new MockHttpServletResponse());
     }
 
     private FlowSheetItem storedItem() {

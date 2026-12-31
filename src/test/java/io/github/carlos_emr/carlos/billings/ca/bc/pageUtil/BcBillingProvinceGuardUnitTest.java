@@ -60,9 +60,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
 
     enum Route {
-        REPROCESS(() -> newController(BillingReProcessBillController.class), "list", "w"),
-        WCB_FORMS(() -> newController(ViewWcbFormsController.class), PageSupport.SUCCESS, "r"),
-        PRIVATE_STATEMENT(() -> newController(ViewPrivateBillingStatementController.class), PageSupport.SUCCESS, "r");
+        REPROCESS(() -> newController(BillingReProcessBillController.class), "list", "w");
 
         final Supplier<PageSupport> action;
         final String result;
@@ -151,8 +149,6 @@ class BcBillingProvinceGuardUnitTest extends CarlosUnitTestBase {
     @DisplayName("should preserve each route's view and billing privilege on a BC install")
     void shouldOpenPage_withBcSchemaAndPrivilege(Route route, String region) throws Exception {
         when(properties.getProperty("billregion", "")).thenReturn(region);
-        // The internal statement dispatch retains its prepared model; standalone bookmarks redirect.
-        if (route == Route.PRIVATE_STATEMENT) request.setAttribute("bills", java.util.List.of());
 
         assertThat(PageRequests.answer(route.action.get(), "execute", security, request, response)).isEqualTo(route.result);
         assertThat(response.getStatus()).isEqualTo(200);

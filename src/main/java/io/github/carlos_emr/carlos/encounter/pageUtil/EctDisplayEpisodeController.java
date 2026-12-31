@@ -50,7 +50,7 @@ import org.springframework.stereotype.Controller;
 @Controller
 public class EctDisplayEpisodeController extends EctDisplayController {
 
-    private static final String cmd = "episode";
+    private static final String CMD = "episode";
     private final EpisodeDao episodeDao;
 
     public EctDisplayEpisodeController(EpisodeDao episodeDao, SecurityInfoManager securityInfoManager,
@@ -69,11 +69,11 @@ public class EctDisplayEpisodeController extends EctDisplayController {
                 String appointmentNo = request.getParameter("appointment_no");
 
                 //Set lefthand module heading and link
-                String winName = "episode" + bean.demographicNo;
+                String winName = CMD + bean.demographicNo;
                 String pathview, pathedit;
 
-                pathview = request.getContextPath() + "/Episode?method=list&demographicNo=" + bean.demographicNo;
-                pathedit = request.getContextPath() + "/Episode?method=edit&demographicNo=" + bean.demographicNo;
+                pathview = request.getContextPath() + "/Episode?demographicNo=" + bean.demographicNo;
+                pathedit = request.getContextPath() + "/EpisodeEdit?demographicNo=" + bean.demographicNo;
 
 
                 String url;
@@ -83,7 +83,7 @@ public class EctDisplayEpisodeController extends EctDisplayController {
                 //set right hand heading link
                 winName = "AddEpisode" + bean.demographicNo;
                 Dao.setRightPopup(500, 600, winName, pathedit);
-                Dao.setRightHeadingID(cmd);
+                Dao.setRightHeadingID(CMD);
 
 
                 List<Episode> episodes = episodeDao.findAllCurrent(Integer.parseInt(bean.demographicNo));
@@ -95,7 +95,7 @@ public class EctDisplayEpisodeController extends EctDisplayController {
                     item.setTitle(SafeEncode.forHtmlContent(itemHeader));
                     item.setDate(episode.getStartDate());
                     long hash = NavBarDisplayDAO.popupWindowHash(winName);
-                    url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/Episode?method=edit&episode.id=" + episode.getId() + "'); return false;";
+                    url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/EpisodeEdit?id=" + episode.getId() + "'); return false;";
                     item.setURL(url);
                     Dao.addItem(item);
                 }
@@ -109,7 +109,7 @@ public class EctDisplayEpisodeController extends EctDisplayController {
     }
 
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayEpisodes")

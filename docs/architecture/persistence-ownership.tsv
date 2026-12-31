@@ -55,7 +55,7 @@ billingmaster	Billingmaster	26		bulk:update:billings/ca/bc/data/BillingmasterDAO
 billingnote	BillingNotes	2		-
 billingperclimit	BillingPercLimit	3		-
 billingreferral	Billingreferral	6		-
-billingservice	BillingService	30		bulk:update:commn/dao/BillingServiceDaoImpl#clearDisplayStyle
+billingservice	BillingService	29		bulk:update:commn/dao/BillingServiceDaoImpl#clearDisplayStyle
 billingstatus_types	BillingStatusTypes	3		-
 billingtypes		1		-
 billingvisit		2		-
@@ -101,7 +101,7 @@ chartspace_layout	ChartSpaceStoredLayout	2		bulk:delete:commn/dao/ChartSpaceStor
 client_image	ClientImage	1		bulk:delete:casemgmt/dao/ClientImageDAOImpl#deleteClientImage
 client_referral		0		-
 clientlink	ClientLink	1		-
-clinic	Clinic	3		-
+clinic	Clinic	4		-
 clinic_location	ClinicLocation	4		-
 clinic_nbr	ClinicNbr	1		-
 clinical_program	ClinicalProgram	5		-
@@ -155,6 +155,7 @@ dataexport	DataExport	2		-
 default_issue		0		-
 default_role_access	DefaultRoleAccess	8		-
 demographic	Demographic	103	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
+demographic	Demographic	106	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/service/PregnancyEpisodeService#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
 demographic_merged	DemographicMerged	11		-
 demographicaccessory	DemographicAccessory	1		-
 demographicarchive	DemographicArchive	4		-
@@ -204,7 +205,7 @@ emailattachment	EmailAttachment	0		-
 emailconfig	EmailConfig	5		-
 emaillog	EmailLog	3		sql:update:commn/dao/EmailLogDaoImpl#updateEmailStatus
 encounter	Encounter	2		-
-encounterform	EncounterForm	5		-
+encounterform	EncounterForm	6		-
 encountertemplate	EncounterTemplate	2		-
 encounterwindow	EncounterWindow	0		-
 episode	Episode	6		-
@@ -322,7 +323,7 @@ hl7_msh	Hl7Msh	3		-
 hl7_obr	Hl7Obr	5		-
 hl7_obx	Hl7Obx	4		-
 hl7_orc	Hl7Orc	2		-
-hl7_pid	Hl7Pid	14		-
+hl7_pid	Hl7Pid	13		-
 hl7handlermshmapping		0		-
 hl7textinfo	Hl7TextInfo	29		bulk:update:commn/dao/Hl7TextInfoDaoImpl#createUpdateLabelByLabNumber bulk:update:commn/dao/Hl7TextInfoDaoImpl#updateResultStatusByLabId
 hl7textmessage	Hl7TextMessage	19		-
@@ -353,7 +354,7 @@ immunizations	Immunizations	2		-
 inboxitem	InboxItem	0		-
 inboxitemdemographiccount	InboxItemDemographicCount	0		-
 inboxresponse	InboxResponse	0		-
-incominglabrules	IncomingLabRules	6		-
+incominglabrules	IncomingLabRules	4		-
 incominglabrulestype	IncomingLabRulesType	0		-
 indicatortemplate	IndicatorTemplate	5		-
 institution	Institution	0		-
@@ -413,7 +414,7 @@ mobile_device		4	mobile/MobileDao#assignment mobile/MobileDao#clean mobile/Mobil
 mobile_proof		1	mobile/MobileDao#clean	sql:delete:mobile/MobileDao#clean sql:insert:mobile/MobileDao#reserve
 mobile_revocation		3	mobile/MobileDao#deliveriesAfter mobile/MobileDao#lockEvent	sql:delete:mobile/MobileDao#delivered sql:insert:mobile/MobileDao#enqueue sql:update:mobile/MobileDao#recordDeliveryFailure
 msgdemomap	MsgDemoMap	9		-
-mygroup	MyGroup	17		-
+mygroup	MyGroup	17		bulk:update:commn/dao/MyGroupDaoImpl#clearDefaultBillingForm bulk:update:commn/dao/MyGroupDaoImpl#setDefaultBillingForm
 mygroupaccessrestriction	MyGroupAccessRestriction	3		-
 native_form_answer	NativeFormAnswer	1		-
 native_form_binding		2		sql:insert:form/engine/store/WriterBindings#activate
@@ -523,6 +524,8 @@ reportconfig	ReportConfig	7		-
 reportfilter	ReportFilter	1		-
 reportitem	ReportItem	1		bulk:update:commn/dao/ReportItemDaoImpl#updateStatus
 reportprovider	ReportProvider	3		-
+reportitem	ReportItem	1		-
+reportprovider	ReportProvider	3		bulk:delete:commn/dao/ReportProviderDaoImpl#removeByAction
 reporttablefieldcaption	ReportTableFieldCaption	2		-
 reporttemp	ReportTemp	2		-
 reporttemplates	ReportTemplates	1		-
@@ -552,6 +555,8 @@ servicerequesttoken	ServiceRequestToken	3		bulk:delete:commn/dao/ServiceRequestT
 servicespecialists	ServiceSpecialists	4		-
 site	Site	9		-
 snomedcore	SnomedCore	2		-
+site	Site	10		-
+snomedcore	SnomedCore	3		-
 specialistsjavascript		0		-
 specialty	Specialty	0		-
 study		1		-

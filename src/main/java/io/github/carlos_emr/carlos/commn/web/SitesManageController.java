@@ -23,175 +23,97 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageAttribute;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
-import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
-
+import io.github.carlos_emr.carlos.commn.service.SitePersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-/**
- * Administration ▸ Satellite-sites Admin ({@code admin/ManageSites}, shown with {@code multisites=on}):
- * lists the sites, opens one for editing, and adds or saves one.
- *
- * <p>The detail form posts its fields as {@code site.*}, which bind to {@link #getSite()}. The list opens a
- * site with a GET link, so opening it is the read-only {@code method=edit}; {@code HttpMethodGuardFilter}
- * refuses GET for {@code method=update} and {@code method=save}, and {@link #save} refuses anything but
- * POST on its own as well.
- */
-@PageController
-public class SitesManageController extends PageSupport {
+/** Administration > Satellite-sites Admin, which the menu shows with {@code multisites=on}: lists, adds and changes sites. */
+@Controller
+@RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+public class SitesManageController {
+
+    private static final String DETAILS = "admin/sitesAdminDetail";
+
     private final SiteDao siteDao;
+    private final SitePersister persister;
 
-    /** The result that renders the site form (sitesAdminDetail.jsp). */
-    private static final String DETAILS = "details";
-
-    public SitesManageController(SiteDao siteDao) {
+    public SitesManageController(SiteDao siteDao, SitePersister persister) {
         this.siteDao = siteDao;
+        this.persister = persister;
     }
 
-    @GetOrPostMapping("/admin/ManageSites")
-    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "phoneError", view = "/WEB-INF/jsp/common/phoneFormError.jsp")
-    @Outcome(name = "list", view = "/WEB-INF/jsp/admin/sitesAdmin.jsp")
-    @Outcome(name = "details", view = "/WEB-INF/jsp/admin/sitesAdminDetail.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, Model model) throws Exception {
-        String method = request.getParameter("method");
-        if ("add".equals(method)) {
-            return add();
-        }
-        if ("save".equals(method)) {
-            return save(request, response, model);
-        }
-        // "edit" is the list's GET link; "update" is the older name, which the GET guard only lets through on POST.
-        if ("edit".equals(method) || "update".equals(method)) {
-            return edit(request, response);
-        }
-        return view(request);
+    @GetMapping(value = "/admin/ManageSites", params = "!method")
+    public String list(Model model) {
+        model.addAttribute("sites", siteDao.getAllSites());
+        return "admin/sitesAdmin";
     }
 
-    public String view(HttpServletRequest request) {
-        List<Site> sites = siteDao.getAllSites();
-
-        request.setAttribute("sites", sites);
-        return "list";
-    }
-
-    public String add() {
-
-        Site s = new Site();
-        this.setSite(s);
-
+    @GetMapping("/admin/ManageSitesNew")
+    public String newSite(Model model) {
+        model.addAttribute("site", new Site());
         return DETAILS;
     }
 
-    /**
-     * Stores the posted site: a new one, or the one whose id the form carries. A missing name, short name or
-     * theme colour returns to the form with the posted values and stores nothing.
-     */
-    public String save(HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
-        if (!"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-            return NONE;
+    @GetMapping("/admin/ManageSitesEdit")
+    public String edit(@RequestParam int siteId, Model model) {
+        Site site = siteDao.getById(siteId);
+        if (site == null) {
+            throw noSuchSite();
         }
-        Site s = this.getSite();
-        if (s == null) {
-            s = new Site();
-            this.setSite(s);
-        }
+        model.addAttribute("site", site);
+        return DETAILS;
+    }
 
-        // verify mandatories: the keys of the labels the form names
-        List<String> missingFields = new ArrayList<>();
-        if (StringUtils.isBlank(s.getName())) {
-            missingFields.add("admin.sitesAdminDetail.label.siteName");
-        }
-        if (StringUtils.isBlank(s.getShortName())) {
-            missingFields.add("admin.sitesAdminDetail.label.shortName");
-        }
-        if (StringUtils.isBlank(s.getBgColor())) {
-            missingFields.add("admin.sitesAdminDetail.label.themeColor");
-        }
-        if (!missingFields.isEmpty()) {
-            model.addAttribute("missingFields", missingFields);
+    /** Without a name, a short name or a colour nothing is stored, and the form comes back with what was typed. */
+    @PostMapping("/admin/ManageSitesSave")
+    public String save(@ModelAttribute SiteForm form, HttpServletRequest request, Model model) {
+        List<String> missing = missingLabels(form);
+        if (!missing.isEmpty()) {
+            model.addAttribute("missingFields", missing);
+            model.addAttribute("site", form.typed());
             return DETAILS;
         }
 
-        Site stored = s.getSiteId() == null ? new Site() : siteDao.getById(s.getSiteId());
-        if (stored == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Site not found");
-            return NONE;
+        if (form.siteId() == null) {
+            persister.add(form::copyTo, request);
+        } else if (!persister.change(form.siteId(), form::copyTo, request)) {
+            throw noSuchSite();
         }
-        // The form does not carry these, whatever the request brings: a new site has none, and the stored site
-        // keeps its own. SiteDao.save reloads the site's providers itself.
-        s.setSiteLogoId(stored.getSiteLogoId());
-        s.setSiteUrl(stored.getSiteUrl());
-        if (!IsPropertiesOn.isProviderFormalizeEnable()) {
-            // The provider-id range fields are on the form only while provider-id formalizing is on.
-            s.setProviderIdFrom(stored.getProviderIdFrom());
-            s.setProviderIdTo(stored.getProviderIdTo());
-        }
-
-        // SiteDao needs the detached name to detect a rename. Keep that contract while restoring
-        // the native contact columns that the submitted values replaced on it.
-        final Site row = s;
-        row.restorePhoneColumns(stored);
-        var phones = new PhoneColumnForm(request, "site", null);
-        phones.add("phone", "site.phone", "admin.sitesAdminDetail.label.telephone", row.getPhone(), row::setPhone,
-                () -> row.phoneAsNumber().stored());
-        phones.add("fax", "site.fax", "admin.sitesAdminDetail.label.fax", row.getFax(), row::setFax,
-                () -> row.faxAsNumber().stored());
-        var checked = phones.check();
-        if (checked.refused()) return phones.refuse(checked, response);
-        phones.save(checked, () -> siteDao.save(row), row::getSiteId);
-
-        return view(request);
+        return "redirect:/admin/ManageSites";
     }
 
-    /** Opens the site named by {@code siteId} in the detail form, filled with its stored values. */
-    public String edit(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        Integer siteId;
-        try {
-            siteId = Integer.valueOf(StringUtils.trimToEmpty(request.getParameter("siteId")));
-        } catch (NumberFormatException e) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid site");
-            return NONE;
+    private static List<String> missingLabels(SiteForm form) {
+        List<String> labels = new ArrayList<>();
+        if (StringUtils.isBlank(form.name())) {
+            labels.add("admin.sitesAdminDetail.label.siteName");
         }
-        Site s = siteDao.getById(siteId);
-        if (s == null) {
-            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Site not found");
-            return NONE;
+        if (StringUtils.isBlank(form.shortName())) {
+            labels.add("admin.sitesAdminDetail.label.shortName");
         }
-
-        this.setSite(s);
-        return DETAILS;
+        if (StringUtils.isBlank(form.bgColor())) {
+            labels.add("admin.sitesAdminDetail.label.themeColor");
+        }
+        return labels;
     }
 
-    @FormField
-    private Site site;
-
-    @PageAttribute
-    public Site getSite() {
-        return site;
-    }
-
-    public void setSite(Site site) {
-        this.site = site;
+    private static ResponseStatusException noSuchSite() {
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "Site not found");
     }
 }

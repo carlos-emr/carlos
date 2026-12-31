@@ -185,8 +185,8 @@ public final class PhoneColumnForm {
             super("Invalid contact value");
             this.result = result;
         }
-        public String respond(HttpServletResponse response) {
-            return refuse(result, response);
+        void publish(HttpServletResponse response) {
+            refuse(result, response);
         }
     }
 

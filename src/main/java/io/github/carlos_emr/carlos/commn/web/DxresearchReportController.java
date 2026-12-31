@@ -32,318 +32,130 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.report.export.DxResearchExcel;
-import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
-import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.LinkedHashMap;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.regex.Pattern;
+import java.util.Objects;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
-import org.owasp.encoder.Encode;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.commn.dao.AbstractCodeSystemDao;
-import io.github.carlos_emr.carlos.commn.dao.DxresearchDAO;
-import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.DxRegistedPTInfo;
-import io.github.carlos_emr.carlos.managers.CodingSystemManager;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
 import io.github.carlos_emr.carlos.dxresearch.bean.dxCodeSearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListBeanHandler;
-import io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler;
+import io.github.carlos_emr.carlos.dxresearch.service.DiseaseRegistryReportService;
+import io.github.carlos_emr.carlos.dxresearch.service.DiseaseRegistryReportService.Status;
 import io.github.carlos_emr.carlos.dxresearch.util.dxResearchCodingSystem;
-
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.export.DxResearchExcel;
+import io.github.carlos_emr.carlos.report.export.ScopedExportDrafts;
+import io.github.carlos_emr.carlos.utility.ContentDispositionHeader;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
- * @author toby
+ * Administration > Disease Registry: the user collects diagnostic codes, which stay in the session, and lists or downloads
+ * the patients that the registry has for them.
  */
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-@PageController
-public class DxresearchReportController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
-
-    private static final String LIST_VIEW = "listview";
-    /** Request attribute holding the opaque export draft token for {@code oscarReportDxReg.jsp}. */
-    public static final String EXPORT_TOKEN_ATTRIBUTE = "dxExportToken";
-    private final static String SUCCESS = "success";
-    /** The {@code method} value that writes a code description; POST only. */
-    static final String EDIT_DESC_METHOD = "editDesc";
-    private final DxresearchDAO dxresearchdao;
-    private final MyGroupDao mygroupdao;
+@Controller
+@RequiresPrivilege("_report")
+public class DxresearchReportController {
 
     /**
-     * Allowlist of valid values for the {@code radiovaluestatus} session attribute.
-     * Note: "patientRegistedDistincted" is an intentional legacy identifier used consistently
-     * across this Action class and the companion JSP (oscarReportDxReg.jsp). Changing it
-     * would require a coordinated rename of both server-side method names and JSP references,
-     * and is therefore preserved as-is to avoid breakage.
-     */
-    private static final Set<String> VALID_STATUS_VALUES = Set.of(
-            "patientRegistedAll",
-            "patientRegistedDistincted",
-            "patientRegistedDeleted",
-            "patientRegistedActive",
-            "patientRegistedResolve"
-    );
-
-    /** Provider number: alphanumeric 1-6 characters (matches {@code provider} table VARCHAR(6)), or {@code *} for "All Providers" (DAO treats {@code *} as wildcard to include every provider's patients). */
-    private static final Pattern PROVIDER_NO_PATTERN = Pattern.compile("^([a-zA-Z0-9]{1,6}|\\*)$");
-
-    /** Prefix used by the JSP provider selector for provider group expansion. */
-    private static final String GROUP_PREFIX = "_grp_";
-
-    /**
-     * Request attribute holding the quick-list names the report's "Add Dx QuickList" selector
-     * offers, none of them marked selected.
-     *
-     * <p>Deliberately not {@code allQuickLists}, the name under which the pages of the quick lists
-     * keep theirs, with a default list marked selected: a preselected list is posted with the next
-     * single-code Add, which then adds the whole list as well (issue #4547).
+     * The quick lists of the page, with none chosen. The page must not read {@code allQuickLists} of the session: there the
+     * registry of a patient keeps lists with a chosen one, and every Add would post it (issue #4547).
      */
     static final String REPORT_QUICK_LISTS = "dxReportQuickLists";
 
-    /** Request attribute set when the chosen group has no providers, so that no search was made. */
-    static final String UNKNOWN_GROUP = "dxReportUnknownGroup";
+    private static final String OPEN = "redirect:/report/DxresearchReport";
+    private static final String CODES = "codeSearch";
+    private static final String STATUS = "dxReportStatus";
 
-    /** Diagnostic code: alphanumeric with dots, 1-10 characters (e.g. ICD-9 "250.0"). Intentionally permissive — DAO lookup rejects unknown codes. */
-    private static final Pattern CODE_PATTERN = Pattern.compile("^[a-zA-Z0-9.]{1,10}$");
-    private final CodingSystemManager codingSystemManager;
+    private final DiseaseRegistryReportService report;
+    private final SecurityInfoManager rights;
 
-    public DxresearchReportController(SecurityInfoManager securityInfoManager, DxresearchDAO dxresearchdao,
-            MyGroupDao mygroupdao, CodingSystemManager codingSystemManager) {
-        this.securityInfoManager = securityInfoManager;
-        this.dxresearchdao = dxresearchdao;
-        this.mygroupdao = mygroupdao;
-        this.codingSystemManager = codingSystemManager;
+    public DxresearchReportController(DiseaseRegistryReportService report, SecurityInfoManager rights) {
+        this.report = report;
+        this.rights = rights;
     }
 
-    /**
-     * Validates the {@code provider_no} request parameter and returns the resolved
-     * list of provider numbers. Provider numbers are alphanumeric (1-6 chars) or
-     * {@code *} (all providers). A value with {@link #GROUP_PREFIX} names a provider group. Group
-     * names are free text (the group pages store any), so the name is looked up, not checked.
-     *
-     * @return list of provider numbers, empty when no such group has providers, or {@code null} if the
-     *         parameter is missing or invalid
-     */
-    private List<String> getValidatedProviderNoList(HttpServletRequest request) {
-        String providerNo = request.getParameter("provider_no");
-        if (providerNo == null || providerNo.isEmpty()) {
-            return null;
-        }
-
-        List<String> providerNoList = new ArrayList<>();
-        if (providerNo.startsWith(GROUP_PREFIX)) {
-            List<String> groupDoctors = mygroupdao.getGroupDoctors(providerNo.substring(GROUP_PREFIX.length()));
-            if (groupDoctors != null) {
-                providerNoList.addAll(groupDoctors);
-            }
-        } else {
-            if (!PROVIDER_NO_PATTERN.matcher(providerNo).matches()) {
-                return null;
-            }
-            providerNoList.add(providerNo);
-        }
-        return providerNoList;
+    @GetMapping(value = "/report/DxresearchReport", params = "!method")
+    public String show(HttpServletRequest request, Model model) {
+        return page(request.getSession(), List.of(), model);
     }
 
-    /**
-     * Validates the {@code provider_no} request parameter and returns the bare
-     * provider number (with {@link #GROUP_PREFIX} stripped if present).
-     * Used by {@link #patientExcelReport} which needs the single value, not a list.
-     *
-     * @return validated provider number string, or {@code null} if invalid
-     */
-    private String getValidatedProviderNo(HttpServletRequest request) {
-        String providerNo = request.getParameter("provider_no");
-        if (providerNo == null || providerNo.isEmpty()) {
-            return null;
+    @GetMapping("/report/DxresearchReportSearch")
+    public String search(@RequestParam("SearchBy") Status status, @RequestParam("provider_no") String provider,
+                         LoggedInInfo user, HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        List<String> providers;
+        try {
+            providers = report.providers(provider);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-
-        if (providerNo.startsWith(GROUP_PREFIX)) {
-            return providerNo.substring(GROUP_PREFIX.length());
-        } else {
-            if (!PROVIDER_NO_PATTERN.matcher(providerNo).matches()) {
-                return null;
-            }
-            return providerNo;
+        session.setAttribute(STATUS, status);
+        model.addAttribute("dxReportUnknownGroup", providers.isEmpty());
+        List<DxRegistedPTInfo> patients = providers.isEmpty() ? List.of() : report.patients(status, codes(session), providers);
+        if (!patients.isEmpty()) {
+            ScopedExportDrafts.putDxRegistry(session, user.getLoggedInProviderNo(), patients)
+                    .ifPresent(token -> model.addAttribute("dxExportToken", token));
         }
+        return page(session, patients, model);
     }
 
-    @GetOrPostMapping("/report/DxresearchReport")
-    @RequiresPrivilege("_report")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportDxReg.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String quickListName) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String method = request.getParameter("method");
-        // editDesc rewrites a coding system's description for every chart and report that shows the
-        // code, and its only form (editCodeDesc.jsp) posts it. The method name starts with no verb
-        // HttpMethodGuardFilter knows, and a GET carries no CSRF token, so a link alone could reach the
-        // write: refuse it before dispatch (issue #3394). The reports themselves stay open to GET.
-        if (EDIT_DESC_METHOD.equals(method)) {
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-            // Only administrators may rewrite the reference data shown across charts.
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin", SecurityInfoManager.WRITE, null)) {
-                throw new SecurityException("missing required sec object (_admin)");
-            }
-        }
-
-        String result = dispatch(request, response, quickListName, method);
-        if (SUCCESS.equals(result)) {
-            // Built for every render of oscarReportDxReg.jsp, never kept in the session: see
-            // REPORT_QUICK_LISTS. A list created elsewhere appears on the next render.
-            request.setAttribute(REPORT_QUICK_LISTS, new dxQuickListBeanHandler());
-        }
-        return result;
-    }
-
-    /**
-     * Routes the {@code method} parameter to its handler. Without one, opens the report with no
-     * results and the previously chosen status filter, when it is still a valid one.
-     *
-     * @return the handler's result; {@code success} renders {@code oscarReportDxReg.jsp}
-     */
-    private String dispatch(HttpServletRequest request, HttpServletResponse response,
-            String quickListName, String method) throws IOException {
-        if ("patientRegistedAll".equals(method)) {
-            return patientRegistedAll(request);
-        } else if ("patientExcelReport".equals(method)) {
-            return patientExcelReport(request, response);
-        } else if ("patientRegistedDistincted".equals(method)) {
-            return patientRegistedDistincted(request);
-        } else if ("patientRegistedDeleted".equals(method)) {
-            return patientRegistedDeleted(request);
-        } else if ("patientRegistedActive".equals(method)) {
-            return patientRegistedActive(request);
-        } else if ("patientRegistedResolve".equals(method)) {
-            return patientRegistedResolve(request);
-        } else if (EDIT_DESC_METHOD.equals(method)) {
-            return editDesc(request);
-        } else if ("addSearchCode".equals(method)) {
-            return addSearchCode(request, quickListName);
-        } else if ("clearSearchCode".equals(method)) {
-            return clearSearchCode(request);
-        }
-
-        request.setAttribute(LIST_VIEW, new ArrayList<DxRegistedPTInfo>());
-        request.getSession().removeAttribute(LIST_VIEW);
-        dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
-        request.getSession().setAttribute("codingSystem", codingSys); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- new coding system reference object, no user input
-        // Whitelist-validate the existing session value before writing it back (CWE-501).
-        // If the value is null or not in the allowlist, remove it from session so that the
-        // JSP fallback defaults to "patientRegistedAll" (see oscarReportDxReg.jsp).
-        String radiovaluestatus = (String) request.getSession().getAttribute("radiovaluestatus");
-        if (radiovaluestatus != null && VALID_STATUS_VALUES.contains(radiovaluestatus)) {
-            request.getSession().setAttribute("radiovaluestatus", radiovaluestatus); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- allowlist-validated against VALID_STATUS_VALUES set
-        } else {
-            request.getSession().removeAttribute("radiovaluestatus");
-        }
-        return SUCCESS;
+    private static String page(HttpSession session, List<DxRegistedPTInfo> patients, Model model) {
+        model.addAttribute("listview", patients);
+        model.addAttribute(CODES, codes(session));
+        model.addAttribute("radiostatus", Objects.requireNonNullElse(session.getAttribute(STATUS), Status.ALL));
+        model.addAttribute("codingSystem", new dxResearchCodingSystem());
+        model.addAttribute(REPORT_QUICK_LISTS, new dxQuickListBeanHandler());
+        return "oscarReport/oscarReportDxReg";
     }
 
     @SuppressWarnings("unchecked")
-    private void publishCohortResults(HttpServletRequest request, List patientInfo, String statusValue) {
-        List<DxRegistedPTInfo> rows = new ArrayList<>();
-        if (patientInfo != null) {
-            for (Object item : patientInfo) {
-                if (item instanceof DxRegistedPTInfo info) {
-                    rows.add(info);
-                }
-            }
-        }
-        request.setAttribute(LIST_VIEW, rows);
-        request.setAttribute("radiovaluestatus", statusValue);
-        request.getSession().removeAttribute(LIST_VIEW);
-        request.getSession().setAttribute("Counter", rows.size()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- integer derived from list size
-        request.getSession().setAttribute("radiovaluestatus", statusValue); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- hardcoded string literal
-        if (!rows.isEmpty()) {
-            ScopedExportDrafts.putDxRegistry(request.getSession(), currentProviderNo(request), rows)
-                    .ifPresent(token -> request.setAttribute(EXPORT_TOKEN_ATTRIBUTE, token));
-        }
+    private static List<dxCodeSearchBean> codes(HttpSession session) {
+        return Objects.requireNonNullElse((List<dxCodeSearchBean>) session.getAttribute(CODES), List.of());
     }
 
-    /** Shows no results and says why; the DAO would refuse an empty provider list. */
-    private String unknownGroup(HttpServletRequest request, String statusValue) {
-        request.setAttribute(UNKNOWN_GROUP, Boolean.TRUE);
-        publishCohortResults(request, null, statusValue);
-        return SUCCESS;
-    }
-
-    private String currentProviderNo(HttpServletRequest request) {
-        return Optional.ofNullable(LoggedInInfo.getLoggedInInfoFromSession(request))
-                .map(LoggedInInfo::getLoggedInProviderNo)
-                .orElse(null);
-    }
-
-    public String patientRegistedAll(HttpServletRequest request) {
-
-        List<String> providerNoList = getValidatedProviderNoList(request);
-        if (providerNoList == null) {
-            return ERROR;
-        }
-        if (providerNoList.isEmpty()) {
-            return unknownGroup(request, "patientRegistedAll");
-        }
-
-        List codeSearch = (List) request.getSession().getAttribute("codeSearch");
-        List patientInfo = dxresearchdao.patientRegistedAll(codeSearch, providerNoList);
-        publishCohortResults(request, patientInfo, "patientRegistedAll");
-        return SUCCESS;
-    }
-
-    /**
-     * Downloads the token-bound Dx Research patient cohort as a completed XLSX file.
-     * Invalid provider or token parameters return HTTP 400; expired or unknown drafts return
-     * HTTP 410; generation failures return HTTP 500 before an attachment is sent. The action's
-     * entry point retains the report privilege check.
-     *
-     * @return String {@link #NONE}, because the response is written directly or an HTTP error is sent
-     * @throws IOException if the servlet container cannot send an error response
-     */
-    public String patientExcelReport(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        if (getValidatedProviderNo(request) == null) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        String exportToken = request.getParameter(ScopedExportDrafts.TOKEN_PARAMETER);
-        if (!ScopedExportDrafts.isValidTokenFormat(exportToken)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-        Optional<List<DxRegistedPTInfo>> draft = ScopedExportDrafts.getDxRegistry(
-                request.getSession(false), currentProviderNo(request), exportToken);
-        if (draft.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_GONE);
-            return NONE;
-        }
-        Path file = null;
+    @PostMapping("/report/DxresearchReportAddCode")
+    public String addCode(@RequestParam(required = false) String quickListName, @RequestParam(required = false) String codesystem,
+                          @RequestParam(required = false) String codesearch, HttpServletRequest request) {
+        HttpSession session = request.getSession();
         try {
-            List<DxRegistedPTInfo> patients = draft.get();
-            file = io.github.carlos_emr.carlos.utility.PathValidationUtils
-                    .createSecureTempFile("carlos-dx-export-", ".xlsx").toPath();
+            session.setAttribute(CODES, report.add(codes(session), quickListName, codesystem, codesearch)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the service returns only codes that a coding system or a stored quick list has
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return OPEN;
+    }
+
+    @PostMapping("/report/DxresearchReportClearCodes")
+    public String clearCodes(HttpServletRequest request) {
+        request.getSession().removeAttribute(CODES);
+        return OPEN;
+    }
+
+    /** @param exportToken names the list as the user saw it, so another search in a second window does not change the file */
+    @PostMapping("/report/DxresearchReportDownload")
+    public void download(@RequestParam(ScopedExportDrafts.TOKEN_PARAMETER) String exportToken, LoggedInInfo user,
+                         HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (!ScopedExportDrafts.isValidTokenFormat(exportToken)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        List<DxRegistedPTInfo> patients = ScopedExportDrafts.getDxRegistry(request.getSession(), user.getLoggedInProviderNo(), exportToken)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.GONE));
+        Path file = PathValidationUtils.createSecureTempFile("carlos-dx-export-", ".xlsx").toPath();
+        try {
             try (OutputStream output = Files.newOutputStream(file)) {
                 DxResearchExcel.write(output, patients);
             }
@@ -354,178 +166,22 @@ public class DxresearchReportController extends PageSupport {
                     ContentDispositionHeader.attachment("dxResearchReport.xlsx", "dxResearchReport.xlsx"));
             response.setContentLengthLong(Files.size(file));
             Files.copy(file, response.getOutputStream());
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Dx Research Excel export failed ({})", e.getClass().getName());
-            if (!response.isCommitted()) {
-                response.reset();
-                response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            }
         } finally {
-            if (file != null) {
-                try {
-                    Files.deleteIfExists(file);
-                } catch (IOException cleanupError) {
-                    MiscUtils.getLogger().warn("Could not remove temporary export file");
-                }
-            }
+            Files.deleteIfExists(file);
         }
-        return NONE;
     }
 
-    public String patientRegistedDistincted(HttpServletRequest request) {
-
-        List<String> providerNoList = getValidatedProviderNoList(request);
-        if (providerNoList == null) {
-            return ERROR;
+    /** The description belongs to the coding system: every chart and report shows it, so only administrators change it. */
+    @PostMapping("/report/DxresearchReportEditDescription")
+    public String editDescription(@RequestParam String editingCodeType, @RequestParam String editingCodeCode,
+                                  @RequestParam String editingCodeDesc, LoggedInInfo user, HttpServletRequest request) {
+        if (!rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_admin)");
         }
-        if (providerNoList.isEmpty()) {
-            return unknownGroup(request, "patientRegistedDistincted");
+        if (!report.describe(editingCodeType, editingCodeCode, editingCodeDesc)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-
-        List codeSearch = (List) request.getSession().getAttribute("codeSearch");
-        List patientInfo = dxresearchdao.patientRegistedDistincted(codeSearch, providerNoList);
-        publishCohortResults(request, patientInfo, "patientRegistedDistincted");
-        return SUCCESS;
-    }
-
-    public String patientRegistedDeleted(HttpServletRequest request) {
-
-        List<String> providerNoList = getValidatedProviderNoList(request);
-        if (providerNoList == null) {
-            return ERROR;
-        }
-        if (providerNoList.isEmpty()) {
-            return unknownGroup(request, "patientRegistedDeleted");
-        }
-
-        List codeSearch = (List) request.getSession().getAttribute("codeSearch");
-        List patientInfo = dxresearchdao.patientRegistedDeleted(codeSearch, providerNoList);
-        publishCohortResults(request, patientInfo, "patientRegistedDeleted");
-        return SUCCESS;
-    }
-
-    public String patientRegistedActive(HttpServletRequest request) {
-
-        List<String> providerNoList = getValidatedProviderNoList(request);
-        if (providerNoList == null) {
-            return ERROR;
-        }
-        if (providerNoList.isEmpty()) {
-            return unknownGroup(request, "patientRegistedActive");
-        }
-
-        List codeSearch = (List) request.getSession().getAttribute("codeSearch");
-        List patientInfo = dxresearchdao.patientRegistedActive(codeSearch, providerNoList);
-        publishCohortResults(request, patientInfo, "patientRegistedActive");
-        return SUCCESS;
-    }
-
-    public String patientRegistedResolve(HttpServletRequest request) {
-
-        List<String> providerNoList = getValidatedProviderNoList(request);
-        if (providerNoList == null) {
-            return ERROR;
-        }
-        if (providerNoList.isEmpty()) {
-            return unknownGroup(request, "patientRegistedResolve");
-        }
-
-        List codeSearch = (List) request.getSession().getAttribute("codeSearch");
-        List patientInfo = dxresearchdao.patientRegistedResolve(codeSearch, providerNoList);
-        publishCohortResults(request, patientInfo, "patientRegistedResolve");
-        return SUCCESS;
-    }
-
-    public String editDesc(HttpServletRequest request) {
-        String editingCodeType = request.getParameter("editingCodeType");
-        String editingCodeCode = request.getParameter("editingCodeCode");
-        String editingCodeDesc = request.getParameter("editingCodeDesc");
-
-        dxQuickListItemsHandler.updatePatientCodeDesc(editingCodeType, editingCodeCode, editingCodeDesc);
-
-        // Length-limit before storing in session to avoid unbounded session storage; output encoding is applied at render time in the JSP.
-        editingCodeDesc = editingCodeDesc != null && editingCodeDesc.length() > 1000 ? editingCodeDesc.substring(0, 1000) : editingCodeDesc;
-        request.getSession().setAttribute("editingCodeDesc", editingCodeDesc); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- raw value is stored intentionally and output encoding is applied at render time
-
-        return SUCCESS;
-    }
-
-    @SuppressWarnings("unchecked")
-    public String addSearchCode(HttpServletRequest request, String quickListName) {
-
-        List<dxCodeSearchBean> codeSearch = new ArrayList<>(dxresearchdao.getQuickListItems(quickListName));
-        String codeSingle = request.getParameter("codesearch");
-        String codeSystem = request.getParameter("codesystem");
-        dxCodeSearchBean newAddition = null;
-
-        // Validate diagnostic code format (alphanumeric with dots, 1-10 chars)
-        if (codeSingle != null && !codeSingle.isEmpty() && !CODE_PATTERN.matcher(codeSingle).matches()) {
-            return ERROR;
-        }
-
-        // check the code
-        String codeDescription = null;
-
-        if (codeSystem != null && !codeSystem.isEmpty()) {
-            // Whitelist codeSystem against the known coding-system enum to prevent trust
-            // boundary violation (CWE-501) before storing request data in session.
-            String normalizedCodeSystem = codeSystem.toLowerCase(Locale.ROOT).trim();
-            try {
-                // Use valueOf() as an allowlist check; the result is intentionally discarded —
-                // only validation is needed here, and getCodeDescription() accepts the String form.
-                AbstractCodeSystemDao.codingSystem.valueOf(normalizedCodeSystem);
-                codeDescription = codingSystemManager.getCodeDescription(normalizedCodeSystem, codeSingle);
-            } catch (IllegalArgumentException ignored) {
-                MiscUtils.getLogger().warn("addSearchCode: rejected unrecognised coding system: {}",
-                        Encode.forJava(codeSystem));
-            }
-        }
-
-        if (codeDescription != null && !codeDescription.isEmpty()) {
-            newAddition = new dxCodeSearchBean();
-            newAddition.setType(codeSystem.toLowerCase(Locale.ROOT).trim());
-            newAddition.setDxSearchCode(codeSingle);
-            newAddition.setDescription(codeDescription);
-        }
-
-        if (request.getSession().getAttribute("codeSearch") != null) {
-            List<dxCodeSearchBean> existcodeSearch = (List<dxCodeSearchBean>) request.getSession().getAttribute("codeSearch");
-            codeSearch.addAll(existcodeSearch);
-        }
-        if (newAddition != null) {
-            codeSearch.add(newAddition);
-        }
-
-        // Applying a list repeatedly, or combining it with an individual code,
-        // must not duplicate report criteria. The coding system is part of the key.
-        Map<SearchCodeKey, dxCodeSearchBean> uniqueCodes = new LinkedHashMap<>();
-        for (dxCodeSearchBean code : codeSearch) {
-            uniqueCodes.putIfAbsent(new SearchCodeKey(code.getType(), code.getDxSearchCode()), code);
-        }
-        codeSearch = new ArrayList<>(uniqueCodes.values());
-
-        request.getSession().setAttribute("codeSearch", codeSearch); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- codeSystem allowlisted via enum valueOf(); codeSingle validated by CODE_PATTERN; codeDescription from DAO lookup
-        return SUCCESS;
-    }
-
-    public String clearSearchCode(HttpServletRequest request) {
-
-        List<?> codes = (List<?>) request.getSession().getAttribute("codeSearch");
-        if (codes != null && !codes.isEmpty()) {
-            codes.clear();
-        } else {
-            codes = null;
-        }
-
-        request.getSession().setAttribute("codeSearch", codes); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- cleared list from existing session attribute, no new user input
-
-        return SUCCESS;
-    }
-
-    private record SearchCodeKey(String codingSystem, String code) {
-        private SearchCodeKey {
-            // Code lookup is case-insensitive; preserve the original bean for display.
-            code = code == null ? null : code.toUpperCase(Locale.ROOT);
-        }
+        request.getSession().setAttribute("editingCodeDesc", StringUtils.left(editingCodeDesc, 1000)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- the page of the editor encodes it
+        return OPEN;
     }
 }

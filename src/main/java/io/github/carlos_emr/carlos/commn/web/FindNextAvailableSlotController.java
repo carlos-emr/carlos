@@ -22,74 +22,40 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import java.util.ArrayList;
+import java.io.IOException;
+import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.HashSet;
-import java.util.Set;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-
-import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchBean;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchHelper;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchResult;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Struts 2 action that finds the next available appointment slot across a set of schedule providers.
- *
- * <p>Delegates to {@link NextAppointmentSearchHelper} — the same search logic used by
- * {@code appointmentsearch.jsp} — to locate available slots. Searches forward from today
- * up to {@value NextAppointmentSearchHelper#MAX_DAYS_TO_SEARCH} days, checking each provider's
- * schedule template for days with open slots. Returns the <em>Nth</em> available slot (across
- * all specified providers, sorted by date) as JSON, suitable for driving the quick-search
- * "Appt" badge navigation.</p>
- *
- * <h3>Request parameters</h3>
- * <ul>
- *   <li>{@code providerNos} – comma-separated list of provider numbers to search (required)</li>
- * </ul>
- *
- * <h3>Configuration (carlos.properties)</h3>
- * <ul>
- *   <li>{@code TARGET_SLOT_ORDINAL} – which available slot to return (default: 3); must be &gt;= 1.
- *       For example, {@code 1} returns the very first open slot, {@code 3} returns the third.</li>
- * </ul>
- *
- * <h3>Response JSON (on success)</h3>
- * <pre>
- * { "found": true, "year": 2026, "month": 3, "day": 25,
- *   "providerNo": "10001", "startTime": "09:00", "duration": 15 }
- * </pre>
- * <pre>
- * { "found": false, "lookaheadDays": {@value NextAppointmentSearchHelper#MAX_DAYS_TO_SEARCH} }
- * </pre>
+ * Finds the next free time in the schedules of some providers, for the "Appt" badge of the quick search. It searches
+ * like {@code appointmentsearch.jsp}, from today and at most {@value NextAppointmentSearchHelper#MAX_DAYS_TO_SEARCH} days.
  *
  * @since 2026-03-22
  */
-@PageController
-public class FindNextAvailableSlotController extends PageSupport {
+@Controller
+public class FindNextAvailableSlotController {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
-    /**
-     * Default slot ordinal to return; overridable via {@code TARGET_SLOT_ORDINAL} in carlos.properties.
-     * Returns the third available slot (ordinal 3) by default.
-     */
-    private static final int DEFAULT_TARGET_SLOT_ORDINAL = 3;
+    /** Which of the free times is offered, counted from 1. */
+    private static final String ORDINAL_SETTING = "TARGET_SLOT_ORDINAL";
+    private static final int DEFAULT_ORDINAL = 3;
+    /** Whether a slot was found. */
+    private static final String FOUND = "found";
 
     private final NextAppointmentSearchHelper schedules;
 
@@ -97,95 +63,55 @@ public class FindNextAvailableSlotController extends PageSupport {
         this.schedules = schedules;
     }
 
-    /**
-     * Reads {@code TARGET_SLOT_ORDINAL} from carlos.properties with validation.
-     * Falls back to {@value #DEFAULT_TARGET_SLOT_ORDINAL} if the property is absent, non-numeric, or &lt;= 0.
-     *
-     * @return int the effective target slot ordinal (always &gt;= 1)
-     */
-    static int resolveTargetSlotOrdinal() {
-        String raw = CarlosProperties.getInstance().getProperty("TARGET_SLOT_ORDINAL");
-        if (raw != null) {
-            try {
-                int value = Integer.parseInt(raw.trim());
-                if (value >= 1) return value;
-                MiscUtils.getLogger().warn("FindNextAvailableSlotController: TARGET_SLOT_ORDINAL={} is not a positive integer; using default {}", value, DEFAULT_TARGET_SLOT_ORDINAL);
-            } catch (NumberFormatException e) {
-                MiscUtils.getLogger().warn("FindNextAvailableSlotController: TARGET_SLOT_ORDINAL='{}' is not a valid integer; using default {}", raw, DEFAULT_TARGET_SLOT_ORDINAL);
-            }
-        }
-        return DEFAULT_TARGET_SLOT_ORDINAL;
-    }
-
-    @GetOrPostMapping("/demographic/FindNextAvailableSlot")
+    /** @param providerNos are divided by commas */
+    @GetMapping("/demographic/FindNextAvailableSlot")
     @RequiresPrivilege("_appointment")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String providerNosParam = StringUtils.trimToNull(request.getParameter("providerNos"));
-        if (providerNosParam == null) {
-            writeJson(response, Map.of("found", false, "error", "providerNos parameter is required"));
-            return null;
+    public void find(@RequestParam(defaultValue = "") String providerNos, HttpServletResponse response) throws IOException {
+        if (providerNos.isBlank()) {
+            JsonResponseWriter.write(response, Map.of(FOUND, false, "error", "providerNos parameter is required"));
+            return;
         }
-
-        String[] providerNos = providerNosParam.split(",");
-
-        int targetSlotOrdinal = resolveTargetSlotOrdinal();
-
-        // Search each provider using NextAppointmentSearchHelper — the same logic used by
-        // appointmentsearch.jsp.  Request up to targetSlotOrdinal results per provider so
-        // that after aggregating across all providers we have enough to pick the Nth slot.
-        List<NextAppointmentSearchResult> allResults = new ArrayList<>();
-        Set<String> searchedProviders = new HashSet<>();
-        for (String providerNo : providerNos) {
-            providerNo = providerNo.trim();
-            if (providerNo.isEmpty() || !searchedProviders.add(providerNo)) continue;
-
-            NextAppointmentSearchBean searchBean = new NextAppointmentSearchBean();
-            searchBean.setProviderNo(providerNo);
-            searchBean.setDayOfWeek("");
-            searchBean.setStartTimeOfDay("0");
-            searchBean.setEndTimeOfDay("24");
-            searchBean.setCode("");
-            searchBean.setNumResults(targetSlotOrdinal);
-
-            allResults.addAll(schedules.search(searchBean));
-        }
-
-        if (allResults.isEmpty()) {
-            writeJson(response,
-                    Map.of("found", false, "lookaheadDays", NextAppointmentSearchHelper.MAX_DAYS_TO_SEARCH));
-            return null;
-        }
-
-        // Sort all results by date ascending so that ordinal selection is globally ordered
-        allResults.sort(Comparator.comparing(NextAppointmentSearchResult::getDate));
-
-        // Return the Nth slot (1-based); if fewer slots exist, return the last available one
-        NextAppointmentSearchResult slot = allResults.get(Math.min(targetSlotOrdinal, allResults.size()) - 1);
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("found",      true);
-        result.put("year",       Integer.parseInt(slot.getYear()));
-        result.put("month",      Integer.parseInt(slot.getMonth()));
-        result.put("day",        Integer.parseInt(slot.getDay()));
-        result.put("providerNo", slot.getProviderNo());
-        result.put("startTime",  slot.getStartTime());
-        result.put("duration",   slot.getDuration());
-        writeJson(response, result);
-        return null;
+        int ordinal = ordinal();
+        List<NextAppointmentSearchResult> slots = Arrays.stream(providerNos.split(",")).map(String::trim)
+                .filter(provider -> !provider.isEmpty()).distinct().flatMap(provider -> firstSlots(provider, ordinal).stream())
+                .sorted(Comparator.comparing(NextAppointmentSearchResult::getDate)).toList();
+        JsonResponseWriter.write(response, slots.isEmpty()
+                ? Map.of(FOUND, false, "lookaheadDays", NextAppointmentSearchHelper.MAX_DAYS_TO_SEARCH)
+                : shown(slots.get(Math.min(ordinal, slots.size()) - 1)));
     }
 
-    /**
-     * Writes an object as JSON to the HTTP response.
-     *
-     * @param obj Object the object to serialize and write
-     * @throws Exception if JSON serialization or writing fails
-     */
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    private void writeJson(HttpServletResponse response, Object obj) throws Exception {
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().print(OBJECT_MAPPER.writeValueAsString(obj));
-        response.getWriter().flush();
+    private List<NextAppointmentSearchResult> firstSlots(String provider, int count) {
+        NextAppointmentSearchBean search = new NextAppointmentSearchBean();
+        search.setProviderNo(provider);
+        search.setDayOfWeek("");
+        search.setStartTimeOfDay("0");
+        search.setEndTimeOfDay("24");
+        search.setCode("");
+        search.setNumResults(count);
+        return schedules.search(search);
+    }
+
+    private static Map<String, Object> shown(NextAppointmentSearchResult slot) {
+        return Map.of(FOUND, true, "year", Integer.parseInt(slot.getYear()), "month", Integer.parseInt(slot.getMonth()),
+                "day", Integer.parseInt(slot.getDay()), "providerNo", slot.getProviderNo(),
+                "startTime", slot.getStartTime(), "duration", slot.getDuration());
+    }
+
+    private static int ordinal() {
+        String setting = CarlosProperties.getInstance().getProperty(ORDINAL_SETTING);
+        if (setting == null) {
+            return DEFAULT_ORDINAL;
+        }
+        try {
+            int ordinal = Integer.parseInt(setting.trim());
+            if (ordinal >= 1) {
+                return ordinal;
+            }
+        } catch (NumberFormatException _) {
+            // Reported below, like a number that is too low.
+        }
+        String shown = LogSafe.sanitize(setting);
+        MiscUtils.getLogger().warn("{}={} is not a number from 1; {} is used", ORDINAL_SETTING, shown, DEFAULT_ORDINAL);
+        return DEFAULT_ORDINAL;
     }
 }

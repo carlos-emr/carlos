@@ -50,7 +50,7 @@
       list listens on (#4993).
 
     Parameters:
-    - demographic_no:       Patient demographic number. Ignored when ForwardDemographicTicklerController
+    - demographic_no:       Patient demographic number. Ignored when TicklerWindowController
                             set PATIENT_DROPPED_FOR_DOCUMENT (the forwarding document is not that
                             patient's, #4839); the form then asks for a patient.
     - ticklerMessage:       Optional suggested text for the Reminder Message box. The opener only
@@ -63,7 +63,7 @@
     - updateParent:         Whether to update the parent encounter window (true/false)
     - recall:               If present, intended to mark this as a recall tickler.
                             NOTE: This parameter is currently read but not yet
-                            propagated to the tickler model. See DbTicklerAddController.
+                            propagated to the tickler model. See AddTicklerController.
     - docType:              Optional legacy forward-from-document type (DOC, HRM or a lab
                             source); folded into the picker selection of that type
     - docId:                Optional legacy forward-from-document ID

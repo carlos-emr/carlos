@@ -9,11 +9,9 @@ io.github.carlos_emr.carlos.appt.JdbcApptImpl
 io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl
 io.github.carlos_emr.carlos.appt.tld.NextApptTag
 io.github.carlos_emr.carlos.billing.CA.BillingPatientContext
-io.github.carlos_emr.carlos.billings.MSP.MSPReconcile
 io.github.carlos_emr.carlos.billings.OHIP.ExtractBean
 io.github.carlos_emr.carlos.billings.ca.bc.MSP.CDMReminderHlp
 io.github.carlos_emr.carlos.billings.ca.bc.MSP.CheckBillingData
-io.github.carlos_emr.carlos.billings.ca.bc.MSP.DocumentTeleplanReportUploadServlet
 io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPBillingNote
 io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile
 io.github.carlos_emr.carlos.billings.ca.bc.MSP.ServiceCodeValidationLogic
@@ -24,7 +22,6 @@ io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanSubmissionLinkDAO
 io.github.carlos_emr.carlos.billings.ca.bc.MSP.WcbHelper
 io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponseDAO
 io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO
-io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO
 io.github.carlos_emr.carlos.billings.ca.bc.administration.GstReport
 io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO
 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData
@@ -32,14 +29,9 @@ io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData
 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO
 io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote
 io.github.carlos_emr.carlos.billings.ca.bc.data.DxReference
-io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAssociationPersistence
 io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager
-io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean
 io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCHandler
 io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator
-io.github.carlos_emr.carlos.billings.data.BillingFormData
-io.github.carlos_emr.carlos.billings.pageUtil.BillingBillingManager
-io.github.carlos_emr.carlos.billings.pageUtil.BillingViewBean
 io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite
 io.github.carlos_emr.carlos.carlosrx.RxPageResolver
 io.github.carlos_emr.carlos.casemgmt.common.BasicTag
@@ -317,7 +309,6 @@ io.github.carlos_emr.carlos.report.reportByTemplate.ThirdApptTimeReporter
 io.github.carlos_emr.carlos.report.reportByTemplate.UnusedMinutesReporter
 io.github.carlos_emr.carlos.rx.StaticScriptBean
 io.github.carlos_emr.carlos.tickler.TicklerCreator
-io.github.carlos_emr.carlos.tickler.TicklerData
 io.github.carlos_emr.carlos.tickler.tld.TicklerTag
 io.github.carlos_emr.carlos.ui.servlet.ContentRenderingServlet
 io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet

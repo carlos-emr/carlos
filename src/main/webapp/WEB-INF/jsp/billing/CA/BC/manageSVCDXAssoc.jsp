@@ -44,7 +44,7 @@
 
 <%@page
         import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.ServiceCodeAssociation" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
@@ -87,31 +87,31 @@
                         <th><fmt:message key="oscar.billing.CA.BC.billingBC.manageSVCDXAssoc.options"/></th>
                     </tr>
                     <%
-                        ArrayList lst = (ArrayList) request.getAttribute("assocs");
+                        List<?> lst = (List<?>) request.getAttribute("assocs");
                         for (int i = 0; i < lst.size(); i++) {
                             ServiceCodeAssociation assoc = (ServiceCodeAssociation) lst.get(i);
                     %>
                     <tr align="center" class="assocRow"
                         bgcolor="<%=i%2==0?"FFFFFF":"EEEEFF"%>">
-                        <td><carlos:encode value='<%= assoc.getServiceCode() %>'/>
+                        <td><carlos:encode value='<%= assoc.serviceCode() %>'/>
                         </td>
                         <td>
                             <%
-                                List dxcodes = assoc.getDxCodes();
+                                List<String> dxcodes = assoc.dxCodes();
                                 for (int j = 0; j < dxcodes.size(); j++) {
-                                    String s = (String) dxcodes.get(j);
+                                    String s = dxcodes.get(j);
                                     out.print(SafeEncode.forHtmlContent(s) + "<br>");
                                 }
                             %>
                         </td>
                         <td><a
-                                href="editServiceCodeAssocAction?svcCode=<carlos:encode value='<%= assoc.getServiceCode() %>' context="uriComponent"/>">Edit</a>
+                                href="editServiceCodeAssocAction?svcCode=<carlos:encode value='<%= assoc.serviceCode() %>' context="uriComponent"/>">Edit</a>
                             <br>
                             <a href="javascript:void(0)"
                                     onclick="document.getElementById('deleteAssocForm_<%=i%>').submit()">Remove</a>
                             <form id="deleteAssocForm_<%=i%>" method="post"
                                   action="deleteServiceCodeAssoc" style="display:none">
-                                <input type="hidden" name="svcCode" value="<carlos:encode value='<%= assoc.getServiceCode() %>' context="htmlAttribute"/>"/>
+                                <input type="hidden" name="svcCode" value="<carlos:encode value='<%= assoc.serviceCode() %>' context="htmlAttribute"/>"/>
                             </form>
                         </td>
                     </tr>

@@ -35,13 +35,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
@@ -88,17 +86,5 @@ class OntarioBillingRoutesTest {
             assertThat(response.getStatus()).isEqualTo(200);
             assertThat(request.getAttribute("exception")).as("what the page explains").isInstanceOf(Exception.class);
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"/BillingInvoicePrint", "/BillingInvoiceListPrint"})
-    @DisplayName("should let nothing answer in place of an invoice PDF")
-    void shouldStreamInvoicePdf_withoutFormValuesOrPages(String address) {
-        PageRoutes.Route route = PageRoutes.of(address);
-
-        // A form value that cannot be read would answer with a page before the controller runs.
-        assertThat(FormShape.of(route.controllerType()).names()).isEmpty();
-        assertThat(route.outcomes()).isEmpty();
-        assertThat(route.flags()).contains("bare");
     }
 }

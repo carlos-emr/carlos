@@ -42,7 +42,7 @@ class PhoneWriterInventoryUnitTest {
         var thirdParty = java("billings/ca/on/service/BillingThirdPartyService", "phones.check()");
         var searchedAddress = java("billings/ca/on/service/BillingThirdPartyService", "return saveAddressForm(request, response, id,");
         var addressEditor = java("billings/ca/on/web/ThirdPartyAddressController", "addresses.saveSearchedAddress(");
-        var bcGate = java("billings/ca/bc/pageUtil/OnAddEdit3rdAddrController", "billingThirdPartyService.saveSearchedAddress(");
+        var bcGate = java("billings/ca/bc/pageUtil/BillToAddressController", "addresses.saveSearchedAddress(");
         String specialist = "encounter/oscarConsultationRequest/config/pageUtil/";
         String directory = "phone/writers/";
         return Stream.of(
@@ -54,20 +54,26 @@ class PhoneWriterInventoryUnitTest {
             writer("admin/web/ProviderRecordUpdateUnitTest", java("admin/web/ProviderRecordController", "validator.checkChange("), providerRecord),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", jsp("provider/providerupdatepreference", "phoneProperties.check()"), properties),
             writer("provider/web/ProviderPropertyActionFullFormUnitTest", java("provider/web/ProviderPropertyAction", "phones.check()"), properties),
-            writer("commn/web/ContactControllerUnitTest", java("commn/web/ContactController", "phones.check()"), columns),
+            writer("commn/service/ContactDirectoryPersisterUnitTest", java("commn/service/ContactDirectoryPersister", "phones.requireValid()"),
+                    java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer("utility/SpecialistContactEditPersisterIntegrationTest", java("utility/SpecialistContactEditPersister", "phones.requireValid()"),
                     java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer("utility/DemographicContactCreatorSpecialistConversionUnitTest", java("utility/DemographicContactCreator", "form.addJoined("),
-                    java("commn/web/ContactController", "DemographicContactCreator.specialistPhones("), java("commn/web/ContactController", "phones.check()"), columns),
+                    java("commn/service/ContactDirectoryPersister", "DemographicContactCreator.specialistPhones("),
+                    java("commn/service/ContactDirectoryPersister", "phones.requireValid()"),
+                    java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer(specialist + "ConsultationSpecialistControllerUnitTest", java(specialist + "ConsultationSpecialistController", "phones.check()"), columns),
             writer("prescript/pageUtil/RxPharmacyControllerUnitTest", java("prescript/pageUtil/RxPharmacyController", "phones.check()"), columns),
-            writer(directory + "ClinicManageControllerPhoneUnitTest", java("commn/web/ClinicManageController", "phones.check()"), columns),
-            writer(directory + "SitesManageControllerPhoneUnitTest", java("commn/web/SitesManageController", "phones.check()"), columns),
+            writer(directory + "ClinicManageControllerPhoneUnitTest", java("commn/service/ClinicInformationService", "phones.requireValid()"),
+                    java("phone/PhoneColumnForm", "var result = check();"), columns),
+            writer(directory + "ReferralDoctorServicePhoneUnitTest", java("billings/ca/bc/service/ReferralDoctorService", "phones.requireValid()"),
+                    java("phone/PhoneColumnForm", "var result = check();"), columns),
+            writer(directory + "SitePersisterPhoneUnitTest", java("commn/service/SitePersister", "phones.requireValid()"),
+                    java("phone/PhoneColumnForm", "var result = check();"), columns),
             writer(specialist + "ConsultationInstitutionControllerUnitTest", java(specialist + "ConsultationInstitutionController", "phones.check()"), columns),
-            writer(directory + "AddReferralDocControllerPhoneUnitTest", java("billings/ca/bc/pageUtil/AddReferralDocController", "phones.check()"), columns),
             writer("billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest", addressEditor, searchedAddress, thirdParty, columns),
             writer("billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest", jsp("billing/CA/BC/onAddEdit3rdAddr", "addrModel.telephone"),
-                    java("billings/ca/bc/pageUtil/OnAddEdit3rdAddrController", "/WEB-INF/jsp/billing/CA/BC/onAddEdit3rdAddr.jsp"),
+                    java("billings/ca/bc/pageUtil/BillToAddressController", "\"billing/CA/BC/onAddEdit3rdAddr\""),
                     bcGate, searchedAddress, thirdParty, columns)
         );
     }

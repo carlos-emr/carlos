@@ -6,6 +6,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ContactDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicContactDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.model.Contact;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -14,7 +15,6 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -61,28 +61,36 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         assertThat(panel.getItem(1).getLinkTitle()).contains(display + " Ok to contact");
     }
 
-    /** Somebody typed the role. */
     @Test
-    void shouldKeepTheRoleInsideTheAddress_whateverItHolds() {
+    void shouldShowTheOtherContacts_whenAnEntryOfTheDirectoryIsGone() {
         createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(ContactDao.class);
         createAndRegisterMock(ProviderDao.class);
         createAndRegisterMock(ProfessionalSpecialistDao.class);
-        var link = new DemographicContact();
-        ReflectionTestUtils.setField(link, "id", 31);
-        link.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
-        link.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
-        link.setContactId("7");
-        link.setRole("FAKE's \"role\" & more");
-        when(createAndRegisterMock(DemographicContactDao.class).findActiveByDemographicNo(42)).thenReturn(List.of(link));
+        var links = createAndRegisterMock(DemographicContactDao.class);
+        var directory = createAndRegisterMock(ContactDao.class);
+        when(links.findActiveByDemographicNo(42)).thenReturn(List.of(entry("7"), entry("8")));
+        var person = new Contact();
+        person.setLastName("FAKE-Kept");
+        person.setFirstName("Given");
+        when(directory.find(8)).thenReturn(person);
         var bean = mock(EctSessionBean.class);
         bean.demographicNo = "42";
         var panel = new NavBarDisplayDAO();
 
-        newController(EctDisplayContactsController.class)
-                .getInfo(bean, new MockHttpServletRequest(), PageRequests.messages(), panel);
+        assertThat(newController(EctDisplayContactsController.class)
+                .getInfo(bean, new MockHttpServletRequest(), PageRequests.messages(), panel)).isTrue();
 
-        assertThat(panel.getItem(0).getURL())
-                .endsWith("&contactId=31&role=FAKE%27s%20%22role%22%20%26%20more'); return false;");
+        assertThat(panel.numItems()).isEqualTo(2);
+        assertThat(panel.getItem(0).getTitle()).contains("N/A");
+        assertThat(panel.getItem(1).getTitle()).contains("FAKE-Kept,Given");
+    }
+
+    private static DemographicContact entry(String id) {
+        var link = new DemographicContact();
+        link.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        link.setType(DemographicContact.TYPE_CONTACT);
+        link.setContactId(id);
+        link.setConsentToContact(true);
+        return link;
     }
 }

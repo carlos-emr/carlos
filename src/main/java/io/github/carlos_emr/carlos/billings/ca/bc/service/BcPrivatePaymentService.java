@@ -9,13 +9,16 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
 import io.github.carlos_emr.carlos.entities.Billingmaster;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -51,12 +54,15 @@ public class BcPrivatePaymentService {
         BILL_DELETED,
         /** Nothing was written: the invoice is not a private bill. */
         NOT_PRIVATE,
-        /** Nothing was written: the invoice has no such line. */
-        NOT_FOUND
+        /** Nothing was written: there is no such line. */
+        NOT_FOUND,
+        /** Nothing was written: the line is on another invoice. */
+        LINE_OF_ANOTHER_BILL
     }
 
     private final BillingDao billingDao;
     private final BillingmasterDAO billingmasterDao;
+    private final BillingPaymentTypeDao paymentTypes;
 
     /**
      * Creates the payment service from its DAOs.
@@ -64,19 +70,27 @@ public class BcPrivatePaymentService {
      * @param billingDao the BC invoice ({@code billing}) DAO
      * @param billingmasterDao the Teleplan line DAO; qualified because the XML context also
      *        declares one under another name
+     * @param paymentTypes the ways to pay
      */
     public BcPrivatePaymentService(BillingDao billingDao,
-                                   @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDao) {
+                                   @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDao,
+                                   BillingPaymentTypeDao paymentTypes) {
         this.billingDao = billingDao;
         this.billingmasterDao = billingmasterDao;
+        this.paymentTypes = paymentTypes;
+    }
+
+    /** The ways to pay that a user can record. Only the import of a remittance writes the electronic one. */
+    @Transactional(readOnly = true)
+    public List<BillingPaymentType> paymentMethods() {
+        return paymentTypes.findAll().stream().filter(type -> !"ELECTRONIC".equals(type.getPaymentType())).toList();
     }
 
     /**
      * Records a payment, or a refund as a negative amount, on one line of an invoice, and settles
      * the line as paid private when nothing is owed on it. A refund that leaves money owing on a
      * line settled as paid private (A) makes it owed again, as Bill Patient (P), the status a
-     * private bill is saved with. Joins the caller's transaction when there is one, so that a
-     * caller can learn whether the payment committed.
+     * private bill is saved with.
      *
      * <p>The amount and the payment type are written as given: the caller checks them first, as
      * Receive Payment does (a finite amount within its limits, and a payment type it offers).</p>
@@ -86,13 +100,18 @@ public class BcPrivatePaymentService {
      * @param amount the amount received, already checked to be finite and within the caller's
      *        limits; negative for a refund
      * @param paymentType the id of a payment type the caller offers, already checked
+     * @param beforeWriting runs in the transaction when the payment is about to be written, so that the caller can
+     *        learn whether it was committed; it does not run when the payment is refused
      * @return {@link Outcome#RECORDED} when the payment is written; otherwise nothing was written
      */
-    public Outcome receive(int invoiceNo, int lineNo, double amount, String paymentType) {
+    public Outcome receive(int invoiceNo, int lineNo, double amount, String paymentType, Runnable beforeWriting) {
         Billing invoice = billingDao.findForUpdate(invoiceNo);
         Billingmaster line = billingmasterDao.lockForRemittance(lineNo);
-        if (invoice == null || line == null || line.getBillingNo() != invoiceNo) {
+        if (line == null) {
             return Outcome.NOT_FOUND;
+        }
+        if (invoice == null || line.getBillingNo() != invoiceNo) {
+            return Outcome.LINE_OF_ANOTHER_BILL;
         }
         if (!MSPReconcile.BILLTYPE_PRI.equals(invoice.getBillingtype())) {
             return Outcome.NOT_PRIVATE;
@@ -100,6 +119,7 @@ public class BcPrivatePaymentService {
         if (BcClaimStatus.isDeleted(invoice.getStatus()) || BcClaimStatus.isDeleted(line.getBillingstatus())) {
             return Outcome.BILL_DELETED;
         }
+        beforeWriting.run();
         String number = String.valueOf(lineNo);
         new BillingHistoryDAO().createBillingHistoryArchive(number, amount, paymentType);
         // The settle reads the history written above, in this transaction, and sets the status on

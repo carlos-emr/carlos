@@ -113,7 +113,7 @@ public class HttpMethodGuardFilter implements Filter {
      */
     private static final Set<String> MUTATOR_ACTION_NAMES = Set.of(
             "editform",               // HtmlEditController saves eForm templates; its view is efmformmanageredit.
-            "billingaddcode",         // BillingAddCodeController (starts with "billing", not "add")
+            "billingaddcode",         // FeeScheduleController (starts with "billing", not "add")
             // reprocessBill (BC) is dual-purpose too: GET opens Bill Status or a bill's adjust page,
             // which is how every menu, list and Edit link reaches them. BillingReProcessBillController
             // answers 405 to any non-POST request that carries a save parameter (billCheck or billingmasterNo),
@@ -171,9 +171,6 @@ public class HttpMethodGuardFilter implements Filter {
             "submit", "merge", "archive", "assign", "transfer",
             "approve", "reject", "toggle", "complete", "process",
             "cancel", "close",
-            // report/DxresearchReport?method=editDesc rewrites a coding system's shared code
-            // description; "edit" itself cannot be listed, since method=edit opens many forms (#3394).
-            "editdesc",
             "makeissue", "issueadd", "issuedelete", "issuechange",
             "submitchangediagnosis", "ajaxchangediagnosis",
             // Clinic Messages & Clinical Programs write dispatches whose names do not match a general mutation verb.

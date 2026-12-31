@@ -244,7 +244,7 @@ class CdsExportNoteLinkMariaDbIntegrationTest {
                 "999998",
                 "imported.cms4.2011.06\nReaction Type=AL",
                 UUID.randomUUID().toString());
-        // DbTicklerAddController in another chart; that note is shared with this one below.
+        // AddTicklerController in another chart; that note is shared with this one below.
         note(insert, note + 6, other, "999998", "Tickler: call back", UUID.randomUUID().toString());
         write.executeWithoutResult(
                 status -> {

@@ -100,9 +100,9 @@ test('a double click on Send posts one Send', async () => {
 
   assert.equal(page.submitted.length, 1);
   assert.deepEqual(page.submitted[0], {
-    action: '/carlos/billing/CA/BC/ManageTeleplan',
+    action: '/carlos/billing/CA/BC/ManageTeleplanSendFile',
     method: 'post',
-    fields: { id: '7', method: 'sendFile', year: SHOWN_YEAR },
+    fields: { id: '7', year: SHOWN_YEAR },
   });
   assert.equal(link.textContent, 'Sending…');
   assert.equal(link.getAttribute('aria-disabled'), 'true');
@@ -173,7 +173,7 @@ test('Send again names the unconfirmed upload once the user confirms', async () 
   assert.deepEqual(page.asked, ['Send it again now?']);
   assert.equal(page.submitted.length, 1);
   assert.deepEqual(page.submitted[0].fields,
-    { id: '7', method: 'sendFile', year: SHOWN_YEAR, reconciledAttempt: '1765000000123' });
+    { id: '7', year: SHOWN_YEAR, reconciledAttempt: '1765000000123' });
 });
 
 test('Send again posts nothing when the user does not confirm, and stays usable', () => {
@@ -196,7 +196,7 @@ test('a plain Send asks nothing and names no upload', () => {
   page.context.sendTeleplanFile('7', page.newLink());
 
   assert.deepEqual(page.asked, []);
-  assert.deepEqual(page.submitted[0].fields, { id: '7', method: 'sendFile', year: SHOWN_YEAR });
+  assert.deepEqual(page.submitted[0].fields, { id: '7', year: SHOWN_YEAR });
 });
 
 test('the Send again link asks first and names the upload the page warns about', () => {

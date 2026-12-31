@@ -191,7 +191,7 @@ async function workflow(s) {
     const navigated = admin.waitForEvent('framenavigated', { predicate: f => f === frame, timeout: TIMEOUT });
     navigated.catch(() => {});
     const [response] = await Promise.all([
-      admin.waitForResponse(r => r.request().method() === 'POST' && /DocumentTeleplanReportUploadServlet/.test(new URL(r.url()).pathname),
+      admin.waitForResponse(r => r.request().method() === 'POST' && /\/TeleplanReportUpload$/.test(new URL(r.url()).pathname),
         { timeout: TIMEOUT }),
       frame.locator('form[name="form1"] input[type="submit"][name="Submit"]').click(),
     ]);

@@ -61,7 +61,7 @@ class BcBillingAdminPageLinksRegressionTest {
 
     /** Writer routes a GET link must not open (their only remaining callers are POST forms). */
     private static final Pattern WRITER_ROUTE =
-            Pattern.compile("(?:CA/BC/|\")(billingAddCode|AddReferralDoc|ProcessRemittance|billingEditCode)(?=[\"'?])");
+            Pattern.compile("(?:CA/BC/|\")(billingAddCode|billingAddPrivateCode|AddReferralDoc|ProcessRemittance|billingEditCodeSave)(?=[\"'?])");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -113,19 +113,17 @@ class BcBillingAdminPageLinksRegressionTest {
         for (String page : PAGES) {
             assertThat(getMentionsOfWriters(read(BC_JSP_DIR.resolve(page)))).as(page).isEmpty();
         }
-        assertThat(read(BC_JSP_DIR.resolve("billingPrivateCodeAdjust.jsp"))).contains("<a href=\"ViewBillingEditCode?codeId=").doesNotContain("\"billingEditCode?");
+        assertThat(read(BC_JSP_DIR.resolve("billingPrivateCodeAdjust.jsp"))).contains("<a href=\"ViewBillingEditCode?codeId=").doesNotContain("\"billingEditCodeSave?");
     }
 
     @Test
-    @DisplayName("should send the browser back to a gate, not a writer, after deleting a private code")
-    void shouldRedirectToGate_afterDeletingPrivateCode() {
-        assertThat(PageRoutes.of("/billing/CA/BC/DeletePrivateCode").outcomes())
-                .containsEntry("success", "redirect:/billing/CA/BC/ViewBillingPrivateCodeAdjust");
+    @DisplayName("should send the browser back to a page, not a writer, after a change")
+    void shouldRedirectToAPage_afterAChange() {
         // The browser follows a redirect with GET, which a writer refuses.
-        assertThat(PageRoutes.all()).flatExtracting(route -> route.outcomes().values())
+        assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::targets)
                 .contains("redirect:/billing/CA/BC/ViewBillingPrivateCodeAdjust")
                 .noneMatch(target -> target.startsWith("redirect:") && WRITER_ROUTE.matcher(target + '"').find());
-        assertThat(WRITER_ROUTE.matcher("redirect:/billing/CA/BC/billingEditCode\"").find()).isTrue();
+        assertThat(WRITER_ROUTE.matcher("redirect:/billing/CA/BC/billingAddCode\"").find()).isTrue();
     }
 
     @Test
@@ -161,15 +159,9 @@ class BcBillingAdminPageLinksRegressionTest {
     @DisplayName("should map each gate to its page")
     void shouldMapEachGate_toItsPage() {
         Map<String, String> gates = Map.of(
-                "ViewBillingCodeAdjust", "billingCodeAdjust", "ViewBillingPrivateCodeAdjust", "billingPrivateCodeAdjust",
-                "ViewBillingAddCode", "billingAddCode", "ViewBillingAddPrivateCode", "billingAddPrivateCode",
-                "ViewBillingEditCode", "billingEditCode", "ViewBillingManageReferralDoc", "billingManageReferralDoc",
+                "ViewBillingManageReferralDoc", "billingManageReferralDoc",
                 "ViewBillingAddReferralDoc", "billingAddReferralDoc", "ViewReconcileReports", "viewReconcileReports");
-        gates.forEach((gate, page) -> {
-            PageRoutes.Route route = PageRoutes.of("/billing/CA/BC/" + gate);
-            assertThat(route.controller())
-                    .isEqualTo("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil." + gate + "Controller");
-            assertThat(route.page("success")).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
-        });
+        gates.forEach((gate, page) -> assertThat(PageRoutes.of("/billing/CA/BC/" + gate).page())
+                .isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp"));
     }
 }

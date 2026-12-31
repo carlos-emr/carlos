@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.commn.dao.BillingCdmServiceCodesDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.ServiceCodeAssociationService;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
@@ -65,7 +66,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -100,6 +100,8 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(GstSettingsService.class, mock(GstSettingsService.class));
         registerMock(BillingServiceDao.class, mock(BillingServiceDao.class));
+        ServiceCodeAssociationService codes = createAndRegisterMock(ServiceCodeAssociationService.class);
+        when(codes.diagnosisExists("250")).thenReturn(true);
     }
 
     @Test
@@ -154,10 +156,7 @@ class BillingCreateBillingControllerUnitTest extends CarlosUnitTestBase {
         Method validate = BillingCreateBillingController.class
                 .getDeclaredMethod("validateDxCodeList", PageMessages.class, BillingSessionBean.class, List.class);
         validate.setAccessible(true);
-        try (var codes = mockConstruction(BillingAssociationPersistence.class,
-                (lookup, context) -> when(lookup.dxcodeExists("250")).thenReturn(true))) {
-            validate.invoke(action, messages, bill, errors);
-        }
+        validate.invoke(action, messages, bill, errors);
         return errors;
     }
 

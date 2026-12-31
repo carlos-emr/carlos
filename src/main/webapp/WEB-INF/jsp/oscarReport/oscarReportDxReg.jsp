@@ -102,16 +102,7 @@
         <script type="text/javascript">
             var ctx = "${pageContext.servletContext.contextPath}";
 
-            function setAction(target) {
-                document.forms[0].action.value = target;
-            };
-
             $(document).ready(function () {
-                $('input[name="SearchBy"]').on('change', function () {
-                    const action = new URL(this.form.action);
-                    action.searchParams.set('method', this.value);
-                    this.form.action = action.href;
-                });
                 $('#listview').DataTable({
                     responsive: true
                 });
@@ -145,22 +136,6 @@
         if (useProviderPreference && providerPreference != null) mygroupno = providerPreference.getMyGroupNo();
         if (mygroupno == null || mygroupno.isBlank()) mygroupno = "*";
         pageContext.setAttribute("mygroupno", mygroupno);
-        String radiostatus = (String) request.getAttribute("radiovaluestatus");
-        if (radiostatus == null || radiostatus.isEmpty()) {
-            radiostatus = (String) session.getAttribute("radiovaluestatus");
-        }
-        if (radiostatus == null || radiostatus.isEmpty()) {
-            radiostatus = "patientRegistedAll";
-            session.setAttribute("radiovaluestatus", radiostatus);
-        }
-        String formAction = request.getContextPath() + "/report/DxresearchReport?method=" + io.github.carlos_emr.carlos.utility.SafeEncode.forUriComponent(radiostatus);
-        request.setAttribute("radiostatus", radiostatus);
-        request.setAttribute("codeSearch", request.getSession().getAttribute("codeSearch"));
-        //request.setAttribute("editingCode", request.getSession().getAttribute("editingCode"));
-        String editingCodeType = (String) session.getAttribute("editingCodeType");
-        String editingCodeCode = (String) session.getAttribute("editingCodeCode");
-        String editingCodeDesc = (String) session.getAttribute("editingCodeDesc");
-
     %>
     <body>
 
@@ -172,9 +147,8 @@
         </div>
 
         <div class="card card-body bg-body-tertiary">
-            <form action="${pageContext.request.contextPath}/report/DxresearchReport?method=addSearchCode" method="post" accept-charset="UTF-8">
+            <form action="${pageContext.request.contextPath}/report/DxresearchReportAddCode" method="post" accept-charset="UTF-8">
                 <div class="row g-2 align-items-end">
-                    <input type="hidden" name="action" value="NA"/>
                     <div class="col-12 col-md-4 col-xl-3">
                     <label for="dxQuickListName" class="form-label">Add Dx QuickList</label>
                     <%-- One-shot Add control: whatever it holds is posted with every Add, a single
@@ -208,8 +182,8 @@
                     </div>
                     <div class="col-auto d-flex gap-2">
                     <input type="submit" class="btn btn-primary" value="Add" />
-                    <input type="button" class="btn btn-danger" value="Clear"
-                           onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=clearSearchCode';this.form.submit()"/>
+                    <input type="submit" class="btn btn-danger" value="Clear"
+                           formaction="${pageContext.request.contextPath}/report/DxresearchReportClearCodes"/>
                     </div>
                 </div>
             </form>
@@ -217,7 +191,7 @@
         </div>
         <h2 class="h5 mt-4">Search all patients with disease codes</h2>
 
-        <form action="<carlos:encode value='<%= formAction %>' context="htmlAttribute"/>" method="post" class="mb-4" accept-charset="UTF-8">
+        <form action="${pageContext.request.contextPath}/report/DxresearchReportSearch" method="get" class="mb-4" accept-charset="UTF-8">
 
             <div class="table-responsive mb-3">
                 <c:if test="${not empty codeSearch}">
@@ -242,28 +216,28 @@
                 <legend class="h6">Status</legend>
                 <div class="d-flex flex-wrap gap-2 mb-3">
                 <div class="form-check form-check-inline">
-                    <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedDistincted"
-                           id="SearchBy_Distincted" <c:if test="${radiostatus == 'patientRegistedDistincted'}">checked</c:if>>
+                    <input type="radio" class="form-check-input" name="SearchBy" value="DISTINCT"
+                           id="SearchBy_Distincted" <c:if test="${radiostatus == 'DISTINCT'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Distincted">ALL(distincted)</label>
                 </div>
                 <div class="form-check form-check-inline">
-                    <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedAll"
-                           id="SearchBy_All" <c:if test="${radiostatus == 'patientRegistedAll'}">checked</c:if>>
+                    <input type="radio" class="form-check-input" name="SearchBy" value="ALL"
+                           id="SearchBy_All" <c:if test="${radiostatus == 'ALL'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_All">ALL</label>
                 </div>
                 <div class="form-check form-check-inline">
-                    <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedActive"
-                           id="SearchBy_Active" <c:if test="${radiostatus == 'patientRegistedActive'}">checked</c:if>>
+                    <input type="radio" class="form-check-input" name="SearchBy" value="ACTIVE"
+                           id="SearchBy_Active" <c:if test="${radiostatus == 'ACTIVE'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Active">Active</label>
                 </div>
                 <div class="form-check form-check-inline">
-                    <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedDeleted"
-                           id="SearchBy_Deleted" <c:if test="${radiostatus == 'patientRegistedDeleted'}">checked</c:if>>
+                    <input type="radio" class="form-check-input" name="SearchBy" value="DELETED"
+                           id="SearchBy_Deleted" <c:if test="${radiostatus == 'DELETED'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Deleted">Deleted</label>
                 </div>
                 <div class="form-check form-check-inline">
-                    <input type="radio" class="form-check-input" name="SearchBy" value="patientRegistedResolve"
-                           id="SearchBy_Resolved" <c:if test="${radiostatus == 'patientRegistedResolve'}">checked</c:if>>
+                    <input type="radio" class="form-check-input" name="SearchBy" value="RESOLVED"
+                           id="SearchBy_Resolved" <c:if test="${radiostatus == 'RESOLVED'}">checked</c:if>>
                     <label class="form-check-label" for="SearchBy_Resolved">Resolved</label>
                 </div>
 
@@ -320,6 +294,7 @@
                 </div>
                 </div>
             </fieldset>
+        </form>
 
             <h2 class="h5">Results</h2>
             <c:if test="${dxReportUnknownGroup}">
@@ -360,9 +335,10 @@
             <c:if test="${not empty listview}">
                 <c:choose>
                     <c:when test="${not empty dxExportToken}">
-                        <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
-                        <input type="button" class="btn btn-secondary" value="Download Excel"
-                               onclick="javascript:this.form.action='${pageContext.servletContext.contextPath}/report/DxresearchReport?method=patientExcelReport';this.form.submit()">
+                        <form action="${pageContext.request.contextPath}/report/DxresearchReportDownload" method="post" class="mb-4">
+                            <input type="hidden" name="exportToken" value="${carlos:forHtmlAttribute(dxExportToken)}"/>
+                            <input type="submit" class="btn btn-secondary" value="Download Excel">
+                        </form>
                     </c:when>
                     <c:otherwise>
                         <div class="alert alert-warning" role="alert">
@@ -372,7 +348,6 @@
                 </c:choose>
             </c:if>
 
-        </form>
     </div>
     </body>
 </html>

@@ -257,12 +257,10 @@ live install:
 - **Patient sets and records:** `demographic/ViewAddDemoToPatientSet`,
   `ViewDemographicCohort`, `report/CreateDemographicSet`, `DemographicSetEdit`,
   `SetEligibility`, `demographic/AddRelation` / `DeleteRelation` (with the new contacts UI on),
-  `messenger/Transfer/SelectItems` / `PostItems`.
-- **Chart and clinical:** `casemgmt/ViewIssueSearch`, `ViewShowHistory`, `ViewHistoryview`,
-  `OscarChartPrint`, `encounter/ViewTimeOut`, `encounter/decisionSupport/ViewGuidelineList` /
-  `ViewGuidelineDetail`, `encounter/immunization/ViewSchedule` / `ViewScheduleConfig`,
-  the `adminFlowsheet/ViewFlowsheet*` chain, `SelectMeasurementGroup`, `DeleteData`,
-  `rx/ViewCompleteMedRec`, `rx/ViewInteractionDisplay`, the BC antenatal planner routes.
+    `messenger/Transfer/SelectItems` / `PostItems`.
+  - **Chart and clinical:** `OscarChartPrint`, the `adminFlowsheet/ViewFlowsheet*` chain,
+    `SelectMeasurementGroup`, `DeleteData`, `rx/ViewCompleteMedRec`, `rx/ViewInteractionDisplay`,
+    the BC antenatal planner routes.
 - **Documents, labs, eForms:** `documentManager/ViewMultiPageDocDisplay`, `ViewAddDocument`,
   `oscarMDS/SendMRP`, `eform/efmOpenEformByName`, `efmpatientformlistsingle`.
 - **Administration and preferences:** `admin/ViewLookupLists*`, the waiting-list management

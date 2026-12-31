@@ -104,7 +104,7 @@ async function workflow(s) {
   const directory=()=>JSON.stringify(sql.rows(`SELECT * FROM Contact WHERE id=${contact}`));
   async function open(master,id) {
     h.assert(new URL(master.url()).searchParams.get('demographic_no')===id,'Wrong patient master record opened');
-    return popup(master,masterRecordLink(master,'Contact?method=manage').first(),'shared-contact-manager');
+    return popup(master,masterRecordLink(master,'/demographic/Contact?demographic_no=').first(),'shared-contact-manager');
   }
   const field=(editor,name)=>editor.locator(`[name="contact_1.${name}"]`);
   const cancel=editor=>ui.clickAndAwaitClose(editor,editor.locator('[name="cancel"]'));
@@ -139,18 +139,18 @@ async function workflow(s) {
     const details=s.master.locator('#otherContacts2 li').filter({hasText:marker}).getByRole('link',{name:'details',exact:true});
     const openEditor=async()=>{
       const page=await popup(s.master,details,'shared-contact-details');
-      await ui.clickAndAwaitReload(page,page.locator('input[name="Edit"]'));
+      await ui.clickAndAwaitReload(page,page.locator('a[href*="/demographic/ContactEdit?id="]'));
       return page;
     };
     const untouched=directory();let view=await openEditor();
-    await view.locator('input[name="contact.firstName"]').fill(marker+' CANCEL');
+    await view.locator('input[name="firstName"]').fill(marker+' CANCEL');
     await ui.clickAndAwaitClose(view,view.locator('input[name="Cancel"]'));
     h.assert(directory()===untouched&&JSON.stringify(links(patient))===beforeA&&JSON.stringify(links(b.id))===beforeB,
       'Abandoning directory edits changed stored details or patient associations');
     view=await openEditor();
-    h.assert(await view.locator('input[name="contact.id"]').inputValue()===contact,'Shared editor changed directory identity');
-    await view.locator('input[name="contact.firstName"]').fill(firstName);
-    await view.locator('input[name="contact.note"]').fill(`${marker} shared O'Brien`);
+    h.assert(await view.locator('input[name="id"]').inputValue()===contact,'Shared editor changed directory identity');
+    await view.locator('input[name="firstName"]').fill(firstName);
+    await view.locator('input[name="note"]').fill(`${marker} shared O'Brien`);
     await ui.clickAndAwaitReload(view,view.locator('input[type="submit"][name="submit"]'));
     await expectValue(sql,`SELECT firstName FROM Contact WHERE id=${contact}`,firstName,'Shared contact details did not persist');
     h.assert(sql.value(`SELECT COUNT(*) FROM Contact WHERE lastName=${q(name)}`)==='1','Directory edit duplicated the contact');

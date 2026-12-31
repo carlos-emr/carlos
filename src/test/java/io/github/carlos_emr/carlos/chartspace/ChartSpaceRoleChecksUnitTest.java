@@ -288,7 +288,7 @@ class ChartSpaceRoleChecksUnitTest {
             when(site.getProperty("inboxmnger", "")).thenReturn("yes");
             when(site.getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true")).thenReturn("false");
             assertThat(additions("documents", empty).getFirst().path()).endsWith("FileUpload?method=newupload&demographic_no=2");
-            assertThat(additions("careTeam", empty).getFirst().path()).endsWith("Contact?method=manage&demographic_no=2");
+            assertThat(additions("careTeam", empty).getFirst().path()).endsWith("/demographic/Contact?demographic_no=2");
         }
     }
 

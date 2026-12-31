@@ -143,7 +143,7 @@
         <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-nvRf3zWn109quQjToIyEU/HpAS96CI3dmmo4guOIhd8mpt0eIpPs98bM3WkXQO2n"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-E+O92F53hvPwKLhCrOvOw+iKRaS5mVwdUAuW6nox6Im+t/VdjIZtw2jekFTGiOOs"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-bNtNvumVs+UgGr43HiLSuUNYzCjdUfKi1SpxV8j0EY8RbkgHocdRM3uWKol1pRCb"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/custom-selects.js" integrity="sha384-kj97obCmkUFnRG9Khtatsj0Z9nJaPBM9ft65vjyGsYJODOL+cVvHf4GNbe5HZH2N"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/demographic/master-record.js" integrity="sha384-xlBPigSZjalDOcs0AZEV9xVQyK/jikJd6dezz2lfDJYY34AlEONJ2eIbPE3ujZqz"></script>
         <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
@@ -163,7 +163,7 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi"
                 type="text/javascript"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-PoVY0HUuuQt/26yUPmZsoa33kwTfBs5lZGv4dac4I6MvZo6jJrReFO1T+atQ8sSS"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-navigation.js" integrity="sha384-dyRhpqhzgwTq18n+XfjQ40fa8dOr60rPqMJ+PvLo9QOng36AL5n1qi0XmpzmPLWm"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-msg-invalid-postal-code="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgInvalidPostalCode")) %>"
                 data-open-encounter-in-tab="${recordScripts.openEncounterInTab}"
@@ -204,7 +204,7 @@
             <script src="${pageContext.request.contextPath}/js/demographic/record-appointments.js" integrity="sha384-POuY8kWNtoWX3dAlvamHBKGI76nuFy7LlK5XabPkDLUcKtOZfJIA3G05Eops6loc"></script>
             <% } %>
         </security:oscarSec>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-m4K/mH+EAfLDDOGHiitRZKzWNIvtj+5rq+IZSASB+NLgYGsZ3izW4d9tEGz2nbz6"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-details.js" integrity="sha384-sLhAR53ZP4fRsus/I3rRoUvBIsvrxNs/aUmAyYUaMRu7w5G9QSRuVaPK7pxBKbiP"
                 data-patient="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"
                 data-current-program="<%= SafeEncode.forHtmlAttribute(currentProgram) %>"
                 data-context-path="${pageContext.request.contextPath}"></script>
@@ -212,13 +212,13 @@
             <%
             if("true".equals(oscarProps.getProperty("iso3166.2.enabled"))) {
             %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-cIBbJu0yFB4Hbq9CPJnJEwTmeU8VlsEVjlutEaZDB0dabx/HACEm4zPSSkpXF26h"
+        <script src="${pageContext.request.contextPath}/js/demographic/record-provinces.js" integrity="sha384-9BRhZF85UVCD1UZqdCrp1KSnZUlLDcETLoaOUSYw6US/tXEQ1Qox7Epe+Jen18TK"
                 data-province="<carlos:encode value='<%= demographic.getProvince() %>' context="htmlAttribute"/>"
                 data-residential-province="<carlos:encode value='<%= demographic.getResidentialProvince() %>' context="htmlAttribute"/>"
                 data-default-province="${carlos:forHtmlAttribute(recordScripts.defaultProvince)}"
                 data-context-path="${pageContext.request.contextPath}"></script>
         <% } %>
-        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-S1tgbj24/rvMA90OI1r169aSJH2LrH4KwBRQpwT7MgYseLxAduF+VwD7e0Es2/8Z"
                 data-context-path="${pageContext.request.contextPath}"></script>
     </head>
     <body data-record-load="record"
@@ -336,7 +336,7 @@
                                             aria-controls="menu2" aria-expanded="false"><carlos:encode value="${eligibilityTitle}"/></button>
                                     <%-- Kept out of table layout even before JavaScript loads; the dialog moves it to body. --%>
                                     <div id="menu2" style="display:none"
-                                         data-url="${carlos:forHtmlAttribute(ctx)}/billing/CA/BC/ManageTeleplan"
+                                         data-url="${carlos:forHtmlAttribute(ctx)}/billing/CA/BC/ManageTeleplanCheckEligibility"
                                          data-demographic="${carlos:forHtmlAttribute(demographic.demographicNo)}"
                                          data-title="${carlos:forHtmlAttribute(eligibilityTitle)}"
                                          data-close="${carlos:forHtmlAttribute(eligibilityClose)}"

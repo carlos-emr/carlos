@@ -109,7 +109,7 @@ async function workflow(s) {
     // (itself that window) View Invoice navigates it in place rather than opening another.
     await view.click({ timeout: TIMEOUT });
     receipt = adjust;
-    await receipt.waitForURL(/\/billing\/CA\/BC\/billingView\?/, { timeout: TIMEOUT });
+    await receipt.waitForURL(/\/billing\/CA\/BC\/billingViewReceipt\?/, { timeout: TIMEOUT });
     await receipt.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(receipt, 'BC invoice');
     h.assert(await receipt.locator('.rcvPayment a', { hasText: 'Receive Payment' }).count() >= 1,

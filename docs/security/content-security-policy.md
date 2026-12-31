@@ -27,7 +27,7 @@ Only two documented workflows legitimately submit or redirect a browser form to 
    - On `GET`/`HEAD`, when the server-persisted OAuth 1.0a request token has a registered HTTP/HTTPS hostname or IPv4 web callback URI, `AuthorizeResource.showConsent` emits `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' <exact callback origin>` (lowercase host, optional non-default port `1..65535` — never wildcards, port `0`, paths, or query strings). Bracketed IPv6-literal callbacks are not valid CSP3 `host-source` tokens, so they retain `form-action 'self'` on consent and complete via a same-origin `no-store` HTML meta-refresh response on `POST` approval.
    - Out-of-band (`oob`) tokens, `POST` responses, and 4xx error responses keep `form-action 'self'` as invariant.
    - Packaged Nginx omits `form-action` on this exact route while retaining `frame-ancestors 'self'; base-uri 'self'; object-src 'none'`, so the application's exact-origin policy applies without intersection conflict.
-2. **`/common/OntarioMDRedirect`** (`ViewOntarioMDRedirectController` -> `/WEB-INF/jsp/common/OntarioMDRedirect.jsp`):
+2. **`/common/OntarioMDRedirect`** (`OntarioMdController` -> `/WEB-INF/jsp/common/OntarioMDRedirect.jsp`):
    - Auto-submits an SSO handoff form to `https://www.ontariomd.ca/AutoAuthentication/redirect.jsp`.
    - Both `ResponseDefaultsFilter` and packaged Nginx (`$carlos_enforcing_csp` in `carlos-emr-smart-http.conf`) directly enforce `frame-ancestors 'self'; base-uri 'self'; object-src 'none'; form-action 'self' https://www.ontariomd.ca`.
 

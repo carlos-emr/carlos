@@ -51,7 +51,7 @@ const MEASUREMENT_ROUTE = '/encounter/oscarMeasurements/';
 // exist in every province. Measured against a packaged install: each answers 200 and renders.
 // ViewNewMeasurementMap left the sample in #7156: its page dropped <base href> for context-path URLs.
 const SAMPLE_PAGES = [
-  'encounter/oscarMeasurements/ViewNewHistoryIndex',
+  'encounter/oscarMeasurements/ViewCustomization',
   'admin/ViewJobTypes',
   'admin/ViewUpdateDrugref',
   'admin/ViewEformReportTool',

@@ -44,7 +44,7 @@ test('shouldFlagOnlyOnclickOnlyLocators_inTheGuard', () => {
   assert.ok(ONCLICK_ONLY.test("s.master.locator('a[onclick*=\"/rx/choosePatient\"]').first()"));
   assert.ok(ONCLICK_ONLY.test("master.locator('a[onclick*=\"/billing?\"][onclick*=\"apptProvider_no=none\"]')"));
   assert.ok(ONCLICK_ONLY.test("s.master.locator(`a[onclick*=\"/demographic/AddRelation?demo=${patient}\"]`)"));
-  assert.ok(ONCLICK_ONLY.test("s.master.locator('[onclick*=\"Contact?method=manage\"]').first()"));
+  assert.ok(ONCLICK_ONLY.test("s.master.locator('[onclick*=\"/demographic/Contact?demographic_no=\"]').first()"));
   assert.ok(!ONCLICK_ONLY.test("s.master.locator('a[onclick*=\"/x\"], .patient-nav a[href*=\"/x\"]')"));
   assert.ok(!ONCLICK_ONLY.test("s.master.locator('a[onclick*=\"/x\"],'"));
   assert.ok(!ONCLICK_ONLY.test("chart.locator('a[onclick*=\"showAllergy\"]')"));

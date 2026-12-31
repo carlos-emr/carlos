@@ -167,8 +167,7 @@ display:inline-block;
 <div class="container-fluid" id="container-main">
 
         <div class="col-md-8">
-<form action="FlowSheetCustomAction" method="post" onsubmit="return validateRuleValue();">
-                <input type="hidden" name="method" value="update"/>
+<form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomUpdateMeasurement" method="post" onsubmit="return validateRuleValue();">
                 <% if (fromTracker) { %>
                 <input type="hidden" name="htracker" value="<%= SafeEncode.forHtmlAttribute(trackerMode) %>"/>
                 <input type="hidden" name="appointmentNo" value="<%= SafeEncode.forHtmlAttribute(trackerAppointmentNo) %>"/>
@@ -183,7 +182,6 @@ display:inline-block;
                 <input type="hidden" name="scope" value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("scope")) %>' context="htmlAttribute"/>"/>
                 <%} %>
                 <fieldset width="300px">
-                    <input type="hidden" name="updater" value="yes"/>
                     <input type="hidden" name="prevention_type" value="<carlos:encode value='<%= String.valueOf(h2.get("prevention_type")) %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="measurement_type" value="<carlos:encode value='<%= String.valueOf(h2.get("measurement_type")) %>' context="htmlAttribute"/>"/>
 

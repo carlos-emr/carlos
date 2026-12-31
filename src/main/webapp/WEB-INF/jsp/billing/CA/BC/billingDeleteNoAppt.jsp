@@ -9,7 +9,7 @@
 <%--
     billingDeleteNoAppt.jsp (view) - BC billing deletion result (no appointment).
     Displays success and closes the popup with BroadcastChannel refresh.
-    Rendered by BillingDeleteNoApptController (BC).
+    Rendered by BcClaimUnbillController.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

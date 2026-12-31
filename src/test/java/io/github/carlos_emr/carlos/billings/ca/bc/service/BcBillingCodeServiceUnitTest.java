@@ -6,16 +6,21 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.CtlServiceCodesDxCodesDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -46,6 +51,23 @@ class BcBillingCodeServiceUnitTest {
 
         assertThat(codes.findDiagnoses("250|DIABETES")).extracting(DiagnosticCode::getDescription)
                 .containsExactly("DIABETES", "DIABETES MELLITUS");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"V01, V01%", "v01, v01%", "01A, 01A%", "E906, E906%", "V01|FAKE CONTACT 2, V01%"})
+    @DisplayName("should keep the letter of a code")
+    void shouldLookForTheWholeCode_whenItHasALetter(String text, String pattern) {
+        when(diagnoses.searchCode(pattern)).thenReturn(List.of(diagnosis("FAKE found")));
+
+        assertThat(codes.findDiagnoses(text)).extracting(DiagnosticCode::getDescription).containsExactly("FAKE found");
+    }
+
+    @Test
+    @DisplayName("should look among the descriptions when no code begins with the text")
+    void shouldLookAmongDescriptions_whenThereIsNoSuchCode() {
+        when(diagnoses.searchText("B12")).thenReturn(List.of(diagnosis("FAKE LACK OF B12")));
+
+        assertThat(codes.findDiagnoses("B12")).extracting(DiagnosticCode::getDescription).containsExactly("FAKE LACK OF B12");
     }
 
     @Test
@@ -106,5 +128,16 @@ class BcBillingCodeServiceUnitTest {
         DiagnosticCode row = new DiagnosticCode();
         row.setDescription(description);
         return row;
+    }
+
+    @Test
+    void shouldAddOnlyTheUnknownCodes_whenMspSendsItsList() {
+        when(diagnoses.getByDxCode("250")).thenReturn(List.of(diagnosis("FAKE KNOWN")));
+
+        assertThat(codes.addUnknownDiagnoses(Map.of("250", "FAKE OTHER TEXT", "998", "FAKE NEW CODE"))).isEqualTo(1);
+
+        verify(diagnoses, times(1)).persist(argThat((DiagnosticCode code) -> "998".equals(code.getDiagnosticCode())
+                && "FAKE NEW CODE".equals(code.getDescription()) && "BC".equals(code.getRegion())
+                && "A".equals(code.getStatus())));
     }
 }

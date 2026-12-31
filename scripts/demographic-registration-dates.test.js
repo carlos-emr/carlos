@@ -144,7 +144,8 @@ function registration() {
     jQuery: { ajax(request) {
       assert.equal(request.data.firstName, 'Zoë');
       assert.equal(request.data.lastName, "O'Neil");
-      assert.equal(request.data.method, 'checkForDuplicates');
+      assert.equal(request.url, '/carlos/demographic/CheckForDuplicates');
+      assert.equal(request.type, 'POST');
       return { status: 200, responseJSON: { hasDuplicates: false } };
     } },
   });

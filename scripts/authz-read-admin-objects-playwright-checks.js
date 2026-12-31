@@ -37,8 +37,6 @@ const { probe, classify, refusedByApp, refusedHead, urlFor, signIn, ledger } = r
 const FIELD_NOTE = ['eform/fieldNoteReport/fieldnotereport', 'eform/fieldNoteReport/fieldnotereportdetail?residentId=0&residentName=x&date_start=2026-01-01&date_end=2026-12-31',
   'eform/fieldNoteReport/fieldnoteselect'];
 const MEASUREMENT_DOORS = ['encounter/oscarMeasurements/ViewViewMeasurementMap', 'encounter/oscarMeasurements/ViewCustomization',
-  'encounter/oscarMeasurements/ViewDisplayMeasurementTypes', 'encounter/oscarMeasurements/ViewDisplayMeasurementStyleSheet',
-  'encounter/oscarMeasurements/ViewEditMeasurementGroup', 'encounter/oscarMeasurements/ViewSelectMeasurementGroup',
   'encounter/oscarMeasurements/ViewNewMeasurementMap', 'encounter/oscarMeasurements/ViewRemapMeasurementMap'];
 const MEASUREMENT_SETUP = ['encounter/oscarMeasurements/SetupDisplayMeasurementTypes',
   'encounter/oscarMeasurements/SetupDisplayMeasurementStyleSheet', 'encounter/oscarMeasurements/SetupGroupList'];

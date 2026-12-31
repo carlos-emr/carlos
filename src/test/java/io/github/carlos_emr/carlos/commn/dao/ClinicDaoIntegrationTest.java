@@ -82,4 +82,18 @@ public class ClinicDaoIntegrationTest extends CarlosTestBase {
 
         assertThat(result).isEqualTo(expectedResult);
     }
+
+    @Test
+    @Tag("read")
+    @DisplayName("should return the same clinic for a change as for reading")
+    void shouldReturnTheSameClinic_forUpdate() throws Exception {
+        assertThat(dao.getClinicForUpdate()).isNull();
+        for (int i = 0; i < 2; i++) {
+            Clinic clinic = new Clinic();
+            EntityDataGenerator.generateTestDataForModelClass(clinic);
+            dao.persist(clinic);
+        }
+
+        assertThat(dao.getClinicForUpdate().getId()).isEqualTo(dao.getClinic().getId());
+    }
 }

@@ -1,30 +1,24 @@
-/**
- * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- *
- * This software is published under the GPL GNU General Public License.
+/*
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.managers.DemographicManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -32,1538 +26,795 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mock;
 import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.io.File;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-import java.util.OptionalInt;
-import java.util.Properties;
-import java.util.SortedMap;
-import java.util.TreeMap;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
+import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcBillingCodeService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService.PublishedFee;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService.LogOn;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-@DisplayName("ManageTeleplanController method guard")
+/** Teleplan is a mock here: no test may reach the real one. */
+@DisplayName("ManageTeleplanController")
 @Tag("unit")
-@Tag("security")
-class ManageTeleplanControllerUnitTest extends CarlosUnitTestBase {
+@Tag("billing")
+class ManageTeleplanControllerUnitTest {
 
-    /** What the Teleplan pages say when the log on to Teleplan fails before anything is asked of it. */
+    private static final String ADDRESS = "/billing/CA/BC/ManageTeleplan";
     private static final String CANNOT_REACH_TELEPLAN =
             "Failed to connect to Teleplan. Please try again or contact support.";
+    private static final String DOWNLOAD = "teleplan-synthetic-download";
 
-    private AutoCloseable mockitoCloseable;
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private static final TeleplanAccountService.Overview OVERVIEW = new TeleplanAccountService.Overview(true, "42");
 
-    @Mock private SecurityInfoManager securityInfoManager;
-    @Mock private DemographicManager demographicManager;
-    @Mock private LoggedInInfo loggedInInfo;
-    @Mock private TeleplanAPI teleplanApi;
-    @Mock private TeleplanResponse teleplanResponse;
+    private final ClinicSettings settings = new ClinicSettings()
+            .set("billregion", "BC").set("BILLING_SUPERUSER", "999998").set("dataCenterId", "T0000");
+    /** The rights of the user, each as object and level. */
+    private final Set<String> held = new HashSet<>(Set.of("_billing:w", "_admin.billing:w"));
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final TeleplanAccountService account = mock(TeleplanAccountService.class);
+    private final BcBillingCodeService billingCodes = mock(BcBillingCodeService.class);
+    private final DemographicManager patients = mock(DemographicManager.class);
+    private final BcFeeScheduleService schedule = mock(BcFeeScheduleService.class);
+    private final PageServletFixture pages = PageServletFixture.with(rights, ManageTeleplanController.class,
+            () -> new ManageTeleplanController(account, patients, schedule, billingCodes));
 
-    /** How many times the last {@link #sendAsClinicBillingAdmin} logged in to Teleplan. */
-    private int teleplanLogins;
+    /** What Teleplan answers, whichever client asks it. */
+    private final TeleplanAPI teleplan = mock(TeleplanAPI.class);
+    private MockedConstruction<TeleplanAPI> clients;
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
 
     @BeforeEach
     void setUp() {
-        mockitoCloseable = MockitoAnnotations.openMocks(this);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(DemographicManager.class, demographicManager);
-        request = new MockHttpServletRequest("GET", "/billing/CA/BC/ManageTeleplan");
-        response = new MockHttpServletResponse();
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
+        when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenAnswer(
+                asked -> held.contains(asked.getArgument(1) + ":" + asked.getArgument(2)));
+        clients = mockConstruction(TeleplanAPI.class, withSettings().defaultAnswer(delegatesTo(teleplan)));
+        when(account.logOn()).thenReturn(new LogOn("fake-user", "fake-pass"));
+        when(account.overview()).thenReturn(OVERVIEW);
+        answerTheLogOn(reply("SUCCESS", null, ""));
     }
 
     @AfterEach
-    void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (mockitoCloseable != null) mockitoCloseable.close();
+    void tearDown() {
+        pages.close();
+        clients.close();
+        settings.close();
     }
 
-    @Test
-    void shouldDispatchEligibilityPost_whenTeleplanResponseFileContainsDeniedDos() throws Exception {
-        Path documentDir = Files.createTempDirectory("teleplan-docs");
-        Path responseFile = Files.writeString(documentDir.resolve("elig-response.txt"),
-                "claim <unsafe>\nELIG_ON_DOS: no\n");
-        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documentDir.toString());
-        request.setMethod("POST");
-        request.addParameter("method", "checkElig");
-        request.addParameter("demographic", "42");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+    @Nested
+    class Rights {
 
-        Demographic demographic = new Demographic();
-        demographic.setHin("9735353315");
-        demographic.setYearOfBirth("1980");
-        demographic.setMonthOfBirth("01");
-        demographic.setDateOfBirth("02");
-        when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(demographic);
-        when(teleplanResponse.getResult()).thenReturn("SUCCESS");
-        when(teleplanResponse.isSuccess()).thenReturn(true);
-        when(teleplanResponse.getRealFilename()).thenReturn(responseFile.getFileName().toString());
-        when(teleplanResponse.getFile()).thenReturn(responseFile.toFile());
-        when(teleplanResponse.toString()).thenReturn("teleplan response");
-        when(teleplanApi.checkElig(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(),
-                anyString(), anyBoolean(), anyBoolean(), anyBoolean()))
-                .thenReturn(teleplanResponse);
+        @ParameterizedTest
+        @ValueSource(strings = {"_billing:r", "_admin.billing:r"})
+        void shouldOpenThePage_forEitherBillingRight(String right) throws Exception {
+            held.clear();
+            held.add(right);
+            request = pages.signedIn("GET", ADDRESS);
+            response = pages.send(request);
 
-        try (var _ = mockConstruction(
-                TeleplanUserPassDAO.class,
-                (mock, context) -> when(mock.getUsernamePassword()).thenReturn(new String[]{"u", "p"}));
-             var _ = mockConstruction(
-                     TeleplanService.class,
-                     (mock, context) -> when(mock.getTeleplanAPI("u", "p")).thenReturn(teleplanApi))) {
-            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Allow")).isNull();
-        } finally {
-            if (previousDocumentDir == null) {
-                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(clients.constructed()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"SetUserNameAndPassword", "SetPassword", "ChangePassword", "FetchSequenceNumber",
+                "SetSequenceNumber", "FetchBillingCodes", "CommitBillingCodes", "UpdateDiagnosticCodes",
+                "UpdateExplanatoryCodes", "FetchRemittance"})
+        void shouldDoNothing_whenTheUserMayOnlyReadBilling(String operation) throws Exception {
+            held.clear();
+            held.addAll(Set.of("_billing:r", "_admin.billing:r"));
+
+            post(operation);
+
+            assertRefused();
+        }
+
+        /** Whether Teleplan hands over a remittance a second time is not known, so it must not be asked in vain. */
+        @Test
+        void shouldNotAskForTheRemittance_whenTheUserMayNotImportIt() throws Exception {
+            held.remove("_admin.billing:w");
+
+            post("FetchRemittance");
+
+            assertRefused();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "FetchBillingCodes", "UpdateDiagnosticCodes", "UpdateExplanatoryCodes", "FetchRemittance"})
+        void shouldAskTeleplan_forAnAdministratorWithoutTheBillingRight(String operation) throws Exception {
+            held.remove("_billing:w");
+
+            post(operation);
+
+            assertThat(error()).isEqualTo(TeleplanMessages.NO_ANSWER);
+            verify(teleplan).login("fake-user", "fake-pass");
+        }
+
+        /** The check sends the health number of a patient to Teleplan. */
+        @Test
+        void shouldNotCheckEligibility_forAnAdministratorWithoutTheBillingRight() throws Exception {
+            held.remove("_billing:w");
+            held.add("_admin.billing:r");
+
+            post("CheckEligibility", "demographic", "42");
+
+            assertRefused();
+            verifyNoInteractions(patients);
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "828693"})
+        void shouldKeepTheLogOnAndTheSequence_whenTheUserIsNotTheBillingSuperuser(String superuser) throws Exception {
+            settings.set("BILLING_SUPERUSER", superuser);
+
+            for (String operation : List.of("SetUserNameAndPassword", "SetPassword", "ChangePassword",
+                    "FetchSequenceNumber", "SetSequenceNumber")) {
+                post(operation, "user", "fake-user", "pass", "fake-new", "newpass", "fake-new", "confpass", "fake-new",
+                        "num", "42");
+                assertRefused();
+            }
+        }
+
+        private void assertRefused() {
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(clients.constructed()).isEmpty();
+            verifyNoInteractions(account);
+        }
+    }
+
+    @Nested
+    class StoredLogOn {
+
+        @Test
+        void shouldStoreTheUserNameAndThePassword_whenBothAreEntered() throws Exception {
+            post("SetUserNameAndPassword", "user", "fake-new-user", "pass", "fake-new-pass");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(message()).isEqualTo("The Teleplan user name and password were saved in CARLOS.");
+            assertThat(error()).isNull();
+            verify(account).saveLogOn("fake-new-user", "fake-new-pass");
+        }
+
+        @Test
+        void shouldStoreThePasswordInCarlosOnly_whenItIsSet() throws Exception {
+            post("SetPassword", "newpass", "fake-new-pass");
+
+            assertThat(message()).isEqualTo(
+                    "The Teleplan password was saved in CARLOS. It was not changed at Teleplan.");
+            verify(account).savePassword("fake-new-pass");
+            verifyNoInteractions(teleplan);
+        }
+
+        /** Both are needed for every log on, so an empty box must not erase what is stored. */
+        @ParameterizedTest
+        @CsvSource(nullValues = "MISSING", value = {
+                "SetUserNameAndPassword, user,    fake-user, pass,     ''",
+                "SetUserNameAndPassword, user,    fake-user, pass,     '  '",
+                "SetUserNameAndPassword, user,    fake-user, pass,     MISSING",
+                "SetUserNameAndPassword, user,    '',        pass,     fake-pass",
+                "SetUserNameAndPassword, user,    MISSING,   pass,     fake-pass",
+                "SetPassword,            newpass, '',        confpass, MISSING",
+                "SetPassword,            newpass, '  ',      confpass, MISSING",
+                "SetPassword,            newpass, MISSING,   confpass, MISSING",
+                "ChangePassword,         newpass, '',        confpass, ''",
+                "ChangePassword,         newpass, '  ',      confpass, '  '",
+                "ChangePassword,         newpass, MISSING,   confpass, MISSING"
+        })
+        void shouldKeepTheStoredLogOn_whenABoxIsEmpty(String operation, String first, String firstValue, String second,
+                String secondValue) throws Exception {
+            post(operation, first, firstValue, second, secondValue);
+
+            assertThat(error()).isEqualTo(operation.equals("SetUserNameAndPassword")
+                    ? "Enter both the Teleplan user name and the password. Nothing was saved."
+                    : "Enter the new Teleplan password. Nothing was saved.");
+            assertThat(message()).isNull();
+            verifyNothingStored();
+            assertThat(clients.constructed()).isEmpty();
+        }
+
+        /** Teleplan accepts nothing else with an expired password, but it does take the change. */
+        @ParameterizedTest
+        @ValueSource(strings = {"SUCCESS", "EXPIRED.PASSWORD"})
+        void shouldStoreTheNewPassword_whenTeleplanHasChangedIt(String logOn) throws Exception {
+            answerTheLogOn(reply(logOn, null, ""));
+            answerTheChange(reply("SUCCESS", null, ""));
+
+            changePassword();
+
+            assertThat(message()).isEqualTo("The Teleplan password was changed at Teleplan and saved in CARLOS.");
+            assertThat(error()).isNull();
+            verify(account).savePassword("fake-new-pass");
+        }
+
+        @Test
+        void shouldAskNothingOfTeleplan_whenTheNewPasswordsDiffer() throws Exception {
+            post("ChangePassword", "newpass", "fake-new-pass", "confpass", "fake-other-pass");
+
+            assertThat(error()).isEqualTo("The two new passwords are not the same. The password was not changed.");
+            verifyNothingStored();
+            assertThat(clients.constructed()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "Synthetic refusal: used before | Synthetic refusal: used before",
+                "'   '                          | Teleplan refused the password change and gave no reason. The password was not changed."
+        })
+        void shouldKeepTheStoredPassword_whenTeleplanRefusesTheChange(String reason, String shown) throws Exception {
+            answerTheChange(reply("FAILURE", null, reason));
+
+            changePassword();
+
+            assertThat(error()).isEqualTo(shown);
+            verifyNothingStored();
+        }
+
+        /** Teleplan may or may not have changed it, and the page says so. */
+        @Test
+        void shouldKeepTheStoredPassword_whenTeleplanDoesNotConfirmTheChange() throws Exception {
+            changePassword();
+
+            assertThat(error()).startsWith("Teleplan did not confirm the password change")
+                    .contains("Teleplan may still have changed it");
+            verify(teleplan).changePassword("fake-user", "fake-pass", "fake-new-pass", "fake-new-pass");
+            verifyNothingStored();
+        }
+
+        @Test
+        void shouldAskForNoChange_whenTheLogOnIsRefused() throws Exception {
+            answerTheLogOn(reply("FAILURE", null, "SYNTHETIC LOG ON REFUSAL"));
+
+            changePassword();
+
+            assertNoChange("SYNTHETIC LOG ON REFUSAL");
+        }
+
+        @Test
+        void shouldAskForNoChange_whenTheLogOnGetsNoReply() throws Exception {
+            answerTheLogOn(null);
+
+            changePassword();
+
+            assertNoChange(TeleplanMessages.NO_ANSWER);
+        }
+
+        @Test
+        void shouldAskForNoChange_whenTeleplanCannotBeReached() throws Exception {
+            when(teleplan.login("fake-user", "fake-pass"))
+                    .thenThrow(new IllegalStateException("synthetic connection failure"));
+
+            changePassword();
+
+            assertNoChange(CANNOT_REACH_TELEPLAN);
+        }
+
+        private void changePassword() throws Exception {
+            post("ChangePassword", "newpass", "fake-new-pass", "confpass", "fake-new-pass");
+        }
+
+        private void answerTheChange(TeleplanResponse reply) {
+            when(teleplan.changePassword("fake-user", "fake-pass", "fake-new-pass", "fake-new-pass")).thenReturn(reply);
+        }
+
+        private void assertNoChange(String reason) {
+            assertThat(error()).isEqualTo(reason);
+            verify(teleplan, never()).changePassword(anyString(), anyString(), anyString(), anyString());
+            verifyNothingStored();
+        }
+    }
+
+    @Nested
+    class SequenceNumber {
+
+        @ParameterizedTest
+        @ValueSource(ints = {0, 42, 9999999})
+        void shouldStoreTheNumber_whenItIsInRange(int number) throws Exception {
+            post("SetSequenceNumber", "num", String.valueOf(number));
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).isNull();
+            assertStored(number);
+        }
+
+        /** Issue #5066: a refused number stored nothing, and the page did not say so. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "MISSING", value = {
+                "12a      | The sequence number must be a whole number. Nothing was saved.",
+                "''       | The sequence number must be a whole number. Nothing was saved.",
+                "MISSING  | The sequence number must be a whole number. Nothing was saved.",
+                "-1       | The sequence number must be from 0 to 9999999. Nothing was saved.",
+                "10000000 | The sequence number must be from 0 to 9999999. Nothing was saved."
+        })
+        void shouldSayWhyAndStoreNothing_whenTheNumberIsRefused(String number, String reason) throws Exception {
+            post("SetSequenceNumber", "num", number);
+
+            assertThat(error()).isEqualTo(reason);
+            verifyNothingStored();
+        }
+
+        /** Teleplan refuses a file with the highest number and names the last one that it has accepted. */
+        @Test
+        void shouldStoreTheLastNumber_whenTeleplanNamesIt() throws Exception {
+            answerTheProbe(reply("FAILURE", null, "TETA-022 SEQ NUMBER ERROR. EXPECTED: 0262113 LAST COMMITTED:0262112"));
+
+            post("FetchSequenceNumber");
+
+            assertThat(error()).isNull();
+            assertStored(262112);
+        }
+
+        @Test
+        void shouldStartAgain_whenTeleplanAcceptsTheHighestNumber() throws Exception {
+            answerTheProbe(reply("SUCCESS", null, ""));
+
+            post("FetchSequenceNumber");
+
+            assertThat(error()).isNull();
+            assertStored(0);
+        }
+
+        @Test
+        void shouldKeepTheStoredNumber_whenTeleplanDoesNotAnswer() throws Exception {
+            post("FetchSequenceNumber");
+
+            verify(teleplan).putMSPFile(any());
+            assertThat(error()).startsWith("Teleplan did not answer, so the sequence number stored here was not changed.");
+            verifyNothingStored();
+        }
+
+        @ParameterizedTest
+        @NullSource
+        @ValueSource(strings = {"", "T00", "T00000"})
+        void shouldSayWhatIsMissing_whenTheDataCentreNumberHasNotFiveCharacters(String dataCentre) throws Exception {
+            settings.set("dataCenterId", dataCentre);
+
+            post("FetchSequenceNumber");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).startsWith("CARLOS needs the five-character Teleplan data centre number");
+            assertThat(clients.constructed()).isEmpty();
+            verifyNothingStored();
+        }
+
+        private void answerTheProbe(TeleplanResponse reply) throws Exception {
+            when(teleplan.putMSPFile(any())).thenReturn(reply);
+        }
+
+        private void assertStored(int number) {
+            verify(account).saveSequenceNumber(number);
+        }
+    }
+
+    /** What the three lists of codes and the remittance have in common: a log on, then a file. */
+    @Nested
+    class Downloads {
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "NONE", value = {
+                "FetchBillingCodes, 3", "UpdateDiagnosticCodes, 2", "UpdateExplanatoryCodes, 1", "FetchRemittance, NONE"})
+        void shouldSayThatTeleplanDidNotAnswer_whenNoReplyComes(String operation, String list) throws Exception {
+            post(operation);
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).isEqualTo(TeleplanMessages.NO_ANSWER);
+            if (list == null) {
+                verify(teleplan).getRemittance(true);
             } else {
-                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDir);
+                verify(teleplan).getAsciiFile(list);
             }
+            verifyNoInteractions(billingCodes);
         }
 
-        assertThat(request.getAttribute("Result")).isEqualTo("Failure");
-        @SuppressWarnings("unchecked")
-        List<String> msgLines = (List<String>) request.getAttribute("MsgsLines");
-        assertThat(msgLines).containsExactly("claim <unsafe>", "ELIG_ON_DOS: no");
-        assertThat(request.getAttribute("Msgs")).isNull();
-    }
+        /** Teleplan answered, but refused the download or named no file. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "FetchBillingCodes      | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+                "UpdateDiagnosticCodes  | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+                "UpdateExplanatoryCodes | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+                "FetchRemittance        | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
+                "FetchBillingCodes      | SUCCESS | ''                         | Teleplan sent no file and gave no reason. Nothing was changed in CARLOS.",
+                "FetchRemittance        | FAILURE | ' '                        | Teleplan sent no file and gave no reason. Nothing was changed in CARLOS.",
+                "FetchRemittance        | SUCCESS | NO SYNTHETIC REMITTANCE    | NO SYNTHETIC REMITTANCE"
+        })
+        void shouldShowTeleplansReason_whenItSendsNoFile(String operation, String result, String reason, String shown)
+                throws Exception {
+            answerTheDownload(reply(result, null, reason));
 
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "setUserName",
-            "updateBillingCodes",
-            "updateteleplanICDCodesList",
-            "updateExplanatoryCodesList",
-            "commitUpdateBillingCodes",
-            "getSequenceNumber",
-            "setSequenceNumber",
-            "sendFile",
-            "remit",
-            "setPass",
-            "changePass",
-            "checkElig"
-    })
-    @DisplayName("should reject GET when Teleplan method dispatch requested")
-    void shouldRejectGet_whenTeleplanMethodDispatchRequested(String method) throws Exception {
-        request.addParameter("method", method);
+            post(operation);
 
-        try (MockedConstruction<TeleplanUserPassDAO> teleplanUserPassDao =
-                     mockConstruction(TeleplanUserPassDAO.class)) {
-            String result = newController(ManageTeleplanController.class).execute(request, response);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            assertThat(teleplanUserPassDao.constructed()).isEmpty();
-            verifyNoInteractions(securityInfoManager);
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).isEqualTo(shown);
         }
-    }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"unknown"})
-    void shouldRenderManageTeleplan_whenNoWriteOrEligibilityDispatchIsRequested(String dispatch) throws Exception {
-        if (dispatch != null) {
-            request.addParameter("method", dispatch);
+        @Test
+        void shouldNotImportARemittance_whenARefusalNamesAFile() throws Exception {
+            answerTheDownload(reply("FAILURE", DOWNLOAD, "SYNTHETIC REFUSAL"));
+
+            post("FetchRemittance");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).isEqualTo("SYNTHETIC REFUSAL");
+            assertThat(request.getAttribute("filename")).isNull();
         }
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
 
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
-            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(userPassDao.constructed()).isEmpty();
-            verify(securityInfoManager).hasPrivilege(loggedInInfo, "_billing", "r", null);
+        /** After an expired password Teleplan answers nothing until it is changed, so the text says what to do. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', value = {
+                "FetchBillingCodes      | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+                "UpdateDiagnosticCodes  | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+                "UpdateExplanatoryCodes | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+                "FetchRemittance        | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+                "FetchSequenceNumber    | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
+                "FetchBillingCodes      | FAILURE          | ''                       | CARLOS could not log on to Teleplan. Check the Teleplan user name and password stored in CARLOS.",
+                "UpdateExplanatoryCodes | EXPIRED.PASSWORD | SYNTHETIC EXPIRY         | The Teleplan password has expired. The person who looks after the Teleplan account in CARLOS has to change it on this page, under \"Change Teleplan Password\", before Teleplan can be used again.",
+                "FetchRemittance        | EXPIRED.PASSWORD | ''                       | The Teleplan password has expired. The person who looks after the Teleplan account in CARLOS has to change it on this page, under \"Change Teleplan Password\", before Teleplan can be used again."
+        })
+        void shouldShowWhyTheLogOnFailed_whenTeleplanRefusesIt(String operation, String result, String reason,
+                String shown) throws Exception {
+            answerTheLogOn(reply(result, null, reason));
+
+            post(operation);
+
+            assertNothingAskedAfterTheLogOn(shown);
         }
-    }
 
-    @Test
-    void shouldChangePassword_forTheConfiguredBillingSuperuser() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        when(teleplanResponse.isSuccess()).thenReturn(true);
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
-                     (client, context) -> {
-                         when(client.login("fake-user", "fake-old-password")).thenReturn(teleplanResponse);
-                         when(client.changePassword(
-                                 "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
-                                 .thenReturn(teleplanResponse);
-                     })) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            assertThat(api.constructed()).hasSize(1);
-            assertThat(userPassDao.constructed()).hasSize(1);
-            verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
+        @ParameterizedTest
+        @ValueSource(strings = {"FetchBillingCodes", "UpdateDiagnosticCodes", "UpdateExplanatoryCodes",
+                "FetchRemittance", "FetchSequenceNumber"})
+        void shouldSayThatTeleplanCannotBeReached_whenTheLogOnGetsNoReply(String operation) throws Exception {
+            answerTheLogOn(null);
+
+            post(operation);
+
+            assertNothingAskedAfterTheLogOn(CANNOT_REACH_TELEPLAN);
         }
-    }
 
-    /**
-     * A billing writer whose scope is its own practitioner number cannot send a batch whose claim file holds another
-     * practitioner's claims: the refusal comes before Teleplan is contacted or the batch is marked sent.
-     */
-    @Test
-    void shouldRefuseToSendABatch_whenItsClaimFileHoldsAnotherPractitionersClaims() {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class)))
-                .thenReturn(true);
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        scopeCallerToPractitioner("999998", "12345");
-        var batch = mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
-        when(batch.getOhipFilename()).thenReturn("H1201231_120000_001");
-        when(batch.getTeleplanMspPractitioners()).thenReturn(List.of("54321"));
-        when(createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class)
-                .findCurrentByFilename("H1201231_120000_001")).thenReturn(List.of(batch));
-        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
-        legacyBatch.setOhipfilename("H1201231_120000_001");
+        @Test
+        void shouldGoOnToTheImport_whenTeleplanSendsARemittance() throws Exception {
+            answerTheDownload(reply("SUCCESS", DOWNLOAD, ""));
 
-        try (var _ =
-                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
-                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
-            assertThatThrownBy(() -> postAs("999998", null, "sendFile", "42", "7"))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.billing)");
-            assertThat(userPassDao.constructed()).isEmpty();
-            assertThat(service.constructed()).isEmpty();
-            verifyNoInteractions(sender);
+            post("FetchRemittance");
+
+            assertThat(response.getForwardedUrl()).isEqualTo("/billing/CA/BC/ProcessRemittance");
+            assertThat(request.getAttribute("filename")).isEqualTo(DOWNLOAD);
+            assertThat(error()).isNull();
+        }
+
+        private void assertNothingAskedAfterTheLogOn(String reason) {
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).isEqualTo(reason);
+            verify(teleplan).login("fake-user", "fake-pass");
+            verifyNoMoreInteractions(teleplan);
+            verifyNothingStored();
         }
     }
 
-    /**
-     * The same restricted writer sends a batch whose claim file holds only its own practitioner's claims: the file
-     * under HOME_DIR goes to Teleplan, the batch is marked sent, and the page it returns to keeps the caller's scope.
-     */
-    @Test
-    void shouldSendTheBatchAndMarkItSent_whenItsClaimFileHoldsOnlyTheCallersClaims(@TempDir Path homeDir)
-            throws Exception {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), nullable(String.class)))
-                .thenReturn(true);
-        scopeCallerToPractitioner("999998", "12345");
-        var batch = mock(io.github.carlos_emr.carlos.billing.CA.model.BillActivity.class);
-        when(batch.getOhipFilename()).thenReturn("H1201231_120000_001");
-        when(batch.getTeleplanMspPractitioners()).thenReturn(List.of("12345"));
-        when(createAndRegisterMock(io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao.class)
-                .findCurrentByFilename("H1201231_120000_001")).thenReturn(List.of(batch));
-        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
-        legacyBatch.setOhipfilename("H1201231_120000_001");
-        Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
-        when(teleplanApi.putMSPFileForSend(any(File.class))).thenReturn(teleplanResponse);
-        TeleplanBatchSendService sender = uploadingSender(TeleplanBatchSendService.Outcome.SENT);
-        String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
-        CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
+    @Nested
+    class CodeLists {
 
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
-                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
-                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             var _ = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (client, context) -> when(client.getTeleplanAPIForSend("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
+        private static final String TRAILER = "#TID=001;Result=SUCCESS;Filename=FAKE.txt;Msgs=;";
 
-            org.mockito.ArgumentCaptor<File> sent = org.mockito.ArgumentCaptor.forClass(File.class);
-            verify(teleplanApi).putMSPFileForSend(sent.capture());
-            assertThat(sent.getValue().toPath().toAbsolutePath().normalize())
-                    .isEqualTo(homeDir.resolve("H1201231_120000_001").toAbsolutePath().normalize());
-            verify(sender).sendOnce(eq(7), any(), any(), any());
-            verify(legacyDao.constructed().getFirst(), never()).setStatusToSent(any());
-            assertThat(request.getAttribute("error")).isNull();
-            assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
-                    .isEqualTo(Boolean.FALSE);
-        } finally {
-            if (previousHome == null) CarlosProperties.getInstance().remove("HOME_DIR");
-            else CarlosProperties.getInstance().setProperty("HOME_DIR", previousHome);
+        @TempDir
+        private Path documents;
+
+        @BeforeEach
+        void setUp() {
+            settings.set("DOCUMENT_DIR", documents.toString()).set("msp_error_codes", null);
         }
-    }
 
-    /**
-     * The login to Teleplan happens after the claim commits, and sends no claims: when it fails the
-     * page says nothing was sent. A clinic-wide billing administrator is not checked, and the page it returns to
-     * offers All Providers.
-     */
-    @Test
-    void shouldSayNothingWasSent_whenTheLoginToTeleplanFails(@TempDir Path homeDir) throws Exception {
-        TeleplanBatchSendService sender = runningSender();
+        @Test
+        void shouldListTheBillingCodes_whenTeleplanSendsThem() throws Exception {
+            sendFile(List.of());
 
-        assertThat(sendAsClinicBillingAdmin(homeDir, true, true)).isEqualTo("submission");
+            post("FetchBillingCodes");
 
-        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not log in to Teleplan, so nothing was "
-                + "sent. The batch is still shown as not sent and can be sent again. If this keeps happening, check "
-                + "the Teleplan user name and password set up in CARLOS.");
-        assertThat(teleplanLogins).isEqualTo(1);
-        verify(sender).sendOnce(eq(7), isNull(), any(), any());
-        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
-        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
-                .isEqualTo(Boolean.TRUE);
-        assertThat(request.getAttribute(TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE))
-                .isEqualTo(new io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator.Scope(
-                        true, java.util.Set.of(), java.util.Set.of()));
-    }
-
-    /**
-     * Teleplan is logged in to only once the file is claimed: a Send refused because another holds it never
-     * waits on a login, so it cannot upload after the other's outcome turned out unknown.
-     */
-    @Test
-    void shouldNotLogIn_whenTheSendIsRefusedBeforeItsUpload(@TempDir Path homeDir) throws Exception {
-        answeringSender(new TeleplanBatchSendService.SendResult(
-                TeleplanBatchSendService.Outcome.EARLIER_SEND_UNCONFIRMED, null));
-
-        sendAsClinicBillingAdmin(homeDir);
-
-        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not confirm an earlier upload of this "
-                + "batch, so this Send sent nothing. Check with MSP whether those claims arrived. Only if they did "
-                + "not, use Send again beside the batch below.");
-        assertThat(teleplanLogins).isZero();
-        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
-    }
-
-    /** Send again names the unconfirmed upload the page warned about; anything that is not a number names none. */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', nullValues = "NONE", value = {
-            "1765000000123 | 1765000000123",
-            "' 42 '        | 42",
-            "abc           | NONE",
-            "''            | NONE"
-    })
-    @DisplayName("should pass on the upload a Send again names")
-    void shouldPassOnTheUpload_thatASendAgainNames(String posted, Long expected, @TempDir Path homeDir)
-            throws Exception {
-        TeleplanBatchSendService sender = uploadingSender(TeleplanBatchSendService.Outcome.SENT);
-        request.addParameter("reconciledAttempt", posted);
-
-        sendAsClinicBillingAdmin(homeDir);
-
-        verify(sender).sendOnce(eq(7), eq(expected), any(), any());
-    }
-
-    /**
-     * Issue #7011: every way a Send can end returns to the submission page and says what happened. A batch already
-     * sent is not uploaded again; a failure after the upload started, or a commit that fails after Teleplan accepted
-     * it, asks the user to check with MSP rather than send again; a failure before it says nothing was sent.
-     */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "ALREADY_SENT        | false | This batch has already been sent to Teleplan. It was not sent again.",
-            "NOT_FOUND           | false | This batch could not be found. Nothing was sent to Teleplan.",
-            "NOT_SENT            | true  | CARLOS could not reach Teleplan, so nothing was sent. The batch is still shown as not sent and can be sent again.",
-            "OUTCOME_UNKNOWN     | true  | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
-            "REFUSED_BY_TELEPLAN | true  | Teleplan did not accept this batch and gave no reason. It is still shown as not sent.",
-            "UPLOAD_IN_PROGRESS  | false | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again to see how it ended: the batch will show as sent; as not sent, with Send offered again, if that Send did not go through; or with a warning beside it, if CARLOS could not confirm that upload."
-    })
-    @DisplayName("should say what happened when a Send does not mark the batch sent")
-    void shouldSayWhatHappened_whenSendDoesNotMarkTheBatchSent(TeleplanBatchSendService.Outcome outcome,
-            boolean uploads, String message, @TempDir Path homeDir) throws Exception {
-        TeleplanBatchSendService sender = uploads ? uploadingSender(outcome)
-                : answeringSender(new TeleplanBatchSendService.SendResult(outcome, null));
-
-        sendAsClinicBillingAdmin(homeDir);
-
-        assertThat(request.getAttribute("error")).isEqualTo(message);
-        verify(sender).sendOnce(eq(7), any(), any(), any());
-        verify(teleplanApi, times(uploads ? 1 : 0)).putMSPFileForSend(any(File.class));
-        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE))
-                .isEqualTo(Boolean.TRUE);
-    }
-
-    /** Teleplan's own reason for refusing a batch is shown as before. */
-    @Test
-    void shouldShowTeleplansReason_whenTeleplanRefusesTheBatch(@TempDir Path homeDir) throws Exception {
-        answeringSender(new TeleplanBatchSendService.SendResult(
-                TeleplanBatchSendService.Outcome.REFUSED_BY_TELEPLAN, "Invalid file: synthetic reason"));
-
-        sendAsClinicBillingAdmin(homeDir);
-
-        assertThat(request.getAttribute("error")).isEqualTo("Invalid file: synthetic reason");
-    }
-
-    /** Teleplan refusing the batch with a blank reason reads as a refusal with no reason, not as an empty error. */
-    @Test
-    void shouldSayTeleplanGaveNoReason_whenItsReasonIsBlank(@TempDir Path homeDir) throws Exception {
-        answeringSender(new TeleplanBatchSendService.SendResult(
-                TeleplanBatchSendService.Outcome.REFUSED_BY_TELEPLAN, " \t "));
-
-        sendAsClinicBillingAdmin(homeDir);
-
-        assertThat(request.getAttribute("error"))
-                .isEqualTo("Teleplan did not accept this batch and gave no reason. It is still shown as not sent.");
-    }
-
-    /** With debug logging on, the end of a Send logs its outcome, and the page still reports a plain success. */
-    @Test
-    void shouldLogTheOutcome_whenDebugLoggingIsOn(@TempDir Path homeDir) throws Exception {
-        answeringSender(new TeleplanBatchSendService.SendResult(TeleplanBatchSendService.Outcome.SENT, null));
-        String logger = ManageTeleplanController.class.getName();
-        org.apache.logging.log4j.Level previous = org.apache.logging.log4j.LogManager.getLogger(logger).getLevel();
-        try (io.github.carlos_emr.carlos.test.logging.LogCapture capture =
-                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(logger)) {
-            org.apache.logging.log4j.core.config.Configurator.setLevel(logger, org.apache.logging.log4j.Level.DEBUG);
-
-            assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
-
-            assertThat(capture.messages()).contains("sendFile End SENT");
-        } finally {
-            org.apache.logging.log4j.core.config.Configurator.setLevel(logger, previous);
+            assertPage("teleplan/ManageBillingCodes");
+            assertThat(request.getAttribute("codes")).isEqualTo(List.of());
         }
-        assertThat(request.getAttribute("error")).isNull();
-    }
 
-    /**
-     * The send service throws when it cannot start: another Send of the batch holds it ({@code busy}), or anything
-     * else, such as the database being unavailable ({@code broken}); either way nothing went to Teleplan, and only the
-     * first is a reason to wait for another Send. Thrown after the upload started ({@code settling}), it comes from
-     * settling the upload (the commit that marks the batch sent), so Teleplan may hold the claims and the user must
-     * check before resending.
-     */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "busy     | Another Send of this batch, or of a batch sharing its claim file, is still under way, so this one sent nothing. Wait for it to finish, then open the Teleplan submission page again to see how it ended: the batch will show as sent; as not sent, with Send offered again, if that Send did not go through; or with a warning beside it, if CARLOS could not confirm that upload.",
-            "broken   | CARLOS could not start sending this batch, so nothing was sent to Teleplan. The batch is still shown as not sent and can be sent again. If this keeps happening, ask your CARLOS administrator to check the server log.",
-            "settling | CARLOS could not confirm that Teleplan received this batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending the batch again, so they are not submitted twice.",
-            "recorded | CARLOS could not start sending this batch, so nothing was sent to Teleplan. The batch is still shown as not sent and can be sent again. If this keeps happening, ask your CARLOS administrator to check the server log."
-    })
-    @DisplayName("should tell the user whether anything may have been sent when the send fails")
-    void shouldSayWhetherAnythingWasSent_whenTheSendServiceThrows(String failure, String message,
-            @TempDir Path homeDir) throws Exception {
-        boolean uploadStarted = "settling".equals(failure);
-        // Whether the failed Send had committed its upload's records, and told the page its upload number.
-        boolean recorded = uploadStarted || "recorded".equals(failure);
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
-            switch (failure) {
-                case "busy" -> throw new TeleplanBatchSendService.BatchBusyException(
-                        new jakarta.persistence.PessimisticLockException("synthetic lock held"));
-                case "broken" -> throw new jakarta.persistence.PersistenceException("synthetic: database unavailable");
-                case "recorded" -> {
-                    // Records committed, then a failure before the upload started (removing them after a refused
-                    // login, say): nothing went out.
-                    invocation.<java.util.function.LongConsumer>getArgument(3).accept(42L);
-                    throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
+        @Test
+        void shouldAddNewCodesAndChangeThePriceOfKnownOnes_whenTheUserHasChosenThem() throws Exception {
+            when(schedule.takeOver(List.of(new PublishedFee("00100", "FAKE KNOWN, WITH A COMMA", "31.50"),
+                    new PublishedFee("99999", "FAKE NEW, WITH A COMMA", "12.00")))).thenReturn(1);
+
+            post("CommitBillingCodes", "codes", "00100   31.50FAKE KNOWN, WITH A COMMA",
+                    "codes", "99999   12.00FAKE NEW, WITH A COMMA                            ");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(message()).isEqualTo("The chosen billing codes were saved. New codes: 1. New prices: 1.");
+        }
+
+        /** A line that cannot be read is found before the first code is stored, not after half of them. */
+        @ParameterizedTest
+        @ValueSource(strings = {"", "99999", "99999   12.0", "99999   12.xxFAKE", "99999        FAKE"})
+        void shouldStoreNothing_whenOneOfTheLinesCannotBeRead(String broken) throws Exception {
+            post("CommitBillingCodes", "codes", "00100   31.50FAKE KNOWN", "codes", broken);
+
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(schedule);
+        }
+
+        @Test
+        void shouldSayThatNothingWasChanged_whenNoBillingCodeIsChosen() throws Exception {
+            post("CommitBillingCodes");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(error()).isEqualTo("No billing code was chosen. Nothing was changed in CARLOS.");
+        }
+
+        @Test
+        void shouldTakeOverTheDiagnosticCodes_whenTeleplanSendsItsList() throws Exception {
+            when(billingCodes.addUnknownDiagnoses(Map.of("250", "FAKE KNOWN", "998", "FAKE NEW CODE WITH A LONG TEXT")))
+                    .thenReturn(1);
+            sendFile(List.of("REM FAKE LIST", "", "250  FAKE KNOWN", "998  FAKE NEW CODE WITH A", "998  LONG TEXT",
+                    "     FAKE TEXT WITHOUT A CODE", "997", TRAILER));
+
+            post("UpdateDiagnosticCodes");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(message())
+                    .isEqualTo("Teleplan's list of diagnostic codes was read. New codes added in CARLOS: 1.");
+        }
+
+        /**
+         * MSP's report prints a text in lines of 40 columns and cuts it there, inside a word too, so a blank at the
+         * cut is the last column of one line or the first of the next. The texts are put together again as MSP wrote
+         * them, saved, and shown as the result of the update.
+         */
+        @ParameterizedTest(name = "blanks kept at the end of a line: {0}")
+        @ValueSource(booleans = {true, false})
+        void shouldSaveAndShowTheExplanatoryCodes_forTextsThatRunOverSeveralLines(boolean blanksKept) throws Exception {
+            SortedMap<String, String> codes = new TreeMap<>(Map.of(
+                    "*Z", "FAKE SHORT TEXT.",
+                    "ZA", "FAKE CLAIM REFUSED BECAUSE THE PATIENT PERMANENTLY MOVED OUT OF THE PROVINCE.",
+                    "ZB", "FAKE CLAIM REFUSED. THIS PATIENT HAS NOT BEEN SEEN ON THE DATE OF SERVICE.",
+                    "ZC", "FAKE CLAIMS HELD. PATIENT IS REGISTERED IN ANOTHER PROVINCE. PLEASE RESUBMIT AND ADD A NOTE."));
+            Path stored = Files.createFile(documents.resolve("msp-codes.properties"));
+
+            updateExplanatoryCodes(explanatoryCodeReport(codes, blanksKept), stored);
+
+            Properties saved = new Properties();
+            try (var in = Files.newInputStream(stored)) {
+                saved.load(in);
+            }
+            assertThat(saved).containsExactlyInAnyOrderEntriesOf(codes);
+            assertThat(error()).isNull();
+            assertThat(message()).isEqualTo("""
+                    The explanatory codes were updated. CARLOS now has these codes:
+                    *Z -- FAKE SHORT TEXT.
+                    ZA -- FAKE CLAIM REFUSED BECAUSE THE PATIENT PERMANENTLY MOVED OUT OF THE PROVINCE.
+                    ZB -- FAKE CLAIM REFUSED. THIS PATIENT HAS NOT BEEN SEEN ON THE DATE OF SERVICE.
+                    ZC -- FAKE CLAIMS HELD. PATIENT IS REGISTERED IN ANOTHER PROVINCE. PLEASE RESUBMIT AND ADD A NOTE.""");
+        }
+
+        @Test
+        void shouldKeepTheStoredCodes_whenTheFileHoldsNoExplanatoryCodes() throws Exception {
+            Path stored = Files.writeString(documents.resolve("msp-codes.properties"), "ZA=FAKE SHORT TEXT.");
+
+            updateExplanatoryCodes(List.of("FAKE REPORT", TRAILER), stored);
+
+            assertThat(message()).isNull();
+            assertThat(error()).isEqualTo("Teleplan's file held no explanatory codes. Nothing was changed in CARLOS.");
+            assertThat(stored).hasContent("ZA=FAKE SHORT TEXT.");
+        }
+
+        /** A directory stands where the codes are stored, so they cannot be written. */
+        @Test
+        void shouldReportNoUpdate_whenTheExplanatoryCodesCannotBeSaved() throws Exception {
+            Path stored = Files.createDirectory(documents.resolve("msp-codes.properties"));
+
+            updateExplanatoryCodes(explanatoryCodeReport(new TreeMap<>(Map.of("ZA", "FAKE SHORT TEXT.")), false), stored);
+
+            assertThat(message()).isNull();
+            assertThat(error()).isEqualTo("The explanatory codes could not be saved in CARLOS. Please contact support.");
+        }
+
+        private void updateExplanatoryCodes(List<String> report, Path stored) throws Exception {
+            settings.set("msp_error_codes", stored.toString());
+            sendFile(report);
+
+            post("UpdateExplanatoryCodes");
+
+            assertPage("teleplan/ManageTeleplan");
+        }
+
+        private void sendFile(List<String> lines) throws Exception {
+            TeleplanResponse reply = reply("SUCCESS", DOWNLOAD, "");
+            doReturn(Files.write(documents.resolve(DOWNLOAD), lines).toFile()).when(reply).getFile();
+            answerTheDownload(reply);
+        }
+
+        /** A made-up report: the code, two blanks, and the text in lines of 40 columns below each other. */
+        private static List<String> explanatoryCodeReport(SortedMap<String, String> codes, boolean blanksKept) {
+            List<String> report = new ArrayList<>(List.of("FAKE REPORT", "", " CODE TEXT", " ---- ----"));
+            codes.forEach((code, text) -> {
+                for (int from = 0; from < text.length(); from += 40) {
+                    String piece = text.substring(from, Math.min(from + 40, text.length()));
+                    String line = (from == 0 ? " " + code + "  " : "     ") + piece;
+                    report.add(blanksKept ? "%-80s".formatted(line) : line.stripTrailing());
                 }
-                default -> {
-                    invocation.<java.util.function.LongConsumer>getArgument(3).accept(42L);
-                    invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
-                    throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
-                }
+                report.add("");
+            });
+            report.add(TRAILER);
+            return report;
+        }
+    }
+
+    @Nested
+    class Eligibility {
+
+        @TempDir
+        private Path documents;
+
+        @BeforeEach
+        void setUp() {
+            settings.set("DOCUMENT_DIR", documents.toString());
+            held.add("_billing:r");
+            Demographic patient = new Demographic();
+            patient.setHin("9735353315");
+            patient.setYearOfBirth("1980");
+            patient.setMonthOfBirth("01");
+            patient.setDateOfBirth("02");
+            when(patients.getDemographic(any(), eq("42"))).thenReturn(patient);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"no, Failure", "NO, Failure", "YES, SUCCESS"})
+        void shouldShowTeleplansLines_whenItSendsAFile(String covered, String result) throws Exception {
+            TeleplanResponse reply = reply("SUCCESS", DOWNLOAD, "");
+            doReturn(Files.writeString(documents.resolve(DOWNLOAD),
+                    "claim <unsafe>\nELIG_ON_DOS: " + covered + "\n").toFile()).when(reply).getFile();
+            answerTheCheck(reply);
+
+            checkEligibility();
+
+            assertThat(request.getAttribute("Result")).isEqualTo(result);
+            assertThat(request.getAttribute("MsgsLines")).isEqualTo(List.of("claim <unsafe>", "ELIG_ON_DOS: " + covered));
+            assertThat(request.getAttribute("Msgs")).isNull();
+        }
+
+        @Test
+        void shouldShowTeleplansMessage_whenItSendsNoFile() throws Exception {
+            answerTheCheck(reply("FAILURE", null, "SYNTHETIC REFUSAL"));
+
+            checkEligibility();
+
+            assertThat(request.getAttribute("Result")).isEqualTo("FAILURE");
+            assertThat(request.getAttribute("Msgs")).isEqualTo("SYNTHETIC REFUSAL");
+        }
+
+        @Test
+        void shouldSayThatTeleplanDidNotAnswer_whenNoReplyComes() throws Exception {
+            checkEligibility();
+
+            assertThat(error()).isEqualTo(TeleplanMessages.NO_ANSWER);
+            assertThat(request.getAttribute("Result")).isNull();
+        }
+
+        @Test
+        void shouldShowWhyTheLogOnFailed_whenTeleplanRefusesIt() throws Exception {
+            answerTheLogOn(reply("FAILURE", null, "SYNTHETIC LOG ON REFUSAL"));
+
+            checkEligibility();
+
+            assertNothingAsked("SYNTHETIC LOG ON REFUSAL");
+        }
+
+        @Test
+        void shouldSayThatTeleplanCannotBeReached_whenTheLogOnGetsNoReply() throws Exception {
+            answerTheLogOn(null);
+
+            checkEligibility();
+
+            assertNothingAsked(CANNOT_REACH_TELEPLAN);
+        }
+
+        @Test
+        void shouldNotAskTeleplan_whenThePatientIsUnknown() throws Exception {
+            post("CheckEligibility", "demographic", "43");
+
+            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(clients.constructed()).isEmpty();
+        }
+
+        private void checkEligibility() throws Exception {
+            post("CheckEligibility", "demographic", "42");
+
+            assertPage("checkEligibility");
+        }
+
+        private void answerTheCheck(TeleplanResponse reply) {
+            when(teleplan.checkElig(eq("9735353315"), eq("1980"), eq("01"), eq("02"), anyString(), anyString(),
+                    anyString(), eq(true), eq(true), eq(true))).thenReturn(reply);
+        }
+
+        private void assertNothingAsked(String reason) {
+            assertThat(error()).isEqualTo(reason);
+            assertThat(request.getAttribute("Result")).isNull();
+            verify(teleplan).login("fake-user", "fake-pass");
+            verifyNoMoreInteractions(teleplan);
+        }
+    }
+
+    /** @param fields names and values by turns; a field without a value is not sent */
+    private void post(String operation, String... fields) throws Exception {
+        request = pages.signedIn("POST", ADDRESS + operation);
+        for (int i = 0; i < fields.length; i += 2) {
+            if (fields[i + 1] != null) {
+                request.addParameter(fields[i], fields[i + 1]);
             }
-        });
-
-        assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
-
-        assertThat(request.getAttribute("error")).isEqualTo(message);
-        verify(teleplanApi, times(uploadStarted ? 1 : 0)).putMSPFileForSend(any(File.class));
-        assertThat(teleplanLogins).isEqualTo(uploadStarted ? 1 : 0);
-        // The send service records an upload before it starts; the page itself records nothing. Once the records were
-        // committed, the page has the service settle that upload, and only it: marked ended once it may have gone
-        // out, so the warning offers Send again at once, and removed when it never did.
-        verify(sender).sendOnce(eq(7), any(), any(), any());
-        verify(sender, times(recorded ? 1 : 0)).settleFailedSend(7, 42L, uploadStarted);
-        org.mockito.Mockito.verifyNoMoreInteractions(sender);
-    }
-
-    /**
-     * Marking the failed Send's upload ended can fail too (the database is down). The user is still told to check
-     * with MSP; the page then shows the upload as under way until it is taken to have ended.
-     */
-    @Test
-    void shouldStillAskTheUserToCheckWithMsp_whenTheUploadCannotBeMarkedEnded(@TempDir Path homeDir)
-            throws Exception {
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
-            invocation.<java.util.function.LongConsumer>getArgument(3).accept(42L);
-            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
-            throw new org.springframework.transaction.TransactionSystemException("synthetic commit failure");
-        });
-        doThrow(new org.springframework.dao.DataAccessResourceFailureException("synthetic"))
-                .when(sender).settleFailedSend(7, 42L, true);
-
-        assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
-
-        assertThat(request.getAttribute("error")).isEqualTo("CARLOS could not confirm that Teleplan received this "
-                + "batch, so it is still shown as not sent. Check with MSP whether these claims arrived before sending "
-                + "the batch again, so they are not submitted twice.");
-        verify(sender).settleFailedSend(7, 42L, true);
-    }
-
-    /**
-     * A batch whose claim file cannot be read on the server is not sent. The upload would have failed on opening the
-     * file, before anything went to Teleplan, and been reported as an upload of unknown outcome, asking the user to
-     * check with MSP for claims that were never sent.
-     */
-    @Test
-    void shouldSendNothingAndSaySo_whenTheBatchsClaimFileIsMissing(@TempDir Path homeDir) throws Exception {
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-
-        assertThat(sendAsClinicBillingAdmin(homeDir, false)).isEqualTo("submission");
-
-        assertThat(request.getAttribute("error")).isEqualTo("The claim file for this batch could not be read on the "
-                + "server, so nothing was sent to Teleplan. Ask your CARLOS administrator to check the file before "
-                + "sending the batch again.");
-        verifyNoInteractions(sender);
-        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
-    }
-
-    /**
-     * A claim file that is present but that CARLOS may not read is refused the same way as a missing one. The file
-     * is a stub: a root-run test cannot make a real file unreadable, because root reads every file.
-     */
-    @Test
-    void shouldSendNothingAndSaySo_whenTheBatchsClaimFileCannotBeRead(@TempDir Path homeDir) throws Exception {
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        File unreadable = mock(File.class);
-        when(unreadable.isFile()).thenReturn(true);
-        when(unreadable.canRead()).thenReturn(false);
-
-        try (MockedStatic<io.github.carlos_emr.carlos.utility.PathValidationUtils> paths = mockStatic(
-                io.github.carlos_emr.carlos.utility.PathValidationUtils.class, org.mockito.Mockito.CALLS_REAL_METHODS)) {
-            paths.when(() -> io.github.carlos_emr.carlos.utility.PathValidationUtils.validatePath(
-                    eq("H1201231_120000_001"), any(File.class))).thenReturn(unreadable);
-
-            assertThat(sendAsClinicBillingAdmin(homeDir)).isEqualTo("submission");
         }
-
-        assertThat(request.getAttribute("error")).isEqualTo("The claim file for this batch could not be read on the "
-                + "server, so nothing was sent to Teleplan. Ask your CARLOS administrator to check the file before "
-                + "sending the batch again.");
-        verify(unreadable).canRead();
-        verifyNoInteractions(sender);
-        verify(teleplanApi, never()).putMSPFileForSend(any(File.class));
+        response = pages.send(request);
     }
 
-    /** A missing or malformed batch id used to end on an error page; now nothing is sent and the page says so. */
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(strings = {"", "abc", "99"})
-    @DisplayName("should send nothing and say so when the batch cannot be found")
-    void shouldSendNothing_whenTheBatchCannotBeFound(String id) throws Exception {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
-                .thenReturn(true);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-
-        try (var _ =
-                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
-                             (dao, context) -> when(dao.getBillactivityByID(anyString())).thenReturn(List.of()));
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
-            assertThat(postAs("999998", null, "sendFile", "42", id)).isEqualTo("submission");
-
-            assertThat(request.getAttribute("error"))
-                    .isEqualTo("This batch could not be found. Nothing was sent to Teleplan.");
-            assertThat(userPassDao.constructed()).isEmpty();
-            assertThat(service.constructed()).isEmpty();
-            verifyNoInteractions(sender);
-        }
+    private void answerTheLogOn(TeleplanResponse reply) {
+        when(teleplan.login("fake-user", "fake-pass")).thenReturn(reply);
     }
 
-    /** Registers a send service that runs the upload it is given once and then reports {@code outcome}. */
-    private TeleplanBatchSendService uploadingSender(TeleplanBatchSendService.Outcome outcome) {
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
-            invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
-            return new TeleplanBatchSendService.SendResult(outcome, null);
-        });
-        return sender;
+    private void answerTheDownload(TeleplanResponse reply) {
+        when(teleplan.getAsciiFile(anyString())).thenReturn(reply);
+        when(teleplan.getRemittance(true)).thenReturn(reply);
     }
 
-    /**
-     * Registers a send service that runs the upload it is given once and reports, as the real one does,
-     * {@code NOT_SENT} when it says nothing reached Teleplan and {@code SENT} when it returns.
-     */
-    private TeleplanBatchSendService runningSender() {
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any(), any())).thenAnswer(invocation -> {
-            try {
-                invocation.<TeleplanBatchSendService.BatchUpload>getArgument(2).upload();
-            } catch (io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException _) {
-                return new TeleplanBatchSendService.SendResult(TeleplanBatchSendService.Outcome.NOT_SENT, null);
-            }
-            return new TeleplanBatchSendService.SendResult(TeleplanBatchSendService.Outcome.SENT, null);
-        });
-        return sender;
-    }
-
-    /** Registers a send service that answers {@code result} without uploading anything. */
-    private TeleplanBatchSendService answeringSender(TeleplanBatchSendService.SendResult result) {
-        TeleplanBatchSendService sender = createAndRegisterMock(TeleplanBatchSendService.class);
-        when(sender.sendOnce(eq(7), any(), any(), any())).thenReturn(result);
-        return sender;
-    }
-
-    /** A clinic-wide billing administrator sends batch 7, whose claim file is under {@code homeDir}. */
-    private String sendAsClinicBillingAdmin(Path homeDir) throws Exception {
-        return sendAsClinicBillingAdmin(homeDir, true, false);
-    }
-
-    /** As {@link #sendAsClinicBillingAdmin(Path, boolean, boolean)}, with a login that succeeds. */
-    private String sendAsClinicBillingAdmin(Path homeDir, boolean withClaimFile) throws Exception {
-        return sendAsClinicBillingAdmin(homeDir, withClaimFile, false);
-    }
-
-    /**
-     * A clinic-wide billing administrator sends batch 7; its claim file is written under {@code homeDir} only when
-     * {@code withClaimFile} is set, and the login to Teleplan fails when {@code loginFails} is. Records in
-     * {@link #teleplanLogins} how many times the action logged in.
-     */
-    private String sendAsClinicBillingAdmin(Path homeDir, boolean withClaimFile, boolean loginFails)
-            throws Exception {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
-                .thenReturn(true);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
-        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
-        legacyBatch.setOhipfilename("H1201231_120000_001");
-        if (withClaimFile) {
-            Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
-        }
-        when(teleplanApi.putMSPFileForSend(any(File.class))).thenReturn(teleplanResponse);
-        String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
-        CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
-        try (MockedConstruction<io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO> legacyDao =
-                     mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
-                             (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             var _ = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
-                     (client, context) -> {
-                         if (loginFails) {
-                             when(client.getTeleplanAPIForSend("fake-user", "fake-pass"))
-                                     .thenThrow(new Exception("synthetic login refused"));
-                         } else {
-                             when(client.getTeleplanAPIForSend("fake-user", "fake-pass")).thenReturn(teleplanApi);
-                         }
-                     })) {
-            String result = postAs("999998", null, "sendFile", "42", "7");
-            verify(legacyDao.constructed().getFirst(), never()).setStatusToSent(any());
-            teleplanLogins = service.constructed().size();
-            return result;
-        } finally {
-            if (previousHome == null) CarlosProperties.getInstance().remove("HOME_DIR");
-            else CarlosProperties.getInstance().setProperty("HOME_DIR", previousHome);
-        }
-    }
-
-    /** Scopes the caller's billing to its own provider record holding {@code practitioner}, held by no one else. */
-    private void scopeCallerToPractitioner(String providerNo, String practitioner) {
-        var callerRecord = new io.github.carlos_emr.carlos.commn.model.ProviderData();
-        callerRecord.set(providerNo);
-        callerRecord.setOhipNo(practitioner);
-        when(createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class)
-                .findByProviderNo(providerNo)).thenReturn(callerRecord);
-        var holder = new io.github.carlos_emr.carlos.commn.model.Provider();
-        holder.setProviderNo(providerNo);
-        when(createAndRegisterMock(io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao.class)
-                .getBillableProvidersByOHIPNo(practitioner)).thenReturn(List.of(holder));
-    }
-
-    /** As {@link #postAs(String, String, String, String)}, naming the batch {@code id} a sendFile posts. */
-    private String postAs(String providerNo, String superUser, String method, String num, String id) throws Exception {
-        request.addParameter("id", id);
-        return postAs(providerNo, superUser, method, num);
-    }
-
-    /** A login with billing read access posting one of the superuser writes, with BILLING_SUPERUSER set to {@code superUser}. */
-    private String postAs(String providerNo, String superUser, String method) throws Exception {
-        return postAs(providerNo, superUser, method, "42");
-    }
-
-    /** As {@link #postAs(String, String, String)}, with {@code num} as the posted sequence number. */
-    private String postAs(String providerNo, String superUser, String method, String num) throws Exception {
-        request.setMethod("POST");
-        request.addParameter("method", method);
-        request.addParameter("num", num);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("r"), nullable(String.class)))
-                .thenReturn(true);
-        when(loggedInInfo.getLoggedInProviderNo()).thenReturn(providerNo);
-        String previous = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
-        if (superUser == null) CarlosProperties.getInstance().remove("BILLING_SUPERUSER");
-        else CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", superUser);
-        try {
-            return newController(ManageTeleplanController.class).execute(request, response);
-        } finally {
-            if (previous == null) CarlosProperties.getInstance().remove("BILLING_SUPERUSER");
-            else CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", previous);
-        }
-    }
-
-    /**
-     * A Teleplan download whose reply carries no result (none came, the exchange failed once the request was sent, or
-     * Teleplan redirected it, which is not followed) is reported on the Teleplan page instead of failing with an
-     * error page. Each download asks for its own file (none for the remittance).
-     */
-    @ParameterizedTest
-    @CsvSource(nullValues = "NONE", value = {
-            "updateBillingCodes, 3",
-            "updateteleplanICDCodesList, 2",
-            "updateExplanatoryCodesList, 1",
-            "remit, NONE"})
-    @DisplayName("should say Teleplan did not answer when a download gets no reply")
-    void shouldSayTeleplanDidNotAnswer_whenADownloadGetsNoReply(String method, String fileCode) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
-        var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
-        if (fileCode == null) {
-            verify(teleplanApi).getRemittance(true);
-        } else {
-            verify(teleplanApi).getAsciiFile(fileCode);
-        }
-        verifyNoInteractions(diagnosticCodes);
-    }
-
-    /**
-     * The other side of the check above: a download Teleplan answers goes on to the reply, as before the check was
-     * added. Each reply here is an empty synthetic file in a temporary DOCUMENT_DIR, so the code, diagnostic and
-     * explanatory lists add nothing; the remittance names the reply's file. Only the download's own file is answered,
-     * so one that asked for another file would read as unanswered.
-     */
-    @ParameterizedTest
-    @CsvSource(nullValues = "NONE", value = {
-            "updateBillingCodes, 3, codelist",
-            "updateteleplanICDCodesList, 2, success",
-            "updateExplanatoryCodesList, 1, success",
-            "remit, NONE, remit"})
-    @DisplayName("should go on to Teleplan's reply when a download is answered")
-    void shouldGoOnToTheReply_whenADownloadIsAnswered(String method, String fileCode, String result,
-            @TempDir Path documents) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
-        var diagnosticCodes = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
-        TeleplanResponse reply = mock(TeleplanResponse.class);
-        when(reply.isSuccess()).thenReturn(true);
-        when(reply.getFile()).thenReturn(Files.createFile(documents.resolve("teleplan-synthetic-download")).toFile());
-        when(reply.getRealFilename()).thenReturn("teleplan-synthetic-download");
-        if (fileCode == null) {
-            when(teleplanApi.getRemittance(true)).thenReturn(reply);
-        } else {
-            when(teleplanApi.getAsciiFile(fileCode)).thenReturn(reply);
-        }
-        String previousDocumentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        String previousErrorCodes = CarlosProperties.getInstance().getProperty("msp_error_codes");
-        // The explanatory codes are saved to DOCUMENT_DIR unless msp_error_codes names a file.
-        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", documents.toString());
-        CarlosProperties.getInstance().remove("msp_error_codes");
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(result);
-        } finally {
-            if (previousDocumentDir == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
-            else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocumentDir);
-            if (previousErrorCodes != null) CarlosProperties.getInstance().setProperty("msp_error_codes", previousErrorCodes);
-        }
-
-        assertThat(request.getAttribute("error")).isNotEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
-        if (fileCode == null) {
-            assertThat(request.getAttribute("filename")).isEqualTo("teleplan-synthetic-download");
-        } else {
-            verify(teleplanApi).getAsciiFile(fileCode);
-            verify(reply).getFile();
-        }
-        verify(diagnosticCodes, never()).persist(any());
-    }
-
-    /**
-     * MSP's report prints a text in lines of 40 columns and cuts it there, inside a word too, so a blank at the cut is
-     * the last column of one line or the first of the next. The texts are put together again as MSP wrote them, saved,
-     * and shown as the result of the update.
-     */
-    @ParameterizedTest(name = "blanks kept at the end of a line: {0}")
-    @ValueSource(booleans = {true, false})
-    @DisplayName("should save and show the explanatory codes as MSP wrote them")
-    void shouldSaveAndShowTheExplanatoryCodes_forTextsThatRunOverSeveralLines(boolean blanksKept,
-            @TempDir Path documents) throws Exception {
-        SortedMap<String, String> codes = new TreeMap<>(Map.of(
-                "*Z", "FAKE SHORT TEXT.",
-                "ZA", "FAKE CLAIM REFUSED BECAUSE THE PATIENT PERMANENTLY MOVED OUT OF THE PROVINCE.",
-                "ZB", "FAKE CLAIM REFUSED. THIS PATIENT HAS NOT BEEN SEEN ON THE DATE OF SERVICE.",
-                "ZC", "FAKE CLAIMS HELD. PATIENT IS REGISTERED IN ANOTHER PROVINCE. PLEASE RESUBMIT AND ADD A NOTE."));
-        Path stored = Files.createFile(documents.resolve("msp-codes.properties"));
-
-        updateExplanatoryCodes(explanatoryCodeReport(codes, blanksKept), documents, stored);
-
-        Properties saved = new Properties();
-        try (var in = Files.newInputStream(stored)) {
-            saved.load(in);
-        }
-        assertThat(saved).containsExactlyInAnyOrderEntriesOf(codes);
-        assertThat(request.getAttribute("error")).isNull();
-        assertThat(request.getAttribute("message")).isEqualTo("""
-                The explanatory codes were updated. CARLOS now has these codes:
-                *Z -- FAKE SHORT TEXT.
-                ZA -- FAKE CLAIM REFUSED BECAUSE THE PATIENT PERMANENTLY MOVED OUT OF THE PROVINCE.
-                ZB -- FAKE CLAIM REFUSED. THIS PATIENT HAS NOT BEEN SEEN ON THE DATE OF SERVICE.
-                ZC -- FAKE CLAIMS HELD. PATIENT IS REGISTERED IN ANOTHER PROVINCE. PLEASE RESUBMIT AND ADD A NOTE.""");
-    }
-
-    @Test
-    @DisplayName("should say that nothing changed when Teleplan's file holds no explanatory codes")
-    void shouldSayNothingChanged_whenTheFileHoldsNoExplanatoryCodes(@TempDir Path documents) throws Exception {
-        Path stored = Files.writeString(documents.resolve("msp-codes.properties"), "ZA=FAKE SHORT TEXT.");
-
-        updateExplanatoryCodes(List.of("FAKE REPORT", TRAILER), documents, stored);
-
-        assertThat(request.getAttribute("message")).isNull();
-        assertThat(request.getAttribute("error"))
-                .isEqualTo("Teleplan's file held no explanatory codes. Nothing was changed in CARLOS.");
-        assertThat(stored).hasContent("ZA=FAKE SHORT TEXT.");
-    }
-
-    /** A directory stands where the codes are stored, so they cannot be written. */
-    @Test
-    @DisplayName("should not report an update of the explanatory codes that was not saved")
-    void shouldNotReportAnUpdate_whenTheExplanatoryCodesCannotBeSaved(@TempDir Path documents) throws Exception {
-        Path stored = Files.createDirectory(documents.resolve("msp-codes.properties"));
-
-        updateExplanatoryCodes(explanatoryCodeReport(new TreeMap<>(Map.of("ZA", "FAKE SHORT TEXT.")), false),
-                documents, stored);
-
-        assertThat(request.getAttribute("message")).isNull();
-        assertThat(request.getAttribute("error"))
-                .isEqualTo("The explanatory codes could not be saved in CARLOS. Please contact support.");
-    }
-
-    private static final String TRAILER = "#TID=001;Result=SUCCESS;Filename=FAKE.txt;Msgs=;";
-
-    /** Presses Update Explanatory Codes with Teleplan answering {@code report}; the clinic keeps its codes in {@code stored}. */
-    private void updateExplanatoryCodes(List<String> report, Path documents, Path stored) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        Path file = Files.write(documents.resolve("teleplan-synthetic-download"), report);
-        TeleplanResponse reply = teleplanReply("SUCCESS", file.getFileName().toString(), "");
-        when(reply.getFile()).thenReturn(file.toFile());
-        when(teleplanApi.getAsciiFile("1")).thenReturn(reply);
-        CarlosProperties properties = CarlosProperties.getInstance();
-        String previousDocumentDir = properties.getProperty("DOCUMENT_DIR");
-        String previousErrorCodes = properties.getProperty("msp_error_codes");
-        properties.setProperty("DOCUMENT_DIR", documents.toString());
-        properties.setProperty("msp_error_codes", stored.toString());
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(postAs("999998", "999998", "updateExplanatoryCodesList")).isEqualTo(PageSupport.SUCCESS);
-        } finally {
-            if (previousDocumentDir == null) properties.remove("DOCUMENT_DIR");
-            else properties.setProperty("DOCUMENT_DIR", previousDocumentDir);
-            if (previousErrorCodes == null) properties.remove("msp_error_codes");
-            else properties.setProperty("msp_error_codes", previousErrorCodes);
-        }
-    }
-
-    /** A made-up report: the code, two blanks, and the text in lines of 40 columns below each other. */
-    private static List<String> explanatoryCodeReport(SortedMap<String, String> codes, boolean blanksKept) {
-        List<String> report = new ArrayList<>(List.of("FAKE REPORT", "", " CODE TEXT", " ---- ----"));
-        codes.forEach((code, text) -> {
-            for (int from = 0; from < text.length(); from += 40) {
-                String piece = text.substring(from, Math.min(from + 40, text.length()));
-                String line = (from == 0 ? " " + code + "  " : "     ") + piece;
-                report.add(blanksKept ? "%-80s".formatted(line) : line.stripTrailing());
-            }
-            report.add("");
-        });
-        report.add(TRAILER);
-        return report;
-    }
-
-    /**
-     * Teleplan answered, but refused the download or named no file. Teleplan's own message is shown on the Teleplan
-     * page, or a fixed text when it gave none, and nothing is read or stored.
-     */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "updateBillingCodes         | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
-            "updateteleplanICDCodesList | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
-            "updateExplanatoryCodesList | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
-            "remit                      | FAILURE | TETA-999 SYNTHETIC REFUSAL | TETA-999 SYNTHETIC REFUSAL",
-            "updateBillingCodes         | SUCCESS | ''                         | Teleplan sent no file and gave no reason. Nothing was changed in CARLOS.",
-            "remit                      | FAILURE | ' '                        | Teleplan sent no file and gave no reason. Nothing was changed in CARLOS.",
-            "remit                      | SUCCESS | NO SYNTHETIC REMITTANCE    | NO SYNTHETIC REMITTANCE"
-    })
-    @DisplayName("should show Teleplan's reason when it sends no file")
-    void shouldShowTeleplansReason_whenItSendsNoFile(String method, String result, String reason, String shown)
-            throws Exception {
-        assertThat(askTeleplan(method, teleplanReply("SUCCESS", null, ""), teleplanReply(result, null, reason)))
-                .isEqualTo(PageSupport.SUCCESS);
-
-        assertThat(request.getAttribute("error")).isEqualTo(shown);
-    }
-
-    /** A refusal that names a file is a refusal all the same. */
-    @Test
-    @DisplayName("should not import a file that comes with a refusal")
-    void shouldNotGoOnToTheImport_whenARefusalNamesAFile() throws Exception {
-        assertThat(askTeleplan("remit", teleplanReply("SUCCESS", null, ""),
-                teleplanReply("FAILURE", "teleplan-synthetic-download", "SYNTHETIC REFUSAL"))).isEqualTo(PageSupport.SUCCESS);
-
-        assertThat(request.getAttribute("error")).isEqualTo("SYNTHETIC REFUSAL");
-        assertThat(request.getAttribute("filename")).isNull();
-    }
-
-    /**
-     * Teleplan refused the log on, so nothing was asked of it. Its reason is shown on the Teleplan page; an expired
-     * password gets a text that says what to do, because Teleplan answers nothing until it is changed.
-     */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "updateBillingCodes         | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
-            "updateteleplanICDCodesList | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
-            "updateExplanatoryCodesList | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
-            "remit                      | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
-            "getSequenceNumber          | FAILURE          | SYNTHETIC LOG ON REFUSAL | SYNTHETIC LOG ON REFUSAL",
-            "updateBillingCodes         | FAILURE          | ''                       | CARLOS could not log on to Teleplan. Check the Teleplan user name and password stored in CARLOS.",
-            "updateExplanatoryCodesList | EXPIRED.PASSWORD | SYNTHETIC EXPIRY         | The Teleplan password has expired. The person who looks after the Teleplan account in CARLOS has to change it on this page, under \"Change Teleplan Password\", before Teleplan can be used again.",
-            "remit                      | EXPIRED.PASSWORD | ''                       | The Teleplan password has expired. The person who looks after the Teleplan account in CARLOS has to change it on this page, under \"Change Teleplan Password\", before Teleplan can be used again."
-    })
-    @DisplayName("should show why Teleplan refused the log on")
-    void shouldShowWhyTheLogOnWasRefused_whenTeleplanRefusesIt(String method, String result, String reason,
-            String shown) throws Exception {
-        assertThat(askTeleplan(method, teleplanReply(result, null, reason), null)).isEqualTo(PageSupport.SUCCESS);
-
-        assertThat(request.getAttribute("error")).isEqualTo(shown);
-    }
-
-    /** A code-list download whose log on Teleplan does not answer is reported on the Teleplan page. */
-    @ParameterizedTest
-    @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList"})
-    @DisplayName("should say Teleplan cannot be reached when it does not answer the log on of a code list download")
-    void shouldSayTeleplanCannotBeReached_whenTheLogOnOfACodeListGetsNoReply(String method) throws Exception {
-        assertThat(askTeleplan(method, null, null)).isEqualTo(PageSupport.SUCCESS);
-
-        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
-    }
-
-    /**
-     * Posts {@code method} as a billing administrator to a Teleplan that answers the log on with {@code logOn} and a
-     * download with {@code reply}. A log on that is not a success must be the last thing asked of Teleplan.
-     */
-    private String askTeleplan(String method, TeleplanResponse logOn, TeleplanResponse reply) throws Exception {
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
-        String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
-        CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class, (client, context) -> {
-                 when(client.login("fake-user", "fake-pass")).thenReturn(logOn);
-                 when(client.getAsciiFile(anyString())).thenReturn(reply);
-                 when(client.getRemittance(true)).thenReturn(reply);
-             })) {
-            String page = postAs("999998", "999998", method);
-            if (logOn == null || !logOn.isSuccess()) {
-                verify(api.constructed().getFirst()).login("fake-user", "fake-pass");
-                verifyNoMoreInteractions(api.constructed().getFirst());
-            }
-            return page;
-        } finally {
-            if (previousDataCenter == null) CarlosProperties.getInstance().remove("dataCenterId");
-            else CarlosProperties.getInstance().setProperty("dataCenterId", previousDataCenter);
-        }
-    }
-
-    /** A reply of Teleplan's with the fields its trailer carries; without a file name there is no file to open. */
-    private static TeleplanResponse teleplanReply(String result, String filename, String messages) {
+    /** What Teleplan's last line says; without a file name there is no file to open. */
+    private static TeleplanResponse reply(String result, String filename, String messages) {
         TeleplanResponse reply = mock(TeleplanResponse.class);
         when(reply.getResult()).thenReturn(result);
         when(reply.isSuccess()).thenReturn("SUCCESS".equals(result));
-        when(reply.isFailure()).thenReturn("FAILURE".equals(result));
         when(reply.getMsgs()).thenReturn(messages);
         when(reply.getRealFilename()).thenReturn(filename);
-        if (filename == null) {
-            when(reply.getFile()).thenThrow(new SecurityException("synthetic: no file name"));
-        }
+        when(reply.getFile()).thenThrow(new SecurityException("synthetic: no file"));
         return reply;
     }
 
-    /** An eligibility check whose reply carries no result is reported on the eligibility page. */
-    @Test
-    void shouldSayTeleplanDidNotAnswer_whenAnEligibilityCheckGetsNoReply() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("method", "checkElig");
-        request.addParameter("demographic", "42");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
-        Demographic demographic = new Demographic();
-        demographic.setHin("9735353315");
-        demographic.setYearOfBirth("1980");
-        demographic.setMonthOfBirth("01");
-        demographic.setDateOfBirth("02");
-        when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(demographic);
-
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi))) {
-            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
-        assertThat(request.getAttribute("Result")).isNull();
+    private void verifyNothingStored() {
+        verify(account, never()).saveLogOn(any(), any());
+        verify(account, never()).savePassword(any());
+        verify(account, never()).saveSequenceNumber(anyInt());
     }
 
-    /**
-     * A password change whose reply carries no result keeps the stored password: Teleplan may or may not have changed
-     * it, and the page says so.
-     */
-    @Test
-    void shouldKeepTheStoredPassword_whenTeleplanDoesNotConfirmThePasswordChange() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        TeleplanResponse loginOk = mock(TeleplanResponse.class);
-        when(loginOk.isSuccess()).thenReturn(true);
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
-                     (client, context) -> when(client.login("fake-user", "fake-old-password")).thenReturn(loginOk))) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            verify(api.constructed().getFirst())
-                    .changePassword("fake-user", "fake-old-password", "fake-new-password", "fake-new-password");
-            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_PASSWORD_CHANGE_ANSWER);
+    private void assertPage(String page) {
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
+        assertThat(request.getAttribute("teleplanAccount"))
+                .isEqualTo(page.equals("teleplan/ManageTeleplan") ? OVERVIEW : null);
     }
 
-    /**
-     * A download whose log on Teleplan refuses or does not answer is reported on the Teleplan page instead of failing
-     * with an error page, and nothing is asked of Teleplan or stored.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"remit", "getSequenceNumber"})
-    @DisplayName("should say Teleplan cannot be reached when a download cannot log on")
-    void shouldSayTeleplanCannotBeReached_whenADownloadCannotLogOn(String method) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
-        String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
-        CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
-                     (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
-                             .thenThrow(new TeleplanLogOnException("synthetic log on refusal")));
-             MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
-            verify(service.constructed().getFirst(), never()).getSequenceNumber(any(), anyString());
-            assertThat(sequenceDao.constructed()).isEmpty();
-        } finally {
-            if (previousDataCenter == null) CarlosProperties.getInstance().remove("dataCenterId");
-            else CarlosProperties.getInstance().setProperty("dataCenterId", previousDataCenter);
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
-        verifyNoInteractions(teleplanApi);
+    private String error() {
+        return (String) request.getAttribute("error");
     }
 
-    /** An eligibility check whose log on fails is reported on the eligibility page, with no result. */
-    @Test
-    @DisplayName("should say Teleplan cannot be reached when an eligibility check cannot log on")
-    void shouldSayTeleplanCannotBeReached_whenAnEligibilityCheckCannotLogOn() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("method", "checkElig");
-        request.addParameter("demographic", "42");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
-        when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(new Demographic());
-
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass"))
-                             .thenThrow(new TeleplanLogOnException("synthetic log on refusal")))) {
-            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
-        assertThat(request.getAttribute("Result")).isNull();
-        verifyNoInteractions(teleplanApi);
-    }
-
-    @Test
-    @DisplayName("should surface Teleplan refusal message when eligibility log on is refused")
-    void shouldSurfaceTeleplanLogOnRefusal_whenCheckEligLogOnIsRefused() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("method", "checkElig");
-        request.addParameter("demographic", "42");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
-        when(demographicManager.getDemographic(loggedInInfo, "42")).thenReturn(new Demographic());
-
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (service, context) -> when(service.getTeleplanAPI("fake-user", "fake-pass"))
-                             .thenThrow(new TeleplanLogOnException("FAILURE", "Synthetic bad Teleplan password")))) {
-            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo("checkElig");
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo("Synthetic bad Teleplan password");
-        assertThat(request.getAttribute("Result")).isNull();
-    }
-
-    @Test
-    @DisplayName("should surface Teleplan refusal message when sendFile log on is refused")
-    void shouldSurfaceTeleplanLogOnRefusal_whenSendFileLogOnIsRefused(@TempDir Path homeDir) throws Exception {
-        runningSender();
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), nullable(String.class)))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("r"), nullable(String.class)))
-                .thenReturn(true);
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ProviderDataDao.class);
-        var legacyBatch = new io.github.carlos_emr.carlos.entities.Billactivity();
-        legacyBatch.setOhipfilename("H1201231_120000_001");
-        Files.writeString(homeDir.resolve("H1201231_120000_001"), "synthetic claim file");
-        String previousHome = CarlosProperties.getInstance().getProperty("HOME_DIR");
-        CarlosProperties.getInstance().setProperty("HOME_DIR", homeDir.toString());
-        try (var _ = mockConstruction(io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO.class,
-                     (dao, context) -> when(dao.getBillactivityByID("7")).thenReturn(List.of(legacyBatch)));
-             var _ = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             var _ = mockConstruction(TeleplanService.class,
-                     (client, context) -> when(client.getTeleplanAPIForSend("fake-user", "fake-pass"))
-                             .thenThrow(new TeleplanLogOnException("FAILURE", "Synthetic Teleplan send refusal")))) {
-            assertThat(postAs("999998", null, "sendFile", "42", "7")).isEqualTo("submission");
-        } finally {
-            if (previousHome == null) CarlosProperties.getInstance().remove("HOME_DIR");
-            else CarlosProperties.getInstance().setProperty("HOME_DIR", previousHome);
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo("Synthetic Teleplan send refusal");
-    }
-
-    /** A password change whose log on fails asks Teleplan for no change and keeps the stored password. */
-    @Test
-    @DisplayName("should keep the stored password when Teleplan cannot be reached for a password change")
-    void shouldKeepTheStoredPassword_whenTeleplanCannotBeReachedForAPasswordChange() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class,
-                     (client, context) -> when(client.login("fake-user", "fake-old-password"))
-                             .thenThrow(new IllegalStateException("synthetic connection failure")))) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            verify(api.constructed().getFirst(), never())
-                    .changePassword(anyString(), anyString(), anyString(), anyString());
-            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(CANNOT_REACH_TELEPLAN);
-    }
-
-    @Test
-    @DisplayName("should stop before changePassword when login returns null")
-    void shouldStopBeforeChangePassword_whenLoginReturnsNull() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            verify(api.constructed().getFirst(), never())
-                    .changePassword(anyString(), anyString(), anyString(), anyString());
-            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
-    }
-
-    /** A password change whose two new passwords differ goes no further: Teleplan is not contacted. */
-    @Test
-    @DisplayName("should contact Teleplan for nothing when the new passwords differ")
-    void shouldContactTeleplanForNothing_whenTheNewPasswordsDiffer() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-other-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            assertThat(api.constructed()).isEmpty();
-            assertThat(userPassDao.constructed()).isEmpty();
-        }
-        assertThat(request.getAttribute("error"))
-                .isEqualTo("The two new passwords are not the same. The password was not changed.");
-    }
-
-    /** A box left empty must not erase the stored user name or password; both are needed to log on to Teleplan. */
-    @ParameterizedTest
-    @CsvSource(nullValues = "MISSING", value = {
-            "setUserName, user, fake-user,    pass,     ''",
-            "setUserName, user, fake-user,    pass,     '  '",
-            "setUserName, user, fake-user,    pass,     MISSING",
-            "setUserName, user, '',           pass,     fake-pass",
-            "setUserName, user, MISSING,      pass,     fake-pass",
-            "setPass,     newpass, '',        confpass, MISSING",
-            "setPass,     newpass, '  ',      confpass, MISSING",
-            "setPass,     newpass, MISSING,   confpass, MISSING",
-            "changePass,  newpass, '',        confpass, ''",
-            "changePass,  newpass, '  ',      confpass, '  '",
-            "changePass,  newpass, MISSING,   confpass, MISSING"
-    })
-    @DisplayName("should keep the stored log on when a box was left empty")
-    void shouldKeepTheStoredLogOn_whenABoxWasLeftEmpty(String method, String first, String firstValue, String second,
-            String secondValue) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        if (firstValue != null) request.addParameter(first, firstValue);
-        if (secondValue != null) request.addParameter(second, secondValue);
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
-             MockedConstruction<TeleplanAPI> api = mockConstruction(TeleplanAPI.class)) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(api.constructed()).isEmpty();
-            assertThat(userPassDao.constructed()).isEmpty();
-        }
-        assertThat(request.getAttribute("error")).isEqualTo(method.equals("setUserName")
-                ? "Enter both the Teleplan user name and the password. Nothing was saved."
-                : "Enter the new Teleplan password. Nothing was saved.");
-        assertThat(request.getAttribute("message")).isNull();
-    }
-
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "setUserName | The Teleplan user name and password were saved in CARLOS.",
-            "setPass     | The Teleplan password was saved in CARLOS. It was not changed at Teleplan.",
-            "changePass  | The Teleplan password was changed at Teleplan and saved in CARLOS."
-    })
-    @DisplayName("should confirm that the Teleplan log on was saved")
-    void shouldConfirmTheSave_whenTheTeleplanLogOnWasStored(String method, String confirmation) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        when(teleplanResponse.isSuccess()).thenReturn(true);
-        request.addParameter("user", "fake-new-user");
-        request.addParameter("pass", "fake-new-password");
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             var _ = mockConstruction(TeleplanAPI.class, (client, context) -> {
-                 when(client.login("fake-user", "fake-old-password")).thenReturn(teleplanResponse);
-                 when(client.changePassword(
-                         "fake-user", "fake-old-password", "fake-new-password", "fake-new-password")).thenReturn(teleplanResponse);
-             })) {
-            assertThat(postAs("999998", "999998", method)).isEqualTo(PageSupport.SUCCESS);
-            verify(userPassDao.constructed().getFirst()).saveUpdatePasssword("fake-new-password");
-            verify(userPassDao.constructed().getFirst(), times(method.equals("setUserName") ? 1 : 0))
-                    .saveUpdateUsername("fake-new-user");
-        }
-        assertThat(request.getAttribute("message")).isEqualTo(confirmation);
-        assertThat(request.getAttribute("error")).isNull();
-    }
-
-    /** A password change Teleplan refuses shows Teleplan's own reason and keeps the stored password. */
-    @Test
-    @DisplayName("should show Teleplan's reason when Teleplan refuses the password change")
-    void shouldShowTeleplansReason_whenTeleplanRefusesThePasswordChange() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        TeleplanResponse loginOk = mock(TeleplanResponse.class);
-        when(loginOk.isSuccess()).thenReturn(true);
-        when(teleplanResponse.isSuccess()).thenReturn(false);
-        when(teleplanResponse.getMsgs()).thenReturn("Synthetic refusal: the new password was used before");
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             var _ = mockConstruction(TeleplanAPI.class,
-                     (client, context) -> {
-                         when(client.login("fake-user", "fake-old-password")).thenReturn(loginOk);
-                         when(client.changePassword(
-                                 "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
-                                 .thenReturn(teleplanResponse);
-                     })) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo("Synthetic refusal: the new password was used before");
-    }
-
-    @Test
-    @DisplayName("should show fallback message when Teleplan refuses password change without a message")
-    void shouldShowFallbackMessage_whenTeleplanRefusesPasswordChangeWithoutReason() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        TeleplanResponse loginExpired = mock(TeleplanResponse.class);
-        when(loginExpired.isSuccess()).thenReturn(false);
-        when(loginExpired.getResult()).thenReturn("EXPIRED.PASSWORD");
-        when(teleplanResponse.isSuccess()).thenReturn(false);
-        when(teleplanResponse.getMsgs()).thenReturn("   ");
-        request.addParameter("newpass", "fake-new-password");
-        request.addParameter("confpass", "fake-new-password");
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class,
-                     (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-old-password"}));
-             var _ = mockConstruction(TeleplanAPI.class,
-                     (client, context) -> {
-                         when(client.login("fake-user", "fake-old-password")).thenReturn(loginExpired);
-                         when(client.changePassword(
-                                 "fake-user", "fake-old-password", "fake-new-password", "fake-new-password"))
-                                 .thenReturn(teleplanResponse);
-                     })) {
-            assertThat(postAs("999998", "999998", "changePass")).isEqualTo(PageSupport.SUCCESS);
-            verify(userPassDao.constructed().getFirst(), never()).saveUpdatePasssword(anyString());
-        }
-
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.PASSWORD_CHANGE_REFUSED);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"setSequenceNumber", "getSequenceNumber", "setUserName", "setPass", "changePass"})
-    @DisplayName("should refuse the superuser writes when the login is not the billing superuser")
-    void shouldRefuseSuperuserWrite_whenTheLoginIsNotTheBillingSuperuser(String method) {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
-            assertThatThrownBy(() -> postAs("828693", "999998", method))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("BILLING_SUPERUSER");
-            assertThat(sequenceDao.constructed()).isEmpty();
-            assertThat(userPassDao.constructed()).isEmpty();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"setSequenceNumber", "changePass"})
-    void shouldRefuseSuperuserWrite_whenNoBillingSuperuserIsConfigured(String method) {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
-            assertThatThrownBy(() -> postAs("999998", null, method))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("BILLING_SUPERUSER");
-            assertThat(sequenceDao.constructed()).isEmpty();
-            assertThat(userPassDao.constructed()).isEmpty();
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "setUserName", "updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList",
-            "commitUpdateBillingCodes", "getSequenceNumber", "setSequenceNumber", "sendFile", "remit",
-            "setPass", "changePass"
-    })
-    void shouldRefuseTeleplanWrite_whenSuperuserOnlyHasBillingRead(String method) {
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
-             MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class)) {
-            assertThatThrownBy(() -> postAs("999998", "999998", method))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_billing or _admin.billing");
-            assertThat(sequenceDao.constructed()).isEmpty();
-            assertThat(userPassDao.constructed()).isEmpty();
-        }
-    }
-
-    /**
-     * The remittance import needs the billing administration right. Whether Teleplan offers a remittance it has already
-     * handed over again is not known, so a caller the import would turn away is refused before Teleplan is asked.
-     */
-    @Test
-    @DisplayName("should refuse Get Remittance before Teleplan is contacted without the billing administration right")
-    void shouldRefuseTheRemittanceBeforeContactingTeleplan_withoutTheBillingAdministrationRight() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null)).thenReturn(true);
-        try (MockedConstruction<TeleplanUserPassDAO> userPassDao = mockConstruction(TeleplanUserPassDAO.class);
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
-            assertThatThrownBy(() -> postAs("999998", "999998", "remit"))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin.billing)");
-            assertThat(userPassDao.constructed()).isEmpty();
-            assertThat(service.constructed()).isEmpty();
-        }
-    }
-
-    /** Either billing right opens the page, as it opens Generate Teleplan File. */
-    @ParameterizedTest
-    @ValueSource(strings = {"_admin.billing", "_billing"})
-    @DisplayName("should open the page for either billing right")
-    void shouldOpenThePage_forEitherBillingRight(String heldObject) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, heldObject, "r", null)).thenReturn(true);
-
-        assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-    }
-
-    @Test
-    @DisplayName("should refuse the page to an account without a billing right")
-    void shouldRefuseThePage_withoutABillingRight() {
-        assertThatThrownBy(() -> newController(ManageTeleplanController.class).execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.billing or _billing)");
-    }
-
-    /** The billing administration right alone also carries the page's writes, the remittance included. */
-    @ParameterizedTest
-    @ValueSource(strings = {"updateBillingCodes", "updateteleplanICDCodesList", "updateExplanatoryCodesList", "remit"})
-    @DisplayName("should ask Teleplan for an administrator who does not hold the billing right")
-    void shouldAskTeleplan_forAnAdministratorWithoutTheBillingRight(String method) throws Exception {
-        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao.class);
-        holdOnlyBillingAdministration();
-        request.setMethod("POST");
-        request.addParameter("method", method);
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
-                     (teleplan, context) -> when(teleplan.getTeleplanAPI("fake-user", "fake-pass"))
-                             .thenReturn(teleplanApi))) {
-            assertThat(newController(ManageTeleplanController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            verify(service.constructed().getFirst()).getTeleplanAPI("fake-user", "fake-pass");
-        }
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_TELEPLAN_ANSWER);
-    }
-
-    /** An eligibility check sends one patient's health number to Teleplan, so administration alone does not carry it. */
-    @Test
-    @DisplayName("should refuse an eligibility check without the billing right")
-    void shouldRefuseTheEligibilityCheck_forAnAdministratorWithoutTheBillingRight() {
-        holdOnlyBillingAdministration();
-        request.setMethod("POST");
-        request.addParameter("method", "checkElig");
-        request.addParameter("demographic", "42");
-        try (MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class)) {
-            assertThatThrownBy(() -> newController(ManageTeleplanController.class).execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_billing)");
-            assertThat(service.constructed()).isEmpty();
-            verifyNoInteractions(demographicManager);
-        }
-    }
-
-    private void holdOnlyBillingAdministration() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "r", null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.billing", "w", null)).thenReturn(true);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"_billing", "_admin.billing"})
-    void shouldStoreSequence_forBillingSuperuserWithWritePrivilege(String writeObject) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, writeObject, "w", null)).thenReturn(true);
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postAs("999998", "999998", "setSequenceNumber")).isEqualTo(PageSupport.SUCCESS);
-            assertThat(sequenceDao.constructed()).hasSize(1);
-            verify(sequenceDao.constructed().get(0)).saveUpdateSequence(42);
-        }
-    }
-
-    /** Posts Manually Set Sequence # with {@code number}, as the billing superuser. */
-    private String postSequence(String number) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        return postAs("999998", "999998", "setSequenceNumber", number);
-    }
-
-    /** Issue #5066: a refused sequence number stored nothing and the page said nothing. */
-    @ParameterizedTest
-    @CsvSource(delimiter = '|', value = {
-            "12a      | The sequence number must be a whole number. Nothing was saved.",
-            "''       | The sequence number must be a whole number. Nothing was saved.",
-            "-1       | The sequence number must be from 0 to 9999999. Nothing was saved.",
-            "10000000 | The sequence number must be from 0 to 9999999. Nothing was saved."
-    })
-    @DisplayName("should say why and store nothing when the sequence number is refused")
-    void shouldSayWhyAndStoreNothing_whenSequenceNumberIsRefused(String number, String message) throws Exception {
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postSequence(number)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(sequenceDao.constructed()).isEmpty();
-        }
-        assertThat(request.getAttribute("error")).isEqualTo(message);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {0, 42, 9999999})
-    @DisplayName("should store the sequence with no message when the number is in range")
-    void shouldStoreSequenceWithoutMessage_whenNumberIsInRange(int number) throws Exception {
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class)) {
-            assertThat(postSequence(String.valueOf(number))).isEqualTo(PageSupport.SUCCESS);
-            assertThat(sequenceDao.constructed()).hasSize(1);
-            verify(sequenceDao.constructed().get(0)).saveUpdateSequence(number);
-        }
-        assertThat(request.getAttribute("error")).isNull();
-    }
-
-    /**
-     * Get Sequence # whose probe Teleplan does not answer (no reply with a result, here as the service reports it)
-     * keeps the stored sequence and says so, rather than failing with an error page.
-     */
-    @Test
-    @DisplayName("should keep the stored sequence and say so when Teleplan does not answer the sequence probe")
-    void shouldKeepTheStoredSequence_whenTeleplanDoesNotAnswerTheSequenceProbe() throws Exception {
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = fetchSequence(OptionalInt.empty())) {
-            assertThat(sequenceDao.constructed()).isEmpty();
-        }
-        assertThat(request.getAttribute("error")).isEqualTo(ManageTeleplanController.NO_SEQUENCE_ANSWER);
-    }
-
-    /** The other side: a sequence Teleplan names (0 when it accepted the probe) is stored, with no message. */
-    @ParameterizedTest
-    @ValueSource(ints = {0, 262112})
-    @DisplayName("should store the sequence Teleplan names when it answers the sequence probe")
-    void shouldStoreTheSequence_whenTeleplanAnswersTheSequenceProbe(int number) throws Exception {
-        try (MockedConstruction<TeleplanSequenceDAO> sequenceDao = fetchSequence(OptionalInt.of(number))) {
-            assertThat(sequenceDao.constructed()).singleElement()
-                    .satisfies(dao -> verify(dao).saveUpdateSequence(number));
-        }
-        assertThat(request.getAttribute("error")).isNull();
-    }
-
-    /**
-     * Posts Get Sequence # as the billing superuser, with a five-character dataCenterId, the service logged on and
-     * answering the probe with {@code answer}. Returns the sequence DAO's constructions, still open for checking.
-     */
-    private MockedConstruction<TeleplanSequenceDAO> fetchSequence(OptionalInt answer) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
-        String previousDataCenter = CarlosProperties.getInstance().getProperty("dataCenterId");
-        CarlosProperties.getInstance().setProperty("dataCenterId", "T0000");
-        MockedConstruction<TeleplanSequenceDAO> sequenceDao = mockConstruction(TeleplanSequenceDAO.class);
-        try (var _ = mockConstruction(TeleplanUserPassDAO.class,
-                (dao, context) -> when(dao.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-             MockedConstruction<TeleplanService> service = mockConstruction(TeleplanService.class,
-                     (teleplan, context) -> {
-                         when(teleplan.getTeleplanAPI("fake-user", "fake-pass")).thenReturn(teleplanApi);
-                         when(teleplan.getSequenceNumber(teleplanApi, "T0000")).thenReturn(answer);
-                     })) {
-            assertThat(postAs("999998", "999998", "getSequenceNumber")).isEqualTo(PageSupport.SUCCESS);
-            verify(service.constructed().getFirst()).getSequenceNumber(teleplanApi, "T0000");
-            return sequenceDao;
-        } catch (Exception | AssertionError e) {
-            sequenceDao.close();
-            throw e;
-        } finally {
-            if (previousDataCenter == null) CarlosProperties.getInstance().remove("dataCenterId");
-            else CarlosProperties.getInstance().setProperty("dataCenterId", previousDataCenter);
-        }
+    private String message() {
+        return (String) request.getAttribute("message");
     }
 }

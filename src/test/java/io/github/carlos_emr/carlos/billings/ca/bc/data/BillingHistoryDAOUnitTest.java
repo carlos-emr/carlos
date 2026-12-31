@@ -198,7 +198,7 @@ class BillingHistoryDAOUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should archive a received payment with its amount and payment type")
     void shouldArchivePayment_withAmountAndPaymentType() {
-        // The payment form (ReceivePaymentController) used to find no bill here and archive nothing.
+        // The payment form (PrivatePaymentController) used to find no bill here and archive nothing.
         when(mockBillingmasterDao.findCurrentBillState("41"))
                 .thenReturn(new BillingmasterDAO.BillStateRow("999998", "Pri", "P", "27.90", "0"));
 

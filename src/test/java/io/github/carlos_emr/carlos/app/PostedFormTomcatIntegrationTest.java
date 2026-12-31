@@ -21,7 +21,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -46,11 +45,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.DocumentBean;
 import io.github.carlos_emr.carlos.app.mvc.PageTomcat;
 import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.DocumentTeleplanReportUploadServlet;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -59,15 +55,12 @@ import static io.github.carlos_emr.carlos.app.mvc.upload.PostedForm.file;
 import static io.github.carlos_emr.carlos.app.mvc.upload.PostedForm.text;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Sends forms with files through the real {@link CarlosCsrfGuardFilter} to servlets of a real Tomcat: the
- * upload servlet that stands beside the page servlet and declares files as in {@code web.xml}, and small ones
- * that show what such a servlet gets to see.
+ * Sends forms with files through the real {@link CarlosCsrfGuardFilter} to servlets of a real Tomcat that show what
+ * a servlet beside the page servlet gets to see.
  *
  * @since 2026-12-31
  */
@@ -77,36 +70,26 @@ import static org.mockito.Mockito.when;
 @DisplayName("A form with files on its way to a servlet, on a real Tomcat")
 class PostedFormTomcatIntegrationTest {
 
-    private static final String TELEPLAN = "/servlet/oscar.DocumentTeleplanReportUploadServlet";
     private static final String TOKEN = "CSRF-TOKEN";
     private static final String NONE_LEFT = "temporary: []\n";
 
     @TempDir
     private static Path directory;
-    private static Path documents;
     private static CsrfGuardFixture guard;
     private static PageTomcat server;
     private static Object beansBefore;
-    private static final Map<String, String> SETTINGS_BEFORE = new HashMap<>();
 
     private String cookie;
     private String token;
 
     @BeforeAll
     static void startServer() throws Exception {
-        documents = Files.createDirectory(directory.resolve("documents"));
-        set("TA_FORWARD", "/stored");
-        set("DOCUMENT_DIR", documents.toString());
-        SecurityInfoManager rights = mock(SecurityInfoManager.class);
-        when(rights.hasPrivilege(any(), eq("_admin.billing"), eq("w"), isNull())).thenReturn(true);
         beansBefore = SpringUtils.getBeanFactory();
         ReflectionTestUtils.setField(SpringUtils.class, "beanFactory",
-                new StaticListableBeanFactory(Map.of("securityInfoManager", rights)));
+                new StaticListableBeanFactory(Map.of("securityInfoManager", mock(SecurityInfoManager.class))));
         guard = CsrfGuardFixture.loadShippedConfiguration();
         server = PageTomcat.in(directory, "").filter(new CarlosCsrfGuardFilter(), "/*")
                 .servlet("signIn", new SignIn(), "/signIn")
-                .uploadServlet("teleplan", new DocumentTeleplanReportUploadServlet(), TELEPLAN)
-                .servlet("stored", new Stored(), "/stored")
                 .uploadServlet("parts", new Parts(), "/parts")
                 .servlet("handsOver", new HandsOver(), "/handsOver").servlet("shown", new Shown(), "/shown").start();
     }
@@ -122,19 +105,7 @@ class PostedFormTomcatIntegrationTest {
                 guard.close();
             }
             ReflectionTestUtils.setField(SpringUtils.class, "beanFactory", beansBefore);
-            SETTINGS_BEFORE.forEach((name, value) -> {
-                if (value == null) {
-                    CarlosProperties.getInstance().remove(name);
-                } else {
-                    CarlosProperties.getInstance().setProperty(name, value);
-                }
-            });
         }
-    }
-
-    private static void set(String name, String value) {
-        SETTINGS_BEFORE.put(name, CarlosProperties.getInstance().getProperty(name));
-        CarlosProperties.getInstance().setProperty(name, value);
     }
 
     @BeforeEach
@@ -143,21 +114,6 @@ class PostedFormTomcatIntegrationTest {
         cookie = answer.headers().firstValue("Set-Cookie").orElseThrow().replaceFirst(";.*", "");
         token = answer.body();
         assertThat(token).isNotBlank();
-    }
-
-    @Test
-    @DisplayName("should store the file of the upload servlet and leave no copy behind")
-    void shouldStoreFile_ofUploadServlet() throws Exception {
-        String name = "FAKE-teleplan.txt";
-        String content = "FAKE line\n".repeat(200_000);
-
-        HttpResponse<String> answer = post(TELEPLAN, text(TOKEN, token), text("filename2", "x"),
-                file("empty", "", "application/octet-stream", ""), file("file1", name, "text/plain", content));
-
-        assertThat(answer.body()).isEqualTo(name);
-        assertThat(answer.statusCode()).isEqualTo(200);
-        assertThat(documents.resolve(name)).hasContent(content);
-        assertThat(temporaryFiles()).isEqualTo(NONE_LEFT);
     }
 
     /** The pages accept 256 fields and 256 files with names in any script, and this is the same form. */
@@ -293,17 +249,6 @@ class PostedFormTomcatIntegrationTest {
             String key = guard.guard().getLogicalSessionExtractor().extract(request).getKey();
             tokens.generateTokensIfAbsent(key, "GET", request.getRequestURI());
             response.getWriter().print(tokens.getTokenValue(key, request.getRequestURI()));
-        }
-    }
-
-    /** Stands for the page behind the upload servlet. */
-    private static final class Stored extends HttpServlet {
-
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        protected void service(HttpServletRequest request, HttpServletResponse response) throws IOException {
-            response.getWriter().print(((DocumentBean) request.getAttribute("documentBean")).getFilename());
         }
     }
 

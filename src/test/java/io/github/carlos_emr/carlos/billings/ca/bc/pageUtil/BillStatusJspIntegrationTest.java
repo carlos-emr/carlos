@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
@@ -112,6 +113,20 @@ class BillStatusJspIntegrationTest {
         assertThat(table.select("tbody tr:first-child input[disabled]")).hasSize(1);
         assertThat(table.select("tfoot").text()).contains("Count: 2", "Total (known amounts only):");
         assertThat(notSubmitted().select("#resultsTable tbody").text()).isEqualTo("No bills");
+    }
+
+    @Test
+    void shouldShowTheAmountsInDollars_whateverTheLanguageOfTheServerIs() throws Exception {
+        when(BILLS.findByManyThings(eq("O"), any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(),
+                anyBoolean())).thenReturn(List.<Object[]>of(row(9554705, "O")), List.of());
+        Locale server = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.FRENCH);
+
+            assertThat(notSubmitted().select("#resultsTable tbody td:eq(10)").text()).isEqualTo("$12.50");
+        } finally {
+            Locale.setDefault(server);
+        }
     }
 
     private static Document notSubmitted() throws Exception {

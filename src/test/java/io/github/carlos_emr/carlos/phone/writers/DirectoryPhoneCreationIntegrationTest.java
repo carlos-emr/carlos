@@ -20,7 +20,8 @@ import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.commn.service.SitePersister;
+import io.github.carlos_emr.carlos.commn.web.SiteForm;
 import io.github.carlos_emr.carlos.commn.web.SitesManageController;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -37,7 +38,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -117,8 +117,6 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
 
     private void submit(String table, String name, PhoneOriginalDao archive) throws Exception {
         var req = new MockHttpServletRequest("POST", "/");
-        var res = new MockHttpServletResponse();
-        req.setParameter("method", "save");
         var actor = mock(LoggedInInfo.class);
         var security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(eq(actor), anyString(), eq("w"), (String) isNull())).thenReturn(true);
@@ -131,6 +129,7 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
         Map<Class<?>, Object> beans = new HashMap<>();
         beans.put(SecurityInfoManager.class, security);
         beans.put(SiteDao.class, sites);
+        beans.put(SitePersister.class, new SitePersister(sites));
         beans.put(ProviderSiteDao.class, applicationContext.getBean(ProviderSiteDao.class));
         beans.put(ProviderDao.class, applicationContext.getBean(ProviderDao.class));
         beans.put(PlatformTransactionManager.class, transactions);
@@ -145,15 +144,11 @@ class DirectoryPhoneCreationIntegrationTest extends CarlosTestBase {
             spring.when(() -> SpringUtils.getBean(any(Class.class))).thenAnswer(i -> beans.computeIfAbsent(
                     i.getArgument(0, Class.class), k -> mock(k)));
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(req)).thenReturn(actor);
-            var site = new Site();
-            site.setName(name);
-            site.setShortName(name.substring(0, 10));
-            site.setBgColor("#aabbcc");
-            site.setStatus((byte) 1);
-            req.setParameter("site.phone", TYPED);
-            var action = newController(SitesManageController.class);
-            action.setSite(site);
-            assertThat(action.execute(req, res, new ExtendedModelMap())).isEqualTo("list");
+            req.setParameter("phone", TYPED);
+            var form = new SiteForm(null, name, name.substring(0, 10), "#aabbcc", 1, TYPED, null, null, null, null, null,
+                    null, null);
+            assertThat(newController(SitesManageController.class).save(form, req, new ExtendedModelMap()))
+                    .isEqualTo("redirect:/admin/ManageSites");
         }
     }
 }

@@ -4,7 +4,7 @@
  * The note browser's sort, view and Print controls never submit its form to the GET-only gate
  * (issue #4368).
  *
- * casemgmt/ViewNoteBrowser (ViewClinicalController) answers GET and HEAD only, and the page's
+ * casemgmt/ViewNoteBrowser (ChartWindowController) answers GET and HEAD only, and the page's
  * DisplayDoc form names it as its action. A control that submits that form (the old
  * <input type="image"> Print control, or a filter handler calling form.submit()) replaces the
  * note browser with a 405 page.

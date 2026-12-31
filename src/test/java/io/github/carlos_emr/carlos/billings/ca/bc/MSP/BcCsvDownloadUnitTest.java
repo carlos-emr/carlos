@@ -29,6 +29,39 @@ import jakarta.servlet.http.HttpServletRequest;
 @Tag("unit")
 @Tag("web")
 class BcCsvDownloadUnitTest extends CarlosWebTestBase {
+    @Test
+    void shouldNameTheProviderOfTheAccount_inTheRejectionReport() throws Exception {
+        var bill = new io.github.carlos_emr.carlos.entities.MSPBill();
+        bill.billingtype = "MSP";
+        bill.amount = "23.00";
+        try (var reads = mockConstruction(MSPReconcile.class, (reader, context) -> {
+            var search = reader.new BillSearch();
+            search.list = new java.util.ArrayList<>(java.util.List.of(bill));
+            when(reader.getBillsByType(any(), any(), any(), any(), any(), anyBoolean(), anyBoolean(),
+                    anyBoolean(), anyBoolean(), any())).thenReturn(search);
+            when(reader.getProvider("FAKE-account", 0)).thenReturn(provider("Accountholder"));
+            when(reader.getProvider("ALL", 1)).thenReturn(provider("Payeeperson"));
+        })) {
+            var form = Map.<String, Object>of("docFormat", "pdf", "repType", "REP_REJ",
+                    "selAccount", "FAKE-account", "selPayee", "ALL", "selProv", "ALL");
+
+            assertThat(executeAction(newController(CreateBillingReportController.class),
+                    Forms.of(CreateBillingReportForm.class, form))).isEqualTo("none");
+
+            try (var pdf = org.apache.pdfbox.Loader.loadPDF(getMockResponse().getContentAsByteArray())) {
+                assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf))
+                        .contains("Accountholder").doesNotContain("Payeeperson");
+            }
+        }
+    }
+
+    private static io.github.carlos_emr.carlos.entities.Provider provider(String lastName) {
+        var provider = new io.github.carlos_emr.carlos.entities.Provider();
+        provider.setFirstName("FAKE");
+        provider.setLastName(lastName);
+        return provider;
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
             "REP_PAYREF,Pri,NaN,NaN,NaN",

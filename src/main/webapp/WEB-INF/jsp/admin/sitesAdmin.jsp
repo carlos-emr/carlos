@@ -81,8 +81,7 @@
             </td>
             <td class="MainTableRightColumn" valign="top">
 
-                <form action="<%= request.getContextPath() %>/admin/ManageSites" method="post">
-                    <input type="hidden" name="method" value="add"/>
+                <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageSitesNew" method="get">
                     <input type="submit" style="border:1px solid #666666;" value="<fmt:message key='admin.sitesAdmin.btnAddNewSite'/>" />
                 </form>
 
@@ -90,7 +89,6 @@
                 <table class="its" style="border:1px solid #666666; width:99%;margin-top:2px;" id="site" data-carlos-table data-page-size="0" data-default-sort="0" data-default-order="ascending">
 <thead><tr>
                     <th scope="col"><fmt:message key='admin.sitesAdmin.col.active'/></th>
-                    <%-- A GET link, so it opens the site with the read-only method=edit (the GET guard refuses method=update). --%>
                     <th scope="col"><fmt:message key='admin.sitesAdmin.col.siteName'/></th>
                     <th scope="col"><fmt:message key='admin.sitesAdmin.col.shortName'/></th>
                     <th scope="col"><fmt:message key='admin.sitesAdmin.col.color'/></th>
@@ -110,9 +108,8 @@
 <tbody><c:forEach var="site" items="${sites}" varStatus="tableRowStatus"><tr class="${tableRowStatus.count % 2 == 0 ? 'even' : 'odd'}">
                     <td><c:choose><c:when
                             test="${site.status==0}"><fmt:message key="admin.sitesAdmin.value.no"/></c:when><c:otherwise><fmt:message key="admin.sitesAdmin.value.yes"/></c:otherwise></c:choose></td>
-                    <%-- A GET link, so it opens the site with the read-only method=edit (the GET guard refuses method=update). --%>
                     <td>
-                        <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageSites?method=edit&amp;siteId=${carlos:forUriComponent(site.siteId)}">${carlos:forHtml(site.name)}</a></td>
+                        <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageSitesEdit?siteId=${carlos:forUriComponent(site.siteId)}">${carlos:forHtml(site.name)}</a></td>
                     <%-- Site values are encoded as text so stored markup cannot become page content. --%>
                     <td>${carlos:forHtml(site.shortName)}</td>
                     <td style="background-color:${site.cssBgColor}">${carlos:forHtml(site.bgColor)}</td>

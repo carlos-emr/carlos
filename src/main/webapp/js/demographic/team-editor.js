@@ -3,111 +3,52 @@ const teamEditorData = document.currentScript.dataset;
 
 var popupWindow;
 
-//--> Add contact from popup selection or internal method.
+/**
+ * Puts a contact on the team, or changes the role of a member. The windows opened from here call it too.
+ *
+ * @param data       JSON with contactId, contactRole, contactType, and demographicContactId: the member, or 0 for a new one
+ * @param onRendered called when the list shows the member
+ * @param onError    called when it does not
+ */
 function popUpData(data, onRendered, onError) {
-    if (data != null) {
-        jQuery('#searchHealthCareTeamInput').attr('value', null);
-        var path = teamEditorData.contextPath + '/demographic/Contact';
-        var target = '#listHealthCareTeam';
-        var json = JSON.parse(data);
+    const contact = JSON.parse(data);
+    const id = String(contact.demographicContactId);
+    const contactId = String(contact.contactId);
+    const type = contact.contactType || jQuery('#searchInternalExternal').val();
+    // An edited member keeps its stored role: the eChart's doctor panels look for the exact text.
+    let role = id === '0' ? contact.contactRole.toUpperCase() : contact.contactRole;
+    if (!role.trim()) role = jQuery('#selectHealthCareTeamRoleType').val();
 
-        var role = json.contactRole; // type of doctor - user determined
-        var type = json.contactType.trim(); // type of contact - pre-determined as 0 = internal | 3 = external
-        var contactId = json.contactId; // id number of any contact.
-        var contactName = json.contactName.trim(); // name of the contact being added.
-        var method = json.method.trim();
-        var id = json.demographicContactId;
-
-        // An edited member keeps its stored role: the eChart's doctor panels look for the exact text.
-        if (String(id) === '0') {
-            role = role.toUpperCase();
-        }
-
-        // Hoping for Action servlets that consume JSON in the future.
-        var demographic_no = teamEditorData.patient;
-        var procontact_num = '';
-        //var id = 0;
-        var contact_num = '';
-        var contactCategory = '';
-        var contactObject = '';
-
-        // force parameters required by method=saveManage.
-        if (method === 'saveManage') {
-            procontact_num = 1; // total number of procontacts to add.
-            //id = 0; // Id of a demographicContact object - set as zero when adding new.
-            contact_num = 0; // total number of demographic contacts to add.
-            contactCategory = 'procontact'; // prefix is always "procontact" but could change later.
-            contactObject = contactCategory + '_' + procontact_num + '.';
-        }
-
-        if ('editHealthCareTeam' === method) {
-            target = 'popup';
-        }
-
-        if (!type) {
-            type = jQuery('#searchInternalExternal').val().trim();
-        }
-
-        if (!role.trim()) {
-            role = jQuery('#selectHealthCareTeamRoleType option:selected').val();
-        }
-
-        const params = {
-            postMethod: 'ajax', method, demographic_no, procontact_num, contact_num,
-            [contactObject + 'id']: id,
-            [contactObject + 'contactId']: contactId,
-            [contactObject + 'contactName']: contactName,
-            [contactObject + 'type']: type,
-            [contactObject + 'role']: role
-        };
-        if (method === 'saveManage' && String(id) === '0') {
-            params[contactObject + 'active'] = 1;
-            params[contactObject + 'consentToContact'] = 1;
-        }
-        return sendData(path, params, target, onRendered, onError);
-    }
+    const isShown = list => Array.from(list.querySelectorAll('[data-team-link]')).some(row =>
+        row.dataset.teamContact === contactId && row.dataset.teamType === type
+        && (id === '0' || row.dataset.teamLink === id));
+    return changeTeam('ContactSaveTeamMember', { id, contactId, type, role }, isShown, onRendered, onError);
 }
 
-// Contact accepts the usual form fields. jQuery encodes each value independently.
-// Only notify an editor once its confirmed row is in the refreshed team table.
-function sendData(path, params, target, onRendered, onError) {
+/** Posts a change, and takes the new list of the team out of the master record that comes back. */
+function changeTeam(operation, fields, isExpected, onRendered, onError) {
     const status = document.getElementById('teamRequestError');
     status.hidden = true;
     const showError = () => {
         status.hidden = false;
         if (typeof onError === 'function') onError();
     };
-    return jQuery.ajax({ url: path, type: 'POST', data: params, dataType: 'html' })
-        .fail(showError)
-        .done(function (data) {
-            if (target === 'popup') {
-                popupWindow = window.open('', '_blank', 'scrollbars=yes, resizable=yes, width=600, height=600');
-                if (!popupWindow) return showError();
-                popupWindow.document.open();
-                popupWindow.document.write(data);
-                popupWindow.document.close();
-                return;
-            }
-            const parsed = new DOMParser().parseFromString(data, 'text/html');
-            const replacement = parsed.querySelector(target);
-            const current = document.querySelector(target);
-            if (!replacement || !current) return showError();
-            if (params.method === 'saveManage') {
-                const id = String(params['procontact_1.id']);
-                const matches = Array.from(replacement.querySelectorAll('[data-team-link]')).some(row =>
-                    row.dataset.teamContact === String(params['procontact_1.contactId'])
-                    && row.dataset.teamType === String(params['procontact_1.type'])
-                    && (id === '0' || row.dataset.teamLink === id));
-                if (!matches) return showError();
-            }
-            current.replaceWith(replacement);
-            jQuery().bindFunctions();
-            jQuery().resetFields();
-            if (typeof onRendered === 'function') onRendered();
-            if (window.opener && !window.opener.closed && typeof window.opener.popUpData === 'function') {
-                window.opener.popUpData(jQuery(parsed.body));
-            }
-        });
+    return jQuery.ajax({
+        url: teamEditorData.contextPath + '/demographic/' + operation, type: 'POST', dataType: 'html',
+        data: { demographic_no: teamEditorData.patient, ...fields }
+    }).fail(showError).done(function (page) {
+        const parsed = new DOMParser().parseFromString(page, 'text/html');
+        const replacement = parsed.querySelector('#listHealthCareTeam');
+        const current = document.querySelector('#listHealthCareTeam');
+        if (!replacement || !current || !isExpected(replacement)) return showError();
+        current.replaceWith(replacement);
+        jQuery().bindFunctions();
+        jQuery().resetFields();
+        if (typeof onRendered === 'function') onRendered();
+        if (window.opener && !window.opener.closed && typeof window.opener.popUpData === 'function') {
+            window.opener.popUpData(jQuery(parsed.body));
+        }
+    });
 }
 
 //--> reset all list input fields
@@ -116,14 +57,16 @@ jQuery.fn.resetFields = function () {
     jQuery('#searchHealthCareTeamInput').val(teamEditorData.placeholder).css('color', '#666');
 };
 
-//--> Remove/Edit contact action. Wrapped in a function to re-bind after postback
+//--> Remove/Edit buttons of the members. Wrapped in a function to re-bind after the list was replaced
 jQuery.fn.bindFunctions = function () {
-    jQuery('.actionlink').on('click', function (event) {
-        var id = this.id.split('_')[1].trim();
-        popUpData(JSON.stringify({
-            contactId: id, contactName: '', contactRole: '', demographicContactId: '0', contactType: '',
-            method: this.value === 'remove' ? 'removeContact' : 'editHealthCareTeam'
-        }));
+    jQuery('.actionlink').on('click', function () {
+        const id = this.id.split('_')[1].trim();
+        if (this.value === 'remove') {
+            changeTeam('ContactRemove', { id }, () => true);
+        } else {
+            popupWindow = window.open(teamEditorData.contextPath + '/demographic/ContactEditTeamMember?id=' + id,
+                '_blank', 'scrollbars=yes, resizable=yes, width=600, height=600');
+        }
     });
 };
 
@@ -162,12 +105,9 @@ jQuery(document).ready(function ($) {
         var selected = jQuery('#internalProviderList option:selected');
         var selectedtext = selected.text();
         var roledata = selectedtext.split('(')[1].trim().split(')')[0].trim();
-        var contactId = selected.val();
-        var contactName = selectedtext.split('(')[0].trim();
 
         popUpData(JSON.stringify({
-            contactId, contactName, contactRole: roledata, demographicContactId: '0',
-            method: 'saveManage', contactType: ''
+            contactId: selected.val(), contactRole: roledata, demographicContactId: '0', contactType: ''
         }));
     });
 

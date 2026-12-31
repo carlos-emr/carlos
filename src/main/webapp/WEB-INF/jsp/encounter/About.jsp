@@ -30,7 +30,7 @@
     Purpose:
     Authenticated "About" dialog reached from the eChart, prescription, fax
     cover page and messenger toolbars via the extensionless address
-    /encounter/ViewAbout (ViewClinicalController).
+    /encounter/ViewAbout (EncounterWindowController).
 
     Content contract:
     - The build stamp lives in a `.build_info` element. Automated browser

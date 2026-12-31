@@ -51,8 +51,8 @@ Use returnForm and returnItem request params and this page will fill in that inp
         type = "";
     }
 
-    int year = request.getParameter("year") != null ? Integer.parseInt(request.getParameter("year")) : 0;
-    int month = request.getParameter("month") != null ? Integer.parseInt(request.getParameter("month")) : 0;
+    int year = (Integer) request.getAttribute("year");
+    int month = (Integer) request.getAttribute("month");
     String returnForm = request.getParameter("returnForm");
     if (returnForm == null) {
         returnForm = "anyThing";
@@ -62,7 +62,7 @@ Use returnForm and returnItem request params and this page will fill in that inp
         returnItem = "anyname";
     }
     //int day = now.get(Calendar.DATE);
-    int delta = request.getParameter("delta") == null ? 0 : Integer.parseInt(request.getParameter("delta")); //add or minus month
+    int delta = (Integer) request.getAttribute("delta"); //add or minus month
     GregorianCalendar now = new GregorianCalendar(year, month - 1, 1);
 
     now.add(now.MONTH, delta);

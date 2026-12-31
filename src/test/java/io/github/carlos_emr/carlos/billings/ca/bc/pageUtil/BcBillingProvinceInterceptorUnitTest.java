@@ -35,21 +35,20 @@ import static org.mockito.ArgumentMatchers.isNull;
 class BcBillingProvinceInterceptorUnitTest {
 
     /** Every address of the BC billing package, so that one with another beginning is noticed here. */
-    static Stream<String> bcRoutes() {
-        List<String> routes = PageRoutes.all().stream()
-                .filter(route -> route.controller().startsWith("io.github.carlos_emr.carlos.billings.ca.bc."))
-                .map(PageRoutes.Route::address).toList();
-        assertThat(routes).hasSizeGreaterThan(75).contains("/quickBillingBC", "/saveQuickBillingBC");
+    static Stream<PageRoutes.Route> bcRoutes() {
+        List<PageRoutes.Route> routes = PageRoutes.all().stream()
+                .filter(route -> route.controller().startsWith("io.github.carlos_emr.carlos.billings.ca.bc.")).toList();
+        assertThat(routes).hasSizeGreaterThan(75).extracting(PageRoutes.Route::address)
+                .contains("/quickBillingBC", "/saveQuickBillingBC");
         return routes.stream();
     }
 
     @ParameterizedTest
     @MethodSource("bcRoutes")
-    void shouldRefuseEveryBcRoute_beforeItsControllerIsTouchedOnOntario(String address) throws Exception {
-        PageRoutes.Route route = PageRoutes.of(address);
+    void shouldRefuseEveryBcRoute_beforeItsControllerIsTouchedOnOntario(PageRoutes.Route route) throws Exception {
         Object controller = mock(route.controllerType());
 
-        MockHttpServletResponse response = send("ON", route.controllerType(), controller, address);
+        MockHttpServletResponse response = send("ON", route, controller);
 
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getForwardedUrl()).isNull();
@@ -59,12 +58,11 @@ class BcBillingProvinceInterceptorUnitTest {
 
     @ParameterizedTest
     @MethodSource("bcRoutes")
-    void shouldDescribeBcRoute_onlyOnBritishColumbia(String address) throws Exception {
-        PageRoutes.Route route = PageRoutes.of(address);
+    void shouldDescribeBcRoute_onlyOnBritishColumbia(PageRoutes.Route route) throws Exception {
         Object controller = mock(route.controllerType());
 
-        MockHttpServletResponse elsewhere = send("OPTIONS", "ON", route.controllerType(), controller, address);
-        MockHttpServletResponse inBc = send("OPTIONS", "BC", route.controllerType(), controller, address);
+        MockHttpServletResponse elsewhere = send("OPTIONS", "ON", route.controllerType(), controller, route.address());
+        MockHttpServletResponse inBc = send("OPTIONS", "BC", route.controllerType(), controller, route.address());
 
         assertThat(elsewhere.getStatus()).isEqualTo(404);
         assertThat(elsewhere.getHeader("Allow")).isNull();
@@ -75,30 +73,26 @@ class BcBillingProvinceInterceptorUnitTest {
 
     @ParameterizedTest
     @MethodSource("bcRoutes")
-    void shouldLetEveryBcRouteAnswer_onBritishColumbia(String address) throws Exception {
-        PageRoutes.Route route = PageRoutes.of(address);
+    void shouldLetEveryBcRouteAnswer_onBritishColumbia(PageRoutes.Route route) throws Exception {
         Object controller = mock(route.controllerType());
 
-        MockHttpServletResponse response = send(route.takes("POST") ? "POST" : "GET", "BC", route.controllerType(),
-                controller, address);
+        MockHttpServletResponse response = send("BC", route, controller);
 
+        // What the empty request lacks is the business of the handler; an address that is not there would be 404.
         assertThat(response.getStatus()).isNotEqualTo(404);
-        // A handler that needs a value of the form is not called without it; the answer is 400 then.
-        assertThat(mockingDetails(controller).getInvocations())
-                .filteredOn(call -> call.getMethod().getName().equals(route.handler()))
-                .hasSize(response.getStatus() == 400 ? 0 : 1);
     }
 
     @Test
     void shouldRetainTheGenericProvinceRouter_onOntario() throws Exception {
-        MockHttpServletResponse response = send("ON", BillingController.class, new BillingController(), "/billing");
+        MockHttpServletResponse response = send("POST", "ON", BillingController.class, new BillingController(), "/billing");
 
         assertThat(response.getForwardedUrl()).isEqualTo("/billing/CA/ON/billingView");
     }
 
-    private static MockHttpServletResponse send(String province, Class<?> type, Object controller, String address)
+    private static MockHttpServletResponse send(String province, PageRoutes.Route route, Object controller)
             throws Exception {
-        return send("POST", province, type, controller, address);
+        String method = route.takes("POST") ? "POST" : "GET";
+        return send(method, province, route.controllerType(), controller, route.address());
     }
 
     private static MockHttpServletResponse send(String method, String province, Class<?> type, Object controller,

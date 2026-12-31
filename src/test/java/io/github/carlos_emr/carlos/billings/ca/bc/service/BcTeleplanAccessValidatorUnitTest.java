@@ -27,15 +27,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanSubmissionPage;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingTeleplanGroupReportController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -52,11 +47,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Unit tests for {@link BcTeleplanAccessValidator}, {@link ViewBillingTeleplanGroupReportController},
- * and the archive bookmark.
+ * Unit tests for {@link BcTeleplanAccessValidator}.
  *
  * @since 2026-12-06
  */
@@ -97,50 +89,6 @@ class BcTeleplanAccessValidatorUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "%", providerDataDao))
                 .isInstanceOf(SecurityException.class);
         BcTeleplanAccessValidator.requireGeneratePrivilege(security, login, "11111", providerDataDao);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"_report", "_admin.reporting", "_admin"})
-    @DisplayName("should refuse ViewBillingTeleplanGroupReport when caller only has reporting or generic admin read")
-    void shouldRefuseGroupReportView_whenCallerLacksBillingRead(String grantedObject) {
-        when(security.hasPrivilege(login, grantedObject, "r", null)).thenReturn(true);
-        var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-
-        assertThatThrownBy(() -> newController(ViewBillingTeleplanGroupReportController.class).execute(request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_admin.billing");
-    }
-
-    @Test
-    @DisplayName("should grant scoped access to ViewBillingTeleplanGroupReport for plain _billing r")
-    void shouldScopeGroupReportView_whenCallerHasBillingReadWithoutAdminBilling() throws Exception {
-        when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        var request = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
-
-        assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute(request)).isEqualTo("success");
-
-        var scope = (BcTeleplanAccessValidator.Scope) request.getAttribute(TeleplanSubmissionPage.SCOPE_ATTRIBUTE);
-        assertThat(scope.unrestricted()).isFalse();
-        assertThat(scope.permitsOhipNo("11111")).isTrue();
-        assertThat(scope.permitsOhipNo("22222")).isFalse();
-        assertThat(request.getAttribute(TeleplanSubmissionPage.CAN_GENERATE_ALL_ATTRIBUTE)).isEqualTo(false);
-        // Read access lists the caller's archive but offers no provider the generator would accept.
-        var readOnlyGenerate = (BcTeleplanAccessValidator.Scope) request.getAttribute(
-                TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
-        assertThat(readOnlyGenerate.permitsOhipNo("11111")).isFalse();
-
-        when(security.hasPrivilege(login, "_billing", "w", null)).thenReturn(true);
-        var writerRequest = new MockHttpServletRequest("GET", "/billing/CA/BC/ViewBillingTeleplanGroupReport");
-        LoggedInInfo.setLoggedInInfoIntoSession(writerRequest.getSession(), login);
-
-        assertThat(newController(ViewBillingTeleplanGroupReportController.class).execute(writerRequest)).isEqualTo("success");
-        var generate = (BcTeleplanAccessValidator.Scope) writerRequest.getAttribute(
-                TeleplanSubmissionPage.GENERATE_SCOPE_ATTRIBUTE);
-        assertThat(generate.unrestricted()).isFalse();
-        assertThat(generate.permitsOhipNo("11111")).isTrue();
-        assertThat(generate.permitsOhipNo("22222")).isFalse();
     }
 
     @Test

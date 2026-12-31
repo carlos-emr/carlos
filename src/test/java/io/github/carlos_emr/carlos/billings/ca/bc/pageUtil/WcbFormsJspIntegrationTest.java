@@ -2,10 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
@@ -33,14 +30,7 @@ class WcbFormsJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        WCB form = new WCB();
-        form.setId(7);
-        form.setW_diagnosis("FAKE-sprain");
-        BillingmasterDAO forms = mock(BillingmasterDAO.class);
-        when(forms.getWCBForms("101")).thenReturn(List.of());
-        when(forms.getWCBForms("102")).thenReturn(List.of(form));
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r")
-                .bean(BillingmasterDAO.class, forms).start();
+        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "r").start();
     }
 
     @AfterAll
@@ -50,9 +40,18 @@ class WcbFormsJspIntegrationTest {
         }
     }
 
-    private static Document formsOf(String demographicNo, String language) throws Exception {
-        return server.request(PAGE).parameter("demographicNo", demographicNo).header("Accept-Language", language)
-                .render(request -> {
+    private static WCB form(int number, String diagnosis) {
+        WCB form = new WCB();
+        form.setId(number);
+        form.setW_diagnosis(diagnosis);
+        return form;
+    }
+
+    /** @param chosen the form of the bill that is open, or empty */
+    private static Document list(List<WCB> forms, String chosen, String language) throws Exception {
+        return server.request(PAGE).parameter("demographicNo", "101").parameter("wcbid", chosen)
+                .header("Accept-Language", language).render(request -> {
+                    request.setAttribute("wcbForms", forms);
                     request.getSession().setAttribute("userrole", "doctor");
                     request.getSession().setAttribute("user", "999998");
                 }).assertOk().document();
@@ -60,20 +59,21 @@ class WcbFormsJspIntegrationTest {
 
     @Test
     void shouldSayThatThePatientHasNoForm_whenTheListIsEmpty() throws Exception {
-        Document page = formsOf("101", "en");
+        Document page = list(List.of(), "", "en");
 
         assertThat(page.select("tr").last().text()).isEqualTo(NONE_YET);
         assertThat(page.select("input[name=WCBid]")).isEmpty();
         assertThat(page.text()).contains("New WCB Form");
-        assertThat(formsOf("101", "fr").text()).doesNotContain(NONE_YET)
+        assertThat(list(List.of(), "", "fr").text()).doesNotContain(NONE_YET)
                 .contains("Ce patient n'a pas encore de formulaire WCB.");
     }
 
     @Test
     void shouldListTheForms_whenThePatientHasSome() throws Exception {
-        Document page = formsOf("102", "en");
+        Document page = list(List.of(form(7, "FAKE-sprain"), form(8, "FAKE <b>strain</b>")), "8", "en");
 
-        assertThat(page.select("input[name=WCBid]").eachAttr("value")).containsExactly("7");
-        assertThat(page.text()).contains("FAKE-sprain").doesNotContain(NONE_YET);
+        assertThat(page.select("input[name=WCBid]").eachAttr("value")).containsExactly("7", "8");
+        assertThat(page.select("input[name=WCBid][checked]").eachAttr("value")).containsExactly("8");
+        assertThat(page.text()).contains("FAKE-sprain", "FAKE <b>strain</b>").doesNotContain(NONE_YET);
     }
 }

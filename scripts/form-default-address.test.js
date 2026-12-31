@@ -34,7 +34,8 @@ function attribute(tag, name) {
 
 /** A space takes the place of a comment, so that the text on both sides of it never grows together to a new tag. */
 function withoutComments(jsp) {
-  return jsp.replace(/<%--[\s\S]*?--%>/g, ' ').replace(/<!--[\s\S]*?-->/g, ' ');
+  // The start of an HTML comment is written -{2}: Semgrep takes it for a comment of the script and stops reading the file.
+  return jsp.replace(/<%--[\s\S]*?--%>/g, ' ').replace(/<!-{2}[\s\S]*?-->/g, ' ');
 }
 
 /** The forms of a page: what the browser would do without a script. */

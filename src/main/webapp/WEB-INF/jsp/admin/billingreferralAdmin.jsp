@@ -27,7 +27,7 @@
     Referral directory: search and edit specialists, select a session checklist,
     and print complete label batches (up to the configured batch limit).
     Parameters: nameQuery and referral search filters are read by the controller.
-    Session: billingReferralAdminCheckList stores the selected specialists.
+    The controller keeps the selected specialists in the session.
     @since 2026-09-19
 --%>
 <!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN"
@@ -48,16 +48,9 @@
 </security:oscarSec>
 
 <%@page import="io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist" %>
-<%@page import="io.github.carlos_emr.carlos.commn.web.ReferralLabelChecklist" %>
-<%@page import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 
 <%
-    String searchBy = "searchByName";
-    if (request.getAttribute("searchBy") != null) {
-        searchBy = (String) request.getAttribute("searchBy");
-    }
-
     String name = (String) request.getAttribute("name");
     String specialty = (String) request.getAttribute("specialty");
     String addressQ = (String) request.getAttribute("address");
@@ -128,8 +121,7 @@
             <td class="MainTableRightColumn" valign="top">
 
 
-                <form id="referralSearch" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageBillingReferral">
-                    <input type="hidden" name="method" value="advancedSearch"/>
+                <form id="referralSearch" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageBillingReferralSearch">
                     <input type="text" name="nameQuery" id="nameQuery" placeholder="<fmt:message key='admin.billingreferralAdmin.placeholder.nameOrReferralId'/>"
                            value="<carlos:encode value='<%= name != null ? name : "" %>' context="htmlAttribute"/>">
                     &nbsp;
@@ -202,30 +194,24 @@
             <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
             <td class="MainTableBottomRowRightColumn">
                 <fmt:message key="admin.billingreferralAdmin.msgNone" var="emptyLabelList"/>
-                <div id="checked_items" data-empty="${carlos:forHtmlAttribute(emptyLabelList)}" data-revision="${carlos:forHtmlAttribute(labelChecklistRevision)}"
-                     data-print-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/printReferralLabelAction?useCheckList=true">
+                <div id="checked_items" data-empty="${carlos:forHtmlAttribute(emptyLabelList)}" data-revision="${carlos:forHtmlAttribute(labelsRevision)}"
+                     data-update-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageBillingReferralUpdateLabelList"
+                     data-print-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/printReferralLabelChecklist">
                     <br/>
                     <h3><fmt:message key="admin.billingreferralAdmin.heading.selectedSpecialists"/></h3>
                     <br/>
                     <table id="checked_items_tbl">
                         <tbody>
-                        <%
-                            List<ProfessionalSpecialist> checkedSpecs = (List<ProfessionalSpecialist>) request.getAttribute("labelChecklist");
-                            if (checkedSpecs != null && checkedSpecs.size() > 0) {
-                                for (ProfessionalSpecialist ps : checkedSpecs) {
-                        %>
+                        <c:forEach var="label" items="${labels}">
                         <tr>
-                            <td><carlos:encode value='<%= ps.getFormattedName() %>' context="html"/>
-                            </td>
+                            <td><carlos:encode value="${label.formattedName}"/></td>
                         </tr>
-                        <%
-                            }
-                        } else {
-                        %>
+                        </c:forEach>
+                        <c:if test="${empty labels}">
                         <tr>
                             <td><fmt:message key="admin.billingreferralAdmin.msgNone"/></td>
                         </tr>
-                        <% } %>
+                        </c:if>
                         </tbody>
                     </table>
                 </div>
@@ -235,7 +221,7 @@
                     <button type="button" id="retryLabelUpdate"><fmt:message key="admin.billingreferralAdmin.retryUpdate"/></button>
                 </div>
                 <div id="labelBatchFull" role="alert" hidden><fmt:message key="admin.billingreferralAdmin.batchFull"/></div>
-                <p><fmt:message key="admin.billingreferralAdmin.batchLimit"><fmt:param value="<%= ReferralLabelChecklist.MAX_LABELS_PER_BATCH %>"/></fmt:message></p>
+                <p><fmt:message key="admin.billingreferralAdmin.batchLimit"><fmt:param value="${labelsPerBatch}"/></fmt:message></p>
                 <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnGenerateLabels'/>" id="printReferralLabels"/>
                 <input type="button" value="<fmt:message key='admin.billingreferralAdmin.btnClearList'/>" id="clearReferralLabels"/>
 

@@ -131,16 +131,16 @@ test('saving a Tickler suggestion lets shared scripts load before the popup clos
 test('an edited episode restores the code search and submitted system together', async t => {
   const source = jsp('episode/episodeForm');
   const page = await fixture(t, '<select id="search_coding_system"><option>ICD9</option><option>ICD10</option></select>' +
-    '<input id="description"><input name="episode.codingSystem" type="hidden">');
+    '<input id="description"><input name="codingSystem" type="hidden">');
   await page.addScriptTag({path: web('library/jquery/jquery-ui-1.14.2.min.js')});
-  const init = fragment(source, '$("#description").autocomplete({', "$('input[name=\"episode.demographicNo\"]")
+  const init = fragment(source, '$("#description").autocomplete({', "$('input[name=\"demographicNo\"]")
     .replace(/<%=SafeEncode\.forJavaScript\(episode\.getCodingSystem\(\)\)%>/g, 'ICD10')
     .replace(/<%.*?%>/g, '');
   await page.addScriptTag({content: "var ctx = '/clinic';\n" + init});
   for (const system of ['ICD10', 'ICD9']) {
     if (system === 'ICD9') await page.selectOption('#search_coding_system', system);
     assert.equal(await page.inputValue('#search_coding_system'), system);
-    assert.equal(await page.inputValue('[name="episode.codingSystem"]'), system);
+    assert.equal(await page.inputValue('[name="codingSystem"]'), system);
     assert.equal(await page.evaluate(() => $('#description').autocomplete('option', 'source')),
       '/clinic/CodeSearch?codingSystem=' + system);
   }
@@ -254,12 +254,10 @@ test('Disease Registry empty state, filters and results remain in separate rows'
   await page.addStyleTag({path: web('library/bootstrap/5.3.8/css/bootstrap.min.css')});
   assert.equal(await page.locator('input[name="SearchBy"]').count(), 5);
   assert.equal(await page.locator('fieldset [onclick]').count(), 0);
-  const statusChange = fragment(source, "$('input[name=\"SearchBy\"]').on", "$('#listview').DataTable");
-  await page.addScriptTag({content: statusChange});
   for (const radio of await page.locator('input[name="SearchBy"]').all()) {
     await radio.check();
-    const method = await radio.evaluate(input => new URL(input.form.action).searchParams.get('method'));
-    assert.equal(method, await radio.inputValue());
+    const sent = await radio.evaluate(input => [input.form.method, new FormData(input.form).getAll('SearchBy')]);
+    assert.deepEqual(sent, ['get', [await radio.inputValue()]]);
   }
   for (const width of [390, 1240]) {
     await page.setViewportSize({width, height: 900});

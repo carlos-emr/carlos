@@ -917,7 +917,7 @@ class HttpMethodGuardFilterUnitTest {
     class MismatchedActionNames {
 
         @Test
-        @DisplayName("should block GET to billingAddCode (BillingAddCodeController)")
+        @DisplayName("should block GET to billingAddCode (FeeScheduleController)")
         void shouldBlock_forGetToBillingAddCode() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/billing/CA/BC/billingAddCode");
@@ -1239,7 +1239,6 @@ class HttpMethodGuardFilterUnitTest {
                 "AddMeasurementMap",
                 "RemoveMeasurementMap",
                 "ViewAddMeasurementMap",
-                "ViewRemoveMeasurementMap",
                 "ViewViewMeasurementMap"
         })
         void shouldPassThrough_forGetToMeasurementFormRoute(String route) throws Exception {
@@ -1456,28 +1455,6 @@ class HttpMethodGuardFilterUnitTest {
                         .contains("(write parameter providers)")
                         .doesNotContain("FAKE-VALUE-NOT-LOGGED");
             }
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"GET", "HEAD"})
-        @DisplayName("should block the Dx registry's code-description write sent without POST")
-        void shouldBlock_forDxresearchEditDesc(String httpMethod) throws Exception {
-            MockHttpServletResponse res = doFilter(httpMethod, "/report/DxresearchReport",
-                    "method", "editDesc", "editingCodeType", "icd9", "editingCodeCode", "250",
-                    "editingCodeDesc", "FAKE");
-
-            assertThat(res.getStatus()).isEqualTo(405);
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"patientRegistedAll", "patientExcelReport", "addSearchCode", "clearSearchCode"})
-        @DisplayName("should pass the Dx registry's report dispatches")
-        void shouldPassThrough_forDxresearchReportMethods(String method) throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/report/DxresearchReport", "method", method);
-
-            assertThat(res.getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
         }
 
         @ParameterizedTest(name = "{0} rejects GET and HEAD with 405")

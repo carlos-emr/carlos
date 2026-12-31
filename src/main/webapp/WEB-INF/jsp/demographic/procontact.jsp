@@ -33,7 +33,7 @@
 Purpose: Render a new professional-contact association row in the contact editor.
 Features: Provider/contact selection, role, consent, active status and notes.
 Parameters: id identifies the form row; the hidden association ID starts at zero
-            until ContactController.saveManage persists the new association.
+            until the window is saved.
 @since 2026.08 new-association ID contract
 --%>
 
@@ -41,16 +41,12 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="demographic.procontact.title.consentToContact" var="procontactConsentTitle"/>
 <fmt:message key="demographic.procontact.title.active" var="procontactActiveTitle"/>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%
     String id = request.getParameter("id");
-    ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    request.setAttribute("providers", providerDao.getActiveProviders());
 %>
 
 <div id="procontact_${carlos:forHtmlAttribute(param.id)}">
@@ -92,8 +88,7 @@ Parameters: id identifies the form row; the hidden association ID starts at zero
         <%if (CarlosProperties.getInstance().getProperty("NEW_CONTACTS_UI_EXTERNAL_CONTACT", "true").equals("true")) { %>
         <option value="<%=DemographicContact.TYPE_CONTACT%>"><fmt:message key="demographic.procontact.external"/></option>
         <% } %>
-        <option value="<%=DemographicContact.TYPE_PROFESSIONALSPECIALIST%>"
-        "><fmt:message key="demographic.procontact.professionalSpecialist"/></option>
+        <option value="<%=DemographicContact.TYPE_PROFESSIONALSPECIALIST%>"><fmt:message key="demographic.procontact.professionalSpecialist"/></option>
     </select>
 
     &nbsp;

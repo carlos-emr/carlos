@@ -32,10 +32,13 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.Billingreferral;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * @author Toby
@@ -64,6 +67,12 @@ public class BillingreferralDaoImpl extends AbstractDaoImpl<Billingreferral> imp
     @Override
     public Billingreferral getById(int id) {
         return find(id);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Billingreferral findForUpdate(int id) {
+        return entityManager.find(Billingreferral.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

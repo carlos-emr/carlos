@@ -90,8 +90,7 @@
     <c:if test="${not empty errorMessage}">
         <p class="alert alert-danger" role="alert">${carlos:forHtml(errorMessage)}</p>
     </c:if>
-<form action="FlowSheetCustomAction" method="post" onsubmit="return checkForm()">
-    <input type="hidden" name="method" value="createNewFlowSheet"/>
+<form action="<%= request.getContextPath() %>/encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet" method="post" onsubmit="return checkForm()">
     <input type="hidden" name="<carlos:encode value='<%= FormSubmissionGuard.PARAMETER %>' context="htmlAttribute"/>"
            value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null) %>' context="htmlAttribute"/>"/>
     <table border="0">

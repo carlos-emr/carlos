@@ -61,7 +61,7 @@
               href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
         <script type="text/javascript">
 
-            // The server refuses the same prices (BillingCodeData.isPrice).
+            // The server refuses the same prices (BcFeeScheduleService.isPrice).
             function isPrice(text) {
                 var price = text.trim();
                 return price.length <= 8 && /^(\d+(\.\d{1,2})?|\.\d{1,2})$/.test(price);
@@ -109,13 +109,11 @@
                 %>
                 <table>
                     <tr>
-                        <td style="font-color: red;"><%=request.getAttribute("returnMessage")%>
+                        <td style="font-color: red;"><carlos:encode value="${returnMessage}"/>
                         </td>
                     </tr>
                 </table>
                 <%}%>
-                <input type="hidden" name="whereTo" id="whereTo" value=""/>
-
                 <table width="50%">
                     <!--<tr>
                         <td>Code ID</td>
@@ -124,15 +122,15 @@
 
                     <tr>
                         <td width="23%"><strong>Service Code:</strong></td>
-                        <td width="77%"><input type="text" name="code" maxlength="5" /></td>
+                        <td width="77%"><input type="text" name="code" maxlength="5" value="${carlos:forHtmlAttribute(serviceCodeForm.code)}" /></td>
                     </tr>
                     <tr>
                         <td><strong>Description:</strong></td>
-                        <td><input type="text" name="desc" id="desc" /></td>
+                        <td><input type="text" name="desc" id="desc" value="${carlos:forHtmlAttribute(serviceCodeForm.desc)}" /></td>
                     </tr>
                     <tr>
                         <td><strong>Price:</strong></td>
-                        <td><input type="text" name="value" id="value" /></td>
+                        <td><input type="text" name="value" id="value" value="${carlos:forHtmlAttribute(serviceCodeForm.value)}" /></td>
                     </tr>
                     <tr>
                         <td>&nbsp;</td>

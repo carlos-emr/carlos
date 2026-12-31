@@ -29,101 +29,54 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import java.util.ArrayList;
-import java.util.List;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
-import io.github.carlos_emr.carlos.commn.model.MyGroup;
-
-/**
- * @author mweston4
- */
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
+import io.github.carlos_emr.carlos.commn.service.GroupBillingFormService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-@PageController
-public class GroupPreferenceController extends PageSupport {
-    private final MyGroupDao myGroupDao;
-    private final UserAdminTargetValidator targetValidator;
+/** Administration > Group Preferences: the default billing form of the provider groups. */
+@Controller
+@RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+public class GroupPreferenceController {
 
-    public GroupPreferenceController(MyGroupDao myGroupDao,
-            UserAdminTargetValidator targetValidator) {
-        this.myGroupDao = myGroupDao;
-        this.targetValidator = targetValidator;
+    private final CtlBillingServiceDao billingForms;
+    private final GroupBillingFormService groupForms;
+
+    public GroupPreferenceController(CtlBillingServiceDao billingForms, GroupBillingFormService groupForms) {
+        this.billingForms = billingForms;
+        this.groupForms = groupForms;
     }
 
+    /** @param chosenForm the form whose groups get a tick; without one there is nothing to save */
+    @GetMapping(value = "/admin/GroupPreference", params = "!method")
+    public String show(@RequestParam(defaultValue = "") String chosenForm,
+                       @RequestParam(defaultValue = "false") boolean saved, Model model) {
+        model.addAttribute("forms", billingForms.getUniqueServiceTypes());
+        model.addAttribute("chosenForm", chosenForm);
+        model.addAttribute("groups", groupForms.groups(chosenForm));
+        model.addAttribute("saved", saved);
+        return "admin/groupPreferences";
+    }
 
-    @GetOrPostMapping("/admin/GroupPreference")
-    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "saved", view = "/WEB-INF/jsp/admin/groupPreferences.jsp")
-    @Outcome(name = "changedForm", view = "/WEB-INF/jsp/admin/groupPreferences.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if ("save".equals(request.getParameter("method"))) {
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                return NONE;
-            }
-            return save(request);
+    @PostMapping("/admin/GroupPreferenceSave")
+    public String save(@ModelAttribute GroupPreferenceForm form, LoggedInInfo user) {
+        if (StringUtils.isBlank(form.chosenForm())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return setDefaultBillingForm();
+        groupForms.setDefault(user, form.chosenForm(), form.data(), form.released());
+        return "redirect:" + LocalAddress.of("/admin/GroupPreference").with("chosenForm", form.chosenForm())
+                .with("saved", true);
     }
-
-    public String save(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String billingForm = request.getParameter("chosenForm");
-
-        if (billingForm != null && !billingForm.isEmpty()) {
-
-            String selectedGroups[] = request.getParameterValues("data");
-
-            if (selectedGroups != null) {
-                boolean siteScoped = targetValidator.isSiteScoped(loggedInInfo);
-                List<MyGroup> rowsToUpdate = new ArrayList<>();
-                List<Boolean> clearFormFlags = new ArrayList<>();
-                for (int i = 0; i < selectedGroups.length; i++) {
-                    List<MyGroup> myGroups = myGroupDao.getGroupByGroupNo(selectedGroups[i]);
-                    if (myGroups == null) {
-                        continue;
-                    }
-                    boolean clearForm = selectedGroups[i].isEmpty();
-                    for (MyGroup myGroup : myGroups) {
-                        if (siteScoped && (myGroup.getId() == null
-                                || !targetValidator.sharesActiveSiteWith(loggedInInfo, myGroup.getId().getProviderNo()))) {
-                            throw new SecurityException(UserAdminTargetValidator.OUT_OF_SCOPE);
-                        }
-                        rowsToUpdate.add(myGroup);
-                        clearFormFlags.add(clearForm);
-                    }
-                }
-                for (int i = 0; i < rowsToUpdate.size(); i++) {
-                    MyGroup myGroup = rowsToUpdate.get(i);
-                    if (clearFormFlags.get(i)) {
-                        myGroup.setDefaultBillingForm(null);
-                    } else {
-                        myGroup.setDefaultBillingForm(billingForm);
-                    }
-                    myGroupDao.merge(myGroup);
-                }
-            }
-        }
-        request.setAttribute("saved", true);
-        return "saved";
-    }
-
-    public String setDefaultBillingForm() {
-
-        return "changedForm";
-    }
-
 }

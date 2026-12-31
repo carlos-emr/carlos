@@ -9,7 +9,7 @@
  * in the #dynamic-content iframe) ▸ the list; the master record's Create Invoice (the BC bill form) ▸ the fee-code
  * search; Manage Billing Codes (ViewBillingCodeAdjust, opened by its address in a tab: its menu item shows only with
  * BC_BILLING_CODE_MANAGEMENT=yes, which no default configuration sets) ▸ Billing Code search ▸ the code's Edit
- * (ViewBillingEditCode) ▸ the fee row's edit, Price, save (POST billingEditCode?method=ajaxCodeUpdate); back in the
+ * (ViewBillingEditCode) ▸ the fee row's edit, Price, save (POST billingEditCodeSave); back in the
  * associations ▸ the owned association's Edit (editServiceCodeAssocAction) ▸ another diagnosis ▸ Save (POST
  * associateCodesAction) ▸ Remove (POST deleteServiceCodeAssoc).
  * Asserted: the list shows the owned association; picking the owned fee code in the bill form's fee-code search fills
@@ -172,7 +172,7 @@ async function workflow(s) {
     h.assert(await fee.count() === 1, 'Edit does not list the code\'s fee row');
     await fee.getByRole('link', { name: 'edit', exact: true }).click();
     await fee.locator('input[name="value"]').fill('23.45');
-    const saved = codesPage.waitForResponse(r => r.url().includes('method=ajaxCodeUpdate') && r.request().method() === 'POST', { timeout: TIMEOUT });
+    const saved = codesPage.waitForResponse(r => new URL(r.url()).pathname.endsWith('/billing/CA/BC/billingEditCodeSave') && r.request().method() === 'POST', { timeout: TIMEOUT });
     await fee.getByRole('link', { name: 'save', exact: true }).click();
     h.assert((await saved).status() === 200, 'The fee row save did not answer HTTP 200');
     await expectValue(sql, `SELECT value FROM billingservice WHERE billingservice_no=${Number(codes.feeId)}`, '23.45', 'The fee row save did not store the new fee');

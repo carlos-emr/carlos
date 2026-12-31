@@ -68,7 +68,7 @@
 %>
 
 <%
-    java.text.NumberFormat nf = java.text.NumberFormat.getCurrencyInstance();
+    java.text.NumberFormat nf = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA);
     String user_no;
     user_no = (String) session.getAttribute("user");
     int nItems = 0;
@@ -615,7 +615,7 @@
                 </td>
                 <td data-sort-type="number" data-sort-value="<%=SafeEncode.forHtmlAttribute(b.billing_no)%>">
                     <%if ("Pri".equals(b.billingtype)) {%>
-                    <a href="javascript:popupPage(800,800, '<%=request.getContextPath()%>/billing/CA/BC/billingView?billing_no=<%=b.billing_no%>&receipt=yes')"><%=b.billing_no%>
+                    <a href="javascript:popupPage(800,800, '<%=request.getContextPath()%>/billing/CA/BC/billingViewReceipt?billing_no=<%=b.billing_no%>')"><%=b.billing_no%>
                     </a>
                     <%
                     } else {

@@ -134,7 +134,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
     void shouldAcceptValidFormDateBoxTarget_whenGrammarMatches() throws Exception {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
                 .thenReturn(true);
-        mockRequest.setParameter("urlfrom", "/carlos/billing/CA/BC/ViewBillingSim");
+        mockRequest.setParameter("urlfrom", "/carlos/billing/CA/BC/SimulateTeleplanFile");
         mockRequest.setParameter("param", "&formdatebox=document.forms[0].xml_vdate.value");
 
         assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);

@@ -57,7 +57,7 @@ async function workflow(s) {
   ));
   h.assert(Number.isInteger(demoContactId) && demoContactId > 0, 'Owned DemographicContact row was not created');
 
-  const editUrl = urlFor(s.config, `/demographic/Contact?method=editHealthCareTeam&contactId=${demoContactId}`);
+  const editUrl = urlFor(s.config, `/demographic/ContactEditTeamMember?id=${demoContactId}`);
   const tabA = await s.context.newPage();
   const tabB = await s.context.newPage();
   h.wireStrictPage(tabA, 'specialist-contact-conflict', s.recorder);
@@ -75,9 +75,9 @@ async function workflow(s) {
       const verB = await tabB.locator('input[name="specialistEditVersion"]').inputValue();
       h.assert(verA && verA === verB, `Tabs loaded mismatched edit versions: "${verA}" vs "${verB}"`);
 
-      await tabA.locator('input[name="pcontact.workPhone"]').fill(tabAPhone);
+      await tabA.locator('input[name="workPhone"]').fill(tabAPhone);
       const saveResp = tabA.waitForResponse(
-        res => new URL(res.url()).pathname.endsWith('/demographic/Contact') && res.request().method() === 'POST',
+        res => new URL(res.url()).pathname.endsWith('/demographic/ContactSaveProfessional') && res.request().method() === 'POST',
         { timeout: 20000 },
       );
       await tabA.locator('input[name="submitbtn"]').click();
@@ -89,16 +89,16 @@ async function workflow(s) {
 
     await s.step('Tab B stale submit is refused 409 preserving entered values and Tab A data', async () => {
       const mark = failureMark(s.recorder);
-      await tabB.locator('input[name="pcontact.workPhone"]').fill(tabBPhone);
+      await tabB.locator('input[name="workPhone"]').fill(tabBPhone);
       const saveResp = tabB.waitForResponse(
-        res => new URL(res.url()).pathname.endsWith('/demographic/Contact') && res.request().method() === 'POST',
+        res => new URL(res.url()).pathname.endsWith('/demographic/ContactSaveProfessional') && res.request().method() === 'POST',
         { timeout: 20000 },
       );
       await tabB.locator('input[name="submitbtn"]').click();
       const resB = await saveResp;
       h.assert(resB.status() === 409, `Expected HTTP 409 on stale specialist save, got HTTP ${resB.status()}`);
       await tabB.locator('.alert.alert-danger[role="alert"]').waitFor({ state: 'visible', timeout: 10000 });
-      const preservedPhone = await tabB.locator('input[name="pcontact.workPhone"]').inputValue();
+      const preservedPhone = await tabB.locator('input[name="workPhone"]').inputValue();
       h.assert(preservedPhone === tabBPhone,
         `409 conflict view discarded Tab B typed phone: got "${preservedPhone}"`);
       h.assert(sql.value('SELECT phone FROM professionalSpecialists WHERE specId=?', [specNo]) === tabAPhoneStored,
@@ -109,9 +109,9 @@ async function workflow(s) {
     await s.step('fresh edit with a comma in street address is refused 400 without mutating stored address', async () => {
       const mark = failureMark(s.recorder);
       await tabB.goto(editUrl, { waitUntil: 'domcontentloaded' });
-      await tabB.locator('textarea[name="pcontact.address"]').fill('100 Main St, Suite 4B');
+      await tabB.locator('textarea[name="address"]').fill('100 Main St, Suite 4B');
       const saveResp = tabB.waitForResponse(
-        res => new URL(res.url()).pathname.endsWith('/demographic/Contact') && res.request().method() === 'POST',
+        res => new URL(res.url()).pathname.endsWith('/demographic/ContactSaveProfessional') && res.request().method() === 'POST',
         { timeout: 20000 },
       );
       await tabB.locator('input[name="submitbtn"]').click();

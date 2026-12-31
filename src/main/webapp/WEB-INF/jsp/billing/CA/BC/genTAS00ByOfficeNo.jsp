@@ -115,7 +115,7 @@
     String proFirst = "", proLast = "", demoFirst = "", demoLast = "", apptDate = "", apptTime = "", checkAccount = "";
 
 
-    String officeNo = request.getParameter("officeNo");
+    String officeNo = (String) request.getAttribute("officeNo");
 %>
 <table width="100%" border="1" cellspacing="0" cellpadding="0"
        bgcolor="#EFEFEF">

@@ -220,6 +220,12 @@ async function workflow(s) {
     await frameNavigation(admin, pref, () => pref.locator('input[name="Submit"]').click());
     h.assert(sql.value(`SELECT COUNT(*) FROM mygroup WHERE mygroup_no=${group} AND default_billing_form=${h.sqlString(forms[0])}`) === '2',
       'The default billing form did not reach every group row');
+    const box = pref.locator(`input[name="data"][value="${groupName}"]`);
+    h.assert(await box.isChecked(), 'The page after Save does not show the group as assigned');
+    await box.uncheck();
+    await frameNavigation(admin, pref, () => pref.locator('input[name="Submit"]').click());
+    h.assert(sql.value(`SELECT COUNT(*) FROM mygroup WHERE mygroup_no=${group} AND default_billing_form IS NULL`) === '2',
+      'Taking the tick away did not take the default billing form away from every group row');
   });
   await s.step('day sheet restores the previous group selection', async () => {
     await selectScheduleGroup(s, originalOption);

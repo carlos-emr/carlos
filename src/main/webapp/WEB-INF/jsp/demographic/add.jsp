@@ -153,9 +153,9 @@
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
         <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-PQodwyYMsk8Ck7O3mVqz++v9qmyuyyHg813enNnP3Wu7jg5udCzhV5Wl1fT0rUwO"
+        <script src="${pageContext.request.contextPath}/js/demographic/province-lists.js" integrity="sha384-S1tgbj24/rvMA90OI1r169aSJH2LrH4KwBRQpwT7MgYseLxAduF+VwD7e0Es2/8Z"
                 data-context-path="${pageContext.request.contextPath}"></script>
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-OxzPwFLyDOyirl9KTX1BF5G29mWJk/Epcz3VM/sj+ZVvQfrdmwm9rjDnp2gH878I"
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-b0q+GX1l6YkpkbqzYwvnK1vLVhkaimuXZxMuYDN2mWFBGCQz5saTTlW+vyRsKImK"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"

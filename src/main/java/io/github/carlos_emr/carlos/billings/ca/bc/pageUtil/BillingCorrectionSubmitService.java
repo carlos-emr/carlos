@@ -36,6 +36,7 @@ import io.github.carlos_emr.BillingItemBean;
 import io.github.carlos_emr.MyDateFormat;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import io.github.carlos_emr.carlos.billings.ca.service.LegacyBillingCorrectionVersion;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
@@ -106,6 +107,12 @@ public class BillingCorrectionSubmitService {
     public Integer invoicePatient(int billingNo) {
         Billing bill = billingDao.find(billingNo);
         return bill == null ? null : bill.getDemographicNo();
+    }
+
+    /** @return whether the patient pays the stored bill, so that a service costs its private fee */
+    public boolean isPrivateBill(int billingNo) {
+        Billing bill = billingDao.find(billingNo);
+        return bill != null && MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype());
     }
 
     /**

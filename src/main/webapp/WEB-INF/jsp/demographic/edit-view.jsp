@@ -400,7 +400,7 @@
                                                                 <h3><i class="fa-solid fa-address-book" aria-hidden="true"></i> <fmt:message key="demographic.demographiceditdemographic.msgOtherContacts"/>:
                                                                     <b><a
                                                                             href="#"
-                                                                            data-popup="named" data-height="700" data-width="960" data-popup-url="${ctx}/demographic/Contact?method=manage&demographic_no=<%=demographic.getDemographicNo()%>" data-window="ManageContacts">
+                                                                            data-popup="named" data-height="700" data-width="960" data-popup-url="${ctx}/demographic/Contact?demographic_no=<%=demographic.getDemographicNo()%>" data-window="ManageContacts">
                                                                         <fmt:message key="demographic.demographiceditdemographic.msgManageContacts"/><!--i18n--></a></b>
                                                                 </h3>
                                                                 <ul>
@@ -417,7 +417,7 @@
                                                                                 masterLink = "<a target=\"demographic" + dContact.getContactId() + "\" href=\"" + request.getContextPath() + "/demographic/DemographicEdit?demographic_no=" + dContact.getContactId() + "\">M</a>";
                                                                             }
                                                                             if (DemographicContact.CATEGORY_PERSONAL.equals(dContact.getCategory()) && DemographicContact.TYPE_CONTACT == dContact.getType()) {
-                                                                                masterLink = "<a target=\"_blank\" href=\"" + request.getContextPath() + "/demographic/Contact?method=viewContact&contact.id=" + dContact.getContactId() + "\">details</a>";
+                                                                                masterLink = "<a target=\"_blank\" href=\"" + request.getContextPath() + "/demographic/ContactView?id=" + dContact.getContactId() + "\">details</a>";
                                                                             }
                                                                     %>
 

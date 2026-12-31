@@ -251,6 +251,12 @@ public class ContactDaoImpl extends AbstractDaoImpl<Contact> implements ContactD
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public <T extends Contact> T findForUpdate(Class<T> kind, int id) {
+        return entityManager.find(kind, id, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
     @org.springframework.transaction.annotation.Transactional
     public void mergeActive(Contact edited) {
         // Check the database at write time, even when the persistence context already

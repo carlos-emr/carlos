@@ -83,7 +83,7 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             + "|casemgmt_msgBeans|casemgmt_labsbeans|casemgmt_oscar_bean|demographicNo|demographicId|clientAge"
             + "|clientGender|demoInfo|patientWaitingList|allDiagnostics|cur_appointment_no|PDFAttachment"
             + "|billingSessionBean|attachedDemographics|viewMessage[A-Za-z]*|CaseManagementViewAction_filter_\\w*"
-            + "|billingViewBean|summary|noteId)";
+            + "|billingViewBean|billView|summary|noteId)";
     private static final List<Pattern> FORBIDDEN = List.of(
             Pattern.compile(SESSION_ACCESS + "casemgmt_DemoNo\""),
             Pattern.compile("sessionScope\\.readonly"),
@@ -112,8 +112,8 @@ class ChartSessionCarrierSourceUnitTest extends CarlosUnitTestBase {
             Pattern.compile("findAttribute\\(\\s*\"billingSessionBean\""),
             // The BC invoice a view renders, the Ontario year-end statement's totals and the note
             // a PMM client search attaches: each request names or recomputes its own.
-            Pattern.compile(SESSION_RECEIVER + "\\.(get|set|remove)Attribute\\(\\s*\"(billingViewBean|summary|noteId)\""),
-            Pattern.compile("findAttribute\\(\\s*\"billingViewBean\""),
+            Pattern.compile(SESSION_RECEIVER + "\\.(get|set|remove)Attribute\\(\\s*\"(billingViewBean|billView|summary|noteId)\""),
+            Pattern.compile("findAttribute\\(\\s*\"(billingViewBean|billView)\""),
             // The same names through EL's session scope, JSTL or a page-context session write.
             Pattern.compile("sessionScope\\." + REPLACED_NAMES + "\\b"),
             Pattern.compile("sessionScope\\[\\s*['\"]" + REPLACED_NAMES + "['\"]\\s*\\]"),

@@ -10,31 +10,16 @@ no transaction: admin.web.VaccineLotController.deleteLot PreventionsLotNrsDao.me
 no transaction: appointment.pageUtil.AppointmentAddRecordController.execute OscarAppointmentDao.persist
 no transaction: appointment.pageUtil.AppointmentAddRecordController.execute OtherIdManager.saveIdAppointment
 no transaction: appointment.pageUtil.AppointmentUpdateRecordController.execute OtherIdManager.saveIdAppointment
+no transaction: appointment.service.AppointmentGroupService.book OscarAppointmentDao.persist
+no transaction: appointment.service.AppointmentGroupService.book OtherIdDAO.save
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.removePageNameKeepPageIdForProvider
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.saveEntity
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.updatePage
 no transaction: appointment.service.AppointmentSlotLockService.release PageMonitorDao.cancelPageIdForProvider
-no transaction: billings.ca.bc.MSP.GenTaController.importAdjustment TeleplanS23Dao.importAdjustment
-no transaction: billings.ca.bc.MSP.GenTaController.importMessage TeleplanS25Dao.persist
-no transaction: billings.ca.bc.MSP.GenTaController.importPractitioner TeleplanS22Dao.persist
-no transaction: billings.ca.bc.MSP.GenTaController.importRefusal TeleplanC12Dao.applyRefusal
-no transaction: billings.ca.bc.MSP.GenTaController.importS01 MSPReconcile.applyRemittanceStatus
-no transaction: billings.ca.bc.MSP.GenTaController.importS01 TeleplanS00Dao.importDetail
-no transaction: billings.ca.bc.MSP.GenTaController.importS02 MSPReconcile.applyRemittanceStatus
-no transaction: billings.ca.bc.MSP.GenTaController.importS02 TeleplanS00Dao.importDetail
-no transaction: billings.ca.bc.MSP.GenTaController.importS04 MSPReconcile.applyRemittanceStatus
-no transaction: billings.ca.bc.MSP.GenTaController.importS04 TeleplanS00Dao.importDetail
-no transaction: billings.ca.bc.MSP.GenTaController.insertSummary TeleplanS21Dao.persist
-no transaction: billings.ca.bc.MSP.GenTaController.refusalHeader TeleplanS21Dao.persist
 no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection BillingDao.merge
 no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection BillingHistoryDAO.createBillingHistoryArchive
 no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection BillingmasterDAO.updateWcbCorrectionUnits
 no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection WcbDao.merge
-no transaction: billings.ca.bc.pageUtil.AddReferralDocController.execute BillingreferralDao.updateBillingreferral
-no transaction: billings.ca.bc.pageUtil.AddReferralDocController.execute PhoneColumnForm.save
-no transaction: billings.ca.bc.pageUtil.BillingAddCodeController.execute BillingCodeData.addBillingCode
-no transaction: billings.ca.bc.pageUtil.BillingEditCodeController.ajaxCodeUpdate BillingServiceDao.merge
-no transaction: billings.ca.bc.pageUtil.BillingEditCodeController.execute BillingCodeData.editBillingCode
 no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.archiveLine BillingHistoryDAO.createBillingHistoryArchive
 no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.saveNotes BillingNote.addNote
 no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.saveNotes MSPBillingNote.addNote
@@ -44,42 +29,19 @@ no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.updateAppoi
 no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.writeLines BillingNote.addNote
 no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.writeLines BillingmasterDAO.save
 no transaction: billings.ca.bc.pageUtil.BillingSaveBillingController.writeLines MSPBillingNote.addNote
-no transaction: billings.ca.bc.pageUtil.BillingUpdateBillingController.updateReceipt BillingNote.addNoteFromBillingNo
-no transaction: billings.ca.bc.pageUtil.BillingUpdateBillingController.updateReceipt MSPReconcile.saveOrUpdateBillRecipient
-no transaction: billings.ca.bc.pageUtil.DeletePrivateCodeController.execute BillingCodeData.deleteBillingCode
-no transaction: billings.ca.bc.pageUtil.DeleteServiceCodeAssocController.execute BillingAssociationPersistence.deleteServiceCodeAssoc
-no transaction: billings.ca.bc.pageUtil.GenerateTeleplanFileController.execute TeleplanSubmission.prepareBatch
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.changePass TeleplanAPI.changePassword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.changePass TeleplanAPI.login
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.changePass TeleplanUserPassDAO.getUsernamePassword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.changePass TeleplanUserPassDAO.saveUpdatePasssword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.checkElig TeleplanAPI.checkElig
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.commitUpdateBillingCodes BillingCodeData.addBillingCode
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.commitUpdateBillingCodes BillingCodeData.updateBillingCodePrice
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.getSequenceNumber TeleplanSequenceDAO.saveUpdateSequence
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.getSequenceNumber TeleplanService.getSequenceNumber
+no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.askForEligibility TeleplanAPI.checkElig
+no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.changePassword TeleplanAPI.changePassword
+no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.download TeleplanAPI.getAsciiFile
+no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.fetchRemittance TeleplanAPI.getRemittance
+no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.fetchSequenceNumber TeleplanService.getSequenceNumber
 no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.logOn TeleplanService.getTeleplanAPI
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.logOn TeleplanUserPassDAO.getUsernamePassword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.loginAndUpload TeleplanAPI.putMSPFileForSend
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.loginAndUpload TeleplanService.getTeleplanAPIForSend
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.loginAndUpload TeleplanUserPassDAO.getUsernamePassword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.remit TeleplanAPI.getRemittance
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.setPass TeleplanUserPassDAO.saveUpdatePasssword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.setSequenceNumber TeleplanSequenceDAO.saveUpdateSequence
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.setUserName TeleplanUserPassDAO.saveUpdatePasssword
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.setUserName TeleplanUserPassDAO.saveUpdateUsername
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.updateBillingCodes TeleplanAPI.getAsciiFile
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.updateExplanatoryCodesList TeleplanAPI.getAsciiFile
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.updateteleplanICDCodesList DiagnosticCodeDao.persist
-no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.updateteleplanICDCodesList TeleplanAPI.getAsciiFile
-no transaction: billings.ca.bc.pageUtil.SaveAssocController.execute BillingAssociationPersistence.saveServiceCodeAssociation
-no transaction: billings.ca.bc.pageUtil.SaveBillingPreferencesController.execute BillingPreferencesDAO.merge
-no transaction: billings.ca.bc.pageUtil.SaveBillingPreferencesController.execute BillingPreferencesDAO.persist
-no transaction: billings.ca.bc.pageUtil.SaveBillingPreferencesController.execute PropertyDao.merge
-no transaction: billings.ca.bc.pageUtil.SaveBillingPreferencesController.execute PropertyDao.persist
-no transaction: billings.ca.bc.pageUtil.SupServiceCodeAssocController.execute SupServiceCodeAssocDAO.deleteServiceCodeAssociation
-no transaction: billings.ca.bc.pageUtil.SupServiceCodeAssocController.execute SupServiceCodeAssocDAO.saveOrUpdateServiceCodeAssociation
+no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.logOnToChangePassword TeleplanAPI.login
+no transaction: billings.ca.bc.pageUtil.TeleplanFileController.prepareBatch TeleplanSubmission.prepareBatch
+no transaction: billings.ca.bc.pageUtil.TeleplanSendController.loginAndUpload TeleplanAPI.putMSPFileForSend
+no transaction: billings.ca.bc.pageUtil.TeleplanSendController.loginAndUpload TeleplanService.getTeleplanAPIForSend
 no transaction: billings.ca.bc.pageUtil.WcbFormController.save BillingmasterDAO.save
+no transaction: billings.ca.on.service.InrBillPersister.persist BillingDao.persist
+no transaction: billings.ca.on.service.InrBillPersister.persist BillingDetailDao.persist
 no transaction: casemgmt.web.CaseManagementEntryController.edit CasemgmtNoteLockDao.removeForSession
 no transaction: casemgmt.web.CaseManagementEntryController.isNoteEdited NoteLockLease.acquire
 no transaction: casemgmt.web.CaseManagementEntryController.issueNoteSaveJson AppointmentArchiveDao.archiveAppointment
@@ -91,45 +53,8 @@ no transaction: casemgmt.web.CaseManagementEntryController.replacingGroupNoteCop
 no transaction: casemgmt.web.CaseManagementEntryController.updateNoteLock CasemgmtNoteLockDao.moveToSession
 no transaction: casemgmt.web.EncounterDraftService.ownedNoteLock NoteLockLease.renew
 no transaction: casemgmt.web.EncounterDraftService.takeLockOnFirstEdit NoteLockLease.acquire
-no transaction: commn.web.ApplyPractitionerPremiumController.applyPremium BillingONPremiumDao.merge
-no transaction: commn.web.ClinicManageController.update ClinicDAO.save
-no transaction: commn.web.ClinicManageController.update PhoneColumnForm.save
-no transaction: commn.web.ClinicManageController.update SystemPreferencesDao.upsertPreferences
-no transaction: commn.web.ContactController.deleteContactAssociations DemographicContactDao.merge
-no transaction: commn.web.ContactController.linkContactToDemographic ClinicFacilityFallback.getDefaultFacilityId
-no transaction: commn.web.ContactController.linkContactToDemographic DemographicContactDao.merge
-no transaction: commn.web.ContactController.linkContactToDemographic DemographicContactDao.persist
-no transaction: commn.web.ContactController.saveContact ContactDao.mergeActive
-no transaction: commn.web.ContactController.saveContact ContactDao.persist
-no transaction: commn.web.ContactController.saveDirectoryContact PhoneColumnForm.save
-no transaction: commn.web.ContactController.saveProfessionalContact ContactDao.mergeActive
-no transaction: commn.web.ContactController.saveProfessionalContact PhoneColumnForm.save
-no transaction: commn.web.ContactController.saveProfessionalContact ProfessionalContactDao.persist
-no transaction: commn.web.ContactController.saveProfessionalContact ProfessionalSpecialistDao.persist
-no transaction: commn.web.DemographicExtServiceController.writeExtension DemographicExtDao.merge
-no transaction: commn.web.DemographicExtServiceController.writeExtension DemographicExtDao.persist
-no transaction: commn.web.DemographicExtServiceController.writeExtension PatientPhoneCompanions.record
-no transaction: commn.web.DxresearchReportController.editDesc dxQuickListItemsHandler.updatePatientCodeDesc
-no transaction: commn.web.EpisodeController.save EpisodeDao.merge
-no transaction: commn.web.EpisodeController.save EpisodeDao.persist
-no transaction: commn.web.FlowSheetCustomController.archiveMod FlowSheetCustomizationDao.merge
-no transaction: commn.web.FlowSheetCustomController.createNewFlowSheet FlowSheetUserCreatedDao.persist
-no transaction: commn.web.FlowSheetCustomController.hide FlowSheetCustomizationDao.persist
-no transaction: commn.web.FlowSheetCustomController.restore FlowSheetCustomizationDao.remove
-no transaction: commn.web.FlowSheetCustomController.revertUpdate FlowSheetCustomizationDao.merge
-no transaction: commn.web.FlowSheetCustomController.save FlowSheetCustomizationDao.persist
-no transaction: commn.web.FlowSheetCustomController.update FlowSheetCustomizationDao.persist
-no transaction: commn.web.FlowSheetDrugController.linkDrug FlowSheetDrugDao.persist
-no transaction: commn.web.FlowSheetDrugController.linkDx FlowSheetDxDao.persist
-no transaction: commn.web.GroupPreferenceController.save MyGroupDao.merge
-no transaction: commn.web.PregnancyController.create EntityManager.persist
-no transaction: commn.web.PregnancyController.recordPrint PrintResourceLogDao.persist
-no transaction: commn.web.PregnancyController.saveFormAjax FrmRecord.saveFormRecord
-no transaction: commn.web.PregnancyController.saveMeasurementAjax MeasurementDao.persist
-no transaction: commn.web.ProviderNotificationController.execute UserDSMessagePrefsDao.merge
-no transaction: commn.web.ProviderNotificationController.execute UserDSMessagePrefsDao.persist
-no transaction: commn.web.SitesManageController.save PhoneColumnForm.save
-no transaction: commn.web.SitesManageController.save SiteDao.save
+no transaction: casemgmt.web.NoteBrowserDocumentController.delete EDocUtil.deleteDocument
+no transaction: casemgmt.web.NoteBrowserDocumentController.undelete EDocUtil.undeleteDocument
 no transaction: dashboard.admin.BulkPatientDashboardController.addToDiseaseRegistry DiseaseRegistryHandler.addToDiseaseRegistry
 no transaction: dashboard.admin.BulkPatientDashboardController.excludePatients ExcludeDemographicHandler.excludeDemoIds
 no transaction: dashboard.admin.BulkPatientDashboardController.reportBulkChange MessageHandler.notifyProvider
@@ -214,41 +139,29 @@ no transaction: eform.actions.ManageEFormController.importEForm EFormExportZip.i
 no transaction: eform.actions.RemoveFromGroupController.execute EFormUtil.remEFormFromGroup
 no transaction: eform.actions.RestoreEFormController.execute EFormUtil.restoreEForm
 no transaction: eform.upload.HtmlUploadController.execute EFormUtil.saveEForm
+no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController.save PhoneColumnForm.save
+no transaction: encounter.oscarConsultationRequest.config.pageUtil.ConsultationSpecialistController.save PhoneColumnForm.save
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.parseFlowsheet ImportMeasurementTypes.importMeasurements
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.saveUpload FlowsheetDao.persist
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.merge
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.setEnabled FlowsheetDao.persist
 no transaction: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.validateFlowsheet ImportMeasurementTypes.importMeasurements
 no transaction: encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister.persist MeasurementDao.persist
-no transaction: encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController.write2Database MeasurementCSSLocationDao.persist
-no transaction: encounter.oscarMeasurements.pageUtil.EctAddMeasurementTypeController.execute MeasurementTypeDao.persist
-no transaction: encounter.oscarMeasurements.pageUtil.EctAddMeasuringInstructionController.execute MeasurementTypeDao.persist
-no transaction: encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementStyleSheetController.execute MeasurementCSSLocationDao.remove
-no transaction: encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementStyleSheetController.execute MeasurementGroupStyleDao.remove
-no transaction: encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementTypesController.execute MeasurementGroupDao.remove
-no transaction: encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementTypesController.execute MeasurementTypeDao.remove
-no transaction: encounter.oscarMeasurements.pageUtil.EctDeleteMeasurementTypesController.execute MeasurementTypeDeletedDao.persist
-no transaction: encounter.oscarMeasurements.pageUtil.EctEditMeasurementStyleController.changeCSS MeasurementGroupStyleDao.merge
+no transaction: encounter.oscarMeasurements.pageUtil.MeasurementEntryController.store MeasurementDao.persist
+no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.map MeasurementMapConfig.mapMeasurement
+no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.remove MeasurementMapConfig.removeMapping
+no transaction: encounter.oscarMeasurements.pageUtil.MeasurementMapController.replace MeasurementMapConfig.removeMapping
 no transaction: fax.admin.ConfigureFaxController.configure FaxConfigDao.saveEntity
 no transaction: fax.admin.ManageFaxesController.CancelFax FaxJobDao.merge
 no transaction: fax.admin.ManageFaxesController.SetCompleted FaxJobDao.merge
+no transaction: flowsheet.FlowsheetController.add FlowSheetUserCreatedDao.persist
+no transaction: flowsheet.FlowsheetController.delete FlowSheetUserCreatedDao.remove
 no transaction: form.FrmController.saveRecord FrmRecord.saveFormRecord
-no transaction: form.pageUtil.FrmFormAddRHWorkFlowController.saveInTransaction WorkFlowState.addToWorkFlow
-no transaction: form.pageUtil.FrmFormAddRHWorkFlowController.saveInTransaction WorkFlowState.updateWorkFlowState
-no transaction: form.pageUtil.FrmFormAddRHWorkFlowController.saveInTransaction WriteNewMeasurements.write
 no transaction: form.pageUtil.FrmFormController.appendMeasurements FrmRecordHelp.saveFormRecord
 no transaction: form.pageUtil.FrmFormController.write2MeasurementTable MeasurementDao.persist
-no transaction: form.pageUtil.FrmFormRHPreventionController.saveInTransaction FrmRecord.saveFormRecord
-no transaction: form.pageUtil.FrmFormRHPreventionController.saveInTransaction WorkFlow.addToWorkFlow
-no transaction: form.pageUtil.FrmFormRHPreventionController.saveInTransaction WorkFlowState.updateWorkFlowState
-no transaction: form.pageUtil.FrmSelectController.addForm EncounterFormDao.merge
-no transaction: form.pageUtil.FrmSelectController.deleteForm EncounterFormDao.merge
-no transaction: form.pageUtil.FrmSelectController.execute ShownEncounterForms.renumber
-no transaction: form.pageUtil.FrmSelectController.moveDown EncounterFormDao.merge
-no transaction: form.pageUtil.FrmSelectController.moveUpOne EncounterFormDao.merge
-no transaction: form.pageUtil.FrmXmlUploadController.importEFormArchive EFormExportZip.importForm
-no transaction: form.pageUtil.SetupFormPageService.show EctFindMeasurementTypeUtil.checkMeasurmentTypes
+no transaction: form.pageUtil.SetupFormPageService.addMeasurements EctFindMeasurementTypeUtil.checkMeasurmentTypes
 no transaction: form.pharmaForms.formBPMH.web.BpmhFormRetrieveController.submitSnapshot BpmhForm2Handler.savePreparedHistory
+no transaction: form.service.FormArchiveImportService.importEForms EFormExportZip.importForm
 no transaction: hospitalReportManager.view.HrmReportDisplayController.markCurrentProviderViewed HRMDocumentToProviderDao.merge
 no transaction: integration.ereferral.service.EReferralPartnerCredentialService.store EReferralCredentialVaultDao.merge
 no transaction: integration.ereferral.service.EReferralPartnerCredentialService.store EReferralCredentialVaultDao.persist
@@ -270,24 +183,17 @@ no transaction: integration.oneid.web.OneIdAdminUaoController.execute OneIdUaoAu
 no transaction: integration.oneid.web.OneIdLinkStartController.checkLocalProof NativeLocalAuthBridge.verifyTotpWithReplayGuard
 no transaction: integration.oneid.web.OneIdUaoSelectController.submitSelection OneIdBrowserGrantDao.merge
 no transaction: integration.oneid.web.OneIdUaoSelectController.submitSelection OneIdBrowserGrantDao.transitionStatusConditionally
-no transaction: lab.ca.all.pageUtil.InsideLabUploadController.processFile FileUploadCheck.storeSavedFileIfNew
-no transaction: lab.ca.all.pageUtil.InsideLabUploadController.processFile MessageHandler.parse
 no transaction: lab.ca.all.pageUtil.LabUploadController.execute FileUploadCheck.storeSavedFileIfNew
 no transaction: lab.ca.all.pageUtil.LabUploadController.execute MessageHandler.parse
-no transaction: lab.ca.all.web.SubmitLabByFormController.saveManage FileUploadCheck.storeSavedFileIfNew
-no transaction: lab.ca.all.web.SubmitLabByFormController.saveManage MessageHandler.parse
-no transaction: lab.ca.all.web.SubmitLabByFormController.saveManage ProviderLabRouting.routeMagic
 no transaction: lab.ca.bc.PathNet.pageUtil.LabUploadController.execute FileUploadCheck.storeIfNew
 no transaction: lab.ca.bc.PathNet.pageUtil.LabUploadController.storeMessages Message.ToDatabase
 no transaction: lab.ca.on.CML.Upload.LabUploadController.execute FileUploadCheck.storeSavedFileIfNew
 no transaction: lab.ca.on.CML.Upload.LabUploadController.saveParsedLab ABCDParser.save
 no transaction: lab.pageUtil.FileLabsController.fileReport CommonLabResultData.fileLabs
 no transaction: lab.pageUtil.FileLabsController.fileSelection CommonLabResultData.fileLabs
-no transaction: lab.pageUtil.ForwardingRulesController.clearRules IncomingLabRulesDao.merge
-no transaction: lab.pageUtil.ForwardingRulesController.ensureDirectFiling IncomingLabRulesDao.persist
-no transaction: lab.pageUtil.ForwardingRulesController.execute IncomingLabRulesDao.merge
-no transaction: lab.pageUtil.ForwardingRulesController.execute IncomingLabRulesDao.persist
-no transaction: lab.pageUtil.ForwardingRulesController.removeRule IncomingLabRulesDao.merge
+no transaction: lab.service.LabFileImportService.importFile FileUploadCheck.storeSavedFileIfNew
+no transaction: lab.service.ManualLabEntryService.store FileUploadCheck.storeSavedFileIfNew
+no transaction: lab.service.ReportForwardingService.forward CommonLabResultData.updateLabRouting
 no transaction: login.UploadLoginTextController.publishLoginText PropertyDao.persist
 no transaction: managers.BillingONManager.addBillingComment BillingONCHeader1Dao.merge
 no transaction: managers.DashboardManagerImpl.addDashboard DashboardDao.persist
@@ -298,6 +204,7 @@ no transaction: managers.EmailManager.prepareEmailForOutbox EmailLogDaoImpl.pers
 no transaction: managers.EmailManager.updateEmailStatus EmailLogDaoImpl.updateEmailStatus
 no transaction: managers.MessagingManagerImpl.sendSystemMessage MsgMessageData.sendMessageReview
 no transaction: managers.MessagingManagerImpl.setMessageStatus MessageListDao.merge
+no transaction: managers.MessagingManagerImpl.setStatusOfMessage MessageListDao.merge
 no transaction: managers.MessengerDemographicManagerImpl.attachDemographicToMessage MsgDemoMapDao.persist
 no transaction: managers.PrescriptionManagerImpl.setPrescriptionSignature PrescriptionDao.merge
 no transaction: managers.PreventionManagerImpl.addPreventionWithExts PreventionDao.persist
@@ -312,9 +219,6 @@ no transaction: managers.RBTGroupManager.remTemplateFromGroup RBTGroupDao.delete
 no transaction: managers.SecurityManager.upgradeSavePasswordHash SecurityDao.upgradePasswordHashIfUnchanged
 no transaction: mds.pageUtil.ReportMacroController.runMacroOutcome CommonLabResultData.updateReviewedReportStatus
 no transaction: mds.pageUtil.ReportMacroController.runMacroOutcome TicklerDao.persist
-no transaction: mds.pageUtil.ReportReassignController.execute CommonLabResultData.updateLabRouting
-no transaction: mds.pageUtil.ReportReassignController.syncFavorites ProviderLabRoutingFavoritesDao.persist
-no transaction: mds.pageUtil.ReportReassignController.syncFavorites ProviderLabRoutingFavoritesDao.remove
 no transaction: mds.pageUtil.ReportStatusUpdateController.addComment CommonLabResultData.commentOnReviewedReport
 no transaction: mds.pageUtil.ReportStatusUpdateController.updateStatus CommonLabResultData.updateReviewedReportStatus
 no transaction: mds.pageUtil.SendMostResponProvController.execute CommonLabResultData.sendToPatientMrp
@@ -327,10 +231,7 @@ no transaction: prescript.pageUtil.RxPharmacyController.store PhoneColumnForm.sa
 no transaction: prescript.pageUtil.RxRePrescribeController.recordPrintOrView RxPrescriptionData$Prescription.Print
 no transaction: prescript.pageUtil.RxUpdateFavoriteController.saveConsistentFavorite RxPrescriptionData$Favorite.Save
 no transaction: prescript.pageUtil.RxWriteToEncounterController.execute CaseManagementTmpSaveDao.removeCaptured
-no transaction: prescript.service.RxPharmacyService.savePharmacy PharmacyInfoDao.merge
-no transaction: prescript.service.RxPharmacyService.savePharmacy PharmacyInfoDao.persist
 no transaction: prescript.web.CopyFavoritesController.update FavoritesPrivilegeDao.setFavoritesPrivilege
-no transaction: provider.web.CppPreferencesController.save CppPreferencesUIBean.saveValues
 no transaction: provider.web.ProviderRxInteractionWarningLevelController.execute UserPropertyDAO.saveProp
 no transaction: provider.web.ProviderViewController.persistAllowedParameters ViewDao.saveView
 no transaction: report.gate.ReportFormCaptionController.execute RptTableFieldNameCaption.insertRecord
@@ -355,7 +256,6 @@ no transaction: report.reportByTemplate.actions.ManageTemplatesController.execut
 no transaction: report.reportByTemplate.actions.ManageTemplatesController.execute ReportManager.deleteTemplate
 no transaction: report.reportByTemplate.actions.ManageTemplatesController.execute ReportManager.updateTemplate
 no transaction: report.reportByTemplate.actions.UploadTemplatesController.execute ReportManager.saveUploadedTemplate
-no transaction: tickler.pageUtil.DbTicklerAddController.execute CaseManagementIssueDAO.saveIssue
 no transaction: waitinglist.pageUtil.WLAdd2WaitingListController.execute WLWaitingListUtil.add2WaitingList
 no transaction: waitinglist.pageUtil.WLEditWaitingListNameController.execute WLWaitingListNameUtil.createWaitingListName
 no transaction: waitinglist.pageUtil.WLEditWaitingListNameController.execute WLWaitingListNameUtil.removeFromWaitingListName
@@ -363,17 +263,27 @@ no transaction: waitinglist.pageUtil.WLEditWaitingListNameController.execute WLW
 no transaction: waitinglist.pageUtil.WLRemoveFromWaitingListController.execute WLWaitingListUtil.removeFromWaitingList
 no transaction: waitinglist.pageUtil.WLSetupDisplayWaitingListController.execute WLWaitingListUtil.rePositionWaitingList
 no transaction: waitinglist.pageUtil.WLSetupDisplayWaitingListController.execute WLWaitingListUtil.updateCurrentWaitingListRecord
+several transactions: admin.service.ManagedFlowsheetLoader.load
+several transactions: admin.service.PrivilegeChangeNotificationService.privilegesChanged
+several transactions: admin.service.PrivilegeChangeNotificationService.providerChanged
+several transactions: admin.service.ProviderRecordService.update
+several transactions: appointment.service.AppointmentGroupService.add
 several transactions: appointment.service.AppointmentSlotLockService.refresh
+several transactions: billings.ca.bc.service.BgClaimSettlementService.settleAll
 several transactions: billings.ca.on.service.BillingDiskCreationService.createNewGrpDiskName
 several transactions: billings.ca.on.service.BillingDiskCreationService.createNewSoloDiskName
 several transactions: billings.ca.on.service.BillingOnDiskService.generateNewDisk
 several transactions: billings.ca.on.service.BillingOnDiskService.regenerateDisk
+several transactions: billings.ca.on.service.MohReportImportService.importStored
 several transactions: casemgmt.web.EncounterDraftService.authorizedDraftWriter
 several transactions: casemgmt.web.EncounterDraftService.editingNoteLock
 several transactions: casemgmt.web.EncounterDraftService.ownedNoteLock
 several transactions: casemgmt.web.EncounterDraftService.storeFirstHistory
 several transactions: casemgmt.web.EncounterDraftService.takeLockOnFirstEdit
+several transactions: commn.service.FlowsheetCreationService.create
+several transactions: commn.service.FlowsheetCreationService.displayName
 several transactions: documentManager.upload.DocumentUploadService.storeUpload
+several transactions: encounter.oscarConsultationRequest.pageUtil.ConsultationRequestPersister.create
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.disableFlowsheet
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.enableFlowsheet
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.getFlowSheet
@@ -381,15 +291,21 @@ several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetCo
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.reloadFlowsheets
 several transactions: encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.saveUpload
 several transactions: encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService.submit
+several transactions: flowsheet.FlowsheetDefinitionService.copyOf
 several transactions: form.pageUtil.SetupFormPageService.show
+several transactions: form.service.FormArchiveImportService.importArchive
+several transactions: lab.service.LabFileImportService.importFile
+several transactions: lab.service.ManualLabEntryService.submit
 several transactions: managers.DocumentManagerImpl.saveDocument
 several transactions: managers.EmailManager.sendEmail
 several transactions: managers.MessagingManagerImpl.deleteMessage
 several transactions: managers.MessagingManagerImpl.sendSystemMessage
 several transactions: managers.MessagingManagerImpl.sendSystemMessageToEveryRecipient
 several transactions: managers.MessagingManagerImpl.setMessageRead
+several transactions: managers.MessagingManagerImpl.setStatusOfMessages
 several transactions: managers.MessengerDemographicManagerImpl.attachDemographicToMessage
 several transactions: managers.PrescriptionSignatureStampService.applyStampToScript
 several transactions: managers.PreventionManagerImpl.addPreventionWithExts
 several transactions: managers.ProviderManager2.updateHl7AllowOthersFileForYou
 several transactions: managers.ProviderManager2.updateHl7OfferFileForOthers
+several transactions: tickler.service.TicklerStatusService.setStatus

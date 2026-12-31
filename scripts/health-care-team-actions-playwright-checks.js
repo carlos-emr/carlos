@@ -26,7 +26,7 @@ async function workflow(s) {
   async function add(provider) {
     await master.locator('#internalProviderList').selectOption(provider);
     const [response] = await Promise.all([
-      master.waitForResponse(r => new URL(r.url()).pathname.endsWith('/demographic/Contact') && r.request().method()==='POST'),
+      master.waitForResponse(r => new URL(r.url()).pathname.endsWith('/demographic/ContactSaveTeamMember') && r.request().method()==='POST'),
       master.locator('#addHealthCareTeamButton').click(),
     ]);
     h.assert(response.status()===200, 'Adding team member failed');

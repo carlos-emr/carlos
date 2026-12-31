@@ -241,7 +241,7 @@ async function workflow(s) {
   await s.step(STEP.billTo, async () => {
     const statusPage = await bc.openBillStatus(s, ui);
     await bc.reportBillStatus(statusPage, ui, { status: 'P' });
-    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingView?billing_no=${privateBill.billingNo}&receipt=yes"]`), 'bc-receipt');
+    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingViewReceipt?billing_no=${privateBill.billingNo}"]`), 'bc-receipt');
     await settle(receipt, 'the receipt');
     const popup = await billToSearch(owned.address.company);
     const row = resultRow(popup, owned.address.company);
@@ -273,7 +273,7 @@ async function workflow(s) {
       { timeout: TIMEOUT, label: 'Add/Edit Address' });
     await settle(search, 'Add/Edit Address');
     await search.locator('input[type="text"][name="company_name"]').fill(added.company);
-    await ui.clickAndAwaitReload(search, search.locator('input[type="submit"][name="submit"][value="Search"]').first(),
+    await ui.clickAndAwaitReload(search, search.locator('input[type="submit"][value="Search"]').first(),
       { timeout: TIMEOUT, label: 'the Add/Edit Address name search' });
     await settle(search, 'Add/Edit Address after the name search');
     h.assert(/It is a NEW name\. You can add it\./.test(await search.locator('body').innerText()),
@@ -284,9 +284,9 @@ async function workflow(s) {
     }
     // Save asks "Are you sure you want to save?" before it posts.
     const saved = search.waitForResponse(r => r.request().method() === 'POST'
-      && new URL(r.url()).pathname.endsWith('/billing/CA/BC/OnAddEdit3rdAddr'), { timeout: TIMEOUT });
+      && new URL(r.url()).pathname.endsWith('/billing/CA/BC/OnAddEdit3rdAddrAdd'), { timeout: TIMEOUT });
     const dialogs = await h.withExpectedDialogs(search,
-      () => search.locator('[type="submit"][name="submit"][onclick*="onSave"]').click());
+      () => search.locator('[type="submit"][onclick*="onSave"]').click());
     h.assert((await saved).status() === 200, 'Save did not post the new address');
     await settle(search, 'Add/Edit Address after Save');
     h.assert((await search.locator('body').innerText()).includes(`${added.company} is added.`), `Save did not report ${added.company} added`);
