@@ -80,7 +80,8 @@ public class UpdateBillingOnCorrectionController extends PageSupport {
     @Outcome(name = "closeReload", view = "/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=")
     @Outcome(name = "adminReload",
             view = "/WEB-INF/jsp/billing/CA/ON/billingONCorrection.jsp?billing_no=&admin&success")
-    @Outcome(name = "correctionSaved", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp")
+    @Outcome(name = "billing/CA/ON/billingCorrectionSaved",
+            view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionSaved.jsp")
     @Outcome(name = "correctionRefused", view = "/WEB-INF/jsp/billing/CA/ON/billingCorrectionRefused.jsp")
     public String execute(HttpServletRequest request, HttpServletResponse response) {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);

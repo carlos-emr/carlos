@@ -70,8 +70,7 @@ import static org.mockito.Mockito.when;
  * group members' claim batches land in the OHIP file (issue #3942).
  *
  * <p>Membership is decided by claim-item count, not dollar total. Ported from
- * the {@code ongenreport.jsp} fix by Sebastian Ibanez in openo-beta/Open-O
- * PR #2510.</p>
+ * the fix by Sebastian Ibanez in openo-beta/Open-O PR #2510.</p>
  *
  * @since 2026-09-26
  */

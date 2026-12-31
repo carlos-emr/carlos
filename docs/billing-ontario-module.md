@@ -211,11 +211,11 @@ Class and member names use Java-style acronym casing:
 
 | Official/domain term | Identifier form | Example |
 |---|---|---|
-| Ontario / ON | `On` | `ViewBillingOnController` |
+| Ontario / ON | `On` | `BillingOnSaveController` |
 | OHIP | `Ohip` | `OhipClaimFileService` |
 | RA / remittance advice | `Ra` | `BillingOnRaService` |
 | MOH | `Moh` | `OnMohFilesController` |
-| INR | `Inr` | `InrBillingUpdateController` |
+| INR | `Inr` | `InrBillingController` |
 | GST | `Gst` | `GstSettingsService` (shared CA service) |
 | MRI | `Mri` | `BillingOnMriViewModel` |
 | EDT / OBEC | `Edt`, `Obec` | `BillingEdtObecOutputSpecificationParser` |
@@ -264,7 +264,7 @@ only when nothing more specific applies.
 
 | Role | Suffix | Examples in this module |
 |---|---|---|
-| HTTP entry point | `*Controller` | `BillingOnSaveController`, `ViewBillingOnReviewController` |
+| HTTP entry point | `*Controller` | `BillingEntryController`, `InvoiceStatusController` |
 | View-model builder | `*ViewModelAssembler` | `BillingOnFormViewModelAssembler`, `BillingOnCorrectionViewModelAssembler` |
 | Immutable presentation DTO | `*ViewModel` | `BillingOnFormViewModel`, `BillingOnStatusViewModel` |
 | Typed write/validation input | `*Command` | `BillingCorrectionSubmitCommand`, `BillingSpecialistClaimCommand` |
@@ -354,7 +354,7 @@ GET/POST /carlos/billing?billRegion=ON&demographic_no=…
   │     └── forwards inside the server, with all parameters
   │
   ├─► ON  →  forward:/billing/CA/ON/billingView
-  │     └── ViewBillingOnController  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
+  │     └── BillingEntryController  →  /WEB-INF/jsp/billing/CA/ON/billingON.jsp
   │
   └─► BC  →  forward:/billing/CA/BC/billingSetup
         └── BillingBCSetupController   →  /WEB-INF/jsp/billing/CA/BC/billingBC.jsp
@@ -364,7 +364,7 @@ Why the router lives at `ca.pageUtil` and not `ca.bc.pageUtil`: the cross-
 province decision must not have BC-specific imports. The dedicated BC
 setup controller carries the BC-only coupling (`BillingSessionBean`,
 `BillingGuidelines`, `BillingCreateBilling2Form`), and the ON path is forwarded
-to its own `ViewBillingOnController`.
+to `BillingEntryController`.
 
 Region resolution rules (`BillingController`):
 
@@ -933,31 +933,25 @@ Every billing entry point is a `*Controller` class with Spring's `@Controller`.
 The general rules are in [Web pages](web-pages.md); this section has what is
 special for Ontario billing.
 
-`ViewBillingOnReviewController` is the canonical shape, without the comments
-and the imports:
+A controller serves one feature. `BillingEntryController` is a good example: it
+has the pages that begin a bill. Two of its handlers, without the comments:
 
 ```java
 @Controller
-public class ViewBillingOnReviewController {
+public class BillingEntryController {
 
-    private final BillingOnReviewDiagPersister dxPersister;
-    private final BillingOnReviewViewModelAssembler assembler;
-
-    public ViewBillingOnReviewController(BillingOnReviewDiagPersister dxPersister,
-                                         BillingOnReviewViewModelAssembler assembler) {
-        this.dxPersister = dxPersister;
-        this.assembler = assembler;
+    @GetOrPostMapping("/billing/CA/ON/billingView")
+    @RequiresPrivilege("_billing")
+    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
+        model.addAttribute("formModel", form.assemble(request, user));
+        return "billing/CA/ON/billingON";
     }
 
     @PostMapping("/billing/CA/ON/ViewBillingONReview")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
-        String userNo = user.getLoggedInProviderNo();
-        if (userNo == null || userNo.isEmpty()) {
-            throw new SecurityException("missing provider in session");
-        }
-        dxPersister.persistIfRequested(request, userNo);
-        model.addAttribute("reviewModel", assembler.assemble(request, user));
+    public String review(HttpServletRequest request, LoggedInInfo user, Model model) {
+        diagnoses.persistIfRequested(request, user.getLoggedInProviderNo());
+        model.addAttribute("reviewModel", review.assemble(request, user));
         model.addAttribute("formSubmissionToken", FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_SAVE, request.getParameter("demographic_no")));
         return "billing/CA/ON/billingONReview";
@@ -965,12 +959,12 @@ public class ViewBillingOnReviewController {
 }
 ```
 
-Notes on this template:
+Notes on this example:
 
 - The review page is **POST-only** because it triggers a clinical-write side
-  effect (`BillingOnReviewDiagPersister`). Read-only pages
-  (e.g., `ViewBillingOnController`) accept GET, HEAD and POST. The servlet
-  answers every other method with 405 and an `Allow` header.
+  effect (`BillingOnReviewDiagPersister`). Pages that only read, such as the
+  form, accept GET, HEAD and POST. The servlet answers every other method with
+  405 and an `Allow` header.
 - The right is declared. It is checked before the handler runs, so the handler
   does not check it again, and `LoggedInInfo` is never null there.
 - The write runs **before** the view model is built. A failed write then ends in
@@ -1036,7 +1030,7 @@ Notes on this template:
 Each JSP-backed page has exactly one ViewModelAssembler and one ViewModel:
 
 ```
-ViewBillingOnReviewController          ← gate
+BillingEntryController                 ← gate
   └─► BillingOnReviewViewModelAssembler  ← composes data
         └─► BillingOnReviewViewModel ← immutable record consumed by the JSP
               └─► billingONReview.jsp
@@ -1198,15 +1192,16 @@ A controller is a plain object. A test makes it with mocks and calls the handler
 void shouldShowReview_whenDiagnosisWasSaved() {
     LoggedInInfo user = mock(LoggedInInfo.class);
     when(user.getLoggedInProviderNo()).thenReturn("999998");
-    BillingOnReviewDiagPersister dxPersister = mock(BillingOnReviewDiagPersister.class);
-    BillingOnReviewViewModelAssembler assembler = mock(BillingOnReviewViewModelAssembler.class);
+    BillingOnReviewDiagPersister diagnoses = mock(BillingOnReviewDiagPersister.class);
+    BillingEntryController controller = new BillingEntryController(mock(BillingOnFormViewModelAssembler.class),
+            mock(BillingEditWithApptNoViewModelAssembler.class), mock(BillingShortcutPg1ViewModelAssembler.class),
+            diagnoses, mock(BillingOnReviewViewModelAssembler.class));
     MockHttpServletRequest request = new MockHttpServletRequest();
 
-    String page = new ViewBillingOnReviewController(dxPersister, assembler)
-            .show(request, user, new ExtendedModelMap());
+    String page = controller.review(request, user, new ExtendedModelMap());
 
     assertThat(page).isEqualTo("billing/CA/ON/billingONReview");
-    verify(dxPersister).persistIfRequested(request, "999998");
+    verify(diagnoses).persistIfRequested(request, "999998");
 }
 ```
 

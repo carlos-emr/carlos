@@ -39,7 +39,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
  * BC-specific or ON-specific imports. Province-specific bean population,
  * decision-support evaluation, and form binding live behind the chain in
  * {@code ca.bc.pageUtil.BillingBCSetupController} and (for ON)
- * {@code ca.on.web.ViewBillingOnController}, respectively.</p>
+ * {@code ca.on.web.BillingEntryController}, respectively.</p>
  *
  * <p>Region resolution: prefer the {@code billRegion} request parameter; fall
  * back to the deployment-wide {@code billregion} property in

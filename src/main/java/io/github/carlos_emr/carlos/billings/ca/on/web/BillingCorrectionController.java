@@ -48,7 +48,7 @@ import org.springframework.web.bind.annotation.GetMapping;
  *   <li>{@link UpdateBillingOnCorrectionController} —
  *       {@code billing/CA/ON/UpdateBillingONCorrection} (Save /
  *       Save&amp;Correct Another / admin-submit)</li>
- *   <li>{@link AddThirdPartyPaymentController} —
+ *   <li>{@link ThirdPartyInvoiceController} —
  *       {@code billing/CA/ON/Add3rdPartyPayment} (record a 3rd-party
  *       payment or refund)</li>
  * </ul>

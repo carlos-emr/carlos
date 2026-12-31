@@ -23,10 +23,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingInrReportViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingInrReportViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.GstReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -42,7 +38,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import java.math.BigDecimal;
 import java.util.Collections;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,7 +47,6 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -84,41 +78,6 @@ class BillingReportViewActionsAuthorizedUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-    }
-
-    @Test
-    void shouldStashAssemblerModel_forGstReportAuthorizedPath() {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_admin.billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        GstReportViewModelAssembler assembler = mock(GstReportViewModelAssembler.class);
-        GstReportViewModel model = new GstReportViewModel(
-                "2026-05-01", "", "", "all", Collections.emptyList(), Collections.emptyList(),
-                BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
-        when(assembler.assemble(request, loggedInInfo)).thenReturn(model);
-
-        String result = new GstReportController(assembler).execute(request);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("gstReportModel")).isSameAs(model);
-        verify(assembler).assemble(request, loggedInInfo);
-    }
-
-    @Test
-    void shouldStashAssemblerModel_forViewInrReportAuthorizedPath() throws Exception {
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_billing"), eq("r"), isNull()))
-                .thenReturn(true);
-        BillingInrReportViewModelAssembler assembler = mock(BillingInrReportViewModelAssembler.class);
-        BillingInrReportViewModel model = BillingInrReportViewModel.builder()
-                .userNo("999998")
-                .providerView("all")
-                .build();
-        when(assembler.assemble(request, loggedInInfo)).thenReturn(model);
-
-        String result = new ViewInrReportController(assembler).execute(request);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("reportInrModel")).isSameAs(model);
-        verify(assembler).assemble(request, loggedInInfo);
     }
 
     @Test

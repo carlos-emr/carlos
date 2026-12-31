@@ -28,11 +28,6 @@
 <%@page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- ViewOnGenRaSettleController enforces _billing w + POST and runs the settle
-     mutation via OnRaSettlementService — the 3 inline DAO lookups
-     (RaHeaderDao, BillingDao, RaDetailDao) the JSP body used to perform
-     are now in the assembler. This page is rendered after the mutation;
-     it just closes the popup and refreshes the parent. --%>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%-- Opened as a popup (the legacy admin menu), refresh the opener and close.
      Opened in the Administration panel's frame or a tab there is no opener,

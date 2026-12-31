@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.GstReportViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -56,7 +57,7 @@ class BillingFileWriteErrorJspIntegrationTest {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), nullable(String.class))).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .controller(GstReportController.class, () -> new GstReportController(REPORT))
+                .controller(GstController.class, () -> new GstController(REPORT, mock(GstSettingsService.class)))
                 .controller(OntarioBillingFailures.class, OntarioBillingFailures::new)
                 .jsp("/WEB-INF/jsp/billing/CA/ON/billingFileWriteError.jsp")
                 .grantRole("doctor", "x", security)

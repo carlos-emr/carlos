@@ -189,14 +189,14 @@ saved unchecked. The legacy `BillingCorrectionSubmit` route is not covered.
 
 INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
 #7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
-for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both generate
-actions refuse `GET`/`HEAD` before they claim it, and refuse `ABSENT` as `STALE` (HTTP 409), since
-every rendering carries a token. A repeat of a billed rendering bills nothing and ends as the first
-post did: the legacy action closes the window, the Ontario claim action redirects to the report.
-The run is now one `TransactionTemplate` that calls `claim.storageStarted()` first; it used to
-commit each row on its own. Inside it the selected rows are locked (`BillingInrDao.findForUpdate`)
-in ascending id order, so two runs over the same rows queue rather than deadlock.
-Each successful run records the INR source row and service date in the same transaction as the bills. Both generation routes check these receipts and the
+for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both addresses
+refuse `ABSENT` as `STALE` (HTTP 409), since every rendering carries a token. A repeat of a billed
+rendering bills nothing and ends as the first post did: `ViewInrGenINRbilling` closes the window,
+`ViewInrOnGenINRbilling` goes back to the report. `InrBatchBillingService` bills all rows in one
+transaction, which calls `claim.storageStarted()` first. Inside it the selected rows are locked
+(`BillingInrDao.findForUpdate`) in ascending id order, so two runs over the same rows queue rather
+than deadlock. Each successful run records the INR source row and service date in the same
+transaction as the bills. Both addresses check these records and the
 row's recorded Last Bill Date. If any row was already billed for the requested date, the
 whole batch is refused: nothing is written, the response is HTTP 409,
 and the page is shown again with a banner (`billing.inr.alreadyBilledRows`) that counts the rows.
@@ -254,7 +254,7 @@ otherwise refuse the repeat as a duplicate of the patient it just created.
 2. Render the token into the form as `FormSubmissionGuard.PARAMETER`. In a scriptlet page, encode
    the token for the HTML attribute: `<carlos:encode ... context="htmlAttribute"/>` or
    `SafeEncode.forHtmlAttribute(...)`. A page with a view model can get it as a model attribute
-   instead (see `ViewBillingOnReviewController`). A page that echoes every request parameter back
+   instead (see `BillingEntryController`). A page that echoes every request parameter back
    (the Ontario bill review) must skip `carlosFormSubmission`.
 3. In the `@PostMapping` handler, call `attempt()` first, after any right it checks itself. Handle
    the verdicts as in the table above, wrap the save in `try (Claim claim = attempt.claim())`, and

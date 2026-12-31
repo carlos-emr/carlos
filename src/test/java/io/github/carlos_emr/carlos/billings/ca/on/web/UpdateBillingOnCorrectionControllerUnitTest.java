@@ -255,7 +255,7 @@ class UpdateBillingOnCorrectionControllerUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("xml_billing_no", "4242");
         when(mockService.updateInvoice(mockLoggedInInfo, mockRequest)).thenReturn("submitClose");
         when(mockAssembler.assemble(mockRequest, mockLoggedInInfo)).thenThrow(new IllegalStateException("read failed"));
-        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("correctionSaved");
+        assertThat(newAction().execute(mockRequest, mockResponse)).isEqualTo("billing/CA/ON/billingCorrectionSaved");
         assertThat(mockResponse.getStatus()).isEqualTo(200);
         assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(mockRequest.getAttribute("correctionBillingNo")).isEqualTo(4242);

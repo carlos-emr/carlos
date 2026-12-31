@@ -24,9 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaSettlementService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
 import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -96,24 +93,6 @@ class ReportActionSessionGuardUnitTest extends CarlosUnitTestBase {
 
     Stream<Arguments> guardedActions() {
         return Stream.of(
-                Arguments.of("ViewGenReportController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewGenReportController(
-                                mock(OhipReportGenerationService.class)), "execute", securityInfoManager, request, response)),
-                Arguments.of("ViewGenGroupReportController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewGenGroupReportController(
-                                mock(OhipReportGenerationService.class)), "execute", securityInfoManager, request, response)),
-                Arguments.of("ViewOnReportGenerationController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewOnReportGenerationController(
-                                mock(BillingOnDiskService.class)), "execute", securityInfoManager, request, response)),
-                Arguments.of("ViewOnReportRegenerationController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewOnReportRegenerationController(
-                                mock(BillingOnDiskService.class)), "execute", securityInfoManager, request, response)),
-                Arguments.of("ViewOnGenRaSettleController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewOnGenRaSettleController(
-                                mock(OnRaSettlementService.class)), "execute", securityInfoManager, request, response)),
-                Arguments.of("ViewOnGenRaSettle35Controller",
-                        (Callable<String>) () -> PageRequests.answer(new ViewOnGenRaSettle35Controller(
-                                mock(OnRaSettlementService.class)), "execute", securityInfoManager, request, response)),
                 Arguments.of("ViewBillingReportCenterController",
                         (Callable<String>) () -> PageRequests.answer(new ViewBillingReportCenterController(
                                 securityInfoManager,

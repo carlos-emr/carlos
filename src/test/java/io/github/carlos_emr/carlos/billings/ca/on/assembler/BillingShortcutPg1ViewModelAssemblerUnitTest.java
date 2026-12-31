@@ -319,8 +319,7 @@ class BillingShortcutPg1ViewModelAssemblerUnitTest extends CarlosUnitTestBase {
 
     /**
      * When neither {@code xml_provider} nor {@code providerview} is supplied
-     * the assembler falls back to the logged-in provider passed by
-     * {@code ViewBillingShortcutPg1ViewController}.
+     * the assembler falls back to the signed-in provider.
      */
     @Test
     void shouldFallBackToUserProviderNo_whenBothParamsAbsent() {

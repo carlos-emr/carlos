@@ -1,19 +1,18 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GNU Affero General Public License.
+ * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU Affero General Public License
+ * modify it under the terms of the GNU General Public License
  * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * GNU Affero General Public License for more details.
+ * GNU General Public License for more details.
  *
- * You should have received a copy of the GNU Affero General Public License
+ * You should have received a copy of the GNU General Public License
  * along with this program; if not, write to the Free Software
  * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
  *
@@ -24,97 +23,130 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.util.List;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
-import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
+
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.EditBillingPaymentTypeViewModelAssembler;
+import io.github.carlos_emr.carlos.billings.ca.on.service.PaymentTypeService;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.EditBillingPaymentTypeViewModel;
+import io.github.carlos_emr.carlos.commn.model.BillingPaymentType;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/**
- * Unit tests for {@link PaymentTypeController} — the list-only action after
- * the multi-method dispatcher was split into single-purpose actions.
- *
- * @since 2026-04-27
- */
-@DisplayName("PaymentTypeController")
 @Tag("unit")
 @Tag("billing")
-class PaymentTypeControllerUnitTest extends CarlosUnitTestBase {
+@DisplayName("The ways to pay a private bill")
+class PaymentTypeControllerUnitTest {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private AutoCloseable mockitoCloseable;
+    private final PaymentTypeService paymentTypes = mock(PaymentTypeService.class);
+    private final EditBillingPaymentTypeViewModelAssembler editForm =
+            mock(EditBillingPaymentTypeViewModelAssembler.class);
+    private final PaymentTypeController controller = new PaymentTypeController(paymentTypes, editForm);
+    private final Model model = new ExtendedModelMap();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
 
-    @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private LoggedInInfo mockLoggedInInfo;
-    @Mock private BillingPaymentTypeDao mockDao;
-
-    private MockHttpServletRequest mockRequest;
-
-    @BeforeEach
-    void setUp() {
-        mockitoCloseable = MockitoAnnotations.openMocks(this);
-        mockRequest = new MockHttpServletRequest();
-        mockRequest.setMethod("GET");
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
-
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
+    /** The scripts of the page tell the number 1 and the text "1" apart, so the answer is compared as it is sent. */
+    private void assertAnswer(String json) throws Exception {
+        assertThat(response.getContentType()).startsWith("application/json");
+        assertThat(response.getContentAsString()).isEqualTo(json);
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (mockitoCloseable != null) mockitoCloseable.close();
+    @ParameterizedTest
+    @CsvSource({"show,_billing", "showEditForm,_admin.billing", "create,_billing", "update,_billing", "remove,_billing"})
+    void shouldNeedTheRightToWrite_forEveryPage(String handler, String object) {
+        DeclaredRights.assertNeeds(controller, handler, "w", object);
     }
 
     @Test
-    void shouldReturnSuccessAndStashListOnRequest_whenAuthorized() {
-        BillingPaymentType cash = new BillingPaymentType();
-        cash.setPaymentType("CASH");
-        when(mockDao.findAll()).thenReturn(List.of(cash));
+    void shouldListThePaymentTypes_whenThePageIsOpened() {
+        List<BillingPaymentType> all = List.of(new BillingPaymentType());
+        when(paymentTypes.all()).thenReturn(all);
 
-        PaymentTypeController action = new PaymentTypeController(mockDao);
-        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(controller.show(model)).isEqualTo("billing/CA/ON/manageBillingPaymentType");
 
-        @SuppressWarnings("unchecked")
-        List<BillingPaymentType> list = (List<BillingPaymentType>) mockRequest.getAttribute("paymentTypeList");
-        assertThat(list).hasSize(1);
-        assertThat(list.get(0).getPaymentType()).isEqualTo("CASH");
+        assertThat(model.getAttribute("paymentTypeList")).isEqualTo(all);
     }
 
     @Test
-    void shouldThrowSecurityException_whenLackingBillingWritePrivilege() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(false);
+    void shouldShowTheEditForm_withItsModel() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        LoggedInInfo user = new LoggedInInfo();
+        EditBillingPaymentTypeViewModel shown = mock(EditBillingPaymentTypeViewModel.class);
+        when(editForm.assemble(request, user)).thenReturn(shown);
 
-        PaymentTypeController action = new PaymentTypeController(mockDao);
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_billing");
+        assertThat(controller.showEditForm(request, user, model)).isEqualTo("billing/CA/ON/editBillingPaymentType");
+
+        assertThat(model.getAttribute("paymentTypeModel")).isSameAs(shown);
+    }
+
+    @Test
+    void shouldAnswerThatTheTypeIsSaved_whenNothingIsWrong() throws Exception {
+        controller.create("CRYPTO", response);
+
+        verify(paymentTypes).create("CRYPTO");
+        assertAnswer("{\"ret\":\"0\"}");
+    }
+
+    @Test
+    void shouldAnswerWhy_whenTheChangeIsRefused() throws Exception {
+        when(paymentTypes.rename("CHEQUE", "CASH")).thenReturn("Payment type: CASH already exists!");
+
+        controller.update("CHEQUE", "CASH", response);
+
+        assertAnswer("{\"ret\":\"1\",\"reason\":\"Payment type: CASH already exists!\"}");
+    }
+
+    @Test
+    void shouldTellNothingOfTheFailure_whenTheDatabaseFails() throws Exception {
+        when(paymentTypes.create(any())).thenThrow(new IllegalStateException("host db-1 is down"));
+
+        controller.create("CRYPTO", response);
+
+        assertAnswer("{\"ret\":\"1\",\"reason\":\"Failed to create payment type; see server logs.\"}");
+    }
+
+    @Test
+    void shouldDoNothing_whenANameIsMissing() throws Exception {
+        controller.create(null, response);
+        controller.update("CHEQUE", "", response);
+
+        verifyNoInteractions(paymentTypes);
+        assertThat(response.getContentAsString()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {";{\"ret\":0}", "In use;{\"ret\":1,\"reason\":\"In use\"}"}, delimiter = ';')
+    void shouldAnswerWhetherTheTypeIsRemoved_byItsNumber(String refusal, String json) throws Exception {
+        when(paymentTypes.remove(5)).thenReturn(refusal);
+
+        controller.remove("5", response);
+
+        assertAnswer(json);
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"not-a-number", "0"})
+    void shouldRemoveNothing_whenNoTypeCanHaveTheNumber(String number) throws Exception {
+        controller.remove(number, response);
+
+        verifyNoInteractions(paymentTypes);
+        assertAnswer("{\"ret\":1,\"reason\":\"Invalid paymentTypeId\"}");
     }
 }

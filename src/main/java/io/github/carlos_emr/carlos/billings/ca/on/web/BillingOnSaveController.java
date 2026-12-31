@@ -47,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
+import io.github.carlos_emr.carlos.billings.ca.on.support.BillingPatientNumber;
 
 import java.util.Set;
 
@@ -247,7 +248,7 @@ public class BillingOnSaveController extends PageSupport {
             // patient only; the health number, diagnosis and fees stay in the billing tables. A
             // repeated submission is answered above from the first save and is not audited again.
             LogAction.addLog(loggedInInfo, LogConst.ADD, LogConst.CON_BILLING, String.valueOf(billingNo),
-                    ViewBillingOnHistoryController.auditPatientNumber(request.getParameter("demographic_no")), null);
+                    BillingPatientNumber.of(request.getParameter("demographic_no")), null);
             return routeSavedBill(request, loggedInInfo, billingAction, safeUrlBack);
         }
 

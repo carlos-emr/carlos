@@ -33,13 +33,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%
-    // ViewBillingDiagSearchController enforces _billing r and assembles the
-    // view model with the DiagnosticCodeDao lookups + name2 JS-path
-    // parsing the JSP body used to perform inline. Defensive fallback:
-    // empty stub if forwarded here without the canonical action.
-    %>
-
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

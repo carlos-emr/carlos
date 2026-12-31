@@ -14,7 +14,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewMode
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulationController;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnMriController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -319,13 +318,13 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
         var generation = new BillingOnMriViewModelAssembler(providerDao, billActivityDao, providerDataDao,
                 providerBillCenterDao, security, reviews, lookup, fileAccess);
 
+        BillingOnMriViewModel generationView;
         try (var properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
             assertThat(new ViewBillingOhipSimulationController(security, simulation).execute(request)).isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ViewBillingOnMriController(generation).execute(request)).isEqualTo(PageSupport.SUCCESS);
+            generationView = generation.assemble(request, login);
         }
         var simulationView = (BillingOhipSimulationViewModel) request.getAttribute("simulationModel");
-        var generationView = (BillingOnMriViewModel) request.getAttribute("mriModel");
         var fixtureIds = List.of(ADMIN, LOCAL, OTHER);
         assertThat(simulationView.getProviders()).extracting(BillingOhipSimulationViewModel.ProviderOption::providerNo)
                 .filteredOn(fixtureIds::contains).containsExactlyInAnyOrderElementsOf(expectedProviders);

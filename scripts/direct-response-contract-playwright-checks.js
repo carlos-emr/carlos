@@ -113,7 +113,7 @@ const ROLE_EXPECTATIONS = {
 };
 const ROLES = ['doctor', 'nurse', 'receptionist'];
 
-// The pages that arm OscarDownload's keys and who may open them (ObecController: _report r; ViewBillingOnMriController: _billing r).
+// The pages that arm OscarDownload's keys and who may open them (ObecController: _report r; OhipClaimFileController: _billing r).
 const KEYS = {
   obecdownload: {
     page: 'oscarReport/obec', pageHas: /id="obecForm"/, seed: 'obec', label: 'OBEC',

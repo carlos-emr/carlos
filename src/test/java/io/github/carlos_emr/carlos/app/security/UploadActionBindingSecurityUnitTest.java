@@ -128,8 +128,7 @@ class UploadActionBindingSecurityUnitTest {
                 // MCEDT session submitter; actual mailbox file upload is the sibling mailbox action.
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBenefitScheduleUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingOnUploadController.java",
+                "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java",
                 // Form XML import page gate; the sibling FrmXmlUploadController receives multipart data.
                 "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewFormXmlUploadController.java"

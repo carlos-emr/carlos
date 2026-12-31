@@ -42,17 +42,6 @@ class BillingPatientContextUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResolveHistoryLabels_fromTheAuthorizedPatientInsteadOfTheRequestName() throws Exception {
-        request.setParameter("demographic_no", "17");
-        request.setParameter("demo_name", "Forged label");
-        when(manager.getDemographic(login, 17)).thenReturn(patient("FAKE-History", "Alice"));
-        var assembler = mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnHistorySpecialistViewModelAssembler.class);
-        var action = new io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOnHistorySpecialistController(assembler);
-        assertThat(action.execute(request)).isEqualTo("success");
-        verify(assembler).assemble("17", "FAKE-History, Alice", null, null);
-    }
-
-    @Test
     void shouldIgnoreCallerNames_andUseTheAuthorizedPatient() {
         request.setParameter("demographic_no", "17");
         request.setParameter("demographic_name", "Forged patient");

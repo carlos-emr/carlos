@@ -31,12 +31,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    // ViewBillingResearchCodeSearchController enforces _billing r and assembles
-    // the view model with the IchppccodeDao lookup the JSP body used to
-    // perform. Defensive fallback: empty stub if forwarded here without the
-    // canonical action.
-    %>
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>

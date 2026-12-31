@@ -55,14 +55,14 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 /**
- * Privilege-parity tests for the five sibling Ontario billing view actions
+ * Privilege-parity tests for sibling Ontario billing view actions
  * whose access privilege flipped from {@code _team_billing_only} to
  * {@code _billing} (and which gained a {@code loggedInInfo == null} guard)
  * during the *2Action migration. Without these tests, a regression flipping the privilege
  * string back — or removing the null guard — would not fail any existing
  * test.
  *
- * <p>Parameterised across the five actions; each test asserts:
+ * <p>Parameterised across the actions; each test asserts:
  * <ul>
  *   <li>null session → explicit missing-session rejection before privilege checks</li>
  *   <li>missing {@code _billing r} → {@code SecurityException}</li>
@@ -130,20 +130,12 @@ class SiblingViewBillingOnActionPrivilegeUnitTest extends CarlosUnitTestBase {
     Stream<org.junit.jupiter.params.provider.Arguments> actions() {
         return Stream.of(
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewBillingOnMriController",
-                        (Callable<String>) () -> PageRequests.answer(new ViewBillingOnMriController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOnNewReportController",
                         (Callable<String>) () -> PageRequests.answer(new ViewBillingOnNewReportController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ViewBillingOhipSimulationController",
                         (Callable<String>) () -> PageRequests.answer(new ViewBillingOhipSimulationController(mockSecurityInfoManager,
-                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)),
-                org.junit.jupiter.params.provider.Arguments.of(
-                        "ViewOnGenRaController",
-                        (Callable<String>) () -> {
-                            return PageRequests.answer(new ViewOnGenRaController(org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnRaViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
-                        }));
+                                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler.class)), "execute", mockSecurityInfoManager, mockRequest, mockResponse)));
     }
 
     @ParameterizedTest(name = "{0} — sessionless throws SecurityException")

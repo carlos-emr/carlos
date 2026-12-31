@@ -392,16 +392,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                         "_admin.billing",
                         "w"),
-                // Ontario INR Batch Billing (#7154 A8): both generate actions bill the selected rows,
-                // and refuse anything but POST before their submission token is claimed.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
-                        "_billing",
-                        "w"),
                 // Ontario INR record update/delete (#7154 A11): refuses anything but POST after its
                 // privilege check.
                 Arguments.of(
@@ -1480,9 +1470,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
-                    // Ontario INR Batch Billing generate actions (#7154 A8), unconditional mutators above.
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGenerationController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGenerationController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBillController",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController",
