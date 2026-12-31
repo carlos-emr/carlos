@@ -23,7 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.TreeSet;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executor;
 import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
@@ -57,18 +58,18 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.TableSwitchInsnNode;
 import org.objectweb.asm.tree.TryCatchBlockNode;
 import org.objectweb.asm.tree.TypeInsnNode;
-import org.objectweb.asm.tree.VarInsnNode;
 import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.objectweb.asm.tree.analysis.BasicInterpreter;
+import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.Frame;
-import org.objectweb.asm.tree.analysis.SourceInterpreter;
-import org.objectweb.asm.tree.analysis.SourceValue;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcOperations;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.core.simple.SimpleJdbcCallOperations;
 import org.springframework.jdbc.core.simple.SimpleJdbcInsertOperations;
 import org.springframework.jdbc.object.SqlUpdate;
+import org.springframework.scheduling.TaskScheduler;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.interceptor.TransactionAttribute;
@@ -124,13 +125,16 @@ final class StoredWrites {
     private static final Pattern CHANGE = Pattern.compile(
             "(?is)\\s*(insert|update|delete|replace|merge|truncate|call|\\{\\s*call|create|alter|drop|set\\s+statement)\\s.*");
 
+    private static final Set<Class<?>> OTHER_THREADS = Set.of(Thread.class, Executor.class, CompletionStage.class, TaskScheduler.class);
+
     /** Many is any number above one: a second row that a failure can leave out. */
     static final int MANY = 2;
 
     private final CompiledClasses classes;
     private final Predicate<String> isBean;
-    private final AnnotationTransactionAttributeSource declared = new AnnotationTransactionAttributeSource();
+    private final AnnotationTransactionAttributeSource annotations = new AnnotationTransactionAttributeSource();
     private final Map<String, Node> nodes = new HashMap<>();
+    private final Map<MethodNode, Receivers> receivers = new HashMap<>();
     private final Map<String, Optional<Class<?>>> loaded = new HashMap<>();
 
     /**
@@ -139,6 +143,8 @@ final class StoredWrites {
     static final class Node {
         final String self;
         final CompiledClasses.Code code;
+        /** What the method declares about its transaction. Only the proxy of a bean reads it. */
+        final Optional<TransactionAttribute> declared;
         final List<Call> calls = new ArrayList<>();
         final Set<Node> callers = new LinkedHashSet<>();
         /** Whether it stores anything at all. */
@@ -146,9 +152,10 @@ final class StoredWrites {
         /** How often it stores something on one way through the code, each time in a transaction of its own: 0, 1 or MANY. */
         int commits;
 
-        private Node(String self, CompiledClasses.Code code) {
+        private Node(String self, CompiledClasses.Code code, Optional<TransactionAttribute> declared) {
             this.self = self;
             this.code = code;
+            this.declared = declared;
         }
 
         String name() {
@@ -174,11 +181,23 @@ final class StoredWrites {
     /**
      * What a call can reach.
      *
-     * @param plain whether the object is {@code this} or made on the spot, so that annotations of the method have no effect
-     * @param inTransaction whether the call opens a transaction that covers all it does
+     * @param plain whether the call goes to {@code this}, to an object made on the spot or to one fixed implementation, so
+     *         that annotations of the method have no effect
+     * @param wrapped whether this is handed to something that runs it in a transaction
+     * @param elsewhere whether this is handed to another thread, which has no part in the transaction of the caller
      * @param lambda whether this is code written inside the calling method
      */
-    record Target(Node node, boolean plain, boolean inTransaction, boolean lambda) {
+    record Target(Node node, boolean plain, boolean wrapped, boolean elsewhere, boolean lambda) {
+
+        /** What the method declares about its transaction, if a proxy reads it. */
+        Optional<TransactionAttribute> asked() {
+            return plain ? Optional.empty() : node.declared;
+        }
+
+        /** Whether the call opens a transaction that covers all it does. */
+        boolean inTransaction() {
+            return wrapped || asked().filter(StoredWrites::isTransaction).isPresent();
+        }
     }
 
     StoredWrites(CompiledClasses classes, Predicate<String> isBean) {
@@ -188,13 +207,17 @@ final class StoredWrites {
 
     /** The methods that an object of a class has, inherited ones too, with all that they reach. Lambdas belong to the method that they stand in. */
     List<Node> methodsOf(String type) {
+        return methodsOf(type, _ -> true);
+    }
+
+    List<Node> methodsOf(String type, Predicate<MethodNode> wanted) {
         Map<String, CompiledClasses.Code> methods = new LinkedHashMap<>();
         for (String at = type; classes.has(at); at = classes.node(at).superName) {
             ClassNode owner = classes.node(at);
             owner.methods.stream().filter(method -> (method.access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE | Opcodes.ACC_SYNTHETIC)) == 0)
                     .forEach(method -> methods.putIfAbsent(method.name + method.desc, new CompiledClasses.Code(owner, method)));
         }
-        return methods.values().stream().map(code -> node(type, code)).toList();
+        return methods.values().stream().filter(code -> wanted.test(code.method())).map(code -> node(type, code)).toList();
     }
 
     Collection<Node> all() {
@@ -252,7 +275,7 @@ final class StoredWrites {
             return known;
         }
         Deque<Node> open = new ArrayDeque<>();
-        Node wanted = new Node(self, code);
+        Node wanted = new Node(self, code, declared(self, code));
         nodes.put(key, wanted);
         open.add(wanted);
         while (!open.isEmpty()) {
@@ -263,12 +286,12 @@ final class StoredWrites {
                     String name = reached.self() + " " + reached.code().owner().name + "." + reached.code().method().name + reached.code().method().desc;
                     Node target = nodes.get(name);
                     if (target == null) {
-                        target = new Node(reached.self(), reached.code());
+                        target = new Node(reached.self(), reached.code(), declared(reached.self(), reached.code()));
                         nodes.put(name, target);
                         open.add(target);
                     }
                     target.callers.add(next);
-                    targets.add(new Target(target, reached.plain(), reached.inTransaction(), reached.lambda()));
+                    targets.add(new Target(target, reached.plain(), reached.wrapped(), reached.elsewhere(), reached.lambda()));
                 }
                 next.calls.add(new Call(found.at(), found.line(), found.called(), found.stores(), found.repeated(), targets));
             }
@@ -276,7 +299,7 @@ final class StoredWrites {
         return wanted;
     }
 
-    private record Reached(String self, CompiledClasses.Code code, boolean plain, boolean inTransaction, boolean lambda) {
+    private record Reached(String self, CompiledClasses.Code code, boolean plain, boolean wrapped, boolean elsewhere, boolean lambda) {
     }
 
     private record Found(AbstractInsnNode at, int line, String called, boolean stores, boolean repeated, List<Reached> reached) {
@@ -286,14 +309,14 @@ final class StoredWrites {
     private List<Found> found(Node node) {
         List<Found> found = new ArrayList<>();
         MethodNode method = node.code.method();
-        Receivers receivers = new Receivers(node.code);
+        Receivers known = receivers.computeIfAbsent(method, _ -> new Receivers(node.code));
         int line = 0;
         for (AbstractInsnNode at : method.instructions) {
             switch (at) {
                 case LineNumberNode number -> line = number.line;
                 case MethodInsnNode call when !isApart(call.owner, call.name) -> {
                     boolean stores = !classes.has(call.owner) && stores(call.owner, call.name) && !onlySets(call, method);
-                    List<Reached> reached = classes.has(call.owner) ? reached(node, call, receivers) : List.of();
+                    List<Reached> reached = classes.has(call.owner) ? reached(node, call, known) : List.of();
                     if (stores || !reached.isEmpty()) {
                         found.add(new Found(at, line, simple(call.owner) + "." + call.name, stores, false, reached));
                     }
@@ -312,7 +335,7 @@ final class StoredWrites {
         return found;
     }
 
-    private List<Reached> reached(Node caller, MethodInsnNode call, Receivers receivers) {
+    private List<Reached> reached(Node caller, MethodInsnNode call, Receivers known) {
         List<Reached> reached = new ArrayList<>();
         boolean fixed = call.getOpcode() == Opcodes.INVOKESTATIC || call.getOpcode() == Opcodes.INVOKESPECIAL;
         boolean own = classes.is(caller.self, call.owner);
@@ -323,9 +346,7 @@ final class StoredWrites {
                 throw new IllegalStateException(object + " inherits " + call.name + " from a library");
             }
             if (code != null) {
-                boolean plain = !canBeProxied(code) || receivers.isPlain(call, own);
-                boolean inTransaction = !fixed && !plain && isBean.test(object) && opensTransaction(object, code);
-                reached.add(new Reached(object, code, plain, inTransaction, false));
+                reached.add(new Reached(object, code, fixed || !canBeProxied(code) || known.isPlain(call, own), false, false, false));
             }
         }
         return reached;
@@ -340,11 +361,12 @@ final class StoredWrites {
         String called = body.getName().startsWith("lambda$") ? "lambda" : simple(body.getOwner()) + "." + body.getName();
         MethodInsnNode user = userOf(dynamic);
         AbstractInsnNode at = user == null ? dynamic : user;
-        boolean inTransaction = user != null && (is(user.owner, TransactionOperations.class) || runsInTransaction(caller, user));
+        boolean wrapped = user != null && (is(user.owner, TransactionOperations.class) || runsInTransaction(caller, user));
+        boolean elsewhere = user != null && OTHER_THREADS.stream().anyMatch(type -> is(user.owner, type));
         boolean repeated = user != null && (is(user.owner, Iterable.class) || is(user.owner, Map.class) || user.owner.startsWith("java/util/stream/"));
         if (!classes.has(body.getOwner())) {
             boolean stores = stores(body.getOwner(), body.getName());
-            return stores ? Optional.of(new Found(at, line, called, true, repeated && !inTransaction, List.of())) : Optional.empty();
+            return stores ? Optional.of(new Found(at, line, called, true, repeated && !wrapped, List.of())) : Optional.empty();
         }
         List<Reached> reached = new ArrayList<>();
         boolean fixed = body.getTag() == Opcodes.H_INVOKESTATIC || body.getTag() == Opcodes.H_INVOKESPECIAL || body.getTag() == Opcodes.H_NEWINVOKESPECIAL;
@@ -352,12 +374,10 @@ final class StoredWrites {
         for (String object : own ? Set.of(caller.self) : fixed ? Set.of(body.getOwner()) : classes.objectsOf(body.getOwner())) {
             CompiledClasses.Code code = classes.code(fixed ? body.getOwner() : object, body.getName(), body.getDesc());
             if (code != null) {
-                boolean plain = own || !canBeProxied(code);
-                reached.add(new Reached(object, code, plain, inTransaction || !fixed && !plain && isBean.test(object) && opensTransaction(object, code),
-                        body.getName().startsWith("lambda$")));
+                reached.add(new Reached(object, code, fixed || own || !canBeProxied(code), wrapped, elsewhere, body.getName().startsWith("lambda$")));
             }
         }
-        return Optional.of(new Found(at, line, called, false, repeated && !inTransaction, reached));
+        return Optional.of(new Found(at, line, called, false, repeated && !wrapped, reached));
     }
 
     /** The next call that takes an object of the type that the lambda has. */
@@ -380,7 +400,8 @@ final class StoredWrites {
         Set<String> objects = user.getOpcode() == Opcodes.INVOKESTATIC || object.equals(caller.self) ? Set.of(object) : classes.objectsOf(object);
         return !objects.isEmpty() && objects.stream().allMatch(one -> {
             CompiledClasses.Code code = classes.code(one, user.name, user.desc);
-            return code != null && (opensTransaction(one, code) && isBean.test(one) && !one.equals(caller.self) || usesTemplate(code.method(), new HashSet<>()));
+            return code != null && (!one.equals(caller.self) && declared(one, code).filter(StoredWrites::isTransaction).isPresent()
+                    || usesTemplate(code.method(), new HashSet<>()));
         });
     }
 
@@ -411,19 +432,23 @@ final class StoredWrites {
     /** The methods that a library calls on an object that it is given, such as {@code run} or {@code doInTransaction}. */
     private List<Reached> calledByLibraries(String type) {
         List<Reached> reached = new ArrayList<>();
-        for (String above : classes.supertypes(type)) {
-            Class<?> library = classes.has(above) ? null : load(above).orElse(null);
-            if (library != null && (library == Thread.class || library == TransactionSynchronization.class || isFunctional(library))) {
-                boolean inTransaction = TransactionCallback.class.isAssignableFrom(library);
+        for (Class<?> library : librariesAbove(type)) {
+            if (library == Thread.class || library == TransactionSynchronization.class || isFunctional(library)) {
+                boolean wrapped = TransactionCallback.class.isAssignableFrom(library);
                 for (Method offered : library.getMethods()) {
                     CompiledClasses.Code code = classes.code(type, offered.getName(), Type.getMethodDescriptor(offered));
                     if (code != null) {
-                        reached.add(new Reached(type, code, true, inTransaction, true));
+                        reached.add(new Reached(type, code, true, wrapped, false, true));
                     }
                 }
             }
         }
         return reached;
+    }
+
+    /** The types of libraries that a class is made from. */
+    List<Class<?>> librariesAbove(String type) {
+        return classes.supertypes(type).stream().filter(above -> !classes.has(above)).<Class<?>>flatMap(above -> load(above).stream()).toList();
     }
 
     private static boolean isFunctional(Class<?> type) {
@@ -434,8 +459,8 @@ final class StoredWrites {
         return (code.method().access & (Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL)) == 0;
     }
 
-    private boolean opensTransaction(String object, CompiledClasses.Code code) {
-        return attribute(object, code).filter(StoredWrites::isTransaction).isPresent();
+    private Optional<TransactionAttribute> declared(String object, CompiledClasses.Code code) {
+        return isBean.test(object) && canBeProxied(code) ? attribute(object, code) : Optional.empty();
     }
 
     /** The transaction that a method asks for, if it asks for one. */
@@ -454,7 +479,7 @@ final class StoredWrites {
         Class<?> type = load(object).orElseThrow();
         return load(code.owner().name).flatMap(owner -> Arrays.stream(owner.getDeclaredMethods())
                         .filter(method -> method.getName().equals(code.method().name) && Type.getMethodDescriptor(method).equals(code.method().desc)).findFirst())
-                .map(method -> declared.getTransactionAttribute(method, type));
+                .map(method -> annotations.getTransactionAttribute(method, type));
     }
 
     private static boolean isApart(String type, String method) {
@@ -508,22 +533,14 @@ final class StoredWrites {
     private static final class Receivers {
 
         private final CompiledClasses.Code code;
-        private Frame<SourceValue>[] frames;
+        private Set<AbstractInsnNode> plain;
 
         Receivers(CompiledClasses.Code code) {
             this.code = code;
         }
 
         boolean isPlain(MethodInsnNode call, boolean own) {
-            if (!own && !makes(call.owner)) {
-                return false;
-            }
-            Frame<SourceValue> frame = frames()[code.method().instructions.indexOf(call)];
-            if (frame == null) {
-                return false;
-            }
-            SourceValue receiver = frame.getStack(frame.getStackSize() - Type.getArgumentTypes(call.desc).length - 1);
-            return receiver.insns.stream().anyMatch(origin -> origin == Origins.THIS || origin.getOpcode() == Opcodes.NEW);
+            return (own || makes(call.owner)) && plain().contains(call);
         }
 
         private boolean makes(String type) {
@@ -535,40 +552,52 @@ final class StoredWrites {
             return false;
         }
 
-        private Frame<SourceValue>[] frames() {
-            if (frames == null) {
+        private Set<AbstractInsnNode> plain() {
+            if (plain == null) {
+                plain = new HashSet<>();
                 try {
-                    frames = new Analyzer<>(new Origins()).analyze(code.owner().name, code.method());
+                    Frame<BasicValue>[] frames = new Analyzer<>(new Origins()).analyze(code.owner().name, code.method());
+                    for (int i = 0; i < frames.length; i++) {
+                        if (frames[i] != null && code.method().instructions.get(i) instanceof MethodInsnNode call && call.getOpcode() != Opcodes.INVOKESTATIC
+                                && frames[i].getStack(frames[i].getStackSize() - Type.getArgumentTypes(call.desc).length - 1) == Origins.PLAIN) {
+                            plain.add(call);
+                        }
+                    }
                 } catch (AnalyzerException failure) {
                     throw new IllegalStateException(code.owner().name + "." + code.method().name, failure);
                 }
             }
-            return frames;
+            return plain;
         }
     }
 
-    /** Keeps the instruction that an object comes from while it goes through variables and casts. */
-    private static final class Origins extends SourceInterpreter {
+    /** Tells {@code this} and what was made on the spot from all other objects while they go through variables and casts. */
+    private static final class Origins extends BasicInterpreter {
 
-        private static final AbstractInsnNode THIS = new VarInsnNode(Opcodes.ALOAD, 0);
+        private static final BasicValue PLAIN = new BasicValue(Type.getObjectType("this or new"));
 
         Origins() {
             super(Opcodes.ASM9);
         }
 
         @Override
-        public SourceValue newParameterValue(boolean instance, int local, Type type) {
-            return instance && local == 0 ? new SourceValue(1, THIS) : super.newParameterValue(instance, local, type);
+        public BasicValue newParameterValue(boolean instance, int local, Type type) {
+            return instance && local == 0 ? PLAIN : super.newParameterValue(instance, local, type);
         }
 
         @Override
-        public SourceValue copyOperation(AbstractInsnNode instruction, SourceValue value) {
-            return value;
+        public BasicValue newOperation(AbstractInsnNode instruction) throws AnalyzerException {
+            return instruction.getOpcode() == Opcodes.NEW ? PLAIN : super.newOperation(instruction);
         }
 
         @Override
-        public SourceValue unaryOperation(AbstractInsnNode instruction, SourceValue value) {
+        public BasicValue unaryOperation(AbstractInsnNode instruction, BasicValue value) throws AnalyzerException {
             return instruction.getOpcode() == Opcodes.CHECKCAST ? value : super.unaryOperation(instruction, value);
+        }
+
+        @Override
+        public BasicValue merge(BasicValue one, BasicValue other) {
+            return one == PLAIN || other == PLAIN ? PLAIN : super.merge(one, other);
         }
     }
 

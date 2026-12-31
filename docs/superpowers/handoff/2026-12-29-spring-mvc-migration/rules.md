@@ -159,7 +159,7 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - Adapt an old test, never weaken it. One reason to fail for each test. Shared builders instead of copies.
 - For each portion run its own tests and these:
   `PageRouteTableUnitTest PageDataUnitTest PageControllerWiringUnitTest PageControllerConstructionUnitTest PageControllerUsersUnitTest
-  MovedOperationsUnitTest ReturnedOutcomesUnitTest ControllerStateUnitTest ControllerWritesUnitTest BeanLookupsUnitTest DeclaredRightsUnitTest PageRoutesUnitTest
+  MovedOperationsUnitTest ReturnedOutcomesUnitTest ControllerStateUnitTest ControllerWritesUnitTest TransactionDemandsUnitTest BeanLookupsUnitTest DeclaredRightsUnitTest PageRoutesUnitTest
   MutatorActionGetRejectionContractUnitTest HttpMethodGuardFilterUnitTest JspOutputEncodingPolicyUnitTest JspMessageListEncodingPolicyUnitTest`,
   Checkstyle, and the Node tests that name a changed file.
 - **A portion that changes a page, a form or a script runs its Playwright checks against a server** (`scripts/playwright-suite.json` names them). `node --check` proves only the
