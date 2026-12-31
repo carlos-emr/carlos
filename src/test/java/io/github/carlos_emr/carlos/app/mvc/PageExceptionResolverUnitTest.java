@@ -31,7 +31,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
-import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExceptionResolver;
 
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
@@ -86,9 +85,10 @@ class PageExceptionResolverUnitTest {
 
     /** Has a method for exceptions that fails as well. */
     @PageController
+    @PublicPage
     public static class FailingTwice {
 
-        @RequestMapping("/failingTwice")
+        @GetOrPostMapping("/failingTwice")
         public String fail() throws Exception {
             throw failure;
         }
