@@ -671,7 +671,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should block GET with a method value that starts with a mutator verb")
         void shouldBlock_forGetWithCompoundMutatorMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
@@ -699,7 +699,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should pass through GET with a method value that does not start with a mutator verb")
         void shouldPassThrough_forGetWithReadMethod(String method) throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn(method);
 
             filter.doFilter(request, response, chain);
@@ -712,7 +712,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should pass through POST with a compound mutator method")
         void shouldPassThrough_forPostWithCompoundMutatorMethod() throws Exception {
             when(request.getMethod()).thenReturn("POST");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn("saveRxPageSize");
 
             filter.doFilter(request, response, chain);
@@ -725,7 +725,7 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should label the refusal of a compound method name in its one log line")
         void shouldLabelRefusal_forCompoundMutatorMethod() throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/setProviderStaleDate");
+            when(request.getRequestURI()).thenReturn("/carlos/example/Preferences");
             when(request.getParameter("method")).thenReturn("saveRxPageSize");
 
             try (LogCapture logs = LogCapture.forLogger(HttpMethodGuardFilter.class)) {
@@ -733,7 +733,7 @@ class HttpMethodGuardFilterUnitTest {
 
                 assertThat(logs.messages()).hasSize(1);
                 assertThat(logs.messages().get(0))
-                        .contains("/setProviderStaleDate?method=saveRxPageSize")
+                        .contains("/example/Preferences?method=saveRxPageSize")
                         .contains("(compound method name)");
             }
         }
