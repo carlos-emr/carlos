@@ -38,12 +38,11 @@ test('a read-only profile can verify DrugRef without a prescribing form', async 
 test('prescribing actions resolve to their own pages, with a separate PDF endpoint', () => {
     const webXml = read(path.join(web, 'WEB-INF/web.xml'));
     assert.match(webXml, /<filter-name>CarlosRxFilter<\/filter-name>\s*<url-pattern>\/carlosrx\/\*/);
-    assert.match(webXml, /<url-pattern>\/carlosrx\/createcustomedpdf<\/url-pattern>/);
     const mapped = new Set(routes.map(route => route.address));
     assert.ok(mapped.size >= 72, mapped.size + ' addresses');
     for (const route of ['prescribe', 'allergies', 'writeScriptSaveAllDrugs', 'rePrescribeSelected', 'favoriteGroups',
         'ViewListDrugs', 'viewScript', 'viewScriptWithStamp', 'reprintPrescription', 'saveDigitalSignature',
-        'managePharmacy']) {
+        'managePharmacy', 'createcustomedpdf']) {
         assert.ok(mapped.has('/carlosrx/' + route), route);
     }
     // The unavailable-chart notice is the only shared Rx page (#7850).
