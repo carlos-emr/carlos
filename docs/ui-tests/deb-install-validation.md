@@ -1110,7 +1110,8 @@ it does not approve omitted content to obtain a PDF.
 > which is how a table with no marker column such as `form_boolean_value`, `formRourke2020`,
 > `providerLabRoutingLock`, `patientLabRouting` or `measurementsExt` is covered) and each that has
 > fewer (`rows removed`: a check deleted rows it did not own). Only tables that grow on every run by
-> design (`log`, `hash_audit`, listed with their reasons in `scripts/lib/residue-audit.js`) are exempt
+> design (`log`, `hash_audit` and the CDS export ledger `cds_export_run`, `cds_export_attempt` and
+> `cds_export_event`, listed with their reasons in `scripts/lib/residue-audit.js`) are exempt
 > from `rows added`, and the audit says how many rows they gained; nothing is exempt from `rows
 > removed`. The count is net, so a delete and an insert in one table cancel out. It prints
 > `residue: <table> <count>` (never a row; `<count> (rows added)` or `<count> (rows removed)` for the
