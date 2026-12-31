@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoPersister.SavedPhotoDto;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpSession;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -66,6 +67,7 @@ class ChartSpacePhotoControllerUnitTest {
 
     private static final String SESSION_KEY = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String ADDRESS = "/encounter/chartspace/photo";
 
     private PageServletFixture pages;
     private MockHttpServletRequest request;
@@ -91,7 +93,7 @@ class ChartSpacePhotoControllerUnitTest {
         when(persister.patientExists(any(), anyInt())).thenReturn(true);
         action = new ChartSpacePhotoController(new ChartSpaceRequestValidator(security, caseManagement), security, persister);
         pages = PageServletFixture.with(security, ChartSpacePhotoController.class, () -> action);
-        request = pages.signedIn("POST", "/encounter/chartspace/photo");
+        request = pages.signedIn("POST", ADDRESS);
         request.getSession().setAttribute(SESSION_KEY, info);
         choose(ChartSpacePhotoPersisterUnitTest.JPEG);
     }
@@ -141,8 +143,12 @@ class ChartSpacePhotoControllerUnitTest {
         assertThat(body.get("description").asText()).isEqualTo("Photo 2026-12-07 10:00");
     }
 
+    /** Sends the photo in a new request of the same browser: the content of a request can be read only once. */
     private void submit(String uploadId) throws Exception {
-        request.removeHeader("X-ChartSpace-Upload");
+        HttpSession session = request.getSession();
+        request = pages.request("POST", ADDRESS);
+        request.setSession(session);
+        choose(ChartSpacePhotoPersisterUnitTest.JPEG);
         request.addHeader("X-ChartSpace-Upload", uploadId);
         send();
     }

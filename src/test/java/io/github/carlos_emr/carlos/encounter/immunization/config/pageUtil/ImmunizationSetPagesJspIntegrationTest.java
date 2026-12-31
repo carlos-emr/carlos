@@ -89,6 +89,7 @@ class ImmunizationSetPagesJspIntegrationTest {
         set.setCreateDate(new Date(0));
         reset(SETS);
         when(SETS.find(41)).thenAnswer(call -> set);
+        when(SETS.find((Object) 41)).thenAnswer(call -> set);
         when(SETS.findByArchived(anyInt(), anyBoolean())).thenAnswer(call ->
                 set.getArchived() == (int) call.getArgument(0) ? List.of(set) : List.of());
     }

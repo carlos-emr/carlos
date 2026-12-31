@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pa
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -66,7 +65,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         stored.setServiceId(53);
         stored.setServiceDesc("FAKE Cardiology");
         stored.setActive(ConsultationServiceDao.ACTIVE);
-        when(services.find(53)).thenReturn(stored);
+        when(services.find((Object) 53)).thenReturn(stored);
         when(services.findForUpdate(53)).thenReturn(stored);
         ServiceSpecialists assignment = new ServiceSpecialists();
         assignment.setId(new ServiceSpecialistsPK(53, 9000));
@@ -296,7 +295,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(pages.signedIn("GET", "/encounter/ShowAllServices")).getStatus()).isEqualTo(403);
 
-        verify(services, never()).find(anyInt());
+        verifyNoInteractions(services, assignments);
     }
 
     private MockHttpSession session = new MockHttpSession();
