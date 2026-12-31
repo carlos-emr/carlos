@@ -934,7 +934,7 @@
 /hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#execute	sign-in	-
 /index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#index	public	success=view:/WEB-INF/jsp/login/index.jsp
 /issueAdmin	GET,POST	io.github.carlos_emr.carlos.www.IssueAdminController#execute	right:_admin,_admin.issueEditor:r	edit=view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
-/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#execute	right:_lab:r on-failure:error	error=view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
+/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#print	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 /lab/CA/ALL/RemoveLabLabel	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController#removeLabel	right:_lab:w	-
 /lab/CA/ALL/UnlinkDemographic	POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController#execute	right:_lab:u	-
 /lab/CA/ALL/ViewInsideLabUpload	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController#show	right:_lab:w	view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp

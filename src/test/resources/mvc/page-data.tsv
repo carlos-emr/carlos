@@ -181,6 +181,7 @@ io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController	fhir
 io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController	clientId:String enabled:boolean	-
 io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController	kid:String	-
 io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController	importFiles:List otherType:String type:String	-
+io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController	providerNo:String segmentID:String	-
 io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController	providerNo:String providerNums:List recipient:String status:String	-
 io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController	accession:String billingNo:String cc:String dob:String firstname:String hin:String id:String labname:String lastname:String pFirstname:String pLastname:String phone:String requestedOn:String sex:String submission:String testCount:String	-
 io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController	labNo:Integer label:String	-
