@@ -1218,7 +1218,9 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/appointment/appointmenteditrepeatbooking", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/demographic/ViewDemographicAddARecordHtm", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/tickler/ViewAddTickler", ("ticklerMessage",), ()),
-        ("/carlos/lab/CA/ALL/createLabLabel", ("label",), ()),
+        *[(f"/carlos/{route}", ("label",), ()) for route in (
+            "lab/CA/ALL/createLabLabel", "oscarMDS/UpdateStatus", "oscarMDS/AddReportComment", "oscarMDS/RunMacro",
+            "lab/CA/ALL/PrintPDF")],
         ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", ("comments",), ()),
         ("/carlos/demographic/Contact", ("contact.note", "pcontact.note"), ()),
         ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),

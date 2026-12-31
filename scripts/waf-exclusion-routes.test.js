@@ -963,7 +963,7 @@ const ADDRESSES_READ_BY_HAND = new Map([
   // Back to the page that opened the search: an appointment, a tickler or a new patient.
   ['demographic/demographicsearch2apptresults.jsp', ['"<carlos:encode value=\'<%= originalpage %>\' context="javaScript"/>"']],
   ['form/formlabreq07.jsp', ['"${formAction}"']], // <c:url value="form/formname">
-  // acknowledgeForm_<segment>: comment (rule 1120).
+  // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
   ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
   ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],
   // The address of serviceform itself.

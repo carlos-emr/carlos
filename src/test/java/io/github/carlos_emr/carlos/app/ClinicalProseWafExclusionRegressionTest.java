@@ -241,7 +241,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1158", "/carlos/demographic/ViewDemographicAddARecordHtm", "POST",
                         List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1159", "/carlos/tickler/ViewAddTickler", "POST", List.of("ticklerMessage")),
-                Arguments.of("1160", "/carlos/lab/CA/ALL/createLabLabel", "POST", List.of("label")),
+                Arguments.of("1160", "/carlos/(?:lab/CA/ALL/createLabLabel|oscarMDS/UpdateStatus|oscarMDS/AddReportComment|"
+                        + "oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)", "POST", List.of("label")),
                 Arguments.of("1161", "/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", "POST", List.of("comments")),
                 Arguments.of("1162", "/carlos/demographic/Contact", "POST", List.of("contact.note", "pcontact.note")),
                 Arguments.of("1163", "/carlos/billing/CA/BC/UpdateBilling", "POST", List.of("messageNotes")),
