@@ -82,7 +82,7 @@ old version.
 
 | No. | Before | Now |
 |---|---|---|
-| 1 | On 43 addresses, a number that CARLOS could not read, or two different numbers for the same field, led to "page not found" or to the error page. On an English page `12,5` was taken as 125 | The page names the field, or the request is refused with 400. `12,5` is not a number in English. In French, any kind of space may separate the thousands |
+| 1 | On 43 addresses, a number that CARLOS could not read, or two different numbers for the same field, led to "page not found" or to the error page. On an English page `12,5` was taken as 125 | The page names the field, or the request is refused with 400. `12,5` is not a number in English, and `1E3` is none in any language. In French, any kind of space may separate the thousands |
 | 2 | An eForm that sends its data as `multipart/form-data` stored every value twice | Every value is stored once |
 | 3 | When a file was refused while an MCEDT upload was being changed, the user saw "page not found" | The page comes back with the reason |
 | 4 | Some reasons for a refused upload were only in English, and one showed the characters `{0}` | CARLOS has its own texts for them in all five languages |

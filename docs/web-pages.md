@@ -201,7 +201,7 @@ contains an entity: a sender could then also set what the page does not show.
 | `String` | The text as it was sent. Several texts of one name are joined with `", "` | `null` |
 | `String[]`, `List<String>` | Every text of that name. A comma does not divide a text | `null` |
 | `boolean`, `Boolean` | True for `true` in any case, otherwise false. A box to tick needs `value="true"` | `false`, `null` |
-| `Integer`, `Long`, `BigDecimal` | A number as it is written in the user's language, with or without grouping | `null` |
+| `Integer`, `Long`, `BigDecimal` | A number as it is written in the user's language, with or without grouping. It has no exponent and at most 64 characters | `null` |
 | An enum | The constant with that name | `null` |
 | `List` of `Boolean`, `Integer`, `Long`, `BigDecimal` or an enum | Each text of that name, read as one such value | `null` |
 | `MultipartFile`, `List<MultipartFile>` | [The uploaded files](#uploads) | `null` |

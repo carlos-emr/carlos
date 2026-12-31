@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -20,10 +21,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
  * Compares {@link FormValues} with what the pages did before they moved to Spring MVC. The cases
@@ -99,6 +102,42 @@ class FormValuesUnitTest {
     void shouldRefuseText_whenItIsNoFiniteNumber(String text) {
         assertThat(List.of(Integer.class, Long.class, BigInteger.class, BigDecimal.class, int.class))
                 .allSatisfy(type -> assertThat(read(type, new String[] {text}, Locale.ENGLISH)).isEqualTo("refused"));
+    }
+
+    /** Nine characters are enough to write a number that fills the memory once somebody writes it out. */
+    @ParameterizedTest
+    @CsvSource({"en, 1E3", "en, 1000E-2", "en, 0E-10", "en, 1E99999999", "en, 1E-99999999", "en, -1E99999999",
+            "en-CA, 1.5E1", "fr-CA, 1E3", "fr, '1,5E1'", "sv, 1\u00D710^3"})
+    @DisplayName("should refuse a number with an exponent in every language")
+    void shouldRefuseNumber_withExponent(String language, String text) {
+        assertThat(List.of(Integer.class, Long.class, BigInteger.class, BigDecimal.class, int.class))
+                .allSatisfy(type -> assertThat(read(type, new String[] {text}, Locale.forLanguageTag(language)))
+                        .isEqualTo("refused"));
+    }
+
+    @Test
+    @DisplayName("should refuse a number of a million digits at once")
+    void shouldRefuseNumber_whenItHasTooManyDigits() {
+        String[] digits = {"7".repeat(1_000_000)};
+        String[] zeros = {"0".repeat(1_000_000)};
+
+        // To read them as a number takes far longer than a minute.
+        assertTimeoutPreemptively(Duration.ofSeconds(20), () -> assertThat(List.of(Integer.class, Long.class,
+                BigInteger.class, BigDecimal.class)).allSatisfy(type -> {
+                    assertThat(read(type, digits, Locale.ENGLISH)).isEqualTo("refused");
+                    assertThat(read(type, zeros, Locale.ENGLISH)).isEqualTo("refused");
+                }));
+    }
+
+    @Test
+    @DisplayName("should read a number of 64 characters and refuse one of 65")
+    void shouldReadNumber_upToLongestOne() {
+        String longest = "7".repeat(64);
+
+        assertThat(List.of(BigInteger.class, BigDecimal.class)).allSatisfy(type -> {
+            assertThat(read(type, new String[] {"  " + longest + "  "}, Locale.ENGLISH)).isEqualTo(longest);
+            assertThat(read(type, new String[] {longest + "7"}, Locale.ENGLISH)).isEqualTo("refused");
+        });
     }
 
     @Test
