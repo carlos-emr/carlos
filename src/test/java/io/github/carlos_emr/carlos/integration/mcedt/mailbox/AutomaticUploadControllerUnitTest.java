@@ -155,7 +155,8 @@ class AutomaticUploadControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(upload()).containsExactly(State.SUBMITTED, State.WAITING);
 
-        assertThat(messages.errors()).singleElement().asString().contains("Synthetic failure");
+        assertThat(messages.errors()).singleElement().asString()
+                .contains("An unexpected error occurred.").doesNotContain("Synthetic failure");
         assertThat(run().getCurrent()).as("the page asks for no further step").isNull();
         assertThat(run().isFinished()).isFalse();
     }

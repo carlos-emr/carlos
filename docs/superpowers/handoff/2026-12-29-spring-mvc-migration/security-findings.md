@@ -317,9 +317,9 @@ For the owner, not for the repository (rule 14 of `modules/ANSWERS.md`). Read in
    the comparison. Then look at every other caller of a method with `Propagation.MANDATORY` for the same gap: not done yet.
 2. MCEDT, automatic upload and download (`/mcedt/autoUpload`, `/mcedt/kaiautodl`): the start asks for `_admin.billing` read only, and the start of the upload copies claim files into the outbox. Each step that sends or fetches a file asks
    for write. Left as it was, on decision.
-3. MCEDT, update of a file in the older interface: storing the file, sending it and discarding it ask for `_admin.billing` write at the address, before a file is stored. In a commit that no test has run yet (`wip`).
+3. MCEDT, update of a file in the older interface: storing the file, sending it and discarding it ask for `_admin.billing` write at the address, before a file is stored.
    Before it, a user with read only had the file stored on the server's disk although the operation was refused, and got the page (200) when the file was empty. Release 2026.08 has this.
-4. MCEDT pages show the text of any exception, also host names and texts of the connection. The repair is a draft (`mcedt-final/McedtMessageCreator.java`): texts of the Ministry stay, everything else becomes one sentence with the incident number.
+4. MCEDT pages showed the text of any exception, also host names and texts of the connection. Repaired (integration-15): texts of the Ministry stay, everything else is one sentence with the incident number.
 5. `/olis/pdf` prints a free text `payload` as an OLIS report. No page sends it; the branch goes with the OLIS part (decided, not done).
 6. `/oneId/callback` and `/oneId/callbackContinue` refuse HEAD themselves, because a HEAD would use up the state that is good for one time. `@GetMapping` answers HEAD too: the check and its test have to stay when the classes are divided.
 

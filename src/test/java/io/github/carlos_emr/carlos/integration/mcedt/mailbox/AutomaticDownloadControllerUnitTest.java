@@ -137,7 +137,8 @@ class AutomaticDownloadControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(inboxFiles()).containsExactly("FAKE100.txt");
         // The page of each step is replaced at once by the next, so the last one still has to say it.
-        assertThat(last.errors()).singleElement().asString().contains(SECOND_NUMBER, "FAKE service failure");
+        assertThat(last.errors()).singleElement().asString()
+                .contains(SECOND_NUMBER, "An unexpected error occurred.").doesNotContain("FAKE service failure");
 
         mailboxes.get(SECOND_NUMBER).failsOnPage(0);
         assertThat(openAndDownloadAll().errors()).isEmpty();

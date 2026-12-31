@@ -103,7 +103,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"missing, ''", "refused, Synthetic refusal", "failed, Synthetic transport failure"})
+    @CsvSource({"missing, ''", "refused, Synthetic refusal", "failed, An unexpected error occurred."})
     void shouldShowNoFilesOfAnEarlierList_whenTheMinistrySendsNone(String answer, String reason) throws Exception {
         when(service.list(null, ResourceStatus.DOWNLOADABLE, BigInteger.ONE)).thenReturn(reply(1, file()));
         open(1);
@@ -118,7 +118,7 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
                 refused.getData().add(row);
                 listing.thenReturn(refused);
             }
-            case "failed" -> listing.thenThrow(new IllegalStateException(reason));
+            case "failed" -> listing.thenThrow(new IllegalStateException("Synthetic transport failure"));
             default -> listing.thenReturn(null);
         }
 
@@ -126,8 +126,8 @@ class DownloadControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(listed.files()).isEmpty();
         assertThat(listed.pages()).isZero();
-        assertThat(messages.errors()).containsExactlyElementsOf(
-                reason.isEmpty() ? List.of() : List.of("Unable to load resource list: " + reason));
+        assertThat(messages.errors()).hasSize(reason.isEmpty() ? 0 : 1).allSatisfy(error -> assertThat(error)
+                .startsWith("Unable to load resource list: " + reason).doesNotContain("Synthetic transport failure"));
     }
 
     @Test

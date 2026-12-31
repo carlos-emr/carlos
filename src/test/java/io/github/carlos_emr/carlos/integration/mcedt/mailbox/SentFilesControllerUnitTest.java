@@ -118,7 +118,8 @@ class SentFilesControllerUnitTest extends CarlosUnitTestBase {
 
         new SentFilesController().submit(request, SHOWN, model, messages);
 
-        assertThat(messages.errors()).singleElement().asString().contains("Synthetic failure");
+        assertThat(messages.errors()).singleElement().asString()
+                .contains("An unexpected error occurred.").doesNotContain("Synthetic failure");
         assertThat(shownFilter()).isEqualTo(SHOWN);
     }
 

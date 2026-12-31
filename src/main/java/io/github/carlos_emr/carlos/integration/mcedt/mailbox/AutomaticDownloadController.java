@@ -83,7 +83,7 @@ public class AutomaticDownloadController {
                 files.addAll(newFiles(request, serviceId, messages));
             } catch (Exception e) {
                 errors.add(messages.text("resourceAction.getResourceList.serviceFault", serviceId,
-                        McedtMessageCreator.reason(e)));
+                        McedtMessageCreator.reason(messages, e)));
             }
         }
         files.sort(Comparator.comparing(MailboxFile::id));
@@ -158,7 +158,7 @@ public class AutomaticDownloadController {
             // silently re-downloads files already fetched, so the run reports failure instead.
             MailboxCheckpoint.advance(current.serviceId(), current.id());
         } catch (Exception e) {
-            download.stop(messages.text("resourceAction.download.fault", McedtMessageCreator.reason(e)));
+            download.stop(messages.text("resourceAction.download.fault", McedtMessageCreator.reason(messages, e)));
         }
     }
 

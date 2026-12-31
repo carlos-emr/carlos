@@ -76,7 +76,10 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             assertThat(DelegateFactory.accountPassword(row, props)).isEqualTo("{ENC}legacy");
             row.setValue(UserProperty.MCEDT_PASSWORD_PREFIX + "{ENC}invalid");
             assertThatThrownBy(() -> DelegateFactory.accountPassword(row, props))
-                    .isInstanceOf(IllegalStateException.class);
+                    .as("the page shows what is wrong").isInstanceOf(McedtNoticeException.class);
+            when(props.getProperty("mcedt.service.id")).thenReturn(" ");
+            assertThatThrownBy(DelegateFactory::getEDTDelegateInstance)
+                    .isInstanceOf(McedtNoticeException.class).hasMessage("MCEDT service ID is missing");
         } finally {
             DelegateFactory.setUserPropertyDAO(original);
             ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", previousKey);

@@ -53,6 +53,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Tests: `UpdateControllerUnitTest`.
 - integration-11 "Remove selected" with nothing ticked (`/mcedt/uploadsRemoveSelected`). Before: 500. Now: the page. Tests: `UploadControllerUnitTest`.
 
+## MCEDT, both interfaces
+
+- integration-15 Text of a failure on the MCEDT pages. Before: the text of any exception stood on the page, also the names of hosts and the texts of a broken connection. Now: an answer of the Ministry and the texts of CARLOS stand
+  there as before. For everything else the page says "An unexpected error occurred" with a reference number, and the log has the failure under the same number, without its text. Tests: `McedtMessageCreatorUnitTest`, `DelegateFactoryUnitTest`.
+
 ## HRM administration (written, no test has run yet)
 
 - integration-12 Category that is gone (`/admin/SaveHrmCategory`). Before: it silently came back as a new category. Now: "Selected HRM category was not found". Tests: `HrmCategoryServiceUnitTest`, `HrmCategoryControllerUnitTest`.
