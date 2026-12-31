@@ -203,6 +203,7 @@
     String creator = (String) session.getAttribute("user");
     ArrayList doctypes = EDocUtil.getActiveDocTypes("demographic");
     EDoc curdoc = EDocUtil.getDoc(documentNo);
+    pageContext.setAttribute("documentType", StringUtils.stripToEmpty(curdoc.getType()));
     if (StringUtils.isNotBlank(curdoc.getType()) && !doctypes.contains(curdoc.getType())) {
         // The save posts the selected type, so a type that is no longer offered must stay selectable here.
         doctypes.add(curdoc.getType());
@@ -535,9 +536,10 @@
                                                                     docFiledQueues.contains(queueId) ? "disabled" : "";
                                                         %>
 
+        <fmt:message key="global.Document" var="documentLabel"/>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="mainEchart_<%=docId%>"
                value=" <fmt:message key="oscarMDS.segmentDisplay.btnEChart"/> "
-               onClick="popupPatient(710, 1024,'${pageContext.servletContext.contextPath}/encounter/IncomingEncounter?reason=<fmt:message key="oscarMDS.segmentDisplay.labResults"/>&curDate=<%=currentDate%>&appointmentNo=&appointmentDate=&startTime=&status=&demographicNo=', 'encounter', '<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>')" <%=btnDisabled %>>
+               onClick="popupPatient(710, 1024,'${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/encounter/IncomingEncounter?reason=${carlos:forUriComponent(empty documentType ? documentLabel : documentType)}&amp;curDate=<%=currentDate%>&amp;appointmentNo=&amp;appointmentDate=&amp;startTime=&amp;status=&amp;demographicNo=', 'encounter', '<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>')" <%=btnDisabled %>>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="mainMaster_<%=docId%>" value=" <fmt:message key="oscarMDS.segmentDisplay.btnMaster"/>"
                onClick="popupPatient(710,1024,'${pageContext.servletContext.contextPath}/demographic/DemographicEdit?demographic_no=','master','<carlos:encode value='<%= docId %>' context="javaScriptAttribute"/>')" <%=btnDisabled %>>
         <input type="button" class="btn btn-outline-secondary btn-sm" id="mainApptHistory_<%=docId%>"
