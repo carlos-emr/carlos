@@ -26,9 +26,11 @@ import io.github.carlos_emr.carlos.utility.LogSafe;
  * Uses what browsers offer against attacks that start on another web site.
  *
  * <p>A browser says in its {@code Sec-Fetch-*} headers where a request comes from. A request from
- * another site is refused before the controller runs, unless the user followed a plain link: that is
- * a GET that opens a page of its own. A client that sends no such headers is not a browser of today
- * and is left to the other checks.</p>
+ * another site is refused before the controller runs, unless it is a GET that opens a page, as a plain
+ * link does. In a frame of another site the browser does not show that page, because of the
+ * {@code frame-ancestors} of {@code ResponseDefaultsFilter}. Another host or port of the clinic's own
+ * domain is the same site for a browser: what it posts is left to the CSRF token. A client that sends
+ * no such headers is not a browser of today and is left to the other checks.</p>
  *
  * <p>The two report-only headers do not block anything. They let a developer see in the browser's
  * console what a stricter policy would block.</p>
@@ -39,6 +41,7 @@ final class BrowserPolicyInterceptor implements HandlerInterceptor {
 
     private static final Logger LOGGER = LogManager.getLogger(BrowserPolicyInterceptor.class);
     private static final String DEPENDS_ON = "Sec-Fetch-Dest,Sec-Fetch-Mode,Sec-Fetch-Site,Sec-Fetch-User";
+    private static final String CONTENT_POLICY = "Content-Security-Policy-Report-Only";
     private static final SecureRandom RANDOM = new SecureRandom();
 
     private final PageHandlerMapping mapping;
@@ -54,12 +57,12 @@ final class BrowserPolicyInterceptor implements HandlerInterceptor {
             return true;
         }
         response.setHeader("Vary", DEPENDS_ON);
+        // Not later: the container takes no header after an error or after a page to which the handler forwards itself.
+        reportOnly(request, response);
         if (isWelcome(request)) {
             return true;
         }
         LOGGER.warn("Refused a request to {} that another web site sent", LogSafe.sanitize(PagePath.of(request)));
-        // Before sendError: the container takes no header after it.
-        reportOnly(request, response);
         response.sendError(HttpServletResponse.SC_FORBIDDEN);
         return false;
     }
@@ -78,6 +81,7 @@ final class BrowserPolicyInterceptor implements HandlerInterceptor {
                 && !Strings.CI.equalsAny(request.getHeader("Sec-Fetch-Dest"), "embed", "object");
     }
 
+    /** Completes the headers for a handler that has begun the session, as a sign-in does. */
     @Override
     public void postHandle(HttpServletRequest request, HttpServletResponse response, Object handler,
                            ModelAndView answer) {
@@ -88,10 +92,10 @@ final class BrowserPolicyInterceptor implements HandlerInterceptor {
 
     static void reportOnly(HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cross-Origin-Embedder-Policy-Report-Only", "require-corp");
-        if (request.getSession(false) != null) {
+        if (request.getSession(false) != null && !response.containsHeader(CONTENT_POLICY)) {
             byte[] nonce = new byte[18];
             RANDOM.nextBytes(nonce);
-            response.setHeader("Content-Security-Policy-Report-Only", "object-src 'none'; script-src 'nonce-"
+            response.setHeader(CONTENT_POLICY, "object-src 'none'; script-src 'nonce-"
                     + Base64.getUrlEncoder().encodeToString(nonce)
                     + "' 'strict-dynamic' http: https:; base-uri 'none'; ");
         }

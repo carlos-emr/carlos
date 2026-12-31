@@ -147,6 +147,13 @@ class PageServletTomcatIntegrationTest {
             session.getAttribute("user");
         }
 
+        /** Shows its page itself, as the pages of the forms do. */
+        @GetMapping("/standard/showsItself")
+        public void showItself(HttpServletRequest request, HttpServletResponse response)
+                throws ServletException, IOException {
+            request.getRequestDispatcher("/WEB-INF/jsp/inner.jsp").forward(request, response);
+        }
+
         @GetMapping("/standard/refused")
         public void refused(HttpServletResponse response) throws IOException {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
@@ -313,6 +320,18 @@ class PageServletTomcatIntegrationTest {
         assertThat(get("/around?whole=1&include=" + included, "JSESSIONID=FAKE"))
                 .startsWith("HTTP/1.1 302").containsPattern("(?m)^Location: \\S*/carlos" + target + "\\r?$")
                 .doesNotContain("outer value");
+    }
+
+    @Test
+    @DisplayName("should send the report-only headers also with a page that its handler shows itself")
+    void shouldSendReportOnlyHeaders_whenHandlerForwards() throws Exception {
+        String session = get("/moved").replaceAll("(?s).*Set-Cookie: ([^;]+);.*", "$1");
+
+        assertThat(get("/standard/showsItself", session)).startsWith("HTTP/1.1 200")
+                .contains("Cross-Origin-Embedder-Policy-Report-Only: require-corp")
+                .containsOnlyOnce("Content-Security-Policy-Report-Only: ");
+        assertThat(get("/standard/showsItself")).contains("Cross-Origin-Embedder-Policy-Report-Only: require-corp")
+                .doesNotContain("Content-Security-Policy-Report-Only");
     }
 
     @Test
