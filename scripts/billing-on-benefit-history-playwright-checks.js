@@ -126,7 +126,7 @@ async function workflow(s) {
     for(const [code,value] of [[changed,'12.34'],[same,'20.02'],[added,'33.33'],[control,'77.77']]) {
       frame=await adminFrame(admin,'/billing/CA/ON/AddEditServiceCode','input[name="service_code"]');
       await frame.locator('input[name="service_code"]').fill(code+'A');
-      await navigates(admin,frame,frame.locator('button[name="submitFrm"][value="Search"]').first());
+      await navigates(admin,frame,frame.getByRole('button',{name:'Search',exact:true}));
       h.assert(await frame.locator('input[name="value"]').inputValue()===value,'Reopened code administration has the wrong current price');
     }
     h.assert(state()===afterApply,'Reopening fee administration changed history');controls();

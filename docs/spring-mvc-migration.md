@@ -144,6 +144,10 @@ refer to the 1,284 of the old version.
 | 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
 | 81 | Saving an episode of a patient erased its notes. A pregnancy is such an episode, and only its own page shows the notes | The notes stay |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
+| 80 | On the page for the OHIP service codes, "Save" and "Add Service Code" saved nothing when CARLOS was shown in French, Spanish, Polish or Portuguese | They save in every language |
+| 81 | When a private service code had been removed in the meantime, a change or a deletion of it was confirmed as done | The page says that the code was not found |
+| 82 | In a new billing favourite the share `100` was stored as `1000`, diagnoses were lost if the first box was empty, and two users could add two favourites with one name | The share is stored as typed and every diagnosis is kept. A name that somebody else has added since the search is refused; only two users who save at the same moment can still add it twice |
+| 83 | In the window that finds the bill-to address of a third-party invoice, "Previous Page" and "Next Page" did not lead to the other results | They do |
 
 ### Administrators and packagers
 

@@ -83,15 +83,6 @@ class ThirdPartyAddressEditJspRegressionTest {
                 .doesNotContain("value=\"<fmt:message key=\"admin.resourcebaseurl.btnSave\"/>\"");
     }
 
-    @Test
-    @DisplayName("should change the address found or add a new one, whatever the label of Save")
-    void shouldSendFormToTheOperation_onOntarioPage() throws IOException {
-        assertThat(page("ON"))
-                .contains("${empty addrModel.id ? '/billing/CA/ON/OnAddEdit3rdAddrAdd' : '/billing/CA/ON/OnAddEdit3rdAddrSave'}")
-                .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/ON/OnAddEdit3rdAddrSearch\"")
-                .doesNotContain("name=\"submit\"", "name=\"action\"");
-    }
-
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {"en", "fr", "es", "pl", "pt_BR"})
     @DisplayName("should have the save confirmation in every locale")

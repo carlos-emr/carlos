@@ -1179,7 +1179,10 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/admin/ProviderUpdate", ("address",), ()),
         ("/carlos/schedule/TemplateCodeSetting", ("description",), ()),
         ("/carlos/schedule/EditTemplate", ("summary",), ()),
-        ("/carlos/billing/CA/ON/AddEditServiceCode", ("description",), ()),
+        ("/carlos/billing/CA/ON/AddEditServiceCodeSearch", ("description",), ()),
+        ("/carlos/billing/CA/ON/AddEditServiceCodeEntry", ("description",), ()),
+        ("/carlos/billing/CA/ON/AddEditServiceCodeSave", ("description",), ()),
+        ("/carlos/billing/CA/ON/AddEditServiceCodeAdd", ("description",), ()),
         ("/carlos/tickler/EditTicklerTextSuggest", ("newTextSuggest", "activeText", "inactiveText"), ()),
         # Fields added to existing rules.
         ("/carlos/encounter/RequestConsultation", ("address",), ()),

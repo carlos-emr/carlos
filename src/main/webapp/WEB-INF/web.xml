@@ -286,9 +286,8 @@
     <filter>
         <filter-name>HttpMethodGuardFilter</filter-name>
         <filter-class>io.github.carlos_emr.carlos.app.HttpMethodGuardFilter</filter-class>
-        <!-- /billing/CA/ON/AddEditServiceCode begins with "add", which the filter
-             takes for a change, but it also shows the page: a popup opens it with
-             GET. Its controller accepts a change only by POST. -->
+        <!-- /billing/CA/ON/AddEditServiceCode only shows the page of the service codes, which the administration opens
+             as a link. Its name begins with "add", which the filter takes for a change. -->
         <init-param>
             <param-name>allowList</param-name>
             <param-value>addeditservicecode</param-value>

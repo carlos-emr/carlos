@@ -128,18 +128,12 @@ class ViewBillingOnStatusControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldApplyLegacyNoCacheHeaders_onSuccess() throws Exception {
-        // Replaces the legacy in-JSP scriptlet that set Pragma/Cache-Control
-        // headers — moved into the action so the JSP is pure presentation.
-        // setHeader replaces (Servlet contract), so only the final
-        // Cache-Control value survives, matching legacy JSP behavior.
-        ViewBillingOnStatusController action = new ViewBillingOnStatusController(statusAssembler());
+    void shouldKeepTheCacheHeaders_thatEveryPageGets() throws Exception {
+        mockResponse.setHeader("Cache-Control", "no-store");
 
-        action.execute(mockRequest, mockResponse);
+        new ViewBillingOnStatusController(statusAssembler()).execute(mockRequest, mockResponse);
 
-        assertThat(mockResponse.getHeader("Pragma")).isEqualTo("no-cache");
-        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("max-stale=0");
-        assertThat(mockResponse.getDateHeader("Expires")).isEqualTo(0L);
+        assertThat(mockResponse.getHeaders("Cache-Control")).containsExactly("no-store");
     }
 
     @Test

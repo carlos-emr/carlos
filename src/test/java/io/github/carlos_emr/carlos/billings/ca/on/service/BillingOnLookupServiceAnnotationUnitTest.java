@@ -86,19 +86,4 @@ class BillingOnLookupServiceAnnotationUnitTest {
             assertThat(tx.readOnly()).isFalse();
         }
     }
-
-    @Test
-    void shouldHaveMethodLevelTransactional_onAddBillingFavouriteList() {
-        assertHasMethodLevelTransactional("addBillingFavouriteList", String.class, String.class, String.class);
-    }
-
-    @Test
-    void shouldHaveMethodLevelTransactional_onDelBillingFavouriteList() {
-        assertHasMethodLevelTransactional("delBillingFavouriteList", String.class, String.class);
-    }
-
-    @Test
-    void shouldHaveMethodLevelTransactional_onUpdateBillingFavouriteList() {
-        assertHasMethodLevelTransactional("updateBillingFavouriteList", String.class, String.class, String.class);
-    }
 }

@@ -28,18 +28,15 @@ import java.util.List;
  * Lookup-list presentation data used by dropdowns and legacy site controls.
  */
 public record BillingOnLookupPresentation(
-        List<String> billingFavourites,
         List<BillingOnFormViewModel.BillingFavouriteOption> billingFavouriteOptions,
         List<BillingOnFormViewModel.FacilityNumOption> facilityNumOptions,
         boolean legacySiteContextEnabled,
         List<BillingOnFormViewModel.LegacySiteOption> legacySiteOptions) {
 
     public static final BillingOnLookupPresentation EMPTY = new BillingOnLookupPresentation(
-            List.of(), List.of(), List.of(), false, List.of());
+            List.of(), List.of(), false, List.of());
 
     public BillingOnLookupPresentation {
-        billingFavourites = billingFavourites == null
-                ? Collections.emptyList() : List.copyOf(billingFavourites);
         billingFavouriteOptions = billingFavouriteOptions == null
                 ? Collections.emptyList() : List.copyOf(billingFavouriteOptions);
         facilityNumOptions = facilityNumOptions == null

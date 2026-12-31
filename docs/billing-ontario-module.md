@@ -858,6 +858,7 @@ known operation.
 | `BillingCorrectionSubmissionService` | Service | Transactional correction submission persistence |
 | `BillingDiskCreationService` | Service | OHIP disk creation lifecycle |
 | `BillingEdtObecOutputSpecificationParser` | Parser | EDT OBEC output report parsing |
+| `BillingFavouriteService` | Service | Favourites ("super codes") of the billing form |
 | `BillingFileImportException` | Exception | Typed import failure for transactional rollback and user-facing upload errors |
 | `BillingFileWriteException` | Exception | Typed OHIP/MOH file write failure with sanitized filename context |
 | `BillingFormConfigurationService` | Service | Billing form/service/diagnosis/location configuration writes |
@@ -906,7 +907,7 @@ known operation.
 | `RaDescriptionFileParser` | Parser | Fixed-width OHIP RA description file parsing and RA content XML fragment generation |
 | `RaHeaderTotalsPersister` | Persister | RA header totals/content writes and lazy RA premium population for RA description/summary pages |
 | `ServiceCodeLoader` | Loader | `billing_service` table reads (code attrs, dropdown desc) |
-| `ServiceCodePersister` | Persister | `billing_service` writes (admin add/update/delete of private codes) |
+| `ServiceCodePersister` | Persister | `billing_service` writes: the dated entries of the OHIP codes, the private codes of the clinic |
 
 ### 7.1 When to add which type
 

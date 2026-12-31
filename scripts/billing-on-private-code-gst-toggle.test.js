@@ -59,7 +59,7 @@ test('the page renders the stored flag as the hidden value and the checkbox stat
 });
 
 test('the add path still posts 1 only when ticked: it shares the one checkbox and hidden field', () => {
-  // One form serves add and edit; ServiceCodePersister.addCodeByStr stores "1".equals(posted).
+  // One form serves add and edit.
   assert.equal(source.match(/name="gstFlag"/g).length, 1);
   const page = pageWith(false, '1');
   page.setFlag();

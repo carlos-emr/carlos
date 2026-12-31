@@ -338,15 +338,14 @@ async function savePrivateCode(admin, frame, { code, date, gstFlag }) {
   const form = frame.locator('form[name="baseurl"]');
   let response;
   const dialogs = await h.withExpectedDialogs(admin, async () => {
-    response = await nativePost(admin, PRIVATE_CODE,
-      () => navigates(admin, frame, form.locator('[name="submit"][value="Save"]')));
+    response = await nativePost(admin, ON + 'BillingONPrivateCodeSave',
+      () => navigates(admin, frame, form.getByRole('button', { name: 'Save', exact: true })));
   });
   check(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Private code Save did not submit its confirmation');
   check(response?.ok(), 'Private code Save did not return a successful response');
   const posted = new URLSearchParams(response.request().postData());
-  check(posted.get('submit') === 'Save' && posted.get('action') === 'edit' + code
-    && posted.get('service_code') === code.slice(1) && posted.get('billingservice_date') === date
-    && posted.get('gstFlag') === gstFlag, 'Private code Save did not send the selected code, issue date and GST flag');
+  check(posted.get('searchedCode') === code.slice(1) && posted.get('service_code') === code.slice(1)
+    && posted.get('billingservice_date') === date && posted.get('gstFlag') === gstFlag, 'Private code Save did not send the selected code, issue date and GST flag');
   const notice = tidy(await form.locator('.alert').textContent());
   check(notice.startsWith(code + ' is updated.'), 'Private code Save did not report an update');
 }
@@ -368,7 +367,7 @@ async function stepD1(s) {
   const form = frame.locator('form[name="baseurl"]');
   const select = async () => {
     await form.locator('input[name="service_code"]').fill(code.slice(1));
-    await navigates(admin, frame, form.locator('button[value="Search"]'));
+    await navigates(admin, frame, form.getByRole('button', { name: 'Search', exact: true }));
   };
   await select();
   const day = form.locator('#billingservice_date');
@@ -571,7 +570,7 @@ async function stepD5(s) {
 
 async function searchFee(admin, frame, code) {
   await frame.locator('input[name="service_code"]').fill(code);
-  await navigates(admin, frame, frame.locator('button[value="Search"]'));
+  await navigates(admin, frame, frame.getByRole('button', { name: 'Search', exact: true }));
 }
 
 async function saveFee(admin, frame, button) {
@@ -879,9 +878,9 @@ async function stepF5(s) {
   const { page: bill } = await openOntarioBillForm(s, NAME + '-favourite-bill');
   const owner = await s.popup(bill, bill.locator(`a[onclick*="${FAVOURITE}"]`).first(), NAME + '-favourite-owner');
   await owner.locator('#favName').fill(marker);
-  await ui.clickAndAwaitReload(owner, owner.locator('#baseurl button[value="Search"]'));
-  await owner.locator('#baseurl input[name="serviceCode0"]').fill('A007A');
-  await owner.locator('#baseurl input[name="serviceUnit0"]').fill('1');
+  await ui.clickAndAwaitReload(owner, owner.locator('#baseurl').getByRole('button', { name: 'Search', exact: true }));
+  await owner.locator('#baseurl input[name="serviceCode"]').first().fill('A007A');
+  await owner.locator('#baseurl input[name="serviceUnit"]').first().fill('1');
   await owner.locator('#baseurl input[name="dx"]').fill('250');
   await h.withExpectedDialogs(owner, () => ui.clickAndAwaitReload(owner, owner.locator('#btnSave')));
   const [original] = rows();

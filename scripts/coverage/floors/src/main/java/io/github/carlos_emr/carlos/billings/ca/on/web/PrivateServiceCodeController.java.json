@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOnEditPrivateCodeController.java",
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/PrivateServiceCodeController.java",
   "kind": "floor",
   "floor": {
     "executableLines": 35,

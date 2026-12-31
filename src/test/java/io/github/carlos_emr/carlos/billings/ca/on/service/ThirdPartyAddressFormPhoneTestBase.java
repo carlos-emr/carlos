@@ -70,7 +70,7 @@ abstract class ThirdPartyAddressFormPhoneTestBase {
     }
 
     private void submitInOntario(boolean editing) {
-        var controller = new ThirdPartyAddressController(service, new OnThirdPartyAddressEditViewModelAssembler(service));
+        var controller = new ThirdPartyAddressController(service, new OnThirdPartyAddressEditViewModelAssembler(service), null);
         var page = new ConcurrentModel();
         if (editing) controller.saveAddress(Integer.valueOf(request.getParameter("id")), "FAKE Company", request, response, page);
         else controller.addAddress("FAKE Company", request, response, page);

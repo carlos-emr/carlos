@@ -22,128 +22,68 @@
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
-import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Service;
 
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONFavourite;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingFavourite;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingFavourite.ServiceLine;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFavouriteService.FavouriteResult;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFavouriteViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Assembles {@link BillingOnFavouriteViewModel} for
- * {@code billingONfavourite.jsp}, the Add/Edit favourite-service-code admin
- * form. Owns the read-side Search branch and dropdown population. The controller
- * has Add/Edit/Delete carried out first and passes the outcome in as a typed
- * mutation result.
+ * Prepares the window of the billing favourites: before a search, for the name that was searched, and after a change.
  *
  * @since 2026-04-25
  */
-@org.springframework.stereotype.Service
+@Service
 public class BillingOnFavouriteViewModelAssembler {
 
-    private static final String KEY_TYPE_TO_SEARCH = "billing.billingOnFavourite.msgTypeToSearch";
-    private static final String KEY_PLEASE_TYPE_NAME = "billing.billingOnFavourite.msgPleaseTypeName";
-    private static final String KEY_CAN_EDIT = "billing.billingOnFavourite.msgCanEdit";
-    private static final String KEY_IS_NEW_NAME = "billing.billingOnFavourite.msgIsNewName";
-    private static final String LEVEL_INFO = "info";
-    private static final String LEVEL_WARNING = "warning";
+    private static final BillingFavourite NO_CONTENT = new BillingFavourite(List.of(), List.of());
 
-    private final BillingOnLookupService lookupService;
+    private final BillingFavouriteService favourites;
 
-    /** Test-friendly constructor — takes the lookup service mock directly. */
-    public BillingOnFavouriteViewModelAssembler(BillingOnLookupService lookupService) {
-        this.lookupService = lookupService;
+    public BillingOnFavouriteViewModelAssembler(BillingFavouriteService favourites) {
+        this.favourites = favourites;
     }
 
-    /** Build the view model for both GET (no submit) and POST (form-mutating) paths. */
-    public BillingOnFavouriteViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        return assemble(request, loggedInInfo, null);
+    public BillingOnFavouriteViewModel beforeSearch() {
+        return page("billing.billingOnFavourite.msgTypeToSearch", "", "info", null, false, "", NO_CONTENT);
     }
 
-    /** Build the view model after an optional favourite-list mutation. */
-    public BillingOnFavouriteViewModel assemble(HttpServletRequest request, LoggedInInfo loggedInInfo,
-                                                BillingOnLookupService.FavouriteMutationResult mutationResult) {
-        Map<String, String> formFields = new HashMap<>();
-        String messageKey = KEY_TYPE_TO_SEARCH;
-        String messageName = null;
-        String messageLevel = LEVEL_INFO;
-        String action = "search";
-
-        String submit = request.getParameter("submit");
-        if (mutationResult != null) {
-            messageKey = mutationResult.messageKey();
-            messageName = mutationResult.messageName();
-            messageLevel = mutationResult.messageLevel();
-            action = mutationResult.action();
-            formFields.putAll(mutationResult.formFields());
-        } else if ("Search".equals(submit)) {
-            FormResult r = handleSearch(request, lookupService, formFields);
-            messageKey = r.messageKey;
-            messageName = r.messageName;
-            messageLevel = r.messageLevel;
-            action = r.action;
+    /** Shows the favourite with this name, or empty fields for a new one. */
+    public BillingOnFavouriteViewModel search(String name) {
+        if (name.isEmpty()) {
+            return page("billing.billingOnFavourite.msgPleaseTypeName", "", "warning", null, false, "", NO_CONTENT);
         }
-
-        // Dropdown of all existing favourite names.
-        List<BillingOnFavouriteViewModel.FavouriteName> nameList = new ArrayList<>();
-        @SuppressWarnings("rawtypes")
-        List sL = lookupService.getBillingFavouriteList();
-        // Legacy JSP iterated i=i+2 — every other entry is the display name.
-        for (int i = 0; i < sL.size(); i = i + 2) {
-            Object v = sL.get(i);
-            nameList.add(new BillingOnFavouriteViewModel.FavouriteName(v == null ? "" : v.toString()));
+        Optional<BillingONFavourite> found = favourites.find(name);
+        if (found.isEmpty()) {
+            return page("billing.billingOnFavourite.msgIsNewName", "", "info", name, true, name, NO_CONTENT);
         }
-
-        return BillingOnFavouriteViewModel.builder()
-                .messageKey(messageKey)
-                .messageName(messageName)
-                .messageLevel(messageLevel)
-                .action(action)
-                .names(nameList)
-                .formFields(formFields)
-                .serviceFieldCount(BillingOnConstants.FIELD_SERVICE_NUM)
-                .build();
+        // The database does not tell upper from lower case, so the stored name can differ from the typed one.
+        String storedName = found.get().getName();
+        BillingFavourite content = BillingFavourite.parse(Objects.toString(found.get().getServiceDx(), ""));
+        return page("billing.billingOnFavourite.msgCanEdit", "", "info", storedName, false, storedName, content);
     }
 
-    private FormResult handleSearch(HttpServletRequest request, BillingOnLookupService lookupService,
-                                    Map<String, String> formFields) {
-        if (request.getParameter("name") == null) {
-            return new FormResult(KEY_PLEASE_TYPE_NAME, null, LEVEL_WARNING, "search");
-        }
-        String name = request.getParameter("name");
-        @SuppressWarnings("rawtypes")
-        List ni = lookupService.getBillingFavouriteOne(name);
-        if (ni != null && ni.size() > 0) {
-            formFields.put("name", (String) ni.get(0));
-            String list1 = (String) ni.get(1);
-            String[] temp = list1 == null ? new String[0] : list1.split("\\|");
-            int n = 0;
-            for (int i = 0; i < temp.length; i++) {
-                if (temp[i].length() == 5) {
-                    formFields.put("serviceCode" + n, temp[i]);
-                    if (i + 1 < temp.length) formFields.put("serviceUnit" + n, temp[i + 1]);
-                    if (i + 2 < temp.length) formFields.put("serviceAt" + n, temp[i + 2]);
-                    i = i + 2;
-                    n++;
-                } else if (temp[i].length() == 3) {
-                    if (!formFields.containsKey("dx")) {
-                        formFields.put("dx", temp[i]);
-                    } else if (!formFields.containsKey("dx1")) {
-                        formFields.put("dx1", temp[i]);
-                    } else if (!formFields.containsKey("dx2")) {
-                        formFields.put("dx2", temp[i]);
-                    }
-                }
-            }
-            return new FormResult(KEY_CAN_EDIT, null, LEVEL_INFO, "edit" + name);
-        }
-        formFields.put("name", name);
-        return new FormResult(KEY_IS_NEW_NAME, null, LEVEL_INFO, "add" + name);
+    public BillingOnFavouriteViewModel afterChange(FavouriteResult result) {
+        return page(result.messageKey(), result.name(), result.messageLevel(), null, false, result.name(), NO_CONTENT);
     }
 
-    private record FormResult(String messageKey, String messageName, String messageLevel, String action) { }
+    private BillingOnFavouriteViewModel page(String messageKey, String messageName, String messageLevel,
+                                             String searchedName, boolean newName, String name,
+                                             BillingFavourite content) {
+        List<ServiceLine> rows = new ArrayList<>(content.services());
+        while (rows.size() < BillingOnConstants.FIELD_SERVICE_NUM) {
+            rows.add(new ServiceLine("", "", ""));
+        }
+        List<String> names = favourites.findCurrent().stream().map(BillingONFavourite::getName).toList();
+        return new BillingOnFavouriteViewModel(messageKey, messageName, messageLevel, searchedName, newName, name,
+                rows, content.diagnoses(), names);
+    }
 }

@@ -154,7 +154,7 @@ async function workflow(s) {
           // The page lists nothing until a code is searched: search the seeded one.
           const frame = admin.frameLocator('#dynamic-content iframe').first();
           await frame.locator('input[name="service_code"]').fill(serviceCode);
-          await frame.locator('button[name="submitFrm"][value="Search"]').click();
+          await frame.getByRole('button', { name: 'Search', exact: true }).click();
           await admin.waitForLoadState('networkidle').catch(() => {});
           await admin.waitForTimeout(800);
         }

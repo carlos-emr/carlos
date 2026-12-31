@@ -264,7 +264,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1178", "/carlos/admin/ProviderUpdate", "POST", List.of("address")),
                 Arguments.of("1179", "/carlos/schedule/TemplateCodeSetting", "POST", List.of("description")),
                 Arguments.of("1180", "/carlos/schedule/EditTemplate", "POST", List.of("summary")),
-                Arguments.of("1181", "/carlos/billing/CA/ON/AddEditServiceCode", "POST", List.of("description")),
+                Arguments.of("1181", "/carlos/billing/CA/ON/(?:AddEditServiceCodeSearch|AddEditServiceCodeEntry"
+                        + "|AddEditServiceCodeSave|AddEditServiceCodeAdd)", "POST", List.of("description")),
                 // Save posts the Active and Inactive lists, each line as "text:" + the line.
                 Arguments.of("1182", "/carlos/tickler/EditTicklerTextSuggest", "POST",
                         List.of("newTextSuggest", "activeText", "inactiveText")),

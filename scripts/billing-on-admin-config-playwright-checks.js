@@ -186,13 +186,13 @@ async function workflow(s) {
     frame = await adminFrame(admin, PRIVATE_ROUTE, 'form[name="baseurl"]');
     const form = frame.locator('form[name="baseurl"]');
     await form.locator('input[name="service_code"]').fill(privateBare);
-    await navigates(admin, frame, form.locator('button[name="submit"][value="Search"]'));
-    h.assert(await form.locator('input[name="action"]').inputValue() === `add${privateCode}`,
+    await navigates(admin, frame, form.getByRole('button', { name: 'Search', exact: true }));
+    h.assert((await form.getByRole('button', { name: 'Save', exact: true }).getAttribute('formaction')).endsWith('/BillingONPrivateCodeAdd'),
       'Searching an unused private code did not offer to add it');
     await form.locator('input[name="description"]').fill(`${marker} private`);
     await form.locator('input[name="value"]').fill('31.50');
     await ui.pickDate(frame, form.locator('#billingservice_date'), issued);
-    const dialogs = await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.locator('[name="submit"][value="Save"]')));
+    const dialogs = await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.getByRole('button', { name: 'Save', exact: true })));
     h.assert(dialogs.length === 1 && /sure you want to save/i.test(dialogs[0].text), 'Save did not ask for confirmation once');
     h.assert((await frame.locator('form[name="baseurl"] .alert').innerText()).includes(`${privateCode} is added`),
       'The add banner did not name the private code');
@@ -200,12 +200,12 @@ async function workflow(s) {
       WHERE service_code=${h.sqlString(privateCode)}`) === `${marker} private|31.50|${issued}|9999-12-31`,
     'The private code row does not carry the typed description, fee and date');
     await frame.locator('#service_code').selectOption(privateBare);
-    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[name="action"][value="Edit"]'));
+    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[value="Edit"]'));
     h.assert(await form.locator('input[name="description"]').inputValue() === `${marker} private`,
       'Editing the private code did not load its description');
     await form.locator('input[name="value"]').fill('32.75');
     await ui.pickDate(frame, form.locator('#billingservice_date'), issued);
-    await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.locator('[name="submit"][value="Save"]')));
+    await h.withExpectedDialogs(admin, () => navigates(admin, frame, form.getByRole('button', { name: 'Save', exact: true })));
     h.assert(sql.value(`SELECT CONCAT_WS('|', COUNT(*), MAX(value)) FROM billingservice
       WHERE service_code=${h.sqlString(privateCode)}`) === '1|32.75', 'The private code edit did not update its single row');
   });
@@ -343,10 +343,11 @@ async function workflow(s) {
     const fav = await s.popup(bill, bill.locator('a[onclick*="/billing/CA/ON/ViewBillingONFavourite"]').first(), 'billing-favourite');
     const form = fav.locator('#baseurl');
     await form.locator('#favName').fill(marker);
-    await Promise.all([fav.waitForNavigation(), form.locator('button[name="submit"][value="Search"]').click()]);
-    h.assert(await fav.locator('#baseurl input[name="action"]').inputValue() === `add${marker}`, 'Searching a new favourite did not offer to add it');
-    await fav.locator('#baseurl input[name="serviceCode0"]').fill(codeA);
-    await fav.locator('#baseurl input[name="serviceUnit0"]').fill('2');
+    await Promise.all([fav.waitForNavigation(), form.getByRole('button', { name: 'Search', exact: true }).click()]);
+    h.assert((await fav.locator('#btnSave').getAttribute('formaction')).endsWith('/BillingONFavouriteAdd'),
+      'Searching a new favourite did not offer to add it');
+    await fav.locator('#baseurl input[name="serviceCode"]').first().fill(codeA);
+    await fav.locator('#baseurl input[name="serviceUnit"]').first().fill('2');
     await fav.locator('#baseurl input[name="dx"]').fill(dxA);
     const dialogs = await h.withExpectedDialogs(fav, () => Promise.all([fav.waitForNavigation(), fav.locator('#btnSave').click()]));
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', 'Saving the favourite did not ask for confirmation once');
@@ -371,9 +372,9 @@ async function workflow(s) {
   await s.step('the owned private code and location are deleted from their admin pages', async () => {
     frame = await adminFrame(admin, PRIVATE_ROUTE, 'form[name="baseurl"]');
     await frame.locator('#service_code').selectOption(privateBare);
-    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[name="action"][value="Edit"]'));
+    await navigates(admin, frame, frame.locator('form[name="baseur0"] input[value="Edit"]'));
     const dialogs = await h.withExpectedDialogs(admin,
-      () => navigates(admin, frame, frame.locator('form[name="baseurl"] input[name="submit"][value="Delete"]')));
+      () => navigates(admin, frame, frame.locator('form[name="baseurl"] input[value="Delete"]')));
     h.assert(dialogs.length === 1 && /sure you want to Delete/i.test(dialogs[0].text), 'Delete did not ask for confirmation once');
     await expectValue(sql, `SELECT COUNT(*) FROM billingservice WHERE service_code=${h.sqlString(privateCode)}`, '0',
       'The private code was not deleted');

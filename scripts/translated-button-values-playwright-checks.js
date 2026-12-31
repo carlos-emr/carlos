@@ -32,6 +32,7 @@ const { openAdmin, adminFrame, navigates } = require('./billing-on-admin-config-
 
 const ROLE_ROUTE = '/admin/ProviderAddRole';
 const PRIVATE_ROUTE = '/billing/CA/ON/ViewBillingONEditPrivateCode';
+const PRIVATE_ADD_ROUTE = '/billing/CA/ON/BillingONPrivateCodeAdd';
 const BUNDLE_DIR = path.join(__dirname, '..', 'src', 'main', 'resources');
 
 /** One label from a Java resource bundle (key = value, \uXXXX escapes), trimmed like Properties.load. */
@@ -109,15 +110,13 @@ async function workflow(s) {
     const frame = await adminFrame(admin, PRIVATE_ROUTE, 'form[name="baseurl"]');
     const form = frame.locator('form[name="baseurl"]');
     await form.locator('input[name="service_code"]').fill(privateBare);
-    await navigates(admin, frame, form.locator('button[name="submit"][value="Search"]'));
-    h.assert(await form.locator('input[name="action"]').inputValue() === `add${privateCode}`,
-      'Searching an unused private code did not offer to add it');
+    await navigates(admin, frame, form.getByRole('button', { name: 'Search', exact: true }));
     await form.locator('input[name="description"]').fill(`${marker} private`);
     await form.locator('input[name="value"]').fill('31.50');
     await ui.pickDate(frame, form.locator('#billingservice_date'), issued);
     privateAddForm = await form.evaluate(element => Object.fromEntries(new FormData(element).entries()));
-    privateAddForm.submit = 'Save';
     const save = await frenchButton(form, LABELS.save, 'Manage Private Billing Code');
+    h.assert((await save.getAttribute('formaction')).endsWith(PRIVATE_ADD_ROUTE), 'Searching an unused private code did not offer to add it');
     const dialogs = await h.withExpectedDialogs(admin, () => navigates(admin, frame, save));
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `${LABELS.save.fr} did not ask for confirmation exactly once`);
     h.assert(sql.value(`SELECT CONCAT_WS('|', COUNT(*), MAX(description), MAX(value)) FROM billingservice WHERE service_code=${P}`)
@@ -126,7 +125,7 @@ async function workflow(s) {
 
   await s.step('replaying the French private-code add leaves one original code and fee', async () => {
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await context.request.post(h.appUrl(config.baseUrl, PRIVATE_ROUTE), {
+      const response = await context.request.post(h.appUrl(config.baseUrl, PRIVATE_ADD_ROUTE), {
         form: { ...privateAddForm, description: `${marker} retry`, value: '99.00' }, maxRedirects: 0 });
       h.assert(response.status() === 200, 'The repeated private-code add did not return its form');
       await response.dispose();
