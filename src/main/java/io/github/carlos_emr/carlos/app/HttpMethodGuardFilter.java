@@ -357,7 +357,6 @@ public class HttpMethodGuardFilter implements Filter {
             "add2waitinglist.jsp",
             "removefromwaitinglist.jsp",
             "adddemotopatientset.jsp",
-            "providerpreferencequicklinksaction.jsp",
             "dbmanagebillingform_add.jsp"
     );
 

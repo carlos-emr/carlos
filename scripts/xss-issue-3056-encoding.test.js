@@ -61,10 +61,12 @@ test('#2776 preference_action.jsp guards missing provider_no with 400 and URI-en
   assert.doesNotMatch(source, /parameters\.get\("provider_no"\)\[0\]/);
 });
 
-test('#2771 providerPreferenceQuickLinksAction.jsp sanitizes action parameter before logging', () => {
-  const source = read('src/main/webapp/WEB-INF/jsp/provider/providerPreferenceQuickLinksAction.jsp');
-  assert.match(source, /import="io\.github\.carlos_emr\.carlos\.utility\.LogSafe"/);
-  assert.match(source, /error\("Missing action case\. action=\{\}",\s*LogSafe\.sanitize\(action\)\)/);
+test('#2771 the quick links of the preferences log no request value and take no parameter that names the operation', () => {
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPreferencesController.java');
+  assert.doesNotMatch(controller, /[Ll]ogger/);
+  assert.doesNotMatch(controller, /getParameter/);
+  assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkAdd"\)\s*public String addQuickLink\(@RequestParam String name, @RequestParam String url,/);
+  assert.match(controller, /@PostMapping\("\/provider\/ProviderPreferenceQuickLinkRemove"\)\s*public String removeQuickLink\(@RequestParam String name,/);
 });
 
 test('#2426 demographicswipe.jsp encodes card fields once for the linked confirmation handler', () => {

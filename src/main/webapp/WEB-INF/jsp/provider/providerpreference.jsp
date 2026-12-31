@@ -1683,12 +1683,14 @@
 
 </form>
 
-<%-- Keep this POST form in the initial DOM so CSRFGuard injects its token before
-     either quick-link action submits. Do not nest it in UPDATEPRE. --%>
-<form id="quickLinkActionForm" method="post" action="<%= request.getContextPath() %>/provider/ViewProviderPreferenceQuickLinks">
-    <input type="hidden" name="action" value="">
+<%-- Keep these POST forms in the initial DOM so CSRFGuard injects its token before
+     either of them submits. Do not nest them in UPDATEPRE. --%>
+<form id="quickLinkAddForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/ProviderPreferenceQuickLinkAdd">
     <input type="hidden" name="name" value="">
     <input type="hidden" name="url" value="">
+</form>
+<form id="quickLinkRemoveForm" method="post" action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/ProviderPreferenceQuickLinkRemove">
+    <input type="hidden" name="name" value="">
 </form>
 
 <oscar:oscarPropertiesCheck property="billregion" value="ON">
@@ -1741,7 +1743,7 @@
 <fmt:message key="provider.providerpreference.js.quickLinkNavigate" var="_jsQuickLinkNavigate"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.session" var="_jsRxWarnSession"/>
 <fmt:message key="provider.providerpreference.js.rxWarnSaveFailed.retry" var="_jsRxWarnRetry"/>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-pgeZ52mJqg50HcBi+5u0I6kvRq8yLLcZ+jS3r23XmXoeH1e0uWQQYfa7iy5vLovy"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/providerPreferences.js" integrity="sha384-d1j4niaXzgZys25pIpIramewWzqEHMREE0qT0pLrfUtuke6DVHrRULX8/w2G73GJ"
         data-base="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"
         data-sched-invalid-numbers="${carlos:forHtmlAttribute(_jsSchedInvalidNumbers)}"
         data-end-hour-range="${carlos:forHtmlAttribute(_jsEndHourRange)}"
