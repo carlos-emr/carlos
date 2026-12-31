@@ -966,6 +966,8 @@ const ADDRESSES_READ_BY_HAND = new Map([
   // acknowledgeForm_<segment>: comment (rule 1120) and label (1160).
   ['lab/CA/ALL/labDisplay.jsp', ['"lab/CA/ALL/PrintPDF"']],
   ['lab/CA/ALL/labDisplayAjax.jsp', ['"<%=request.getContextPath()%>/lab/CA/ALL/PrintPDF"']],
+  // RxStashForm sends the number of a card and its version, to editStashCard or deleteStashCard.
+  ['rx/WriteScript.jsp', ['"${carlos:forJavaScript(ctx)}/rx/" + operation']],
   // The address of serviceform itself.
   ['tickler/ticklerAdd.jsp', ['"<%= request.getContextPath() %>/tickler/DbTicklerAdd?writeToEncounter=true"',
     '"<%= request.getContextPath() %>/tickler/DbTicklerAdd"']],
