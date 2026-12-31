@@ -465,13 +465,8 @@ final class SigPhraseParser {
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
             boolean translated = !word.equals(SigText.lowerLetters(scan.tokens.at(i).text()));
-            if (word.equals("phase")) {
-                // A phase label is meaningful only inside the maximum that consumed it.
-                int start = scan.tokens.span(i, i + 1).start();
-                if (scan.phrases().stream().anyMatch(phrase -> phrase instanceof SigPhrase.Maximum limit
-                        && limit.perPhase() && limit.scope().source().start() <= start && start < limit.scope().source().end())) {
-                    continue;
-                }
+            if (word.equals("phase") && insidePhaseLimit(scan, i)) {
+                continue;
             }
             if (scan.tokens.isWord(i) && !translated && (i >= started || FrenchWords.isDosing(word))
                     && scan.isUnknownWord(i) && !ComplaintWords.contains(word)) {
@@ -479,6 +474,20 @@ final class SigPhraseParser {
                 return;
             }
         }
+    }
+
+    /** A phase label is meaningful only inside the maximum that consumed it. */
+    private static boolean insidePhaseLimit(SigPhraseScan scan, int i) {
+        int start = scan.tokens.span(i, i + 1).start();
+        for (SigPhrase phrase : scan.phrases()) {
+            if (phrase instanceof SigPhrase.Maximum limit && limit.perPhase()) {
+                SigText.Span source = limit.scope().source();
+                if (source.start() <= start && start < source.end()) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** {@code 2 tabs daily x 1 week then as before}: a step that mentions dosing and gave no phrase. */
