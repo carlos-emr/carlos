@@ -88,11 +88,6 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class);
                             return harness(() -> PageRequests.answer(new OnMohLReportController(validator, assembler), "show", security, mockRequest, mockResponse), validator, assembler);
                         }),
-                Arguments.of("ViewBenefitScheduleUploadController", "_admin.billing",
-                        (ActionHarnessFactory) security -> {
-                            mockRequest.setMethod("GET");
-                            return harness(() -> PageRequests.answer(new ViewBenefitScheduleUploadController(), "execute", security, mockRequest, mockResponse));
-                        }),
                 Arguments.of("ViewBillingOhipSimulationController", "_billing",
                         (ActionHarnessFactory) security -> {
                             BillingOhipSimulationViewModelAssembler assembler =
@@ -134,9 +129,9 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
     }
 
     @org.junit.jupiter.api.Test
-    void shouldIncludeBenefitScheduleViewAction_inPrivilegeCoverage() {
+    void shouldIncludeTheUploadOfARemittance_inPrivilegeCoverage() {
         assertThat(actionFactories().map(arguments -> (String) arguments.get()[0]))
-                .contains("ViewBenefitScheduleUploadController", "ViewGenRaController upload");
+                .contains("ViewGenRaController upload");
     }
 
     @ParameterizedTest(name = "{0} rejects denied {1} privilege")

@@ -392,12 +392,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                         "_admin.billing",
                         "w"),
-                // Ontario fee schedule apply (#7154 D3): merges or inserts billingservice rows,
-                // and refuses anything but POST after its privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
-                        "_admin.billing",
-                        "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
                 Arguments.of(
@@ -1453,8 +1447,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUploadController",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdateController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
