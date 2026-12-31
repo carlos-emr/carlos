@@ -117,7 +117,7 @@
         "scripts/dashboard-tickler-picker-browser-check.js"
       ],
       "source": "scripts/dashboard-tickler-picker-browser-check.js",
-      "sourceSha256": "105b625d6fb509dc3fb9557173d1f7f8313f5c5317265f6dff06748ad7b30152",
+      "sourceSha256": "f7af77946c7915e51cc5c8234bef76be38ac2fddc454bd9e2de94edc2abce67d",
       "minimumAssertions": 314
     },
     {
@@ -218,7 +218,7 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "71616efdf3614b8d556e0c50fba0bd8d79542ab8d9933f3d3a157e9e7892ff68",
+      "sourceSha256": "fadeffa48cc8adf85f77a87c124d4dcca8392086edcc0dd9cc972ef912981efe",
       "minimumAssertions": 10,
       "requiredCases": [
         "retired ListFacilities.jsp is removed",
