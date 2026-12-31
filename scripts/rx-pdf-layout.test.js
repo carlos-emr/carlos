@@ -32,6 +32,6 @@ test('the fax notice may stand on a sheet of its own on narrow paper only, and i
 });
 test('a part of the prescription on the second sheet is not taken for the notice', () => {
   const signature = word('Signature', 370, 380) + word('1', 400, 410);
-  assert.throws(() => assertStackedRxPdf(page().replace(signature, '') + sheet.replace('>', `>${signature}`), markers), /signature geometry marker/);
+  assert.throws(() => assertStackedRxPdf(page().replace(signature, '') + sheet.replace(notice, signature + notice), markers), /signature geometry marker/);
   assert.notEqual(assertStackedRxPdf(page() + sheet.replace(notice, word('Repeats:0', 20, 30) + notice), markers).notice, 'Confidential fax');
 });
