@@ -114,7 +114,7 @@ test('Cancel posts the window key once before the reply closes a copy, without a
   assert.deepEqual(seen, {sent: false, questions: [], spinning: false, closed: false, posts: [['post', CANCEL]]});
 
   const page = fs.readFileSync(CANCELLED, 'utf8');
-  const [, script] = page.match(/<script>([\s\S]*?)<\/script>/);
+  const [, script] = page.match(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/i);
   vm.runInNewContext(script, {window: {close() { seen.closed = true; }}});
   assert.equal(seen.closed, true, 'the reply must close the compose window');
 });
