@@ -44,14 +44,33 @@ async function main() {
         assert.equal(await page.locator('form[method="post"] input[name="CSRF-TOKEN"]').count(), 1);
 
         stage = 'XML_DOWNLOAD_OPTIONS';
-        // This installation need not have an XML package. Exercise the browser's form data
-        // collection with a synthetic choice and no request or selected patient.
+        // An empty catalog renders only the chart controls. Supply the missing download
+        // controls in that case and bind the deployed script to them. Never submit the form.
+        if (await page.locator('#choice').count() === 0) {
+            assert.equal(await page.locator('main p[role="status"]').count(), 1);
+            assert.equal(await page.locator('#xmlOptions').count(), 0);
+            await page.evaluate(() => {
+                const form = document.getElementById('patient').form;
+                const choice = document.createElement('select');
+                choice.id = choice.name = 'choice';
+                const options = document.createElement('div');
+                options.id = 'xmlOptions';
+                for (const name of ['includeIncompleteXml', 'includeSourceFhir']) {
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.name = name;
+                    checkbox.value = 'yes';
+                    options.append(checkbox);
+                }
+                form.append(choice, options);
+            });
+            await page.addScriptTag({url: options.base + '/js/export-forms.js'});
+        }
         const selections = await page.evaluate(() => {
             const choice = document.getElementById('choice');
             const form = choice.form;
             const options = [...form.querySelectorAll('#xmlOptions input')];
             const initial = options.every(input => input.disabled && !input.checked);
-            form.querySelector('fieldset').disabled = false;
             choice.add(new Option('Synthetic', 'example/xml-trip'));
             choice.value = 'example/xml-trip';
             choice.dispatchEvent(new Event('change'));
