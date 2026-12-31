@@ -115,8 +115,8 @@ state; blindly retrying could add a duplicate comment.
 - `HRMModifyTransactionIntegrationTest` checks committed duplicate routing transitions, rollback
   after flushed database writes, subclass selection and patient-link replacement.
 - `HrmReportAuditIntegrationTest` checks the audit row of each change against a database.
-- The tests of the pages (`HrmReportDisplayControllerUnitTest`, `ViewHRMDocListControllerUnitTest`,
-  `HrmBinaryDownloadControllerUnitTest`, `PrintHRMReportControllerUnitTest`,
+- The tests of the pages (`HrmReportControllerUnitTest`, `HrmReportPrintServiceUnitTest`,
+  `HrmBinaryDownloadControllerUnitTest`,
   `HrmInboxListAndCategoryControllerUnitTest`) and `HRMPDFCreatorPatientAccessUnitTest` check the
   permitted, locked and no-patient cases, and `HrmReportMutationServiceUnitTest` checks the changes
   of a report. `scripts/hrm-report-print-download-playwright-checks.js`

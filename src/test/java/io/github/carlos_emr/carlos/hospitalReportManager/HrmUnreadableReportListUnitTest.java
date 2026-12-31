@@ -12,7 +12,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProvid
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController;
+import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController;
 import io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayViewModel;
 import io.github.carlos_emr.carlos.lab.ca.on.HRMResultsData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -45,6 +45,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
@@ -161,13 +162,11 @@ class HrmUnreadableReportListUnitTest {
     private boolean openedAsTooLarge(int id) throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/hospitalReportManager/Display");
         request.setParameter("id", String.valueOf(id));
-        try (var session = Mockito.mockStatic(LoggedInInfo.class)) {
-            session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(user);
-            new HrmReportDisplayController(security, documents, patients, providers, null).execute(request, new MockHttpServletResponse());
-        }
-        assertThat(((HrmReportDisplayViewModel) request.getAttribute(HrmReportDisplayController.VIEW_MODEL_ATTR))
-                .reportUnparseable()).isTrue();
-        return Boolean.TRUE.equals(request.getAttribute("hrmReportTooLarge"));
+        ExtendedModelMap model = new ExtendedModelMap();
+        new HrmReportController(security, documents, patients, providers, null, null)
+                .show(request, new MockHttpServletResponse(), user, model);
+        assertThat(((HrmReportDisplayViewModel) model.get("hrmReportViewModel")).reportUnparseable()).isTrue();
+        return Boolean.TRUE.equals(model.get("hrmReportTooLarge"));
     }
 
     @Test

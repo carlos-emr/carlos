@@ -909,7 +909,7 @@
 /form/xmlUpload	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController#execute	right:_admin.eform,_admin:w uploads	error=view:/WEB-INF/jsp/form/formXmlUpload.jsp input=view:/WEB-INF/jsp/form/formXmlUpload.jsp success=view:/WEB-INF/jsp/form/formXmlUploadSuccess.jsp
 /formBPMH	GET,POST	io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController#execute	sign-in	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
 /getProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#get	right:_con:r	-
-/hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplayController#execute	sign-in	display=view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
+/hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController#show	sign-in	view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 /hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#fetch	right:_hrm:r only:ONTARIO	redirect:/hospitalReportManager/ViewFetchReports redirect:/hospitalReportManager/ViewFetchReports?failed=true
 /hospitalReportManager/HRMDownloadFile	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController#execute	right:_hrm:r	-
 /hospitalReportManager/ModifyAddComment	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#addComment	right:_hrm:w	-
@@ -924,8 +924,8 @@
 /hospitalReportManager/ModifySetDescription	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#setDescription	right:_hrm:w	-
 /hospitalReportManager/ModifySignOff	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#signOff	right:_hrm:w	-
 /hospitalReportManager/ModifyUpdateCategory	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#updateCategory	right:_hrm:w	-
-/hospitalReportManager/PrintHRMReport	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReportController#execute	right:_hrm:r	-
-/hospitalReportManager/ViewDocList	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController#execute	right:_hrm:r	success=view:/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
+/hospitalReportManager/PrintHRMReport	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController#print	right:_hrm:r	-
+/hospitalReportManager/ViewDocList	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController#showList	right:_hrm:r	view:/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp
 /hospitalReportManager/ViewFetchReports	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#show	right:_hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
 /hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#list	right:_hrm:r	-
 /hospitalReportManager/hrmSaveCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#saveCategory	right:_hrm:w	-

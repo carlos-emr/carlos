@@ -46,7 +46,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentCommentD
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocListController;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -70,8 +69,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 /**
  * Pure black-box characterization tests for Track 1 Batch 7 external contracts:
  * {@code encounter/displayHRM} ({@link EctDisplayHRMController}),
- * {@code hospitalReportManager/ViewDocList} ({@link ViewHRMDocListController}), and
- * {@code hospitalReportManager/Display}.
+ * {@code hospitalReportManager/ViewDocList} and {@code hospitalReportManager/Display}.
  *
  * @since 2026-12-19
  */
@@ -212,7 +210,7 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(true);
         when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 4242)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewHRMDocListController.class).execute(request))
+        assertThatThrownBy(() -> answer(VIEW_DOC_LIST_ACTION))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required patient read access");
     }
