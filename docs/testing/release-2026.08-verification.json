@@ -7079,6 +7079,28 @@
               ]
             },
             {
+              "name": "shouldLoadTheMappedRowWithoutCountingADose_whenStatusIsUnknown(String)",
+              "container": "",
+              "destinations": [
+                {
+                  "name": "shouldLoadTheMappedRowWithoutCountingADose_whenStatusIsUnknown(String)[1]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldLoadTheMappedRowWithoutCountingADose_whenStatusIsUnknown(String)[2]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldLoadTheMappedRowWithoutCountingADose_whenStatusIsUnknown(String)[3]",
+                  "container": "Preventions on MariaDB"
+                },
+                {
+                  "name": "shouldLoadTheMappedRowWithoutCountingADose_whenStatusIsUnknown(String)[4]",
+                  "container": "Preventions on MariaDB"
+                }
+              ]
+            },
+            {
               "name": "shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String, String, String)",
               "container": "",
               "destinations": [
