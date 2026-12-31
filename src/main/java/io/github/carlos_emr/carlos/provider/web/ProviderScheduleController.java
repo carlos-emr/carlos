@@ -114,7 +114,7 @@ public class ProviderScheduleController {
      * a page that says whether the account has no role at all or a role without access to the schedule, and what to ask
      * an administrator for (issue #2689). It is still a refusal: the status is 403.</p>
      */
-    @GetOrPostMapping(value = ScheduleViewRoute.LEGACY_PATH,
+    @GetOrPostMapping(value = "/provider/providercontrol",
             params = {"displaymode!=addstatus", "displaymode!=updatepreference"})
     @RequiresSignIn("has a page of its own for a user without the right to the schedule")
     public String show(@RequestParam(name = "displaymode", defaultValue = "") String sheet, LoggedInInfo user,
