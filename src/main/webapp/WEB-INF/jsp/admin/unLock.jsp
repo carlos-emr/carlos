@@ -39,7 +39,7 @@
     boolean authed = true;
 %>
 <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin,_admin.unlockAccount" rights="r"
-                   reverse="<%=true%>">
+                   reverse="true">
     <%authed = false; %>
     <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin&type=_admin.userAdmin&type=_admin.unlockAccount");%>
 </security:oscarSec>
