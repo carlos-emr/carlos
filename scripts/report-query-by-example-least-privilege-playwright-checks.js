@@ -218,12 +218,13 @@ async function workflow(s) {
       await runQuery(`SELECT ${column} FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden column ${hiddenTable}.${column} by name`, before);
     }
-    for (const hiddenTable of STAR_WITHOUT_HIDDEN_COLUMN) await assertStarLeavesOutHiddenColumns(hiddenTable);
     for (const hiddenTable of namedTables) {
       if (STAR_WITHOUT_HIDDEN_COLUMN.includes(hiddenTable)) continue;
       await runQuery(`SELECT * FROM ${hiddenTable} WHERE 1=0`);
       await assertDenied(`hidden columns of ${hiddenTable} through *`, before);
     }
+    // Last, because the history records a query that answers.
+    for (const hiddenTable of STAR_WITHOUT_HIDDEN_COLUMN) await assertStarLeavesOutHiddenColumns(hiddenTable);
     // The marker literal ties the history row this successful run writes to the cleanup.
     await runQuery(`SELECT note_id, observation_date, ${h.sqlString(marker)} AS run
       FROM casemgmt_note WHERE demographic_no=${patient}`);
