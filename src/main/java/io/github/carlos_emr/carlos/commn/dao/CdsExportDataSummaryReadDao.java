@@ -296,12 +296,14 @@ public class CdsExportDataSummaryReadDao {
      * The planner combines continuations with the original history and chooses which latest rows print. */
     public List<ReportRevision> engineRevisions(int patient) {
         patient(patient);
+        // The CLI admission parser requires CAST for this exact byte comparison.
         String statement = """
                 SELECT r.revision_id, i.form_key, l.edition, l.manifest_sha256,
                        r.source_key, DATE_FORMAT(i.created_at, '%Y-%m-%d %H:%i:%s.%f')
                   FROM native_form_revision r
                   JOIN native_form_instance i ON i.instance_id=r.instance_id AND i.demographic_no=r.demographic_no
-                  JOIN native_form_release l ON l.release_id=r.release_id AND BINARY l.form_key=BINARY i.form_key
+                  JOIN native_form_release l ON l.release_id=r.release_id
+                       AND CAST(l.form_key AS BINARY)=CAST(i.form_key AS BINARY)
                  WHERE r.demographic_no=:patient
                  ORDER BY r.revision_id
                 """;
