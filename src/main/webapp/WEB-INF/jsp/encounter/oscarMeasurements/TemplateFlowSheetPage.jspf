@@ -126,7 +126,7 @@
 
     if(request.getParameter("edate") != null){
         try{
-           edate = UtilDateUtilities.StringToDate(request.getParameter("edate"));
+           edate = UtilDateUtilities.endOfDay(UtilDateUtilities.StringToDate(request.getParameter("edate")));
         }catch(Exception e){edate = null;}
     }
 
