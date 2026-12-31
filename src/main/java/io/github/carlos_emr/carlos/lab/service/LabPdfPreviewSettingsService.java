@@ -22,13 +22,23 @@
  */
 package io.github.carlos_emr.carlos.lab.service;
 
+import java.sql.SQLException;
+
+import jakarta.persistence.LockTimeoutException;
+
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences.LAB_DISPLAY_PREFERENCE_KEYS;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Reads and saves {@link LabPdfPreviewSettings} in {@code SystemPreferences}.
@@ -42,10 +52,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class LabPdfPreviewSettingsService {
 
-    private final SystemPreferencesDao systemPreferencesDao;
+    private static final Logger logger = MiscUtils.getLogger();
 
-    public LabPdfPreviewSettingsService(SystemPreferencesDao systemPreferencesDao) {
+    private static final int SAVE_ATTEMPTS = 3;
+
+    private static final int LOCK_WAIT_TIMEOUT = 1205;
+
+    private final SystemPreferencesDao systemPreferencesDao;
+    private final TransactionTemplate transaction;
+
+    public LabPdfPreviewSettingsService(SystemPreferencesDao systemPreferencesDao,
+            PlatformTransactionManager transactions) {
         this.systemPreferencesDao = systemPreferencesDao;
+        this.transaction = new TransactionTemplate(transactions);
+        // The upsert without duplicates relies on the next-key locks of InnoDB, which READ COMMITTED does not take
+        // (see SystemPreferencesDao.upsertPreference).
+        this.transaction.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
     }
 
     /**
@@ -61,30 +83,48 @@ public class LabPdfPreviewSettingsService {
     }
 
     /**
-     * Saves both settings, creating the preference rows when they do not exist yet.
-     *
-     * <p>Runs at REPEATABLE READ explicitly, whatever the server default: the race-free upsert
-     * relies on InnoDB's next-key locks, which READ COMMITTED does not take (see
-     * {@link SystemPreferencesDao#upsertPreference}). Call it outside any existing transaction,
-     * where a joined transaction would keep the outer isolation, and retry a lock conflict from
-     * outside it.</p>
+     * Saves both settings, creating the preference rows when they do not exist yet. Two first saves at the same moment
+     * can deadlock; the next attempt then finds the rows of the other one. Call it outside any transaction: one that is
+     * running keeps its own isolation, and a deadlock ends it.
      *
      * @param settings the settings to store; {@code maxBytes} is stored as a plain byte count
+     * @return {@code false} when somebody else held the rows and nothing was saved
      */
-    @Transactional(isolation = Isolation.REPEATABLE_READ)
-    public void save(LabPdfPreviewSettings settings) {
-        upsert(LAB_DISPLAY_PREFERENCE_KEYS.lab_pdf_inline_preview, Boolean.toString(settings.inlinePreviewEnabled()));
-        upsert(LAB_DISPLAY_PREFERENCE_KEYS.lab_pdf_max_size, Long.toString(settings.maxBytes()));
+    public boolean save(LabPdfPreviewSettings settings) {
+        for (int attempt = 1; attempt <= SAVE_ATTEMPTS; attempt++) {
+            try {
+                transaction.executeWithoutResult(status -> store(settings));
+                return true;
+            } catch (RuntimeException failure) {
+                if (!DatabaseWriteConflict.isConflict(failure)) {
+                    throw failure;
+                }
+                logger.warn("Lab display settings not saved at attempt {}: lock conflict {}", attempt,
+                        LogSafe.exceptionTrace(failure));
+                if (hasWaitedForLock(failure)) {
+                    return false;
+                }
+            }
+        }
+        return false;
+    }
+
+    private void store(LabPdfPreviewSettings settings) {
+        systemPreferencesDao.upsertPreference(LAB_DISPLAY_PREFERENCE_KEYS.lab_pdf_inline_preview,
+                Boolean.toString(settings.inlinePreviewEnabled()));
+        systemPreferencesDao.upsertPreference(LAB_DISPLAY_PREFERENCE_KEYS.lab_pdf_max_size,
+                Long.toString(settings.maxBytes()));
+    }
+
+    /** Whether the time to wait for a lock ran out (innodb_lock_wait_timeout). Another attempt would take as long again. */
+    private static boolean hasWaitedForLock(RuntimeException failure) {
+        return DatabaseWriteConflict.hasCause(failure, cause -> cause instanceof LockTimeoutException
+                || cause instanceof SQLException sql && sql.getErrorCode() == LOCK_WAIT_TIMEOUT);
     }
 
     private String valueOf(LAB_DISPLAY_PREFERENCE_KEYS key) {
         SystemPreferences preference = systemPreferencesDao.findPreferenceByName(key);
         // getValue() maps a NULL column to "", which is treated like a missing row.
         return preference == null || preference.getValue().isBlank() ? null : preference.getValue();
-    }
-
-    private void upsert(LAB_DISPLAY_PREFERENCE_KEYS key, String value) {
-        // Not find-then-insert: that duplicates rows when two first saves race (see upsertPreference).
-        systemPreferencesDao.upsertPreference(key, value);
     }
 }

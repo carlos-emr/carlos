@@ -57,7 +57,7 @@ async function submitSearch(popup) {
   await ui.clickAndAwaitReload(popup, popup.locator('form[name="searchForm"] button[type="submit"]'),
     { timeout: 20000, label: 'appointment search Submit' });
   await h.assertNotErrorPage(popup, 'the appointment search results');
-  h.assert(new URL(popup.url()).searchParams.get('method') === 'search', 'Submit did not run the search');
+  h.assert(new URL(popup.url()).pathname.endsWith('/appointment/appointmentsearchResults'), 'Submit did not run the search');
   return readResults(popup);
 }
 

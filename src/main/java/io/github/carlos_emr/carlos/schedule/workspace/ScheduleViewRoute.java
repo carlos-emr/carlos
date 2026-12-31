@@ -110,7 +110,7 @@ public final class ScheduleViewRoute {
 
     /**
      * Whether the login is an ER clerk. That role has a landing page of its own in place of a schedule
-     * ({@code providercontrol.jsp}), so neither schedule opens for it, whatever else its role may read.
+     * ({@code ProviderScheduleController}), so neither schedule opens for it, whatever else its role may read.
      *
      * @param securityInfoManager the login's roles
      * @param loggedInInfo        the login
@@ -175,7 +175,7 @@ public final class ScheduleViewRoute {
 
     /**
      * @param request a schedule request
-     * @return {@code true} for the bare landing request ({@code providercontrol.jsp} answers it by
+     * @return {@code true} for the bare landing request ({@code ProviderScheduleController} answers it by
      *         redirecting to today with the clinic's {@code default_schedule_viewall}): no date,
      *         {@code displaymode} or {@code dboperation}
      */

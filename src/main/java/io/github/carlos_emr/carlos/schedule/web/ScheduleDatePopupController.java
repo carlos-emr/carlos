@@ -21,48 +21,35 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Gate action for the individual schedule date popup editor.
- * Launched from both the schedule admin flow (CreateDate, requires _admin.schedule w)
- * and the appointment flow, so either _admin.schedule w or _appointment w is accepted
- * to avoid breaking schedule admins who lack direct appointment privileges.
+ * The popup in which one date of a provider's schedule is changed.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleDatePopupController extends PageSupport {
+@Controller
+public class ScheduleDatePopupController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
 
-    public ScheduleDatePopupController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleDatePopupController(SecurityInfoManager rights, SiteDao sites) {
+        this.rights = rights;
+        this.sites = sites;
     }
 
-    /**
-     * Validates that the caller holds either _admin.schedule w or _appointment w.
-     *
-     * @return String {@link #SUCCESS} when access is allowed
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/DatePopup")
+    /** Opens for who sets up schedules as well as for who books appointments: both come from the calendar. */
+    @GetMapping("/schedule/DatePopup")
     @RequiresPrivilege(value = {"_admin.schedule", "_appointment"}, level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduledatepopup.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        ScheduleSiteAccessValidator.requireProviderAccess(
-                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
-
-        return SUCCESS;
+    public String show(@RequestParam(name = "provider_no", required = false) String providerNo, LoggedInInfo user) {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        return "schedule/scheduledatepopup";
     }
 }

@@ -30,6 +30,7 @@
 
 <%@page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -37,60 +38,23 @@
 
 <%--
     Document description templates: the clinic-wide list (setDefault=true, from Administration) or
-    the signed-in provider's own list (from Preferences). Reached only through
-    admin/DisplayDocumentDescriptionTemplate; this page repeats that gate's rules
-    (DocumentDescriptionTemplateAccess) so it never opens for a user the gate would refuse.
-    Clinic-wide: _admin or _admin.document read to open, write to change (the Add, Update and
-    Delete controls stay hidden without write). Own list: _pref write (issue #5057).
-    Parameters: setDefault=true selects the clinic-wide list.
+    the signed-in provider's own list (from Preferences).
+    Attributes: ofClinic, mayChange (without it Add, Update and Delete stay hidden), owner (the word
+    "null" for the clinic), usesClinicList, documentTypes.
     @since 2012
 --%>
-
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.UserProperty" %>
-<%@page import="io.github.carlos_emr.carlos.documentManager.EDocUtil" %>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@page import="io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateAccess" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="java.util.ArrayList" %>
-
-<%
-    String curProvider_no = (String) session.getAttribute("user");
-    SecurityInfoManager templateSecurity = SpringUtils.getBean(SecurityInfoManager.class);
-    LoggedInInfo templateUser = LoggedInInfo.getLoggedInInfoFromSession(request);
-    boolean clinicList = DocumentDescriptionTemplateAccess.isClinicListRequest(request);
-    try {
-        DocumentDescriptionTemplateAccess.requireOpenPage(templateSecurity, templateUser, clinicList);
-    } catch (SecurityException denied) {
-        response.sendRedirect(request.getContextPath() + "/securityError?type=" + (clinicList ? "_admin" : "_pref"));
-        return;
-    }
-    // The own list needs _pref write to open at all; the clinic-wide list opens for readers too.
-    boolean templatesEditable = !clinicList
-            || DocumentDescriptionTemplateAccess.canEditClinicList(templateSecurity, templateUser);
-    ArrayList docTypes = EDocUtil.getDoctypes("demographic");
-    UserPropertyDAO userPropertyDAO = (UserPropertyDAO) SpringUtils.getBean(UserPropertyDAO.class);
-    UserProperty uProp = userPropertyDAO.getProp(curProvider_no, UserProperty.DOCUMENT_DESCRIPTION_TEMPLATE);
-    Boolean clinicDefault = true;
-
-    if (uProp != null && uProp.getValue().equals(UserProperty.USER)) {
-        clinicDefault = false;
-    }
-%>
-
 
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
     <title><fmt:message key="provider.setDocumentDescriptionTemplate.title"/></title>
-    <script language="javascript" type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+    <script language="javascript" type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/Oscar.js"></script>
 
     <script type="text/javascript">
         var useDocumentDescriptionTemplateType;
         // A reader of the clinic-wide list without write sees the list but no Add/Update/Delete.
-        var templatesEditable = <%= templatesEditable %>;
+        var templatesEditable = ${mayChange};
 
         function showEditControl(control, visible) {
             control.style.visibility = visible && templatesEditable ? 'visible' : 'hidden';
@@ -122,12 +86,12 @@
                 var docType = document.getElementById('docType').options[document.getElementById('docType').selectedIndex].value;
                 var docDescription = document.docDescriptionForm.docDescription.value;
                 var docShortcut = document.docDescriptionForm.docDescriptionShortcut.value;
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
+                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateAdd";
                 var providerNo = document.docDescriptionForm.providerNo.value;
                 // URLSearchParams encodes each value: the description is typed text, and
                 // concatenating it raw cut it off at the first "&" and read "+" as a space.
                 var data = new URLSearchParams({
-                    method: 'addDocumentDescription', description: docDescription, shortcut: docShortcut,
+                    description: docDescription, shortcut: docShortcut,
                     doctype: docType, providerNo: providerNo
                 }).toString();
                 templateRequest(url, data).then(function(responseText) {
@@ -145,9 +109,9 @@
                 var docDescription = document.docDescriptionForm.docDescription.value;
                 var docShortcut = document.docDescriptionForm.docDescriptionShortcut.value;
                 var providerNo = document.docDescriptionForm.providerNo.value;
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
+                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateUpdate";
                 var data = new URLSearchParams({
-                    method: 'updateDocumentDescription', description: docDescription, shortcut: docShortcut,
+                    description: docDescription, shortcut: docShortcut,
                     doctype: docType, id: id, providerNo: providerNo
                 }).toString();
                 templateRequest(url, data).then(function(responseText) {
@@ -161,8 +125,8 @@
         function deletedocDescription() {
             if (document.docDescriptionForm.docDescription.value.length > 0 && document.docDescriptionForm.docDescriptionShortcut.value.length > 0) {
                 var id = document.docDescriptionForm.descriptionId.value;
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
-                var data = 'method=deleteDocumentDescription&id=' + id;
+                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateDelete";
+                var data = 'id=' + id;
                 templateRequest(url, data).then(function(responseText) {
                     getDocumentDescriptionTemplateFromSelectedDocType();
                 }).catch(reportTemplateError);
@@ -199,9 +163,9 @@
 
             adoc = document.createElement('div');
             docDescriptionList.appendChild(adoc);
-            var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
+            var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateByDocType";
             var data = new URLSearchParams({
-                method: 'getDocumentDescriptionFromDocType', doctype: docType, providerNo: providerNo,
+                doctype: docType, providerNo: providerNo,
                 useDocumentDescriptionTemplateType: useDocumentDescriptionTemplateType
             }).toString();
             templateRequest(url, data).then(function(responseText) {
@@ -243,8 +207,8 @@
                 document.docDescriptionForm.docDescriptionShortcut.value = "";
             } else {
                 var id = document.getElementById('docDescList').options[document.getElementById('docDescList').selectedIndex].value;
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
-                var data = 'method=getDocumentDescriptionFromId&id=' + id;
+                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateById";
+                var data = 'id=' + id;
                 templateRequest(url, data).then(function(responseText) {
                     var json = JSON.parse(responseText);
                     if (json != null) {
@@ -267,13 +231,13 @@
                 document.docDescriptionForm.updateDescription.style.visibility = 'hidden';
                 document.docDescriptionForm.deleteDescription.style.visibility = 'hidden';
                 document.docDescriptionForm.addDescription.style.visibility = 'hidden';
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
-                var data = 'method=saveDocumentDescriptionTemplatePreference&defaultShortcut=<%=UserProperty.CLINIC%>';
+                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateSavePreference";
+                var data = 'defaultShortcut=Clinic';
                 if (savePreference) templateRequest(url, data).catch(reportTemplateError);
             } else {
-                useDocumentDescriptionTemplateType = document.docDescriptionForm.providerNo.value != "null" ? "<%=UserProperty.USER%>" : "<%=UserProperty.CLINIC%>";
-                var url = "<%=request.getContextPath()%>/DocumentDescriptionTemplate";
-                var data = 'method=saveDocumentDescriptionTemplatePreference&defaultShortcut=' + useDocumentDescriptionTemplateType;
+                useDocumentDescriptionTemplateType = document.docDescriptionForm.providerNo.value != "null" ? "User" : "Clinic";
+                var url = "${pageContext.request.contextPath}/DocumentDescriptionTemplateSavePreference";
+                var data = 'defaultShortcut=' + useDocumentDescriptionTemplateType;
                 if (savePreference) templateRequest(url, data).catch(reportTemplateError);
                 document.getElementById('docTypeTable').style.visibility = 'visible';
                 document.getElementById('docType').selectedIndex = 0;
@@ -286,18 +250,14 @@
 <body onload="checkClinicDefault(false)">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <p id="templateStatus" role="alert"></p>
-<%
-    // The page only ever edits the clinic-wide list or the signed-in provider's own list.
-    String providerNo = clinicList ? null : curProvider_no;
-%>
 <form method="post" name="docDescriptionForm" action="${pageContext.request.contextPath}/admin/DisplayDocumentDescriptionTemplate">
-    <div id="usefault" style="<%=providerNo==null? "visibility:hidden" : ""%>">
-        <input type="checkbox" name="useclinicdefault" <%=clinicDefault == true ? "checked='checked'" : ""%>
+    <div id="usefault" style="${ofClinic ? 'visibility:hidden' : ''}">
+        <input type="checkbox" name="useclinicdefault" ${usesClinicList ? 'checked' : ''}
                id="useclinicdefault" onclick="checkClinicDefault(true)"><fmt:message key="provider.setDocumentDescriptionTemplate.useClinicDefault"/>
     </div>
-    <% if (providerNo == null) {%>
-    <fmt:message key="provider.setDocumentDescriptionTemplate.setClinicDefault"/>
-    <%}%>
+    <c:if test="${ofClinic}">
+        <fmt:message key="provider.setDocumentDescriptionTemplate.setClinicDefault"/>
+    </c:if>
     <p>
 
     <table id="docTypeTable">
@@ -306,13 +266,9 @@
             <td>
                 <select name="docType" id="docType" onchange="getDocumentDescriptionTemplateFromSelectedDocType()">
                     <option value=""><fmt:message key="dms.incomingDocs.selectType"/></option>
-                    <%
-                        for (int j = 0; j < docTypes.size(); j++) {
-                            String docType = (String) docTypes.get(j);
-                    %>
-                    <option value="<carlos:encode value='<%= docType %>' context="htmlAttribute"/>"><carlos:encode value='<%= docType %>'/>
-                    </option>
-                    <%}%>
+                    <c:forEach var="type" items="${documentTypes}">
+                        <option value="<carlos:encode value="${type}" context="htmlAttribute"/>"><carlos:encode value="${type}"/></option>
+                    </c:forEach>
                 </select>
             </td>
         </tr>
@@ -334,10 +290,10 @@
             <th align="left"><label for="docDescription"><fmt:message key="provider.setDocumentDescriptionTemplate.Description"/></label></th>
         </tr>
         <tr>
-            <td><input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo == null ? "null" : providerNo %>' context="htmlAttribute"/>"><input
+            <td><input type="hidden" name="providerNo" value="<carlos:encode value="${owner}" context="htmlAttribute"/>"><input
                     type="hidden" name="descriptionId"><input id="docDescriptionShortcut" name="docDescriptionShortcut" maxlength="20" size="20"
-                                                              value=""<%= templatesEditable ? "" : " readonly" %>></td>
-            <td><input id="docDescription" name="docDescription" maxlength="255" size="60" value=""<%= templatesEditable ? "" : " readonly" %>></td>
+                                                              value=""${mayChange ? '' : ' readonly'}></td>
+            <td><input id="docDescription" name="docDescription" maxlength="255" size="60" value=""${mayChange ? '' : ' readonly'}></td>
         </tr>
         <tr>
             <td colspan="2"><input type="button"

@@ -23,7 +23,7 @@
 --%>
 <%--
     Clinic Messages Administration: add/edit form.
-    Rendered by ClinicMessageController as its "edit" result. Full HTML5 document so
+    Shown by ClinicMessageController. Full HTML5 document so
     CsrfGuardScriptInjectionFilter injects CSRFGuard tokens before </head>/</body>.
 
     @since 2026-12-13
@@ -72,30 +72,32 @@
 
     <div class="card shadow-sm">
         <div class="card-body">
-            <form action="${pageContext.request.contextPath}/ClinicMessage" method="post">
-                <input type="hidden" name="method" value="save"/>
-                <input type="hidden" name="clinicMessage.id" value="${carlos:forHtmlAttribute(clinicMessage.id)}"/>
+            <form action="${pageContext.request.contextPath}/ClinicMessageSave" method="post">
+                <input type="hidden" name="id" value="${carlos:forHtmlAttribute(clinicMessage.id)}"/>
+                <c:if test="${submissionToken != null}">
+                    <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(submissionToken)}"/>
+                </c:if>
 
                 <div class="mb-3">
                     <label for="clinicMessageText" class="form-label fw-semibold">Message</label>
-                    <textarea id="clinicMessageText" name="clinicMessage.message" class="form-control" rows="4"
+                    <textarea id="clinicMessageText" name="message" class="form-control" rows="4"
                               maxlength="4000" required>${carlos:forHtml(clinicMessage.message)}</textarea>
                     <div class="form-text">Plain text only (no patient health information). Shown on the schedule banner until expiry.</div>
                 </div>
 
-                <c:if test="${multisiteEnabled}">
+                <c:if test="${siteChoice != null}">
                     <div class="mb-3">
                         <label for="clinicMessageSiteId" class="form-label fw-semibold">Site</label>
-                        <select id="clinicMessageSiteId" name="clinicMessage.siteId" class="form-select">
-                            <c:if test="${not siteRestricted}">
+                        <select id="clinicMessageSiteId" name="siteId" class="form-select">
+                            <c:if test="${not siteChoice.restricted}">
                                 <option value="" <c:if test="${empty clinicMessage.siteId}">selected</c:if>>All Clinics</option>
                             </c:if>
-                            <c:if test="${not empty inactiveSelectedSite}">
-                                <option value="${carlos:forHtmlAttribute(inactiveSelectedSite.siteId)}" selected>
-                                    ${carlos:forHtml(inactiveSelectedSite.name)} (Inactive)
+                            <c:if test="${not empty siteChoice.inactive}">
+                                <option value="${carlos:forHtmlAttribute(siteChoice.inactive.siteId)}" selected>
+                                    ${carlos:forHtml(siteChoice.inactive.name)} (Inactive)
                                 </option>
                             </c:if>
-                            <c:forEach var="site" items="${availableSites}">
+                            <c:forEach var="site" items="${siteChoice.sites}">
                                 <option value="${carlos:forHtmlAttribute(site.siteId)}"
                                         <c:if test="${clinicMessage.siteId == site.siteId}">selected</c:if>>
                                     ${carlos:forHtml(site.name)}
@@ -108,12 +110,12 @@
                 <div class="row g-3 mb-4">
                     <div class="col-sm-6">
                         <label for="clinicMessageExpiryDate" class="form-label fw-semibold">Expiry Date</label>
-                        <input id="clinicMessageExpiryDate" type="date" name="clinicMessage.expiryDate" class="form-control"
+                        <input id="clinicMessageExpiryDate" type="date" name="expiryDate" class="form-control"
                                value="${carlos:forHtmlAttribute(clinicMessage.expiryDate)}" required/>
                     </div>
                     <div class="col-sm-6">
                         <label for="clinicMessageExpiryTime" class="form-label fw-semibold">Expiry Time (24h)</label>
-                        <input id="clinicMessageExpiryTime" type="time" name="clinicMessage.expiryTime" class="form-control"
+                        <input id="clinicMessageExpiryTime" type="time" name="expiryTime" class="form-control"
                                value="${carlos:forHtmlAttribute(clinicMessage.expiryTime)}" required/>
                     </div>
                 </div>

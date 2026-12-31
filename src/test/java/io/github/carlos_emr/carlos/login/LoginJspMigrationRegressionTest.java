@@ -78,8 +78,6 @@ class LoginJspMigrationRegressionTest {
             Path.of("src/main/webapp/WEB-INF/QuatroShelter.properties");
     private static final Path PROVIDER_MAIN_MENU =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp");
-    private static final Path PROVIDER_CONTROL =
-            Path.of("src/main/webapp/WEB-INF/jsp/provider/providercontrol.jsp");
     private static final Path APPOINTMENT_PROVIDER_ADMIN_DAY =
             Path.of("src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp");
     private static final Path PROVIDER_SCHEDULE_PAGE_JS =
@@ -377,21 +375,6 @@ class LoginJspMigrationRegressionTest {
                 .contains("/provider/ViewProviderChangePassword")
                 .doesNotContain("window.location.href")
                 .doesNotContain("window.open(");
-    }
-
-    @Test
-    @DisplayName("provider control should include schedule JSPs directly")
-    void providerControlShouldIncludeScheduleJspsDirectly() throws IOException {
-        String providerControl = Files.readString(PROVIDER_CONTROL, StandardCharsets.UTF_8);
-
-        assertThat(providerControl)
-                .contains("{\"day\", \"/WEB-INF/jsp/provider/appointmentprovideradminday.jsp\"}")
-                .contains("{\"month\", \"/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp\"}")
-                .contains("ProviderAppointmentReadGate.hasAccess")
-                .contains("keep the shared appointment gate above")
-                .doesNotContain("out.clearBuffer()")
-                .doesNotContain("{\"day\", \"/provider/ViewAppointmentAdminDay\"}")
-                .doesNotContain("{\"month\", \"/provider/ViewAppointmentAdminMonth\"}");
     }
 
     @Test

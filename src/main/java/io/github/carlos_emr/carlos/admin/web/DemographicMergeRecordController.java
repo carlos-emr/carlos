@@ -21,62 +21,64 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import java.io.IOException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeSearch;
-
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Security gate for the Demographic Merge Record admin page.
+ * Administration &gt; Merge Patient Records: the search for the records to merge or to take apart again.
  *
- * <p>Enforces {@code _demographic w} privilege before forwarding to the JSP.
- * Validates search options and obtains a domain-filtered, sorted page before forwarding.
- * The JSP initiates merge/unmerge operations via the separate {@code MergeRecords} action.</p>
+ * <p>The menu opens the page with GET. The forms of the page post the search, so that the name or the health number of
+ * a patient stands in no address.</p>
  *
  * @since 2026-04-05
  */
-@PageController
-public class DemographicMergeRecordController extends PageSupport {
+@Controller
+public class DemographicMergeRecordController {
 
-    private final transient DemographicDao demographicDao;
+    private final DemographicDao patients;
 
-    public DemographicMergeRecordController(DemographicDao demographicDao) {
-        this.demographicDao = demographicDao;
+    public DemographicMergeRecordController(DemographicDao patients) {
+        this.patients = patients;
     }
 
+    /**
+     * @param first      the number of records before the first one of the page
+     * @param pageSize   how many records the page lists
+     * @param mergedOnly lists only the records that are merged into another one
+     */
     @GetOrPostMapping("/admin/DemographicMergeRecord")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/admin/demographicmergerecord.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String show(@RequestParam(name = "search_mode", required = false) String mode,
+                       @RequestParam(required = false) String keyword,
+                       @RequestParam(name = "orderby", required = false) String orderBy,
+                       @RequestParam(name = "limit1", defaultValue = "0") int first,
+                       @RequestParam(name = "limit2", defaultValue = "10") int pageSize,
+                       @RequestParam(defaultValue = "false") boolean mergedOnly, LoggedInInfo user, Model model) {
+        DemographicMergeSearch search = search(mode, keyword, orderBy, first, pageSize, mergedOnly);
+        model.addAttribute("mergeSearch", search);
+        model.addAttribute("mergeSearchResults", keyword == null ? List.of()
+                : patients.searchForMerge(search, user.getLoggedInProviderNo(), true));
+        return "admin/demographicmergerecord";
+    }
 
-        DemographicMergeSearch search;
+    private static DemographicMergeSearch search(String mode, String keyword, String orderBy, int first, int pageSize,
+                                                 boolean mergedOnly) {
         try {
-            search = new DemographicMergeSearch(request.getParameter("search_mode"), request.getParameter("keyword"),
-                    request.getParameter("orderby"), integerParameter(request, "limit1", 0),
-                    integerParameter(request, "limit2", 10),
-                    "demographic_search_merged".equals(request.getParameter("dboperation")));
-        } catch (IllegalArgumentException invalidOptions) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid patient search options");
-            return NONE;
+            return new DemographicMergeSearch(mode, keyword, orderBy, first, pageSize, mergedOnly);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid patient search options");
         }
-        request.setAttribute("mergeSearch", search);
-        request.setAttribute("mergeSearchResults", search.keyword() == null ? java.util.List.of()
-                : demographicDao.searchForMerge(search, loggedInInfo.getLoggedInProviderNo(), true));
-        return SUCCESS;
     }
-    private static int integerParameter(HttpServletRequest request, String name, int fallback) {
-        String value = request.getParameter(name);
-        return value == null ? fallback : Integer.parseInt(value);
-    }
-
 }

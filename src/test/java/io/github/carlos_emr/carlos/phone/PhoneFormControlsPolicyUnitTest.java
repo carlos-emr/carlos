@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Tag;
@@ -24,14 +25,14 @@ class PhoneFormControlsPolicyUnitTest {
     private static final String JSP = "WEB-INF/jsp/";
     private static final String INCLUDE = "file=\"/WEB-INF/jspf/carlos-phone-input.jspf\"";
     private static final Pattern CONTROL = Pattern.compile("(?is)<input\\b[^>]*>");
-    private static final String PREFERENCE_FAX =
-            "<%=UserPreferenceFieldComposer.getTextData(prefs, \"pref.\" + UserProperty.FAX)%>";
+    /** Stored by older versions; no page shows or writes them. */
+    private static final Set<String> KEYS_WITHOUT_A_PAGE = Set.of("APPT_CARD_PHONE", "APPT_CARD_FAX", "pref.fax");
 
     @Test
     void shouldMarkEveryFormControl_boundToAContactField() throws IOException {
         for (PhoneField field : PhoneFields.contact()) {
-            if ("APPT_CARD_PHONE".equals(field.key()) || "APPT_CARD_FAX".equals(field.key())) {
-                assertThat(field.formControls()).as("historical fallback key").isEmpty();
+            if (field.key() != null && KEYS_WITHOUT_A_PAGE.contains(field.key())) {
+                assertThat(field.formControls()).as(field.key()).isEmpty();
                 continue;
             }
             assertThat(field.formControls()).as("%s.%s", field.table(), field.label()).isNotEmpty();
@@ -108,11 +109,9 @@ class PhoneFormControlsPolicyUnitTest {
                 if (retired.matcher(source).find()) violations.add(WEB.relativize(page));
             }
         }
-        Path providers = Path.of("src/main/java/io/github/carlos_emr/carlos/providers/pageUtil");
-        for (String name : List.of("ProEditPhoneNumController.java", "ProEditFaxNumController.java")) {
-            String controller = Files.readString(providers.resolve(name));
-            if (controller.contains("Pattern.compile(") || controller.contains(".matches(")) violations.add(Path.of(name));
-        }
+        Path preferences = Path.of("src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPhoneProperties.java");
+        String source = Files.readString(preferences);
+        if (source.contains("Pattern.compile(") || source.contains(".matches(")) violations.add(preferences);
         assertThat(violations).as("Page and provider-specific phone validation").isEmpty();
     }
 
@@ -142,11 +141,11 @@ class PhoneFormControlsPolicyUnitTest {
 
     @Test
     void shouldAllowClearingRxOverrides_whileProfessionalWorkPhoneRemainsRequired() throws IOException {
-        for (String page : List.of("providerPhone.jsp", "providerFax.jsp")) {
-            String source = Files.readString(WEB.resolve(JSP + "provider/" + page));
-            Matcher input = inputTags(source);
+        String preferences = Files.readString(WEB.resolve(JSP + "provider/providerpreference.jsp"));
+        for (String name : List.of("rxPhone", "faxnumber")) {
+            Matcher input = inputTags(preferences);
             assertThat(input.results().map(match -> match.group())
-                    .filter(tag -> "faxNumber".equals(attribute(tag, "name"))).toList()).as(page)
+                    .filter(tag -> name.equals(attribute(tag, "name"))).toList()).as(name)
                     .singleElement().satisfies(tag ->
                             assertThat(tag).doesNotMatch("(?is).*\\s(?:disabled|readonly|required)\\b.*"));
         }
@@ -168,10 +167,8 @@ class PhoneFormControlsPolicyUnitTest {
     }
 
     private Matcher inputTags(String jsp) {
-        // Remove nested server tags before scanning the HTML. UserPreferenceFieldComposer
-        // writes a field's name and value as a pair, so the expression is its binding in source.
-        String markup = jsp.replace(PREFERENCE_FAX, "name=\"pref.fax\"")
-                .replaceAll("(?s)<%.*?%>", "")
+        // Remove nested server tags before scanning the HTML.
+        String markup = jsp.replaceAll("(?s)<%.*?%>", "")
                 .replaceAll("(?s)<(?:carlos:encode|fmt:message)\\b[^>]*?/>", "");
         return CONTROL.matcher(markup);
     }

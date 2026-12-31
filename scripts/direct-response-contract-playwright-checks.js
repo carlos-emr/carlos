@@ -45,7 +45,7 @@
  *     there with a nested marker file in place to prove nothing is read below the served directory;
  *   - the log viewer's gate is the intended OR: a login holding `_admin.reporting` r alone is served the viewer
  *     (HTTP 200, #logForm) and neither backup route admits it, while a login holding neither `_admin` nor
- *     `_admin.reporting` is refused. The gate action (ViewOscarLoggingController) ignores SERVERLOGGING; only the
+ *     `_admin.reporting` is refused. The handler (LogReportController#showServerLog) ignores SERVERLOGGING; only the
  *     Administration menu entry (admin.jsp:505) checks it, so the property does not hide the page;
  *   - every download body is the file and never an HTML page, and no error is sent as an attachment;
  *   - OscarDownload's OBEC key refuses a stored-document file to a login that holds `_report` r and nothing
@@ -525,7 +525,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.logGate, async () => {
-    // The gate is _admin OR _admin.reporting (ViewOscarLoggingController; admin.jsp lists Server Log under both): intended, so it is asserted, not logged.
+    // The gate is _admin OR _admin.reporting (LogReportController#showServerLog; admin.jsp lists Server Log under both): intended, so it is asserted, not logged.
     const admitted = await get('reportingOnly', R.log(LOG_DATE, 'general'), 'log viewer');
     h.assert(admitted.status === 200 && admitted.fromApp && /id="logForm"/.test(admitted.text),
       `A login holding only _admin.reporting r got HTTP ${admitted.status}, not the log viewer`);

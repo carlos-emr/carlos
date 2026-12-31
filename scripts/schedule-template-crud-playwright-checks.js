@@ -142,7 +142,7 @@ async function waitForTemplateForm(page) {
 async function saveTemplate(page) {
   await Promise.all([
     page.waitForResponse((response) => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/schedule/EditTemplate'), { timeout: 30000 }),
+      && new URL(response.url()).pathname.endsWith('/schedule/EditTemplateSave'), { timeout: 30000 }),
     page.locator('form[name="addtemplatecode"] input[value="Save"]').click(),
   ]);
   await page.waitForLoadState('domcontentloaded', { timeout: 30000 });
@@ -242,7 +242,7 @@ legacyHarness.runLegacyCheck('schedule-template-crud',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     await Promise.all([
       editor.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/schedule/EditTemplate'), { timeout: 30000 }),
+        && new URL(response.url()).pathname.endsWith('/schedule/EditTemplateOpen'), { timeout: 30000 }),
       editor.locator('input[value="Edit"]').first().click(),
     ]);
     cancellation?.throwIfCancelled();
@@ -281,7 +281,7 @@ legacyHarness.runLegacyCheck('schedule-template-crud',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     await Promise.all([
       editor.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/schedule/EditTemplate'), { timeout: 30000 }),
+        && new URL(response.url()).pathname.endsWith('/schedule/EditTemplateOpen'), { timeout: 30000 }),
       editor.locator('input[value="Edit"]').first().click(),
     ]);
     cancellation?.throwIfCancelled();
@@ -291,7 +291,7 @@ legacyHarness.runLegacyCheck('schedule-template-crud',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     await Promise.all([
       editor.waitForResponse((response) => response.request().method() === 'POST'
-        && new URL(response.url()).pathname.endsWith('/schedule/EditTemplate'), { timeout: 30000 }),
+        && new URL(response.url()).pathname.endsWith('/schedule/EditTemplateDelete'), { timeout: 30000 }),
       form.locator('input[value="Delete"]').click(),
     ]);
     cancellation?.throwIfCancelled();

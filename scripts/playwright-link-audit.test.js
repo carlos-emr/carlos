@@ -18,7 +18,7 @@ test('the same item rendered in two permission branches is opened once', () => {
   const items = [
     { text: 'System Messages', href: '/SystemMessage', route: '' },
     { text: 'System Messages', href: '/SystemMessage', route: '' },
-    { text: 'Issue Editor', href: '/issueAdmin?method=list', route: '' },
+    { text: 'Issue Editor', href: '/issueAdmin', route: '' },
   ];
   assert.equal(dedupe(items).length, 2);
 });

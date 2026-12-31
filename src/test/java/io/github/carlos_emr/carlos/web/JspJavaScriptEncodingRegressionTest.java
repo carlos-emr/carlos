@@ -44,9 +44,6 @@ class JspJavaScriptEncodingRegressionTest {
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
     private static final String SAFE_ENCODE_IMPORT_PATTERN =
             "<%@\\s*page\\s+import\\s*=\\s*\"io\\.github\\.carlos_emr\\.carlos\\.utility\\.SafeEncode\"\\s*%>";
-    private static final String SAFE_TEXTAREA_RENDER_PATTERN =
-            "out\\.println\\(\\s*SafeEncode\\.forHtml\\(\\s*aline\\s*\\)\\s*\\);";
-    private static final String RAW_TEXTAREA_RENDER_PATTERN = "out\\.println\\(\\s*aline\\s*\\);";
 
     @Test
     void shouldEncodeCurrentProgram_inDemographicPaperArchiveJavaScriptString() throws Exception {
@@ -212,55 +209,31 @@ class JspJavaScriptEncodingRegressionTest {
     @DisplayName("should encode decision textarea file content in HTML body context")
     @Tag("security")
     void shouldEncodeDecisionTextareaFileContent_inHtmlBodyContext() throws Exception {
-        // provider/obarriskedit_99_12.jsp and provider/obarchecklistedit_99_12.jsp
-        // were removed (#3438): unlinked stale copies of the decision/antenatal
-        // editors that still carried the pre-hardening scriptlet writer.
-        List<String> decisionTextareaEditors = List.of(
-                "decision/antenatal/obarriskedit_99_12.jsp",
-                "decision/annualreview/riskedit.jsp",
-                "decision/annualreview/checklistedit.jsp");
-
-        for (String jspPath : decisionTextareaEditors) {
+        for (String jspPath : List.of("decision/annualreview/riskedit.jsp", "decision/annualreview/checklistedit.jsp")) {
             assertThat(readJsp(jspPath))
                     .as(jspPath)
                     .containsPattern(SAFE_ENCODE_IMPORT_PATTERN)
-                    .doesNotContainPattern(RAW_TEXTAREA_RENDER_PATTERN);
-            if (jspPath.startsWith("decision/annualreview/")) {
-                assertThat(readJsp(jspPath))
-                        .contains("<label for=\"annualReviewXml\">", "<textarea id=\"annualReviewXml\"",
-                                "<%= SafeEncode.forHtmlContent(editorXml) %></textarea>")
-                        .doesNotContain("<%= editorXml %>");
-            } else {
-                assertThat(readJsp(jspPath)).containsPattern(SAFE_TEXTAREA_RENDER_PATTERN);
-            }
+                    .contains("<label for=\"annualReviewXml\">", "<textarea id=\"annualReviewXml\"",
+                            "<%= SafeEncode.forHtmlContent(editorXml) %></textarea>")
+                    .doesNotContain("<%= editorXml %>");
         }
-    }
-
-    @Test
-    @DisplayName("should make a symlinked antenatal risk override visibly read-only")
-    @Tag("security")
-    void shouldMakeSymlinkedAntenatalRiskOverride_readOnly() throws Exception {
-        String jsp = readJsp("decision/antenatal/obarriskedit_99_12.jsp");
-
-        assertThat(jsp)
-                .contains("Files.isSymbolicLink(configuredOverride)")
-                .contains("<% if (!readOnlyOverride) { %>")
-                .contains("readOnlyOverride ? \" readonly\" : \"\"")
-                .contains("configured through a symbolic link and is read-only here")
-                .contains("Files.exists(configuredOverride, LinkOption.NOFOLLOW_LINKS)")
-                .contains("configured risk-list target is not a readable regular file")
-                .contains("configured document directory is unavailable or not writable");
+        for (String jspPath : List.of("decision/antenatal/obarriskedit_99_12.jsp",
+                "decision/antenatal/obarchecklistedit_99_12.jsp")) {
+            assertThat(readJsp(jspPath))
+                    .as(jspPath)
+                    .contains("<carlos:encode value=\"${xml}\"/></textarea>")
+                    .doesNotContain("${xml}<", "<%=");
+        }
     }
 
     @Test
     @DisplayName("should encode billing settings custom clinic info textarea in HTML body context")
     @Tag("security")
     void shouldEncodeBillingSettingsCustomClinicInfoTextarea_inHtmlBodyContext() throws Exception {
-        String billingSettingsJsp = readJsp("admin/billingSettings.jsp");
+        String textarea = readJsp("admin/billingSettings.jsp").split("<textarea ", 2)[1].split("</textarea>", 2)[0];
 
-        assertThat(billingSettingsJsp)
-                .contains("${carlos:forHtmlContent(\"on\" eq dataBean[\"invoice_use_custom_clinic_info\"] ? dataBean[\"invoice_custom_clinic_info\"] : clinicData.label)}")
-                .doesNotContain("${\"on\" eq dataBean[\"invoice_use_custom_clinic_info\"] ? dataBean[\"invoice_custom_clinic_info\"] : clinicData.label }");
+        assertThat(textarea)
+                .endsWith("><carlos:encode value=\"${settings.customClinicInfo ? settings.clinicInfo : clinicAddress}\"/>");
     }
 
     @Test

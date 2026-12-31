@@ -82,7 +82,8 @@ async function workflow(s) {
     await h.assertNotErrorPage(frame, label);
     return { admin, frame };
   }
-  const toggleControls = frame => frame.locator('a[onclick^="submitFlowsheetAction("]');
+  const toggle = operation => `button[formaction$="/admin/ManageFlowsheets${operation}"]`;
+  const toggleControls = frame => frame.locator(`${toggle('Enable')}, ${toggle('Disable')}`);
   const uploadForm = frame => frame.locator('form[action$="/admin/ManageFlowsheetsUpload"]');
 
   let flowsheet;
@@ -155,9 +156,9 @@ async function workflow(s) {
     const session = await throwawaySession('manage-flowsheets-reader-post');
     try {
       const token = await csrfToken(session.schedule, config.baseUrl);
-      for (const method of ['disable', 'enable']) {
-        const response = await session.context.request.post(h.appUrl(config.baseUrl, `/${ROUTE}`), {
-          form: { method, name: flowsheet, 'CSRF-TOKEN': token }, maxRedirects: 0, failOnStatusCode: false });
+      for (const method of ['Disable', 'Enable']) {
+        const response = await session.context.request.post(h.appUrl(config.baseUrl, `/${ROUTE}${method}`), {
+          form: { name: flowsheet, 'CSRF-TOKEN': token }, maxRedirects: 0, failOnStatusCode: false });
         const status = response.status();
         const fromApplication = Object.prototype.hasOwnProperty.call(response.headers(), APPLICATION_HEADER);
         await response.dispose();
@@ -193,20 +194,20 @@ async function workflow(s) {
         has: frame.locator(`a[href*="/ViewEditFlowsheet?flowsheet=${encodeURIComponent(flowsheet)}&"]`) });
       const stored = () => sql.value(`SELECT enabled FROM Flowsheet WHERE name=${name} ORDER BY id LIMIT 1`);
 
-      const disable = row(opened).locator('a[onclick^="submitFlowsheetAction(\'disable\'"]');
+      const disable = row(opened).locator(toggle('Disable'));
       h.assert(await disable.count() === 1, `${flowsheet} does not offer Disable while it is enabled`);
-      const { response: disabled, frame: afterDisable } = await submitInFrame(admin, disable, ROUTE);
+      const { response: disabled, frame: afterDisable } = await submitInFrame(admin, disable, `${ROUTE}Disable`, { afterRoute: ROUTE });
       h.assert(disabled.status() === 302, `Disable answered HTTP ${disabled.status()}, expected the PRG redirect`);
       h.assert(stored() === '0', 'Disable did not store the flowsheet as disabled');
       await h.assertNotErrorPage(afterDisable, 'manage flowsheets after disable');
-      h.assert(await row(afterDisable).locator('a[onclick^="submitFlowsheetAction(\'enable\'"]').count() === 1,
+      h.assert(await row(afterDisable).locator(toggle('Enable')).count() === 1,
         `${flowsheet} does not offer Enable once disabled`);
 
-      const enable = row(afterDisable).locator('a[onclick^="submitFlowsheetAction(\'enable\'"]');
-      const { response: enabled, frame: afterEnable } = await submitInFrame(admin, enable, ROUTE);
+      const enable = row(afterDisable).locator(toggle('Enable'));
+      const { response: enabled, frame: afterEnable } = await submitInFrame(admin, enable, `${ROUTE}Enable`, { afterRoute: ROUTE });
       h.assert(enabled.status() === 302, `Enable answered HTTP ${enabled.status()}, expected the PRG redirect`);
       h.assert(stored() === '1', 'Enable did not store the flowsheet as enabled');
-      h.assert(await row(afterEnable).locator('a[onclick^="submitFlowsheetAction(\'disable\'"]').count() === 1,
+      h.assert(await row(afterEnable).locator(toggle('Disable')).count() === 1,
         `${flowsheet} does not offer Disable once enabled again`);
     } finally { await session.context.close(); }
   });

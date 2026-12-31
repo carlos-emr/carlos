@@ -1,79 +1,142 @@
 /* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
+
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import io.github.carlos_emr.carlos.admin.service.NoteRoleRepairService;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
+import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
+import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
-/** Verifies method refusal before forwarding the repair request to its mutating JSP. */
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
 @Tag("unit")
+@Tag("admin")
 @Tag("security")
-class FixRolesOnNotesControllerUnitTest extends CarlosUnitTestBase {
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private SecurityInfoManager security;
-    private LoggedInInfo user;
+@DisplayName("Repair of the notes without a role")
+class FixRolesOnNotesControllerUnitTest {
+
+    private static final String PAGE = "/admin/FixRolesOnNotes";
+    private static final String RUN = "/admin/FixRolesOnNotesRun";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final SecRoleDao roles = mock(SecRoleDao.class);
+    private final CaseManagementNoteDAO notes = mock(CaseManagementNoteDAO.class);
+    private PageServletFixture servlet;
 
     @BeforeEach
-    void prepare() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        user = mock(LoggedInInfo.class);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        security = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, security);
-        when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(true);
+    void setUp() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+        SecRole doctor = mock(SecRole.class);
+        when(doctor.getId()).thenReturn(1200);
+        when(roles.findAll()).thenReturn(List.of(doctor));
+        NoteRoleRepairService repair = new NoteRoleRepairService(roles, notes);
+        servlet = PageServletFixture.with(rights, FixRolesOnNotesController.class, () -> new FixRolesOnNotesController(repair));
+    }
+
+    @AfterEach
+    void tearDown() {
+        servlet.close();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE", "OPTIONS", "post", "PoSt"})
+    @ValueSource(strings = {"GET", "HEAD", "PUT", "DELETE"})
     void shouldRefuseRepair_whenMethodIsNotPost(String method) throws Exception {
-        request.setMethod(method);
-        request.setParameter("action", "run");
-        assertThat(PageRequests.answer(newController(FixRolesOnNotesController.class), "execute", security,
-                request, response)).isEqualTo("none");
+        MockHttpServletRequest request = servlet.signedIn(method, RUN);
+        request.setParameter("role_to", "1200");
+
+        MockHttpServletResponse response = servlet.send(request);
+
         assertThat(response.getStatus()).isEqualTo(405);
-        // GET and HEAD reach the handler, which answers them itself; any other method is refused before it.
-        boolean reachesHandler = "GET".equals(method) || "HEAD".equals(method);
-        assertThat(response.getHeader("Allow")).isEqualTo(reachesHandler ? "POST" : "GET, HEAD, POST");
-        verify(security, times(reachesHandler ? 1 : 0)).hasPrivilege(user, "_admin", "w", null);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(notes);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD", "POST"})
+    void shouldRepairNothing_atTheAddressOfThePage(String method) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn(method, PAGE);
+        request.setParameter("action", "run");
+        request.setParameter("role_to", "1200");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo("POST".equals(method) ? 405 : 400);
+        verifyNoInteractions(notes);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRenderForm_whenNoRepairRequested(String method) {
-        request.setMethod(method);
-        assertThat(newController(FixRolesOnNotesController.class).execute(request, response)).isEqualTo("success");
+    void shouldRenderForm_whenNoRepairRequested(String method) throws Exception {
+        MockHttpServletResponse response = servlet.send(servlet.signedIn(method, PAGE));
+
         assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/admin/fixRolesOnNotes.jsp");
+        verifyNoInteractions(notes);
     }
 
     @Test
-    void shouldForwardAuthorizedPost_toRepairView() {
-        request.setMethod("POST");
-        request.setParameter("action", "run");
-        assertThat(newController(FixRolesOnNotesController.class).execute(request, response)).isEqualTo("success");
-        assertThat(response.getStatus()).isEqualTo(200);
+    void shouldRepairOnceAndConfirm_afterAPost() throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("POST", RUN);
+        request.setParameter("role_to", "1200");
+
+        assertThat(servlet.send(request).getRedirectedUrl()).isEqualTo("/carlos/admin/FixRolesOnNotes?fixed=true");
+
+        verify(notes).replaceUnassignedReporterRole(1200);
+        verifyNoMoreInteractions(notes);
+    }
+
+    /** The error page shows the reason, and no note is touched. */
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1", "1201"})
+    void shouldAskForAValidRole_whenTheClinicHasNoSuchRole(String role) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("POST", RUN);
+        request.setParameter("role_to", role);
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(400);
+
+        assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("admin.fixRolesOnNotes.errorRole");
+        verifyNoInteractions(notes);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldKeepAdminWriteRequirement_forRepair(String method) {
-        request.setMethod(method);
-        request.setParameter("action", "run");
-        when(security.hasPrivilege(user, "_admin", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> DeclaredRights.check(newController(FixRolesOnNotesController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
+    @ValueSource(strings = {"", "FAKE", "1200x", "99999999999"})
+    void shouldAnswerBadRequest_whenTheRoleIsNoNumber(String role) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("POST", RUN);
+        request.setParameter("role_to", role);
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(400);
+        verifyNoInteractions(notes);
+    }
+
+    @Test
+    void shouldKeepAdminWriteRequirement_forRepair() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(false);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
+        MockHttpServletRequest request = servlet.signedIn("POST", RUN);
+        request.setParameter("role_to", "1200");
+
+        assertThat(servlet.send(request).getStatus()).isEqualTo(403);
+        assertThat(servlet.send(servlet.signedIn("GET", PAGE)).getStatus()).isEqualTo(403);
+        verifyNoInteractions(notes, roles);
     }
 }

@@ -55,17 +55,29 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleShiftLoader;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWallClock;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import org.springframework.stereotype.Service;
 
+@Service
 public class NextAppointmentSearchHelper {
     public static final int MAX_DAYS_TO_SEARCH = 180;
 
-    static Logger logger = MiscUtils.getLogger();
-    static ProviderDao providerDao = (ProviderDao) SpringUtils.getBean(ProviderDao.class);
-    static ScheduleDateDao scheduleDateDao = (ScheduleDateDao) SpringUtils.getBean(ScheduleDateDao.class);
-    static ScheduleTemplateDao scheduleTemplateDao = (ScheduleTemplateDao) SpringUtils.getBean(ScheduleTemplateDao.class);
-    static ScheduleTemplateCodeDao scheduleTemplateCodeDao = (ScheduleTemplateCodeDao) SpringUtils.getBean(ScheduleTemplateCodeDao.class);
-    static OscarAppointmentDao oscarAppointmentDao = (OscarAppointmentDao) SpringUtils.getBean(OscarAppointmentDao.class);
+    private static final Logger logger = MiscUtils.getLogger();
+
+    private final ProviderDao providerDao;
+    private final ScheduleDateDao scheduleDateDao;
+    private final ScheduleTemplateDao scheduleTemplateDao;
+    private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
+    private final OscarAppointmentDao oscarAppointmentDao;
+
+    public NextAppointmentSearchHelper(ProviderDao providerDao, ScheduleDateDao scheduleDateDao,
+                                       ScheduleTemplateDao scheduleTemplateDao, ScheduleTemplateCodeDao scheduleTemplateCodeDao,
+                                       OscarAppointmentDao oscarAppointmentDao) {
+        this.providerDao = providerDao;
+        this.scheduleDateDao = scheduleDateDao;
+        this.scheduleTemplateDao = scheduleTemplateDao;
+        this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
+        this.oscarAppointmentDao = oscarAppointmentDao;
+    }
 
     /**
      * Search against schedule for next appointment.
@@ -74,7 +86,7 @@ public class NextAppointmentSearchHelper {
      *
      * @param searchBean
      */
-    public static List<NextAppointmentSearchResult> search(NextAppointmentSearchBean searchBean) {
+    public List<NextAppointmentSearchResult> search(NextAppointmentSearchBean searchBean) {
         List<NextAppointmentSearchResult> results = new ArrayList<NextAppointmentSearchResult>();
 
         Calendar c = Calendar.getInstance();
@@ -111,7 +123,7 @@ public class NextAppointmentSearchHelper {
      * @param searchBean
      * @return
      */
-    private static List<NextAppointmentSearchResult> searchDay(Date day, boolean today, NextAppointmentSearchBean searchBean) {
+    private List<NextAppointmentSearchResult> searchDay(Date day, boolean today, NextAppointmentSearchBean searchBean) {
         List<NextAppointmentSearchResult> results = new ArrayList<NextAppointmentSearchResult>();
 
         Calendar c = Calendar.getInstance();
@@ -157,7 +169,7 @@ public class NextAppointmentSearchHelper {
      * @param searchBean
      * @return
      */
-    private static List<NextAppointmentSearchResult> searchDayProvider(String providerNo, Date day, boolean today, NextAppointmentSearchBean searchBean) {
+    private List<NextAppointmentSearchResult> searchDayProvider(String providerNo, Date day, boolean today, NextAppointmentSearchBean searchBean) {
         List<NextAppointmentSearchResult> results = new ArrayList<NextAppointmentSearchResult>();
         //load up the schedule
         ScheduleDate sd = scheduleDateDao.findByProviderNoAndDate(providerNo, day);

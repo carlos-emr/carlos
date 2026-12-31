@@ -955,7 +955,7 @@ function renderRxStage() {
                     }
                     %>
                     <button type="button" class="rx-link rx-change-view" title="<fmt:message key="provider.rxChangeProfileViewMessage"/>"
-                       onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/setProviderStaleDate?method=viewRxProfileView');return false;">
+                       onclick="popupPage(230,860,'${carlos:forJavaScriptAttribute(ctx)}/viewRxProfileView');return false;">
                         <fmt:message key="carlosrx.changeView"/>
                     </button>
                 </div>

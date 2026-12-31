@@ -1,161 +1,165 @@
 /*
- * SPDX-License-Identifier: GPL-3.0-or-later
- * Copyright (C) 2026 CARLOS Contributors
+ * SPDX-FileCopyrightText: 2026 CARLOS Contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
+import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.Position;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/**
- * Unit tests verifying GET/HEAD method guards, privilege gates, and POST
- * reassignment dispatches in {@link UpdateDemographicProviderController}.
- *
- * @since 2026-12-04
- */
+@DisplayName("Update Patient Provider")
 @Tag("unit")
 @Tag("fast")
+@Tag("admin")
 class UpdateDemographicProviderControllerUnitTest extends CarlosUnitTestBase {
 
-    private SecurityInfoManager securityInfoManager;
-    private DemographicProviderReassignmentService reassignmentService;
-    private LoggedInInfo loggedInInfo;
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private static final String PAGE = "/WEB-INF/jsp/admin/updatedemographicprovider.jsp";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final DemographicProviderReassignmentService reassignments = mock(DemographicProviderReassignmentService.class);
+    private final ProviderManager2 providers = mock(ProviderManager2.class);
+    private PageServletFixture servlet;
 
     @BeforeEach
-    void setUp() {
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        reassignmentService = createAndRegisterMock(DemographicProviderReassignmentService.class);
-        loggedInInfo = mock(LoggedInInfo.class);
-        request = new MockHttpServletRequest("GET", "/carlos/admin/UpdateDemographicProvider");
-        request.setContextPath("/carlos");
-        response = new MockHttpServletResponse();
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
+    void startServlet() {
+        grant("r", true);
+        grant("w", true);
+        servlet = PageServletFixture.with(rights, UpdateDemographicProviderController.class,
+                () -> new UpdateDemographicProviderController(reassignments, providers));
     }
 
     @AfterEach
-    void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
+    void stopServlet() {
+        servlet.close();
     }
 
-    @Test
-    void shouldRenderForm_whenBareGetHasReadPrivilege() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
-
-        String result = newController(UpdateDemographicProviderController.class).execute(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        verifyNoInteractions(reassignmentService);
+    private void grant(String level, boolean granted) {
+        when(rights.hasPrivilege(any(), eq("_admin.misc"), eq(level), isNull())).thenReturn(granted);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostWithUpdateParam_byReturningMethodNotAllowed(String httpMethod) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
-        request.setMethod(httpMethod);
-        request.setParameter("update", "UpdateMrp");
-
-        String result = newController(UpdateDemographicProviderController.class).execute(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(reassignmentService);
+    private static String address(Position position) {
+        return "/admin/UpdateDemographicProvider" + position.name().charAt(0)
+                + position.name().substring(1).toLowerCase(java.util.Locale.ROOT);
     }
 
-    @Test
-    void shouldThrowSecurityException_whenReadPrivilegeDenied() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(false);
-        UpdateDemographicProviderController action = newController(UpdateDemographicProviderController.class);
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.misc)");
-    }
-
-    @Test
-    void shouldThrowSecurityException_whenPostLacksWritePrivilege() {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(false);
-        request.setMethod("POST");
-        request.setParameter("update", "UpdateMrp");
-        UpdateDemographicProviderController action = newController(UpdateDemographicProviderController.class);
-
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.misc w)");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"UpdateResident:2", "UpdateNurse:1", "UpdateMidwife:4", "UpdateMrp:5"})
-    void shouldReassignProviders_whenPostAuthorizedWithKnownOperation(String operationAndSuffix) throws Exception {
-        String[] parts = operationAndSuffix.split(":");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
-        request.setMethod("POST");
-        request.setParameter("update", parts[0]);
-        request.setParameter("oldcust" + parts[1], "1001");
-        request.setParameter("newcust" + parts[1], "1002");
+    private MockHttpServletRequest reassignment(String method, Position position) {
+        MockHttpServletRequest request = servlet.signedIn(method, address(position));
+        request.setParameter("oldcust", "1001");
+        request.setParameter("newcust", "1002");
         request.setParameter("last_name_from", "A");
         request.setParameter("last_name_to", "Z");
-        when(reassignmentService.reassign(loggedInInfo, parts[0], "1001", "1002", "A", "Z")).thenReturn(3);
-
-        String result = newController(UpdateDemographicProviderController.class).execute(request, response);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(request.getAttribute("reassignedProviderCount")).isEqualTo(3);
-        verify(reassignmentService).reassign(loggedInInfo, parts[0], "1001", "1002", "A", "Z");
+        return request;
     }
 
     @Test
-    void shouldReturnBadRequest_whenOperationIsUnknownOrArgumentsInvalid() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "r", null)).thenReturn(true);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)).thenReturn(true);
-        request.setMethod("POST");
-        request.setParameter("update", "UnknownOp");
+    void shouldOfferTheActiveProviders_forAUserWhoMayOnlyRead() throws Exception {
+        grant("w", false);
+        List<Provider> active = List.of(new Provider());
+        when(providers.getProviders(any(), eq(true))).thenReturn(active);
+        MockHttpServletRequest request = servlet.signedIn("GET", "/admin/UpdateDemographicProvider");
 
-        assertThat(newController(UpdateDemographicProviderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        response = new MockHttpServletResponse();
+        assertThat(request.getAttribute("providers")).isSameAs(active);
+        assertThat(request.getAttribute("changed")).isNull();
+        verifyNoInteractions(reassignments);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Position.class)
+    void shouldReassignThePatients_atTheAddressOfThePosition(Position position) throws Exception {
+        when(reassignments.reassign(any(), eq(position), eq("1001"), eq("1002"), eq("A"), eq("Z"))).thenReturn(3);
+
+        MockHttpServletResponse response = servlet.send(reassignment("POST", position));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/UpdateDemographicProvider?changed=3");
+        verify(reassignments).reassign(any(), eq(position), eq("1001"), eq("1002"), eq("A"), eq("Z"));
+    }
+
+    @Test
+    void shouldSayHowManyRecordsChanged_afterTheChange() throws Exception {
+        MockHttpServletRequest request = servlet.signedIn("GET", "/admin/UpdateDemographicProvider");
+        request.setParameter("changed", "3");
+
+        assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
+
+        assertThat(request.getAttribute("changed")).isEqualTo(3);
+    }
+
+    @Test
+    void shouldAnswerBadRequest_whenTheServiceRefusesTheValues() throws Exception {
+        when(reassignments.reassign(any(), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalArgumentException("FAKE invalid range"));
+
+        assertThat(servlet.send(reassignment("POST", Position.MRP)).getStatus()).isEqualTo(400);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Position.class)
+    void shouldChangeNothing_withoutTheRightToWrite(Position position) throws Exception {
+        grant("w", false);
+
+        assertThat(servlet.send(reassignment("POST", position)).getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(reassignments);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Position.class)
+    void shouldChangeNothing_forAnyMethodButPost(Position position) throws Exception {
+        for (String method : List.of("GET", "HEAD", "PUT", "DELETE")) {
+            MockHttpServletResponse response = servlet.send(reassignment(method, position));
+
+            assertThat(response.getStatus()).as(method).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).as(method).isEqualTo("POST");
+        }
+        verifyNoInteractions(reassignments);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET, 400", "HEAD, 400", "POST, 405"})
+    void shouldChangeNothing_atTheAddressOfThePage(String method, int status) throws Exception {
+        MockHttpServletRequest request = servlet.signedIn(method, "/admin/UpdateDemographicProvider");
         request.setParameter("update", "UpdateMrp");
-        when(reassignmentService.reassign(any(), any(), any(), any(), any(), any()))
-                .thenThrow(new IllegalArgumentException("invalid range"));
+        request.setParameter("oldcust5", "1001");
+        request.setParameter("newcust5", "1002");
 
-        assertThat(newController(UpdateDemographicProviderController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(servlet.send(request).getStatus()).isEqualTo(status);
+
+        verifyNoInteractions(reassignments);
+    }
+
+    @Test
+    void shouldRefuseThePage_withoutTheRightToRead() throws Exception {
+        grant("r", false);
+
+        assertThat(servlet.send(servlet.signedIn("GET", "/admin/UpdateDemographicProvider")).getStatus()).isEqualTo(403);
     }
 }

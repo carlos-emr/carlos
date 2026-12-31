@@ -69,9 +69,7 @@
             </h4>
         </div>
 
-    <%-- Delete posts straight to provider/DeleteMyGroupMembers, which redirects back to this list.
-         It used to post to provider/providercontrol (displaymode=newgroup), whose server-side
-         include swallowed the redirect and left a blank page (#4515). Each checkbox is named
+    <%-- provider/DeleteMyGroupMembers leads back to this list. Each checkbox is named
          <mygroup_no><provider_no> with the value <mygroup_no>; see MyGroupMembershipService. --%>
     <form name="UPDATEPRE" method="post" action="<%= request.getContextPath() %>/provider/DeleteMyGroupMembers">
         <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>">

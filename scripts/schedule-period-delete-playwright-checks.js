@@ -5,7 +5,7 @@
  * User path: Schedule ▸ Administration ▸ Schedule Management ▸ Schedule Setting (admin iframe,
  * schedule/TemplateSetting) ▸ provider ▸ week setting (schedule/TemplateApplying) ▸ Next
  * (schedule/CreateDate) creates a period; back on the week setting, the period menu ▸ the first
- * period ▸ Delete ▸ confirm() ▸ POST schedule/TemplateApplying delete=1&deldate=all.
+ * period ▸ Delete ▸ confirm() ▸ POST schedule/TemplatePeriodDelete.
  * Asserts the `rschedule` and `scheduledate` rows after each step: Next stores each period and
  * its dates; a cancelled confirm changes nothing; the confirmed Delete marks that period and every
  * date in its range 'D' and leaves the other period and its dates active; the period menu then
@@ -193,7 +193,7 @@ async function workflow(s) {
 
   await s.step('Delete ▸ OK marks the first period and its dates deleted, leaves the second active, and drops it from the menu', async () => {
     await pressDelete(true);
-    h.assert(/\/schedule\/TemplateApplying/.test(frame.url()) && !new URL(frame.url()).searchParams.has('delete'),
+    h.assert(/\/schedule\/TemplateApplying/.test(frame.url()),
       'The delete did not return to the week setting page');
     h.assert(periods() === `${aStart} ${aEnd} D; ${bStart} ${bEnd} A`, `Delete did not mark only the first period deleted: ${periods()}`);
     h.assert(dates(aStart, aEnd, 'D') === '4' && dates(aStart, aEnd, 'A') === '0',
@@ -205,13 +205,13 @@ async function workflow(s) {
 
   await s.step('GET and a tokenless POST of the delete are refused and change nothing', async () => {
     const where = `provider_no=${q(owner)} AND sdate=${q(bStart)} AND status='A'`;
-    const fields = {provider_no: owner, provider_name: marker, sdate: bStart, delete: '1', deldate: 'all'};
-    const route = h.appUrl(s.config.baseUrl, '/schedule/TemplateApplying');
+    const fields = {provider_no: owner, provider_name: marker, sdate: bStart};
+    const route = h.appUrl(s.config.baseUrl, '/schedule/TemplatePeriodDelete');
     const {failureMark,consumeExpectedFailure}=require('./lib/concurrency-support');
     for(const [method,status] of [['GET',405],['POST',403]]) {
       const mark=failureMark(s.recorder);
       await h.assertRefused(s,{label:`${method} schedule period delete refusal`,table:'rschedule',where,before:'1',response:await probeFromPage(admin,route,method,fields)});
-      consumeExpectedFailure(s.recorder,mark,{status,method,path:/\/schedule\/TemplateApplying$/});
+      consumeExpectedFailure(s.recorder,mark,{status,method,path:/\/schedule\/TemplatePeriodDelete$/});
     }
     h.assert(dates(bStart, bEnd, 'A') === '4', 'A refused delete changed a date of the second period');
   });

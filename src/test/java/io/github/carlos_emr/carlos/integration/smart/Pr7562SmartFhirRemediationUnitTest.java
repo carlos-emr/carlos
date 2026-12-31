@@ -143,7 +143,6 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -943,7 +942,7 @@ class Pr7562SmartFhirRemediationUnitTest {
 
         ProviderPrivilegeService privSvc = new ProviderPrivilegeService(
                 sopDao, roleDao, mock(RecycleBinDao.class), validator, userRoleDao, revocation);
-        privSvc.updatePrivilege(superAdmin, everyoneRole, "_demographic,_edoc$1001", "r", "0", "127.0.0.1", Locale.CANADA);
+        privSvc.updatePrivilege(superAdmin, everyoneRole, "_demographic,_edoc$1001", "r", "0", "127.0.0.1");
         verify(revocation).revokeAll("GLOBAL_PRIVILEGE_CHANGED");
         verify(revocation, never()).revokeByDemographicNo(eq(1001), anyString());
 
@@ -965,13 +964,13 @@ class Pr7562SmartFhirRemediationUnitTest {
         holder.setProviderNo("999998");
         holder.setActive(true);
         when(userRoleDao.getSecUserRolesByRoleName("doctor")).thenReturn(List.of(holder));
-        privSvc.updatePrivilege(delegatedAdmin, "doctor", "bad/prefix$1001", "r", "0", "127.0.0.1", Locale.CANADA);
+        privSvc.updatePrivilege(delegatedAdmin, "doctor", "bad/prefix$1001", "r", "0", "127.0.0.1");
         verify(revocation).revokeByProviderNos(List.of("999998", "doctor"), "PROVIDER_OR_ROLE_CHANGED");
 
         oExisting.setPrivilege("o");
         when(validator.hasPrivilegeCeilingFor(delegatedAdmin, "bad/prefix$1001", "x")).thenReturn(false);
         assertThatThrownBy(() -> privSvc.updatePrivilege(
-                delegatedAdmin, "doctor", "bad/prefix$1001", "r", "0", "127.0.0.1", Locale.CANADA))
+                delegatedAdmin, "doctor", "bad/prefix$1001", "r", "0", "127.0.0.1"))
                 .isInstanceOf(SecurityException.class);
     }
 

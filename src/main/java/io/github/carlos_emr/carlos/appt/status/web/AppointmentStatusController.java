@@ -24,228 +24,142 @@
 package io.github.carlos_emr.carlos.appt.status.web;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appt.status.service.AppointmentStatusMgr;
-
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-@PageController
-public class AppointmentStatusController extends PageSupport {
-    private static final String EDIT = "edit";
-    private static final String SCHEDULE_ADMIN_SECURITY_OBJECT = "_admin.schedule";
-    private static final String READ = "r";
-    private static final String WRITE = "w";
+/** The statuses of an appointment: their descriptions and colours, and which of them can be chosen. */
+@Controller
+@RequiresPrivilege(value = "_admin.schedule", level = SecurityInfoManager.WRITE)
+public class AppointmentStatusController {
+
     private static final int DESCRIPTION_MAX_LENGTH = 30;
-    private static final String HEX_COLOR_PATTERN = "^#[0-9A-Fa-f]{6}$";
-    private static final String DEFAULT_COLOR = "#FFFFFF";
+    private static final Pattern COLOUR = Pattern.compile("#[0-9A-Fa-f]{6}");
+    private static final String DEFAULT_COLOUR = "#FFFFFF";
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient AppointmentStatusMgr appointmentStatusMgr;
+    private final AppointmentStatusMgr statuses;
 
-    /**
-     * Creates the controller with its collaborators.
-     *
-     * @param securityInfoManager SecurityInfoManager authorization manager
-     * @param appointmentStatusMgr AppointmentStatusMgr appointment status service
-     */
-    public AppointmentStatusController(SecurityInfoManager securityInfoManager,
-            AppointmentStatusMgr appointmentStatusMgr) {
-        this.securityInfoManager = securityInfoManager;
-        this.appointmentStatusMgr = appointmentStatusMgr;
+    public AppointmentStatusController(AppointmentStatusMgr statuses) {
+        this.statuses = statuses;
     }
 
-    private static final Logger logger = MiscUtils.getLogger();
-
-    @GetOrPostMapping("/appointment/apptStatusSetting")
+    @GetMapping(value = "/appointment/apptStatusSetting",
+            params = {"dispatch!=changestatus", "dispatch!=modify", "dispatch!=reset", "dispatch!=update"})
     @RequiresPrivilege("_admin.schedule")
-    @Outcome(view = "/WEB-INF/jsp/appointment/appointmentstatussetting.jsp")
-    @Outcome(name = "edit", view = "/WEB-INF/jsp/appointment/appointmentstatusedit.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute AppointmentStatusForm form,
-            Model model,
-            PageMessages messages) {
-        String dispatch = request.getParameter("dispatch");
-        boolean mutation = isMutation(dispatch);
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String requiredPrivilege = mutation ? WRITE : READ;
-        if (!securityInfoManager.hasPrivilege(
-                loggedInInfo, SCHEDULE_ADMIN_SECURITY_OBJECT, requiredPrivilege, null)) {
-            throw new SecurityException("missing required sec object (_admin.schedule)");
+    public String showStatuses(Model model) {
+        List<AppointmentStatus> all = statuses.getAllStatus();
+        model.addAttribute("allStatus", all);
+        int usedButInactive = statuses.checkStatusUsuage(all);
+        if (usedButInactive >= 0) {
+            model.addAttribute("useStatus", all.get(usedButInactive).getStatus());
         }
-
-        if (mutation && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        if ("view".equals(dispatch)) {
-            return view(request);
-        } else if ("reset".equals(dispatch)) {
-            return reset(request, messages);
-        } else if ("changestatus".equals(dispatch)) {
-            return changestatus(request, form, messages);
-        } else if ("modify".equals(dispatch)) {
-            return modify(request, form, model, messages);
-        } else if ("update".equals(dispatch)) {
-            return update(request, form, model, messages);
-        }
-        return view(request);
+        return "appointment/appointmentstatussetting";
     }
 
-    public String view(HttpServletRequest request) {
-        logger.warn("view");
-        populateAllStatus(request);
-        return SUCCESS;
+    @GetMapping("/appointment/apptStatusSettingEdit")
+    @RequiresPrivilege("_admin.schedule")
+    public String editStatus(@RequestParam(required = false) Integer id, Model model, PageMessages messages) {
+        AppointmentStatus status = find(id, messages);
+        if (status == null) {
+            return showStatuses(model);
+        }
+        String colour = isColour(status.getColor()) ? status.getColor() : DEFAULT_COLOUR;
+        return showEditor(status, status.getDescription(), colour, model);
     }
 
-    public String reset(HttpServletRequest request, PageMessages messages) {
-        logger.warn("reset");
-        AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        apptStatusMgr.reset();
-        messages.addNote("admin.appt.status.mgr.message.reset");
-        populateAllStatus(request);
-        return SUCCESS;
-    }
-
-    @SuppressWarnings("java:S3516") // Struts actions must return a configured result name on every branch.
-    public String changestatus(HttpServletRequest request, AppointmentStatusForm form, PageMessages messages) {
-        logger.warn("changestatus");
-        AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        AppointmentStatus appointmentStatus = getExistingStatus(form, messages, apptStatusMgr);
-        if (appointmentStatus == null || appointmentStatus.getEditable() != 1
-                || (form.getActive() == null || (form.getActive() != 0 && form.getActive() != 1))) {
-            if (appointmentStatus != null && appointmentStatus.getEditable() != 1) {
-                messages.addError("admin.appt.status.mgr.error.notEditable");
-            } else if (appointmentStatus != null) {
-                messages.addError("admin.appt.status.mgr.error.invalidActive");
-            }
-            populateAllStatus(request);
-            return SUCCESS;
+    @PostMapping("/appointment/apptStatusSettingSave")
+    public String saveStatus(@ModelAttribute AppointmentStatusForm form, Model model, PageMessages messages) {
+        AppointmentStatus status = find(form.id(), messages);
+        if (status == null) {
+            return showStatuses(model);
         }
-
-        apptStatusMgr.changeStatus(form.getId(), form.getActive());
-        messages.addNote("admin.appt.status.mgr.message.activationUpdated");
-        populateAllStatus(request);
-        return SUCCESS;
-    }
-
-    public String modify(HttpServletRequest request, AppointmentStatusForm form, Model model, PageMessages messages) {
-        logger.warn("modify");
-        AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        AppointmentStatus appt = getExistingStatus(form, messages, apptStatusMgr);
-        if (appt == null) {
-            populateAllStatus(request);
-            return SUCCESS;
+        checkTexts(form, messages);
+        if (messages.hasErrors()) {
+            return showEditor(status, form.apptDesc(), form.apptColor(), model);
         }
-
-        populateEditFields(form, model, appt, true);
-
-        return EDIT;
-    }
-
-    public String update(HttpServletRequest request, AppointmentStatusForm form, Model model, PageMessages messages) {
-        logger.warn("update");
-        AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        AppointmentStatus appointmentStatus = getExistingStatus(form, messages, apptStatusMgr);
-        if (appointmentStatus == null) {
-            populateAllStatus(request);
-            return SUCCESS;
-        }
-
-        validateUpdate(form, messages);
-        if (!messages.errors().isEmpty()) {
-            populateEditFields(form, model, appointmentStatus, false);
-            return EDIT;
-        }
-
-        String colorToPersist = form.getApptColor();
-        if (!form.isReplaceLegacyColor() && !isValidColor(appointmentStatus.getColor())
-                && DEFAULT_COLOR.equals(form.getApptColor())) {
-            colorToPersist = appointmentStatus.getColor();
-        }
-        apptStatusMgr.modifyStatus(form.getId(), form.getApptDesc().trim(), colorToPersist);
+        // For a stored colour that no colour field can show, the editor holds white until the user chooses one.
+        boolean keepsColour = !isColour(status.getColor()) && !form.replaceLegacyColor()
+                && DEFAULT_COLOUR.equals(form.apptColor());
+        statuses.modifyStatus(status.getId(), form.apptDesc().trim(),
+                keepsColour ? status.getColor() : form.apptColor());
         messages.addNote("admin.appt.status.mgr.message.updated");
-        populateAllStatus(request);
-        return SUCCESS;
+        return showStatuses(model);
     }
 
-    private boolean isMutation(String dispatch) {
-        return "reset".equals(dispatch) || "changestatus".equals(dispatch) || "update".equals(dispatch);
+    /** Gives every status the description and colour that CARLOS comes with. */
+    @PostMapping("/appointment/apptStatusSettingReset")
+    public String resetStatuses(Model model, PageMessages messages) {
+        statuses.reset();
+        messages.addNote("admin.appt.status.mgr.message.reset");
+        return showStatuses(model);
     }
 
-    private AppointmentStatus getExistingStatus(AppointmentStatusForm form,
-            PageMessages messages, AppointmentStatusMgr apptStatusMgr) {
-        if (form.getId() == null || form.getId() <= 0) {
+    @PostMapping("/appointment/apptStatusSettingSetActive")
+    public String setActive(@RequestParam(required = false) Integer id, @RequestParam(required = false) Integer active,
+                            Model model, PageMessages messages) {
+        AppointmentStatus status = find(id, messages);
+        if (status == null) {
+            return showStatuses(model);
+        }
+        if (status.getEditable() != 1) {
+            messages.addError("admin.appt.status.mgr.error.notEditable");
+        } else if (active == null || active != 0 && active != 1) {
+            messages.addError("admin.appt.status.mgr.error.invalidActive");
+        } else {
+            statuses.changeStatus(id, active);
+            messages.addNote("admin.appt.status.mgr.message.activationUpdated");
+        }
+        return showStatuses(model);
+    }
+
+    /** The status with this number, or {@code null} after an error for the user. */
+    private AppointmentStatus find(Integer id, PageMessages messages) {
+        if (id == null || id <= 0) {
             messages.addError("admin.appt.status.mgr.error.invalidId");
             return null;
         }
-
-        AppointmentStatus appointmentStatus = apptStatusMgr.getStatus(form.getId());
-        if (appointmentStatus == null) {
+        AppointmentStatus status = statuses.getStatus(id);
+        if (status == null) {
             messages.addError("admin.appt.status.mgr.error.notFound");
         }
-        return appointmentStatus;
+        return status;
     }
 
-    private void validateUpdate(AppointmentStatusForm form, PageMessages messages) {
-        if (form.getApptDesc() == null || form.getApptDesc().trim().isEmpty()) {
+    private static void checkTexts(AppointmentStatusForm form, PageMessages messages) {
+        String description = StringUtils.trimToEmpty(form.apptDesc());
+        if (description.isEmpty()) {
             messages.addError("admin.appt.status.mgr.error.descriptionRequired");
-        } else if (form.getApptDesc().trim().length() > DESCRIPTION_MAX_LENGTH) {
+        } else if (description.length() > DESCRIPTION_MAX_LENGTH) {
             messages.addError("admin.appt.status.mgr.error.descriptionLength");
         }
-
-        if (!isValidColor(form.getApptColor())) {
+        if (!isColour(form.apptColor())) {
             messages.addError("admin.appt.status.mgr.error.color");
         }
     }
 
-    private boolean isValidColor(String color) {
-        return color != null && color.matches(HEX_COLOR_PATTERN);
+    private static boolean isColour(String text) {
+        return text != null && COLOUR.matcher(text).matches();
     }
 
-    private void populateEditFields(AppointmentStatusForm form,
-            Model model, AppointmentStatus appointmentStatus, boolean includeEditableFields) {
-        form.setId(appointmentStatus.getId());
-        if (includeEditableFields) {
-            form.setApptDesc(appointmentStatus.getDescription());
-            form.setApptColor(isValidColor(appointmentStatus.getColor())
-                    ? appointmentStatus.getColor() : DEFAULT_COLOR);
-        }
-        model.addAttribute("id", form.getId());
-        model.addAttribute("apptStatus", appointmentStatus.getStatus());
-        model.addAttribute("apptDesc", form.getApptDesc());
-        model.addAttribute("apptOldColor", appointmentStatus.getColor());
-        model.addAttribute("apptColor", form.getApptColor());
-        model.addAttribute("legacyColor", !isValidColor(appointmentStatus.getColor()));
-    }
-
-    public AppointmentStatusMgr getApptStatusMgr() {
-        return this.appointmentStatusMgr;
-    }
-
-    private void populateAllStatus(HttpServletRequest request) {
-        AppointmentStatusMgr apptStatusMgr = getApptStatusMgr();
-        List<AppointmentStatus> allStatus = apptStatusMgr.getAllStatus();
-        request.setAttribute("allStatus", allStatus);
-        int usedStatusIndex = apptStatusMgr.checkStatusUsuage(allStatus);
-        if (usedStatusIndex >= 0 && usedStatusIndex < allStatus.size()) {
-            request.setAttribute("useStatus", allStatus.get(usedStatusIndex).getStatus());
-        }
+    private static String showEditor(AppointmentStatus status, String description, String colour, Model model) {
+        model.addAttribute("id", status.getId());
+        model.addAttribute("apptStatus", status.getStatus());
+        model.addAttribute("apptDesc", description);
+        model.addAttribute("apptOldColor", status.getColor());
+        model.addAttribute("apptColor", colour);
+        model.addAttribute("legacyColor", !isColour(status.getColor()));
+        return "appointment/appointmentstatusedit";
     }
 }

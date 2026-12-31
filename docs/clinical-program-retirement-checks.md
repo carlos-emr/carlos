@@ -9,7 +9,7 @@ Commit [e795043c7f4f](https://github.com/carlos-emr/carlos/commit/e795043c7f4f1e
 | --- | --- | --- |
 | H16 | `StaffManager2Action` | `programs/ProgramAdmin` manages clinical program staff. Check permission, site eligibility and removal of the last staff member. |
 | H17 | `ClientManager2Action` | `programs/ProgramReferral` and `programs/ProgramWaitlist` handle referrals. Check POST, patient lockout, membership, confidentiality and capacity. |
-| M8 | `ProgramManager2Action` and `ProgramManagerView2Action` | `programs/ProgramAdmin` and `programs/ProgramReport` use the clinical program model. The old `CURRENT_PROGRAM_ID` assignment is absent from `providercontrol.jsp`. |
+| M8 | `ProgramManager2Action` and `ProgramManagerView2Action` | `programs/ProgramAdmin` and `programs/ProgramReport` use the clinical program model. The old `CURRENT_PROGRAM_ID` assignment is absent from the schedule (`ProviderScheduleController`). |
 | M23 | `ClientRestrictionManagerImpl` | The obsolete restriction-date query is gone. Check patient lockout in the clinical program service. |
 | M23 | `WaitlistDaoImpl` | The legacy waitlist query is gone. Check allowed state transitions, waiting days, holds and the clinical program report. |
 

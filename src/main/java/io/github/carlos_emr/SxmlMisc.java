@@ -192,36 +192,6 @@ public class SxmlMisc extends Properties {
     }
 
     /**
-     * Creates a data string from indexed HTTP request parameters.
-     * Parameters must have the format: prefix + numeric_index (e.g., "data0", "data1").
-     * The result is a string where each character corresponds to the parameter at that index.
-     * 
-     * @param req the HTTP servlet request containing indexed parameters
-     * @param strPrefix the prefix for parameter names (e.g., "data" for "data0", "data1", etc.)
-     * @param defaultValue the default character to use for empty or space-only parameters
-     * @param maxsize the maximum size of the result array
-     * @return a string constructed from the indexed parameter values
-     */
-    public static String createDataString(HttpServletRequest req, String strPrefix, String defaultValue, int maxsize) {
-        String temp = null; //default is not null
-        //StringBuilder sbContent=new StringBuilder("");
-        byte[] abyte = new byte[maxsize];
-        int i = 0, n = 0;
-        for (Enumeration e = req.getParameterNames(); e.hasMoreElements(); ) {
-            temp = e.nextElement().toString();
-            if (temp.startsWith(strPrefix)) {
-                i = Integer.parseInt(temp.substring(strPrefix.length()));
-                abyte[i] = (byte) ((req.getParameter(temp).equals("") || req.getParameter(temp).equals(" ")) ? defaultValue.charAt(0) : req.getParameter(temp).charAt(0));
-                n++;
-                //sbContent = sbContent.append(req.getParameter(temp).equals("")?defaultValue:req.getParameter(temp));
-            }
-        }
-        //String content=new String(abyte, 0, n);
-        //content=sbContent.toString();
-        return new String(abyte, 0, n);
-    }
-
-    /**
      * Parses an XML string and stores the tag-value pairs as properties.
      * 
      * <p><strong>Note:</strong> This method appears to be incomplete in the current implementation.</p>

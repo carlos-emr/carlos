@@ -27,37 +27,15 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-<%@ include file="/taglibs.jsp" %>
-<fmt:setBundle basename="oscarResources"/>
-
-<%
-    //
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.*" %>
-<%@ page import="io.github.carlos_emr.DateInMonthTable" %>
-
+<%@ page contentType="text/html; charset=UTF-8" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    //to prepare calendar display
-    String type = request.getParameter("type");
-    int year = Integer.parseInt(request.getParameter("year"));
-    int month = Integer.parseInt(request.getParameter("month"));
-    //int day = now.get(Calendar.DATE);
-    int delta = request.getParameter("delta") == null ? 0 : Integer.parseInt(request.getParameter("delta")); //add or minus month
-    GregorianCalendar now = new GregorianCalendar(year, month - 1, 1);
-    String openerForm = request.getParameter("openerForm");
-    String openerElement = request.getParameter("openerElement");
-    now.add(Calendar.MONTH, delta);
-    year = now.get(Calendar.YEAR);
-    month = now.get(Calendar.MONTH) + 1;
-%>
-
-
+<fmt:setBundle basename="oscarResources"/>
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
         <title><fmt:message key="billing.billingCalendarPopup.title"/></title>
         <script language="JavaScript">
             <!--
@@ -94,21 +72,16 @@
         </script>
     </head>
     <body bgcolor="ivory" onLoad="setfocus()">
-    <%
-        now.add(Calendar.DATE, -1);
-        DateInMonthTable aDate = new DateInMonthTable(year, month - 1, 1);
-        int[][] dateGrid = aDate.getMonthDateGrid();
-    %>
     <table BORDER="0" CELLPADDING="0" CELLSPACING="0" WIDTH="100%">
         <tr>
             <td BGCOLOR="#FFD7C4" width="50%" align="center"><a
-                    href="<%= request.getContextPath() %>/calendar/oscarCalendarPopup?year=<%=year%>&month=<%=month%>&delta=-1&type=<carlos:encode value='<%= type %>' context="uriComponent"/>&openerForm=<carlos:encode value='<%= openerForm %>' context="uriComponent"/>&openerElement=<carlos:encode value='<%= openerElement %>' context="uriComponent"/>">
-                &nbsp;&nbsp;<img src="<%= request.getContextPath() %>/images/previous.gif" WIDTH="10" HEIGHT="9"
+                    href="${pageContext.request.contextPath}/calendar/oscarCalendarPopup?year=${year}&month=${month}&delta=-1&type=${carlos:forUriComponent(param.type)}&openerForm=${carlos:forUriComponent(param.openerForm)}&openerElement=${carlos:forUriComponent(param.openerElement)}">
+                &nbsp;&nbsp;<img src="${pageContext.request.contextPath}/images/previous.gif" WIDTH="10" HEIGHT="9"
                                  BORDER="0" ALT="View Last Month" vspace="2"> <fmt:message key="billing.billingCalendarPopup.btnLast"/>&nbsp;&nbsp; </a> <b><span
-                    CLASS=title><%=year%>-<%=month%></span></b> <a
-                    href="<%= request.getContextPath() %>/calendar/oscarCalendarPopup?year=<%=year%>&month=<%=month%>&delta=1&type=<carlos:encode value='<%= type %>' context="uriComponent"/>&openerForm=<carlos:encode value='<%= openerForm %>' context="uriComponent"/>&openerElement=<carlos:encode value='<%= openerElement %>' context="uriComponent"/>">
+                    CLASS=title>${year}-${month}</span></b> <a
+                    href="${pageContext.request.contextPath}/calendar/oscarCalendarPopup?year=${year}&month=${month}&delta=1&type=${carlos:forUriComponent(param.type)}&openerForm=${carlos:forUriComponent(param.openerForm)}&openerElement=${carlos:forUriComponent(param.openerElement)}">
                 &nbsp;&nbsp;<fmt:message key="billing.billingCalendarPopup.btnNext"/>
-                <img src="<%= request.getContextPath() %>/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
+                <img src="${pageContext.request.contextPath}/images/next.gif" WIDTH="10" HEIGHT="9" BORDER="0"
                      ALT="View Next Month" vspace="2">&nbsp;&nbsp;</a></td>
         </TR>
     </table>
@@ -127,43 +100,27 @@
                                     color="green"><fmt:message key="billing.billingCalendarPopup.msgSat"/></font></td>
         </tr>
 
-        <%
-            for (int i = 0; i < dateGrid.length; i++) {
-                out.println("<tr>");
-                for (int j = 0; j < 7; j++) {
-                    if (dateGrid[i][j] == 0) out.println("<td></td>");
-                    else {
-                        now.add(Calendar.DATE, 1);
-
-                        if (type.compareTo("admission") == 0) {
-        %>
-        <td align="center" bgcolor='#FBECF3'><a href="#"
-                                                onClick="typeInDate(<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-            <%= dateGrid[i][j] %>
-        </a></td>
-        <% } else if (type.equals("caisi")) {
-        %>
-        <td align="center" bgcolor='#FBECF3'><a href="#"
-                                                onClick="typeCaisiDate('<carlos:encode value='<%= openerForm %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= openerElement %>' context="javaScriptAttribute"/>',<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-            <%= dateGrid[i][j] %>
-        </a></td>
-        <%
-        } else {
-        %>
-        <td align="center" bgcolor='#FBECF3'><a href="#"
-                                                onClick="typeSrvDate(<%=year%>,<%=month%>,<%= dateGrid[i][j] %>)">
-            <%= dateGrid[i][j] %>
-        </a></td>
-        <%
-                        }
-
-                    }
-
-                }
-                out.println("</tr>");
-            }
-        %>
-
+        <c:forEach var="week" items="${weeks}">
+            <tr>
+                <c:forEach var="day" items="${week}">
+                    <c:choose>
+                        <c:when test="${day == 0}"><td></td></c:when>
+                        <c:when test="${param.type eq 'admission'}">
+                            <td align="center" bgcolor='#FBECF3'><a href="#"
+                                    onClick="typeInDate(${year},${month},${day})">${day}</a></td>
+                        </c:when>
+                        <c:when test="${param.type eq 'caisi'}">
+                            <td align="center" bgcolor='#FBECF3'><a href="#"
+                                    onClick="typeCaisiDate('${carlos:forJavaScriptAttribute(param.openerForm)}','${carlos:forJavaScriptAttribute(param.openerElement)}',${year},${month},${day})">${day}</a></td>
+                        </c:when>
+                        <c:otherwise>
+                            <td align="center" bgcolor='#FBECF3'><a href="#"
+                                    onClick="typeSrvDate(${year},${month},${day})">${day}</a></td>
+                        </c:otherwise>
+                    </c:choose>
+                </c:forEach>
+            </tr>
+        </c:forEach>
     </table>
     <table width="100%" border="0" cellspacing="0" cellpadding="0">
         <tr>

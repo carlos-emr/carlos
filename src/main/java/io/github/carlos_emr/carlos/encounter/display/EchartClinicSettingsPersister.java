@@ -21,6 +21,10 @@
  */
 package io.github.carlos_emr.carlos.encounter.display;
 
+import java.util.Collection;
+import java.util.EnumMap;
+import java.util.Map;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -31,14 +35,16 @@ import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.OceanSettingDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
+import io.github.carlos_emr.carlos.commn.model.SystemPreferences.ECHART_CALCULATOR_KEYS;
 
 /**
  * Saves the clinic-wide eChart settings of Administration &gt; eChart display settings in one
- * transaction: the Ocean switch and the ChartSpace default layout (#4349). Either both are saved or
- * neither, so a failed layout save cannot leave the Ocean change committed behind an error.
+ * transaction: the Ocean switch, the ChartSpace default layout (#4349) and the calculators of the
+ * chart's menu. Either all are saved or none, so a failed save cannot leave a part of the page
+ * committed behind an error.
  *
  * <p>The Ocean upsert locks the singleton {@code OceanSetting} row first, so two administrators
- * saving at once wait for each other and the last save wins for both settings.</p>
+ * saving at once wait for each other and the last save wins for all settings.</p>
  *
  * <p>Choosing a different default layout also removes the clinic's customised layout (saved from
  * the ChartSpace page), which would otherwise go on hiding the new choice. Saving the page with the
@@ -64,17 +70,24 @@ public class EchartClinicSettingsPersister {
     }
 
     /**
-     * @param displayOcean   whether the clinic allows the Ocean toolbar
-     * @param defaultLayout  the clinic's default ChartSpace layout, already validated; {@code null}
-     *                       leaves the stored choice, and the clinic's customised layout, as they are
-     * @param providerNo     the administrator saving, for the Ocean audit columns
+     * @param displayOcean       whether the clinic allows the Ocean toolbar
+     * @param defaultLayout      the clinic's default ChartSpace layout
+     * @param offeredCalculators the calculators in the chart's menu; every other one is switched off
+     * @param providerNo         the administrator saving, for the Ocean audit columns
      */
     @Transactional(isolation = Isolation.REPEATABLE_READ)
-    public void save(boolean displayOcean, ChartSpacePreset defaultLayout, String providerNo) {
+    public void save(boolean displayOcean, ChartSpacePreset defaultLayout,
+                     Collection<EchartCalculator> offeredCalculators, String providerNo) {
         oceanSettingDao.saveDisplayPreference(displayOcean, providerNo);
-        if (defaultLayout == null) {
-            return;
+        saveDefaultLayout(defaultLayout);
+        Map<ECHART_CALCULATOR_KEYS, String> switches = new EnumMap<>(ECHART_CALCULATOR_KEYS.class);
+        for (EchartCalculator calculator : EchartCalculator.values()) {
+            switches.put(calculator.getPreferenceKey(), Boolean.toString(offeredCalculators.contains(calculator)));
         }
+        systemPreferencesDao.upsertPreferences(switches);
+    }
+
+    private void saveDefaultLayout(ChartSpacePreset defaultLayout) {
         SystemPreferences previous = systemPreferencesDao.findPreferenceByName(
                 SystemPreferences.CHARTSPACE_PREFERENCE_KEYS.chartspace_default_layout);
         // The layout in effect before this save, as ChartSpace resolves it: unset or unknown is the default.

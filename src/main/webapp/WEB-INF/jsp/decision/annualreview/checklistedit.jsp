@@ -61,7 +61,7 @@
                 revision = AnnualReviewConfig.revision(editorXml);
             } catch (java.io.IOException unavailable) {
                 response.setStatus(500);
-                %><p role="alert">Cannot read the configuration. Check storage and the 1 MiB editor limit.</p></form></body></html><%
+                %><p role="alert">Cannot read the configuration. Check storage, the 1 MiB editor limit and that the file is stored in UTF-8.</p></form></body></html><%
                 return;
             }
         }

@@ -11,12 +11,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+
+import jakarta.servlet.ServletContext;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -221,5 +225,43 @@ class AntenatalConfigLocationUnitTest {
 
     private static String invalidDocumentDirectory() {
         return "/var/lib" + Character.toString(0) + "/documents";
+    }
+
+    @Test
+    @DisplayName("should read the packaged list for the editor until the clinic has its own")
+    void shouldReadThePackagedList_untilTheClinicHasItsOwn() throws Exception {
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.toString());
+        ServletContext context = mock(ServletContext.class);
+        when(context.getResourceAsStream("/decision/antenatal/" + FILE_NAME))
+                .thenReturn(new ByteArrayInputStream("<fake>é</fake>".getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(AntenatalConfigLocation.read(FILE_NAME, context)).isEqualTo("<fake>é</fake>");
+
+        Files.writeString(documentDirectory.resolve(FILE_NAME), "<riskFactors/>");
+        assertThat(AntenatalConfigLocation.read(FILE_NAME, context)).isEqualTo("<riskFactors/>");
+        Files.delete(documentDirectory.resolve(FILE_NAME));
+        assertThatThrownBy(() -> AntenatalConfigLocation.read(FILE_NAME, mock(ServletContext.class)))
+                .isInstanceOf(IOException.class);
+    }
+
+    @Test
+    @DisplayName("should tell the administrator why a list cannot be stored")
+    void shouldTellWhyTheListIsReadOnly_forEachStateOfTheStorage() throws Exception {
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(null);
+        assertThat(AntenatalConfigLocation.readOnlyReason(FILE_NAME)).contains("DOCUMENT_DIR is not configured");
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.resolve("missing").toString());
+        assertThat(AntenatalConfigLocation.readOnlyReason(FILE_NAME)).contains("unavailable or not writable")
+                .doesNotContain(documentDirectory.toString());
+
+        when(configuration.getProperty("DOCUMENT_DIR")).thenReturn(documentDirectory.toString());
+        assertThat(AntenatalConfigLocation.readOnlyReason(FILE_NAME)).isNull();
+        Path list = Files.writeString(documentDirectory.resolve(FILE_NAME), "<riskFactors/>");
+        assertThat(AntenatalConfigLocation.readOnlyReason(FILE_NAME)).isNull();
+        Files.delete(list);
+        Files.createDirectory(list);
+        assertThat(AntenatalConfigLocation.readOnlyReason(FILE_NAME)).contains("not a readable regular file");
+        Files.delete(list);
+        Files.createSymbolicLink(list, Path.of("missing-risks.xml"));
+        assertThat(AntenatalConfigLocation.readOnlyReason(FILE_NAME)).contains("symbolic link");
     }
 }

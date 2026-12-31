@@ -29,31 +29,23 @@
 
 --%>
 
+<%--
+    Purpose: Shows the text signature that the signed-in provider has just stored.
+    Parameters: None. ProviderSignatureController hands over signature, null for none.
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-
-<%@ page import="io.github.carlos_emr.carlos.providers.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.providers.data.ProSignatureData" %>
-
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logout.htm");
-        return;
-    }
-    String curUser_no, userfirstname, userlastname;
-    curUser_no = (String) session.getAttribute("user");
-    ProSignatureData sig = new ProSignatureData();
-%>
 
 <html>
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
 
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
+        <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
         <link rel="stylesheet" type="text/css"
-              href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
+              href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/encounterStyles.css">
 
         <title><fmt:message key="provider.providerSignature.title"/></title>
 
@@ -71,8 +63,8 @@
                         </td>
                         <td>&nbsp;</td>
                         <td style="text-align: right"><a
-                                href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
-                                href="<%=request.getContextPath()%>/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
+                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
+                                href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/encounter/ViewLicense" target="_blank" rel="noopener"><fmt:message key="global.license"/></a></td>
                     </tr>
                 </table>
             </td>
@@ -80,13 +72,17 @@
         <tr>
             <td class="MainTableLeftColumn">&nbsp;</td>
             <td class="MainTableRightColumn">
-                <% boolean hasSig = sig.hasSignature(curUser_no);
-                    if (hasSig) {
-                %> <fmt:message key="provider.providerSignature.msgCurrentSignature"/> <u><carlos:encode value='<%= sig.getSignature(curUser_no) %>' context="html"/>
-            </u>
+                <c:choose>
+                <c:when test="${signature != null}">
+                <fmt:message key="provider.providerSignature.msgCurrentSignature"/> <u><carlos:encode value="${signature}"/></u>
                 <br>
-                <a href="<%= request.getContextPath() %>/provider/ViewEditSignature"><fmt:message key="provider.providerSignature.btnClickHere"/></a> <fmt:message key="provider.providerSignature.msgChangeIt"/> <% } else {%> <fmt:message key="provider.providerSignature.msgSigNotSet"/><br>
-                <a href="<%= request.getContextPath() %>/provider/ViewEditSignature"><fmt:message key="provider.providerSignature.btnClickHere"/></a> <fmt:message key="provider.providerSignature.msgCreate"/> <%}%>
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/ViewEditSignature"><fmt:message key="provider.providerSignature.btnClickHere"/></a> <fmt:message key="provider.providerSignature.msgChangeIt"/>
+                </c:when>
+                <c:otherwise>
+                <fmt:message key="provider.providerSignature.msgSigNotSet"/><br>
+                <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/provider/ViewEditSignature"><fmt:message key="provider.providerSignature.btnClickHere"/></a> <fmt:message key="provider.providerSignature.msgCreate"/>
+                </c:otherwise>
+                </c:choose>
             </td>
         </tr>
         <tr>

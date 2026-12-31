@@ -38,8 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Source regressions for the two pages that use document description templates (issue #5057): the
- * template page applies the gate's own rules instead of an administration-only check, and Incoming
- * Docs reports a failed shortcut read instead of leaving an empty row.
+ * template page offers a reader no control to change an entry, and Incoming Docs reports a failed
+ * shortcut read instead of leaving an empty row. {@code DocumentDescriptionTemplateJspIntegrationTest}
+ * draws the template page.
  */
 @DisplayName("Document description template JSP regressions")
 @Tag("unit")
@@ -53,39 +54,16 @@ class DocumentDescriptionTemplateJspRegressionTest {
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pt_BR", "pl");
 
     @Test
-    @DisplayName("should gate the template page with the shared rules, not an administration-only check")
-    void shouldGateTemplatePage_withSharedRules() throws IOException {
-        String jsp = Files.readString(TEMPLATE_JSP, StandardCharsets.UTF_8);
-
-        assertThat(jsp)
-                .contains("DocumentDescriptionTemplateAccess.requireOpenPage(templateSecurity, templateUser, clinicList)")
-                .contains("DocumentDescriptionTemplateAccess.isClinicListRequest(request)")
-                .contains("DocumentDescriptionTemplateAccess.canEditClinicList(templateSecurity, templateUser)")
-                .doesNotContain("objectName=\"_admin\" rights=\"r\" reverse");
-    }
-
-    @Test
     @DisplayName("should never offer edit controls to a reader of the clinic-wide list who cannot change it")
     void shouldHideEditControls_whenTemplatesNotEditable() throws IOException {
         String jsp = Files.readString(TEMPLATE_JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("var templatesEditable = <%= templatesEditable %>;")
+                .contains("var templatesEditable = ${mayChange};")
                 .contains("control.style.visibility = visible && templatesEditable ? 'visible' : 'hidden';")
                 .doesNotContain("addDescription.style.visibility = 'visible'")
                 .doesNotContain("updateDescription.style.visibility = 'visible'")
                 .doesNotContain("deleteDescription.style.visibility = 'visible'");
-    }
-
-    @Test
-    @DisplayName("should encode the document types the template page lists")
-    void shouldEncodeDocumentTypes_inTemplatePage() throws IOException {
-        String jsp = Files.readString(TEMPLATE_JSP, StandardCharsets.UTF_8);
-
-        assertThat(jsp)
-                .contains("<option value=\"<carlos:encode value='<%= docType %>' context=\"htmlAttribute\"/>\">"
-                        + "<carlos:encode value='<%= docType %>'/>")
-                .doesNotContain("<%= docType%>");
     }
 
     @Test

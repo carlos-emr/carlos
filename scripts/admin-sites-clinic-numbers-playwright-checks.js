@@ -97,7 +97,7 @@ async function workflow(s) {
   await s.step('Billing ▸ Settings states the Ontario install has no billing options', async () => {
     const settings = await openSection(admin.locator('a.xlink[rel$="/admin/BillingSettings"]'), '/admin/BillingSettings');
     await settings.getByText('Ontario billing has no settings on this page.').waitFor({timeout: TIMEOUT});
-    h.assert(await settings.locator('[name="saveBillingSettings"]').count() === 0, 'The empty Ontario page still offers Save');
+    h.assert(await settings.locator('input[type="submit"]').count() === 0, 'The empty Ontario page still offers Save');
     h.assert(!(await settings.locator('body').innerText()).includes('OSCAR'), 'Billing Settings still uses the old product name');
     h.assert(await settings.locator('#bc_default_service_location, #default_billing_form, [name="auto_populate_refer"]').count() === 0,
       'BC-only billing settings are offered on the Ontario install');
@@ -107,10 +107,10 @@ async function workflow(s) {
     const settings = admin.frames().find(f => new URL(f.url(), 'http://x').pathname.endsWith('/admin/BillingSettings'));
     const before = storedBcValues();
     const token = await settings.locator('input[name="CSRF-TOKEN"]').first().inputValue();
-    const response = await context.request.post(h.appUrl(s.config.baseUrl, '/admin/BillingSettings'), {
-      form: {dboperation: 'Save', 'CSRF-TOKEN': token, billregion: 'BC',
+    const response = await context.request.post(h.appUrl(s.config.baseUrl, '/admin/BillingSettingsSave'), {
+      form: {'CSRF-TOKEN': token, billregion: 'BC',
         auto_populate_refer: 'true', bc_default_service_location: marker,
-        invoice_use_custom_clinic_info: 'on', invoice_custom_clinic_info: marker},
+        invoice_use_custom_clinic_info: 'true', invoice_custom_clinic_info: marker},
       maxRedirects: 0,
     });
     h.assert(response.status() === 200, `Ontario billing POST answered HTTP ${response.status()}`);
@@ -155,14 +155,14 @@ async function workflow(s) {
     await admin.locator('#helpHtml').filter({hasText: helpText}).waitFor({state: 'visible', timeout: TIMEOUT});
   });
 
-  await s.step('GET with a save flag is refused and stores nothing', async () => {
+  await s.step('GET at the address of a save is refused and stores nothing', async () => {
     const before = JSON.stringify([helpRows('resource_baseurl'), helpRows('resource_helpHtml'), storedBcValues()]);
-    const website = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, `/admin/ResourceBaseUrl?websiteSave=Save&resource_baseurl=${encodeURIComponent(helpUrl + 'get')}`), {maxRedirects: 0});
-    h.assert(website.status() === 405, `GET websiteSave answered HTTP ${website.status()}, expected 405`);
-    const billing = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, '/admin/BillingSettings?dboperation=Save'), {maxRedirects: 0});
-    h.assert(billing.status() === 200, `GET BillingSettings answered HTTP ${billing.status()}`);
+    const website = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, `/admin/ResourceBaseUrlWebsiteSave?resource_baseurl=${encodeURIComponent(helpUrl + 'get')}`), {maxRedirects: 0});
+    h.assert(website.status() === 405, `GET ResourceBaseUrlWebsiteSave answered HTTP ${website.status()}, expected 405`);
+    const billing = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, '/admin/BillingSettingsSave'), {maxRedirects: 0});
+    h.assert(billing.status() === 405, `GET BillingSettingsSave answered HTTP ${billing.status()}, expected 405`);
     h.assert(JSON.stringify([helpRows('resource_baseurl'), helpRows('resource_helpHtml'), storedBcValues()]) === before,
-      'A GET with a save flag changed the stored settings');
+      'A GET changed the stored settings');
   });
 
   await s.step('the shell Help opens the saved Website link', async () => {

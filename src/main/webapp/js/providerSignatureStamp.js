@@ -1,7 +1,5 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 (function() {
-    var sigStampUrl = document.currentScript.dataset.base + '/provider/providerSignatureStamp';
-
     var _msg = document.currentScript.dataset;
 
     // ── Canvas drawing ──
@@ -107,10 +105,10 @@
     }
 
     // ── XHR helper (CSRFGuard 4.5 auto-injects CSRF token into XMLHttpRequest) ──
-    // Accepts FormData (multipart, for file uploads) or a plain params string (url-encoded).
-    function sigXhr(body, onSuccess, onError) {
+    // Accepts FormData (multipart, for file uploads), a plain params string (url-encoded) or null.
+    function sigXhr(address, body, onSuccess, onError) {
         var xhr = new XMLHttpRequest();
-        xhr.open('POST', sigStampUrl, true);
+        xhr.open('POST', _msg.base + address, true);
         if (typeof body === 'string') {
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         }
@@ -139,9 +137,8 @@
         }
         var formData = new FormData();
         formData.append('image', fileInput.files[0]);
-        formData.append('method', 'upload');
 
-        sigXhr(formData, function(data) {
+        sigXhr('/provider/providerSignatureStampUpload', formData, function(data) {
             if (data.success) {
                 updatePreview(data.imageUrl);
                 showStatus(_msg.uploadSuccess, 'success');
@@ -159,9 +156,9 @@
             return;
         }
         var dataUrl = canvas.toDataURL('image/png');
-        var params = 'method=saveDrawn&signatureData=' + encodeURIComponent(dataUrl);
+        var params = 'signatureData=' + encodeURIComponent(dataUrl);
 
-        sigXhr(params, function(data) {
+        sigXhr('/provider/providerSignatureStampSaveDrawn', params, function(data) {
             if (data.success) {
                 updatePreview(data.imageUrl);
                 showStatus(_msg.saveSuccess, 'success');
@@ -185,9 +182,7 @@
     window.deleteSignature = function() {
         if (!confirm(_msg.deleteConfirm)) return;
 
-        var params = 'method=delete';
-
-        sigXhr(params, function(data) {
+        sigXhr('/provider/providerSignatureStampDelete', null, function(data) {
             if (data.success) {
                 var img = document.getElementById('sigPreviewImg');
                 img.style.display = 'none';

@@ -68,6 +68,8 @@ async function openAdminPage(s, route, { label = route, timeout = TIMEOUT, skipR
  */
 async function submitInFrame(admin, control, route, { afterRoute = route, afterQuery = '', timeout = TIMEOUT } = {}) {
   await markStale(admin, route);
+  // A form that posts to an address of its own can stand on the page to which the answer leads back.
+  if (afterRoute !== route) await markStale(admin, afterRoute);
   const [response] = await Promise.all([
     admin.waitForResponse(r => r.request().method() === 'POST' && routeOf(r.url()).endsWith(`/${route}`), { timeout }),
     control.click(),

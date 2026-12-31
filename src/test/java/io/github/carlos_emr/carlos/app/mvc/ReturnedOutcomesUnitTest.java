@@ -51,18 +51,9 @@ class ReturnedOutcomesUnitTest {
             prescript.pageUtil.RxWriteScriptController#carlosrxWriteScript newRx
             prescript.pageUtil.RxWriteScriptController#rxWriteScriptPage newRx
             prescript.pageUtil.RxWriteScriptController#updateScript addAnother, newRx, refresh, viewScript
-            provider.web.ProviderPropertyController#setProviderStaleDate complete, error, genHideOldEchartLinkInAppt
-            provider.web.ProviderPropertyController#setTicklerPreferences gen, genAckCommentLab, genAppointmentCardPrefs, \
-            genCppSingleLine, genDashboardPrefs, genDefaultDocQueue, genDisplayDocumentAs, genEDocBrowserInDocumentReport, \
-            genEDocBrowserInMasterFile, genEncounterWindowSize, genHideOldEchartLinkInAppt, genHl7LabResultPrefs, \
-            genLabMacroPrefs, genLabRecallPrefs, genPatientNameLength, genPreventionPrefs, genQuickChartSize, \
-            genRxDefaultQuantity, genRxPageSize, genRxProfileView, genShowPatientDOB, phoneError
             report.oscarMeasurements.pageUtil.RptSelectCDMReportController#execute medicationsPrescribed
 
             # Never returned: the code before it has already left with another answer.
-            appointment.gate.ViewAppointmentSelfPostController#appointmentaddrecordprint groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPostController#appointmenteditrepeatbooking groupSaved, submissionRefused
-            appointment.gate.ViewAppointmentSelfPostController#appointmentrepeatbooking groupSaved, submissionRefused
             prescript.pageUtil.RxAddAllergyController#addAllergy success
             prescript.pageUtil.RxAddAllergyController#addCarlosRxAllergy success
             providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession success

@@ -1,0 +1,97 @@
+# Administration, preferences of a provider, schedule, appointments, planners. Entries admin-n: differences/admin.md.
+# Written from the source, not yet tried on a recording.
+# preferences
+provider/ViewProviderPreference	*	body	.	admin-1	the page is drawn by its controller; the text and the fields are those of the entry
+provider/UserPreference|setProviderStaleDate|setTicklerPreferences|EditAddress|EditFaxNum|EditPhoneNum|provider/ViewProviderFaxErr|provider/ViewProviderColourErr|Provider/showPersonal	*	*	. && ^new 404 	admin-2	the address is gone
+provider/ViewProviderPreferenceQuickLinks	*	*	. && ^new 404 	admin-5	the address is gone
+provider/providerSignatureStamp	*	*	. && ^new 404 	admin-4	the address is gone
+DocumentDescriptionTemplate	*	*	. && ^new 404 	admin-6	the address is gone
+EditPrinter|setProviderColour	*	body	.	admin-2	the page is drawn by its controller; the text and the fields are those of the entry
+provider/CppPreferences	*	body	.	admin-3	the page is drawn by its controller; the text and the fields are those of the entry
+provider/CppPreferences	*	*	. && ^new 400 (?:GET|HEAD)$	admin-3	a parameter that chose an operation is refused
+provider/CppPreferences	*	*	. && ^new 405 POST$	admin-3	the operation has an address of its own
+provider/ViewEditSignature	*	body	.	admin-4	the page is drawn by its controller; the text and the fields are those of the entry
+provider/ViewEditSignature	*	*	. && ^new 405 POST$	admin-4	the page is only read
+admin/DisplayDocumentDescriptionTemplate	*	body	.	admin-6	the page is drawn by its controller; the text and the fields are those of the entry
+admin/DisplayDocumentDescriptionTemplate	*	*	. && ^new 405 POST$	admin-6	the page is only read
+# schedule
+schedule/TemplateCodeSetting	*	body	.	admin-7	the page is drawn by its controller; the text and the fields are those of the entry
+schedule/TemplateCodeSetting	*	*	. && ^new 400 (?:GET|HEAD)$	admin-7	a parameter that chose an operation is refused
+schedule/TemplateCodeSetting	*	*	. && ^new 405 POST$	admin-7	the operation has an address of its own
+schedule/EditTemplate	*	body	.	admin-8	the page is drawn by its controller; the text and the fields are those of the entry
+schedule/EditTemplate	*	*	. && ^new 400 (?:GET|HEAD|POST)$	admin-8	a parameter that chose an operation is refused
+schedule/HolidaySetting	*	body	.	admin-9	the page is drawn by its controller; the text and the fields are those of the entry
+schedule/HolidaySetting	*	*	. && ^new 400 (?:GET|HEAD)$	admin-9	a parameter that chose an operation is refused
+schedule/HolidaySetting	*	*	. && ^new 405 POST$	admin-9	the operation has an address of its own
+schedule/DatePopup|schedule/DisplayTemplate|schedule/DateFinal|schedule/FlipView|schedule/TemplateSetting|schedule/TemplateApplying|schedule/CreateDate	*	body	.	admin-10	the page is drawn by its controller; the text and the fields are those of the entry
+schedule/DatePopup|schedule/DisplayTemplate|schedule/DateFinal|schedule/FlipView|schedule/TemplateSetting|schedule/TemplateApplying	*	*	. && ^new 405 POST$	admin-10	the page is only read
+schedule/DatePopup|schedule/DisplayTemplate|schedule/DateFinal|schedule/FlipView|schedule/TemplateSetting|schedule/TemplateApplying|schedule/CreateDate|schedule/DateSave	*	*	. && ^status 500->400$	admin-10	a value that is missing or cannot be read
+schedule/CreateDate	*	*	. && ^status 405->200$	admin-10	GET shows a month of the open calendar
+schedule/DateSave	*	*	. && ^new 400 POST$	admin-10	the button that chose between saving and deleting
+# appointments
+appointment/appointmentgrouprecords|appointment/appointmentrepeatbooking|appointment/appointmenteditrepeatbooking	*	body	.	admin-11	the page is drawn by its controller; the text and the fields are those of the entry
+appointment/appointmentgrouprecords|appointment/appointmentrepeatbooking|appointment/appointmenteditrepeatbooking	*	*	. && ^new 40[05] 	admin-11	each button has an address of its own
+appointment/appointmentgrouprecords|appointment/appointmentrepeatbooking|appointment/appointmenteditrepeatbooking	*	*	. && ^status 500->400$	admin-11	a value that is missing or cannot be read
+appointment/appointmentviewrecordcard|appointment/printappointment	*	body	.	admin-12	the page is drawn by its controller; the text and the fields are those of the entry
+appointment/appointmentviewrecordcard|appointment/printappointment	*	*	. && ^new 405 POST$	admin-12	the page is only read
+appointment/appointmentviewrecordcard|appointment/printappointment	*	*	. && ^status 500->40[04]$	admin-12	a number that cannot be read, or an appointment that is not stored
+appointment/appointmentaddrecordprint|appointment/editappointment	*	*	. && ^status 500->400$	admin-12	a value that is missing or cannot be read
+appointment/appointmentsearch	*	body	.	admin-13	the page is drawn by its controller; the text and the fields are those of the entry
+appointment/appointmentsearch	*	*	. && ^new 400 (?:GET|HEAD)$	admin-13	a parameter that chose an operation is refused
+appointment/appointmentsearch	*	*	. && ^new 405 POST$	admin-13	the operation has an address of its own
+provider/providercontrol	*	body	.	admin-15	the page is drawn by its controller; the text and the fields are those of the entry
+provider/providercontrol	*	*	. && ^new 40[045] 	admin-15	the modes that stored something have addresses of their own; the others are gone
+admin/GroupNoAcl	*	body	.	admin-16	the page is drawn by its controller; the text and the fields are those of the entry
+admin/GroupNoAcl	*	*	. && ^new 400 (?:GET|HEAD)$	admin-16	a parameter that chose an operation is refused
+admin/GroupNoAcl	*	*	. && ^new 405 POST$	admin-16	the operation has an address of its own
+# planners
+decision/antenatal/antenatalplanner|decision/annualreview/annualreviewplanner	*	body	.	admin-17	the page is drawn by its controller; the text and the fields are those of the entry
+decision/antenatal/antenatalplanner|decision/annualreview/annualreviewplanner	*	*	. && ^new 400 (?:GET|HEAD)$	admin-17	a parameter that chose an operation is refused
+decision/antenatal/antenatalplanner|decision/annualreview/annualreviewplanner	*	*	. && ^new 405 POST$	admin-17	the operation has an address of its own
+decision/antenatal/antenatalplanner|decision/annualreview/annualreviewplanner	*	*	. && ^status 500->400$	admin-17	a value that is missing or cannot be read
+decision/antenatal/obarchecklistedit_99_12|decision/antenatal/obarriskedit_99_12|decision/annualreview/checklistedit|decision/annualreview/riskedit	*	body	.	admin-17	the page is drawn by its controller; the text and the fields are those of the entry
+decision/antenatal/obarchecklistedit_99_12|decision/antenatal/obarriskedit_99_12|decision/annualreview/checklistedit|decision/annualreview/riskedit	*	*	. && ^status 500->200$	admin-17	the editor of the checklist opens
+decision/antenatal/obarchecklistedit_99_12|decision/antenatal/obarriskedit_99_12|decision/annualreview/checklistedit|decision/annualreview/riskedit	*	*	. && ^new 400 (?:GET|HEAD)$	admin-17	a parameter that chose an operation is refused
+decision/antenatal/obarchecklistedit_99_12|decision/antenatal/obarriskedit_99_12|decision/annualreview/checklistedit|decision/annualreview/riskedit	*	*	. && ^new 405 POST$	admin-17	the operation has an address of its own
+# administration
+admin/UnLock	*	body	.	admin-18	the page is drawn by its controller; the text and the fields are those of the entry
+admin/UnLock	*	*	. && ^new 400 (?:GET|HEAD)$	admin-18	a parameter that chose an operation is refused
+admin/UnLock	*	*	. && ^new 405 POST$	admin-18	the operation has an address of its own
+admin/ProviderTemplate	*	body	.	admin-19	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ProviderTemplate	*	*	. && ^new 400 (?:GET|HEAD)$	admin-19	a parameter that chose an operation is refused
+admin/ProviderTemplate	*	*	. && ^new 405 POST$	admin-19	the operation has an address of its own
+ClinicMessage|issueAdmin	*	body	.	admin-20	the page is drawn by its controller; the text and the fields are those of the entry
+ClinicMessage|issueAdmin	*	*	. && ^new 400 (?:GET|HEAD)$	admin-20	a parameter that chose an operation is refused
+ClinicMessage|issueAdmin	*	*	. && ^new 405 POST$	admin-20	the operation has an address of its own
+admin/ProviderRole	*	body	.	admin-23	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ProviderRole	*	*	. && ^new 400 (?:GET|HEAD|POST)$	admin-23	a parameter that chose an operation is refused
+admin/ProviderAddRole|admin/ProviderPrivilege	*	body	.	admin-24	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ProviderAddRole|admin/ProviderPrivilege	*	*	. && ^new 400 (?:GET|HEAD|POST)$	admin-24	a parameter that chose an operation is refused
+admin/ProviderAddRole	*	*	. && ^new 405 POST$	admin-24	the operation has an address of its own
+admin/ManageFlowsheets	*	body	.	admin-25	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ManageFlowsheets	*	*	. && ^new 400 (?:GET|HEAD)$	admin-25	a parameter that chose an operation is refused
+admin/ManageFlowsheets	*	*	. && ^new 405 POST$	admin-25	the operation has an address of its own
+admin/BillingSettings|admin/EchartDisplaySettings|admin/LabDisplaySettings|admin/ResourceBaseUrl	*	body	.	admin-26	the page is drawn by its controller; the text and the fields are those of the entry
+admin/BillingSettings|admin/EchartDisplaySettings|admin/LabDisplaySettings|admin/ResourceBaseUrl	*	*	. && ^new 400 (?:GET|HEAD)$	admin-26	a parameter that chose an operation is refused
+admin/BillingSettings|admin/EchartDisplaySettings|admin/LabDisplaySettings|admin/ResourceBaseUrl	*	*	. && ^new 405 POST$	admin-26	the operation has an address of its own
+admin/FixRolesOnNotes	*	body	.	admin-28	the page is drawn by its controller; the text and the fields are those of the entry
+admin/FixRolesOnNotes	*	*	. && ^new 400 (?:GET|HEAD)$	admin-28	a parameter that chose an operation is refused
+admin/FixRolesOnNotes	*	*	. && ^new 405 POST$	admin-28	the operation has an address of its own
+admin/LogReport	*	body	.	admin-29	the page is drawn by its controller; the text and the fields are those of the entry
+admin/LogReport	*	*	. && ^new 400 (?:GET|HEAD)$	admin-29	a parameter that chose an operation is refused
+admin/LogReport	*	*	. && ^new 405 POST$	admin-29	the operation has an address of its own
+admin/UpdateDemographicProvider	*	body	.	admin-30	the page is drawn by its controller; the text and the fields are those of the entry
+admin/UpdateDemographicProvider	*	*	. && ^new 400 (?:GET|HEAD)$	admin-30	a parameter that chose an operation is refused
+admin/UpdateDemographicProvider	*	*	. && ^new 405 POST$	admin-30	the operation has an address of its own
+admin/clinicNbrManage|admin/api/clientManage	*	*	. && ^new 404 	admin-21	the address is gone
+admin/ViewClinicNbrManage|admin/ViewApiClients	*	body	.	admin-21	the page is drawn by its controller; the text and the fields are those of the entry
+lookupListManagerAction	*	*	. && ^new 404 	admin-22	the address is gone
+admin/ViewLookupListsIndex|admin/ViewLookupListsLookupList|admin/ViewLookupListsManageLookupLists	*	body	.	admin-22	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ViewKeygenCreateKey	*	body	.	admin-27	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ViewKeygenCreateKey	*	*	. && ^new 400 (?:GET|HEAD)$	admin-27	a parameter that chose an operation is refused
+admin/ViewKeygenCreateKey	*	*	. && ^new 405 POST$	admin-27	the operation has an address of its own
+admin/ViewOscarLogging	*	body	.	admin-29	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ViewOscarLogging	*	*	. && ^new 405 POST$	admin-29	the page is only read
+admin/DemographicMergeRecord	*	body	.	admin-31	the page is drawn by its controller; the text and the fields are those of the entry
+admin/ViewAdminBackupDownload	*	body	.	admin-32	the page is drawn by its controller; the text and the fields are those of the entry
+servlet/BackupDownload	*	*	. && ^status 40[34]->(?:404|200|503)$	admin-32	names with a blank or an accent; no property backup_path

@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.AsciiStrings;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
  * Enforces {@code _site_access_privacy} on provider-scoped schedule editor and viewer actions
@@ -50,31 +49,20 @@ public final class ScheduleSiteAccessValidator {
     private ScheduleSiteAccessValidator() {
     }
 
+    /** Who sets up schedules may see them without a right to appointments, and the other way round. */
+    static void requireScheduleReader(SecurityInfoManager rights, LoggedInInfo user) {
+        if (!rights.hasPrivilege(user, "_admin.schedule", SecurityInfoManager.WRITE, null)
+                && !rights.hasPrivilege(user, "_appointment", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_admin.schedule or _appointment)");
+        }
+    }
+
     /**
      * Verifies that {@code loggedInInfo} is permitted to access or modify schedule data for
      * {@code targetProviderNo} under {@code _site_access_privacy}.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
-     * @param loggedInInfo        LoggedInInfo current user session context
-     * @param targetProviderNo    String requested provider number (or {@code "Public"} when permitted)
-     * @param allowPublic         boolean {@code true} for template endpoints where {@code "Public"}
-     *                            denotes shared templates
-     * @throws SecurityException when the caller is site-restricted and shares no active site with
-     *                           the target provider
-     */
-    public static void requireProviderAccess(SecurityInfoManager securityInfoManager,
-                                             LoggedInInfo loggedInInfo,
-                                             String targetProviderNo,
-                                             boolean allowPublic) {
-        requireProviderAccess(securityInfoManager, null, loggedInInfo, targetProviderNo, allowPublic);
-    }
-
-    /**
-     * Verifies provider site access using an explicit {@link SiteDao} collaborator (resolving
-     * lazily from Spring only when site-access privacy is active).
-     *
-     * @param securityInfoManager SecurityInfoManager authorization manager
-     * @param siteDao             SiteDao optional site DAO (may be {@code null} to resolve via Spring)
+     * @param siteDao             SiteDao sites of the providers
      * @param loggedInInfo        LoggedInInfo current user session context
      * @param targetProviderNo    String requested provider number
      * @param allowPublic         boolean {@code true} to allow {@code "Public"} template owner
@@ -103,9 +91,8 @@ public final class ScheduleSiteAccessValidator {
         if (currentProviderNo == null || currentProviderNo.isBlank()) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
-        SiteDao resolvedDao = siteDao != null ? siteDao : SpringUtils.getBean(SiteDao.class);
-        List<Site> callerSites = resolvedDao.getActiveSitesByProviderNo(currentProviderNo);
-        List<Site> targetSites = resolvedDao.getActiveSitesByProviderNo(target);
+        List<Site> callerSites = siteDao.getActiveSitesByProviderNo(currentProviderNo);
+        List<Site> targetSites = siteDao.getActiveSitesByProviderNo(target);
         if (!sharesActiveSite(callerSites, targetSites)) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
@@ -116,7 +103,7 @@ public final class ScheduleSiteAccessValidator {
      * active sites and to the target provider's active sites when {@code _site_access_privacy} is enforced.
      *
      * @param securityInfoManager SecurityInfoManager authorization manager
-     * @param siteDao             SiteDao optional site DAO (may be {@code null} to resolve via Spring)
+     * @param siteDao             SiteDao sites of the providers
      * @param loggedInInfo        LoggedInInfo current user session context
      * @param targetProviderNo    String provider whose schedule override is being saved
      * @param siteName            String submitted multisite location name (blank or {@code "NONE"} permitted)
@@ -139,14 +126,13 @@ public final class ScheduleSiteAccessValidator {
                 || targetProviderNo == null || targetProviderNo.isBlank()) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
-        SiteDao resolvedDao = siteDao != null ? siteDao : SpringUtils.getBean(SiteDao.class);
-        List<Site> callerSites = resolvedDao.getActiveSitesByProviderNo(currentProviderNo);
+        List<Site> callerSites = siteDao.getActiveSitesByProviderNo(currentProviderNo);
         if (SiteChoice.offeredOrNull(siteName, callerSites) == null) {
             throw new SecurityException("missing required sec object (_site_access_privacy)");
         }
         String target = targetProviderNo.trim();
         if (!currentProviderNo.equals(target)) {
-            List<Site> targetSites = resolvedDao.getActiveSitesByProviderNo(target);
+            List<Site> targetSites = siteDao.getActiveSitesByProviderNo(target);
             if (SiteChoice.offeredOrNull(siteName, targetSites) == null) {
                 throw new SecurityException("missing required sec object (_site_access_privacy)");
             }

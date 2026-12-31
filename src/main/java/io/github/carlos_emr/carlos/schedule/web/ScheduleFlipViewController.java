@@ -21,46 +21,34 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Gate action for the schedule flip-view (monthly appointment overview) page.
- * Enforces appointment read privilege before forwarding to the JSP.
+ * The free times of a provider over several weeks.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleFlipViewController extends PageSupport {
+@Controller
+public class ScheduleFlipViewController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
 
-    public ScheduleFlipViewController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ScheduleFlipViewController(SecurityInfoManager rights, SiteDao sites) {
+        this.rights = rights;
+        this.sites = sites;
     }
 
-    /**
-     * Validates appointment read privilege for the flip-view (monthly overview) page.
-     *
-     * @return String {@link #SUCCESS} when access is allowed
-     * @since 2026-04-05
-     */
-    @GetOrPostMapping("/schedule/FlipView")
+    @GetMapping("/schedule/FlipView")
     @RequiresPrivilege("_appointment")
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduleflipview.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        ScheduleSiteAccessValidator.requireProviderAccess(
-                securityInfoManager, loggedInInfo, request.getParameter("provider_no"), false);
-
-        return SUCCESS;
+    public String show(@RequestParam(name = "provider_no", required = false) String providerNo, LoggedInInfo user) {
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, providerNo, false);
+        return "schedule/scheduleflipview";
     }
 }

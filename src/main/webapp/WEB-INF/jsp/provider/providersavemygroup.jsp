@@ -47,9 +47,7 @@
 <%--
     Reached only through provider/SaveMyGroup (ScheduleGroupController: POST only, _admin write), which
     providernewgroup.jsp's form posts to directly. The rows are saved before any markup is written
-    so the redirect back to the group list can still replace this response. When the page was
-    reached through provider/providercontrol's server-side include the container ignored that
-    redirect and the user was left on a blank page (#4515).
+    so the redirect back to the group list can still replace this response.
 --%>
 <%
     MyGroupDao myGroupDao = SpringUtils.getBean(MyGroupDao.class);

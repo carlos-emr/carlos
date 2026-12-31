@@ -26,67 +26,48 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.provider.web;
 
-import java.util.HashMap;
-
-import jakarta.servlet.http.HttpServletRequest;
-
-import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.log.LogAction;
-
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 
-@PageController
-public class CppPreferencesController extends PageSupport {
-    @GetOrPostMapping("/provider/CppPreferences")
-    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "form", view = "/WEB-INF/jsp/provider/cpp_preferences.jsp")
-    @Outcome(name = "exit", view = "/WEB-INF/jsp/encounter/close.jsp")
-    public String execute(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = SignedInUser.require(request);
-        if ("save".equals(request.getParameter("method"))) {
-            return save(request, loggedInInfo);
-        }
-        return view(request, loggedInInfo);
+/**
+ * What a provider sees in the summary of the chart (cumulative patient profile): which parts, where they stand, and
+ * which dates and details they show.
+ */
+@Controller
+@RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
+public class CppPreferencesController {
+
+    private final UserPropertyDAO properties;
+
+    public CppPreferencesController(UserPropertyDAO properties) {
+        this.properties = properties;
     }
 
-    public String view(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        CppPreferencesUIBean bean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
-        bean.loadValues();
-        request.setAttribute("bean", bean);
-        return "form";
+    @GetMapping(value = "/provider/CppPreferences", params = "!method")
+    public String show(LoggedInInfo user, Model model) {
+        CppPreferencesUIBean preferences = new CppPreferencesUIBean(user.getLoggedInProviderNo(), properties);
+        preferences.loadValues();
+        model.addAttribute("bean", preferences);
+        return "provider/cpp_preferences";
     }
 
-    public String save(HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        @SuppressWarnings("unchecked")
-        HashMap<String, String[]> parameters = new HashMap<String, String[]>(request.getParameterMap());
-        CppPreferencesUIBean bean = new CppPreferencesUIBean(loggedInInfo.getLoggedInProviderNo());
-        bean.deserializeParams(parameters);
-        bean.saveValues();
-        bean.loadValues();
-
-        OscarLog oscarLog = new OscarLog();
-        oscarLog.setAction("SAVE_CUSTOM_CPP");
-        oscarLog.setContent("");
-        oscarLog.setContentId(null);
-        oscarLog.setData(bean.toString());
-        oscarLog.setDemographicId(null);
-        oscarLog.setIp(request.getRemoteAddr());
-        oscarLog.setProviderNo(loggedInInfo.getLoggedInProviderNo());
-        LogAction.addLogSynchronous(oscarLog);
-
-        request.setAttribute("bean", bean);
-        return "exit";
+    /** The fields of the form have the names under which the preferences are stored: {@code cpp.social_hx.position}. */
+    @PostMapping("/provider/CppPreferencesSave")
+    public String save(HttpServletRequest request, LoggedInInfo user) {
+        CppPreferencesUIBean preferences = new CppPreferencesUIBean(user.getLoggedInProviderNo(), properties);
+        preferences.deserializeParams(request.getParameterMap());
+        preferences.saveValues();
+        LogAction.addLogSynchronous(user, "SAVE_CUSTOM_CPP", "", null, null, preferences.toString());
+        return "encounter/close";
     }
 }

@@ -83,7 +83,7 @@
 
             function listClients() {
                 $("#clientTable tbody").find("tr").remove();
-                jQuery.getJSON("<%= request.getContextPath() %>/admin/api/clientManage", {method: "list"},
+                jQuery.getJSON("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManageList",
                     function (data, textStatus) {
                         for (var x = 0; x < data.length; x++) {
                             var id = data[x].id;
@@ -108,7 +108,7 @@
             function listTokens() {
                 $("#tokenTable tbody").find("tr").remove();
 
-                jQuery.getJSON("<%= request.getContextPath() %>/admin/api/clientManage", {method: "listTokens"},
+                jQuery.getJSON("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManageListTokens",
                     function (data, textStatus) {
 
 
@@ -137,8 +137,7 @@
 
 
             function revokeToken(id) {
-                jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManage", {
-                        method: "revokeToken",
+                jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManageRevokeToken", {
                         id: id
                     },
                     function (xml) {
@@ -151,8 +150,7 @@
 
 
             function deleteClient(id) {
-                jQuery.post("<%= request.getContextPath() %>/admin/api/clientManage", {
-                        method: "delete",
+                jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManageDelete", {
                         id: id
                     },
                     function (xml) {
@@ -180,9 +178,8 @@
                             var name = $("#clientName").val();
                             var uri = $("#clientURI").val();
                             var lifetime = $("#lifetime").val();
-                            jQuery.post("<%= request.getContextPath() %>/admin/api/clientManage",
+                            jQuery.post("${carlos:forJavaScript(pageContext.request.contextPath)}/admin/api/clientManageAdd",
                                 {
-                                    method: "add",
                                     name: name,
                                     uri: uri,
                                     lifetime: lifetime

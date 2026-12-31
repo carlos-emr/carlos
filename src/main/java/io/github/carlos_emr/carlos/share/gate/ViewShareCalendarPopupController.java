@@ -50,7 +50,7 @@ import org.springframework.web.bind.annotation.GetMapping;
  * query-parameter tail) so untrusted input never enters an unquoted
  * JavaScript expression or cross-origin/script navigation.</p>
  *
- * <p>Distinct from {@code calendar.gate.ViewOscarCalendarPopupController}
+ * <p>Distinct from {@code calendar.CalendarPopupController}
  * which guards a different legacy date picker. Both are kept pending a
  * future consolidation.</p>
  */

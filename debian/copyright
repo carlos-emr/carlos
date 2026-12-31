@@ -297,7 +297,7 @@ Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/*
        src/main/webapp/library/fullcalendar/7.2.0/README.md
        src/test/java/io/github/carlos_emr/carlos/app/contract/ClockInjectionQualifierContractUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoStatusFilterIntegrationTest.java
-       src/test/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControlWorkspaceRoutingUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/provider/web/ProviderScheduleControllerUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/schedule/workspace/*
        scripts/lib/main-menu-sandbox.js
        scripts/lib/schedule-workspace-calendar-sandbox.js

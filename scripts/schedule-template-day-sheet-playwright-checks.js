@@ -179,7 +179,7 @@ async function workflow(s) {
       await form.locator('#color').fill(t.color);
       await form.locator('#bookinglimit').fill('1');
       await form.locator('input[name="confirm"][value="No"]').check();
-      await navigates(popup, () => form.locator(`input[type="button"][value="${CODE_SAVE}"]`).click());
+      await navigates(popup, () => form.locator(`input[type="submit"][value="${CODE_SAVE}"]`).click());
     }
     await popup.close();
     h.assert(JSON.stringify(sql.rows(`SELECT code,description,duration,color FROM scheduletemplatecode
@@ -232,7 +232,7 @@ async function workflow(s) {
     for (const [date] of days) {
       h.assert(JSON.stringify(dateRows(date)) === JSON.stringify([['1', A.name, 'A']]), `The week setting did not schedule template A on ${date}`);
     }
-    const month = new URL(await f.locator('a[href*="bFirstDisp=0"]').first().getAttribute('href'), f.url());
+    const month = new URL(await f.locator('a[href*="/schedule/CreateDate"][href*="delta="]').first().getAttribute('href'), f.url());
     month.searchParams.set('delta', '0');
     h.assert(month.searchParams.get('provider_no') === owner && provider !== owner, 'Expected two distinct schedule providers');
     const otherMonth = new URL(month);
@@ -271,7 +271,7 @@ async function workflow(s) {
     // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
     h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
     const since = recorder.requestFailures.length;
-    await popup.locator(`input[type="button"][value="${DATE_SAVE}"]`).click();
+    await popup.locator(`input[type="submit"][value="${DATE_SAVE}"]`).click();
     await popup.waitForEvent('close', { timeout: TIMEOUT }).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
     h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);

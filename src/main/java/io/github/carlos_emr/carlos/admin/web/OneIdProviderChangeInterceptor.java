@@ -23,16 +23,16 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 /**
- * Tells ONE ID and SMART-on-FHIR that a provider's record or roles changed once the page that
- * writes the change has run.
+ * Tells ONE ID and SMART-on-FHIR that a provider's record or roles changed once the request that
+ * changed them is complete.
  *
- * <p>The controllers of {@code admin/ProviderUpdate} and {@code admin/ProviderRole} check the
- * request, and their pages ({@code providerupdate.jsp}, {@code providerRole.jsp}) write the
- * provider and role rows. A revocation by the controller would come before that write, and a
- * ONE ID sign-in that finished in between would keep a grant issued against the record as it
- * stood before the edit. The controller therefore only {@linkplain #schedule schedules} the
- * notice, and this interceptor sends it when the request is complete, so the page has written by
- * then.</p>
+ * <p>The controller of {@code admin/ProviderUpdate} checks the request, and its page
+ * ({@code providerupdate.jsp}) writes the provider row. A revocation by the controller would come
+ * before that write, and a ONE ID sign-in that finished in between would keep a grant issued
+ * against the record as it stood before the edit. The controller therefore only
+ * {@linkplain #schedule schedules} the notice, and this interceptor sends it when the request is
+ * complete, so the page has written by then. {@link ProviderRoleController} stores a change of a
+ * role before it schedules the notice.</p>
  *
  * <p>The notice is sent even when the page failed part way, because a write may already have
  * committed; revoking grants for an edit that did not finish only asks the provider to sign in
@@ -122,9 +122,9 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
 
     /**
      * Withdraws the change this request scheduled, so ONE ID and SMART are not told about it. A
-     * result page calls this when it refuses the change and has written nothing, such as
-     * {@code providerRole.jsp} refusing a role for an inactive provider. A page that has written
-     * anything must leave the notice in place.
+     * result page calls this when it refuses the change and has written nothing, as
+     * {@code providerupdate.jsp} does. A page that has written anything must leave the notice in
+     * place.
      *
      * @param request HttpServletRequest the current request
      */
@@ -181,7 +181,7 @@ public final class OneIdProviderChangeInterceptor implements HandlerInterceptor 
 
     /**
      * Looks up ONE ID's lifecycle service where ONE ID can run: an Ontario billing region with the
-     * service wired. {@code ProviderPrivilegeController} applies the same condition.
+     * service wired. {@code PrivilegeChangeNotificationService} applies the same condition.
      *
      * @return OneIdLifecycleInvalidationService the service, or {@code null} where ONE ID is off
      */

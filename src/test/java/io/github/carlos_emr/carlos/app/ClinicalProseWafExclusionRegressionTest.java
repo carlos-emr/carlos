@@ -190,7 +190,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1127", "/carlos/appointment/CutRecord", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1128", "/carlos/appointment/appointmentcopyrecord", "POST", List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1129", "/carlos/appointment/DeleteRecord", "POST", List.of("reason", "notes", "location", "resources")),
-                Arguments.of("1130", "/carlos/appointment/appointmentgrouprecords", "POST", List.of("reason", "notes", "location", "resources")),
+                Arguments.of("1130", "/carlos/appointment/(?:appointmentgrouprecords|appointmentgrouprecordsAdd|"
+                        + "appointmentgrouprecordsUpdate|appointmentgrouprecordsCancel|appointmentgrouprecordsDelete)", "POST",
+                        List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1131", "/carlos/demographic/DemographicUpdate", "POST",
                         List.of("alert", "notes", "phoneComment", "waiting_list_note")),
                 Arguments.of("1132", "/carlos/demographic/DemographicAddRecord", "POST",
@@ -212,7 +214,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 // The other GET: the tickler list's DataTables search term rides the query string.
                 Arguments.of("1141", "/carlos/tickler/ListTicklers", "GET", List.of("search[value]")),
                 // Back to POST: the provider encounter-note template body, note prose by construction.
-                Arguments.of("1142", "/carlos/admin/ProviderTemplate", "POST", List.of("value")),
+                Arguments.of("1142", "/carlos/admin/(?:ProviderTemplateSave|ProviderTemplateDelete)", "POST", List.of("value")),
                 // The DHDR consent override reason (#3983).
                 Arguments.of("1187", "/carlos/dhdr/consentDecision", "POST", List.of("reason")),
                 // OntarioMD OLIS v4.4 consent override reason: Refuse, then Continue over FHIR and over HL7.
@@ -242,7 +244,9 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1156", "/carlos/appointment/appointmentrepeatbooking", "POST",
                         List.of("reason", "notes", "location", "resources")),
-                Arguments.of("1157", "/carlos/appointment/appointmenteditrepeatbooking", "POST",
+                Arguments.of("1157", "/carlos/appointment/(?:appointmenteditrepeatbooking|appointmenteditrepeatbookingAdd|"
+                        + "appointmenteditrepeatbookingUpdate|appointmenteditrepeatbookingCancel|"
+                        + "appointmenteditrepeatbookingDelete)", "POST",
                         List.of("reason", "notes", "location", "resources")),
                 Arguments.of("1158", "/carlos/demographic/ViewDemographicAddARecordHtm", "POST",
                         List.of("reason", "notes", "location", "resources")),
@@ -260,26 +264,38 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1166", "/carlos/billing/CA/BC/CreateBilling", "POST", List.of("notes", "messageNotes")),
                 Arguments.of("1167", "/carlos/Episode", "POST", List.of("episode.description")),
                 Arguments.of("1168", "/carlos/eform/addEForm", "POST", List.of("subject", "carlos-eform-prose")),
-                Arguments.of("1169", "/carlos/setProviderStaleDate", "POST", List.of("labRecallMsgSubject.value")),
+                Arguments.of("1169", "/carlos/(?:saveLabRecallPreferences|deleteLabRecallPreferences)", "POST",
+                        List.of("labRecallMsgSubject.value")),
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
-                Arguments.of("1171", "/carlos/appointment/appointmentTypeAction", "POST", List.of("reason", "notes")),
-                Arguments.of("1172", "/carlos/admin/BillingSettings", "POST", List.of("invoice_custom_clinic_info")),
+                Arguments.of("1171", "/carlos/appointment/appointmentTypeSave", "POST", List.of("reason", "notes")),
+                Arguments.of("1172", "/carlos/admin/BillingSettingsSave", "POST", List.of("invoice_custom_clinic_info")),
                 Arguments.of("1173", "/carlos/admin/ManageClinic", "POST", List.of("clinic.clinicAddress")),
-                // The template page saves through the template endpoint, not its own route.
-                Arguments.of("1174", "/carlos/DocumentDescriptionTemplate", "POST", List.of("description")),
+                // The template page saves through the addresses of Add and Update, not its own route.
+                Arguments.of("1174", "/carlos/(?:DocumentDescriptionTemplateAdd|DocumentDescriptionTemplateUpdate)", "POST",
+                        List.of("description")),
                 Arguments.of("1175", "/carlos/eform/uploadHtml", "POST", List.of("formSubject")),
                 Arguments.of("1176", "/carlos/admin/AdminSaveMyGroup", "POST", List.of("mygroup_no")),
-                Arguments.of("1177", "/carlos/schedule/HolidaySetting", "POST", List.of("holiday_name")),
+                Arguments.of("1177", "/carlos/schedule/(?:HolidaySettingSave|HolidaySettingDelete)", "POST",
+                        List.of("holiday_name")),
                 Arguments.of("1178", "/carlos/admin/ProviderUpdate", "POST", List.of("address")),
-                Arguments.of("1179", "/carlos/schedule/TemplateCodeSetting", "POST", List.of("description")),
-                Arguments.of("1180", "/carlos/schedule/EditTemplate", "POST", List.of("summary")),
+                Arguments.of("1179", "/carlos/schedule/(?:TemplateCodeSettingSave|TemplateCodeSettingDelete)", "POST",
+                        List.of("description")),
+                Arguments.of("1180", "/carlos/schedule/(?:EditTemplateSave|EditTemplateDelete)", "POST",
+                        List.of("summary")),
                 Arguments.of("1181", "/carlos/billing/CA/ON/(?:AddEditServiceCodeSearch|AddEditServiceCodeEntry"
                         + "|AddEditServiceCodeSave|AddEditServiceCodeAdd)", "POST", List.of("description")),
                 // Save posts the Active and Inactive lists, each line as "text:" + the line.
                 Arguments.of("1182", "/carlos/tickler/EditTicklerTextSuggest", "POST",
                         List.of("newTextSuggest", "activeText", "inactiveText")),
-                // The provider template's name, on every operation that posts it (keyed like 1142).
-                Arguments.of("1183", "/carlos/admin/ProviderTemplate", "POST", List.of("name")));
+                // The provider template's name, on every operation that posts it.
+                Arguments.of("1183", "/carlos/admin/(?:ProviderTemplateEdit|ProviderTemplateSave|ProviderTemplateDelete)", "POST",
+                        List.of("name")));
+    }
+
+    /** Rules of the same form that stand outside the survey block. */
+    static Stream<Arguments> exemptedProseRoutesOutsideSurvey() {
+        return Stream.of(
+                Arguments.of("1087", "/carlos/saveLabMacroPreferences", "POST", List.of("labMacroJSON.value")));
     }
 
     /** Routes whose prose rides a GET query string; everything else must chain to POST. */
@@ -288,7 +304,7 @@ class ClinicalProseWafExclusionRegressionTest {
             "/carlos/(?:casemgmt/ViewForward|encounter/chartspace)", "/carlos/CaseManagementEntry");
 
     @ParameterizedTest(name = "rule {0}: {2} {1}")
-    @MethodSource("exemptedProseRoutes")
+    @MethodSource({"exemptedProseRoutes", "exemptedProseRoutesOutsideSurvey"})
     @DisplayName("each prose route should exempt exactly its free-text arguments from the content-attack tags")
     void shouldExemptProseArguments_forRoute(String ruleId, String route, String method, List<String> arguments)
             throws IOException {
@@ -354,8 +370,8 @@ class ClinicalProseWafExclusionRegressionTest {
     void shouldMatchTable_forSurveyRuleIds() throws IOException {
         String exclusions = read();
         long rulesInFile = Stream.of(exclusions.split("\n"))
-                // Route-only rules are phase 1; a rule keyed on a body argument as well (1142 and
-                // 1183 on dboperation) is phase 2, like the form_class rules in the generated file.
+                // Route-only rules are phase 1; a rule keyed on a body argument as well would be
+                // phase 2, like the form_class rules in the generated file.
                 .filter(line -> line.matches("\\s*\"id:11\\d\\d,phase:[12],pass,nolog,chain\""))
                 .count();
         long rulesInTable = exemptedProseRoutes().count();
@@ -366,35 +382,11 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("the provider template rules should apply only to a unique operation that posts the argument")
-    void shouldChainOnTemplateOperation_forProviderTemplateRules() throws IOException {
-        // ProviderTemplateController stores ARGS:value on one branch, dboperation=Save (posted as " Save "
-        // and trimmed). Delete is the Save form's other button and posts the same body, which it
-        // ignores; the Edit form posts no body, so the body stays inspected on Edit. The name is
-        // posted by Save, Edit and Delete alike. Cardinality 1 and \A...\z with horizontal
-        // whitespace only, so duplicate or multiline dboperation values cannot widen either rule.
-        assertOperationKeyedRule("1142", "\\A[ \\t]*(?:[Ss][Aa][Vv][Ee]|[Dd][Ee][Ll][Ee][Tt][Ee])[ \\t]*\\z");
-        assertOperationKeyedRule("1183",
-                "\\A[ \\t]*(?:[Ss][Aa][Vv][Ee]|[Ee][Dd][Ii][Tt]|[Dd][Ee][Ll][Ee][Tt][Ee])[ \\t]*\\z");
-        // Every other survey rule stays route-and-method only: no other body-argument key.
+    @DisplayName("no rule of the survey block should depend on a dboperation argument")
+    void shouldNameOperationsByAddress_forEverySurveyRule() throws IOException {
         String exclusions = read();
         String survey = exclusions.substring(exclusions.indexOf("Clinician free text on the rest of the application"));
-        assertThat(survey.split("SecRule &ARGS:dboperation", -1)).as("two operation-keyed rules in the survey block").hasSize(3);
-    }
-
-    private void assertOperationKeyedRule(String ruleId, String operationPattern) throws IOException {
-        String rule = readExclusionRule(ruleId);
-        assertThat(rule)
-                .contains("\"id:" + ruleId + ",phase:2,pass,nolog,chain\"")
-                .contains("SecRule &ARGS:dboperation \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:dboperation)\\z/ \"@rx " + operationPattern + "\"");
-        int cardinalityClause = rule.indexOf("SecRule &ARGS:dboperation");
-        int operationClause = rule.indexOf("SecRule ARGS:/\\A(?-i:dboperation)\\z/");
-        int firstRemoval = rule.indexOf("ctl:ruleRemoveTargetByTag");
-        assertThat(cardinalityClause).as("rule %s: the cardinality check precedes the operation match", ruleId)
-                .isLessThan(operationClause);
-        assertThat(operationClause).as("rule %s: the operation match precedes every target removal", ruleId)
-                .isLessThan(firstRemoval);
+        assertThat(survey).doesNotContain("ARGS:dboperation").doesNotContain("ARGS:/\\A(?-i:dboperation)");
     }
 
     @Test
@@ -420,20 +412,6 @@ class ClinicalProseWafExclusionRegressionTest {
                 .contains("SecRule ARGS:/\\A(?-i:appointmentNo)\\z/ \"@streq 2147483647\"");
         assertThat(appointmentRule.indexOf("SecRule &ARGS:appointmentNo"))
                 .isLessThan(appointmentRule.indexOf("SecRule ARGS:/\\A(?-i:appointmentNo)\\z/"));
-
-        String labMacroRule = readExclusionRule("1087");
-        assertThat(labMacroRule)
-                .contains("SecRule REQUEST_URI \"@rx ^/carlos/setProviderStaleDate(?:[;?]|$)\"")
-                .contains("\"id:1087,phase:2,pass,nolog,t:none,chain\"")
-                .contains("SecRule REQUEST_METHOD \"@streq POST\" \"t:none,chain\"")
-                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:method)\\z/ \"@streq saveLabMacroPrefs\"")
-                .doesNotContain("attack-xss;ARGS:labMacroJSON.value");
-        assertThat(labMacroRule.indexOf("SecRule &ARGS:method"))
-                .isLessThan(labMacroRule.indexOf("SecRule ARGS:/\\A(?-i:method)\\z/"));
-        for (String tag : CONTENT_ATTACK_TAGS) {
-            assertThat(labMacroRule).contains("ctl:ruleRemoveTargetByTag=" + tag + ";ARGS:labMacroJSON.value");
-        }
     }
 
     @Test
@@ -508,7 +486,7 @@ class ClinicalProseWafExclusionRegressionTest {
         // end of a line refuses a note whose argument is excluded. Rule 1099 removes it from
         // REQUEST_BODY only (never from ARGS), on POST only, on the routes that carry prose: the
         // chart note (1010), the eForm save (1030) and the growth-graph print that posts the same
-        // form, the pregnancy form (1098), every POST survey
+        // form, the pregnancy form (1098), the lab macros (1087), every POST survey
         // row, every generated encounter-form route and the per-row prose routes. A new prose
         // route that is not added here keeps the refusal, so the two lists must move together.
         String rule = readExclusionRule("1099");
@@ -542,7 +520,7 @@ class ClinicalProseWafExclusionRegressionTest {
         expected.add("eform/efmPrintPDF");
         expected.add("eform/efmPrintPDF.do");
         expected.add("Pregnancy");
-        exemptedProseRoutes()
+        Stream.concat(exemptedProseRoutes(), exemptedProseRoutesOutsideSurvey())
                 .map(Arguments::get)
                 .filter(row -> "POST".equals(row[2]))
                 .forEach(row -> expected.addAll(expandRoute((String) row[1])));

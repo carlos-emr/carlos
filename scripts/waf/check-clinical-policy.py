@@ -424,6 +424,36 @@ def ereferral_message_cases(variants, inbound):
     return cases
 
 
+PLANNER_LISTS = (
+    # address that stores the list, list of the package with which its editor opens
+    ("/carlos/decision/antenatal/SaveAntenatalChecklistConfig", "antenatal/desantenatalplannerchecklist_99_12.xml"),
+    ("/carlos/decision/antenatal/SaveAntenatalRiskConfig", "antenatal/desantenatalplannerrisks_99_12.xml"),
+    ("/carlos/decision/annualreview/SaveAnnualReviewChecklist", "annualreview/desannualreviewplannerriskchecklist.xml"),
+    ("/carlos/decision/annualreview/SaveAnnualReviewRisk", "annualreview/desannualreviewplannerrisk.xml"),
+)
+
+
+def planner_list_cases(repo, inbound):
+    """The XML of the lists of the pregnancy and the annual review planner, exempted by 1343."""
+    cases = []
+    markup = {"expect": "inbound", "signatures": ("941100",)}
+    for route, name in PLANNER_LISTS:
+        # A browser sends the line breaks of a text box as CR LF.
+        text = (repo / "src/main/webapp/decision" / name).read_text(encoding="utf-8")
+        document = "\r\n".join(text.splitlines())
+        case = f"planner-list-{route.rsplit('/', 1)[-1]}"
+        cases.append(request_case(f"{case}-packaged", 7678, route, "checklist", document))
+        cases.append(request_case(f"{case}-route", 7678, route + "Evil", "checklist", document, **markup))
+        cases.append(request_case(f"{case}-other-field", 7678, route, "comment", document, **markup))
+        cases.append(request_case(f"{case}-script-still-inspected", 7678, route, "checklist", document + XSS,
+                                  expect="inbound", signatures=("941110",)))
+        cases.append(request_case(f"{case}-address-still-inspected", 7678, route, "checklist", RFI, **inbound))
+    route, name = PLANNER_LISTS[-1]
+    risks = (repo / "src/main/webapp/decision" / name).read_text(encoding="utf-8")
+    cases.append(request_case("planner-list-wrong-GET", 7678, route, "checklist", risks, "GET", **markup))
+    return cases
+
+
 CREDENTIAL_FORMS = (
     # name, route, the exempt fields of rules 1320 and 1321, a field of the same form that stays inspected
     ("olis", "/carlos/admin/olis/settings/save", ("truststorePem", "mtlsKeystoreBase64", "wssKeystoreBase64"),
@@ -448,7 +478,6 @@ PASSWORD_FORMS = (
     ("fax", "/carlos/admin/ManageFax", ("faxPassword",), "senderEmail"),
     ("login", "/carlos/login", ("password",), "username"),
     ("forced-reset", "/carlos/forcepasswordresetSubmit", ("oldPassword", "newPassword", "confirmPassword"), "username"),
-    ("preferences", "/carlos/provider/UserPreference", ("current_password", "new_password", "confirm_password"), "rxAddress"),
     ("change-password", "/carlos/provider/ViewProviderUpdatePassword", ("oldpassword", "mypassword", "confirmpassword"), "comment"),
     ("add-login", "/carlos/admin/SecurityAddSecurity", ("password", "conPassword"), "user_name"),
     ("edit-login", "/carlos/admin/SecurityUpdate", ("password", "conPassword"), "user_name"),
@@ -458,7 +487,7 @@ PASSWORD_FORMS = (
     ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
     ("mcedt", "/carlos/mcedt/kaichpassChangePassword", ("password", "conPassword"), "comment"),
     ("teleplan", "/carlos/billing/CA/BC/ManageTeleplan", ("pass", "newpass", "confpass"), "user"),
-    ("ontariomd", "/carlos/setProviderStaleDate", ("dateProperty2.value",), "dateProperty.value"),
+    ("ontariomd", "/carlos/saveOntarioMDId", ("dateProperty2.value",), "dateProperty.value"),
     ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
 )
 # No text of a password may refuse it or reach the audit log, so these fields are exempt from every family.
@@ -804,7 +833,6 @@ def body_smuggling_targets(repo):
         "CaseManagementEntry": ("caseNote_note", ()),
         "eform/addEForm": ("Letter", ()),
         "Pregnancy": ("notes", (("method", "create"),)),
-        "admin/ProviderTemplate": ("value", (("dboperation", "Save"),)),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),
         "form/formmhassessmentprint": ("a_assComments", (("form_class", "MentalHealth"),)),
@@ -816,7 +844,6 @@ def body_smuggling_targets(repo):
         "demographic/Contact": ("contact_1.note", ()),
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
-        "setProviderStaleDate": ("labMacroJSON.value", (("method", "saveLabMacroPrefs"),)),
         "form/nativeSave": ("json.set.note", ()),
         "form/nativeDraft": ("json.set.note", ()),
         "form/nativeReport": ("json.set.note", ()),
@@ -1112,6 +1139,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.extend(olis_reply_cases())
     cases.extend(olis_reason_cases(variants, inbound))
     cases.extend(ereferral_message_cases(variants, inbound))
+    cases.extend(planner_list_cases(repo, inbound))
     cases.extend(credential_cases())
     cases.extend(password_cases())
     cases.extend(unlogged_cases())
@@ -1215,7 +1243,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/demographic/DemographicSearchChoosePatient", ("reason", "notes", "location", "resources", "ticklerMessage"), ()),
         ("/carlos/appointment/addappointment", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/appointment/appointmentrepeatbooking", ("reason", "notes", "location", "resources"), ()),
-        ("/carlos/appointment/appointmenteditrepeatbooking", ("reason", "notes", "location", "resources"), ()),
+        *[(f"/carlos/appointment/appointmenteditrepeatbooking{operation}", ("reason", "notes", "location", "resources"), ())
+          for operation in ("", "Add", "Update", "Cancel", "Delete")],
         ("/carlos/demographic/ViewDemographicAddARecordHtm", ("reason", "notes", "location", "resources"), ()),
         ("/carlos/tickler/ViewAddTickler", ("ticklerMessage",), ()),
         *[(f"/carlos/{route}", ("label",), ()) for route in (
@@ -1231,18 +1260,23 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
         ("/carlos/Episode", ("episode.description",), ()),
         ("/carlos/eform/addEForm", ("subject", "carlos-eform-prose"), ()),
-        ("/carlos/setProviderStaleDate", ("labRecallMsgSubject.value",), ()),
+        ("/carlos/saveLabRecallPreferences", ("labRecallMsgSubject.value",), ()),
+        ("/carlos/deleteLabRecallPreferences", ("labRecallMsgSubject.value",), ()),
         ("/carlos/EnterSignature", ("signature",), ()),
-        ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
-        ("/carlos/admin/BillingSettings", ("invoice_custom_clinic_info",), ()),
+        ("/carlos/appointment/appointmentTypeSave", ("reason", "notes"), ()),
+        ("/carlos/admin/BillingSettingsSave", ("invoice_custom_clinic_info",), ()),
         ("/carlos/admin/ManageClinic", ("clinic.clinicAddress",), ()),
-        ("/carlos/DocumentDescriptionTemplate", ("description",), (("method", "addDocumentDescription"),)),
+        ("/carlos/DocumentDescriptionTemplateAdd", ("description",), ()),
+        ("/carlos/DocumentDescriptionTemplateUpdate", ("description",), ()),
         ("/carlos/eform/uploadHtml", ("formSubject",), ()),
         ("/carlos/admin/AdminSaveMyGroup", ("mygroup_no",), ()),
-        ("/carlos/schedule/HolidaySetting", ("holiday_name",), ()),
+        ("/carlos/schedule/HolidaySettingSave", ("holiday_name",), ()),
+        ("/carlos/schedule/HolidaySettingDelete", ("holiday_name",), ()),
         ("/carlos/admin/ProviderUpdate", ("address",), ()),
-        ("/carlos/schedule/TemplateCodeSetting", ("description",), ()),
-        ("/carlos/schedule/EditTemplate", ("summary",), ()),
+        ("/carlos/schedule/TemplateCodeSettingSave", ("description",), ()),
+        ("/carlos/schedule/TemplateCodeSettingDelete", ("description",), ()),
+        ("/carlos/schedule/EditTemplateSave", ("summary",), ()),
+        ("/carlos/schedule/EditTemplateDelete", ("summary",), ()),
         ("/carlos/billing/CA/ON/AddEditServiceCodeSearch", ("description",), ()),
         ("/carlos/billing/CA/ON/AddEditServiceCodeEntry", ("description",), ()),
         ("/carlos/billing/CA/ON/AddEditServiceCodeSave", ("description",), ()),
@@ -1258,7 +1292,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
         *[(f"/carlos/appointment/{route}", ("location", "resources"), ())
           for route in ("AddRecord", "UpdateRecord", "CutRecord", "appointmentcopyrecord", "DeleteRecord",
-                        "appointmentgrouprecords")],
+                        "appointmentgrouprecords", "appointmentgrouprecordsAdd", "appointmentgrouprecordsUpdate",
+                        "appointmentgrouprecordsCancel", "appointmentgrouprecordsDelete")],
         ("/carlos/demographic/DemographicUpdate", ("waiting_list_note",), ()),
         ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
         *[(f"/carlos/billing/CA/ON/{operation}", ("billto", "remitto", "payee"), ())
@@ -1266,7 +1301,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                             "billingView")],
         *[(f"/carlos/billing/CA/ON/{operation}", ("billTo",), ())
           for operation in ("UpdateBillingONCorrection", "UpdateBillingONCorrectionCorrectAnother")],
-        ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
+        ("/carlos/admin/ProviderTemplateSave", ("name",), ()),
     )
     shape_text = "\n".join(text for _, text in SECOND_PASS_SHAPES)
     for route, fields, extra in second_pass:
@@ -1385,24 +1420,19 @@ def build_cases(phrases, corpus, repo=ROOT):
                               "https://10.0.0.5/pacs/study?a=1&cmd=2",
                               extra=(("docDesc", "PACS"), ("docType", "others"))))
 
-    # Issue #6910 (W3B-D04-05): Lab Macro Preferences JSON (1087, chained on unique method=saveLabMacroPrefs).
-    lab_macro_route = "/carlos/setProviderStaleDate"
+    # Issue #6910 (W3B-D04-05): Lab Macro Preferences JSON (1087).
+    lab_macro_route = "/carlos/saveLabMacroPreferences"
     lab_macro_payload = json.dumps([{
         "name": "Normal; review",
         "acknowledge": {"comment": corpus + "\n" + shape_text + "\n" + SMUGGLING_SHAPES[1][1]},
     }])
-    cases.append(request_case("lab-macro-json-prose", 6910, lab_macro_route, "labMacroJSON.value", lab_macro_payload,
-                              extra=(("method", "saveLabMacroPrefs"),)))
+    cases.append(request_case("lab-macro-json-prose", 6910, lab_macro_route, "labMacroJSON.value", lab_macro_payload))
     cases.append(request_case("lab-macro-json-xss-still-inspected", 6910, lab_macro_route, "labMacroJSON.value", XSS,
-                              extra=(("method", "saveLabMacroPrefs"),), expect="inbound", signatures=("941100", "941110")))
-    for label, extras in (
-        ("other-method", (("method", "saveLabRecallPrefs"),)),
-        ("no-method", ()),
-        ("dup-method", (("method", "saveLabMacroPrefs"), ("method", "saveLabRecallPrefs"))),
-        ("cross-case-dup", (("method", "saveLabRecallPrefs"), ("METHOD", "saveLabMacroPrefs"))),
-    ):
-        cases.append(request_case(f"lab-macro-json-{label}", 6910, lab_macro_route, "labMacroJSON.value", RFI,
-                                  extra=extras, **inbound))
+                              expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("lab-macro-json-other-route", 6910, "/carlos/saveLabRecallPreferences",
+                              "labMacroJSON.value", RFI, **inbound))
+    cases.append(request_case("lab-macro-json-wrong-GET", 6910, lab_macro_route, "labMacroJSON.value", RFI, "GET",
+                              **inbound))
 
     # Issue #7058: eForm author-named field prose carried in carlos-eform-prose (1168).
     # Clinical prose passes in the carrier while XSS/data-HTML/javascript stay blocked on it,
@@ -1433,38 +1463,37 @@ def build_cases(phrases, corpus, repo=ROOT):
     # Rules 1142 and 1183, the template round trip: a name the Save accepts, such as "head CT", is
     # posted again by Edit (its own form) and by Delete (the Save form, body included), so the
     # template can be opened and deleted again. Edit posts no body and keeps ARGS:value inspected;
-    # any other operation, or none, keeps the name inspected.
+    # the page itself takes neither argument and keeps both inspected.
     tpl_route = "/carlos/admin/ProviderTemplate"
     tpl_name = dict(SECOND_PASS_SHAPES)["head-value"]
-    cases.append(request_case("provider-template-roundtrip-save", 6910, tpl_route, "value", corpus,
-                              extra=(("dboperation", " Save "), ("name", tpl_name))))
-    cases.append(request_case("provider-template-roundtrip-edit", 6910, tpl_route, "name", tpl_name,
-                              extra=(("dboperation", "Edit"),)))
-    cases.append(request_case("provider-template-roundtrip-delete", 6910, tpl_route, "value", corpus,
-                              extra=(("dboperation", "Delete"), ("name", tpl_name))))
+    cases.append(request_case("provider-template-roundtrip-save", 6910, tpl_route + "Save", "value", corpus,
+                              extra=(("name", tpl_name),)))
+    cases.append(request_case("provider-template-roundtrip-edit", 6910, tpl_route + "Edit", "name", tpl_name))
+    cases.append(request_case("provider-template-roundtrip-delete", 6910, tpl_route + "Delete", "value", corpus,
+                              extra=(("name", tpl_name),)))
     for op in ("Edit", "Delete"):
         for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
-            cases.append(request_case(f"provider-template-name-{op.lower()}-{variant}", 6910, tpl_route, "name",
-                                      value, extra=(("dboperation", op),)))
-        cases.append(request_case(f"provider-template-name-{op.lower()}-xss-still-inspected", 6910, tpl_route,
-                                  "name", XSS, extra=(("dboperation", op),),
-                                  expect="inbound", signatures=("941100", "941110")))
+            cases.append(request_case(f"provider-template-name-{op.lower()}-{variant}", 6910, tpl_route + op, "name",
+                                      value))
+        cases.append(request_case(f"provider-template-name-{op.lower()}-xss-still-inspected", 6910, tpl_route + op,
+                                  "name", XSS, expect="inbound", signatures=("941100", "941110")))
     for variant, value in (("shapes", shape_text), *SECOND_PASS_SHAPES):
-        cases.append(request_case(f"provider-template-value-delete-{variant}", 6910, tpl_route, "value", value,
-                                  extra=(("dboperation", "Delete"), ("name", tpl_name))))
-    cases.append(request_case("provider-template-value-delete-xss-still-inspected", 6910, tpl_route, "value", XSS,
-                              extra=(("dboperation", "Delete"),), expect="inbound", signatures=("941100", "941110")))
-    cases.append(request_case("provider-template-value-edit-still-inspected", 6910, tpl_route, "value", RFI,
-                              extra=(("dboperation", "Edit"),), **inbound))
-    for label, extras in (
-        ("other-operation", (("dboperation", "Rename"),)),
-        ("no-operation", ()),
-        ("dup-edit-delete", (("dboperation", "Edit"), ("dboperation", "Delete"))),
-        ("cross-case-dup", (("dboperation", "Rename"), ("DBOPERATION", "Edit"))),
-        ("multiline-smuggle", (("dboperation", "Rename\nEdit"),)),
+        cases.append(request_case(f"provider-template-value-delete-{variant}", 6910, tpl_route + "Delete", "value",
+                                  value, extra=(("name", tpl_name),)))
+    cases.append(request_case("provider-template-value-delete-xss-still-inspected", 6910, tpl_route + "Delete",
+                              "value", XSS, expect="inbound", signatures=("941100", "941110")))
+    cases.append(request_case("provider-template-value-edit-still-inspected", 6910, tpl_route + "Edit", "value", RFI,
+                              **inbound))
+    for label, route, extras in (
+        ("page", tpl_route, ()),
+        ("page-with-operation", tpl_route, (("dboperation", "Save"),)),
+        ("other-operation", tpl_route + "Rename", ()),
+        ("child-route", tpl_route + "Save/child", ()),
+        ("wrong-case", "/carlos/admin/ProviderTemplatesave", ()),
     ):
-        cases.append(request_case(f"provider-template-name-{label}", 6910, tpl_route, "name", RFI,
+        cases.append(request_case(f"provider-template-name-{label}", 6910, route, "name", RFI,
                                   extra=extras, **inbound))
+    cases.append(request_case("provider-template-name-get", 6910, tpl_route + "Save", "name", RFI, "GET", **inbound))
 
     # Exclusion 1075: the eForm script-error report (toolbar window.onerror, lab-stub and RTL
     # reports) posts formId plus the browser's error message. Only ARGS:error on POST to this one
@@ -1667,20 +1696,11 @@ def build_cases(phrases, corpus, repo=ROOT):
                               "xmltext", XSS, extra=(("action", "add"),),
                               expect="inbound", signatures=("941100", "941110")))
 
-    # Rule 1142 (ProviderTemplate): unique case-sensitive Save operation with horizontal-whitespace-only \A...\z anchor.
+    # Rule 1142 (ProviderTemplate): the text only at the addresses of the form that sends it.
     provider_tpl = "/carlos/admin/ProviderTemplate"
-    for label, op in (("plain", "Save"), ("padded-spaces", " Save "), ("padded-tab", "\tSave\t")):
-        cases.append(request_case(f"provider-template-save-{label}", 6802, provider_tpl, "value", corpus,
-                                  extra=(("dboperation", op),)))
-    for label, extras in (
-        ("dup-delete-save", (("dboperation", "Delete"), ("dboperation", "Save"))),
-        ("dup-save-save", (("dboperation", "Save"), ("dboperation", "Save"))),
-        ("wrong-case-only", (("DBOPERATION", "Save"),)),
-        ("cross-case-dup", (("dboperation", "Delete"), ("DBOPERATION", "Save"))),
-        ("multiline-trailing-lf", (("dboperation", "Save\n"),)),
-        ("multiline-leading-crlf", (("dboperation", "\r\nSave"),)),
-        ("multiline-smuggle", (("dboperation", "Delete\nSave"),)),
-    ):
+    cases.append(request_case("provider-template-save", 6802, provider_tpl + "Save", "value", corpus))
+    for label, extras in (("page", ()), ("page-with-operation", (("dboperation", "Save"),)),
+                          ("page-with-both-operations", (("dboperation", "Delete"), ("dboperation", "Save")))):
         cases.append(request_case(f"provider-template-op-{label}", 6802, provider_tpl, "value", RFI,
                                   extra=extras, expect="inbound", signatures=("931100",)))
     cases.append(request_case("provider-template-op-query-and-body", 6802, provider_tpl + "?dboperation=Delete",

@@ -78,6 +78,8 @@ import org.apache.tomcat.util.descriptor.web.ErrorPage;
 import org.apache.tomcat.util.scan.StandardJarScanner;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+import org.jsoup.nodes.FormElement;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -424,6 +426,25 @@ public final class JspRenderServer implements AutoCloseable {
      */
     public Request open(String address) {
         return new Request(Objects.requireNonNull(address, "address"), true);
+    }
+
+    /**
+     * Starts describing the request that a browser sends for a submit button of a page of this server: the address of
+     * the button or its form, the method of the form, and every field as the page holds it now. A test types with
+     * {@code val} and ticks with {@code attr("checked", true)} before.
+     *
+     * @param button the button that the user presses
+     * @return Request the request
+     */
+    public Request press(Element button) {
+        FormElement form = (FormElement) button.closest("form");
+        String address = button.hasAttr("formaction") ? button.attr("formaction") : form.attr("action");
+        Request request = open(address.substring(CONTEXT_PATH.length()));
+        if (form.attr("method").equalsIgnoreCase("post")) {
+            request.post();
+        }
+        form.formData().forEach(field -> request.parameter(field.key(), field.value()));
+        return button.hasAttr("name") ? request.parameter(button.attr("name"), button.val()) : request;
     }
 
     /**

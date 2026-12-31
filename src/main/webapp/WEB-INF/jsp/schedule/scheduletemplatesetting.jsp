@@ -158,7 +158,7 @@
             <fmt:message key="schedule.scheduletemplatesetting.msgStepTwo"/>
         </div>
 
-        <form method="post" name="schedule" action="${pageContext.request.contextPath}/schedule/CreateDate">
+        <form name="schedule">
         <div class="card card-body bg-body-tertiary">
 
             <div class="mb-3">

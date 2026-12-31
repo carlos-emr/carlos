@@ -78,24 +78,21 @@
     let inFlight = false;
 
     function resolveElements() {
-        const app = document.getElementById('clinicNbrManageApp');
         const removeForm = document.getElementById('clinicNbrRemoveForm');
         const addForm = document.getElementById('clinicNbrAddForm');
         const select = document.getElementById('xml_p_nbr');
         const valueInput = document.getElementById('nbr_value');
         const descInput = document.getElementById('nbr_string');
 
-        if (!app || !removeForm || !addForm || !select || !valueInput || !descInput) {
+        if (!removeForm || !addForm || !select || !valueInput || !descInput) {
             return null;
         }
-        const endpoint = app.dataset.endpoint || removeForm.getAttribute('action') || '';
         return {
             removeForm: removeForm,
             addForm: addForm,
             select: select,
             valueInput: valueInput,
-            descInput: descInput,
-            endpoint: endpoint
+            descInput: descInput
         };
     }
 
@@ -116,8 +113,7 @@
         inFlight = true;
         setControlsDisabled(true);
         try {
-            const payload = await submitMutation(els.endpoint, {
-                method: 'remove',
+            const payload = await submitMutation(els.removeForm.action, {
                 nbr: selectedId
             });
             if (payload.success === true) {
@@ -151,8 +147,7 @@
         inFlight = true;
         setControlsDisabled(true);
         try {
-            const payload = await submitMutation(els.endpoint, {
-                method: 'add',
+            const payload = await submitMutation(els.addForm.action, {
                 nbr: els.valueInput.value,
                 nbrDesc: els.descInput.value
             });

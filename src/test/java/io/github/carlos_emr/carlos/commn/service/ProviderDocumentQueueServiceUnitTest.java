@@ -83,6 +83,21 @@ class ProviderDocumentQueueServiceUnitTest extends CarlosUnitTestBase {
         order.verify(properties).saveProp(result);
     }
 
+    /** Always the owner first and then the queue: two saves at once in different orders would wait for each other. */
+    @Test
+    void shouldLockTheOwnerAndTheQueue_beforeAnExistingQueueIsStored() {
+        when(queues.lockExistingQueue(7)).thenReturn(true);
+
+        UserProperty result = service.selectDefaultQueue("owner", "7");
+
+        assertThat(result.getValue()).isEqualTo("7");
+        var order = inOrder(queues, properties);
+        order.verify(properties).lockProviderPreferences("owner");
+        order.verify(queues).lockExistingQueue(7);
+        order.verify(properties).getAllProperties(UserProperty.DOC_DEFAULT_QUEUE, List.of("owner"));
+        order.verify(properties).saveProp(result);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"Doctor's queue", "' OR 1=1 --", " Équipe "})
     void shouldStoreOneTrimmedLiteralName_forTheQueueAndSecurityObject(String name) {

@@ -119,7 +119,7 @@ public final class ProviderPropertyAction {
         var phones = new ProviderPhoneProperties(dao, provider);
         if (isFullPreferenceForm(request)) {
             for (String key : List.of("rxPhone", "faxnumber", "appointmentCardPhone", "appointmentCardFax")) {
-                phones.add(key, key, request.getParameter(key), null);
+                phones.add(key, request.getParameter(key));
             }
         }
         request.setAttribute(attribute, phones);
@@ -249,11 +249,7 @@ public final class ProviderPropertyAction {
         saveAllowEmpty(request, propertyDAO, providerNo, "rxProvince", "rxProvince");
         saveAllowEmpty(request, propertyDAO, providerNo, "rxPostal", "rxPostal");
 
-        // Provider colour is managed exclusively via setProviderColour / ProviderColourUpdater,
-        // which writes to the property table under "ProviderColour" via PropertyDao.
-        // Both PropertyDao and UserPropertyDAO read from the same underlying property table,
-        // so providerpreference.jsp can read it via UserPropertyDAO for display.
-        // Do not persist colour here to maintain a single write path.
+        // The colour has a window of its own (/setProviderColour), which checks it before it is stored.
 
         // eForm group (has "None" empty option, so use saveAllowEmpty)
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.EFORM_FAVOURITE_GROUP, "favourite_eform_group");

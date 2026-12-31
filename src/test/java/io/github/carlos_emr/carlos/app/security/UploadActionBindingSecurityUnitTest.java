@@ -117,7 +117,6 @@ class UploadActionBindingSecurityUnitTest {
 
     private static Stream<String> multipartUploadActionSources() {
         return Stream.of(
-                "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/RaUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
@@ -154,7 +153,6 @@ class UploadActionBindingSecurityUnitTest {
 
     private static Stream<BindingMethod> uploadBindingMethods() {
         return Stream.of(
-                binding("io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUploadController", "withUploadedFiles", List.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtml", File.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlContentType", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlFileName", String.class),
@@ -176,9 +174,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.login.UploadLoginTextController", "setImportFile", File.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImage", File.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileContentType", String.class),
-                binding("io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController", "setImageFileName", String.class),
                 binding("io.github.carlos_emr.carlos.report.reportByTemplate.actions.UploadTemplatesController", "setTemplateFile", File.class),
                 // File fields no request ever fills (#2212).
                 binding("io.github.carlos_emr.carlos.eform.actions.HtmlEditController", "setUploadFile", File.class),

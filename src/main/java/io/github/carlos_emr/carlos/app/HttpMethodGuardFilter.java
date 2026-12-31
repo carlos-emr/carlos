@@ -207,11 +207,6 @@ public class HttpMethodGuardFilter implements Filter {
     public static final Map<String, Set<String>> MUTATION_INTENT_PARAMS_BY_ROUTE = Map.ofEntries(
             Map.entry("/rx/favoriteGroups", Set.of("command")),
             Map.entry("/carlosrx/favoriteGroups", Set.of("command")),
-            // providerPrivilege.jsp: submit=Add|Delete writes a privilege row, buttonUpdate merges one.
-            Map.entry("/admin/ProviderPrivilege", Set.of("submit", "buttonUpdate")),
-            // providerRole.jsp: submit (a localized Add or Delete), buttonUpdate and
-            // buttonSetPrimaryRole each change a provider's role.
-            Map.entry("/admin/ProviderRole", Set.of("submit", "buttonUpdate", "buttonSetPrimaryRole")),
             // ViewMessage.jsp's Delete button; reply, replyAll and forward only open the compose page.
             Map.entry("/messenger/HandleMessages", Set.of("delete")),
             Map.entry("/messenger/DisplayMessages", Set.of("btnDelete", "btnRead", "btnUnread")),
@@ -220,9 +215,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Generate Teleplan File: providers (the Create Report form's physician) writes an MSP batch; the menu
             // item and the year archive links open the page without it (#4439 D3).
             Map.entry("/billing/CA/BC/GenerateTeleplanFile", Set.of("providers")),
-            // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
-            // service; the Create New Key button opens the form without it (#6321).
-            Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
             // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
             // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
             Map.entry("/oneId/linkConfirm", Set.of("decision")),
@@ -235,11 +227,8 @@ public class HttpMethodGuardFilter implements Filter {
                     "numerator6", "numerator7", "numerator8", "numerator9", "numerator10")),
             Map.entry("/oscarMDS/ForwardingRules", Set.of("operation")),
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
-            Map.entry("/EditAddress", Set.of("address", "city", "province", "postal")),
-            // Provider preference editors: a bare GET opens the editor, the value saves it (#7110).
-            Map.entry("/EditFaxNum", Set.of("faxNumber")),
+            // The colour window: a bare GET opens it, the value saves it (#7110).
             Map.entry("/setProviderColour", Set.of("colour")),
-            Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
             Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
             Map.entry("/report/ViewReportFormCaption", Set.of("submit")),
@@ -249,7 +238,6 @@ public class HttpMethodGuardFilter implements Filter {
 
     /** Action routes whose write methods are identified by their exact dispatch values. */
     public static final Map<String, Set<String>> MUTATOR_METHOD_VALUES_BY_ROUTE = Map.of(
-            "/lookupListManagerAction", Set.of("order", "add", "remove"),
             "/eform/manageEForm", Set.of("importEForm")
     );
 
@@ -276,17 +264,8 @@ public class HttpMethodGuardFilter implements Filter {
      */
     private static final Set<String> READ_ONLY_ACTION_NAMES = Set.of(
             "createbillingreportaction",  // PDF/CSV download — GET is correct for file downloads
-            "createdate",                 // ScheduleCreateDateController (schedule bulk-date editor):
-                                          // GET serves month-navigation reloads (bFirstDisp=0);
-                                          // ScheduleCreateDateController.execute() enforces POST for
-                                          // real mutations (bFirstDisp null or "1") internally.
-                                          // Pre-migration, the JSP form (schedulecreatedate.jsp)
-                                          // was handled under DUAL_PURPOSE_JSP_NAMES where GET was
-                                          // permitted because nav links omit the mutator parameters
-                                          // (dboperation/submit/submitFrm/formAction). The
-                                          // action name 'createdate' matches the unconditional
-                                          // "create" mutator prefix, so we exempt it here and rely
-                                          // on the action's own POST check for mutations.
+            "createdate",                 // ScheduleCreateDateController: GET shows a month of the calendar,
+                                          // only POST makes scheduled dates.
             "addappointment",            // ViewAppointmentWriteController — view gate that loads the
                                           // add-appointment form. The name starts with "add" so it
                                           // matches MUTATOR_ACTION_PREFIXES, but the action itself
@@ -362,7 +341,6 @@ public class HttpMethodGuardFilter implements Filter {
             "add2waitinglist.jsp",
             "removefromwaitinglist.jsp",
             "adddemotopatientset.jsp",
-            "providerpreferencequicklinksaction.jsp",
             "dbmanagebillingform_add.jsp"
     );
 
@@ -386,7 +364,6 @@ public class HttpMethodGuardFilter implements Filter {
     private static final Set<String> DUAL_PURPOSE_JSP_NAMES = Set.of(
             // Admin forms (GET loads form, POST saves)
             "provideraddrole.jsp",
-            "resourcebaseurl.jsp",
             "unlock.jsp",
             "providerprivilege.jsp",
             "providerrole.jsp",

@@ -82,7 +82,6 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -130,10 +129,9 @@ import static org.mockito.Mockito.when;
  *       {@code submit=Save}, presence of {@code statement}, etc.). These must
  *       have their own focused {@code @Tag("unit")} test covering the
  *       mutation-intent GET-rejection path — see e.g.
- *       {@code WLMutationControllersTest}, {@code ViewAppointmentSelfPostControllerTest},
- *       {@code ViewDecisionControllerTest}.</li>
+ *       {@code WLMutationControllersTest}, {@code ViewAppointmentSelfPostControllerTest}.</li>
  *   <li>{@link #NON_MUTATOR_GATES} — read-scope gates (e.g.
- *       {@code ViewAppointmentController}) that happen to include a
+ *       {@code ViewAppointmentWriteController}) that happen to include a
  *       {@code SC_METHOD_NOT_ALLOWED} branch for truly unsupported methods
  *       but permit GET as part of their normal operation.</li>
  * </ul>
@@ -268,12 +266,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // privilege-tuple fields below are left as empty strings — the contract assertion
                 // skips the privilege check when hasPrivilege is never invoked.
                 Arguments.of("io.github.carlos_emr.carlos.login.LogoutController", "", ""),
-                // (ProEditPhoneNumController moved to CONDITIONAL_MUTATORS: EditPhoneNum is a dual
-                // view/mutate
-                // route — GET renders providerPhone.jsp, only a POST or GET-with-faxNumber mutation
-                // intent
-                // is gated. Its dedicated GET-rejection coverage lives in
-                // ProEditPhoneNumControllerUnitTest.)
                 Arguments.of(
                         "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
                         "_lab",
@@ -383,7 +375,71 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- admin ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
+                        "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#add",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#remove",
+                        "_admin",
+                        "w"),
+                // The roles of a provider.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#add",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#update",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#delete",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ProviderRoleController#setPrimary",
+                        "_admin",
+                        "w"),
+                // The names of the roles, and what a role or a provider may do.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#addName",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#renameRole",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#addPrivileges",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#updatePrivilege",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.RoleController#deletePrivilege",
+                        "_admin",
+                        "w"),
+                // An entry of a lookup list, and the end of one.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.LookupListController#addItem",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.LookupListController#removeItem",
+                        "_admin",
+                        "w"),
+                // A key for the REST services, and the end of one.
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ApiClientController#add",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ApiClientController#delete",
+                        "_admin",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.admin.web.ApiClientController#revokeToken",
                         "_admin",
                         "w"),
                 // Schedule Workspace (#7452): an appointment's status, an appointment's time or provider,
@@ -570,11 +626,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.form.pageUtil.FrmFormAddRHWorkFlowController",
                         "_form",
                         "w"),
-                // --- schedule ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController",
-                        "_appointment",
-                        "w"),
                 // --- document manager ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController",
@@ -674,15 +725,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRFGuard does not protect) could delete a file with no token check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.DelImageController", "_admin.eform", "w"),
-                // Replaces the shared antenatal risk-list configuration file. The HTTP
-                // method is checked before authorization, so a GET rejects without any
-                // hasPrivilege call — the declared tuple below is the POST-path bar.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.decision.gate.SaveAntenatalRiskConfigController",
-                        "_form",
-                        "w"),
-                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController", "_form", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController", "_form", "w"),
                 // --- prescription ---
                 // Clears the named patient's staged prescriptions. Unconditional: it rejects
                 // non-POST
@@ -823,16 +865,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
-                    // Provider fax number and colour editors (#7110): a bare GET renders the editor;
-                    // faxNumber / colour saves and requires POST. Covered by ProEditFaxNumControllerUnitTest
-                    // and ProEditColourControllerUnitTest.
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     // DashboardManagerControllerUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
-                    "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // Demographic report favourites and patient sets (#4225) are POST-only;
                     // report display/run/load remain GET-compatible. Focused
@@ -853,14 +888,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // PHCP provider settings: role mutations require POST; focused
                     // Alpha20RequestAuthorizationUnitTest.
                     "io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController",
-                    // Provider preferences (setProviderStaleDate / setTicklerPreferences): the view
-                    // dispatches permit
-                    // GET; every other methodMap dispatch writes or removes a preference and must
-                    // be a POST. Covered
-                    // for every such dispatch by
-                    // shouldRejectGetAndHead_forEveryMethodMapWriteDispatch and by
-                    // ProviderPropertyControllerMethodGuardUnitTest.
-                    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyController",
                     // Pregnancy lifecycle (#4557): list/new/edit are read-only; create/complete
                     // require POST.
                     // Covered by PregnancyControllerUnitTest for both GET and HEAD.
@@ -897,11 +924,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // messages
                     // and requires POST. Covered by MsgDisplayDemographicMessagesControllerUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController",
-                    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
-                    // Lab display settings (#3977): the view permits GET; dboperation=Save must be
-                    // a POST.
-                    // Covered by LabDisplaySettingsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
                     // Schedule groups (#4515): GET opens Add a Group; the group list's Delete
                     // (submit present)
                     // removes memberships and must be a POST. Covered by AdminGroupActionsTest.
@@ -919,11 +941,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // or submit is save intent and needs POST. Covered by
                     // TeleplanCorrectionWcbControllerUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
-                    // Appointment: rejects GET when targeting specific mutation URIs
-                    // (appointmentaddrecordprint, groupappt param).
-                    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPostController",
-                    // Decision: rejects GET when submit param starts with "save".
-                    "io.github.carlos_emr.carlos.decision.gate.ViewDecisionController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // BC Teleplan: default page view permits GET; method dispatches are POST-only.
@@ -939,26 +956,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only POST, as the page sends them. Covered by
                     // QuickBillingBCSessionFormUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    // Provider phone editor: EditPhoneNum -> providerPhone.jsp is dual-purpose. A
-                    // GET/HEAD renders
-                    // the editor (view); only a POST — or a GET/HEAD carrying the faxNumber
-                    // mutation param — is
-                    // gated (see ProEditPhoneNumControllerUnitTest for the focused GET-rejection
-                    // coverage).
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // Provider document descriptions: read methods permit GET; write methods are
-                    // POST-only.
-                    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
-                    // Admin API clients: list methods permit GET; add/delete are POST-only.
-                    "io.github.carlos_emr.carlos.admin.web.ClientManageController",
-                    // Schedule: all below reject GET on Save/Delete/mutation-intent params.
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleCreateDateController",
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleEditTemplateController",
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController",
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController",
-                    "io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController",
                     // Waitinglist: reject GET on Save/Delete submit values.
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController",
                     "io.github.carlos_emr.carlos.waitinglist.pageUtil.WLSetupDisplayWaitingListController",
@@ -1036,10 +1035,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // intent is POST-only (see AddDemographicRelationshipControllerUnitTest). Issue
                     // #3352.
                     "io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationshipController",
-                    // Appointment types: a bare GET (and oper=edit) renders the list/edit form;
-                    // only
-                    // oper=save and oper=del are POST-only (see AppointmentTypeControllerUnitTest).
-                    "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -1048,17 +1043,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE, which
                     // shouldRejectGetAndHead_forEveryFilterListedWriteParameter drives against the
                     // action.
-                    // Provider Privilege: opening the page permits GET; submit (Add/Delete) or
-                    // buttonUpdate rewrites
-                    // privilege rows and must be a POST. Covered by
-                    // ProviderPrivilegeRoleWriteGuardUnitTest.
-                    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
-                    // Provider Role: opening and filtering permit GET; submit (a localized
-                    // Add/Delete), buttonUpdate
-                    // or buttonSetPrimaryRole changes a role, must be a POST and needs write.
-                    // Covered by
-                    // ProviderPrivilegeRoleWriteGuardUnitTest.
-                    "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                     // Dx registry report: the reports permit GET; method=editDesc rewrites a shared
                     // code description
                     // and must be a POST. Covered by DxresearchReportControllerTest
@@ -1071,17 +1055,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
                     // MsgHandleMessagesControllerDeleteGuardUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
-                    // Key Manager Create Key: a GET without `name` opens the form; a request that
-                    // names a service creates a key pair and must be a POST (#6321). Covered by
-                    // KeygenCreateKeyMethodUnitTest.
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
-                    // Update Demographic Provider: GET opens the form; ?update=... mutates and needs POST (#2863).
-                    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
                     "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
-                    // Issue/Message/DefaultEncounterIssue admin editors (#4531): save/delete/remove require POST.
-                    "io.github.carlos_emr.carlos.www.IssueAdminController",
-                    "io.github.carlos_emr.carlos.www.ClinicMessageController",
+                    // Clinical program editors (#4531): save/delete/remove require POST.
                     "io.github.carlos_emr.carlos.programs.web.ProgramAdminController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramReferralController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController");
@@ -1100,7 +1076,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
-                    "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditorController",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReportController",
@@ -1114,7 +1089,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportStatusController",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController",
                     // Read-scope gates — permit GET, only 405 truly unsupported methods.
-                    "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentController",
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController",
                     // Opens the annotation viewer. Requires _edoc write because reaching it is the
                     // first step of authoring a new document, but it only renders a page; the
@@ -1215,14 +1189,11 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
-                    "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
+                    "io.github.carlos_emr.carlos.admin.web.LookupListController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
@@ -1231,20 +1202,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
-                    // The provider.web package is not in IN_SCOPE_PACKAGE_PREFIXES; its methodMap
-                    // dispatcher is
-                    // registered explicitly (conditional mutator, see METHOD_MAP_DISPATCHERS).
-                    "io.github.carlos_emr.carlos.provider.web.ProviderPropertyController",
-                    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
-                    "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
-                    // appt slice: AppointmentTypeController is the only migrated mutator; the appt
-                    // package is
-                    // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly (conditional
-                    // mutator).
-                    "io.github.carlos_emr.carlos.appt.web.AppointmentTypeController",
-                    "io.github.carlos_emr.carlos.admin.web.ClientManageController",
-                    "io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController",
+                    "io.github.carlos_emr.carlos.admin.web.ApiClientController",
+                    "io.github.carlos_emr.carlos.admin.web.ClinicNumberController",
                     "io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController",
                     "io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController",
                     "io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController",
@@ -1276,7 +1236,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
-                    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
                     "io.github.carlos_emr.carlos.eform.actions.HtmlEditController",
@@ -1289,10 +1248,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.fax.admin.ManageFaxesController",
                     "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
                     "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
-                    // providers slice: ProEditPhoneNumController persists the provider's rxPhone; the
-                    // providers
-                    // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
-                    "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
                     // security slice: MfaController's resetMfa is a POST-only privileged
                     // mutation; the security
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly
@@ -1351,13 +1306,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     // admin.web and commn.web are not in IN_SCOPE_PACKAGE_PREFIXES; these gate
                     // writes named by
                     // parameters other than `method` (#3394; conditional mutators).
-                    "io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
+                    "io.github.carlos_emr.carlos.admin.web.RoleController",
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                    // admin.gate is not in IN_SCOPE_PACKAGE_PREFIXES; Key Manager Create Key
-                    // registers explicitly (conditional on `name`, #6321).
-                    "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
-                    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
@@ -1372,9 +1323,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController",
                     "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
                     "io.github.carlos_emr.carlos.eform.upload.HtmlUploadController",
-                    "io.github.carlos_emr.carlos.eform.upload.ImageUploadController",
-                    "io.github.carlos_emr.carlos.www.IssueAdminController",
-                    "io.github.carlos_emr.carlos.www.ClinicMessageController");
+                    "io.github.carlos_emr.carlos.eform.upload.ImageUploadController");
 
     @ParameterizedTest(name = "{0} rejects GET and HEAD without side-effects")
     @MethodSource("unconditionalMutators")
@@ -1389,18 +1338,6 @@ class MutatorActionGetRejectionContractUnitTest {
         // acceptance criteria calls out both verbs explicitly.
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "GET");
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "HEAD");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"add", "delete", "revokeToken"})
-    @DisplayName("ClientManageController should reject GET for mutation dispatches")
-    void shouldRejectGet_forClientManageMutationDispatch(String method) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.admin.web.ClientManageController",
-                "_admin",
-                "w",
-                "GET",
-                Map.of("method", method));
     }
 
     @ParameterizedTest
@@ -1505,11 +1442,6 @@ class MutatorActionGetRejectionContractUnitTest {
 
     static Stream<Arguments> conditionalMethodMutators() {
         return Stream.of(
-                Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "delete"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "expire"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "delete"),
                 Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "activate"),
                 Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "deactivate"),
@@ -1570,10 +1502,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                             new String[] {"_rx", "u"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderPrivilegeController",
-                            new String[] {"_admin", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
-                            new String[] {"_admin", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
@@ -1582,20 +1510,12 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_form", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
                             new String[] {"_billing", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
-                            new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                             new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                             new String[] {"_lab", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
+                    Map.entry("io.github.carlos_emr.carlos.provider.web.PreferenceWindowsController",
                             new String[] {"_pref", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
-                            new String[] {"_pref", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
-                            new String[] {"_pref", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
-                            new String[] {"_admin.misc", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormConfigController",
                             new String[] {"_report", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfigController",
@@ -1609,7 +1529,7 @@ class MutatorActionGetRejectionContractUnitTest {
 
     /**
      * One case per route and write parameter in {@link HttpMethodGuardFilter#MUTATION_INTENT_PARAMS_BY_ROUTE},
-     * with the action class behind that address. The filter is only the
+     * with the handler that takes the POST at that address. The filter is only the
      * backstop: the action must refuse the GET itself, so a route listed there without its own guard
      * fails here (issue #3394).
      */
@@ -1618,20 +1538,14 @@ class MutatorActionGetRejectionContractUnitTest {
         for (Map.Entry<String, Set<String>> route :
                 new java.util.TreeMap<>(HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE)
                         .entrySet()) {
-            String className = PageRoutes.of(route.getKey()).controller();
-            assertThat(className)
-                    .as(
-                            "HttpMethodGuardFilter lists route %s, but no page is mapped"
-                                    + " there",
-                            route.getKey())
-                    .isNotNull();
+            String writer = writerAt(route.getKey());
             assertThat(FILTER_LISTED_ROUTE_PRIVILEGES)
                     .as(
                             "add %s (route %s) to FILTER_LISTED_ROUTE_PRIVILEGES",
-                            className, route.getKey())
-                    .containsKey(className);
+                            controllerOf(writer), route.getKey())
+                    .containsKey(controllerOf(writer));
             for (String param : new TreeSet<>(route.getValue())) {
-                out.add(Arguments.of(route.getKey(), className, param));
+                out.add(Arguments.of(route.getKey(), writer, param));
             }
         }
         return out.stream();
@@ -1643,12 +1557,12 @@ class MutatorActionGetRejectionContractUnitTest {
             "every filter-listed write parameter should be refused by the action itself for GET and"
                     + " HEAD")
     void shouldRejectGetAndHead_forEveryFilterListedWriteParameter(
-            String route, String className, String param) throws Exception {
-        String[] privilege = FILTER_LISTED_ROUTE_PRIVILEGES.get(className);
+            String route, String writer, String param) throws Exception {
+        String[] privilege = FILTER_LISTED_ROUTE_PRIVILEGES.get(controllerOf(writer));
         for (String httpMethod : List.of("GET", "HEAD")) {
             // A non-English label proves the guard keys on the parameter's presence, not its value.
             assertRejectsUnsafeMethod(
-                    className,
+                    writer,
                     privilege[0],
                     privilege[1],
                     httpMethod,
@@ -1659,10 +1573,8 @@ class MutatorActionGetRejectionContractUnitTest {
     static Stream<Arguments> filterListedWriteMethods() throws Exception {
         List<Arguments> out = new ArrayList<>();
         for (var route : HttpMethodGuardFilter.MUTATOR_METHOD_VALUES_BY_ROUTE.entrySet()) {
-            String className = PageRoutes.of(route.getKey()).controller();
-            assertThat(className).as("page for %s", route.getKey()).isNotNull();
             for (String method : new TreeSet<>(route.getValue())) {
-                out.add(Arguments.of(className, method));
+                out.add(Arguments.of(writerAt(route.getKey()), method));
             }
         }
         return out.stream();
@@ -1674,63 +1586,23 @@ class MutatorActionGetRejectionContractUnitTest {
 
     @ParameterizedTest
     @MethodSource("filterListedWriteMethods")
-    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String className, String method) throws Exception {
-        String[] privilege = FILTER_LISTED_METHOD_PRIVILEGES.getOrDefault(className, new String[] {"_admin", "w"});
+    void shouldRejectGetAndHead_forEveryFilterListedMethodValue(String writer, String method) throws Exception {
+        String[] privilege = FILTER_LISTED_METHOD_PRIVILEGES.getOrDefault(controllerOf(writer),
+                new String[] {"_admin", "w"});
         for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(className, privilege[0], privilege[1], httpMethod, Map.of("method", method));
+            assertRejectsUnsafeMethod(writer, privilege[0], privilege[1], httpMethod, Map.of("method", method));
         }
     }
 
-    /**
-     * Actions that dispatch through a {@code methodMap} of named handlers, filled by a {@code @PostConstruct}
-     * {@code init()}. Every entry whose name does not start with {@code view} writes or removes something, so
-     * each must refuse GET and HEAD. {@link #methodMapWriteDispatches()} reads the entries from the action
-     * itself, so a new unguarded write fails here with no manifest edit, and
-     * {@link #methodMapDispatchersMustBeRegistered()} keeps this list complete.
-     */
-    private static final Set<String> METHOD_MAP_DISPATCHERS =
-            Set.of("io.github.carlos_emr.carlos.provider.web.ProviderPropertyController");
-
-    @SuppressWarnings("unchecked")
-    static Stream<Arguments> methodMapWriteDispatches() throws Exception {
-        List<Arguments> out = new ArrayList<>();
-        for (String className : new TreeSet<>(METHOD_MAP_DISPATCHERS)) {
-            Class<?> actionClass = Class.forName(className);
-            Map<String, ?> methodMap;
-            try (MockedStatic<SpringUtils> springUtils = mockStatic(SpringUtils.class)) {
-                springUtils
-                        .when(() -> SpringUtils.getBean(any(Class.class)))
-                        .thenAnswer(inv -> Mockito.mock((Class<?>) inv.getArgument(0)));
-                Object action = newController(actionClass);
-                actionClass.getMethod("init").invoke(action);
-                java.lang.reflect.Field field = actionClass.getDeclaredField("methodMap");
-                field.setAccessible(true);
-                methodMap = (Map<String, ?>) field.get(action);
-            }
-            new TreeSet<>(methodMap.keySet())
-                    .stream()
-                            .filter(name -> !name.startsWith("view"))
-                            .forEach(name -> out.add(Arguments.of(className, name)));
-        }
-        return out.stream();
-    }
-
-    @ParameterizedTest(name = "{0} method={1} rejects GET and HEAD")
-    @MethodSource("methodMapWriteDispatches")
-    @DisplayName("every methodMap write dispatch should reject GET and HEAD without side-effects")
-    void shouldRejectGetAndHead_forEveryMethodMapWriteDispatch(String className, String dispatch)
-            throws Exception {
-        for (String httpMethod : List.of("GET", "HEAD")) {
-            assertRejectsUnsafeMethod(
-                    className, "_pref", "r", httpMethod, Map.of("method", dispatch));
-        }
+    /** The handler that takes the POST at an address, as {@code package.Controller#handler}; there must be one. */
+    private static String writerAt(String address) {
+        PageRoutes.Route route = PageRoutes.of(address, "POST");
+        return route.controller() + "#" + route.handler();
     }
 
     @Test
-    @DisplayName(
-            "discovery: every page class dispatching through a methodMap must be in"
-                    + " METHOD_MAP_DISPATCHERS")
-    void methodMapDispatchersMustBeRegistered() throws IOException {
+    @DisplayName("no page class chooses its operation from a map of methods")
+    void shouldFindNoMapOfMethods_inPageClasses() throws IOException {
         Path sourceRoot = Paths.get("src", "main", "java");
         assertThat(sourceRoot)
                 .as("Expected src/main/java relative to the test working directory")
@@ -1741,12 +1613,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 found.add(className);
             }
         }
-        assertThat(found)
-                .as(
-                        "page classes that dispatch through a methodMap; register each in"
-                            + " METHOD_MAP_DISPATCHERS so its write dispatches are driven with GET"
-                            + " and HEAD")
-                .isEqualTo(new TreeSet<>(METHOD_MAP_DISPATCHERS));
+        assertThat(found).isEmpty();
     }
 
     /** Pages of a controller that also writes, at other addresses: they never look at the operation in a request. */
@@ -1899,7 +1766,7 @@ class MutatorActionGetRejectionContractUnitTest {
                                 return autoMocks.computeIfAbsent(beanType, Mockito::mock);
                             });
 
-            Object action = instantiateAction(actionClass, securityInfoManager, methodSecurity, autoMocks);
+            Object action = instantiate(actionClass, securityInfoManager, methodSecurity, autoMocks);
 
             Throwable caught = null;
             Object result = null;
@@ -1944,21 +1811,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         securityInfoManager, className, privilegeObject, privilegeLevel, httpMethod);
             }
         }
-    }
-
-    private static Object instantiateAction(
-            Class<?> actionClass,
-            SecurityInfoManager securityInfoManager,
-            CarlosMethodSecurity methodSecurity,
-            Map<Class<?>, Object> autoMocks)
-            throws Exception {
-        Object action = instantiate(actionClass, securityInfoManager, methodSecurity, autoMocks);
-        if (METHOD_MAP_DISPATCHERS.contains(actionClass.getName())) {
-            // Spring runs the @PostConstruct init() that fills methodMap; without it every dispatch
-            // falls back to view.
-            actionClass.getMethod("init").invoke(action);
-        }
-        return action;
     }
 
     /** Every collaborator but the two that decide on privileges is a tracked mock, which a refusal must not touch. */

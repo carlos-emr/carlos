@@ -7,12 +7,14 @@ package io.github.carlos_emr.carlos.admin.service;
 import io.github.carlos_emr.carlos.commn.dao.ServiceAccessTokenDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceClientDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceRequestTokenDao;
+import io.github.carlos_emr.carlos.commn.model.ServiceAccessToken;
 import io.github.carlos_emr.carlos.commn.model.ServiceClient;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Atomically deletes an OAuth 1.0a {@link ServiceClient} together with all of its issued access
@@ -39,6 +41,15 @@ public class OAuthClientRevocationService {
         public static DeletionResult notFound() {
             return new DeletionResult(false, 0, 0);
         }
+    }
+
+    /**
+     * An access token that was removed.
+     *
+     * @param clientId of the client that held it
+     * @param providerNo of the provider in whose name it was used
+     */
+    public record RevokedToken(Integer clientId, String providerNo) {
     }
 
     private final ServiceClientDao serviceClientDao;
@@ -81,5 +92,21 @@ public class OAuthClientRevocationService {
         int removedAccessTokens = serviceAccessTokenDao.deleteByClientId(clientId);
         int removedRequestTokens = serviceRequestTokenDao.deleteByClientId(clientId);
         return new DeletionResult(true, removedAccessTokens, removedRequestTokens);
+    }
+
+    /**
+     * Removes one access token.
+     *
+     * @param tokenId int the {@code ServiceAccessToken} primary key, not the token itself
+     * @return the token that was removed, or empty if there is none with this number
+     */
+    @Transactional
+    public Optional<RevokedToken> revokeToken(int tokenId) {
+        ServiceAccessToken token = tokenId > 0 ? serviceAccessTokenDao.find(tokenId) : null;
+        if (token == null) {
+            return Optional.empty();
+        }
+        serviceAccessTokenDao.remove(token);
+        return Optional.of(new RevokedToken(token.getClientId(), token.getProviderNo()));
     }
 }

@@ -217,10 +217,10 @@ async function workflow(s) {
       '/saveWorkView?method=save&view_name=tickler&ticklerview=D'), { maxRedirects: 0 });
     h.assert(view.status() === 405, `GET saveWorkView answered HTTP ${view.status()}, expected 405`);
     const cpp = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl,
-      '/provider/CppPreferences?method=save&cpp.pref.enable=off&cpp.allergy.severity=off'), { maxRedirects: 0 });
+      '/provider/CppPreferencesSave?cpp.pref.enable=off&cpp.allergy.severity=off'), { maxRedirects: 0 });
     h.assert(`${viewValue('ticklerview')}|${property('cpp.pref.enable')}|${property('cpp.allergy.severity')}` === before,
       'A GET request changed a saved preference');
-    h.assert(cpp.status() === 405, `GET provider/CppPreferences?method=save answered HTTP ${cpp.status()}, expected 405`);
+    h.assert(cpp.status() === 405, `GET provider/CppPreferencesSave answered HTTP ${cpp.status()}, expected 405`);
   });
 
 }

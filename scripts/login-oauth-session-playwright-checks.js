@@ -8,7 +8,7 @@
  * executes the shipped clients.jsp DOM/AJAX handlers and validates browser cookie/form contracts):
  *   - #6662: Standalone OAuth ServiceAccessToken revocation UI & client-delete cascade in
  *     src/main/webapp/WEB-INF/jsp/admin/api/clients.jsp (executes the shipped JSP JS with local
- *     jQuery & Bootstrap against a loopback ClientManageController contract).
+ *     jQuery & Bootstrap against a loopback ApiClientController contract).
  *   - #6575: OAuth /ws/oauth/authorize consent form contract (session_authenticity_token &
  *     oauthDecision from 3rdpartyLogin.jsp), MFA session-rotation nonce preservation, single-use
  *     nonce consumption, and MAX_STAGED_NONCES=8 FIFO cap.
@@ -302,7 +302,7 @@ h.runCheck({
         return;
       }
 
-      // 1. Shipped clients.jsp UI backed by ClientManageController contract (#6662).
+      // 1. Shipped clients.jsp UI backed by ApiClientController contract (#6662).
       if (url.pathname === '/carlos/admin/ViewApiClients') {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end('<!doctype html><html lang="en"><head><meta charset="utf-8">'
@@ -325,16 +325,16 @@ h.runCheck({
         return;
       }
 
-      if (url.pathname === '/carlos/admin/api/clientManage') {
+      if (url.pathname.startsWith('/carlos/admin/api/clientManage')) {
         const body = req.method === 'POST' ? await readBody(req) : '';
         const params = req.method === 'POST' ? new URLSearchParams(body) : url.searchParams;
-        const method = params.get('method');
-        if (method === 'list') {
+        const operation = url.pathname.slice('/carlos/admin/api/clientManage'.length);
+        if (operation === 'List') {
           res.writeHead(200, { 'Content-Type': 'application/json;charset=UTF-8' });
           res.end(JSON.stringify(clients));
           return;
         }
-        if (method === 'listTokens') {
+        if (operation === 'ListTokens') {
           res.writeHead(200, { 'Content-Type': 'application/json;charset=UTF-8' });
           res.end(JSON.stringify(tokens));
           return;
@@ -344,7 +344,7 @@ h.runCheck({
           res.end('POST required');
           return;
         }
-        if (method === 'revokeToken') {
+        if (operation === 'RevokeToken') {
           const id = Number(params.get('id'));
           const before = tokens.length;
           tokens = tokens.filter((t) => t.id !== id);
@@ -354,7 +354,7 @@ h.runCheck({
           res.end(JSON.stringify({ method: 'revokeToken', id: String(id), success, error: success ? '' : 'Revoke Failure: Access token not found.' }));
           return;
         }
-        if (method === 'delete') {
+        if (operation === 'Delete') {
           const id = Number(params.get('id'));
           clients = clients.filter((c) => c.id !== id);
           const removedTokens = tokens.filter((t) => t.clientId === id).length;
@@ -364,8 +364,8 @@ h.runCheck({
           res.end(JSON.stringify({ method: 'delete', id: String(id), success: true, error: '' }));
           return;
         }
-        res.writeHead(400, { 'Content-Type': 'application/json;charset=UTF-8' });
-        res.end(JSON.stringify({ success: false, error: 'Invalid method supplied.' }));
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('No such address');
         return;
       }
 
@@ -556,8 +556,8 @@ h.runCheck({
     assert.equal(await page.locator(`#tokenTable img[title="${contracts.revokeTitle}"]`).count(), 3);
     await capture(page, screenshotDir, '01-oauth-clients-before-revoke.png');
 
-    // Verify GET ?method=revokeToken is rejected HTTP 405 with Allow: POST.
-    const getRevokeRes = await context.request.get(`${app.origin}/carlos/admin/api/clientManage?method=revokeToken&id=101`);
+    // Verify GET clientManageRevokeToken is rejected HTTP 405 with Allow: POST.
+    const getRevokeRes = await context.request.get(`${app.origin}/carlos/admin/api/clientManageRevokeToken?id=101`);
     assert.equal(getRevokeRes.status(), 405, 'GET revokeToken must return 405');
     assert.equal(getRevokeRes.headers().allow, 'POST');
     assert.equal(tokens.length, 3, 'GET revokeToken must not mutate tokens');
@@ -565,7 +565,7 @@ h.runCheck({
     // Click Revoke on token 101 using the shipped clients.jsp click handler.
     const revokeRow = page.locator('#tokenTable tbody tr', { hasText: '101' });
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/admin/api/clientManage') && r.request().method() === 'POST'),
+      page.waitForResponse((r) => r.url().includes('/admin/api/clientManageRevokeToken') && r.request().method() === 'POST'),
       revokeRow.locator(`img[title="${contracts.revokeTitle}"]`).click(),
     ]);
     await page.waitForFunction(() => document.querySelectorAll('#tokenTable tbody tr').length === 2);
@@ -574,7 +574,7 @@ h.runCheck({
     // Click Delete on FAKE-Portal-Client (id=1) -> cascades token 102 and refreshes BOTH tables.
     const clientRow = page.locator('#clientTable tbody tr', { hasText: 'FAKE-Portal-Client' });
     await Promise.all([
-      page.waitForResponse((r) => r.url().includes('/admin/api/clientManage') && r.request().method() === 'POST'),
+      page.waitForResponse((r) => r.url().includes('/admin/api/clientManageDelete') && r.request().method() === 'POST'),
       clientRow.locator(`img[title="${contracts.deleteTitle}"]`).click(),
     ]);
     await page.waitForFunction(

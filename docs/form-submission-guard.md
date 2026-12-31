@@ -47,6 +47,12 @@ lock also prevents two different forms from creating concurrent current episodes
 still needed after completion: replaying an old create must not start another episode. Opening
 Add again issues a fresh token for an intentional later pregnancy.
 
+Add Clinic Message uses `CLINIC_MESSAGE_ADD` and Add Issue uses `ISSUE_ADD`, both without a binding.
+`ClinicMessageController.edit` and `IssueAdminController.edit` issue the token for a new record, and
+a refused form is shown again with a new one. What they record is a SHA-256 of the posted fields: a
+repeat with the same fields goes to the list as the first save did, one with other fields (the user
+went back and changed the text) is refused as `UNCONFIRMED`. Forms of stored records carry no token.
+
 The Messenger compose page uses `MESSENGER_SEND` for every way a message is written: new,
 reply, reply all, forward, and a refused send shown again. `CreateMessage.jsp` issues the token
 itself, so each rendering has its own. `MsgCreateMessageController` claims it before it validates
@@ -105,21 +111,17 @@ The Group Appointment page (`appointment/appointmentgrouprecords`) uses `APPOINT
 its four group actions: Add Group Appointment, Group Update, Group Cancel and Group Delete. Group
 Update needs it most: its first click removes the appointments it names and books them again, so
 a second click of the same page met changed versions and was answered with the 409 appointment
-conflict page, telling a user whose change had saved that nothing was saved. The actions still
-write from the page's scriptlet, so the gate, `ViewAppointmentSelfPostController`, holds the claim
-(`AppointmentGroupSubmission`):
+conflict page, telling a user whose change had saved that nothing was saved. Each action has its own
+address, and `AppointmentGroupController` holds the claim:
 
-- After its method and privilege checks, and before the page validates or writes anything, the
-  gate claims the posted token. A request without one is rendered through the route's `success`
-  result exactly as before.
-- For a claimed request the gate runs the page itself, with the claim in a request attribute, and
-  closes the claim once the page has run, however it ended. The page reports
-  `AppointmentGroupSubmission.storageStarted()` before the first booking (Add Group Appointment
-  commits each booking on its own) or before its group-edit transaction commits, and `saved()`
-  with the action's name once the writes are durable.
-- A repeat of the same action is answered with `groupSaved` (`appointmentGroupSaved.jsp`), the
-  page the first save ended on: the success message, a refresh of the day sheet and the popup
-  closing. Another action of a saved rendering (Group Cancel after Group Update) is refused as
+- It claims the posted token before anything is validated or written. A request without one is
+  carried out each time.
+- `AppointmentGroupService` reports `storageStarted()` before each booking of Add Group Appointment,
+  which commits each on its own, or before the transaction of the other three actions commits. The
+  controller calls `saved()` with the name of the action once the writes are durable, and closes the
+  claim however the action ended.
+- A repeat of the same action is answered with `appointmentGroupResult.jsp`, the page the first save
+  ended on: the success message, a refresh of the day sheet and the popup closing. Another action of a saved rendering (Group Cancel after Group Update) is refused as
   `STALE`; the update's page would report a cancellation that never happened.
 - A press that wrote nothing (nothing ticked, a rolled-back group edit, or the page's own refusal
   of a stale form) leaves the token free. A rendering that has not saved therefore still reaches
@@ -339,7 +341,7 @@ clicked on the day sheet, was silently undone.
   nothing to paste.
 - The group page (`appointmentgrouprecords.jsp`) echoes the edit form's fields and lists each
   matching appointment with its own `appointment_version<N>`. Group Update, Group Cancel and Group
-  Delete run in one transaction that first calls `AppointmentEditConflict.staleUnderLock()` for the
+  Delete run in one transaction of `AppointmentGroupService`, which first locks and compares the
   form's appointment and every ticked row. The repeat page's `RecurringAppointmentService.apply()`
   compares the version with the anchor row it already locks.
 - A stale form whose fields the appointment already holds is not a conflict: it is the second

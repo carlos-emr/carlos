@@ -620,10 +620,10 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
       { timeout: 30000 });
     await Promise.all([
       page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
-      page.locator('form[name="titlesearch"] button[name="dboperation"]').click(),
+      page.locator('form[name="titlesearch"] button[name="mergedOnly"]').click(),
     ]);
     cancellation?.throwIfCancelled();
-    expectValue('merged-search-operation', new URLSearchParams((await submitted).postData()).get('dboperation'), 'demographic_search_merged');
+    expectValue('merged-search-operation', new URLSearchParams((await submitted).postData()).get('mergedOnly'), 'true');
     cancellation?.throwIfCancelled();
     await assertNoErrorPage(page, 'merged-search');
     cancellation?.throwIfCancelled();
@@ -632,7 +632,7 @@ legacyHarness.runLegacyCheck('patient-search-dob',async context=>{
       page.locator('button[form="search-sort"][name="orderby"][value="last_name"]').first().click(),
     ]);
     cancellation?.throwIfCancelled();
-    expectValue('merged-search-sort-keeps-scope', await page.locator('#search-page input[name="dboperation"]').inputValue(), 'demographic_search_merged');
+    expectValue('merged-search-sort-keeps-scope', await page.locator('#search-page input[name="mergedOnly"]').inputValue(), 'true');
     cancellation?.throwIfCancelled();
     await assertNoErrorPage(page, 'merged-search-sorted');
     cancellation?.throwIfCancelled();
