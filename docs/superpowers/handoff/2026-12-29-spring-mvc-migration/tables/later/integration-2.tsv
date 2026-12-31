@@ -1,0 +1,17 @@
+# Laboratory reports, inbox windows. Entries Dnew-integration-2-n: differences/integration-2.md.
+lab/CA/ALL/ViewLabDisplay|lab/ViewDemographicLab|lab/CA/ON/ViewLabValues|lab/CA/ON/ViewLabValuesGraph|lab/ViewCumulativeLabValues|lab/ViewCumulativeLabValues3|oscarMDS/ViewCreateLab|oscarMDS/ViewCreateLabTest|oscarMDS/ViewSearch|oscarMDS/ViewSelectProviderAltView|oscarMDS/ViewSplit|oscarMDS/SearchPatient|oscarMDS/ViewOpenEChart	*	*	. && ^new 405 POST$	Dnew-integration-2-1	links, window.open and redirects open these pages, nothing posts to them
+lab/CA/ALL/ViewLabDisplay|lab/CA/ALL/ViewLabDisplayAjax|lab/CA/ON/ViewCMLDisplay|lab/CA/BC/ViewLabDisplay|oscarMDS/ViewSegmentDisplay|lab/ViewDemographicLab|lab/CA/ON/ViewLabValues|lab/CA/ON/ViewLabValuesGraph|oscarMDS/ViewPatientSearch|oscarMDS/ViewSplit|lab/CA/ALL/PrintPDF	*	body	. && ^status 400->400$	Dnew-integration-2-2	the error page stands where an empty window was
+lab/CA/ALL/ViewLabDisplay|lab/CA/ALL/ViewLabDisplayAjax|lab/CA/ON/ViewCMLDisplay|lab/CA/BC/ViewLabDisplay|oscarMDS/ViewSegmentDisplay|lab/ViewDemographicLab|lab/CA/ON/ViewLabValues|lab/CA/ON/ViewLabValuesGraph|oscarMDS/ViewPatientSearch|oscarMDS/ViewSplit|lab/CA/ALL/PrintPDF	*	header	^[-+]content-(?:length|type|language): .* && ^status 400->400$	Dnew-integration-2-2	the same
+lab/ViewCumulativeLabValues|lab/ViewDisplayLabValue	*	*	. && ^status 500->400$	Dnew-integration-2-2	without a readable patient
+oscarMDS/ViewSplit	*	*	. && ^status 403->403$	Dnew-integration-2-2	the page for a missing right stands where an empty window was
+lab/CA/ALL/PrintPDF	*	*	. && ^status 200->(?:404|500)$	Dnew-integration-2-3	a report that cannot be printed came as a file with the HTML page in it
+lab/CA/ALL/PrintPDF	*	header	^\+(?:content-length|pragma|expires|cache-control): 	Dnew-integration-2-3	the whole file is made before it is sent
+lab/CA/ALL/PrintPDF	*	header	^-cache-control: no-store$	Dnew-integration-2-3	the same
+lab/CA/ALL/PrintPDF	*	log	PrintLabsController	Dnew-integration-2-3	a failure is logged once, with the number of the incident
+oscarMDS/SearchPatient	*	*	. && ^status 302->400$	Dnew-integration-2-4	the number of the report is not a number
+oscarMDS/SearchPatient	*	header	s~%20~+~	Dnew-integration-2-4	a space is written as +; the search reads the same name
+oscarMDS/SearchPatient	*	log	SearchPatientController	Dnew-integration-2-4	a link without a report is no error
+oscarMDS/PatientMatch|lab/CA/ALL/UnlinkDemographic	*	body	. && ^status (?:403->403|500->500)$	Dnew-integration-2-5	the page for a missing right, or the error page with its number; the scripts read the status only
+oscarMDS/PatientMatch	*	header	s~application/json~application/json;charset=UTF-8~	Dnew-integration-2-5	the answer names its character set
+lab/CA/ALL/UnlinkDemographic	*	log	could not be unlinked	Dnew-integration-2-5	a failure is logged with the number of the incident
+oscarMDS/SendMRP	*	log	^[-+]ERROR 	Dnew-integration-2-6	the types and the places of the exceptions, not their texts
