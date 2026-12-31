@@ -363,7 +363,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
         Files.writeString(archive.resolve("Rpartial.txt"), "1234567890AB05\n");
         Files.writeString(inbox.resolve("Rpartial.txt"),
                 fixedWidthLine("1234567890", "AB", "05", "20261231", "Second") + "\n"
-                        + "9999999999AB05too-short\n");
+                        + "   \n9999999999AB05too-short\n1234567890AB9N\n1234567890AB05\n");
 
         CarlosProperties props = mock(CarlosProperties.class);
         when(props.getProperty("ONEDT_INBOX")).thenReturn(inbox.toString());
@@ -376,7 +376,7 @@ class BillingDocumentErrorReportUpload2ActionUnitTest extends CarlosUnitTestBase
             BillingDocumentErrorReportUpload2Action action = newAction();
 
             assertThat(action.execute()).isEqualTo("error");
-            assertThat(action.getActionErrors()).containsExactly("Invalid record length at record 2. No records applied (2 read).");
+            assertThat(action.getActionErrors()).containsExactly("Invalid record length at record 2. No records applied (4 read).");
             verify(mockApplyService, never()).applyOutputSpec(any(LoggedInInfo.class), anyList());
         }
     }

@@ -249,9 +249,9 @@ function billLink(scope, id) {
 
 /** Split a downloaded OHIP claim file into its fixed-width records. */
 function parseClaimFile(text) {
-  h.assert(/\r\n/.test(text), 'The OHIP file does not use CR LF record separators');
-  const lines = text.split(/\r?\n/).map(line => line.replace(/\r$/, '')).filter(Boolean);
-  for (const line of lines) h.assert(line.length === 79, `An OHIP record is ${line.length} characters, not 79`);
+  h.assert(text.endsWith('\r\x1a'), 'Expected a final carriage return and Ctrl-Z in the OHIP download');
+  const lines = text.slice(0, -2).split(/\r\n?/);
+  for (const line of lines) h.assert(/^[ -~]{79}$/.test(line), 'Expected 79 printable ASCII bytes per OHIP record');
   return lines.map(line => {
     const type = line.slice(0, 3);
     if (type === 'HEB') {
@@ -462,4 +462,4 @@ async function workflow(s) {
 }
 
 if (require.main === module) runWorkflow('billing-on-ohip-simulation-report', workflow, { openPatient: true, openMaster: false });
-module.exports = { workflow, createBillingFixture, openAdministration, openAdminFrame, unusedNumber };
+module.exports = { workflow, parseClaimFile, createBillingFixture, openAdministration, openAdminFrame, unusedNumber };

@@ -176,14 +176,14 @@ class OhipClaimExtractServiceUnitTest {
         }
 
         @Test
-        void shouldWriteFile_andLeaveContentOnDisk() throws IOException {
+        void shouldTerminateTheLastRecordWithCarriageReturnAndCtrlZ_whenWritingAnExtract() throws IOException {
             extract.setOhipFilename("HCPv03.txt");
 
-            extract.writeFile("HE B0001234V03 ...");
+            extract.writeFile("HEB\r\nHEE\r");
 
             File written = new File(tempDir.toFile(), "HCPv03.txt");
             assertThat(written).exists();
-            assertThat(Files.readString(written.toPath())).contains("HE B0001234V03");
+            assertThat(Files.readString(written.toPath())).isEqualTo("HEB\r\nHEE\r\032");
         }
 
         @Test

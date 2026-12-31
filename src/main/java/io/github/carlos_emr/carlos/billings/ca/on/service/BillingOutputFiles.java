@@ -10,6 +10,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.nio.channels.FileChannel;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
@@ -25,6 +26,30 @@ import java.util.List;
 /** Validated billing outputs published only after a complete, successfully closed write. */
 final class BillingOutputFiles {
     private BillingOutputFiles() { }
+
+    enum Format {
+        CLAIM(StandardCharsets.US_ASCII, "OHIP claim file"),
+        HTML(StandardCharsets.UTF_8, "OHIP HTML companion file");
+
+        final Charset charset;
+        private final String label;
+
+        Format(Charset charset, String label) {
+            this.charset = charset;
+            this.label = label;
+        }
+
+        void writeTo(BufferedWriter writer, String contents) throws IOException {
+            writer.write(contents);
+            if (this == HTML) {
+                writer.newLine();
+            } else if (!contents.isEmpty()) {
+                // Ministry §4.2: one Ctrl-Z after the final trailer's CR, never between
+                // group members. A claimless group's empty placeholder has no trailer.
+                writer.write(0x1A);
+            }
+        }
+    }
 
     static Path path(String filename) {
         try {
@@ -50,15 +75,14 @@ final class BillingOutputFiles {
     static final class NewFiles implements AutoCloseable {
         private final List<Publication> published = new ArrayList<>();
 
-        Publication write(String filename, String contents, Charset charset) {
+        Publication write(String filename, String contents, Format format) {
             Path output = path(filename);
             Path temporary = null;
             try {
                 temporary = temporarySibling(output, ".ohip-write-", ".tmp");
                 try (var stream = new FileOutputStream(temporary.toFile());
-                     var writer = new BufferedWriter(new OutputStreamWriter(stream, charset))) {
-                    writer.write(contents);
-                    writer.newLine();
+                     var writer = new BufferedWriter(new OutputStreamWriter(stream, format.charset))) {
+                    format.writeTo(writer, contents);
                     writer.flush();
                     stream.getChannel().force(true);
                 }
@@ -192,15 +216,14 @@ final class BillingOutputFiles {
     }
 
     @SuppressFBWarnings(value = "PATH_TRAVERSAL_OUT", justification = "Writes only an exclusive generated temporary sibling of a validated HOME_DIR-contained basename, then atomically replaces that validated output")
-    static void write(String filename, String contents, Charset charset, String label) {
+    static void write(String filename, String contents, Format format) {
         Path output = path(filename);
         Path temporary = null;
         try {
             temporary = temporarySibling(output, ".ohip-write-", ".tmp");
             try (var stream = new FileOutputStream(temporary.toFile());
-                 var writer = new BufferedWriter(new OutputStreamWriter(stream, charset))) {
-                writer.write(contents);
-                writer.newLine();
+                 var writer = new BufferedWriter(new OutputStreamWriter(stream, format.charset))) {
+                format.writeTo(writer, contents);
             }
             if (Files.exists(output)) {
                 var attributes = Files.getFileAttributeView(output, java.nio.file.attribute.PosixFileAttributeView.class);
@@ -213,7 +236,7 @@ final class BillingOutputFiles {
                 try { Files.deleteIfExists(temporary); }
                 catch (IOException cleanup) { failure.addSuppressed(cleanup); }
             }
-            throw new BillingFileWriteException("Failed to write " + label + ": " + filename, failure);
+            throw new BillingFileWriteException("Failed to write " + format.label + ": " + filename, failure);
         }
     }
 }
