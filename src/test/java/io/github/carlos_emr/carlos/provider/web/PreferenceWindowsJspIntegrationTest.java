@@ -185,6 +185,15 @@ class PreferenceWindowsJspIntegrationTest {
     }
 
     @Test
+    void shouldOpenWithTheStoredDocumentQueue_inItsList() throws Exception {
+        STORED.values.put(UserProperty.DOC_DEFAULT_QUEUE, "7");
+
+        Document page = open("/viewDefaultDocumentQueue");
+
+        assertThat(page.select("#existingQueue option[selected]").eachAttr("value")).containsExactly("7");
+    }
+
+    @Test
     void shouldStoreTheNewDocumentQueue_afterCreatingIt() throws Exception {
         Element name = open("/viewDefaultDocumentQueue").getElementById("newQueue");
 

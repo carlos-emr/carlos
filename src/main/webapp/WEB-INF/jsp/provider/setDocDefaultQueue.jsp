@@ -66,7 +66,7 @@
                             <select id="existingQueue" name="existingDefaultDocQueueProperty.value">
                                 <option value="-1"><fmt:message key="global.none"/></option>
                                 <c:forEach var="queue" items="${queues}">
-                                    <option value="${carlos:forHtmlAttribute(queue.id)}">${carlos:forHtmlContent(queue.queue)}</option>
+                                    <option value="${carlos:forHtmlAttribute(queue.id)}"<c:if test="${queue.id.toString() eq storedQueue}"> selected</c:if>>${carlos:forHtmlContent(queue.queue)}</option>
                                 </c:forEach>
                             </select>
                             <input type="submit" value="<fmt:message key="provider.setDefaultDocumentQueue.btnSubmit"/>"/>
