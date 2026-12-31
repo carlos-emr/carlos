@@ -300,6 +300,11 @@
                     <fmt:message key="email.compose.msg.unconfirmedCopy"/>
                 </div>
             </c:if>
+            <c:if test="${ emailAttachmentsLeftOut }">
+                <div class="alert alert-warning" role="alert" id="emailAttachmentsLeftOutMessage">
+                    <fmt:message key="email.compose.msg.attachmentsLeftOut"/>
+                </div>
+            </c:if>
             <c:if test="${ not empty emailLengthViolations }">
                 <%-- EmailSend2Action rejected the submission before persisting or sending it
                      because a field would not fit the emailLog table (issue #3905). It re-renders

@@ -174,6 +174,14 @@ class EmailComposeSendResultJspIntegrationTest {
     }
 
     @Test
+    @DisplayName("should say that an attachment of the sent email is left out")
+    void shouldSayThatAnAttachmentIsMissing_whenItIsNoLongerThePatients() throws Exception {
+        assertThat(server.render(FORM_MESSAGES, request -> request.setAttribute("emailAttachmentsLeftOut", true))
+                .assertOk().document().select("#emailAttachmentsLeftOutMessage[role=alert]").text())
+                .contains("no longer in this patient's chart", "left out");
+    }
+
+    @Test
     @DisplayName("should say nothing above the form before the first send")
     void shouldSayNothingAboveTheForm_beforeTheFirstSend() throws Exception {
         assertThat(server.render(FORM_MESSAGES, _ -> { }).assertOk().document().select("[role=alert]")).isEmpty();

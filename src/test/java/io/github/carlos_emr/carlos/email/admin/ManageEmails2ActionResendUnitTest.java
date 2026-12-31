@@ -108,6 +108,8 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         when(emailLog.getDemographic()).thenReturn(patient);
         when(emailLog.getChartDisplayOption()).thenReturn(ChartDisplayOption.WITH_FULL_NOTE);
         when(emailComposeManager.prepareEmailForResend(any(), eq(5))).thenReturn(emailLog);
+        when(emailComposeManager.currentAttachments(any()))
+                .thenAnswer(call -> new ArrayList<>(call.<EmailLog>getArgument(0).getEmailAttachments()));
         when(emailComposeManager.getEmailConsentStatus(any(), anyInt())).thenReturn(new String[]{"Consent", "Yes"});
         when(emailComposeManager.getRecipients(any(), anyInt())).thenReturn(new List<?>[]{List.of(), List.of()});
         when(emailComposeManager.getAllSenderAccounts()).thenReturn(List.of());
@@ -321,6 +323,7 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(request.getAttribute("emailViewOnly")).isEqualTo(false);
+        assertThat(request.getAttribute("emailAttachmentsLeftOut")).isEqualTo(false);
         assertThat((List<?>) request.getAttribute("emailAttachmentList")).hasSize(1);
         assertThat(request.getAttribute("emailAttachmentKey")).isNotNull();
     }
@@ -359,6 +362,25 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("emailPDFPassword")).isNull();
         assertThat(request.getAttribute("emailPDFPasswordClue")).isEqualTo(clue);
         assertThat(request.getAttribute("emailPasswordProposed")).isEqualTo(false);
+    }
+
+    @Test
+    @DisplayName("should open the sent email with the attachments that the patient still has, and say that one is missing")
+    void shouldLeaveOutTheAttachment_whenItIsNoLongerThePatients() throws Exception {
+        prepareResend(true);
+        EmailAttachment kept = new EmailAttachment("FAKE-kept.pdf", null, DocumentType.EFORM, 7);
+        when(emailLog.getEmailAttachments())
+                .thenReturn(List.of(new EmailAttachment("FAKE-gone.pdf", null, DocumentType.DOC, 8), kept));
+        when(emailComposeManager.currentAttachments(emailLog)).thenReturn(List.of(kept));
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(7)))
+                .thenReturn(Path.of("/FAKE-temp/carlos-temp/FAKE-kept.pdf"));
+
+        assertThat(openFromTheChart(true)).isEqualTo("compose");
+
+        assertThat(request.getAttribute("emailAttachmentsLeftOut")).isEqualTo(true);
+        assertThat((List<?>) request.getAttribute("emailAttachmentList")).singleElement()
+                .extracting("fileName").isEqualTo("FAKE-kept.pdf");
+        verify(documentAttachmentManager, never()).renderDocument(any(), eq(DocumentType.DOC), anyInt());
     }
 
     @Test

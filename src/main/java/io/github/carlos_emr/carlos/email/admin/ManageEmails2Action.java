@@ -364,10 +364,13 @@ public class ManageEmails2Action extends ActionSupport {
             JSONUtil.jsonResponse(response, ERROR_MESSAGE_KEY, LocaleUtils.getMessage(request, STILL_SENDING_KEY));
             return NONE;
         }
+        List<EmailAttachment> currentAttachments = emailComposeManager.currentAttachments(emailLog);
+        request.setAttribute("emailAttachmentsLeftOut", emailLog.getEmailAttachments() != null
+                && currentAttachments.size() < emailLog.getEmailAttachments().size());
         List<EmailAttachment> emailAttachmentList = new ArrayList<>();
         boolean attachmentsRefreshed = false;
         try {
-            emailAttachmentList = refreshEmailAttachments(request, response, emailLog);
+            emailAttachmentList = refreshEmailAttachments(request, response, emailLog, currentAttachments);
             attachmentsRefreshed = true;
         } catch (SecurityException e) {
             // A refusal is not a preparation failure: it goes to the access-denied page.
@@ -440,7 +443,7 @@ public class ManageEmails2Action extends ActionSupport {
     /**
      * Refreshes email attachments by re-rendering documents to PDF format.
      *
-     * This private helper method processes all attachments associated with an email log,
+     * This private helper method processes the given attachments of an email log,
      * regenerating PDF versions of various document types. It is used when resending emails
      * to ensure that all attachments are current and accessible.
      *
@@ -464,21 +467,22 @@ public class ManageEmails2Action extends ActionSupport {
      *
      * @param request HttpServletRequest containing the user session with LoggedInInfo
      * @param response HttpServletResponse for potential error handling
-     * @param emailLog EmailLog containing the list of attachments to refresh
-     * @return List<EmailAttachment> the updated list of email attachments with refreshed PDF paths and sizes
+     * @param emailLog EmailLog the logged email, whose patient the forms are rendered for
+     * @param emailAttachmentList List<EmailAttachment> the attachments to refresh
+     * @return List<EmailAttachment> the same attachments with refreshed PDF paths and sizes
      * @throws PDFGenerationException if any document cannot be rendered to PDF
      * @throws SecurityException if the user lacks the _email read privilege
      * @see DocumentAttachmentManager#renderDocument
      * @see FormsManager#renderForm
      * @see DocumentType
      */
-    private List<EmailAttachment> refreshEmailAttachments(HttpServletRequest request, HttpServletResponse response, EmailLog emailLog) throws PDFGenerationException {
+    private List<EmailAttachment> refreshEmailAttachments(HttpServletRequest request, HttpServletResponse response,
+            EmailLog emailLog, List<EmailAttachment> emailAttachmentList) throws PDFGenerationException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
             throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
         }
 
-        List<EmailAttachment> emailAttachmentList = emailLog.getEmailAttachments();
         for (EmailAttachment emailAttachment : emailAttachmentList) {
             switch (emailAttachment.getDocumentType()) {
                 case EFORM:
