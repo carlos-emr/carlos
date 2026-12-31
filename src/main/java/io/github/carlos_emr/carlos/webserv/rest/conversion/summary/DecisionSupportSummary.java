@@ -35,6 +35,7 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSGuideline;
 import io.github.carlos_emr.carlos.decisionSupport.service.DSService;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.SummaryItemTo1;
@@ -84,7 +85,7 @@ public class DecisionSupportSummary implements Summary {
 
                     SummaryItemTo1 summaryItem = new SummaryItemTo1(dsGuideline.getId(), dsGuideline.getTitle(), "action", "dsguideline");
 
-                    String url = "../encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + dsGuideline.getId() + "&provider_no=" + loggedInInfo.getLoggedInProviderNo() + "&demographic_no=" + demographicNo + "&parentAjaxId='); return false;";
+                    String url = "../encounter/decisionSupport/guidelineAction?method=detail&guidelineId=" + dsGuideline.getId() + "&provider_no=" + loggedInInfo.getLoggedInProviderNo() + "&demographic_no=" + demographicNo;
 
                     summaryItem.setDate(dsGuideline.getDateStart());
                     summaryItem.setAction(url);
@@ -95,7 +96,7 @@ public class DecisionSupportSummary implements Summary {
 
                 }
             } catch (Exception e) {
-                logger.error("Unable to evaluate patient against a DS guideline '" + dsGuideline.getTitle() + "' of UUID '" + dsGuideline.getUuid() + "'", e);
+                logger.error("Guideline {} could not be evaluated: {}", dsGuideline.getId(), LogSafe.exceptionTrace(e));
             }
         }
 
