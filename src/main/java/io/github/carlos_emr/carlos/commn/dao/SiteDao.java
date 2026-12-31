@@ -50,6 +50,13 @@ public interface SiteDao extends AbstractDao<Site> {
 
     Site getById(Integer id);
 
+    /**
+     * The site as it is stored now, locked until the caller's transaction ends.
+     *
+     * @return {@code null} if there is no such site
+     */
+    Site findForUpdate(int siteId);
+
     Site getByLocation(String location);
 
     List<String> getGroupBySiteLocation(String location);

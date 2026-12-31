@@ -21,13 +21,9 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.commn.dao.SiteDao;
-import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,15 +31,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.ui.ExtendedModelMap;
-import java.util.List;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Site;
+import io.github.carlos_emr.carlos.commn.service.SitePersister;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.phone.PhoneFormFailures;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -51,12 +54,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Administration ▸ Satellite-sites Admin (issue #4700): adding, opening and saving a site. The form's
- * {@code site.*} fields bind to {@link SitesManageController#getSite()}; the tests set that site the way the
- * parameters interceptor would.
+ * Administration ▸ Satellite-sites Admin (issue #4700): adding, opening and saving a site.
  *
  * <p>Isolated because two tests set {@code multioffice.formalize.provider.id} on the shared
  * {@link CarlosProperties} singleton.</p>
@@ -68,32 +67,31 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class SitesManageControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String FORMALIZE = "multioffice.formalize.provider.id";
+    private static final String SAVE = "/admin/ManageSitesSave";
+    private static final String DETAILS = "/WEB-INF/jsp/admin/sitesAdminDetail.jsp";
+    private static final String LIST = "/carlos/admin/ManageSites";
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
     private SiteDao siteDao;
     private SecurityInfoManager security;
-    private SitesManageController action;
+    private PageServletFixture pages;
+    private MockHttpServletRequest request;
     private Object formalizeBefore;
 
     @BeforeEach
     void prepare() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        request.setMethod("POST");
-        LoggedInInfo user = org.mockito.Mockito.mock(LoggedInInfo.class);
-        request.getSession().setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", user);
         siteDao = createAndRegisterMock(SiteDao.class);
+        registerMock(SitePersister.class, new SitePersister(siteDao));
         security = createAndRegisterMock(SecurityInfoManager.class);
-        when(security.hasPrivilege(eq(user), eq("_admin"), eq("w"), any())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_admin"), eq("w"), any())).thenReturn(true);
         // Hashtable read: getProperty(String) would log a missing-key warning.
         formalizeBefore = CarlosProperties.getInstance().get(FORMALIZE);
         CarlosProperties.getInstance().setProperty(FORMALIZE, "false");
-        action = newController(SitesManageController.class);
+        pages = PageServletFixture.withRegisteredMocks(SitesManageController.class, PhoneFormFailures.class);
     }
 
     @AfterEach
     void release() {
+        pages.close();
         if (formalizeBefore == null) {
             CarlosProperties.getInstance().remove(FORMALIZE);
         } else {
@@ -101,17 +99,28 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private static Site site(Integer id, String name, String shortName, String bgColor) {
-        Site site = new Site();
-        site.setSiteId(id);
-        site.setName(name);
-        site.setShortName(shortName);
-        site.setBgColor(bgColor);
-        return site;
+    private MockHttpServletResponse send(String verb, String address, Map<String, String> values) throws Exception {
+        request = pages.signedIn(verb, address);
+        values.forEach(request::setParameter);
+        return pages.send(request);
+    }
+
+    private Site shown() {
+        return (Site) request.getAttribute("site");
+    }
+
+    private Site saved() {
+        ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
+        verify(siteDao).save(saved.capture());
+        return saved.getValue();
     }
 
     private static Site stored() {
-        Site stored = site(7, "FAKE North", "FNORTH", "#C0FFEE");
+        Site stored = new Site();
+        stored.setSiteId(7);
+        stored.setName("FAKE North");
+        stored.setShortName("FNORTH");
+        stored.setBgColor("#C0FFEE");
         stored.setPhone("555-0100");
         stored.setStatus((byte) 1);
         stored.setProvince("BC");
@@ -125,160 +134,143 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should store a new site when its name, short name and colour are posted")
-    void shouldStoreNewSite_whenRequiredFieldsPosted() throws Exception {
-        request.setParameter("method", "save");
-        Site posted = site(null, "FAKE East", "FEAST", "#ABCDEF");
-        action.setSite(posted);
-        when(siteDao.getAllSites()).thenReturn(java.util.List.of(posted));
+    @DisplayName("should list the sites")
+    void shouldListSites_forTheSection() throws Exception {
+        List<Site> sites = List.of(stored());
+        when(siteDao.getAllSites()).thenReturn(sites);
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
+        assertThat(send("GET", "/admin/ManageSites", Map.of()).getForwardedUrl())
+                .isEqualTo("/WEB-INF/jsp/admin/sitesAdmin.jsp");
 
-        verify(siteDao).save(posted);
-        verify(siteDao, never()).getById(any());
-        assertThat(request.getAttribute("sites")).isEqualTo(java.util.List.of(posted));
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    @DisplayName("should not store a value that the form for a new site does not carry")
-    void shouldDropOtherFields_whenCreatingSite(boolean isRangeOnForm) throws Exception {
-        CarlosProperties.getInstance().setProperty(FORMALIZE, String.valueOf(isRangeOnForm));
-        request.setParameter("method", "save");
-        Site posted = stored();
-        posted.setSiteId(null);
-        action.setSite(posted);
-
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
-
-        ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
-        verify(siteDao).save(saved.capture());
-        assertThat(saved.getValue().getAddress()).isEqualTo("10 FAKE North Street");
-        assertThat(saved.getValue().getCity()).isEqualTo("Faketown");
-        assertThat(saved.getValue().getSiteLogoId()).isNull();
-        assertThat(saved.getValue().getSiteUrl()).isEmpty();
-        assertThat(saved.getValue().getProviderIdFrom()).isEqualTo(isRangeOnForm ? 700 : null);
-        assertThat(saved.getValue().getProviderIdTo()).isEqualTo(isRangeOnForm ? 799 : null);
+        assertThat(request.getAttribute("sites")).isEqualTo(sites);
     }
 
     @Test
-    @DisplayName("should return to the form naming each missing field, and store nothing")
+    @DisplayName("should store a new site as it was typed, and open the list again")
+    void shouldStoreNewSite_whenRequiredFieldsPosted() throws Exception {
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("siteId", "", "name", "FAKE East", "shortName", "FEAST",
+                "bgColor", "#ABCDEF", "status", "1", "phone", "604-555-0199", "address", "1 FAKE East Street",
+                "city", "Eastville", "province", "ON", "postal", "A1A 1A1"));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo(LIST);
+        assertThat(saved()).returns(null, Site::getSiteId).returns("FAKE East", Site::getName)
+                .returns("FEAST", Site::getShortName).returns("#ABCDEF", Site::getBgColor).returns((byte) 1, Site::getStatus)
+                .returns("604-555-0199", Site::getPhone).returns("1 FAKE East Street", Site::getAddress)
+                .returns("Eastville", Site::getCity).returns("ON", Site::getProvince).returns("A1A 1A1", Site::getPostal);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,,", "true,700,799"})
+    @DisplayName("should not store a value that the form for a new site does not carry")
+    void shouldDropOtherFields_whenCreatingSite(String isRangeOnForm, Integer from, Integer to) throws Exception {
+        CarlosProperties.getInstance().setProperty(FORMALIZE, isRangeOnForm);
+
+        send("POST", SAVE, Map.of("siteId", "", "name", "FAKE East", "shortName", "FEAST", "bgColor", "#ABCDEF",
+                "siteLogoId", "12", "siteUrl", "https://fake-site.example", "providerIdFrom", "700",
+                "providerIdTo", "799"));
+
+        assertThat(saved()).returns(null, Site::getSiteLogoId).returns("", Site::getSiteUrl)
+                .returns(from, Site::getProviderIdFrom).returns(to, Site::getProviderIdTo);
+    }
+
+    @Test
+    @DisplayName("should return to the form naming each missing field with what was typed, and store nothing")
     void shouldReturnToForm_whenRequiredFieldsMissing() throws Exception {
-        request.setParameter("method", "save");
-        action.setSite(site(7, " ", "", null));
-        ExtendedModelMap model = new ExtendedModelMap();
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("siteId", "7", "name", " ", "shortName", "",
+                "phone", "604-555-0199", "address", "1 FAKE Street"));
 
-        assertThat(action.execute(request, response, model)).isEqualTo("details");
-
-        assertThat(model.get("missingFields")).isEqualTo(List.of("admin.sitesAdminDetail.label.siteName",
+        assertThat(response.getForwardedUrl()).isEqualTo(DETAILS);
+        assertThat(request.getAttribute("missingFields")).isEqualTo(List.of("admin.sitesAdminDetail.label.siteName",
                 "admin.sitesAdminDetail.label.shortName", "admin.sitesAdminDetail.label.themeColor"));
-        assertThat(action.getSite().getSiteId()).isEqualTo(7);
+        assertThat(shown()).returns(7, Site::getSiteId).returns("604-555-0199", Site::getPhone)
+                .returns("1 FAKE Street", Site::getAddress);
         verify(siteDao, never()).save(any());
     }
 
     @Test
     @DisplayName("should return to an empty form when a save posts no site fields")
     void shouldReturnToForm_whenNoSiteFieldsPosted() throws Exception {
-        request.setParameter("method", "save");
-        ExtendedModelMap model = new ExtendedModelMap();
+        assertThat(send("POST", SAVE, Map.of()).getForwardedUrl()).isEqualTo(DETAILS);
 
-        assertThat(action.execute(request, response, model)).isEqualTo("details");
-
-        assertThat(action.getSite()).isNotNull();
-        assertThat((List<?>) model.get("missingFields")).hasSize(3);
+        assertThat(shown()).isNotNull();
+        assertThat((List<?>) request.getAttribute("missingFields")).hasSize(3);
         verify(siteDao, never()).save(any());
     }
 
     @Test
-    @DisplayName("should store what was typed and keep the fields that the form does not carry")
+    @DisplayName("should update the stored site and keep fields the form does not carry")
     void shouldKeepStoredFields_whenUpdatingSite() throws Exception {
-        request.setParameter("method", "save");
-        when(siteDao.getById(7)).thenReturn(stored());
-        Site posted = site(7, "FAKE North renamed", "FNORTH", "#C0FFEE");
-        request.setParameter("site.phone", "604-555-0199");
-        posted.setPhone(request.getParameter("site.phone"));
-        posted.setAddress("20 FAKE South Street");
-        posted.setCity("Newfaketown");
-        posted.setSiteLogoId(99);
-        posted.setSiteUrl("https://other-fake-site.example");
-        posted.setProviderIdFrom(1);
-        action.setSite(posted);
+        Site stored = stored();
+        when(siteDao.findForUpdate(7)).thenReturn(stored);
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("siteId", "7", "name", "FAKE North renamed",
+                "shortName", "FNORTH", "bgColor", "#C0FFEE", "phone", "604-555-0199"));
 
-        ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
-        verify(siteDao).save(saved.capture());
-        assertThat(saved.getValue().getSiteId()).isEqualTo(7);
-        assertThat(saved.getValue().getName()).isEqualTo("FAKE North renamed");
-        assertThat(saved.getValue().getPhone()).isEqualTo("604-555-0199");
-        assertThat(saved.getValue().getSiteLogoId()).isEqualTo(12);
-        assertThat(saved.getValue().getSiteUrl()).isEqualTo("https://fake-site.example");
-        assertThat(saved.getValue().getAddress()).isEqualTo("20 FAKE South Street");
-        assertThat(saved.getValue().getCity()).isEqualTo("Newfaketown");
-        assertThat(saved.getValue().getProviderIdFrom()).isEqualTo(700);
-        assertThat(saved.getValue().getProviderIdTo()).isEqualTo(799);
+        assertThat(response.getRedirectedUrl()).isEqualTo(LIST);
+        assertThat(saved()).returns(7, Site::getSiteId).returns("FAKE North renamed", Site::getName)
+                .returns("604-555-0199", Site::getPhone).returns(12, Site::getSiteLogoId)
+                .returns("https://fake-site.example", Site::getSiteUrl).returns(700, Site::getProviderIdFrom)
+                .returns(799, Site::getProviderIdTo);
+        // SiteDao.save finds the new name by comparing the two.
+        assertThat(stored.getName()).isEqualTo("FAKE North");
+    }
+
+    @Test
+    @DisplayName("should store the typed address and city of a site that exists")
+    void shouldStoreTheTypedAddress_whenUpdatingSite() throws Exception {
+        when(siteDao.findForUpdate(7)).thenReturn(stored());
+
+        send("POST", SAVE, Map.of("siteId", "7", "name", "FAKE North", "shortName", "FNORTH", "bgColor", "#C0FFEE",
+                "address", "20 FAKE South Street", "city", "Newville"));
+
+        assertThat(saved()).returns("20 FAKE South Street", Site::getAddress).returns("Newville", Site::getCity);
     }
 
     @Test
     @DisplayName("should take the provider-id range from the form while provider-id formalizing shows it")
     void shouldTakePostedRange_whenFormalizingShowsIt() throws Exception {
         CarlosProperties.getInstance().setProperty(FORMALIZE, "true");
-        request.setParameter("method", "save");
-        when(siteDao.getById(7)).thenReturn(stored());
-        Site posted = site(7, "FAKE North", "FNORTH", "#C0FFEE");
-        posted.setProviderIdFrom(800);
-        posted.setProviderIdTo(899);
-        action.setSite(posted);
+        when(siteDao.findForUpdate(7)).thenReturn(stored());
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
+        send("POST", SAVE, Map.of("siteId", "7", "name", "FAKE North", "shortName", "FNORTH", "bgColor", "#C0FFEE",
+                "providerIdFrom", "800", "providerIdTo", "899"));
 
-        ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
-        verify(siteDao).save(saved.capture());
-        assertThat(saved.getValue().getProviderIdFrom()).isEqualTo(800);
-        assertThat(saved.getValue().getProviderIdTo()).isEqualTo(899);
-        assertThat(saved.getValue().getSiteLogoId()).isEqualTo(12);
+        assertThat(saved()).returns(800, Site::getProviderIdFrom).returns(899, Site::getProviderIdTo)
+                .returns(12, Site::getSiteLogoId);
+    }
+
+    @Test
+    @DisplayName("should store nothing and name the box when a number cannot be read")
+    void shouldStoreNothing_whenPhoneIsNoNumber() throws Exception {
+        when(siteDao.findForUpdate(7)).thenReturn(stored());
+
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("siteId", "7", "name", "FAKE North",
+                "shortName", "FNORTH", "bgColor", "#C0FFEE", "phone", "604-555-0100 (mom)"));
+
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/phoneFormError.jsp");
+        assertThat(request.getAttribute("phoneFormErrors").toString()).contains("phone");
+        verify(siteDao, never()).save(any());
     }
 
     @Test
     @DisplayName("should answer 404 and store nothing when the posted site id is unknown")
     void shouldRefuseSave_whenSiteIdUnknown() throws Exception {
-        request.setParameter("method", "save");
-        action.setSite(site(99, "FAKE West", "FWEST", "#123456"));
-
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
+        MockHttpServletResponse response = send("POST", SAVE, Map.of("siteId", "99", "name", "FAKE West",
+                "shortName", "FWEST", "bgColor", "#123456"));
 
         assertThat(response.getStatus()).isEqualTo(404);
         verify(siteDao, never()).save(any());
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "PUT"})
-    @DisplayName("should refuse a save that is not a POST, before touching the sites")
-    void shouldRefuseSave_whenNotPost(String verb) throws Exception {
-        request.setMethod(verb);
-        request.setParameter("method", "save");
-        action.setSite(site(null, "FAKE East", "FEAST", "#ABCDEF"));
-
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
-
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(siteDao);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"edit", "update"})
+    @Test
     @DisplayName("should open the site in the form with its stored values")
-    void shouldOpenStoredSite_whenEditRequested(String method) throws Exception {
-        request.setMethod("edit".equals(method) ? "GET" : "POST");
-        request.setParameter("method", method);
-        request.setParameter("siteId", "7");
+    void shouldOpenStoredSite_whenEditRequested() throws Exception {
         Site stored = stored();
         when(siteDao.getById(7)).thenReturn(stored);
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("details");
+        assertThat(send("GET", "/admin/ManageSitesEdit", Map.of("siteId", "7")).getForwardedUrl()).isEqualTo(DETAILS);
 
-        assertThat(action.getSite()).isSameAs(stored);
+        assertThat(shown()).isSameAs(stored);
         verify(siteDao, never()).save(any());
     }
 
@@ -286,50 +278,36 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"", "abc", "7 OR 1=1"})
     @DisplayName("should answer 400 when the site id to open is not a number")
     void shouldRefuseOpen_whenSiteIdInvalid(String siteId) throws Exception {
-        request.setMethod("GET");
-        request.setParameter("method", "edit");
-        request.setParameter("siteId", siteId);
+        assertThat(send("GET", "/admin/ManageSitesEdit", Map.of("siteId", siteId)).getStatus()).isEqualTo(400);
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
-
-        assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(siteDao);
     }
 
     @Test
     @DisplayName("should answer 404 when the site to open does not exist")
     void shouldRefuseOpen_whenSiteUnknown() throws Exception {
-        request.setMethod("GET");
-        request.setParameter("method", "edit");
-        request.setParameter("siteId", "99");
+        assertThat(send("GET", "/admin/ManageSitesEdit", Map.of("siteId", "99")).getStatus()).isEqualTo(404);
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("none");
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(action.getSite()).isNull();
+        assertThat(shown()).isNull();
     }
 
     @Test
     @DisplayName("should open an empty form for Add New Site")
     void shouldOpenEmptyForm_whenAddRequested() throws Exception {
-        request.setParameter("method", "add");
+        assertThat(send("GET", "/admin/ManageSitesNew", Map.of()).getForwardedUrl()).isEqualTo(DETAILS);
 
-        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("details");
-
-        assertThat(action.getSite()).isNotNull();
-        assertThat(action.getSite().getSiteId()).isNull();
+        assertThat(shown().getSiteId()).isNull();
         verifyNoInteractions(siteDao);
     }
 
-    @Test
-    @DisplayName("should refuse every method without administration write rights")
-    void shouldThrowSecurityException_whenAdminWriteMissing() {
+    @ParameterizedTest
+    @CsvSource({"GET,/admin/ManageSites", "GET,/admin/ManageSitesNew", "GET,/admin/ManageSitesEdit", "POST," + SAVE})
+    @DisplayName("should refuse every operation without administration write rights")
+    void shouldRefuse_whenAdminWriteMissing(String verb, String address) throws Exception {
         when(security.hasPrivilege(any(), eq("_admin"), eq("w"), any())).thenReturn(false);
-        request.setParameter("method", "save");
-        action.setSite(site(null, "FAKE East", "FEAST", "#ABCDEF"));
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
+        assertThat(send(verb, address, Map.of("siteId", "7")).getStatus()).isEqualTo(403);
+
         verifyNoInteractions(siteDao);
     }
 }

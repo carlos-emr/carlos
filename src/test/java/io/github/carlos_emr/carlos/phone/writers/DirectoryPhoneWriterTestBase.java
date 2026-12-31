@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.phone.writers;
 
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
+import io.github.carlos_emr.carlos.phone.PhoneFormFailures;
 import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -56,6 +58,12 @@ abstract class DirectoryPhoneWriterTestBase {
         saved = call.getArgument(0);
         writes.accept(saved);
         return null;
+    }
+
+    /** The answer to a writer that leaves a refused number to {@link PhoneFormFailures}. */
+    protected String answer(PhoneColumnForm.Refused refused) {
+        assertThat(new PhoneFormFailures().refusedNumber(refused, response)).isEqualTo("common/phoneFormError");
+        return "phoneError";
     }
 
     protected abstract String post(String shown, String typed) throws Exception;

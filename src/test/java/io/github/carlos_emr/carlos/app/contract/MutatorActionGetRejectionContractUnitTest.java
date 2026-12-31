@@ -1012,8 +1012,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.FrmController",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
-                    // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
-                    "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
+                    // Administration > Group Preference (#6612, #6649): write dispatches require POST + _admin w.
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
                     // permit GET.
@@ -1181,11 +1180,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
-                    // Satellite-sites Admin (#4700): the list, Add New Site and method=edit permit
-                    // GET; method=save stores
-                    // a site and must be a POST. Covered by SitesManageControllerUnitTest
-                    // (shouldRefuseSave_whenNotPost).
-                    "io.github.carlos_emr.carlos.commn.web.SitesManageController",
                     // Fax: queue/cancel (including the no-method fall-through to cancel) mutate and
                     // reject
                     // GET/HEAD; getPreview/getPageCount/prepareFax stay verb-open (see
@@ -1432,7 +1426,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",
                     // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
-                    "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
                     // registers here.
@@ -1565,10 +1558,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only; the popup
                     // view stays GET (conditional mutator, #3908).
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController",
-                    // commn.web slice: the package is not in IN_SCOPE_PACKAGE_PREFIXES, so
-                    // SitesManageController registers
-                    // explicitly (conditional mutator, #4700).
-                    "io.github.carlos_emr.carlos.commn.web.SitesManageController",
                     // prescript slice (#3908): re-prescribe staging, drug
                     // deletion/discontinue/clears are POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
@@ -1647,14 +1636,8 @@ class MutatorActionGetRejectionContractUnitTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("ClinicManageController and GroupPreferenceController should reject unsafe methods for write dispatches")
-    void shouldRejectUnsafeMethod_forClinicManageAndGroupPreferenceWriteDispatch(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
-                "_admin",
-                "w",
-                httpMethod,
-                Map.of("method", "update"));
+    @DisplayName("GroupPreferenceController should reject unsafe methods for write dispatches")
+    void shouldRejectUnsafeMethod_forGroupPreferenceWriteDispatch(String httpMethod) throws Exception {
         assertRejectsUnsafeMethod(
                 "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                 "_admin",

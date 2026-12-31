@@ -244,8 +244,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1160", "/carlos/(?:lab/CA/ALL/createLabLabel|oscarMDS/UpdateStatus|oscarMDS/AddReportComment|"
                         + "oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)", "POST", List.of("label")),
                 Arguments.of("1161", "/carlos/encounter/oscarConsultationRequest/ConsultationFormFax", "POST", List.of("comments")),
-                Arguments.of("1162", "/carlos/demographic/ContactSave", "POST", List.of("note")),
-                Arguments.of("1162", "/carlos/demographic/ContactSaveProfessional", "POST", List.of("note")),
+                Arguments.of("1162", "/carlos/demographic/(?:ContactSave|ContactSaveProfessional)", "POST", List.of("note")),
                 Arguments.of("1163", "/carlos/billing/CA/BC/UpdateBilling", "POST", List.of("messageNotes")),
                 Arguments.of("1164", "/carlos/billing/CA/BC/formwcb", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),
@@ -258,7 +257,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
                 Arguments.of("1171", "/carlos/appointment/appointmentTypeAction", "POST", List.of("reason", "notes")),
                 Arguments.of("1172", "/carlos/admin/BillingSettings", "POST", List.of("invoice_custom_clinic_info")),
-                Arguments.of("1173", "/carlos/admin/ManageClinic", "POST", List.of("clinic.clinicAddress")),
+                Arguments.of("1173", "/carlos/admin/ManageClinicUpdate", "POST", List.of("clinicAddress")),
                 // The template page saves through the template endpoint, not its own route.
                 Arguments.of("1174", "/carlos/DocumentDescriptionTemplate", "POST", List.of("description")),
                 Arguments.of("1175", "/carlos/eform/uploadHtml", "POST", List.of("formSubject")),

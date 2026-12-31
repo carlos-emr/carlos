@@ -33,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -51,6 +52,7 @@ import org.springframework.cache.interceptor.SimpleKey;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -303,6 +305,15 @@ public class SiteDaoImpl extends AbstractDaoImpl<Site> implements SiteDao {
             return null;
         }
         return find(id);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    @Override
+    public Site findForUpdate(int siteId) {
+        // A query, because find would join the providers of the site and lock their rows as well.
+        return entityManager.createQuery("select s from Site s where s.siteId = ?1", Site.class)
+                .setParameter(1, siteId).setLockMode(LockModeType.PESSIMISTIC_WRITE)
+                .getResultList().stream().findFirst().orElse(null);
     }
 
     @SuppressWarnings("unchecked")

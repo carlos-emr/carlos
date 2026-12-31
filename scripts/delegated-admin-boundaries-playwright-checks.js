@@ -161,7 +161,6 @@ function verifySourceContracts() {
   const dtoBindings = [
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessageController.java'], 'ClinicMessageFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdminController.java'], 'IssueAdminFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManageController.java'], 'ClinicFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdminController.java'], 'ClinicalProgramFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferralController.java'], 'ProgramReferralFormDto'],
   ];
@@ -169,6 +168,9 @@ function verifySourceContracts() {
     const src = readRepoFile(...segments);
     assert(src.includes(`public ${dtoType} get`), `${segments[segments.length - 1]} must expose ${dtoType}`);
   }
+  const clinicManage = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManageController.java');
+  assert(clinicManage.includes('@ModelAttribute ClinicForm form'), 'ClinicManageController.java must bind the form record ClinicForm');
+  assert(!/@ModelAttribute Clinic\b/.test(clinicManage), 'ClinicManageController.java must not bind the entity Clinic');
   const programAdminFormJsp = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'programs', 'programAdminForm.jsp');
   assert(programAdminFormJsp.includes('name="programForm.id"'), 'programAdminForm.jsp must submit hidden programForm.id');
 
@@ -450,7 +452,7 @@ function createFixtureServer() {
             <tr><td><code>OrganizationMessage2Action</code></td><td><code>FacilityMessageFormDto</code></td><td>Strictly scoped to <code>currentFacility</code> on edit &amp; save</td></tr>
             <tr><td><code>PMmodule / facility FacilityManager2Action</code></td><td><code>FacilityFormDto</code></td><td>Allowlisted fields copied onto managed entity; <code>disabled</code>/lifecycle excluded</td></tr>
             <tr><td><code>IssueAdminController</code></td><td><code>IssueAdminFormDto</code></td><td>Only <code>code</code>, <code>description</code>, <code>role</code> copied; system type/priority preserved</td></tr>
-            <tr><td><code>ClinicManageController</code></td><td><code>ClinicFormDto</code></td><td>Explicit POST guard (405 on GET <code>method=update</code>); updates managed clinic only</td></tr>
+            <tr><td><code>ClinicManageController</code></td><td><code>ClinicForm</code></td><td>POST only (405 on GET <code>ManageClinicUpdate</code>); updates managed clinic only</td></tr>
             <tr><td><code>UnLockController</code></td><td>Write privilege check</td><td>POST unlock requires <code>_admin</code> / <code>_admin.userAdmin</code> / <code>_admin.unlockAccount</code> write</td></tr>
           </tbody>
         </table>
@@ -573,8 +575,8 @@ async function run({ cancellation }) {
     await renderProbeLines(page, 'dto-probes', [
       { label: 'GET /FacilityMessage?method=edit&id=99 (Facility 2 IDOR)', url: '/api/dto?case=facility-msg-idor', method: 'GET', expectedStatus: 403 },
       { label: 'POST /FacilityMessage?method=save (forged facilityId=2)', url: '/api/dto?case=facility-msg-forged', method: 'POST', expectedStatus: 403 },
-      { label: 'GET /admin/ManageClinic?method=update (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET', expectedStatus: 405 },
-      { label: 'POST /admin/ManageClinic?method=update (DTO managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST', expectedStatus: 200 },
+      { label: 'GET /admin/ManageClinicUpdate (non-POST guard)', url: '/api/dto?case=clinic-get-update', method: 'GET', expectedStatus: 405 },
+      { label: 'POST /admin/ManageClinicUpdate (form record managed save)', url: '/api/dto?case=clinic-post-update', method: 'POST', expectedStatus: 200 },
       { label: 'POST /admin/UnLock (read-only _admin.unlockAccount r)', url: '/api/dto?case=unlock-readonly', method: 'POST', expectedStatus: 403 },
       { label: 'POST /admin/UnLock (write _admin.unlockAccount w)', url: '/api/dto?case=unlock-write', method: 'POST', expectedStatus: 200 },
     ]);

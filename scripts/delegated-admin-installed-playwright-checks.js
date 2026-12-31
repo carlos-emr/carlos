@@ -32,7 +32,7 @@
  *   4. A Provider Privilege add by the delegated administrator (which holds `_admin.userAdmin` write)
  *      is refused: secObjPrivilege writes need full `_admin` write.
  *   5. Account unlock with only `_admin.unlockAccount` read lists the lock list but refuses the POST.
- *   6. A GET carrying `method=update` to Manage Clinic is refused with 405 and changes nothing.
+ *   6. A GET to the address that saves Manage Clinic is refused with 405 and changes nothing.
  *   7. The super-administrator still opens the admin-holding login's security record and is
  *      offered the `admin` role.
  */
@@ -256,7 +256,7 @@ async function workflow(s) {
     const snapshot = () => JSON.stringify(sql.rows('SELECT * FROM clinic ORDER BY clinic_no'));
     const before = snapshot();
     const response405 = await context.request.get(h.appUrl(config.baseUrl,
-      `/admin/ManageClinic?method=update&clinic.clinicName=${encodeURIComponent(marker)}`), { maxRedirects: 0 });
+      `/admin/ManageClinicUpdate?clinicName=${encodeURIComponent(marker)}`), { maxRedirects: 0 });
     await refused(response405, 'clinic', '1=1', sql.value(clinic), 'GET Manage Clinic update');
     h.assert(snapshot() === before, 'A GET Manage Clinic update changed the clinic record');
   });

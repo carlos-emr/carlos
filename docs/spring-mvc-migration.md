@@ -242,6 +242,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-14 | The simulation of a Teleplan claim file read a date from `curDate`, which no page of British Columbia sends, and had two more addresses, `ViewBillingSim` and `ViewGenSimulation`, which nothing opens | The parameter has no effect, and the two addresses are gone |
 | Dnew-bc-commn-15 | The simulation and the download of a Teleplan claim file took POST as well as GET, though nothing sends one | A POST is a 405 |
 | Dnew-bc-commn-17 | A pregnancy or an episode with a number such as `0` or `-1` was a 400 | 404, like any other number that no record has. A number that cannot be read stays a 400 |
+| Dnew-bc-commn-21 | `/admin/ManageClinic?method=update` and `/admin/ManageSites?method=add`, `edit`, `update` and `save`, with fields such as `clinic.clinicName` and `site.name` | `/admin/ManageClinicUpdate`, `/admin/ManageSitesNew`, `/admin/ManageSitesEdit` and `/admin/ManageSitesSave`, with the plain names `clinicName` and `name`. The old parameter is a 400, and a number that cannot be read as well |
 
 ## Where things are now
 

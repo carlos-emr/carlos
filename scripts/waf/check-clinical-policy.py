@@ -1233,7 +1233,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("/carlos/EnterSignature", ("signature",), ()),
         ("/carlos/appointment/appointmentTypeAction", ("reason", "notes"), ()),
         ("/carlos/admin/BillingSettings", ("invoice_custom_clinic_info",), ()),
-        ("/carlos/admin/ManageClinic", ("clinic.clinicAddress",), ()),
+        ("/carlos/admin/ManageClinicUpdate", ("clinicAddress",), ()),
         ("/carlos/DocumentDescriptionTemplate", ("description",), (("method", "addDocumentDescription"),)),
         ("/carlos/eform/uploadHtml", ("formSubject",), ()),
         ("/carlos/admin/AdminSaveMyGroup", ("mygroup_no",), ()),
