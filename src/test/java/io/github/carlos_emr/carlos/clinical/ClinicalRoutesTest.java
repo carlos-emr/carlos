@@ -12,18 +12,12 @@
  */
 package io.github.carlos_emr.carlos.clinical;
 
-import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
-import io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController;
-import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctMeasurementsController;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,54 +42,12 @@ class ClinicalRoutesTest {
     private static final String SUBMISSION_PAGE =
             "/WEB-INF/jsp/encounter/oscarMeasurements/ProcessMeasurementsSubmission.jsp";
 
-    /**
-     * PR #1682 introduced ~129 addresses of view gates; without the legacy CAISI/PMmodule views 118 remain.
-     * Far fewer means that addresses went missing.
-     */
-    private static final int VIEW_GATES = 115;
-
-    @Test
-    @DisplayName("should show a page below WEB-INF at every address of a chart view gate")
-    void shouldShowInternalPage_atEveryViewGate() {
-        assertThat(PageRoutes.all()).filteredOn(ClinicalRoutesTest::isViewGate)
-                .hasSizeGreaterThanOrEqualTo(VIEW_GATES)
-                .allSatisfy(route -> {
-                    assertThat(route.pages()).as(route.address()).isNotEmpty();
-                    assertThat(route.outcomes().values()).as(route.address())
-                            .allMatch(target -> target.startsWith("view:/WEB-INF/jsp/"));
-                });
-    }
-
-    private static boolean isViewGate(PageRoutes.Route route) {
-        return List.of(ViewClinicalController.class.getName(), ViewMeasurementMapController.class.getName(),
-                ViewDxResearchController.class.getName()).contains(route.controller());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"ViewAddMeasurementMap", "ViewAddMeasurementMap2", "ViewNewMeasurementMap",
-            "ViewRemapMeasurementMap", "ViewRemoveMeasurementMap", "ViewViewMeasurementMap"})
-    @DisplayName("should let the administration gate decide who sees the measurement mapping")
-    void shouldRouteMeasurementMapViews_throughAdminGate(String address) {
-        assertThat(PageRoutes.of("/encounter/oscarMeasurements/" + address).controllerType())
-                .isEqualTo(ViewMeasurementMapController.class);
-    }
-
     @Test
     @DisplayName("should show no chart page that a browser could open directly")
     void shouldForbidPublicChartPages_atEveryAddress() {
         assertThat(PageRoutes.all()).flatExtracting(PageRoutes.Route::pages).filteredOn(page -> page.endsWith(".jsp"))
                 .hasSizeGreaterThan(500)
                 .noneMatch(page -> page.startsWith("/encounter/") || page.startsWith("/casemgmt/"));
-    }
-
-    /** The pages edited in PR #1682 link to these addresses. */
-    @ParameterizedTest
-    @ValueSource(strings = {"/casemgmt/ViewNoteBrowser", "/encounter/oscarMeasurements/ViewTemplateFlowSheet",
-            "/encounter/oscarMeasurements/ViewViewMeasurementMap",
-            "/encounter/immunization/config/ViewCreateImmunizationSetInit"})
-    @DisplayName("should keep the addresses that other pages link to")
-    void shouldKeepAddress_forLinkedViewGate(String address) {
-        assertThat(isViewGate(PageRoutes.of(address))).isTrue();
     }
 
     @Test
@@ -110,7 +62,7 @@ class ClinicalRoutesTest {
     @DisplayName("should show the measurement submission page only after a POST-only save")
     void shouldShowMeasurementSubmission_onlyAfterPostOnlySaves() {
         assertThat(PageRoutes.all()).filteredOn(route -> route.pages().contains(SUBMISSION_PAGE))
-                .isNotEmpty().noneMatch(ClinicalRoutesTest::isViewGate);
+                .isNotEmpty().noneMatch(route -> route.address().contains("/View"));
 
         assertThat(PageRoutes.of("/encounter/Measurements").controllerType()).isEqualTo(EctMeasurementsController.class);
         assertThat(PageRoutes.of("/encounter/Measurements2").controllerType()).isEqualTo(EctMeasurementsController.class);

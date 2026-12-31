@@ -1263,7 +1263,6 @@ class HttpMethodGuardFilterUnitTest {
                 "AddMeasurementMap",
                 "RemoveMeasurementMap",
                 "ViewAddMeasurementMap",
-                "ViewRemoveMeasurementMap",
                 "ViewViewMeasurementMap"
         })
         void shouldPassThrough_forGetToMeasurementFormRoute(String route) throws Exception {

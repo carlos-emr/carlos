@@ -229,7 +229,7 @@
                             <carlos:encode value='<%= measurement %>' context="html"/>
                             <%} else {%>
                             <c:set var="__encMeasurementMapLoinc"><carlos:encode value='<%= s %>' context="uriComponent"/></c:set>
-                            <c:set var="__encMeasurementMapUrl" value="${pageContext.request.contextPath}/encounter/oscarMeasurements/ViewAddMeasurementMap2?loinc=${__encMeasurementMapLoinc}" />
+                            <c:set var="__encMeasurementMapUrl" value="${pageContext.request.contextPath}/encounter/oscarMeasurements/ViewAddMeasurementMap?loinc=${__encMeasurementMapLoinc}" />
                             <a href="<carlos:encode value='${__encMeasurementMapUrl}' context="htmlAttribute"/>">map</a>
                             <%}%>
                         </td>

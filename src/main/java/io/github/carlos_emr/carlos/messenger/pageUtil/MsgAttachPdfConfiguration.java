@@ -126,7 +126,7 @@ class MsgAttachPdfConfiguration {
      * Presents the include to the item's route as a plain GET of that route: the method reads
      * {@code GET} and the only parameters visible are the route's own query parameters. The
      * item pages are read-only views behind GET-only gates (the encounter print's
-     * {@code ViewClinicalController} refuses anything else, because some gated JSPs act on a
+     * {@code EncounterWindowController} refuses anything else, because some gated JSPs act on a
      * self-POST); without this the outer POST would be refused with 405, and its own
      * parameters would leak into the included page.
      *

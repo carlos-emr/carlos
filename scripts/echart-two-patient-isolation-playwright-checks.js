@@ -1476,10 +1476,11 @@ async function run(s) {
         }
       }
       h.assert(JSON.stringify(sql.rows(schedules)) === schedulesBefore, 'A refused immunization schedule request wrote a schedule');
+      // The pages have no address of their own: only the actions that prepare them show them.
       for (const [route, expectedStatus] of [
-        ['/encounter/immunization/ViewSchedule', 400],
-        ['/encounter/immunization/ViewScheduleConfig', 400],
-        [`/encounter/immunization/ViewScheduleConfig?demographic_no=${d.patient}&demographicNo=${d.other}`, 403],
+        ['/encounter/immunization/ViewSchedule', 404],
+        ['/encounter/immunization/ViewScheduleConfig', 404],
+        [`/encounter/immunization/ViewScheduleEdit?node=0&demographic_no=${d.patient}&demographicNo=${d.other}`, 403],
       ]) {
         const refused = await read(route);
         h.assert(refused.status === expectedStatus,

@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
-import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -387,9 +386,9 @@ class GroupNoteSelectControllerUnitTest extends CarlosUnitTestBase {
         assertThat(saving.handler()).isEqualTo("save");
         assertThat(saving.outcomes()).isEmpty();
         var closing=PageRoutes.of("/casemgmt/ViewGroupNoteSelectAction");
-        assertThat(closing.controllerType()).isEqualTo(ViewClinicalController.class);
+        assertThat(closing.controllerType()).isEqualTo(ChartWindowController.class);
         assertThat(closing.methods()).contains("GET");
-        assertThat(closing.page("success")).isEqualTo("/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp");
+        assertThat(closing.page()).isEqualTo("/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelect.jsp")))
                 .contains("name=\"group_client_id\"").doesNotContain("num_anonymous");
         assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/groupNoteSelectAction.jsp"))).doesNotContain("saveGroupNote","setGroupNote","SpringUtils");

@@ -120,7 +120,7 @@ class EncounterHeaderPatientIsolationUnitTest {
     @Test
     @DisplayName("should refuse a banner request that names no patient instead of borrowing the session's")
     void shouldRejectBannerRequest_whenNoPatientIsNamed() {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/casemgmt/ViewNewEncounterHeader");
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/CaseManagementEntry");
         request.setSession(new MockHttpSession());
         EctSessionBean otherWindow = new EctSessionBean();
         otherWindow.demographicNo = "202";

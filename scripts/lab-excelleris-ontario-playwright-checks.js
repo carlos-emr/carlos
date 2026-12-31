@@ -100,7 +100,7 @@ async function workflow(s) {
         '/lab/DownloadEmbeddedDocumentFromLab?labNo=' + id + '&segment=2&group=0'));
       h.assert(download.status() === 200 && (download.headers()['content-type'] || '').startsWith('application/pdf')
         && (await download.body()).equals(expectedPdf), 'Ontario lab document download changed the embedded PDF');
-      await h.gotoApp(page, s.config.baseUrl, '/encounter/oscarMeasurements/ViewAddMeasurementMap');
+      await h.gotoApp(page, s.config.baseUrl, '/encounter/oscarMeasurements/AddMeasurementMap');
       await h.assertNotErrorPage(page, 'measurement mapping');
       const entry = page.locator('select[name="identifier"] option').filter({hasText: unknown});
       h.assert(await entry.count() === 1 && (await entry.getAttribute('value')) === unknown + ',ExcellerisON,Unmapped, Ontario',

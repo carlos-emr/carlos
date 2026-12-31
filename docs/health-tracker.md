@@ -16,7 +16,7 @@ pair of addresses and several sibling pages.
 
 | Route | Class | Purpose |
 | --- | --- | --- |
-| `GET /encounter/oscarMeasurements/ViewHealthTracker` | `ViewClinicalController` | Renders the page. Same read gate as the other flowsheet views: `_eChart r` in the controller, `_flowsheet r` in the JSP, plus `isAllowedAccessToPatientRecord` for the patient in `demographic_no` and `_flowsheet.<template> r` for the flowsheet actually asked for — the same per-flowsheet object the encounter nav entry gates on, so a role denied one flowsheet cannot read it by naming it in `?template=`. Flowsheets the role cannot read are left out of the switcher. |
+| `GET /encounter/oscarMeasurements/ViewHealthTracker` | `FlowsheetWindowController` | Renders the page. Same check as the other flowsheet views: `_eChart r` in the controller, `_flowsheet r` in the JSP, plus `isAllowedAccessToPatientRecord` for the patient in `demographic_no` and `_flowsheet.<template> r` for the flowsheet actually asked for — the same per-flowsheet object the encounter nav entry gates on, so a role denied one flowsheet cannot read it by naming it in `?template=`. Flowsheets the role cannot read are left out of the switcher. |
 | `POST /encounter/oscarMeasurements/HealthTrackerUpdate` | `HealthTrackerUpdateController` | Saves the form. POST-only, `_measurement w`. |
 
 Both routes are extensionless and both JSPs live under `/WEB-INF`, so the page

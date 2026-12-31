@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -17,9 +16,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.demographic.NamedPatientAccess;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartCalculatorResolver;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferenceResolver;
@@ -62,7 +61,7 @@ class ChartNotesReadJspIntegrationTest {
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
         server = JspRenderServer.builder(directory)
-                .controller(ViewClinicalController.class, () -> newController(ViewClinicalController.class, security))
+                .controller(ChartWindowController.class, () -> new ChartWindowController(new NamedPatientAccess(security)))
                 .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, demographics)
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))

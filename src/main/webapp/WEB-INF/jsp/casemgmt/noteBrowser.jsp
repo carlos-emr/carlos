@@ -194,7 +194,7 @@
             }
         }
 
-        // casemgmt/ViewNoteBrowser is a GET/HEAD-only view gate (ViewClinicalController answers 405
+        // casemgmt/ViewNoteBrowser is a GET/HEAD-only view gate (ChartWindowController answers 405
         // to anything else), so the view/status/sort filters re-open the page with a GET built
         // from the filter fields only. Submitting the DisplayDoc form would POST, and its
         // CSRFGuard token must never be copied into a GET URL. The form itself stays POST for

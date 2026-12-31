@@ -104,7 +104,8 @@ async function workflow(session) {
     });
 
     await session.step('the note panel preserves the identifier through its attributes', async () => {
-        const markup = await fetchFragment(session, '/casemgmt/ViewNoteIssueList', {
+        const markup = await fetchFragment(session, '/CaseManagementEntry', {
+            method: 'edit', ajax: 'true', note_edit: 'new',
             demographicNo: patient, providerNo: provider, newNoteIdx: punctuation,
         });
         const ids = await readFragment(schedule, markup, { selector: '[id]', property: 'id' });
