@@ -48,11 +48,14 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBean;
 import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
 import io.github.carlos_emr.carlos.prescript.web.DrugInformationController;
 import io.github.carlos_emr.carlos.prescript.web.DrugProfileController;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -96,6 +99,8 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         rights = createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(UserPropertyDAO.class);
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMOGRAPHIC_NO))).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(true);
@@ -155,18 +160,18 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     void shouldShowTheSearch_whenNoPatientIsNamed(String directory) throws Exception {
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMOGRAPHIC_NO))).thenReturn(false);
 
-        MockHttpServletResponse response = get(ViewPrintController.class, "/" + directory + "/ViewPrint", Map.of(), true);
+        MockHttpServletResponse response = get(PatientSelectionController.class, "/" + directory + "/ViewPrint", Map.of(), true);
 
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + directory + "/Print.jsp");
         verify(rights, never()).isAllowedAccessToPatientRecord(any(), anyInt());
         when(rights.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
-        assertRefused(get(ViewPrintController.class, "/" + directory + "/ViewPrint", Map.of(), true));
+        assertRefused(get(PatientSelectionController.class, "/" + directory + "/ViewPrint", Map.of(), true));
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"42abc", "0", "-1", "2147483648"})
     void shouldRefuseTheSearch_whenTheNamedPatientIsMalformed(String demographicNo) throws Exception {
-        assertRefused(get(ViewPrintController.class, "/rx/ViewPrint", Map.of("demographicNo", demographicNo), false));
+        assertRefused(get(PatientSelectionController.class, "/rx/ViewPrint", Map.of("demographicNo", demographicNo), false));
         verify(rights, never()).isAllowedAccessToPatientRecord(any(), anyInt());
     }
 
@@ -174,9 +179,9 @@ class RxRequestedPatientAccessUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"rx", "carlosrx"})
     void shouldAskForTheNamedPatient_onTheSearchToo(String directory) throws Exception {
         String address = "/" + directory + "/ViewPrint";
-        assertThat(get(ViewPrintController.class, address, Map.of("demographicNo", "42"), false).getStatus()).isEqualTo(200);
+        assertThat(get(PatientSelectionController.class, address, Map.of("demographicNo", "42"), false).getStatus()).isEqualTo(200);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(DEMOGRAPHIC_NO))).thenReturn(false);
-        assertRefused(get(ViewPrintController.class, address, Map.of("demographicNo", "42"), false));
+        assertRefused(get(PatientSelectionController.class, address, Map.of("demographicNo", "42"), false));
     }
 
     @Test

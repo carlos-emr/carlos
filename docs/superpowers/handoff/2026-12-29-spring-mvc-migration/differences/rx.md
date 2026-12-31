@@ -119,6 +119,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `deleteDrug` and `clearStash` answer 204. `clearStash` sent the whole prescribing page, which no caller read.
   - A failure of the database while a drug is deleted: the page of the error with an incident number and status 500, before an empty 500.
   Tests: `RxSavedDrugControllerUnitTest`, `DrugRecordControllerUnitTest`, `RxSavedDrugServiceIntegrationTest`, `RxDiscontinueTransactionIntegrationTest`, `RxStashWriteIsolationUnitTest`.
+- rx-13 Finding a patient and opening the prescribing page (`PatientSelectionController`). Addresses, rights, pages and the checks of the patient are the same.
+  - The search takes POST only, as its form sends it: a surname in an address would stand in the access log. The pages that only show something take GET only; no page and no check sends them a POST.
+  Tests: `PatientSelectionControllerUnitTest`, `RxRequestedPatientAccessUnitTest`, `RxRepeatedPatientBindingIntegrationTest`.
 
 ## Nothing reaches it
 

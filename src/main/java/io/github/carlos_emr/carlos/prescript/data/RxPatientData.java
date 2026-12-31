@@ -29,7 +29,6 @@
 
 package io.github.carlos_emr.carlos.prescript.data;
 
-import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.GregorianCalendar;
@@ -60,20 +59,6 @@ public class RxPatientData {
 
     private RxPatientData() {
         // prevent instantiation
-    }
-
-    /* Patient Search */
-
-    public static Patient[] PatientSearch(LoggedInInfo loggedInInfo, String surname, String firstName) {
-
-        Patient[] arr = {};
-        List<Patient> patients = new ArrayList<Patient>();
-        List<Demographic> demographics = demographicManager().searchDemographic(loggedInInfo, surname + "," + firstName);
-        for (Demographic demographic : demographics) {
-            Patient p = new Patient(demographic);
-            patients.add(p);
-        }
-        return patients.toArray(arr);
     }
 
     /* Patient Information */

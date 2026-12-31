@@ -32,7 +32,8 @@ import java.util.regex.Pattern;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
-import io.github.carlos_emr.carlos.prescript.pageUtil.RxChoosePatientController;
+import io.github.carlos_emr.carlos.prescript.pageUtil.RxSessionBeanResolver;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -339,7 +340,7 @@ class ProviderPropertyActionFullFormUnitTest {
                 new CarlosRxFilter().doFilter(open, response, chain);
                 if (enabled) {
                     assertThat(chain.getRequest()).isNotNull();
-                    assertOpenPatient((HttpServletRequest) chain.getRequest(), response);
+                    assertOpenPatient((HttpServletRequest) chain.getRequest());
                 } else {
                     assertThat(chain.getRequest()).isNull();
                     assertThat(response.getStatus()).isEqualTo(403);
@@ -349,15 +350,17 @@ class ProviderPropertyActionFullFormUnitTest {
         }
     }
 
-    private void assertOpenPatient(HttpServletRequest open, MockHttpServletResponse response) throws Exception {
+    private void assertOpenPatient(HttpServletRequest open) {
         try (var patients = mockStatic(RxPatientData.class)) {
             Demographic chart = new Demographic();
             chart.setDemographicNo(2);
             var patient = new RxPatientData.Patient(chart);
             patients.when(() -> RxPatientData.getPatient(viewer, 2)).thenReturn(patient);
-            var action = newController(RxChoosePatientController.class);
-            assertThat(action.execute(open, response)).isEqualTo("success");
-            assertThat(action.getDemographicNo()).isEqualTo("2");
+            var controller = newController(PatientSelectionController.class);
+            assertThat(controller.openInCarlosRx(viewer, open)).isEqualTo("carlosrx/SearchDrug");
+            var workspace = RxSessionBeanResolver.find(open.getSession(), 2);
+            assertThat(workspace).isNotNull();
+            assertThat(workspace.getProviderNo()).isEqualTo("999998");
         }
     }
 

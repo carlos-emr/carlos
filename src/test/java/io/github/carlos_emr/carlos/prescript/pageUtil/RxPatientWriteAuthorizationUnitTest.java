@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -338,8 +339,8 @@ class RxPatientWriteAuthorizationUnitTest {
                     .thenReturn(false);
         }
 
-        RxChoosePatientController action = newController(RxChoosePatientController.class);
-        assertThatThrownBy(() -> action.execute(request, response))
+        PatientSelectionController controller = newController(PatientSelectionController.class);
+        assertThatThrownBy(() -> controller.open(loggedInInfo, request))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
