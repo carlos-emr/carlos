@@ -163,7 +163,7 @@ test('405 is what the contract actually does, not a guess', () => {
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
   // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
   // address does not declare. Only these declare GET as well, and refuse it in the handler.
-  const refusingThemselves = ['/encounter/oscarConsultationRequest/ConsultationFormFax', '/oscarMDS/FileLabsOnBehalf'];
+  const refusingThemselves = ['/oscarMDS/FileLabsOnBehalf'];
   const mutators = new Set(unconditionalMutatorClasses());
   const alsoGet = pageRoutes()
     .filter(({ controller, methods }) => mutators.has(controller) && methods.join() !== 'POST')

@@ -46,7 +46,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class ConsultationFaxSubmissionInputUnitTest {
 
     @Test
-    void shouldDeclareExactlyFifteenActiveRecordComponents_inStrictAlphabeticalOrder() {
+    void shouldDeclareExactlyFourteenActiveRecordComponents_inStrictAlphabeticalOrder() {
         List<String> componentNames = Arrays.stream(ConsultationFaxSubmissionInput.class.getRecordComponents())
                 .map(RecordComponent::getName)
                 .toList();
@@ -57,7 +57,6 @@ class ConsultationFaxSubmissionInputUnitTest {
                 "demographicNo",
                 "faxRecipientFragments",
                 "from",
-                "method",
                 "nativeCopies",
                 "note",
                 "recipient",
@@ -77,7 +76,6 @@ class ConsultationFaxSubmissionInputUnitTest {
         request.setParameter("demographicNo", " 42 ");
         request.setParameter("faxRecipients", new String[] {"{\"name\":\"Copy\",\"fax\":\"4165550101\"}"});
         request.setParameter("from", " Dr. FAKE ");
-        request.setParameter("method", " send ");
         request.setParameter("note", "   ");
         request.setParameter("recipient", " FAKE Specialist ");
         request.setParameter("recipientFaxNumber", " 4165550199 ");
@@ -93,7 +91,6 @@ class ConsultationFaxSubmissionInputUnitTest {
         assertThat(input.demographicNo()).isEqualTo("42");
         assertThat(input.faxRecipientFragments()).containsExactly("{\"name\":\"Copy\",\"fax\":\"4165550101\"}");
         assertThat(input.from()).isEqualTo("Dr. FAKE");
-        assertThat(input.method()).isEqualTo("send");
         assertThat(input.nativeCopies()).isEmpty();
         assertThat(input.note()).isEqualTo("   ");
         assertThat(input.recipient()).isEqualTo("FAKE Specialist");
@@ -152,7 +149,6 @@ class ConsultationFaxSubmissionInputUnitTest {
                 "987654",
                 mutableFragments,
                 "Dr. FAKE Sender",
-                "send",
                 mutableCopies,
                 "Sensitive cover note",
                 "Dr. FAKE Receiver",
@@ -178,7 +174,7 @@ class ConsultationFaxSubmissionInputUnitTest {
         assertThat(rendered).doesNotContain("987654", "4165550188", "Sensitive", "FAKE");
 
         ConsultationFaxSubmissionInput nullCollections = new ConsultationFaxSubmissionInput(
-                null, false, "", null, "", "", null, null, "", "", null, "", "", "", "");
+                null, false, "", null, "", null, null, "", "", null, "", "", "", "");
         assertThat(nullCollections.faxRecipientFragments()).isEmpty();
         assertThat(nullCollections.nativeCopies()).isEmpty();
         assertThat(nullCollections.effectiveCoverNote()).isEmpty();

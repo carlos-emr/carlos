@@ -31,7 +31,7 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
@@ -91,7 +91,7 @@ import org.springframework.mock.web.MockHttpSession;
 class Batch5CharacterizationTest extends CarlosUnitTestBase {
 
     private static final String CONSULTATION_PRINT_ACTION = "encounter/oscarConsultationRequest/printPdf2";
-    private static final String CONSULTATION_FAX_ACTION = "encounter/oscarConsultationRequest/ConsultationFormFax";
+    private static final String CONSULTATION_FAX_ACTION = "encounter/oscarConsultationRequest/ConsultationFormFaxQueue";
 
     private SecurityInfoManager securityInfoManager;
 
@@ -265,28 +265,23 @@ class Batch5CharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldEnforceReadPrivilegeAndPostOnlyGate_onMappedConsultationFaxAction() throws Exception {
-        // 1. Missing _con read must throw SecurityException
-        MockHttpServletRequest unauthReq = authenticatedRequest("POST", "/" + CONSULTATION_FAX_ACTION);
-        MockHttpServletResponse unauthResp = new MockHttpServletResponse();
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
-                .thenReturn(false);
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(
+                PageRoutes.of("/" + CONSULTATION_FAX_ACTION).controllerType())) {
+            // 1. Missing _con read must be refused
+            assertThat(pages.send(pages.signedIn("POST", "/" + CONSULTATION_FAX_ACTION)).getStatus())
+                    .isEqualTo(HttpServletResponse.SC_FORBIDDEN);
 
-        assertThatThrownBy(() -> PageRoutes.of("/" + CONSULTATION_FAX_ACTION).call(unauthReq, unauthResp)).isInstanceOf(SecurityException.class);
-
-        // 2. Non-POST with _con read + _fax read/write must return HTTP 405 + Allow: POST + NONE
-        MockHttpServletRequest getReq = authenticatedRequest("GET", "/" + CONSULTATION_FAX_ACTION);
-        MockHttpServletResponse getResp = new MockHttpServletResponse();
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq(SecurityInfoManager.READ), isNull()))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull()))
-                .thenReturn(true);
-
-        String result = PageRoutes.of("/" + CONSULTATION_FAX_ACTION).call(getReq, getResp);
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
+            // 2. Non-POST with _con read + _fax read/write must return HTTP 405 + Allow: POST
+            when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_con"), eq("r"), isNull()))
+                    .thenReturn(true);
+            when(securityInfoManager.hasPrivilege(
+                    any(LoggedInInfo.class), eq("_fax"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(
+                    any(LoggedInInfo.class), eq("_fax"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
+            MockHttpServletResponse getResp = pages.send(pages.signedIn("GET", "/" + CONSULTATION_FAX_ACTION));
+            assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
+        }
     }
 
     @Test

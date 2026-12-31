@@ -23,67 +23,44 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Objects;
 
 /**
- * Action handling consultation fax cover-page submission and cancel navigation
- * for route {@code encounter/oscarConsultationRequest/ConsultationFormFax}.
- *
- * <p>It has no bound form field: all fields are read directly into an immutable
- * {@link ConsultationFaxSubmissionInput} record.</p>
+ * Sends or drops the fax of a consultation request that the cover page shows.
  *
  * @since 2026-12-19
  */
-@PageController
-public class ConsultationFaxSubmitController extends PageSupport {
+@Controller
+public class ConsultationFaxSubmitController {
 
-    private static final long serialVersionUID = 1L;
-    private static final String RESULT_CANCEL = "cancel";
-
-    private final SecurityInfoManager securityInfoManager;
     private final ConsultationFaxSubmissionService submissionService;
 
-    /**
-     * @param securityInfoManager SecurityInfoManager authorization checker
-     * @param submissionService   ConsultationFaxSubmissionService submission orchestrator
-     */
-    public ConsultationFaxSubmitController(
-            SecurityInfoManager securityInfoManager,
-            ConsultationFaxSubmissionService submissionService) {
-        this.securityInfoManager = Objects.requireNonNull(securityInfoManager);
-        this.submissionService = Objects.requireNonNull(submissionService);
+    public ConsultationFaxSubmitController(ConsultationFaxSubmissionService submissionService) {
+        this.submissionService = submissionService;
     }
 
-    /**
-     * Enforces {@code _con} READ privilege, handles {@code method="cancel"} immediately,
-     * and delegates fax submission to {@link ConsultationFaxSubmissionService}.
-     *
-     * @return String Struts result code
-     */
-    @GetOrPostMapping("/encounter/oscarConsultationRequest/ConsultationFormFax")
+    /** The service checks the rights to send faxes and to the patient of the request. */
+    @PostMapping("/encounter/oscarConsultationRequest/ConsultationFormFaxQueue")
     @RequiresPrivilege("_con")
-    @Outcome(name = "preview", view = "/WEB-INF/jsp/fax/CoverPage.jsp")
-    @Outcome(name = "faxUncertain", view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/FaxSubmissionUncertain.jsp")
-    @Outcome(view = "/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp")
-    @Outcome(name = "error", forward = "/encounter/ViewRequest?error=true", onFailure = true)
-    @Outcome(name = "cancel", forward = "/encounter/ViewRequest")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public String queue(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) {
+        return switch (submissionService.submit(user, request, response, ConsultationFaxSubmissionInput.fromRequest(request))) {
+            case QUEUED -> "encounter/oscarConsultationRequest/ConfirmConsultationRequest";
+            case CORRECTION -> "fax/CoverPage";
+            case UNCERTAIN -> "encounter/oscarConsultationRequest/FaxSubmissionUncertain";
+            case FAILED -> "forward:/encounter/ViewRequest?error=true";
+        };
+    }
 
-        ConsultationFaxSubmissionInput input = ConsultationFaxSubmissionInput.fromRequest(request);
-        if ("cancel".equals(input.method())) {
-            return RESULT_CANCEL;
-        }
-
-        return submissionService.submit(loggedInInfo, request, response, input);
+    /** Goes back to the consultation request; its number is in the form of the cover page. */
+    @PostMapping("/encounter/oscarConsultationRequest/ConsultationFormFaxCancel")
+    @RequiresPrivilege("_con")
+    public String cancel() {
+        return "forward:/encounter/ViewRequest";
     }
 }

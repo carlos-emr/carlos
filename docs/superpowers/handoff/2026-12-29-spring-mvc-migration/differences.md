@@ -285,6 +285,11 @@ Dnew-chart-9. The editors for the institutions and the departments of the consul
 - The departments of an institution are replaced in one transaction that locks the institution first. Links that stay are not written again; before, every link was removed and added in a transaction of its own, an error in between lost the rest, and two administrators at the same time could store a link twice (the table has no key).
 - `ConsultationInstitutionControllerUnitTest`, `InstitutionDepartmentPersisterUnitTest`, `InstitutionPagesJspIntegrationTest`.
 
+Dnew-chart-10. The cover page for the fax of a consultation request sends to `/encounter/oscarConsultationRequest/ConsultationFormFaxQueue` and cancels at `ConsultationFormFaxCancel`. Both answer POST only. The common address `ConsultationFormFax` with `method=queue` or `method=cancel` is gone (404).
+- Cancelling worked by GET as well, and a missing or unknown `method` sent the fax.
+- A failure that the page does not expect leads to the general error page with an incident number. Before, the consultation request opened again with status 500.
+- `ConsultationFaxSubmitControllerUnitTest`, `FaxCoverPageJspIntegrationTest`, `Batch5CharacterizationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

@@ -3,7 +3,7 @@
 // Coverage plan §3.3 consultation-edit-status. User path: Schedule ▸ Consultations ▸ the owned
 // request's row (ViewRequest popup) ▸ status / urgency / appointment date+time / notes ▸ Update;
 // then Current Medications ▸ Import ▸ Active Medications (consultationClinicalData) ▸ "Update
-// And Print Preview"; then "Update And Fax" ▸ fax cover page ▸ Send (ConsultationFormFax).
+// And Print Preview"; then "Update And Fax" ▸ fax cover page ▸ Send (ConsultationFormFaxQueue).
 // Asserts: the consultationRequests row carries the new status, urgency, appointment and notes
 // and each update archived the previous version in consultationRequestsArchive; the list shows
 // the new status; the import fills the textarea from the owned active drug; the preview download
@@ -171,7 +171,7 @@ async function workflow(s) {
     form = await openRequest('consultation-fax');
     await clickAndAwaitReload(form, form.locator('#fax_button'));
     const cover = form.locator('#coverPageForm');
-    h.assert((await cover.getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFax'),
+    h.assert((await cover.getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFaxQueue'),
       'The fax cover page does not post to the address that sends the consultation fax');
     h.assert(await form.locator('#senderFaxAccount option').count() === 0, 'The cover page offers a fax sender account');
     h.assert(await form.locator('#searchProfessionalSpecialist_fax').inputValue() === '613-555-0161',

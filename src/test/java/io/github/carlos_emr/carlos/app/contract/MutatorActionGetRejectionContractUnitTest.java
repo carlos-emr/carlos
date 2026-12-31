@@ -487,16 +487,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormRequestController",
                         "_con",
                         "w"),
-                // execute() renders the consultation PDF and queues per-recipient FaxJobs; it
-                // rejects
-                // GET/HEAD unconditionally after the _con/_fax auth checks (CoverPage.jsp POSTs,
-                // cancel is
-                // a method=cancel body param). Registered explicitly — the encounter package is not
-                // scanned.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmitController",
-                        "_con",
-                        "r"),
                 // Ocean eReferral attach/edit queues patient records for an external service;
                 // rejects
                 // GET/HEAD before auth. Registered explicitly (the encounter package is not
@@ -1467,11 +1457,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // providers
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // encounter slice: ConsultationFaxSubmitController queues PHI faxes; the
-                    // encounter package is
-                    // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
-                    // explicitly.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmitController",
                     // encounter slice: OceanEReferralAttachmentController queues attachments for Ocean eReferral (issue
                     // #3867).
                     "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController",
