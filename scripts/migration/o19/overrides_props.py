@@ -316,11 +316,10 @@ KEYS = {
     "OMD_HRM_PORT": {"d": "dropped-flag", "advisory": "hrm"},
     "OMD_HRM_REMOTE_DIR": {"d": "dropped-flag", "advisory": "hrm"},
     "OMD_HRM_AUTH_KEY_FILENAME": {"d": "dropped-flag", "advisory": "hrm"},
-    # post-upload forward targets: CARLOS still reads TA_FORWARD, but its
-    # default is a page address and a clinic value names an O19 JSP path
-    # CARLOS no longer serves — reported for the operator to re-point in the
-    # CARLOS override, never carried as-is (DOC_FORWARD, EA_FORWORD and
-    # RA_FORWORD have no reader left: the target stands in the code)
+    # post-upload forward targets: a clinic value names an O19 JSP path that
+    # CARLOS no longer serves, and nothing in CARLOS reads the settings any
+    # more (the target stands in the code) - reported to the operator, never
+    # carried as-is (DOC_FORWARD, EA_FORWORD, RA_FORWORD and TA_FORWARD)
     "DOC_FORWARD": {"d": "dropped-flag", "advisory": "misc"},
     "EA_FORWORD": {"d": "dropped-flag", "advisory": "misc"},
     "RA_FORWORD": {"d": "dropped-flag", "advisory": "misc"},

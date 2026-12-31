@@ -18,10 +18,10 @@
  *      renders the code table or its empty-list message.
  *   3. Facility management (FacilityManager): JSTL table column headers from <fmt:message>
  *      keys, and either facility rows with Edit links or the EL-supplied empty message.
- *   4. Add professional contact (demographic/Contact?method=addProContact): the
- *      ${carlos:forJavaScript(param.keyword)} and ${carlos:forHtmlAttribute(param.contactType)}
- *      EL functions carry quotes, an apostrophe, an ampersand and angle brackets into the page
- *      exactly, and inject no markup. (No literal ${...} is sent: the packaged WAF rightly
+ *   4. Add professional contact (demographic/ContactAddProfessional): the
+ *      ${carlos:forHtmlAttribute(...)} EL function carries quotes, an apostrophe, an ampersand and
+ *      angle brackets into the page exactly, in a name and in a request parameter, and injects no
+ *      markup. (No literal ${...} is sent: the packaged WAF rightly
  *      refuses one in a parameter, CRS rule 932130.)
  *
  * Every page must answer 200, render no error page, leave no `${...}` or `#{...}` in its markup
@@ -51,7 +51,7 @@ const UNEVALUATED_TEXT = /\$\{|#\{|\?\?\?[\w.-]+\?\?\?/;
 // attribute, the ampersand that starts an entity, the brackets that start markup and the slash
 // of a closing </script>.
 const KEYWORD = 'EL "6" O\'Brien & Sons <Ltd> A/B';
-const CONTACT_TYPE = 'type "1" & \'x\' <y>';
+const PARENT_FORM = 'form "1" & \'x\' <y>';
 
 /** The text around a match, for a failure message. */
 function excerpt(text, index) {
@@ -160,14 +160,15 @@ async function checkDiseaseRegistry(admin) {
   const codingSystems = await frame.locator('select#codingSystem option').evaluateAll(
     options => options.map(option => option.value).filter(Boolean));
   assert(codingSystems.length > 0, '<c:forEach> over ${codingSystem.codingSystems} listed no coding system');
-  // <c:if test="${radiostatus == '...'}">checked</c:if> must check exactly the status the scriptlet
-  // put in the search form's action, both read from the same session value.
+  // <c:if test="${radiostatus == '...'}">checked</c:if> must check exactly one status, and the search form sends it.
   const checked = await frame.locator('input[name="SearchBy"]').evaluateAll(
     radios => radios.filter(radio => radio.checked).map(radio => radio.value));
-  const formAction = await frame.locator('form', { has: frame.locator('input[name="SearchBy"]') }).getAttribute('action');
-  const status = new URL(formAction, response.url()).searchParams.get('method');
+  const form = frame.locator('form', { has: frame.locator('input[name="SearchBy"]') });
+  const formAction = await form.getAttribute('action');
+  assert(new URL(formAction, response.url()).pathname.endsWith('/report/DxresearchReportSearch'), `the search form goes to ${formAction}`);
+  const status = await form.evaluate(element => new FormData(element).get('SearchBy'));
   assert(checked.length === 1 && checked[0] === status,
-    `<c:if test="\${radiostatus == ...}"> checked ${JSON.stringify(checked)}; the search form says ${status}`);
+    `<c:if test="\${radiostatus == ...}"> checked ${JSON.stringify(checked)}; the search form sends ${status}`);
   // The JSTL code table is always rendered, with its empty-list message below it when no code has
   // been added, and the results table follows it: the page reached the end of both <c:forEach> loops.
   // The JSTL code table renders only with rows; with none, its empty-list message stands alone.
@@ -208,41 +209,37 @@ async function checkClinicalPrograms(context, recorder, config, contextPath) {
 
 async function checkElFunctions(context, recorder, config) {
   const label = 'Add professional contact';
-  const query = new URLSearchParams({ method: 'addProContact', keyword: `${KEYWORD}, Given`, contactType: CONTACT_TYPE });
-  const { page, response } = await openPage(context, recorder, config, label, `/demographic/Contact?${query}`);
+  const query = new URLSearchParams({ keyword: `${KEYWORD}, Given`, parentForm: PARENT_FORM });
+  const { page, response } = await openPage(context, recorder, config, label, `/demographic/ContactAddProfessional?${query}`);
   const body = await response.text();
   await assertRendered(page, response, label);
 
-  // forHtmlAttribute on the keyword: #7212 moved it from an inline script string
-  // (${carlos:forJavaScript(param.keyword)}) to the editor script's data-keyword attribute. The raw
-  // attribute escapes quotes, '&' and '<', and the DOM reads back the exact keyword.
-  const raw = /data-keyword="([^"]*)"/.exec(body);
-  assert(raw, 'The page has no data-keyword attribute from ${carlos:forHtmlAttribute(param.keyword)}');
-  assert(!/['<]|&(?!(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);)/.test(raw[1]),
-    `carlos:forHtmlAttribute left a quote, '<' or a bare '&' in data-keyword: ${raw[1]}`);
-  const keyword = await page.locator('script[data-keyword]').getAttribute('data-keyword');
-  assert(keyword === `${KEYWORD}, Given`,
-    `carlos:forHtmlAttribute does not round-trip the keyword: ${JSON.stringify(keyword)}`);
-  // The editor script splits that value into the name fields, so the browser saw the same value.
-  const lastName = await page.locator('[id="pcontact.lastName"]').inputValue();
-  const firstName = await page.locator('[id="pcontact.firstName"]').inputValue();
+  // The raw attributes escape quotes, '&' and '<', and the DOM reads back the exact values: the keyword as the two
+  // names, and the request parameter in the editor script's data attribute and in the hidden field.
+  const attributes = ['id="lastName"\\s+value', 'data-parent-form', 'name="parentForm" value']
+    .map(name => new RegExp(`${name}="([^"]*)"`).exec(body));
+  assert(attributes.every(Boolean), 'The page lacks the last name or the parentForm parameter');
+  for (const [, raw] of attributes) {
+    assert(!/['<]|&(?!(?:#\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);)/.test(raw),
+      `carlos:forHtmlAttribute left a quote, '<' or a bare '&': ${raw}`);
+  }
+  const lastName = await page.locator('#lastName').inputValue();
+  const firstName = await page.locator('#firstName').inputValue();
   assert(lastName === KEYWORD && firstName === 'Given',
     `The keyword reached the name fields as ${JSON.stringify([lastName, firstName])}`);
-
-  // forHtmlAttribute: the hidden field carries the exact value and no markup escaped the attribute.
-  const contactType = await page.locator('input#contactType').inputValue();
-  assert(contactType === CONTACT_TYPE,
-    `carlos:forHtmlAttribute does not round-trip contactType: ${JSON.stringify(contactType)}`);
+  const parentForm = [await page.locator('script[data-parent-form]').getAttribute('data-parent-form'),
+    await page.locator('input[name="parentForm"]').inputValue()];
+  assert(parentForm.every(value => value === PARENT_FORM),
+    `carlos:forHtmlAttribute does not round-trip parentForm: ${JSON.stringify(parentForm)}`);
   assert(await page.locator('Ltd, y').count() === 0, 'A parameter value was rendered as markup');
-  console.log(`  ${label}: carlos:forHtmlAttribute round-trips ${JSON.stringify(KEYWORD)} and contactType`);
+  console.log(`  ${label}: carlos:forHtmlAttribute round-trips ${JSON.stringify(KEYWORD)} and parentForm`);
   await page.close();
 
   // The work-phone base follows the contact type: a specialist (3) joins its phone fields to
-  // pcontact.workPhone, a professional contact (2) does not. A non-numeric type above must not
-  // break that comparison (it made EL throw and the page answer 500, #7425).
-  for (const [type, base] of [['3', 'pcontact.workPhone'], ['2', '']]) {
-    const typed = new URLSearchParams({ method: 'addProContact', keyword: KEYWORD, contactType: type });
-    const opened = await openPage(context, recorder, config, `${label} (type ${type})`, `/demographic/Contact?${typed}`);
+  // workPhone, a professional contact (2) does not.
+  for (const [type, base] of [['3', 'workPhone'], ['2', '']]) {
+    const typed = new URLSearchParams({ keyword: KEYWORD, contactType: type });
+    const opened = await openPage(context, recorder, config, `${label} (type ${type})`, `/demographic/ContactAddProfessional?${typed}`);
     await assertRendered(opened.page, opened.response, `${label} (type ${type})`);
     const joined = await opened.page.locator('[data-carlos-phone-joined-base]').first().getAttribute('data-carlos-phone-joined-base');
     assert(joined === base, `contactType ${type} gave the phone fields the base ${JSON.stringify(joined)}, not ${JSON.stringify(base)}`);
@@ -271,4 +268,4 @@ async function main() {
 }
 
 if (require.main === module) runCheck({ name: 'el-jstl-pages', run: main });
-module.exports = { main, unevaluatedSource, unevaluatedMarkup, KEYWORD, CONTACT_TYPE };
+module.exports = { main, unevaluatedSource, unevaluatedMarkup, KEYWORD, PARENT_FORM };

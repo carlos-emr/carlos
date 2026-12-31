@@ -81,7 +81,7 @@ async function workflow(s) {
   await s.step(STEP.open, async () => {
     const statusPage = await bc.openBillStatus(s, ui);
     await bc.reportBillStatus(statusPage, ui, { status: 'P' });
-    const link = statusPage.locator(`a[href*="billingView?billing_no=${billingNo}&receipt=yes"]`);
+    const link = statusPage.locator(`a[href*="billingViewReceipt?billing_no=${billingNo}"]`);
     h.assert(await link.count() === 1, 'Bill Status did not list the owned private bill with its invoice link');
     receipt = await s.popup(statusPage, link, 'bc-receipt');
     await receipt.waitForLoadState('domcontentloaded');

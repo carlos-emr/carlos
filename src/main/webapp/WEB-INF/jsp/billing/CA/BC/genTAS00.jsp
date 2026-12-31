@@ -103,18 +103,16 @@
     String nowDate = String.valueOf(curYear) + "/" + String.valueOf(curMonth) + "/" + String.valueOf(curDay);
 %>
 
-<% String raNo = "", flag = "", plast = "", pfirst = "", pohipno = "", proNo = "";
+<% String raNo = "", plast = "", pfirst = "", pohipno = "", proNo = "";
     String filepath = "", filename = "", header = "", headerCount = "", total = "", paymentdate = "", payable = "", totalStatus = "", deposit = ""; //request.getParameter("filename");
     String transactiontype = "", providerno = "", specialty = "", account = "", patient_last = "", patient_first = "", provincecode = "", hin = "", ver = "", billtype = "", location = "";
     String servicedate = "", serviceno = "", servicecode = "", amountsubmit = "", amountpay = "", amountpaysign = "", explain = "", error = "";
     String proFirst = "", proLast = "", demoFirst = "", demoLast = "", apptDate = "", apptTime = "", checkAccount = "";
 
 
-    proNo = request.getParameter("proNo");
-    raNo = request.getParameter("rano");
-    if (raNo.compareTo("") == 0 || raNo == null) {
-        flag = "0";
-    } else { %>
+    proNo = (String) request.getAttribute("proNo");
+    raNo = String.valueOf(request.getAttribute("rano"));
+%>
 <table border="0" cellspacing="0" cellpadding="0" width="100%">
     <tr bgcolor="#333333">
         <th align='CENTRE'>
@@ -142,7 +140,7 @@
 </table>
 
 
-<% if (proNo.compareTo("") == 0 || proNo.compareTo("all") == 0 || proNo == null) {
+<% if (proNo.isEmpty() || proNo.equals("all")) {
     proNo = "%";
 }%>
 <table width="100%" border="1" cellspacing="0" cellpadding="0"
@@ -239,9 +237,7 @@
             </td>
         </tr>
             <% }
-       
-            
-      }%>
+            %>
 
 
 </table>

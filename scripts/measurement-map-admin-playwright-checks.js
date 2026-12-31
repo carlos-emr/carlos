@@ -130,7 +130,7 @@ async function workflow(s) {
 
   await s.step('Add New Loinc Code stores two owned codes and refuses a duplicate', async () => {
     const view = await open('View Mapping', 'view-mapping');
-    await landOn(view, 'ViewAddMeasurementMap2', () => view.getByRole('link', {name: 'map', exact: true}).first().click());
+    await landOn(view, 'ViewAddMeasurementMap', () => view.getByRole('link', {name: 'map', exact: true}).first().click());
     await addLoinc(view, first, 'success');
     await addLoinc(view, second, 'success');
     h.assert(JSON.stringify(mapRows()) === JSON.stringify(codes.map(c => [c.loinc, c.loinc, c.name, 'PATHL7'])),
@@ -145,7 +145,7 @@ async function workflow(s) {
     const row = codeRow(view, first.loinc);
     h.assert(await row.count() === 1, 'View Mapping does not list the owned code exactly once');
     h.assert(await row.getByText(first.name, {exact: true}).count() === 1, 'View Mapping does not describe the owned code');
-    await landOn(view, 'ViewAddMeasurementMap2', () => row.getByRole('link', {name: 'map', exact: true}).click());
+    await landOn(view, 'ViewAddMeasurementMap', () => row.getByRole('link', {name: 'map', exact: true}).click());
     h.assert((await view.locator('input[name="loinc_code"]').inputValue()) === first.loinc, 'The map page targets another code');
     await view.locator('select[name="identifier"]').selectOption(`${type},FLOWSHEET,${display}`);
     const dialogs = await h.withExpectedDialogs(view, () => landOn(view, 'AddMeasurementMap',

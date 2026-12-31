@@ -1,41 +1,26 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.demographic;
 
-import java.util.Date;
 import java.util.List;
-import java.util.Set;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.model.CustomFilter;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.web.BillingONReviewController;
+import io.github.carlos_emr.carlos.commn.web.BillingPatientLookupController;
 import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSettingController;
 import io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistoryController;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
-import io.github.carlos_emr.carlos.log.LogActionTestHooks;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.model.security.Secobjprivilege;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.tickler.dto.TicklerCommentDTO;
-import io.github.carlos_emr.carlos.tickler.dto.TicklerListDTO;
-import io.github.carlos_emr.carlos.tickler.gate.ViewAddTicklerController;
-import io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import static org.assertj.core.api.Assertions.*;
@@ -46,7 +31,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 @Tag("unit") @Tag("security")
 class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
-    enum Route { BILLING, ENROLLMENT, LABEL, TICKLER_FORM }
+    enum Route { BILLING, ENROLLMENT, LABEL }
     private SecurityInfoManager security;
     private DemographicDao demographics;
     private TicklerManager ticklers;
@@ -73,10 +58,10 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     }
     @AfterEach void closeStatics(){sessions.close();}
     private String execute(Route route)throws Exception{return switch(route){
-        case BILLING->newController(BillingONReviewController.class).getDemographic(request, response);
+        case BILLING->{var lookup=new BillingPatientLookupController(demographics,security);
+            DeclaredRights.check(lookup,"patient",security,request);lookup.patient(request,user,response);yield PageSupport.NONE;}
         case ENROLLMENT->PageRequests.answer(newController(ViewEnrollmentHistoryController.class), "execute", security, request, response);
-        case LABEL->PageRequests.answer(newController(ViewDemographicLabelPrintSettingController.class), "execute", security, request, response);
-        case TICKLER_FORM->PageRequests.answer(newController(ViewAddTicklerController.class), "execute", security, request, response);};}
+        case LABEL->PageRequests.answer(newController(ViewDemographicLabelPrintSettingController.class), "execute", security, request, response);};}
     private void selected(String patient){request.setParameter("demographicNo",patient);request.setParameter("demographic_no",patient);}
     private void locks(){when(security.isAllowedAccessToPatientRecord(user,7)).thenReturn(false);
         when(security.getSecurityObjects(user)).thenReturn(List.of(new Secobjprivilege("doctor","_eChart$7","|o|",0,"999998")));}
@@ -116,97 +101,6 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     void overflowingPatientCannotReachTheDataLookupOrView(Route route)throws Exception{
         selected("2147483648");assertThat(execute(route)).isEqualTo(PageSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(demographics);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
-    }
-    @Test void blankNativeTicklerAddStillOpensWithoutInventingAPatient()throws Exception{
-        request.removeParameter("demographicNo");request.removeParameter("demographic_no");
-        assertThat(newController(ViewAddTicklerController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
-    }
-    @ParameterizedTest @ValueSource(strings={"","0"})
-    void neutralNativeTicklerSelectionRetainsTheEmptyForm(String selection)throws Exception{
-        selected(selection);assertThat(newController(ViewAddTicklerController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-        verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());verifyNoInteractions(demographics,ticklers);
-    }
-    @ParameterizedTest @ValueSource(strings={"2147483648","-1","bad"})
-    void invalidTicklerListIdentityIs400BeforeAnyDataRead(String selection)throws Exception{
-        selected(selection);newController(TicklerListController.class).execute(request, response);assertThat(response.getStatus()).isEqualTo(400);
-        verifyNoInteractions(ticklers,attachments);verify(security,never()).isAllowedAccessToPatientRecord(any(),anyInt());
-    }
-    @Test void lockedExplicitTicklerListFailsBeforeCountsOrDtoAndCommentLoading()throws Exception{
-        locks();assertThat(newController(TicklerListController.class).execute(request, response)).isNull();assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getContentAsString()).doesNotContain("FAKE");verifyNoInteractions(ticklers,attachments);
-    }
-    @Test void allClientsSetsServerExclusionsBeforeCountsAndHidesAnyStaleDeniedDto()throws Exception{
-        locks();request.removeParameter("demographic_no");request.setParameter("demographicNo","All Clients");
-        TicklerListDTO hidden=new TicklerListDTO();hidden.setId(71);hidden.setDemographicNo(7);hidden.setMessage("FAKE-LOCKED-TICKLER");
-        hidden.setComments(List.of(new TicklerCommentDTO(72,71,"FAKE-LOCKED-COMMENT",new Date(),"Hidden","Provider")));
-        TicklerListDTO open=new TicklerListDTO();open.setId(81);open.setDemographicNo(8);open.setMessage("FAKE-OPEN-TICKLER");
-        open.setDemographicLastName("FAKE-OPEN-NAME");
-        TicklerListDTO unassigned=new TicklerListDTO();unassigned.setId(91);unassigned.setMessage("FAKE-UNASSIGNED-TICKLER");
-        when(ticklers.getNumTicklers(eq(user),any(CustomFilter.class))).thenAnswer(c->{
-            assertThat(((CustomFilter)c.getArgument(1)).getExcludedDemographicNos()).containsExactly(7);return 2;});
-        when(ticklers.getTicklerDTOs(eq(user),any(CustomFilter.class),eq(0),eq(25))).thenAnswer(c->{
-            assertThat(((CustomFilter)c.getArgument(1)).getExcludedDemographicNos()).containsExactly(7);return List.of(hidden,open,unassigned);});
-        OscarLogDao dao = executeTicklerListWithAudit();
-        assertThat(response.getStatus()).isEqualTo(200);
-        verify(dao).persist(argThat((OscarLog page) -> "TicklerList2Action".equals(page.getAction())
-                && "draw=1,start=0,length=25,total=2".equals(page.getData())));
-        ArgumentCaptor<List<OscarLog>> batch = ArgumentCaptor.captor();
-        verify(dao).persistBatch(batch.capture());
-        assertThat(batch.getValue()).extracting(OscarLog::getContentId, OscarLog::getDemographicId)
-                .containsExactly(tuple("81", 8), tuple("91", null));
-        assertThat(batch.getValue()).allSatisfy(read -> {
-            assertThat(read.getAction()).isEqualTo("read");
-            assertThat(read.getContent()).isEqualTo("tickler");
-            assertThat(read.getProviderNo()).isEqualTo("999998");
-            assertThat(read.getSecurityId()).isEqualTo(42);
-            assertThat(read.getCreated()).isNotNull();
-            assertThat(read.getData()).isNull();
-        });
-        verifyNoMoreInteractions(dao);
-        JsonNode result=new ObjectMapper().readTree(response.getContentAsString());
-        assertThat(result.get("recordsTotal").asInt()).isEqualTo(2);assertThat(result.get("data").size()).isEqualTo(2);
-        assertThat(result.get("data").get(1).get("message").asText()).isEqualTo("FAKE-UNASSIGNED-TICKLER");
-        assertThat(result.get("data").get(1).get("demographicNo").isNull()).isTrue();
-        assertThat(result.get("data").get(0).get("message").asText()).isEqualTo("FAKE-OPEN-TICKLER");
-        assertThat(response.getContentAsString()).doesNotContain("FAKE-LOCKED-TICKLER","FAKE-LOCKED-COMMENT");
-        verifyNoInteractions(attachments);
-    }
-    private OscarLogDao executeTicklerListWithAudit() throws Exception {
-        // Exercise the real entry builder and batch writer against a test DAO.
-        logActionMock.close();
-        logActionMock = null;
-        var dao = mock(OscarLogDao.class);
-        when(user.getLoggedInProvider()).thenReturn(mock(Provider.class));
-        var login = mock(Security.class);
-        when(login.getSecurityNo()).thenReturn(42);
-        when(user.getLoggedInSecurity()).thenReturn(login);
-        LogActionTestHooks.useOscarLogDao(dao);
-        try {
-            newController(TicklerListController.class).execute(request, response);
-        } finally {
-            LogActionTestHooks.useOscarLogDao(null);
-        }
-        return dao;
-    }
-
-    @Test
-    void shouldReadOnlyCounts_whenPageLengthIsZero() throws Exception {
-        request.setParameter("length", "0");
-        when(ticklers.getNumTicklers(eq(user), any(CustomFilter.class))).thenReturn(3);
-        OscarLogDao dao = executeTicklerListWithAudit();
-        JsonNode result = new ObjectMapper().readTree(response.getContentAsString());
-        assertThat(result.get("recordsTotal").asInt()).isEqualTo(3);
-        assertThat(result.get("data").size()).isZero();
-        verify(ticklers, never()).getTicklerDTOs(any(), any(), anyInt(), anyInt());
-        verify(dao).persist(argThat((OscarLog page) -> "TicklerList2Action".equals(page.getAction())));
-        verifyNoMoreInteractions(dao);
-    }
-
-    @Test void missingTicklerSessionIsRefusedWithoutAnyDataReads()throws Exception{
-        sessions.when(()->LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-        assertThatThrownBy(()->PageRequests.answer(newController(TicklerListController.class), "execute", security, request, response)).isInstanceOf(SecurityException.class);
-        verifyNoInteractions(ticklers,attachments,security);
     }
     @Test void forwardedNativeTicklerJspPreflightsBeforeReadingAnyPatient()throws Exception{
         String jsp=java.nio.file.Files.readString(java.nio.file.Path.of(System.getProperty("user.dir"),

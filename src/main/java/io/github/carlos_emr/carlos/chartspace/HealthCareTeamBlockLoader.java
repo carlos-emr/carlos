@@ -35,8 +35,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -139,14 +137,13 @@ public class HealthCareTeamBlockLoader implements ChartSpaceBlockLoader {
             return "";
         }
         if (careTeam) {
-            return contact.getId() == null ? "" : "/demographic/Contact?method=editHealthCareTeam&contactId=" + contact.getId()
-                    + "&role=" + URLEncoder.encode(contact.getRole() == null ? "" : contact.getRole(), StandardCharsets.UTF_8);
+            return contact.getId() == null ? "" : "/demographic/ContactEditTeamMember?id=" + contact.getId();
         }
         Integer id = parse(contact.getContactId());
         if (id == null) {
             return "";
         }
-        return type == DemographicContact.TYPE_CONTACT ? "/demographic/Contact?method=editProContact&pcontact.id=" + id
+        return type == DemographicContact.TYPE_CONTACT ? "/demographic/ContactEditProfessional?id=" + id
                 : type == DemographicContact.TYPE_PROFESSIONALSPECIALIST ? "/encounter/EditSpecialists?specId=" + id : "";
     }
 

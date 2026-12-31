@@ -12,28 +12,26 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
-import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
-import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
-import io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated;
-import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService;
-import io.github.carlos_emr.carlos.commn.service.FlowSheetCustomizationService.CascadeCheckResult;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
-import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.util.Hashtable;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,203 +42,310 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
-import org.mockito.Mock;
 import org.mockito.MockedConstruction;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.ArgumentMatchers.nullable;
-import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registered;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
+import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.Recommendation;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /**
- * HTTP method and privilege contract tests for flowsheet customization writes.
- *
- * @since 2026-05-05
+ * The changes of the flowsheet editor: who may make them, for whom they apply, and what the editor shows next.
  */
-@DisplayName("FlowSheetCustomController - HTTP method and privilege contract tests")
-@Tag("integration")
+@DisplayName("The changes of the flowsheet editor")
+@Tag("unit")
 @Tag("clinical")
-class FlowSheetCustomControllerTest extends CarlosWebTestBase {
+class FlowSheetCustomControllerTest extends CarlosUnitTestBase {
 
-    @Mock
-    private FlowSheetCustomizationService mockFlowSheetCustomizationService;
-    @Mock
-    private FlowSheetCustomizationDao mockFlowSheetCustomizationDao;
-    @Mock
-    private FlowSheetUserCreatedDao mockFlowSheetUserCreatedDao;
+    private static final String CHANGE = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustom";
+    private static final String EDITOR = "/carlos/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor?flowsheet=tracker";
+    private static final String REFUSED = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
+    private static final Map<String, String> WEIGHT = Map.of("measurement", "WT", "measurement_type", "WT",
+            "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "Weight");
+
+    private final MeasurementTemplateFlowSheetConfig templates = mock(MeasurementTemplateFlowSheetConfig.class);
+    private FlowSheetCustomizationDao stored;
+    private SecurityInfoManager security;
+    private PageServletFixture pages;
+    private MockHttpServletRequest request;
     private MockedConstruction<EctMeasurementTypeBeanHandler> measurementTypes;
+    private MockedStatic<MeasurementTemplateFlowSheetConfig> templateLookup;
 
     @BeforeEach
-    void setUpAction() {
+    void prepare() {
+        stored = createAndRegisterMock(FlowSheetCustomizationDao.class);
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        allow("_flowsheet");
+        allow("_demographic");
+        lenient().when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
         // The clinic's measurement type table: weight is the only type it defines.
         measurementTypes = mockConstruction(EctMeasurementTypeBeanHandler.class, (types, context) ->
                 when(types.getMeasurementType("WT"))
                         .thenReturn(new EctMeasurementTypesBean(1, "WT", "Weight", "Weight", "in kg", "1")));
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
-                .thenReturn(false);
-        replaceSpringUtilsBean(FlowSheetCustomizationService.class, mockFlowSheetCustomizationService);
-        replaceSpringUtilsBean(FlowSheetCustomizationDao.class, mockFlowSheetCustomizationDao);
-        replaceSpringUtilsBean(FlowSheetUserCreatedDao.class, mockFlowSheetUserCreatedDao);
-        mockRequest.setMethod("POST");
-        mockSession.setAttribute("user", "999998");
-        when(mockFlowSheetCustomizationService.checkCascadingBlocked(
-                anyString(), anyString(), anyString(), nullable(String.class), anyString()))
-                .thenReturn(CascadeCheckResult.allowed());
+        templateLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+        templateLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(templates);
+        lenient().when(templates.getFlowSheet(eq("tracker"), any(), any())).thenReturn(new MeasurementFlowSheet());
+        lenient().when(templates.getItemFromObject(any())).thenCallRealMethod();
+        lenient().when(templates.getItemFromString(anyString())).thenCallRealMethod();
+        pages = PageServletFixture.withRegisteredMocks(FlowSheetCustomController.class);
     }
 
     @AfterEach
-    void closeMeasurementTypes() {
+    void release() {
+        pages.close();
+        templateLookup.close();
         measurementTypes.close();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "FAKE_REMOVED"})
-    void shouldRefuseMeasurement_whenItsTypeDoesNotExist(String measurement) throws Exception {
-        // "0" was the value of the "choose" entry in the editor's own list.
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        addRequestParameters(Map.of("method", "save", "flowsheet", "synthetic", "measurement", measurement,
-                "display_name", "", "guideline", "", "graphable", "yes", "value_name", ""));
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
-        when(config.getItemFromObject(any())).thenCallRealMethod();
+    private void allow(String object) {
+        lenient().when(security.hasPrivilege(any(), eq(object), eq("w"), any())).thenReturn(true);
+    }
 
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.ERROR);
+    private MockHttpServletResponse send(String verb, String change, Map<String, String> values) throws Exception {
+        request = pages.signedIn(verb, CHANGE + change);
+        request.setParameter("flowsheet", "tracker");
+        request.setParameter("measurement", "WT");
+        values.forEach(request::setParameter);
+        return pages.send(request);
+    }
+
+    private MockHttpServletResponse send(String change, String... namesAndValues) throws Exception {
+        Map<String, String> values = new Hashtable<>();
+        if (change.startsWith("Add") || change.startsWith("Update")) {
+            values.putAll(WEIGHT);
+        }
+        for (int i = 0; i < namesAndValues.length; i += 2) {
+            values.put(namesAndValues[i], namesAndValues[i + 1]);
+        }
+        return send("POST", change, values);
+    }
+
+    private void assertRefused(MockHttpServletResponse response, String message) {
+        assertThat(response.getForwardedUrl()).isEqualTo(REFUSED);
+        assertThat(request.getAttribute("errorMessage")).isEqualTo(message);
+        verifyNothingStored();
+    }
+
+    private void verifyNothingStored() {
+        verify(stored, never()).persist(any());
+        verify(stored, never()).merge(any());
+        verify(stored, never()).remove(any(Object.class));
+    }
+
+    private FlowSheetCustomization added() {
+        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
+        verify(stored).persist(saved.capture());
+        return saved.getValue();
+    }
+
+    private static FlowSheetCustomization row(int id, String action, String provider, String patient) {
+        FlowSheetCustomization row = new FlowSheetCustomization();
+        row.setId(id);
+        row.setFlowsheet("tracker");
+        row.setMeasurement("WT");
+        row.setAction(action);
+        row.setProviderNo(provider);
+        row.setDemographicNo(patient);
+        return row;
+    }
+
+    // ---- Who may change a flowsheet ----
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AddMeasurement", "UpdateMeasurement", "HideMeasurement", "RestoreMeasurement", "RevertMeasurement",
+            "RemoveChange"})
+    void shouldRefuseTheChange_withoutOneOfTheRights(String change) throws Exception {
+        for (String missing : List.of("_flowsheet", "_demographic")) {
+            allow("_flowsheet");
+            allow("_demographic");
+            when(security.hasPrivilege(any(), eq(missing), anyString(), any())).thenReturn(false);
+
+            assertThat(send(change, "id", "7").getStatus()).as(missing).isEqualTo(403);
+        }
+        for (String verb : List.of("GET", "HEAD", "PUT")) {
+            assertThat(send(verb, change, WEIGHT).getStatus()).as(verb).isEqualTo(405);
         }
 
-        assertThat(mockRequest.getAttribute("errorMessage"))
-                .isEqualTo("Choose a measurement from the list to add it to the flowsheet.");
-        verify(mockFlowSheetCustomizationDao, never()).persist(any());
+        verifyNoInteractions(stored);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AddMeasurement", "UpdateMeasurement", "HideMeasurement", "RestoreMeasurement", "RevertMeasurement",
+            "RemoveChange"})
+    void shouldRefuseTheChange_whenThePatientsRecordIsClosedToTheUser(String change) throws Exception {
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), eq("42"))).thenReturn(false);
+        assertThat(send(change, "demographic", "42", "id", "7").getStatus()).isEqualTo(403);
+
+        allow("_demographic");
+        when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
+        assertThat(send(change, "demographic", "42", "id", "7").getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(stored);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AddMeasurement", "UpdateMeasurement", "HideMeasurement", "RestoreMeasurement", "RevertMeasurement",
+            "RemoveChange"})
+    void shouldRefuseTheChange_forTheClinicWithoutTheRightToAdminister(String change) throws Exception {
+        assertThat(send(change, "scope", "clinic", "id", "7").getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(stored);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AddMeasurement", "UpdateMeasurement", "RemoveChange"})
+    void shouldRefuseAChangeForTheClinic_whenItNamesAPatientWhoseRecordIsClosed(String change) throws Exception {
+        allow("_admin");
+        when(security.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
+
+        assertThat(send(change, "demographic", "42", "scope", "clinic", "id", "7").getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(stored);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,", "0,clinic", "'',", "42,clinic"})
+    void shouldAskTheGeneralRight_whenTheChangeIsNotForOnePatient(String demographic, String scope) throws Exception {
+        // The evaluator refuses "0", which is no patient; only the question without a patient is granted.
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), any())).thenReturn(false);
+        when(security.hasPrivilege(any(), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
+        allow("_admin");
+
+        MockHttpServletResponse response = scope == null ? send("HideMeasurement", "demographic", demographic)
+                : send("HideMeasurement", "demographic", demographic, "scope", scope);
+
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(added().getDemographicNo()).isEqualTo("0");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"HideMeasurement,demographic,abc", "RemoveChange,id,abc", "RemoveChange,id,''", "AddMeasurement,count,abc",
+            "AddMeasurement,count,-1", "AddMeasurement,count,2", "HideMeasurement,measurement,' '",
+            "RestoreMeasurement,measurement,''", "RevertMeasurement,measurement,''", "RestoreMeasurement,flowsheet,''"})
+    void shouldAnswer400_whenAValueCannotBeUsed(String change, String field, String value) throws Exception {
+        assertThat(send(change, field, value).getStatus()).isEqualTo(400);
+
+        verifyNothingStored();
+    }
+
+    // ---- What is stored, and for whom ----
+
+    @ParameterizedTest
+    @CsvSource({"AddMeasurement,add,", "UpdateMeasurement,update,WT", "HideMeasurement,delete,WT"})
+    void shouldStoreTheChange_forTheClinicTheProviderOrThePatient(String change, String action, String measurement) throws Exception {
+        allow("_admin");
+
+        assertThat(send(change).getRedirectedUrl()).isEqualTo(EDITOR);
+        assertThat(send(change, "scope", "clinic").getRedirectedUrl()).isEqualTo(EDITOR + "&scope=clinic");
+        assertThat(send(change, "demographic", "42", "htracker", "slim", "appointmentNo", "501").getRedirectedUrl())
+                .isEqualTo(EDITOR + "&demographic=42&htracker=slim&appointmentNo=501");
+
+        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
+        verify(stored, times(3)).persist(saved.capture());
+        assertThat(saved.getAllValues()).allSatisfy(row -> {
+            assertThat(row.getFlowsheet()).isEqualTo("tracker");
+            assertThat(row.getAction()).isEqualTo(action);
+            assertThat(row.getMeasurement()).isEqualTo(measurement);
+        });
+        assertThat(saved.getAllValues()).extracting(FlowSheetCustomization::getProviderNo).containsExactly("999998", "", "999998");
+        assertThat(saved.getAllValues()).extracting(FlowSheetCustomization::getDemographicNo).containsExactly("0", "0", "42");
     }
 
     @Test
-    void shouldAddMeasurement_toFlowsheetKnownOnlyToThePatientsChart() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), any()))
-                .thenReturn(true);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        addRequestParameters(Map.of("method", "save", "flowsheet", "fpat", "measurement", "WT", "count", "1",
-                "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "", "demographic", "42"));
+    void shouldAddTheMeasurement_toAFlowsheetKnownOnlyInThePatientsChart() throws Exception {
         var sheet = new MeasurementFlowSheet();
-        for (String type : new String[]{"BP", "HR"}) {
+        for (String type : List.of("BP", "HR")) {
             sheet.addListItem(new FlowSheetItem(new Hashtable<>(Map.of("measurement_type", type, "display_name", type))));
         }
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet("fpat", "999998", 42)).thenReturn(sheet);
-        when(config.getItemFromObject(any())).thenCallRealMethod();
+        when(templates.getFlowSheet("fpat", "999998", 42)).thenReturn(sheet);
 
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.SUCCESS);
-        }
+        send("AddMeasurement", "flowsheet", "fpat", "count", "1", "demographic", "42");
 
-        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
-        verify(mockFlowSheetCustomizationDao).persist(saved.capture());
-        assertThat(saved.getValue().getMeasurement()).as("the row it goes after").isEqualTo("HR");
-        assertThat(saved.getValue().getDemographicNo()).isEqualTo("42");
-    }
-
-    @Test
-    void shouldCheckTheStoredChartBeforeArchivingAPatientCustomization() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
-                .thenReturn(true);
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        addRequestParameters(Map.of("method", "archiveMod", "flowsheet", "synthetic", "id", "7",
-                "scope", "patient", "demographic", "42"));
-        var row = new FlowSheetCustomization();
-        row.setFlowsheet("synthetic");
-        row.setProviderNo("999998");
-        row.setDemographicNo("42");
-        when(mockFlowSheetCustomizationDao.getFlowSheetCustomization(7)).thenReturn(row);
-        when(mockFlowSheetCustomizationService.checkCanArchive(row, "patient", "999998", "42"))
-                .thenReturn(CascadeCheckResult.allowed());
-        when(mockFlowSheetCustomizationService.getScopeLevelName(row)).thenReturn("patient");
-        var action = newController(FlowSheetCustomController.class);
-        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () -> action.archiveMod(mockRequest));
-        verify(mockFlowSheetCustomizationDao, never()).merge(any());
-        org.junit.jupiter.api.Assertions.assertThrows(SecurityException.class, () -> action.revertUpdate(mockRequest));
-        verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations("synthetic", "42");
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 42)).thenReturn(true);
-        assertThat(action.archiveMod(mockRequest)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockFlowSheetCustomizationDao).merge(row);
+        assertThat(added().getMeasurement()).as("the row it goes after").isEqualTo("HR");
+        assertThat(added().getDemographicNo()).isEqualTo("42");
+        assertThat(added().getCreateDate()).isNotNull();
     }
 
     @ParameterizedTest
-    @CsvSource({"save,monthrange,invalid range", "update,target,invalid range", "update,target,''", "update,recommendation,''"})
-    void shouldRefuseInvalidRule_beforeStoringCustomization(String method, String rule, String value) throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        String measurementParam = "save".equals(method) ? "measurement" : "measurement_type";
-        addRequestParameters(Map.of("method", method, "flowsheet", "synthetic", measurementParam, "WT",
-                "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "Weight"));
-        switch (rule) {
-            case "monthrange" -> addRequestParameters(Map.of("monthrange1", value, "strength1", "warning", "text1", "Review weight"));
-            case "target" -> addRequestParameters(Map.of("updater", "1", "col1", "HIGH", "targettype1c1", "getDataAsDouble",
-                    "targetvalue1c1", value));
-            case "recommendation" -> addRequestParameters(Map.of("updater", "1", "strength1", "warning", "text1", "Review weight",
-                    "type1c1", "monthrange", "param1c1", "WT", "value1c1", value));
-            default -> throw new AssertionError(rule);
-        }
+    @CsvSource({"HideMeasurement,hide", "RestoreMeasurement,restore"})
+    void shouldRefuseTheChange_whenTheClinicHidTheMeasurement(String change, String word) throws Exception {
+        when(stored.findHigherLevelCustomization("tracker", "WT", FlowSheetCustomization.DELETE, "999998", "42"))
+                .thenReturn(row(3, FlowSheetCustomization.DELETE, "", "0"));
 
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.ERROR);
-        }
-
-        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Invalid rule definition.");
-        verify(mockFlowSheetCustomizationDao, never()).persist(any());
+        assertRefused(send(change, "demographic", "42"), "Cannot " + word + " measurement: blocked at clinic level");
     }
 
     @Test
-    void shouldKeepValueFreeConditions_whenOtherEditorRowsAreBlank() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        addRequestParameters(Map.of("method", "update", "updater", "1", "flowsheet", "synthetic",
-                "measurement_type", "WT", "display_name", "Weight", "guideline", "", "graphable", "yes",
-                "value_name", "Weight"));
-        addRequestParameters(Map.of("strength1", "warning", "text1", "Review weight",
+    void shouldRefuseToAdd_whatTheClinicHasAdded() throws Exception {
+        FlowSheetCustomization clinic = row(3, FlowSheetCustomization.ADD, "", "0");
+        clinic.setMeasurement("BP");
+        clinic.setPayload("<item measurement_type=\"WT\"/>");
+        when(stored.getFlowSheetCustomizations("tracker", "999998")).thenReturn(List.of(clinic));
+
+        assertRefused(send("AddMeasurement", "demographic", "42"), "Cannot add measurement: blocked at clinic level");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"AddMeasurement", "UpdateMeasurement", "HideMeasurement"})
+    void shouldAnswer404_whenThereIsNoSuchFlowsheet(String change) throws Exception {
+        assertThat(send(change, "flowsheet", "Synthetic template").getStatus()).isEqualTo(404);
+
+        request = pages.signedIn("POST", CHANGE + change);
+        WEIGHT.forEach(request::setParameter);
+        assertThat(pages.send(request).getStatus()).as("no flowsheet named").isEqualTo(404);
+        verifyNothingStored();
+    }
+
+    // ---- The rules of a measurement ----
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "FAKE_REMOVED"})
+    void shouldRefuseTheMeasurement_whenItsTypeDoesNotExist(String measurement) throws Exception {
+        // "0" was the value of the "choose" entry in the editor's own list.
+        assertRefused(send("AddMeasurement", "measurement", measurement),
+                "Choose a measurement from the list to add it to the flowsheet.");
+    }
+
+    @Test
+    void shouldRefuseToAdd_whenNoMeasurementIsNamed() throws Exception {
+        assertRefused(send("AddMeasurement", "measurement", ""), "Measurement is required to save a flowsheet customization.");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"AddMeasurement,monthrange,invalid range", "UpdateMeasurement,target,invalid range", "UpdateMeasurement,target,''",
+            "UpdateMeasurement,recommendation,''"})
+    void shouldRefuseTheRule_whenItCannotBeRead(String change, String rule, String value) throws Exception {
+        MockHttpServletResponse response = switch (rule) {
+            case "monthrange" -> send(change, "monthrange1", value, "strength1", "warning", "text1", "Review weight");
+            case "target" -> send(change, "col1", "HIGH", "targettype1c1", "getDataAsDouble", "targetvalue1c1", value);
+            default -> send(change, "strength1", "warning", "text1", "Review weight",
+                    "type1c1", "monthrange", "param1c1", "WT", "value1c1", value);
+        };
+
+        assertRefused(response, "Invalid rule definition.");
+    }
+
+    @Test
+    void shouldKeepConditionsWithoutAValue_whenOtherRowsOfTheEditorAreBlank() throws Exception {
+        send("UpdateMeasurement", "strength1", "warning", "text1", "Review weight",
                 "type1c1", "monthrange", "param1c1", "", "value1c1", "",
-                "type1c2", "monthrange", "param1c2", "WT", "value1c2", "3 - 6"));
-        addRequestParameters(Map.of("type1c3", "lastValueAsInt", "type1c4", "isMale",
+                "type1c2", "monthrange", "param1c2", "WT", "value1c2", "3 - 6",
+                "type1c3", "lastValueAsInt", "type1c4", "isMale",
                 "col1", "HIGH", "targettype1c1", "isMale", "targetvalue1c1", "",
-                "col2", "LOW", "targettype2c1", "isFemale"));
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
-        when(config.getItemFromObject(any())).thenCallRealMethod();
-        when(config.getItemFromString(anyString())).thenCallRealMethod();
+                "col2", "LOW", "targettype2c1", "isFemale");
 
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
-        verify(mockFlowSheetCustomizationDao).persist(saved.capture());
-        assertThat(saved.getValue().getAction()).isEqualTo(FlowSheetCustomization.UPDATE);
-        var reloaded = config.getItemFromString(saved.getValue().getPayload());
+        var reloaded = templates.getItemFromString(added().getPayload());
         assertThat(reloaded.getRecommendations()).singleElement().satisfies(rule -> {
             assertThat(rule.getText()).isEqualTo("Review weight");
             assertThat(rule.getRecommendationCondition()).satisfiesExactly(
@@ -251,7 +356,7 @@ class FlowSheetCustomControllerTest extends CarlosWebTestBase {
                     }, condition -> assertThat(condition.getType()).isEqualTo("isMale"));
         });
         assertThat(reloaded.getTargetColour()).flatExtracting(target -> target.getTargetConditions())
-                .satisfiesExactlyInAnyOrder(condition -> {
+                .satisfiesExactly(condition -> {
                     assertThat(condition.getType()).isEqualTo("isMale");
                     assertThat(condition.getValue()).isNull();
                 }, condition -> {
@@ -261,583 +366,154 @@ class FlowSheetCustomControllerTest extends CarlosWebTestBase {
     }
 
     @Test
-    void shouldPersistARecommendation_whenAddingAMeasurement() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        addRequestParameters(Map.of("method", "save", "flowsheet", "synthetic", "measurement", "WT",
-                "display_name", "Weight", "guideline", "", "graphable", "yes", "value_name", "Weight",
-                "monthrange1", "3 - 6", "strength1", "warning", "text1", "Review weight"));
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet(eq("synthetic"), any(), any())).thenReturn(new MeasurementFlowSheet());
-        when(config.getItemFromObject(any())).thenCallRealMethod();
-        when(config.getItemFromString(anyString())).thenCallRealMethod();
+    void shouldStoreTheReminder_whenAMeasurementIsAdded() throws Exception {
+        send("AddMeasurement", "monthrange1", "3 - 6", "strength1", "warning", "text1", "Review weight", "monthrange2", " ");
 
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        var saved = ArgumentCaptor.forClass(FlowSheetCustomization.class);
-        verify(mockFlowSheetCustomizationDao).persist(saved.capture());
-        assertThat(saved.getValue().getAction()).isEqualTo(FlowSheetCustomization.ADD);
-        var reloaded = config.getItemFromString(saved.getValue().getPayload());
+        var reloaded = templates.getItemFromString(added().getPayload());
         assertThat(reloaded.getItemName()).isEqualTo("WT");
         assertThat(reloaded.getRecommendations()).singleElement()
                 .satisfies(rule -> assertThat(rule.getText()).isEqualTo("Review weight"));
     }
 
+    /** The last colour whose conditions are met counts, so the order of the page has to stay. */
     @Test
-    @DisplayName("should deny when _flowsheet write privilege is missing")
-    void shouldThrowException_whenFlowsheetWriteMissing() {
-        assertThatThrownBy(() -> executeAction(newController(FlowSheetCustomController.class)))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_flowsheet");
-    }
-
-    @Test
-    @DisplayName("should return 405 on GET before dispatching mutator methods")
-    void shouldReturn405_onGetBeforePrivilegeCheck() throws Exception {
-        mockRequest.setMethod("GET");
-        addRequestParameter("method", "save");
-        TestableFlowSheetCustomController action = new TestableFlowSheetCustomController();
-        clearInvocations(mockSecurityInfoManager);
-
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
-        assertThat(mockResponse.isCommitted()).isTrue();
-        assertThat(action.saveCalled).isFalse();
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any());
-    }
-
-    @Test
-    @DisplayName("should return 405 on HEAD before dispatching mutator methods")
-    void shouldReturn405_onHead() throws Exception {
-        mockRequest.setMethod("HEAD");
-        addRequestParameter("method", "save");
-        TestableFlowSheetCustomController action = new TestableFlowSheetCustomController();
-        clearInvocations(mockSecurityInfoManager);
-
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
-        assertThat(mockResponse.isCommitted()).isTrue();
-        assertThat(action.saveCalled).isFalse();
-        verify(mockSecurityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any());
-    }
-
-    @Test
-    @DisplayName("should dispatch save on POST when _flowsheet w is granted")
-    void shouldDispatchSave_whenFlowsheetWriteGranted() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        addRequestParameter("method", "save");
-        TestableFlowSheetCustomController action = new TestableFlowSheetCustomController();
-
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(action.saveCalled).isTrue();
-    }
-
-    @Test
-    @DisplayName("should return ERROR on unknown POST method without mutator dispatch")
-    void shouldReturnError_onUnknownPostMethod() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        addRequestParameter("method", "unknownMethod");
-        TestableFlowSheetCustomController action = new TestableFlowSheetCustomController();
-
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.ERROR);
-        assertThat(action.saveCalled).isFalse();
-        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Unknown flowsheet customization method.");
-    }
-
-    @Test
-    @DisplayName("should return ERROR when POST method is missing")
-    void shouldReturnError_whenPostMethodMissing() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        TestableFlowSheetCustomController action = new TestableFlowSheetCustomController();
-
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.ERROR);
-        assertThat(action.saveCalled).isFalse();
-        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("Unknown flowsheet customization method.");
-    }
-
-    @Test
-    @DisplayName("should reject save when measurement parameter is missing")
-    void shouldReturnError_whenSaveMeasurementMissing() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        addRequestParameter("method", "save");
-        addRequestParameter("flowsheet", "diabetes");
-        addRequestParameter("demographic", "1");
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(true);
-
-        String result = executeAction(newController(FlowSheetCustomController.class));
-
-        assertThat(result).isEqualTo(PageSupport.ERROR);
-        assertThat(mockRequest.getAttribute("errorMessage"))
-                .isEqualTo("Measurement is required to save a flowsheet customization.");
-        verify(mockFlowSheetCustomizationDao, never()).persist(any(FlowSheetCustomization.class));
-    }
-
-    @Test
-    @DisplayName("provider-level hide should render the provider editor without demographic zero")
-    void shouldRenderProviderEditorWithoutDemographicZero_whenProviderHidesMeasurement() throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        addRequestParameter("method", "hide");
-        addRequestParameter("flowsheet", "hyptension");
-        addRequestParameter("measurement", "DRPW");
-
-        var config = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowSheet(eq("hyptension"), any(), any()))
-                .thenReturn(mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class));
-        try (var templates = org.mockito.Mockito.mockStatic(
-                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class)) {
-            templates.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
-                    .thenReturn(config);
-            String result = executeAction(newController(FlowSheetCustomController.class));
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("hyptension");
-            assertThat(mockRequest.getAttribute("demographic")).isNull();
-            verify(mockFlowSheetCustomizationDao).persist(any(FlowSheetCustomization.class));
+    void shouldKeepTheOrderOfThePage_forTargetsAndReminders() throws Exception {
+        List<String> lines = IntStream.rangeClosed(1, 12).mapToObj(Integer::toString).toList();
+        Map<String, String> fields = new Hashtable<>(WEIGHT);
+        for (String line : lines) {
+            fields.putAll(Map.of("col" + line, "FAKE " + line, "targettype" + line + "c1", "getDataAsDouble",
+                    "targetvalue" + line + "c1", ">" + line, "strength" + line, "warning", "text" + line, "FAKE " + line,
+                    "type" + line + "c1", "monthrange", "param" + line + "c1", "WT", "value" + line + "c1", ">" + line));
         }
+        send("POST", "UpdateMeasurement", fields);
+
+        var reloaded = templates.getItemFromString(added().getPayload());
+        assertThat(reloaded.getTargetColour()).extracting(TargetColour::getIndicationColor)
+                .containsExactlyElementsOf(lines.stream().map("FAKE "::concat).toList());
+        assertThat(reloaded.getRecommendations()).extracting(Recommendation::getText)
+                .containsExactlyElementsOf(lines.stream().map("FAKE "::concat).toList());
+    }
+
+    @Test
+    void shouldKeepTheOrderOfThePage_forTheRemindersOfANewMeasurement() throws Exception {
+        send("AddMeasurement", "monthrange1", ">3", "strength1", "recommendation", "text1", "FAKE 1",
+                "monthrange2", ">6", "strength2", "warning", "text2", "FAKE 2",
+                "monthrange3", ">9", "strength3", "warning", "text3", "FAKE 3");
+
+        assertThat(templates.getItemFromString(added().getPayload()).getRecommendations())
+                .extracting(Recommendation::getText).containsExactly("FAKE 1", "FAKE 2", "FAKE 3");
+    }
+
+    // ---- The editor after a change ----
+
+    @Test
+    void shouldShowTheEditor_withTheRightsOfTheChangeAlone() throws Exception {
+        when(security.hasPrivilege(any(), eq("_eChart"), anyString(), any())).thenReturn(false);
+        String editor = send("HideMeasurement", "demographic", "42").getRedirectedUrl();
+
+        request = pages.signedIn("GET", editor.substring("/carlos".length(), editor.indexOf('?')));
+        request.setParameter("flowsheet", "tracker");
+        request.setParameter("demographic", "42");
+        MockHttpServletResponse response = pages.send(request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getForwardedUrl()).isEqualTo(REFUSED);
+        assertThat(request.getAttribute("errorMessage")).isNull();
     }
 
     @ParameterizedTest
-    @CsvSource({"hide,0,", "hide,0,clinic", "hide,'',"})
-    @DisplayName("clinic and provider scope should ask the general _demographic write question, not patient 0")
-    void shouldCheckDemographicWriteWithoutPatient_whenScopeIsNotPatient(String method, String demographic,
-            String scope) throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        // Mirror the unified evaluator: the placeholder "0" is not a patient and is refused, while the
-        // general (null) check is granted. Before the fix the action passed "0" and was refused.
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("0")))
-                .thenReturn(false);
-        addRequestParameter("method", method);
-        addRequestParameter("flowsheet", "hyptension");
-        addRequestParameter("measurement", "DRPW");
-        addRequestParameter("demographic", demographic);
-        if (scope != null) {
-            addRequestParameter("scope", scope);
-        }
+    @CsvSource({"_flowsheet,,", "_demographic,,", "_demographic,42,", "_admin,,clinic", "record,42,", "record,42,clinic"})
+    void shouldNotShowTheEditor_withoutTheRightsOfTheChange(String missing, String patient, String scope) throws Exception {
+        allow("_admin");
+        when(security.hasPrivilege(any(), eq(missing), anyString(), any())).thenReturn(false);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(!"record".equals(missing));
 
-        MeasurementTemplateFlowSheetConfig config = mock(MeasurementTemplateFlowSheetConfig.class);
-        MeasurementFlowSheet flowSheet = mock(MeasurementFlowSheet.class);
-        when(config.getFlowSheet(eq("hyptension"), any(), any())).thenReturn(flowSheet);
-        try (var templates = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            templates.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
+        request = pages.signedIn("GET", CHANGE + "Editor");
+        request.setParameter("flowsheet", "tracker");
+        if (patient != null) request.setParameter("demographic", patient);
+        if (scope != null) request.setParameter("scope", scope);
 
-            assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.SUCCESS);
-        }
-
-        verify(mockSecurityInfoManager).hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull());
-        verify(mockSecurityInfoManager, never())
-                .hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("0"));
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
+        verifyNoInteractions(stored);
     }
 
     @Test
-    @DisplayName("patient scope should be refused when _demographic write is denied for that patient")
-    void shouldRefusePatientCustomization_whenDemographicWriteDeniedForPatient() {
-        allowPrivilege("_flowsheet", "w");
-        // General _demographic write is granted, but not for this patient: the patient-scoped
-        // question must be the one asked, and its refusal must stop the save.
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq("42")))
-                .thenReturn(false);
-        addRequestParameter("method", "hide");
-        addRequestParameter("flowsheet", "hyptension");
-        addRequestParameter("measurement", "DRPW");
-        addRequestParameter("demographic", "42");
-        FlowSheetCustomController action = newController(FlowSheetCustomController.class);
+    void shouldShowTheClinic_afterAChangeForItThatAlsoNamedAPatient() throws Exception {
+        allow("_admin");
 
-        assertThatThrownBy(() -> executeAction(action))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_demographic)");
-        verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), any());
-        verify(mockFlowSheetCustomizationDao, never()).persist(any(FlowSheetCustomization.class));
+        assertThat(send("HideMeasurement", "scope", "clinic", "demographic", "42").getRedirectedUrl())
+                .isEqualTo(EDITOR + "&scope=clinic");
+        assertThat(added().getDemographicNo()).isEqualTo("0");
     }
 
-    @Test
-    @DisplayName("only a real patient id should scope the _demographic write check")
-    void shouldKeepOnlyRealPatientIds_forDemographicCheck() {
-        assertThat(FlowSheetCustomController.patientDemographicNoOrNull("42")).isEqualTo("42");
-        assertThat(FlowSheetCustomController.patientDemographicNoOrNull("0")).isNull();
-        assertThat(FlowSheetCustomController.patientDemographicNoOrNull(" ")).isNull();
-        assertThat(FlowSheetCustomController.patientDemographicNoOrNull(null)).isNull();
-        // A malformed id is not mapped away: the evaluator must still see (and refuse) it.
-        assertThat(FlowSheetCustomController.patientDemographicNoOrNull("abc")).isEqualTo("abc");
-        // A padded placeholder is treated as a patient scope by parseScopeContext, so it must not
-        // be mapped to the general check either.
-        assertThat(FlowSheetCustomController.patientDemographicNoOrNull(" 0 ")).isEqualTo(" 0 ");
-    }
-
-    @Test
-    @DisplayName("should deny createNewFlowSheet when admin flowsheet write is missing")
-    void shouldDenyCreateNewFlowSheet_whenAdminFlowsheetWriteMissing() {
-        allowPrivilege("_flowsheet", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("demographic", "0");
-
-        assertThatThrownBy(() -> executeAction(newController(FlowSheetCustomController.class)))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_admin.flowsheet)");
-        verify(mockFlowSheetCustomizationService, never()).validateScopePermission(any(LoggedInInfo.class), anyString());
-        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
-    }
+    // ---- Taking changes back ----
 
     @ParameterizedTest
-    @CsvSource({"restore,''", "restore,'   '", "revertUpdate,''", "revertUpdate,'   '"})
-    void shouldModifyOnlyLoggedInProviderScope_whenPatientParameterIsBlank(String method, String demographic) throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        addRequestParameter("method", method);
-        addRequestParameter("flowsheet", "tracker");
-        addRequestParameter("measurement", "WT");
-        addRequestParameter("demographic", demographic);
-        FlowSheetCustomization own = new FlowSheetCustomization();
-        own.setId(7);
-        own.setProviderNo("999998");
-        own.setMeasurement("WT");
-        own.setAction("restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE);
-        when(mockFlowSheetCustomizationService.checkCanArchive(own, null, "999998", "0"))
-                .thenReturn(CascadeCheckResult.allowed());
-        when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
-                .thenReturn(java.util.List.of(own));
+    @CsvSource({"RestoreMeasurement,''", "RestoreMeasurement,0", "RevertMeasurement,''", "RevertMeasurement,'   '"})
+    void shouldChangeOnlyTheRowsOfTheUser_whenNoPatientIsNamed(String change, String demographic) throws Exception {
+        boolean restore = change.startsWith("Restore");
+        FlowSheetCustomization own = row(7, restore ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE, "999998", "0");
+        when(stored.getProviderLevelCustomizations("tracker", "999998")).thenReturn(List.of(own));
 
-        assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send(change, "demographic", demographic).getRedirectedUrl()).isEqualTo(EDITOR);
 
-        verify(mockFlowSheetCustomizationDao).getProviderLevelCustomizations("tracker", "999998");
-        verify(mockFlowSheetCustomizationDao, never()).getPatientLevelCustomizations(anyString(), anyString());
-        verify(mockFlowSheetCustomizationDao, never()).getClinicLevelCustomizations(anyString());
-        assertThat(mockRequest.getAttribute("demographic")).isNull();
-        if ("restore".equals(method)) {
-            verify(mockFlowSheetCustomizationDao).remove(7);
+        verify(stored, never()).getPatientLevelCustomizations(anyString(), anyString());
+        verify(stored, never()).getClinicLevelCustomizations(anyString());
+        if (restore) {
+            verify(stored).remove(7);
         } else {
-            verify(mockFlowSheetCustomizationDao).merge(own);
+            verify(stored).merge(own);
             assertThat(own.isArchived()).isTrue();
         }
     }
 
     /** An undo that cannot change every matching row reports it and changes none of them. */
     @ParameterizedTest
-    @CsvSource({"restore", "revertUpdate"})
-    void shouldReportErrorAndChangeNothing_whenAnyMatchingRowIsNotArchivable(String method) throws Exception {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
-        addRequestParameters(Map.of("method", method, "flowsheet", "tracker", "measurement", "WT"));
-        String action = "restore".equals(method) ? FlowSheetCustomization.DELETE : FlowSheetCustomization.UPDATE;
-        FlowSheetCustomization allowed = new FlowSheetCustomization();
-        allowed.setId(7);
-        allowed.setProviderNo("999998");
-        allowed.setMeasurement("WT");
-        allowed.setAction(action);
-        FlowSheetCustomization refused = new FlowSheetCustomization();
-        refused.setId(8);
-        refused.setProviderNo("999998");
-        refused.setMeasurement("WT");
-        refused.setAction(action);
-        when(mockFlowSheetCustomizationDao.getProviderLevelCustomizations("tracker", "999998"))
-                .thenReturn(java.util.List.of(allowed, refused));
-        when(mockFlowSheetCustomizationService.checkCanArchive(allowed, null, "999998", "0"))
-                .thenReturn(CascadeCheckResult.allowed());
-        when(mockFlowSheetCustomizationService.checkCanArchive(refused, null, "999998", "0"))
-                .thenReturn(CascadeCheckResult.blocked(FlowSheetCustomizationService.ScopeLevel.CLINIC, refused));
+    @CsvSource({"RestoreMeasurement,restore,delete", "RevertMeasurement,revert,update"})
+    void shouldReportTheRefusal_whenOneOfTheRowsBelongsToSomebodyElse(String change, String word, String action) throws Exception {
+        FlowSheetCustomization own = row(7, action, "999998", "0");
+        when(stored.getProviderLevelCustomizations("tracker", "999998")).thenReturn(List.of(own, row(8, action, "", "0")));
 
-        assertThat(executeAction(newController(FlowSheetCustomController.class))).isEqualTo(PageSupport.ERROR);
-
-        assertThat(mockRequest.getAttribute("errorMessage")).isNotNull();
-        verify(mockFlowSheetCustomizationDao, never()).remove(any(Object.class));
-        verify(mockFlowSheetCustomizationDao, never()).merge(any());
-        assertThat(allowed.isArchived()).isFalse();
+        assertRefused(send(change), "Cannot " + word + " measurement: blocked at clinic level");
+        assertThat(own.isArchived()).isFalse();
     }
 
     @Test
-    @DisplayName("should deny createNewFlowSheet when caller lacks _admin or _admin.flowsheet write privilege")
-    void shouldThrowSecurityException_whenCreateNewFlowSheetLacksAdminPrivilege() {
-        allowPrivilege("_flowsheet", "w");
-        allowPrivilege("_demographic", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("demographic", "0");
-        addRequestParameter("scope", "patient");
-        addRequestParameter("displayName", "Non-Admin Flow");
+    void shouldTakeTheChangeBack_whenItWasMadeForThisPatient() throws Exception {
+        FlowSheetCustomization change = row(7, FlowSheetCustomization.UPDATE, "101", "42");
+        when(stored.getFlowSheetCustomization(7)).thenReturn(change);
 
-        assertThatThrownBy(() -> executeAction(new TestableCreateNewFlowSheetAction()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.flowsheet)");
+        assertThat(send("RemoveChange", "id", "7", "demographic", "42").getRedirectedUrl()).isEqualTo(EDITOR + "&demographic=42");
 
-        verify(mockFlowSheetUserCreatedDao, never()).persist(any());
+        verify(stored).merge(change);
+        assertThat(change.isArchived()).isTrue();
+        assertThat(change.getArchivedDate()).isNotNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"42,,provider,102,0", "42,,patient,999998,43", ",,patient,999998,42", ",,clinic,'',0", "0,clinic,provider,999998,0"})
+    void shouldRefuseToTakeAChangeBack_whenItWasMadeForSomebodyElse(String demographic, String scope, String level,
+            String provider, String patient) throws Exception {
+        allow("_admin");
+        when(stored.getFlowSheetCustomization(7)).thenReturn(row(7, FlowSheetCustomization.UPDATE, provider, patient));
+
+        assertRefused(send("RemoveChange", "id", "7", "demographic", demographic == null ? "" : demographic,
+                "scope", scope == null ? "" : scope), "Cannot remove customization: created at " + level + " level");
     }
 
     @Test
-    @DisplayName("should deny createNewFlowSheet when session has no logged-in info")
-    void shouldThrowSecurityException_whenCreateNewFlowSheetHasNullSession() {
-        mockSession.clearAttributes();
-        addRequestParameter("method", "createNewFlowSheet");
+    void shouldRefuseToTakeAChangeBack_whenItBelongsToAnotherFlowsheet() throws Exception {
+        when(stored.getFlowSheetCustomization(7)).thenReturn(row(7, FlowSheetCustomization.UPDATE, "999998", "0"));
 
-        assertThatThrownBy(() -> new TestableCreateNewFlowSheetAction().createNewFlowSheet(mockRequest, mockResponse))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.flowsheet)");
+        assertThat(send("RemoveChange", "id", "7", "flowsheet", "other").getStatus()).isEqualTo(403);
 
-        verify(mockFlowSheetUserCreatedDao, never()).persist(any());
+        verifyNothingStored();
     }
 
     @Test
-    @DisplayName("should allow createNewFlowSheet when caller holds _admin.flowsheet write privilege without _flowsheet")
-    void shouldPersistNewFlowSheet_whenAdminFlowsheetWriteGranted() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("displayName", "Clinic Diabetes Flow");
-        addRequestParameter("dxcodeTriggers", "250");
-        addRequestParameter("warningColour", "yellow");
-        addRequestParameter("recommendationColour", "green");
+    void shouldShowTheEditor_whenTheChangeIsGoneAlready() throws Exception {
+        assertThat(send("RemoveChange", "id", "7").getRedirectedUrl()).isEqualTo(EDITOR);
 
-        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo("newflowsheet");
-        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isEqualTo("Clinic Diabetes Flow");
-        assertThat(action.registeredName).isEqualTo("clinic_diabetes_flow");
-        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-    }
-
-    @Test
-    @DisplayName("should allow createNewFlowSheet when caller holds _admin write privilege without _flowsheet")
-    void shouldPersistNewFlowSheet_whenAdminWriteGranted() throws Exception {
-        allowPrivilege("_admin", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("displayName", "Admin Diabetes Flow");
-        addRequestParameter("dxcodeTriggers", "250");
-        addRequestParameter("warningColour", "yellow");
-        addRequestParameter("recommendationColour", "green");
-
-        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo("newflowsheet");
-        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isEqualTo("Admin Diabetes Flow");
-        assertThat(action.registeredName).isEqualTo("clinic_diabetes_flow");
-        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-    }
-
-    @Test
-    @DisplayName("should not register flowsheet in runtime config when database persist fails")
-    void shouldNotRegisterRuntimeFlowSheet_whenDatabasePersistFails() {
-        allowPrivilege("_admin.flowsheet", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("displayName", "Failing Flow");
-        addRequestParameter("dxcodeTriggers", "250");
-        addRequestParameter("warningColour", "yellow");
-        addRequestParameter("recommendationColour", "green");
-        org.mockito.Mockito.doThrow(new RuntimeException("db failure"))
-                .when(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-
-        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
-        assertThatThrownBy(() -> executeAction(action))
-                .isInstanceOf(RuntimeException.class)
-                .hasMessage("db failure");
-
-        assertThat(action.registeredName).isNull();
-    }
-
-    @Test
-    @DisplayName("should reject createNewFlowSheet when dxcodeTriggers is missing or blank without writing DB or config")
-    void shouldRejectCreateNewFlowSheet_whenDxCodeTriggersMissingOrBlank() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("displayName", "Missing Triggers Flow");
-        addRequestParameter("warningColour", "yellow");
-        addRequestParameter("recommendationColour", "green");
-
-        TestableCreateNewFlowSheetAction missingAction = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(missingAction)).isEqualTo("newflowsheet");
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo(
-                "Diagnosis code triggers are required to create a flowsheet.");
-        assertThat(missingAction.registeredName).isNull();
-
-        addRequestParameter("dxcodeTriggers", "   ");
-        TestableCreateNewFlowSheetAction blankAction = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(blankAction)).isEqualTo("newflowsheet");
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        assertThat(blankAction.registeredName).isNull();
-
-        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
-    }
-
-    @Test
-    void shouldRejectFlowsheetCreation_whenDisplayNameIsMissingOrBlank() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("dxcodeTriggers", "250");
-
-        TestableCreateNewFlowSheetAction missing = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(missing)).isEqualTo("newflowsheet");
-        assertThat(missing.registeredName).isNull();
-
-        addRequestParameter("displayName", "   ");
-        TestableCreateNewFlowSheetAction blank = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(blank)).isEqualTo("newflowsheet");
-        assertThat(blank.registeredName).isNull();
-        assertThat(mockRequest.getAttribute("errorMessage")).isEqualTo("A display name is required to create a flowsheet.");
-        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
-    }
-
-    @Test
-    @DisplayName("should skip existing generated flowsheet names and register after persist")
-    void shouldAllocateUniqueFlowSheetName_whenExistingNameCollides() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        allowPrivilege("_flowsheet", "w");
-        addRequestParameter("method", "createNewFlowSheet");
-        addRequestParameter("displayName", "Collision Safe Flow");
-        addRequestParameter("dxcodeTriggers", "icd9:250");
-        addRequestParameter("warningColour", "yellow");
-        addRequestParameter("recommendationColour", "green");
-
-        var config = mock(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
-        var existingNames = new java.util.Hashtable<String, String>();
-        existingNames.put("U1", "Existing 1");
-        existingNames.put("U3", "Existing 3");
-        when(config.getFlowsheetDisplayNames()).thenReturn(existingNames);
-        org.mockito.Mockito.doAnswer(call -> {
-            FlowSheetUserCreated saved = call.getArgument(0);
-            org.springframework.test.util.ReflectionTestUtils.setField(saved, "id", 42);
-            return null;
-        }).when(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-
-        try (var templates = org.mockito.Mockito.mockStatic(
-                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.class);
-             var constructed = org.mockito.Mockito.mockConstruction(
-                io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class)) {
-            templates.when(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig::getInstance)
-                    .thenReturn(config);
-
-            String result = executeAction(newController(FlowSheetCustomController.class));
-
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("U4");
-            verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-            verify(config).addFlowsheet(any(io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet.class),
-                    eq(42));
-            assertThat(constructed.constructed()).hasSize(1);
-            verify(constructed.constructed().get(0)).setName("U4");
-        }
-    }
-
-    @Test
-    @DisplayName("should create one flowsheet and answer a repeat of the same form with the first one")
-    void shouldCreateOneFlowSheet_whenTheSameRenderingIsSubmittedTwice() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        String token = FormSubmissionGuard.issue(mockSession, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null);
-        addRequestParameters(Map.of("method", "createNewFlowSheet", "displayName", "Clinic Diabetes Flow",
-                "dxcodeTriggers", "250", "warningColour", "yellow", "recommendationColour", "green",
-                FormSubmissionGuard.PARAMETER, token));
-
-        assertThat(executeAction(new TestableCreateNewFlowSheetAction())).isEqualTo("newflowsheet");
-
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowsheetDisplayNames()).thenReturn(new java.util.Hashtable<>(Map.of("clinic_diabetes_flow", "Clinic Diabetes Flow")));
-        mockRequest.setParameter("displayName", "Repeat Must Not Be Shown");
-        mockRequest.removeAttribute("createdFlowsheetName");
-        TestableCreateNewFlowSheetAction repeat = new TestableCreateNewFlowSheetAction();
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(repeat)).isEqualTo("newflowsheet");
-        }
-
-        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isEqualTo("Clinic Diabetes Flow");
-        assertThat(mockRequest.getAttribute("flowsheet")).isEqualTo("clinic_diabetes_flow");
-        assertThat(repeat.registeredName).isNull();
-        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-    }
-
-    @Test
-    @DisplayName("should refuse a repeated create when the flowsheet the first submission saved is no longer registered")
-    void shouldRefuseRepeatedFlowsheetCreation_whenTheSavedFlowsheetIsNotRegistered() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        String token = FormSubmissionGuard.issue(mockSession, FormSubmissionGuard.Scope.FLOWSHEET_CREATE, null);
-        addRequestParameters(Map.of("method", "createNewFlowSheet", "displayName", "Clinic Diabetes Flow",
-                "dxcodeTriggers", "250", FormSubmissionGuard.PARAMETER, token));
-        assertThat(executeAction(new TestableCreateNewFlowSheetAction())).isEqualTo("newflowsheet");
-
-        // The repeat cannot show the first save's page without its display name, and must not create another.
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        when(config.getFlowsheetDisplayNames()).thenReturn(new java.util.Hashtable<>());
-        mockRequest.removeAttribute("createdFlowsheetName");
-        TestableCreateNewFlowSheetAction repeat = new TestableCreateNewFlowSheetAction();
-        try (var configLookup = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            configLookup.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            assertThat(executeAction(repeat)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
-        }
-
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(mockRequest.getAttribute("createdFlowsheetName")).isNull();
-        assertThat(repeat.registeredName).isNull();
-        verify(mockFlowSheetUserCreatedDao).persist(any(FlowSheetUserCreated.class));
-    }
-
-    @Test
-    @DisplayName("should refuse a create form token this session never issued without writing anything")
-    void shouldRefuseFlowsheetCreation_whenTheTokenWasNotIssued() throws Exception {
-        allowPrivilege("_admin.flowsheet", "w");
-        addRequestParameters(Map.of("method", "createNewFlowSheet", "displayName", "Clinic Diabetes Flow",
-                "dxcodeTriggers", "250", FormSubmissionGuard.PARAMETER, java.util.UUID.randomUUID().toString()));
-
-        TestableCreateNewFlowSheetAction action = new TestableCreateNewFlowSheetAction();
-        assertThat(executeAction(action)).isEqualTo(FormSubmissionGuard.REFUSED_RESULT);
-
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        assertThat(action.registeredName).isNull();
-        verify(mockFlowSheetUserCreatedDao, never()).persist(any(FlowSheetUserCreated.class));
-    }
-
-    private static final class TestableFlowSheetCustomController extends FlowSheetCustomController {
-        TestableFlowSheetCustomController() {
-            super(registered(FlowSheetCustomizationDao.class), registered(FlowSheetUserCreatedDao.class), registered(SecurityInfoManager.class), registered(FlowSheetCustomizationService.class), registered(PlatformTransactionManager.class));
-        }
-
-        private boolean saveCalled;
-
-        @Override
-        public String save(HttpServletRequest request, HttpServletResponse response) {
-            saveCalled = true;
-            return SUCCESS;
-        }
-    }
-
-    private static final class TestableCreateNewFlowSheetAction extends FlowSheetCustomController {
-        TestableCreateNewFlowSheetAction() {
-            super(registered(FlowSheetCustomizationDao.class), registered(FlowSheetUserCreatedDao.class), registered(SecurityInfoManager.class), registered(FlowSheetCustomizationService.class), registered(PlatformTransactionManager.class));
-        }
-
-        private String registeredName;
-
-        @Override
-        protected String allocateNewFlowSheetName() {
-            return "clinic_diabetes_flow";
-        }
-
-        @Override
-        protected void registerFlowSheetInTemplateConfig(
-                String name,
-                String dxcodeTriggers,
-                String displayName,
-                String warningColour,
-                String recommendationColour) {
-            this.registeredName = name;
-        }
+        verifyNothingStored();
     }
 }

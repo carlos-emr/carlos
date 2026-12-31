@@ -28,89 +28,43 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import java.io.OutputStreamWriter;
-import java.io.Writer;
-import java.util.Date;
-import java.util.List;
+import java.io.IOException;
+import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
-
-import org.apache.logging.log4j.Logger;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
-import io.github.carlos_emr.carlos.commn.dao.UserDSMessagePrefsDao;
-import io.github.carlos_emr.carlos.commn.model.UserDSMessagePrefs;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.service.ProviderNotificationPersister;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-/**
- * Creates a providers notification record.
- */
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+/** Notes that a provider has seen a message about a resource, such as a warning of a drug. */
+@Controller
+public class ProviderNotificationController {
 
-@PageController
-public class ProviderNotificationController extends PageSupport {
-    private static Logger logger = MiscUtils.getLogger();
+    private final ProviderNotificationPersister notifications;
 
-    private final UserDSMessagePrefsDao userDsMessagePrefsDao;
-
-    
-    private static final ObjectMapper objectMapper = new ObjectMapper();
-
-    public ProviderNotificationController(UserDSMessagePrefsDao userDsMessagePrefsDao) {
-        this.userDsMessagePrefsDao = userDsMessagePrefsDao;
+    public ProviderNotificationController(ProviderNotificationPersister notifications) {
+        this.notifications = notifications;
     }
 
     @PostMapping("/notification/create")
     @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = SignedInUser.require(request);
-
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-        String resourceId = request.getParameter("id");
-        String resourceType = request.getParameter("type");
-
-        if (logger.isDebugEnabled()) {
-            logger.debug("Processing notification");
+    public void create(@RequestParam String type, @RequestParam String id, LoggedInInfo user, HttpServletResponse response)
+            throws IOException {
+        if (StringUtils.length(type) > ProviderNotificationPersister.LONGEST
+                || StringUtils.length(id) > ProviderNotificationPersister.LONGEST) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-
-        List<UserDSMessagePrefs> prefs = userDsMessagePrefsDao.findMessages(providerNo, resourceType, resourceId, false);
-        for (UserDSMessagePrefs p : prefs) {
-            p.setArchived(true);
-            userDsMessagePrefsDao.merge(p);
-        }
-
-        UserDSMessagePrefs pref = new UserDSMessagePrefs();
-        pref.setProviderNo(providerNo);
-        pref.setResourceId(resourceId);
-        pref.setResourceType(resourceType);
-        pref.setArchived(false);
-        pref.setResourceUpdatedDate(new Date());
-
-        userDsMessagePrefsDao.persist(pref);
-
-        ObjectNode json = objectMapper.createObjectNode();
-        json.put("id", pref.getId());
-        json.put("status", "success");
-
-        Writer writer = null;
-        try {
-            writer = new OutputStreamWriter(response.getOutputStream());
-            writer.write(objectMapper.writeValueAsString(json));
-            writer.flush();
-        } finally {
-            writer.close();
-        }
-
-        return null;
+        JsonResponseWriter.write(response, Map.of("id", notifications.replace(user.getLoggedInProviderNo(), type, id),
+                "status", "success"));
     }
-
-
 }

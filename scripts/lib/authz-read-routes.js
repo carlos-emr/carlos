@@ -46,12 +46,6 @@ const DENIED = {
     'admin/ViewProviderUpdateProvider',
     'administration',
     'administration/index',
-    'casemgmt/ViewAllergies',
-    'casemgmt/ViewClientNeverInTheProgramError',
-    'casemgmt/ViewHistoryview',
-    'casemgmt/ViewIssueSearch',
-    'casemgmt/ViewMessages',
-    'casemgmt/ViewNewEncounterLayout',
     'common/omdDiseaseList',
     'demographic/ViewDemographicEditDemographicJs',
     'demographic/ViewPrintClientLabLabel',
@@ -70,7 +64,6 @@ const DENIED = {
     'eform/searchLetterAddressee',
     'encounter/ViewAbout',
     'encounter/ViewError',
-    'encounter/ViewLeftNavBarError',
     'encounter/oscarConsultationRequest/config/ViewAddSpecialist',
     'encounter/oscarMeasurements/SetupDisplayMeasurementTypes',
     'encounter/oscarMeasurements/ViewHealthTracker',
@@ -156,11 +149,7 @@ const DENIED = {
     'admin/labForwardingRules',
     'administration',
     'administration/index',
-    'casemgmt/ViewClientNeverInTheProgramError',
-    'casemgmt/ViewExpired',
     'casemgmt/ViewGroupNoteSelectAction',
-    'casemgmt/ViewNoteIssueList',
-    'casemgmt/ViewShowHistory',
     'common/omdDiseaseList',
     'demographic/ViewDemographicSearch2ReportResults',
     'demographic/ViewSearch',
@@ -178,7 +167,6 @@ const DENIED = {
     'encounter/calculators/ViewGeneralCalculators',
     'encounter/oscarConsultationRequest/config/ViewEditSpecialists',
     'encounter/oscarMeasurements/SetupHistoryIndex',
-    'encounter/oscarMeasurements/ViewEditMeasurementGroup',
     'fax/SearchFaxRecipient',
     'form/formXmlUpload',
     'form/setupSelect',
@@ -434,8 +422,7 @@ const ERROR_PAGE_REFUSALS = [
  * The BC billing views, which refuse the same way and showed the same error page. Each is probed wherever the full-privilege control is served it: some
  * need the BC billing tables, so on an Ontario database they are skipped rather than counted
  * against the control ratio. Every one is read-only on a GET without its write parameters: reprocessBill
- * writes only on a POST carrying a save, ManageTeleplan's writing methods are POST-only and the
- * sweep sends no `method`, and the other three are view gates.
+ * writes only on a POST carrying a save, and the others only show a page.
  */
 const BC_BILLING_ERROR_PAGE_REFUSALS = [
     'billing/CA/BC/ManageTeleplan',

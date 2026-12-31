@@ -31,6 +31,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -53,6 +57,9 @@ public class MyGroupDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private MyGroupDao dao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private MyGroup createMyGroup(String groupNo, String providerNo, String lastName, String firstName) {
         MyGroup entity = new MyGroup();
@@ -77,6 +84,29 @@ public class MyGroupDaoIntegrationTest extends CarlosTestBase {
             assertThat(entity.getId()).isNotNull();
             assertThat(entity.getId().getMyGroupNo()).isEqualTo("grpA");
             assertThat(entity.getId().getProviderNo()).isEqualTo("999998");
+        }
+
+        @Test
+        @Tag("update")
+        @DisplayName("should set and clear the default billing form of the whole group and of no other")
+        void shouldChangeTheDefaultBillingForm_ofTheWholeGroup() {
+            createMyGroup("grpF", "333331", "FAKE-Form", "One");
+            createMyGroup("grpF", "333332", "FAKE-Form", "Two");
+            createMyGroup("grpG", "333331", "FAKE-Form", "One");
+
+            dao.setDefaultBillingForm("grpF", "FAK");
+            dao.clearDefaultBillingForm("grpG", "FAK");
+            assertForms("grpF", "FAK", "FAK");
+            assertForms("grpG", "ONT");
+
+            dao.clearDefaultBillingForm("grpF", "FAK");
+            assertForms("grpF", null, null);
+            assertForms("grpG", "ONT");
+        }
+
+        private void assertForms(String group, String... forms) {
+            assertThat(entityManager.createNativeQuery("SELECT default_billing_form FROM mygroup WHERE mygroup_no = :group",
+                    String.class).setParameter("group", group).getResultList()).isEqualTo(Arrays.asList(forms));
         }
 
         @Test

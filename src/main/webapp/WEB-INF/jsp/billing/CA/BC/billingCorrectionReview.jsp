@@ -60,7 +60,7 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- The correction this window staged (issue #7114), handed over by ViewBillingCorrectionReviewController
+<%-- The correction this window staged (issue #7114), handed over by BcCorrectionController
      from BcCorrectionStaging; never the login-wide session, which another window's correction replaces. --%>
 <jsp:useBean id="billing" scope="request" class="io.github.carlos_emr.BillingBean"/>
 <jsp:useBean id="billingItem" scope="page" class="io.github.carlos_emr.BillingItemBean"/>

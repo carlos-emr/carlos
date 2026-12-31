@@ -16,7 +16,7 @@
  *   - LAST: Reprocess And Resubmit puts exactly the ticked rejected bill back to Not Submitted (queued for the next
  *     Teleplan file), changing nothing else on it, leaves the two settled bills unchanged, and sends nothing.
  * "Sends nothing": resubmitting only re-queues a bill; the Teleplan file is made and sent from Administration ▸
- * Billing (ManageTeleplanController, the only caller of TeleplanAPI). The step asserts that no batch, Teleplan log line
+ * Billing (TeleplanFileController and TeleplanSendController). The step asserts that no batch, Teleplan log line
  * or submission link was written and the Teleplan sequence did not move, that HOME_DIR (the Teleplan output
  * directory, which must exist when set; unset, the step says it did not look) gained no file, and that the browser
  * opened no Teleplan page and wrote to no other host.

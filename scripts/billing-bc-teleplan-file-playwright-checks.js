@@ -57,7 +57,7 @@ const CLAIMS = [
 ];
 const TOTAL = '79.50';
 const SEQUENCE = 'teleplan_sequence';
-// H, the month code, yyMMdd_HHmmss and the 3-digit batch number (GenerateTeleplanFileController), plus .html for the report.
+// H, the month code, yyMMdd_HHmmss and the 3-digit batch number (TeleplanFileController), plus .html for the report.
 const BATCH_FILE = /^H[0-9A-Z]\d{6}_\d{6}_\d{3}(\.html)?$/;
 
 /** The step labels; one place, so the script and the manifest agree. */
@@ -263,9 +263,8 @@ async function workflow(s) {
     for (const route of ['/billing/CA/BC/ViewBillingTA', '/billing/CA/BC/ManageTeleplan']) {
       h.assert(await menuLink(route).count() === 1, `Administration is missing ${route}`);
     }
-    for (const route of ['/billing/CA/BC/ViewBillingSim', '/billing/CA/BC/ViewBillingTeleplanGroupReport']) {
-      h.assert(await menuLink(route).count() === 0, `Administration still offers ${route}`);
-    }
+    h.assert(await menuLink('/billing/CA/BC/ViewBillingTeleplanGroupReport').count() === 0,
+      'Administration still offers the former group report');
     h.assert(await frame.locator(`select[name="providers"] option[value="${physician.ohipNo}"]`).count() === 1,
       'The simulation form does not list the owned billing physician');
   });

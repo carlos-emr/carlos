@@ -73,7 +73,7 @@ class ClinicalProseWafExclusionRegressionTest {
      * of their own, but their bodies carry prose all the same.
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
-            "encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/Contact",
+            "encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/ContactSaveList",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
             "rx/writeScriptSaveAllDrugs", "carlosrx/writeScriptSaveAllDrugs",
             "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
@@ -273,21 +273,21 @@ class ClinicalProseWafExclusionRegressionTest {
                         + "oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)", "POST", List.of("label")),
                 Arguments.of("1161", "/carlos/encounter/oscarConsultationRequest/(?:ConsultationFormFaxQueue|ConsultationFormFaxCancel)",
                         "POST", List.of("comments")),
-                Arguments.of("1162", "/carlos/demographic/Contact", "POST", List.of("contact.note", "pcontact.note")),
+                Arguments.of("1162", "/carlos/demographic/(?:ContactSave|ContactSaveProfessional)", "POST", List.of("note")),
                 Arguments.of("1163", "/carlos/billing/CA/BC/UpdateBilling", "POST", List.of("messageNotes")),
                 Arguments.of("1164", "/carlos/billing/CA/BC/formwcb", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),
                 Arguments.of("1165", "/carlos/billing/CA/BC/billingTeleplanCorrectionWCB", "POST",
                         List.of("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason")),
                 Arguments.of("1166", "/carlos/billing/CA/BC/CreateBilling", "POST", List.of("notes", "messageNotes")),
-                Arguments.of("1167", "/carlos/Episode", "POST", List.of("episode.description")),
+                Arguments.of("1167", "/carlos/EpisodeSave", "POST", List.of("description")),
                 Arguments.of("1168", "/carlos/eform/addEForm", "POST", List.of("subject", "carlos-eform-prose")),
                 Arguments.of("1169", "/carlos/(?:saveLabRecallPreferences|deleteLabRecallPreferences)", "POST",
                         List.of("labRecallMsgSubject.value")),
                 Arguments.of("1170", "/carlos/EnterSignature", "POST", List.of("signature")),
                 Arguments.of("1171", "/carlos/appointment/appointmentTypeSave", "POST", List.of("reason", "notes")),
                 Arguments.of("1172", "/carlos/admin/BillingSettingsSave", "POST", List.of("invoice_custom_clinic_info")),
-                Arguments.of("1173", "/carlos/admin/ManageClinic", "POST", List.of("clinic.clinicAddress")),
+                Arguments.of("1173", "/carlos/admin/ManageClinicUpdate", "POST", List.of("clinicAddress")),
                 // The template page saves through the addresses of Add and Update, not its own route.
                 Arguments.of("1174", "/carlos/(?:DocumentDescriptionTemplateAdd|DocumentDescriptionTemplateUpdate)", "POST",
                         List.of("description")),
@@ -408,14 +408,13 @@ class ClinicalProseWafExclusionRegressionTest {
     }
 
     @Test
-    @DisplayName("pregnancy and formExists conditional exclusions should enforce cardinality, case-sensitive selectors, and complete-value anchors")
+    @DisplayName("the pregnancy exclusion should name its two addresses, and the formExists ones enforce cardinality, case-sensitive selectors, and complete-value anchors")
     void shouldEnforceCardinalityAndWholeValueAnchors_forConditionalExclusions() throws IOException {
         String pregnancyRule = readExclusionRule("1098");
         assertThat(pregnancyRule)
-                .contains("SecRule &ARGS:method \"@eq 1\" \"t:none,chain\"")
-                .contains("SecRule ARGS:/\\A(?-i:method)\\z/ \"@rx \\A(?:create|complete)\\z\"");
-        assertThat(pregnancyRule.indexOf("SecRule &ARGS:method"))
-                .isLessThan(pregnancyRule.indexOf("SecRule ARGS:/\\A(?-i:method)\\z/"));
+                .contains("SecRule REQUEST_URI \"@rx ^/carlos/(?:PregnancyCreate|PregnancyComplete)(?:[;?]|$)\"")
+                .contains("SecRule REQUEST_METHOD \"@streq POST\"")
+                .doesNotContain("ARGS:method");
 
         String demographicRule = readExclusionRule("1096");
         assertThat(demographicRule)
@@ -537,7 +536,8 @@ class ClinicalProseWafExclusionRegressionTest {
         // The Rourke Baby Record 2014 eForm posts the same form to the growth-graph print as to the save.
         expected.add("eform/efmPrintPDF");
         expected.add("eform/efmPrintPDF.do");
-        expected.add("Pregnancy");
+        expected.add("PregnancyCreate");
+        expected.add("PregnancyComplete");
         Stream.concat(exemptedProseRoutes(), exemptedProseRoutesOutsideSurvey())
                 .map(Arguments::get)
                 .filter(row -> "POST".equals(row[2]))

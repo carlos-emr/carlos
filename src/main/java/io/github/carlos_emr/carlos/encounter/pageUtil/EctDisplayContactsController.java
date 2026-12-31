@@ -29,8 +29,9 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import java.io.IOException;
-import java.util.List;
+import java.util.Objects;
 
+import org.springframework.stereotype.Controller;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -54,13 +55,11 @@ import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.util.StringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.springframework.stereotype.Controller;
 
 @Controller
 public class EctDisplayContactsController extends EctDisplayController {
 
-    private static final String cmd = "contacts";
+    private static final String CMD = "contacts";
 
     private final transient DemographicContactDao demographicContactDao;
     private final transient ContactDao contactDao;
@@ -80,148 +79,122 @@ public class EctDisplayContactsController extends EctDisplayController {
         this.professionalSpecialistDao = professionalSpecialistDao;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
+    @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
-            NavBarDisplayDAO Dao) {
+            NavBarDisplayDAO box) {
         try {
-
-            String healthCareTeamEnabled = CarlosProperties.getInstance().getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true").toString();
-            //Set left hand module heading and link
-            String winName = "contact" + bean.demographicNo;
-            String pathview, pathedit;
-            int width = 0;
-            int height = 0;
-
-            if ("true".equalsIgnoreCase(healthCareTeamEnabled)) {
-                pathview = request.getContextPath() +
-                        "/demographic/ViewDisplayHealthCareTeam?view=detached&demographicNo=" +
-                        bean.demographicNo;
-                pathedit = request.getContextPath() +
-                        "/demographic/ViewManageHealthCareTeam?view=detached&demographicNo=" +
-                        bean.demographicNo;
-                width = 650;
-                height = 400;
+            boolean careTeam = showsCareTeam();
+            String context = request.getContextPath();
+            String patient = bean.demographicNo;
+            String window = "AddContact" + patient;
+            if (careTeam) {
+                box.setLeftPopup(650, 400, "contact" + patient, context + "/demographic/ViewDisplayHealthCareTeam?view=detached&demographicNo=" + patient);
+                box.setLeftHeading("Health Care Team");
+                box.setRightPopup(700, 500, window, context + "/demographic/ViewManageHealthCareTeam?view=detached&demographicNo=" + patient);
             } else {
-                pathview = request.getContextPath() + "/demographic/ViewProfessionalSpecialistSearch?keyword=&submit=Search";
-                pathedit = request.getContextPath() + "/demographic/Contact?method=manage&demographic_no=" + bean.demographicNo;
-                width = 650;
-                height = 900;
+                box.setLeftPopup(650, 900, "contact" + patient, context + "/demographic/ViewProfessionalSpecialistSearch?keyword=&submit=Search");
+                box.setLeftHeading(messages.text("global.contacts"));
+                box.setRightPopup(800, 1000, window, context + "/demographic/Contact?demographic_no=" + patient);
             }
+            box.setRightHeadingID(CMD);
 
-            Dao.setLeftPopup(width, height, winName, pathview);
-
-            if ("true".equalsIgnoreCase(healthCareTeamEnabled)) {
-                Dao.setLeftHeading("Health Care Team");
-                width = 700;
-                height = 500;
-            } else {
-                Dao.setLeftHeading(messages.text("global.contacts"));
-                width = 800;
-                height = 1000;
-            }
-
-            //set right hand heading link
-            winName = "AddContact" + bean.demographicNo;
-            Dao.setRightPopup(width, height, winName, pathedit);
-            Dao.setRightHeadingID(cmd);
-
-            List<DemographicContact> contacts = demographicContactDao.findActiveByDemographicNo(Integer.parseInt(bean.demographicNo));
-
-            for (DemographicContact contact : contacts) {
-                //only show professional contacts
-                if (contact.getCategory().equals(DemographicContact.CATEGORY_PERSONAL))
-                    continue;
-
-                String name = "N/A";
-                String specialty = "";
-                String workPhone = "";
-                //String consent = "";
-
-                if (contact.getType() == DemographicContact.TYPE_CONTACT) {
-                    Object o = contactDao.find(Integer.parseInt(contact.getContactId()));
-                    if (o instanceof ProfessionalSpecialist) {
-                        ProfessionalSpecialist c = (ProfessionalSpecialist) o;
-                        name = c.getLastName() + "," + c.getFirstName();
-                        //specialty = c.getSpecialty();
-                        workPhone = c.getWorkPhone();
-                    } else if (o instanceof Contact c) {
-                        name = c.getLastName() + "," + c.getFirstName();
-                        workPhone = c.getWorkPhone();
-                    }
-                } else if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
-                    Provider p = providerDao.getProvider(contact.getContactId());
-                    if (p != null) {
-                        name = p.getFormattedName();
-                        specialty = p.getSpecialty();
-                        workPhone = p.getWorkPhone();
-                    }
-                } else if (contact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-                    ProfessionalSpecialist p = professionalSpecialistDao.find(Integer.parseInt(contact.getContactId()));
-                    if (p != null) {
-                        name = p.getFormattedName();
-                        specialty = p.getSpecialtyType() != null ? p.getSpecialtyType() : "";
-                        workPhone = p.getPhoneNumber();
-                    }
+            long popup = NavBarDisplayDAO.popupWindowHash(window);
+            for (DemographicContact contact : demographicContactDao.findActiveByDemographicNo(Integer.parseInt(patient))) {
+                if (!DemographicContact.CATEGORY_PERSONAL.equals(contact.getCategory())) {
+                    box.addItem(item(contact, careTeam ? teamEditor(contact, popup, context) : contactEditor(contact, popup, request)));
                 }
-                //contactDao.find(Integer.parseInt(contact.getContactId()));
-                NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                //48.45
-                String itemHeader = StringUtils.maxLenString(name, 20, 17, ELLIPSES) +
-                        ((specialty != null && specialty.length() > 0) ? StringUtils.maxLenString("  " + specialty, 14, 11, ELLIPSES) : "") +
-                        ((workPhone != null && workPhone.length() > 0) ? "  " + workPhone : "");
-                item.setTitle(SafeEncode.forHtmlContent((contact.isConsentToContact() ? "" : "*") + itemHeader));
-                String consent = contact.getConsentToContact() == null ? "Consent unknown"
-                        : contact.isConsentToContact() ? "Ok to contact" : "Do not contact";
-                item.setLinkTitle(name + " " + specialty + " " + workPhone + " " + consent);
-
-                //item.setDate(contact.getUpdateDate());
-                long hash = NavBarDisplayDAO.popupWindowHash(winName);
-
-                String url = "";
-                if ("true".equalsIgnoreCase(healthCareTeamEnabled)) {
-
-                    if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
-                        url = "alert('Edit internal provider from the provider menu');return false;";
-                    } else {
-                        url = "popupPage(650,500,'" + hash + "','" +
-                                request.getContextPath() +
-                                "/demographic/Contact?method=editHealthCareTeam&contactId=" +
-                                contact.getId() + "&role=" +
-                                SafeEncode.forUriComponent(contact.getRole()) +
-                                "'); return false;";
-                    }
-
-                } else {
-
-                    if (contact.getType() == DemographicContact.TYPE_CONTACT) {
-                        url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/demographic/Contact?method=editProContact&pcontact.id=" + contact.getContactId() + "'); return false;";
-                    } else if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
-                        String roles = (String) request.getSession().getAttribute("userrole");
-                        if (roles != null && roles.contains("admin"))
-                            url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/admin/ViewProviderUpdateProvider?keyword=" + SafeEncode.forUriComponent(contact.getContactId()) + "'); return false;";
-                        else
-                            url = "alert('Cannot Edit');return false;";
-                    } else if (contact.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-                        url = "popupPage(500,900,'" + hash + "','" + request.getContextPath() + "/encounter/EditSpecialists?specId=" + contact.getContactId() + "'); return false;";
-                    }
-
-                }
-
-                item.setURL(url);
-                Dao.addItem(item);
             }
-
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("The contacts of the chart could not be listed: {}", LogSafe.exceptionTrace(e));
+            return true;
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("The contacts could not be shown in the chart: {}", LogSafe.exceptionTrace(failure));
             return false;
         }
-        return true;
-
     }
 
+    private static boolean showsCareTeam() {
+        return Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM", "true"));
+    }
+
+    /** The person or the provider behind an entry; an entry of the directory that is gone has no name. */
+    private record Person(String name, String specialty, String workPhone) {
+        static final Person UNKNOWN = new Person("N/A", "", "");
+    }
+
+    private Person person(DemographicContact contact) {
+        return switch (contact.getType()) {
+            case DemographicContact.TYPE_CONTACT -> person(contactDao.find(Integer.parseInt(contact.getContactId())));
+            case DemographicContact.TYPE_PROVIDER -> person(providerDao.getProvider(contact.getContactId()));
+            case DemographicContact.TYPE_PROFESSIONALSPECIALIST ->
+                    person(professionalSpecialistDao.find(Integer.parseInt(contact.getContactId())));
+            default -> Person.UNKNOWN;
+        };
+    }
+
+    private static Person person(Contact contact) {
+        return contact == null ? Person.UNKNOWN
+                : new Person(contact.getLastName() + "," + contact.getFirstName(), "", contact.getWorkPhone());
+    }
+
+    private static Person person(Provider provider) {
+        return provider == null ? Person.UNKNOWN
+                : new Person(provider.getFormattedName(), provider.getSpecialty(), provider.getWorkPhone());
+    }
+
+    private static Person person(ProfessionalSpecialist specialist) {
+        return specialist == null ? Person.UNKNOWN : new Person(specialist.getFormattedName(),
+                Objects.toString(specialist.getSpecialtyType(), ""), specialist.getPhoneNumber());
+    }
+
+    private NavBarDisplayDAO.Item item(DemographicContact contact, String url) {
+        Person person = person(contact);
+        String title = StringUtils.maxLenString(person.name(), 20, 17, ELLIPSES);
+        if (person.specialty() != null && !person.specialty().isEmpty()) {
+            title += StringUtils.maxLenString("  " + person.specialty(), 14, 11, ELLIPSES);
+        }
+        if (person.workPhone() != null && !person.workPhone().isEmpty()) {
+            title += "  " + person.workPhone();
+        }
+        NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
+        item.setTitle(SafeEncode.forHtmlContent((contact.isConsentToContact() ? "" : "*") + title));
+        item.setLinkTitle(person.name() + " " + person.specialty() + " " + person.workPhone() + " " + consent(contact));
+        item.setURL(url);
+        return item;
+    }
+
+    private static String consent(DemographicContact contact) {
+        if (contact.getConsentToContact() == null) {
+            return "Consent unknown";
+        }
+        return contact.isConsentToContact() ? "Ok to contact" : "Do not contact";
+    }
+
+    private static String teamEditor(DemographicContact contact, long popup, String context) {
+        return contact.getType() == DemographicContact.TYPE_PROVIDER
+                ? "alert('Edit internal provider from the provider menu');return false;"
+                : popup(650, 500, popup, context + "/demographic/ContactEditTeamMember?id=" + contact.getId());
+    }
+
+    private static String contactEditor(DemographicContact contact, long popup, HttpServletRequest request) {
+        String context = request.getContextPath();
+        return switch (contact.getType()) {
+            case DemographicContact.TYPE_CONTACT ->
+                    popup(500, 900, popup, context + "/demographic/ContactEditProfessional?id=" + contact.getContactId());
+            case DemographicContact.TYPE_PROVIDER -> request.getSession().getAttribute("userrole") instanceof String roles && roles.contains("admin")
+                    ? popup(500, 900, popup, context + "/admin/ViewProviderUpdateProvider?keyword=" + SafeEncode.forUriComponent(contact.getContactId()))
+                    : "alert('Cannot Edit');return false;";
+            case DemographicContact.TYPE_PROFESSIONALSPECIALIST ->
+                    popup(500, 900, popup, context + "/encounter/EditSpecialists?specId=" + contact.getContactId());
+            default -> "";
+        };
+    }
+
+    private static String popup(int height, int width, long name, String address) {
+        return "popupPage(" + height + "," + width + ",'" + name + "','" + address + "'); return false;";
+    }
+
+    @Override
     public String getCmd() {
-        return cmd;
+        return CMD;
     }
 
     @GetOrPostMapping("/encounter/displayContacts")

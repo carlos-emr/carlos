@@ -135,6 +135,8 @@
 
         BigDecimal pValue1 = new BigDecimal(0).setScale(2, BigDecimal.ROUND_HALF_UP);
         BillingBean billing = new BillingBean();
+        dbBillingDataBean.setServiceDay(request.getParameter("xml_appointment_date"));
+        dbBillingDataBean.setPrivateBill(Boolean.TRUE.equals(request.getAttribute("privateBill")));
 
         for (Enumeration f = request.getParameterNames(); f.hasMoreElements(); ) {
             tempBill = f.nextElement().toString();

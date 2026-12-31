@@ -46,7 +46,6 @@ public interface BillingServiceDao extends AbstractDao<BillingService> {
     List<ConditionRule> findConditionRules(String serviceCode);
     List<String> findVisitTypes();
     List<CodeDescription> findCodeDescriptions(String descriptionPrefix);
-    String findFirstPrice(String serviceCode);
     static public final String BC = "BC";
 
     List<BillingService> getBillingCodeAttr(String serviceCode);

@@ -4,10 +4,16 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportForm;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.GenTaController;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.RemittanceImportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanRemittanceImportService;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanReportFileService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -343,6 +349,15 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         return processFile(filename, summaries, records);
     }
 
+    /** The service as the application has it, with its transaction. */
+    private TeleplanRemittanceImportService importer(TeleplanS21Dao headers) {
+        var beans = applicationContext.getAutowireCapableBeanFactory();
+        var service = new TeleplanRemittanceImportService(headers, beans.getBean(TeleplanS00Dao.class),
+                beans.getBean(TeleplanS22Dao.class), beans.getBean(TeleplanS23Dao.class), beans.getBean(TeleplanS25Dao.class),
+                beans.getBean(TeleplanC12Dao.class), dao);
+        return (TeleplanRemittanceImportService) beans.applyBeanPostProcessorsAfterInitialization(service, "remittances");
+    }
+
     private MockHttpServletResponse processFile(String filename, TeleplanS21Dao headers, String... records) throws Exception {
         var response = new MockHttpServletResponse();
         Files.writeString(documents.resolve(filename), String.join("\r\n", records) + "\r\n");
@@ -351,9 +366,7 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
         var properties = CarlosProperties.getInstance();
         Object previous = properties.setProperty("DOCUMENT_DIR", documents.toString());
         try {
-            var importer = newController(GenTaController.class);
-            org.springframework.test.util.ReflectionTestUtils.setField(importer, "s21Dao", headers);
-            importer.execute(request, response);
+            new RemittanceImportController(new TeleplanReportFileService(), importer(headers)).importFetched(request, response);
             return response;
         } finally {
             if (previous == null) properties.remove("DOCUMENT_DIR");

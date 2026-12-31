@@ -51,4 +51,9 @@ public record BcPrivateBillingSummary(
         int itemCount,
         BigDecimal balance,
         String latestBillingDate) {
+
+    BcPrivateBillingSummary withProviderName(String name) {
+        return new BcPrivateBillingSummary(demographicNo, demographicName, providerNo, name, recipientId, recipientName,
+                billingStatus, itemCount, balance, latestBillingDate);
+    }
 }

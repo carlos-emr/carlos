@@ -49,9 +49,7 @@
 %>
 
 <%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.dao.BillingServiceDao,io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
-<%BillingServiceDao billingServiceDao = (BillingServiceDao) SpringUtils.getBean(BillingServiceDao.class); %>
 
 <html>
     <head>
@@ -126,10 +124,7 @@
                     String sortOrder = request.getParameter("sortOrder") != null ? request.getParameter("sortOrder") : "";
 
                     String bCode = request.getParameter("bCode");
-                    List list = null;
-                    if (bCode != null) {
-                        list = (List) billingServiceDao.findBillingCodesByCode(bCode, billingServiceDao.BC, sortOrder.equals("desc") ? 1 : 0);
-                    }
+                    List list = (List) request.getAttribute("codes");
                     if (list != null) {
                         String arrow = "";
                         String newOrder = "";
@@ -163,7 +158,7 @@
                         <td><carlos:encode value='<%= bcd.getValue() %>' context="html"/>
                         </td>
                         <td><a
-                                href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingEditCode?codeId=<carlos:encode value='<%= String.valueOf(bcd.getBillingserviceNo()) %>' context="uriComponent"/>&code=<carlos:encode value='<%= bcd.getServiceCode() %>' context="uriComponent"/>&desc=<carlos:encode value='<%= bcd.getDescription() %>' context="uriComponent"/>&value=<carlos:encode value='<%= bcd.getValue() %>' context="uriComponent"/>">Edit</a>
+                                href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingEditCode?codeId=<carlos:encode value='<%= String.valueOf(bcd.getBillingserviceNo()) %>' context="uriComponent"/>">Edit</a>
                             <br>
                             <a href="javascript:void(0);" onclick="deletePrivateCode('<carlos:encode value='<%= String.valueOf(bcd.getBillingserviceNo()) %>' context="javaScriptAttribute"/>');">Delete</a></td>
                     </tr>

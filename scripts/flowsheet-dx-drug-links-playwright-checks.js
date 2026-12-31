@@ -4,7 +4,7 @@
  * The Diabetes Flowsheet's left panel links a current diagnosis or a current drug to the flowsheet (#4974).
  * User path: the patient's chart ▸ Measurements ▸ Diabetes Flowsheet (a popup, template diab2). The panel lists the
  * patient's diagnoses and current drugs; each one the flowsheet doesn't link yet is a link that posts to
- * encounter/oscarMeasurements/FlowSheetDrugAction (a diagnosis writes flowsheet_dx, a drug flowsheet_drug).
+ * encounter/oscarMeasurements/FlowSheetLinkDiagnosis (writes flowsheet_dx) or FlowSheetLinkDrug (flowsheet_drug).
  * Asserted:
  *   - the flowsheet lists the owned diagnosis and the owned current drug, each as a link;
  *   - linking the diagnosis saves one flowsheet_dx row and comes back to the flowsheet, which shows it linked
@@ -45,14 +45,12 @@ const STEP = {
 
 /** The panel's link form for one diagnosis or drug, by the hidden fields the page posts. */
 function dxLink(page) {
-  return page.locator('#dxFullListing form[action$="FlowSheetDrugAction"]')
-    .filter({ has: page.locator('input[name="method"][value="dxSave"]') })
+  return page.locator('#dxFullListing form[action$="/encounter/oscarMeasurements/FlowSheetLinkDiagnosis"]')
     .filter({ has: page.locator(`input[name="dxCode"][value="${DX_CODE}"]`) });
 }
 
 function drugLink(page) {
-  return page.locator('#rxFullListing form[action$="FlowSheetDrugAction"]')
-    .filter({ has: page.locator('input[name="method"][value="save"]') })
+  return page.locator('#rxFullListing form[action$="/encounter/oscarMeasurements/FlowSheetLinkDrug"]')
     .filter({ has: page.locator(`input[name="atcCode"][value="${ATC}"]`) });
 }
 

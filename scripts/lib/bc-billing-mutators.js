@@ -26,7 +26,7 @@ const h = require('./playwright-harness');
 const bc = require('./bc-billing-fixture');
 const { seedAppointment } = require('./gap-billing-support');
 
-/** The provider-scoped property rows BC Billing Preferences saves (SaveBillingPreferencesController). */
+/** The provider-scoped property rows BC Billing Preferences saves (BillingPreferencesService). */
 const PREFERENCE_PROPERTIES = ['default_billing_form', 'default_billing_provider', 'bc_default_service_location',
   'invoice_payee_info', 'invoice_payee_display_clinic', 'auto_populate_refer'];
 
@@ -134,9 +134,9 @@ function bcBillingWrites(s, targets, providerNo) {
       params: params({ billingNo: bill.billingNo, billing_no: bill.billingNo, id: '', demographicNumber: patient, w_lname: marker, submit: 'Submit' }),
       snapshot: () => `${owned()}#${wcb()}` },
     { label: 'Manage Billing Codes Add Code (billingAddCode)', route: 'billing/CA/BC/billingAddCode',
-      params: params({ code: codes.added, desc: `${marker} added`, value: '1.00', whereTo: '' }), snapshot: fee },
-    { label: "Manage Billing Codes' fee save (billingEditCode)", route: 'billing/CA/BC/billingEditCode',
-      params: params({ method: 'ajaxCodeUpdate', id: codes.feeId, val: '99.99', codeId: codes.feeId }), snapshot: fee },
+      params: params({ code: codes.added, desc: `${marker} added`, value: '1.00' }), snapshot: fee },
+    { label: "Manage Billing Codes' fee save (billingEditCodeSave)", route: 'billing/CA/BC/billingEditCodeSave',
+      params: params({ id: codes.feeId, val: '99.99', codeId: codes.feeId }), snapshot: fee },
     { label: 'Manage Private Bill Delete (DeletePrivateCode)', route: 'billing/CA/BC/DeletePrivateCode',
       params: params({ code: codes.feeId }), snapshot: fee },
     { label: 'the association editor Save (saveAssocAction)', route: 'billing/CA/BC/saveAssocAction',

@@ -14,15 +14,15 @@ function professionalControls(contactType) {
     const jsp = fs.readFileSync(path.join(__dirname,
         '../src/main/webapp/WEB-INF/jsp/demographic/addEditProfessionalContact.jsp'), 'utf8');
     const controls = Array.from(jsp.matchAll(/<input\s[^>]*>/gi), match => match[0])
-        .filter(tag => /\bname="pcontact\.workPhone(?:Extension)?"/.test(tag));
+        .filter(tag => /\bname="workPhone(?:Extension)?"/.test(tag));
     assert.equal(controls.length, 2);
     const save = jsp.match(/name="submitbtn"[\s\S]*?(data-record-pointerdown="check-phone")/);
     assert.ok(save);
     // The page joins the extension to the number only for a type 3 specialist; stand in for that EL.
-    const joinedBase = "${phoneContactType eq '3' ? 'pcontact.workPhone' : ''}";
+    const joinedBase = "${contactType eq 3 ? 'workPhone' : ''}";
     assert.ok(controls.join('').includes(joinedBase), 'the extension control no longer names its joined base this way');
     return controls.join('').replace(/\bvalue="[^"]*"/g, 'value=""')
-        .replace(joinedBase, contactType === 3 ? 'pcontact.workPhone' : '')
+        .replace(joinedBase, contactType === 3 ? 'workPhone' : '')
         + '<div><button ' + save[1] + '>Save</button></div>';
 }
 
@@ -307,8 +307,8 @@ async function main() {
         }, {specialist: professionalControls(3), contact: professionalControls(2)});
         // Install the same pointer listener after both controls exist, as the deferred JSP script does.
         await page.addScriptTag({path: path.join(__dirname, '../src/main/webapp/js/demographic/record-actions.js')});
-        const number = joined.locator('[name="pcontact.workPhone"]');
-        const extension = joined.locator('[name="pcontact.workPhoneExtension"]');
+        const number = joined.locator('[name="workPhone"]');
+        const extension = joined.locator('[name="workPhoneExtension"]');
         const check = form => form.evaluate(node => carlosPhoneInput.check(node));
         await extension.fill('ext. 002');
         await joined.locator('button').click();
@@ -360,7 +360,7 @@ async function main() {
         await extension.fill('');
         assert.equal(await check(joined), true);
 
-        await external.locator('[name="pcontact.workPhoneExtension"]').fill('11');
+        await external.locator('[name="workPhoneExtension"]').fill('11');
         assert.equal(await check(external), true);
         await Promise.all([page.waitForRequest(req => new URL(req.url()).pathname === '/save'),
             external.locator('button').click()]);
@@ -374,8 +374,8 @@ async function main() {
             page.locator('#save').click()]);
         assert.equal(await page.evaluate(() => window.confirmations), 3);
 
-        const contactPhone = external.locator('[name="pcontact.workPhone"]');
-        const contactExt = external.locator('[name="pcontact.workPhoneExtension"]');
+        const contactPhone = external.locator('[name="workPhone"]');
+        const contactExt = external.locator('[name="workPhoneExtension"]');
         await contactExt.evaluate(input => {
             const stored = input.cloneNode();
             stored.defaultValue = 'loc 007';

@@ -34,6 +34,9 @@ public interface BillingreferralDao extends AbstractDao<Billingreferral> {
 
     public Billingreferral getById(int id);
 
+    /** The doctor as stored now, locked until the transaction of the caller ends; {@code null} if there is none. */
+    Billingreferral findForUpdate(int id);
+
     public List<Billingreferral> getBillingreferrals();
 
     public List<Billingreferral> getBillingreferral(String referral_no);

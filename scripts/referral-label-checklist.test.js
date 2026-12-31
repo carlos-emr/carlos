@@ -16,7 +16,7 @@ function checklist() {
     };
   }
   element('checked_items').dataset = {empty: 'None', printUrl: 'print-labels', revision: '0'};
-  element('referralSearch').action = '/admin/ManageBillingReferral';
+  element('checked_items').dataset.updateUrl = '/admin/ManageBillingReferralUpdateLabelList';
   const box = {dataset: {referralId: '7'}, matches: () => true};
   const boxes = [box];
   const document = {

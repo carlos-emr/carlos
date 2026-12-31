@@ -7,7 +7,8 @@
 <%
     String patient = (String) request.getAttribute("demographicNo");
     List<Episode> episodes = (List<Episode>) request.getAttribute("episodes");
-    String route = request.getContextPath() + "/Pregnancy?demographicNo=" + patient;
+    String root = request.getContextPath();
+    String ofPatient = "?demographicNo=" + patient;
 %>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -22,7 +23,7 @@
 <nav aria-label="Add pregnancy">
 <% String[][] types = {{"72892002", "Normal"}, {"47200007", "High Risk"}, {"16356006", "Multiple"}, {"34801009", "Ectopic"}};
    for (String[] type : types) { %>
-    <a href="<%=SafeEncode.forHtmlAttribute(route + "&method=new&code=" + type[0])%>">Add <%=SafeEncode.forHtmlContent(type[1])%></a>
+    <a href="<%=SafeEncode.forHtmlAttribute(root + "/PregnancyNew" + ofPatient + "&code=" + type[0])%>">Add <%=SafeEncode.forHtmlContent(type[1])%></a>
 <% } %>
 </nav>
 <% } %>
@@ -32,7 +33,7 @@
     <tbody>
     <% for (Episode episode : episodes) { %>
     <tr data-episode-id="<%=episode.getId()%>">
-        <td><a href="<%=SafeEncode.forHtmlAttribute(route + "&method=edit&episodeId=" + episode.getId())%>"><%=SafeEncode.forHtmlContent(episode.getDescription() == null ? "" : episode.getDescription())%></a></td>
+        <td><a href="<%=SafeEncode.forHtmlAttribute(root + "/PregnancyEdit" + ofPatient + "&episodeId=" + episode.getId())%>"><%=SafeEncode.forHtmlContent(episode.getDescription() == null ? "" : episode.getDescription())%></a></td>
         <td><%=SafeEncode.forHtmlContent(episode.getStatus())%></td>
         <td><%=SafeEncode.forHtmlContent(episode.getStartDateStr())%></td>
         <td><%=SafeEncode.forHtmlContent(episode.getEndDateStr())%></td>

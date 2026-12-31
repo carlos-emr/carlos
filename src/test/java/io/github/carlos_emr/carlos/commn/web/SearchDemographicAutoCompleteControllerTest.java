@@ -21,9 +21,12 @@
  */
 package io.github.carlos_emr.carlos.commn.web;
 
-import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicCust;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -33,6 +36,8 @@ import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.*;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -43,10 +48,8 @@ import static org.mockito.ArgumentMatchers.*;
 
 import java.util.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Test suite for {@link SearchDemographicAutoCompleteController}.
+ * The search for a patient at {@code /demographic/SearchDemographic}.
  *
  * <p>Validates search type routing (name, HIN, phone, address, DOB),
  * activeOnly filtering, response format, backward-compatible keys,
@@ -54,11 +57,11 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  *
  * @since 2026-03-23
  */
-@DisplayName("SearchDemographicAutoCompleteController Tests")
+@DisplayName("The search for a patient")
 @Tag("integration")
 @Tag("web")
 @Tag("demographic")
-class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
+class SearchDemographicAutoCompleteControllerTest extends CarlosUnitTestBase {
 
     private static final String TEST_PROVIDER = "999998";
     private static final ObjectMapper MAPPER = new ObjectMapper();
@@ -69,35 +72,38 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
     @Mock
     private DemographicCustDao mockDemographicCustDao;
 
-    private SearchDemographicAutoCompleteController action;
+    @Mock
+    private SecurityInfoManager rights;
+
+    private PageServletFixture pages;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
 
     @BeforeEach
-    void setUp() throws Exception {
+    void setUp() {
         MockitoAnnotations.openMocks(this);
-
-        // Re-configure security after openMocks re-created parent's mock instances
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
-                .thenReturn(true);
-
-        replaceSpringUtilsBean(SecurityInfoManager.class, mockSecurityInfoManager);
-        replaceSpringUtilsBean(DemographicDao.class, mockDemographicDao);
-        replaceSpringUtilsBean(DemographicCustDao.class, mockDemographicCustDao);
-
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(TEST_PROVIDER);
-        setSessionAttribute("user", TEST_PROVIDER);
-        String loggedInInfoKey = LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY";
-        setSessionAttribute(loggedInInfoKey, mockLoggedInInfo);
-
-        // Default: no custom alerts
-        when(mockDemographicCustDao.find(anyInt())).thenReturn(null);
-
-        action = newController(SearchDemographicAutoCompleteController.class, mockSecurityInfoManager);
+        when(rights.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any())).thenReturn(true);
+        registerMock(SecurityInfoManager.class, rights);
+        registerMock(DemographicDao.class, mockDemographicDao);
+        registerMock(DemographicCustDao.class, mockDemographicCustDao);
+        registerMock(ProviderDao.class, mock(ProviderDao.class));
+        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        pages = PageServletFixture.withRegisteredMocks(DemographicLookupController.class);
+        request = pages.signedIn("GET", "/demographic/SearchDemographic");
     }
 
-    private void injectField(String fieldName, Object value) throws Exception {
-        java.lang.reflect.Field field = SearchDemographicAutoCompleteController.class.getDeclaredField(fieldName);
-        field.setAccessible(true);
-        field.set(action, value);
+    @AfterEach
+    void closePages() {
+        pages.close();
+    }
+
+    private void addRequestParameter(String name, String value) {
+        request.setParameter(name, value);
+    }
+
+    private void send() throws Exception {
+        response = pages.send(request);
+        assertThat(response.getStatus()).isEqualTo(200);
     }
 
     private Demographic createDemographic(int demoNo, String lastName, String firstName) {
@@ -120,8 +126,8 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> executeAndParseJsonArray() throws Exception {
         addRequestParameter("jqueryJSON", "true");
-        executeAction(action);
-        String json = mockResponse.getContentAsString();
+        send();
+        String json = response.getContentAsString();
         return MAPPER.readValue(json, new TypeReference<List<Map<String, Object>>>() {});
     }
 
@@ -132,16 +138,14 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
     class Security {
 
         @Test
-        @DisplayName("Should throw SecurityException when _demographic read privilege denied")
-        void shouldThrowSecurityException_whenPrivilegeDenied() {
-            denyPrivilege("_demographic", "r");
+        @DisplayName("Should refuse the search when _demographic read privilege denied")
+        void shouldRefuseTheSearch_whenPrivilegeDenied() throws Exception {
+            when(rights.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), any())).thenReturn(false);
             addRequestParameter("term", "Smith");
 
-            assertThatThrownBy(() -> executeAction(action))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("_demographic");
+            assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
-            verifySecurityCheck("_demographic", "r");
+            verifyNoInteractions(mockDemographicDao);
         }
     }
 
@@ -156,9 +160,9 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
         void shouldReturnEmptyArray_whenSearchNull() throws Exception {
             // No search parameter set
             addRequestParameter("jqueryJSON", "true");
-            executeAction(action);
+            send();
 
-            assertThat(mockResponse.getContentAsString()).isEqualTo("[]");
+            assertThat(response.getContentAsString()).isEqualTo("[]");
         }
 
         @Test
@@ -166,9 +170,9 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
         void shouldReturnEmptyArray_whenSearchBlank() throws Exception {
             addRequestParameter("term", "   ");
             addRequestParameter("jqueryJSON", "true");
-            executeAction(action);
+            send();
 
-            assertThat(mockResponse.getContentAsString()).isEqualTo("[]");
+            assertThat(response.getContentAsString()).isEqualTo("[]");
         }
     }
 
@@ -470,9 +474,9 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
                     .thenReturn(Collections.emptyList());
 
             addRequestParameter("jqueryJSON", "true");
-            executeAction(action);
+            send();
 
-            assertThat(mockResponse.getContentType()).startsWith("application/json");
+            assertThat(response.getContentType()).startsWith("application/json");
         }
     }
 
@@ -490,7 +494,7 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
                     .thenReturn(Collections.emptyList());
 
             addRequestParameter("jqueryJSON", "true");
-            executeAction(action);
+            send();
 
             verify(mockDemographicDao).searchDemographicByName(eq("Smith"), anyInt(), anyInt(), anyString(), anyBoolean());
         }
@@ -503,7 +507,7 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
                     .thenReturn(Collections.emptyList());
 
             addRequestParameter("jqueryJSON", "true");
-            executeAction(action);
+            send();
 
             verify(mockDemographicDao).searchDemographicByName(eq("Smith"), anyInt(), anyInt(), anyString(), anyBoolean());
         }
@@ -516,7 +520,7 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
                     .thenReturn(Collections.emptyList());
 
             addRequestParameter("jqueryJSON", "true");
-            executeAction(action);
+            send();
 
             verify(mockDemographicDao).searchDemographicByName(eq("Smith"), anyInt(), anyInt(), anyString(), anyBoolean());
         }
@@ -531,7 +535,7 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("Should process search term from POST body")
         void shouldProcessSearchTerm_fromPostBody() throws Exception {
-            mockRequest.setMethod("POST");
+            request.setMethod("POST");
             addRequestParameter("term", "Smith");
             addRequestParameter("jqueryJSON", "true");
             Demographic demo = createDemographic(1, "Smith", "John");
@@ -547,7 +551,7 @@ class SearchDemographicAutoCompleteControllerTest extends CarlosWebTestBase {
         @Test
         @DisplayName("Should process HIN search from POST body")
         void shouldProcessHinSearch_fromPostBody() throws Exception {
-            mockRequest.setMethod("POST");
+            request.setMethod("POST");
             addRequestParameter("term", "1234567890");
             addRequestParameter("searchType", "hin");
             addRequestParameter("jqueryJSON", "true");

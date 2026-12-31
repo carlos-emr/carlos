@@ -33,7 +33,7 @@
     Manages a patient's personal and professional contact associations.
     Features: directory/provider/patient pickers, relationship flags, and removal.
     Parameters: demographic_no identifies the patient (request parameter or
-    action attribute); indexed contact/procontact fields are posted to saveManage.
+    action attribute); indexed contact/procontact fields are posted to /demographic/ContactSaveList.
     Internal patient selection uses the search popup's formName, elementName,
     and elementId callback fields. Names and identifiers are separate values.
     Access: this view requires _demographic read access; the save enforces
@@ -42,7 +42,6 @@
 --%>
 
 <%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
@@ -61,15 +60,6 @@
     }
 %>
 
-<%
-    String demographic_no = request.getParameter("demographic_no");
-    if (demographic_no == null) {
-        demographic_no = (String) request.getAttribute("demographic_no");
-    }
-
-%>
-
-
 <%@ include file="/taglibs.jsp" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="global.btnAdd" var="manageContactsAdd"/>
@@ -87,8 +77,8 @@
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css"/>
 
-        <script src="${carlos:forHtmlAttribute('../library/jquery/jquery-3.7.1.min.js')}"></script>
-        <script src="${carlos:forHtmlAttribute('../library/jquery/jquery-compat.js')}"></script>
+        <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
+        <script src="${pageContext.request.contextPath}/library/jquery/jquery-compat.js"></script>
         <script>
             jQuery.noConflict();
         </script>
@@ -363,7 +353,7 @@
             <td class="MainTableTopRowRightColumn">
                 <table class="TopStatusBar">
                     <tr>
-                        <td><c:set var="__enc_1"><carlos:encode value='<%= demographic_no != null ? demographic_no : "" %>' context="htmlAttribute"/></c:set><oscar:nameage demographicNo="${__enc_1}"/></td>
+                        <td><oscar:nameage demographicNo="${demographic_no}"/></td>
                         <td>&nbsp;</td>
                         <td style="text-align: right"><a
                                 href="<%=request.getContextPath()%>/encounter/ViewAbout" target="_blank" rel="noopener"><fmt:message key="global.about"/></a> | <a
@@ -377,9 +367,8 @@
                     href="javascript:window.close();"><fmt:message key="demographic.manageContacts.closeWindow"/></a></td>
             <td valign="top" class="MainTableRightColumn">
 
-                <form method="post" name="contactForm" id="contactForm" action="<%= request.getContextPath() %>/demographic/Contact">
-                    <input type="hidden" name="method" value="saveManage"/>
-                    <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no %>' context="htmlAttribute"/>"/>
+                <form method="post" name="contactForm" id="contactForm" action="<%= request.getContextPath() %>/demographic/ContactSaveList">
+                    <input type="hidden" name="demographic_no" value="${demographic_no}"/>
 
                     <b><fmt:message key="demographic.manageContacts.personalContacts"/></b>
                     <br/>

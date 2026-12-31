@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemMessageDao;
@@ -31,7 +30,6 @@ import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -40,7 +38,6 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import java.util.Collections;
@@ -57,7 +54,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests for site-aware {@link ClinicMessageManagerImpl}, {@link ClinicMessageController},
@@ -225,67 +221,8 @@ class ClinicMessageManagerUnitTest extends CarlosUnitTestBase {
     class AdminDtoBindingAndMessengerTests {
 
         @Test
-        @DisplayName("should enforce POST 405, clinic.id 409 conflict, and allowlisted updates on ClinicManageController")
-        void shouldEnforceMethodConflictAndAllowlist_onClinicManageController() throws Exception {
-            var clinicDao = mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
-            var sysPrefsDao = mock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class);
-            registerMock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class, clinicDao);
-            registerMock(io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao.class, sysPrefsDao);
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)).thenReturn(true);
-
-            // GET update -> 405 with Allow: POST
-            MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/admin/ManageClinic");
-            getReq.setParameter("method", "update");
-            attachLoggedInInfo(getReq, loggedInInfo);
-            MockHttpServletResponse getResp = new MockHttpServletResponse();
-            {
-                var action = newController(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class);
-                assertThat(action.execute(getReq, getResp)).isEqualTo(PageSupport.NONE);
-                assertThat(getResp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-                assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
-            }
-
-            // POST update with mismatched clinic.id -> 409 Conflict
-            var existing = new io.github.carlos_emr.carlos.commn.model.Clinic();
-            existing.setId(5);
-            existing.setClinicName("Existing Clinic");
-            when(clinicDao.getClinic()).thenReturn(existing);
-
-            MockHttpServletRequest conflictReq = new MockHttpServletRequest("POST", "/admin/ManageClinic");
-            conflictReq.setParameter("method", "update");
-            conflictReq.setParameter("clinic.id", "999");
-            attachLoggedInInfo(conflictReq, loggedInInfo);
-            MockHttpServletResponse conflictResp = new MockHttpServletResponse();
-            {
-                var action = newController(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class);
-                assertThat(action.execute(conflictReq, conflictResp)).isEqualTo(PageSupport.NONE);
-                assertThat(conflictResp.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-                verify(clinicDao, never()).save(any());
-            }
-
-            // POST update with matching clinic.id updates allowlisted fields including status 'I'
-            MockHttpServletRequest okReq = new MockHttpServletRequest("POST", "/admin/ManageClinic");
-            okReq.setParameter("method", "update");
-            okReq.setParameter("clinic.id", "5");
-            attachLoggedInInfo(okReq, loggedInInfo);
-            MockHttpServletResponse okResp = new MockHttpServletResponse();
-            {
-                var action = newController(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class);
-                action.getClinic().setClinicName("Updated Clinic");
-                action.getClinic().setStatus("I");
-                assertThat(action.execute(okReq, okResp)).isEqualTo(PageSupport.SUCCESS);
-                verify(clinicDao).save(existing);
-                assertThat(existing.getClinicName()).isEqualTo("Updated Clinic");
-                assertThat(existing.getStatus()).isEqualTo("I");
-            }
-        }
-
-        @Test
-        @DisplayName("should expose flat *FormDto types across the clinic and clinical-program actions")
-        void shouldExposeFlatFormDtos_acrossClinicAndProgramActions() throws NoSuchMethodException {
-            assertThat(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class
-                    .getMethod("getClinic").getReturnType())
-                    .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicFormDto.class);
+        @DisplayName("should expose flat *FormDto types across the clinical-program actions")
+        void shouldExposeFlatFormDtos_acrossProgramActions() throws NoSuchMethodException {
             assertThat(io.github.carlos_emr.carlos.programs.web.ProgramAdminController.class
                     .getMethod("getProgramForm").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto.class);

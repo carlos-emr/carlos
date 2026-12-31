@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
@@ -175,6 +174,9 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController", "_rx", "r"),
                 // DHDR administration: saving the settings checks _admin.dhdr.config write first.
                 Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettingsController", "_admin.dhdr.config", "w"),
+                // Changes nothing here, but sends the health number of a patient to Teleplan.
+                Arguments.of("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController#checkEligibility",
+                        "_billing", "r"),
                 // OntarioMD OLIS v4.4 clinician & admin POST-only mutators.
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQueryController", "_lab", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ImportOlisResultController", "_lab", "w"),
@@ -204,10 +206,8 @@ class MutatorActionGetRejectionContractUnitTest {
                 // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                 Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController", "_hrm", "r"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
-                // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoiceController's gate.
+                // POST-only (#7154 F8).
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceController", "_billing", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController", "_billing", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController", "_billing", "r"),
                 // Native form engine: the routes for the script of an open form.
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSaveController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraftController", "_form", "w"),
@@ -245,7 +245,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.provider.web.ProviderViewController",
                         "_pref", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
+                        "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                         "_demographic", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUploadController",
@@ -288,80 +288,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
                         "_billing",
                         "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
-                        "_billing",
-                        "w"),
                 // The WCB form's save writes a wcb row (issue #4864 item 8).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WcbFormController",
                         "_billing",
                         "w"),
-                // BC billing code edit: saves a code's fee and dates; every form and request on its
-                // page posts.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingEditCodeController",
-                        "_billing",
-                        "w"),
-                // BC billing deletes: marks a bill deleted (and, without a number, resets its
-                // appointment);
-                // the day sheet and the reports post them, as their Ontario twins require.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
-                        "_billing",
-                        "w"),
-                // BC billing saves that only their own POST forms reach (#4439 D12): quick
-                // billing's Save, the
-                // billing preferences, the service/diagnostic association save and Remove, the
-                // referral doctor
-                // add/edit and the billing code add. Each refuses GET and HEAD itself, not only by
-                // route name.
+                // The save of quick billing, which only its own POST form reaches (#4439 D12).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                         "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssocController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeleteServiceCodeAssocController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
-                        "_billing",
-                        "w"),
-                // BC billing correction (#7114): the submit applies a staged correction to its
-                // invoice, and the validation step stages one; both refuse anything but POST first.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCorrectionSubmitController",
-                        "_billing",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController",
-                        "_billing",
-                        "w"),
-                // BC private code delete: refuses anything but POST before its privilege check.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
-                        "_admin.billing",
                         "w"),
                 // eForm restore: marks a deleted eForm current again; both deleted-list pages post
                 // it.
@@ -478,6 +413,10 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                         "_flowsheet",
                         "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
+                        "_admin.flowsheet",
+                        "w"),
                 // Links a diagnosis or a drug to a patient's flowsheet (issue #4974).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
@@ -551,10 +490,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_msg",
                         "w"),
                 // --- tickler ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController",
-                        "_tickler",
-                        "w"),
                 // --- document manager ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocumentController",
@@ -779,16 +714,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.FrmController",
                     // Administration > Manage Facilities: method=save/delete must be POST; the list
                     // and the forms permit GET. Focused FacilityManager2ActionUnitTest.
-                    // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
-                    "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
-                    "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     // PHCP provider settings: role mutations require POST; focused
                     // Alpha20RequestAuthorizationUnitTest.
                     "io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController",
-                    // Pregnancy lifecycle (#4557): list/new/edit are read-only; create/complete
-                    // require POST.
-                    // Covered by PregnancyControllerUnitTest for both GET and HEAD.
-                    "io.github.carlos_emr.carlos.commn.web.PregnancyController",
                     // Inbox queue admin (#4428): the view methods permit GET; method=addNewQueue
                     // inserts a queue
                     // and its security object and must be a POST with _edoc write. Covered by
@@ -817,9 +745,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // (submit present)
                     // removes memberships and must be a POST. Covered by AdminGroupActionsTest.
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
-                    // BC supplementary billing: view permits GET; edit/delete require POST.
-                    // Covered by SupServiceCodeAssocControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SupServiceCodeAssocController",
                     // BC invoice list / adjust bill (#4343): GET opens Bill Status or a bill's
                     // adjust page;
                     // billCheck or billingmasterNo is save intent and needs POST.
@@ -832,14 +757,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.administration.TeleplanCorrectionWcbController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
-                    // BC Teleplan: default page view permits GET; method dispatches are POST-only.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
-                    // Generate Teleplan File (#4439 D3): opening the page (menu, year archive)
-                    // permits GET; providers is the
-                    // Create Report form's write and needs POST. Also in
-                    // HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE.
-                    // Covered by GenerateTeleplanFileControllerUnitTest.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
                     // BC MSP Quick Billing (#4772): opening the page permits GET; add (data) and
                     // remove accept
                     // only POST, as the page sends them. Covered by
@@ -863,11 +780,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
-                    // Satellite-sites Admin (#4700): the list, Add New Site and method=edit permit
-                    // GET; method=save stores
-                    // a site and must be a POST. Covered by SitesManageControllerUnitTest
-                    // (shouldRefuseSave_whenNotPost).
-                    "io.github.carlos_emr.carlos.commn.web.SitesManageController",
                     // Fax: queue/cancel (including the no-method fall-through to cancel) mutate and
                     // reject
                     // GET/HEAD; getPreview/getPageCount/prepareFax stay verb-open (see
@@ -907,11 +819,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // HttpMethodGuardFilter.MUTATION_INTENT_PARAMS_BY_ROUTE, which
                     // shouldRejectGetAndHead_forEveryFilterListedWriteParameter drives against the
                     // action.
-                    // Dx registry report: the reports permit GET; method=editDesc rewrites a shared
-                    // code description
-                    // and must be a POST. Covered by DxresearchReportControllerTest
-                    // (EditDescMethodGuard).
-                    "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
                     // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
                     "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
                     // Clinical program editors (#4531): save/delete/remove require POST.
@@ -1042,20 +949,15 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController",
                     // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
-                    "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController",
-                    "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
-                    "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
+                    "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.admin.web.LookupListController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form
                     // dispatcher registers here.
                     "io.github.carlos_emr.carlos.form.FrmController",
-                    // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
-                    "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
-                    "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",
                     "io.github.carlos_emr.carlos.admin.web.ApiClientController",
@@ -1069,23 +971,9 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingUpdateBillingController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingEditCodeController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteNoApptController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingDeleteWithoutNoController",
                     "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ManageTeleplanController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ReceivePaymentController",
-                    // BC billing (#4439 D3, D12): the Teleplan file generation and the POST-only
-                    // saves registered above.
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
+                    // BC billing (#4439 D12): the POST-only save registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveBillingPreferencesController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.SaveAssocController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeleteServiceCodeAssocController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.AddReferralDocController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAddCodeController",
-                    "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.DeletePrivateCodeController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
@@ -1115,10 +1003,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                     "io.github.carlos_emr.carlos.email.action.EmailSendController",
-                    // commn.web slice: the package is not in IN_SCOPE_PACKAGE_PREFIXES, so
-                    // SitesManageController registers
-                    // explicitly (conditional mutator, #4700).
-                    "io.github.carlos_emr.carlos.commn.web.SitesManageController",
+                    "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
                     // prescript slice (#3908): re-prescribe staging is POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
@@ -1136,7 +1021,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // parameters other than `method` (#3394; conditional mutators).
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                     "io.github.carlos_emr.carlos.admin.web.RoleController",
-                    "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
@@ -1166,24 +1050,6 @@ class MutatorActionGetRejectionContractUnitTest {
         // acceptance criteria calls out both verbs explicitly.
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "GET");
         assertRejectsUnsafeMethod(className, privilegeObject, privilegeLevel, "HEAD");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("ClinicManageController and GroupPreferenceController should reject unsafe methods for write dispatches")
-    void shouldRejectUnsafeMethod_forClinicManageAndGroupPreferenceWriteDispatch(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
-                "_admin",
-                "w",
-                httpMethod,
-                Map.of("method", "update"));
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                "_admin",
-                "w",
-                httpMethod,
-                Map.of("method", "save"));
     }
 
     @ParameterizedTest
@@ -1234,26 +1100,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             "demographicNo",
                             "1"));
         }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("DxresearchReportController should reject unsafe methods for the editDesc write")
-    void shouldRejectUnsafeMethod_forDxresearchReportEditDesc(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                "_report",
-                "r",
-                httpMethod,
-                Map.of(
-                        "method",
-                        "editDesc",
-                        "editingCodeType",
-                        "icd9",
-                        "editingCodeCode",
-                        "250",
-                        "editingCodeDesc",
-                        "FAKE description"));
     }
 
     static Stream<Arguments> conditionalMethodMutators() {
@@ -1308,6 +1154,8 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
+                    Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.TeleplanFileController",
+                            new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController",
                             new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController",
@@ -1318,8 +1166,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                             new String[] {"_rx", "u"}),
-                    Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
-                            new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                             new String[] {"_report", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.provider.web.PreferenceWindowsController",
@@ -1427,6 +1273,7 @@ class MutatorActionGetRejectionContractUnitTest {
     /** Pages of a controller that also writes, at other addresses: they never look at the operation in a request. */
     private static final Set<String> READING_HANDLERS =
             Set.of(
+                    "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController#showEditor",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing");
 

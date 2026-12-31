@@ -83,8 +83,7 @@ class BcBillingPageLinksRegressionTest {
                 .contains("data-server-page-region").contains("/WEB-INF/jspf/server-table-page.jspf")
                 .doesNotContain("<display:table").doesNotContain("requestURI=");
         // The page is opened at an address that only reads; the DAO bounds each page to fifty rows.
-        assertThat(PageRoutes.of("/billing/CA/BC/supServiceCodeAssocAction").page("success"))
-                .isEqualTo("/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp");
+        assertThat(PageRoutes.of("/billing/CA/BC/supServiceCodeAssocAction").methods()).containsExactly("GET");
     }
 
     @ParameterizedTest

@@ -134,7 +134,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(billingmasterNo), 'BC billingmaster fixture was not created');
 
     await s.step('simulation form renders for the billing admin', async () => {
-      await h.gotoApp(page, s.config.baseUrl, '/billing/CA/BC/ViewBillingSim');
+      await h.gotoApp(page, s.config.baseUrl, '/billing/CA/BC/SimulateTeleplanFile');
       await h.assertNotErrorPage(page, 'BC billing simulation form');
       h.assert(await page.locator('input[name="xml_appointment_date"]').count() === 1, 'Simulation form did not render');
       await page.locator('select[name="providers"]').selectOption(ohipNo);

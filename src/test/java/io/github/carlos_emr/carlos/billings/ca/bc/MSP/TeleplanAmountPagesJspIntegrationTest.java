@@ -116,8 +116,11 @@ class TeleplanAmountPagesJspIntegrationTest {
     }
 
     private static Document open(String page) throws Exception {
-        return server.request(page).parameter("rano", "9").parameter("proNo", "").parameter("officeNo", "41")
+        return server.request(page)
                 .render(request -> {
+                    request.setAttribute("rano", 9);
+                    request.setAttribute("proNo", "");
+                    request.setAttribute("officeNo", "41");
                     request.getSession().setAttribute("userrole", "admin");
                     request.getSession().setAttribute("user", "999998");
                 }).assertOk().document();

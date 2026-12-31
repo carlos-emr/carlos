@@ -194,8 +194,8 @@ class InboxhubFormRapidReviewUnitTest {
         String jsp = Files.readString(INBOXHUB_FORM);
 
         assertThat(jsp)
-                .contains("source: inboxContextPath + \"/provider/SearchProvider?method=labSearch\"")
-                .doesNotContain("source: contextPath + \"/provider/SearchProvider?method=labSearch\"");
+                .contains("source: inboxContextPath + \"/provider/SearchProviderForLab\"")
+                .doesNotContain("source: contextPath + \"/provider/SearchProviderForLab\"");
     }
 
     /**

@@ -5,8 +5,8 @@
  * SpringUtils field shims moved to constructor injection in issue #3043:
  *
  *   1. Schedule landing + MsgNewMessageTag render (Login2Action, MsgNewMessageTag)
- *   2. Tickler List view (ViewTicklerMainController, TicklerStatusController, TicklerListController)
- *   3. Messenger Inbox view (MessageListController)
+   *   2. Tickler List view (TicklerWindowController, TicklerStatusController, TicklerListController)
+   *   3. Messenger Inbox view (MessageListController)
  *   4. Master Record + E-Chart left/right encounter navbars (CaseManagementViewController,
  *      EctDisplayController + subclasses) and Prevention index popup (PreventionPageController)
  *

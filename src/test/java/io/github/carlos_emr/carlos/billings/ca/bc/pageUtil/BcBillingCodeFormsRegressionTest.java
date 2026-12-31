@@ -61,7 +61,7 @@ class BcBillingCodeFormsRegressionTest {
         // checkUnits() reads document.BillingAddCodeForm; without the name it throws and the form posts unchecked.
         assertThat(jsp)
                 .contains("document.BillingAddCodeForm.value.value")
-                .contains("<form name=\"BillingAddCodeForm\" action=\"${pageContext.request.contextPath}/billing/CA/BC/billingAddCode\" method=\"post\" onsubmit=\"return checkUnits();\">");
+                .contains("<form name=\"BillingAddCodeForm\" action=\"${pageContext.request.contextPath}/billing/CA/BC/" + page.replace(".jsp", "") + "\" method=\"post\" onsubmit=\"return checkUnits();\">");
     }
 
     @ParameterizedTest
@@ -81,7 +81,7 @@ class BcBillingCodeFormsRegressionTest {
 
         // As a checkbox the field could only ever send "on", never the code typed for it.
         assertThat(jsp)
-                .contains("<input type=\"text\" name=\"code\" maxlength=\"5\" />")
+                .contains("<input type=\"text\" name=\"code\" maxlength=\"5\" ")
                 .doesNotContain("<input type=\"checkbox\" name=\"code\"");
     }
 

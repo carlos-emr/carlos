@@ -66,9 +66,10 @@
 <%@ page import="io.github.carlos_emr.carlos.entities.PaymentType" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ServiceCodeAssociation" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingAssociationPersistence" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBillingForm" %>
+<%@ page import="java.time.LocalDate" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.ServiceCodeAssociationService" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingCreateBilling2Form" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.SupServiceCodeAssocDAO" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
@@ -79,12 +80,9 @@
 
     public void fillDxcodeList(BillingFormData.BillingService[] servicelist, Map<String, String> dxcodeList) {
         for (int i = 0; i < servicelist.length; i++) {
-            BillingAssociationPersistence per = new BillingAssociationPersistence();
-            ServiceCodeAssociation assoc = per.getServiceCodeAssocByCode(servicelist[i].getServiceCode());
-            List dxcodes = assoc.getDxCodes();
-            if (!dxcodes.isEmpty()) {
-                dxcodeList.put(servicelist[i].getServiceCode(), (String) dxcodes.get(0));
-            }
+            String serviceCode = servicelist[i].getServiceCode();
+            serviceCodeAssociations.find(serviceCode).ifPresent(association ->
+                    dxcodeList.put(serviceCode, association.dxCodes().getFirst()));
         }
     }
 
@@ -115,6 +113,7 @@
     ServiceCodeValidationLogic lgc = new ServiceCodeValidationLogic();
     BillingreferralDao billingReferralDao = SpringUtils.getBean(BillingreferralDao.class);
     SupServiceCodeAssocDAO supDao = SpringUtils.getBean(SupServiceCodeAssocDAO.class);
+    ServiceCodeAssociationService serviceCodeAssociations = SpringUtils.getBean(ServiceCodeAssociationService.class);
     dxResearchCodingSystem codingSys = new dxResearchCodingSystem();
     BillingPreferencesDAO billingPreferencesDAO = SpringUtils.getBean(BillingPreferencesDAO.class);
 %>
@@ -316,11 +315,14 @@
     String group2Header = billform.getServiceGroupName("Group2", bean.getBillForm());
     String group3Header = billform.getServiceGroupName("Group3", bean.getBillForm());
 
-    if (frmType != null && frmType.equals("Pri")) {
-        billform.setPrivateFees(billlist1);
-        billform.setPrivateFees(billlist2);
-        billform.setPrivateFees(billlist3);
-    }
+    // The prices of the type and the day that the form shows: the bill gets the same ones. When the page loads only
+    // this table again, it sends the type that it shows, and a WCB form's "Save and Bill" makes a WCB bill.
+    String shownBillType = "none".equals(targetProvider) || bean.getBillType() == null ? frmType : bean.getBillType();
+    boolean privateBill = "Pri".equals(shownBillType) && request.getAttribute(BillingCreateBilling2Form.WCB_BILL_SEED) == null;
+    LocalDate feeDay = BcFeeResolver.dayOf(StringUtils.isEmpty(bean.getServiceDate()) ? bean.getApptDate() : bean.getServiceDate());
+    billform.setFeesOfBill(billlist1, privateBill, feeDay);
+    billform.setFeesOfBill(billlist2, privateBill, feeDay);
+    billform.setFeesOfBill(billlist3, privateBill, feeDay);
 
     // set up the form data elements
     BillingFormData.BillingPhysician[] billphysician = billform.getProviderList();
@@ -1166,11 +1168,25 @@
                 });
             });
 
+            /** Loads the table of service codes with the prices that a bill of this type has on the day of service. */
+            function loadServiceCodes(billingForm, billType, shown) {
+                let table = jQuery("#billingFormTableWrapper");
+                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(billingForm)
+                    + '&billType=' + encodeURIComponent(billType)
+                    + '&appointment_date=' + encodeURIComponent(document.getElementById('xml_appointment_date').value);
+                table.load(url + " #billingFormTable", function () {
+                    shown(table);
+                    getDxInformation();
+                    bindDxJSONEvents();
+                });
+            }
+
             /* New billing form selection method*/
             jQuery(document).on('change', "#selectBillingForm", function (event, origin) {
                 let selectedValue = this.value;
-                let url = ctx + '/billing?demographic_no=' + '<carlos:encode value='<%= bean.getPatientNo() %>' context="uriComponent"/>' + '&appointment_no=' + '<carlos:encode value='<%= bean.getApptNo() %>' context="uriComponent"/>' + '&apptProvider_no=' + '<carlos:encode value='<%= bean.getApptProviderNo() %>' context="uriComponent"/>' + '&xml_provider=none&billRegion=BC&billForm=' + encodeURIComponent(selectedValue);
-                jQuery("#billingFormTableWrapper").load(url + " #billingFormTable", function () {
+                let shownType = document.getElementById('xml_billtype').value;
+                let billType = selectedValue === 'PRI' && origin !== 'physicianReload' ? 'Pri' : shownType;
+                loadServiceCodes(selectedValue, billType, function () {
                     // if the selected billing type is private, then change the billing type to private. Not after a
                     // physician reload: the server chose the bill type then, and kept one the page carried.
                     if (selectedValue === 'PRI' && origin !== 'physicianReload') {
@@ -1181,8 +1197,21 @@
                             billTypeSelect.dataset.carry = 'false';
                         }
                     }
-                    getDxInformation();
-                    bindDxJSONEvents();
+                });
+            });
+
+            // Another day of service, or a bill that is no longer private, has other prices. The ticks stay.
+            jQuery(document).on('change', '#xml_billtype, #xml_appointment_date', function () {
+                let billType = document.getElementById('xml_billtype').value;
+                let shown = document.getElementById('billingFormTable').dataset;
+                let sameDay = shown.day === document.getElementById('xml_appointment_date').value;
+                // Choosing Private opens the private form, which loads the table itself.
+                if ((this.id === 'xml_billtype' && billType === 'Pri') || (sameDay && shown.privateBill === String(billType === 'Pri'))) {
+                    return;
+                }
+                let ticked = jQuery('#billingFormTable input[name="service"]:checked').map((_, box) => box.value).get();
+                loadServiceCodes(document.getElementById('selectBillingForm').value, billType, function (table) {
+                    table.find('input[name="service"]').each((_, box) => { box.checked = ticked.includes(box.value); });
                 });
             });
 
@@ -2400,7 +2429,7 @@
 
 
                         <div id="billingFormTableWrapper">
-                            <table id="billingFormTable">
+                            <table id="billingFormTable" data-day="<%= feeDay %>" data-private-bill="<%= privateBill %>">
                                 <tr>
                                     <td style="width:33%;">
                                         <table class="table table-sm serviceCodesTable">

@@ -84,10 +84,9 @@ async function workflow(s) {
   await s.step('an unavailable duplicate check keeps the completed draft for a retry', async () => {
     const form = add.locator('form[name="adddemographic"]');
     await form.locator('input[name="hin"]').fill(hin);
-    const target = /\/demographicSupport(?:\?|$)/;
+    const target = /\/demographic\/CheckForDuplicates$/;
     let requests = 0;
     const unavailable = route => {
-      if (!route.request().postData()?.includes('checkForDuplicates')) return route.fallback();
       requests++;
       return route.fulfill({ json: {} });
     };

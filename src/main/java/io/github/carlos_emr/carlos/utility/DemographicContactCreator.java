@@ -278,7 +278,7 @@ public class DemographicContactCreator {
     /**
      * The directory specialist a contact-editor form edits, with the form's values applied: the
      * {@code professionalSpecialists} row whose id is the contact's id (a new one for an id below
-     * 1), as {@code ContactController} saves it for a {@code TYPE_PROFESSIONALSPECIALIST} contact.
+     * 1), as the editor of a professional contact saves it for a {@code TYPE_PROFESSIONALSPECIALIST} contact.
      * Not for a consultation letter's health-care-team consultant, whose id is a {@code Contact}
      * id: that is {@link ProfessionalSpecialist#healthCareTeamConsultant}.
      *
@@ -329,14 +329,14 @@ public class DemographicContactCreator {
         var form = new io.github.carlos_emr.carlos.phone.PhoneColumnForm(request, "professionalSpecialists",
                 "demographic.contactForm.note");
         String label = "demographic.contactForm.";
-        form.addJoined("phone", "pcontact.workPhone", label + "workPhone", shown.getWorkPhone(),
-                "pcontact.workPhoneExtension", label + "ext", shown.getWorkPhoneExtension(), row.getPhoneNumber(),
+        form.addJoined("phone", "workPhone", label + "workPhone", shown.getWorkPhone(),
+                "workPhoneExtension", label + "ext", shown.getWorkPhoneExtension(), row.getPhoneNumber(),
                 row::setPhoneNumber, () -> row.getPhoneNumber() == null ? null : row.phoneNumberAsNumber().stored());
-        form.add("privatePhoneNumber", "pcontact.residencePhone", label + "resPhone", shown.getResidencePhone(),
+        form.add("privatePhoneNumber", "residencePhone", label + "resPhone", shown.getResidencePhone(),
                 row::setPrivatePhoneNumber, () -> row.privatePhoneNumberAsNumber().stored());
-        form.add("cellPhoneNumber", "pcontact.cellPhone", label + "cellPhone", shown.getCellPhone(),
+        form.add("cellPhoneNumber", "cellPhone", label + "cellPhone", shown.getCellPhone(),
                 row::setCellPhoneNumber, () -> row.cellPhoneNumberAsNumber().stored());
-        form.add("fax", "pcontact.fax", label + "fax", shown.getFax(), row::setFaxNumber,
+        form.add("fax", "fax", label + "fax", shown.getFax(), row::setFaxNumber,
                 () -> row.getFaxNumber() == null ? null : row.faxNumberAsNumber().stored());
         return form;
     }

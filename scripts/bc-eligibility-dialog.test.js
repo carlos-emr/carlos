@@ -2,7 +2,10 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const bindEligibilityDialog = require('../src/main/webapp/demographic/eligibilityDialog');
+const { TELEPLAN_ADDRESSES } = require('./bc-master-record-navigation-playwright-checks');
 
 function textNode(text) { return {nodeType: 3, nodeValue: text, textContent: text}; }
 function parsedElement(tagName, ...childNodes) { return {nodeType: 1, tagName, childNodes}; }
@@ -27,7 +30,7 @@ function element(dataset = {}) {
 
 function setup({ permitted = true, parsedNodes } = {}) {
   const trigger = element();
-  const panel = element({ url: '/carlos/billing/CA/BC/ManageTeleplan', demographic: '123',
+  const panel = element({ url: '/carlos/billing/CA/BC/ManageTeleplanCheckEligibility', demographic: '123',
     title: 'Check Eligibility', close: 'Close', error: 'Request failed <please retry>' });
   const spinner = element();
   const result = element();
@@ -90,8 +93,8 @@ test('shouldPostEligibilityParametersAndRenderResult_onExplicitClick', () => {
   assert.equal(s.spinner.hidden, false);
   assert.equal(s.requests.length, 1);
   assert.deepEqual(s.requests[0].config, {
-    url: '/carlos/billing/CA/BC/ManageTeleplan', method: 'POST', dataType: 'text', cache: false,
-    timeout: 30000, data: { demographic: '123', method: 'checkElig' },
+    url: '/carlos/billing/CA/BC/ManageTeleplanCheckEligibility', method: 'POST', dataType: 'text', cache: false,
+    timeout: 30000, data: { demographic: '123' },
   });
   s.requests[0].settle(true, 'Eligible (test response)');
   assert.equal(s.result.textContent, 'Eligible (test response)');
@@ -167,4 +170,12 @@ test('shouldRebuildOnlyContractNodes_withoutAdoptingResponseAttributesOrActiveCo
   assert.deepEqual(s.result.childNodes[1].attributes, {});
   assert.deepEqual(s.result.childNodes[1].style, {color: 'red', fontWeight: 'bold'});
   assert.equal(s.result.childNodes[1].childNodes.length, 1);
+});
+
+test('shouldKeepEveryTeleplanRequestInTheBrowser_whenTheDialogIsCheckedThere', () => {
+  const routes = fs.readFileSync(path.join(__dirname, '../src/test/resources/mvc/page-routes.tsv'), 'utf8').split('\n');
+  const addresses = routes.filter(route => /\.(ManageTeleplan|TeleplanSend)Controller#/.test(route))
+    .map(route => route.split('\t')[0]);
+  assert.ok(addresses.includes('/billing/CA/BC/ManageTeleplanCheckEligibility'));
+  for (const address of addresses) assert.match(`https://carlos.example/carlos${address}`, TELEPLAN_ADDRESSES);
 });

@@ -31,10 +31,11 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillFixture;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel.Recipient;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreference;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean;
-import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewForm;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
 import io.github.carlos_emr.carlos.commn.dao.BillingPaymentTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -348,16 +349,6 @@ class BcPrivateBillingCleanRoomUnitTest {
         provider.setLastName("Clinician");
         when(providerDao.getProvider("999998")).thenReturn(provider);
 
-        BillingViewBean bean = new BillingViewBean();
-        bean.setBillingNo("5001");
-        bean.setBillingMasterNo("5001");
-        bean.setPatientNo("1001");
-        bean.setApptProviderNo("999998");
-        bean.setBillingProvider("999998");
-        bean.setBillingType("PRI");
-        bean.setBillItem(new ArrayList<>());
-        bean.setDefaultPayeeInfo("Dr. FAKE <Payee>\nSuite 300");
-
         Demographic demo = new Demographic();
         demo.setDemographicNo(1001);
         demo.setFirstName("FAKE");
@@ -372,13 +363,9 @@ class BcPrivateBillingCleanRoomUnitTest {
         when(demographicManager.getDemographic(any(), eq(1001))).thenReturn(demo);
         when(demographicManager.getDemographic(any(), eq("1001"))).thenReturn(demo);
 
-        BillingViewForm form = new BillingViewForm();
-        form.setRecipientName("FAKE Recipient");
-        form.setRecipientAddress("10 Pine St");
-        form.setRecipientCity("Vancouver");
-        form.setRecipientProvince("BC");
-        form.setRecipientPostal("V6B 1A1");
-        form.setMessageNotes("FAKE invoice note");
+        BcBillViewModel bill = new BcBillFixture(5001, demo)
+                .to(new Recipient("FAKE Recipient", "10 Pine St", "Vancouver", "BC", "V6B 1A1"))
+                .note("FAKE invoice note").payee("Dr. FAKE <Payee>\nSuite 300").stored();
 
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
 
@@ -398,9 +385,7 @@ class BcPrivateBillingCleanRoomUnitTest {
                 req.getSession().setAttribute("userrole", "doctor");
                 req.getSession().setAttribute("user", "999998");
                 LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-                req.setAttribute("billingViewBean", bean);
-                req.setAttribute("billingViewForm", form);
-                req.setAttribute("receiptBillingNos", List.of("5001"));
+                req.setAttribute("billView", bill);
             }).assertOk();
 
             Document html = page.document();
@@ -421,9 +406,8 @@ class BcPrivateBillingCleanRoomUnitTest {
 
     @Test
     void shouldDeclareExplicitSpringQualifiers_withCaseInsensitivePriQueries() throws Exception {
-        var actionCtor = BcPrivateBillingStatementController.class.getDeclaredConstructors()[0];
-        var actionParams = actionCtor.getParameters();
-        var prefQualifier = actionParams[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
+        var collaborators = PrivateStatementLoader.class.getDeclaredConstructors()[0].getParameters();
+        var prefQualifier = collaborators[4].getAnnotation(org.springframework.beans.factory.annotation.Qualifier.class);
         assertThat(prefQualifier).isNotNull();
         assertThat(prefQualifier.value()).isEqualTo("BillingPreferencesDAO");
 

@@ -15,7 +15,7 @@ async function workflow(s) {
  const fees=[];s.cleanup(()=>{if(fees.length){const marks=fees.map(()=>'?').join(',');sql.execute(`DELETE FROM billing_trayfees WHERE id IN (${marks})`,fees);h.assert(sql.value(`SELECT COUNT(*) FROM billing_trayfees WHERE id IN (${marks})`,fees)==='0','Tray cleanup failed');}});
  for(let i=0;i<121;i++)fees.push(h.insertId(sql,"INSERT INTO billing_trayfees(billingServiceNo,billingServiceTrayNo) VALUES('0','0')",'tray association'));
  await s.step('BC tray sends 50 rows per page and paging retains both unsaved fee codes',async()=>{
-  const page=await context.newPage();await h.gotoApp(page,config.baseUrl,'/billing/CA/BC/supServiceCodeAssocAction?actionMode=view');
+  const page=await context.newPage();await h.gotoApp(page,config.baseUrl,'/billing/CA/BC/supServiceCodeAssocAction');
   h.assert(await page.locator('table.displayGrid tbody tr').count()===50,'BC tray did not render a bounded 50-row page');
   await page.locator('#primaryCode').fill('FAKE-DRAFT');await page.locator('#secondaryCode').fill('FAKE-TRAY');
   await navigate(page,page.locator('[data-server-page-form] button[name="tablePage"]').nth(2));

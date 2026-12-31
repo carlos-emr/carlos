@@ -154,7 +154,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
                 "/carlos", List.of("101", "102 303"));
 
         assertThat(redirectUrl)
-                .isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=101&billing_no=102+303&receipt=yes");
+                .isEqualTo("/carlos/billing/CA/BC/billingViewReceipt?billing_no=101&billing_no=102+303");
     }
 
     @Test
@@ -163,7 +163,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         String redirectUrl = BillingSaveBillingController.receiptRedirectUrl("", List.of("101"));
 
         assertThat(redirectUrl)
-                .isEqualTo("/billing/CA/BC/billingView?billing_no=101&receipt=yes");
+                .isEqualTo("/billing/CA/BC/billingViewReceipt?billing_no=101");
     }
 
     @Test
@@ -624,7 +624,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
 
             assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getRedirectedUrl())
-                    .isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=456&receipt=yes");
+                    .isEqualTo("/carlos/billing/CA/BC/billingViewReceipt?billing_no=456");
             verify(appointmentArchiveDao).archiveAppointment(appointment);
             verify(appointmentDao).merge(appointment);
             assertThat(appointment.getLastUpdateUser()).isEqualTo("100");
@@ -1055,7 +1055,7 @@ class BillingSaveBillingControllerUnitTest extends CarlosUnitTestBase {
         nextRequest();
         assertThat(saveAs("saveAndPrintReceipt")).isEqualTo(PageSupport.NONE);
 
-        assertThat(receipt).isEqualTo("/carlos/billing/CA/BC/billingView?billing_no=456&billing_no=457&receipt=yes");
+        assertThat(receipt).isEqualTo("/carlos/billing/CA/BC/billingViewReceipt?billing_no=456&billing_no=457");
         assertThat(response.getRedirectedUrl()).isEqualTo(receipt);
         verify(billingmasterDAO, times(2)).save(any(Billing.class));
     }

@@ -236,6 +236,21 @@ public class MyGroupDaoImpl extends AbstractDaoImpl<MyGroup> implements MyGroupD
         return billingForm;
     }
 
+    @CacheEvict(value = {CacheConfig.MY_GROUPS, CacheConfig.SITES}, allEntries = true)
+    @Override
+    public void setDefaultBillingForm(String groupNo, String billingForm) {
+        entityManager.createQuery("UPDATE MyGroup g SET g.defaultBillingForm = :form WHERE g.id.myGroupNo = :group")
+                .setParameter("form", billingForm).setParameter("group", groupNo).executeUpdate();
+    }
+
+    @CacheEvict(value = {CacheConfig.MY_GROUPS, CacheConfig.SITES}, allEntries = true)
+    @Override
+    public void clearDefaultBillingForm(String groupNo, String billingForm) {
+        entityManager.createQuery("UPDATE MyGroup g SET g.defaultBillingForm = NULL"
+                        + " WHERE g.id.myGroupNo = :group AND g.defaultBillingForm = :form")
+                .setParameter("form", billingForm).setParameter("group", groupNo).executeUpdate();
+    }
+
     @Override
     public List<Provider> search_groupprovider(String groupNo) {
 

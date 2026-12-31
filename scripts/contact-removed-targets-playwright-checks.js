@@ -1,29 +1,27 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
- * The removed demographic/Contact dispatch targets stay removed (issues #3509 and #4402).
- * User path: Schedule ▸ Search ▸ Master Record ▸ Contacts "Manage" (demographic/Contact?method=manage).
+ * The removed targets of demographic/Contact stay removed (issues #3509 and #4402).
+ * User path: Schedule ▸ Search ▸ Master Record ▸ Contacts "Manage" (demographic/Contact).
  *
- * ContactController used to route eight `method` values that no page sends: setEmergencyContact,
- * setDNC, setMRP, addPharmacy, removePharmacy, addPharmacyInfo, editPharmacyInfo and
- * savePharmacyInfo. The writers among them changed a patient's emergency-contact, consent and
- * most-responsible-provider flags and preferred pharmacies with no privilege check, and setDNC
- * wrote a "do not contact" value into a consent field with opposite polarity on its two branches.
- * They were removed, so a request that still names one falls through to the read-only Manage
- * Contacts view.
+ * Eight `method` values that no page sends used to change data: setEmergencyContact, setDNC,
+ * setMRP, addPharmacy, removePharmacy, addPharmacyInfo, editPharmacyInfo and savePharmacyInfo. The
+ * writers among them changed a patient's emergency-contact, consent and most-responsible-provider
+ * flags and preferred pharmacies with no privilege check, and setDNC wrote a "do not contact"
+ * value into a consent field with opposite polarity on its two branches. They were removed: the
+ * address only shows the Manage Contacts window, and only to GET.
  *
  * HOW. The check reads the Manage Contacts form the page itself renders (its fields and the CSRF
- * token CSRFGuard injected) and posts it with `method` set to each removed target, plus the
- * parameters that target used to read, aimed at rows the check seeded with the values each writer
+ * token CSRFGuard injected) and posts it to demographic/Contact with `method` set to each removed
+ * target, plus the parameters that target used to read, aimed at rows the check seeded with the values each writer
  * would change: a personal association (ec ''), a professional one (consent 0, mrp 0) and a
  * preferred pharmacy (status 1, consent 1). The patient's associations, pharmacy list and the
  * marker pharmacy directory rows must stay byte-for-byte unchanged (their timestamps move on any
- * UPDATE). Each answer must also come from the application: today the Manage Contacts page, which
- * proves CSRFGuard accepted the POST and the controller ran; an application 4xx other than
- * 403 (CSRFGuard's refusal) is accepted too, so a later change that rejects unknown methods
- * outright still passes. A WAF page or a 5xx is never a pass. The positive control, sent LAST
- * through the same request, names a live writer (removeContact) and must soft-delete its
- * association: the request is one the application accepts, so a restored writer would be seen.
+ * UPDATE). Each answer must be the 405 of the application, which proves that CSRFGuard accepted
+ * the POST (its own refusal is 403). A WAF page or a 5xx is never a pass. The positive control,
+ * sent LAST with the same fields and token to a live writer (demographic/ContactRemove), must
+ * soft-delete its association: the request is one the application accepts, so a restored writer
+ * would be seen.
  *
  * Fixtures: the runWorkflow FAKE- patient; one marker-named Contact and pharmacyInfo row, two
  * DemographicContact rows and one demographicPharmacy row for that patient, all seeded by SQL.
@@ -93,19 +91,19 @@ async function workflow(s) {
   let action;
   let fields;
   let token;
-  const post = overrides => {
+  const post = (address, overrides) => {
     const body = new URLSearchParams(fields);
     for (const [key, value] of Object.entries(overrides)) {
       if (value === null) body.delete(key); else body.set(key, String(value));
     }
-    return s.context.request.post(action, {
+    return s.context.request.post(action.replace(/\/demographic\/ContactSaveList$/, address), {
       headers: { 'CSRF-TOKEN': token, 'Content-Type': 'application/x-www-form-urlencoded' },
       data: body.toString(), maxRedirects: 0, failOnStatusCode: false,
     });
   };
 
   await s.step('Manage Contacts renders the patient form the probes reuse, with its CSRF token', async () => {
-    const editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
+    const editor = await s.popup(s.master, masterRecordLink(s.master, '/demographic/Contact?demographic_no=').first(), 'contacts');
     await editor.waitForFunction(() => document.querySelector('input[name="CSRF-TOKEN"]')?.value);
     token = await editor.locator('input[name="CSRF-TOKEN"]').first().inputValue();
     const form = await editor.locator('form[name="contactForm"]').evaluate(element => ({
@@ -114,9 +112,8 @@ async function workflow(s) {
     action = form.action;
     fields = form.entries;
     const original = new URLSearchParams(fields);
-    assert(original.get('method') === 'saveManage', 'The Manage Contacts form does not target saveManage');
     assert(original.get('demographic_no') === patient, 'The Manage Contacts form is not for the owned patient');
-    assert(new URL(action).pathname.endsWith('/demographic/Contact'), `The Manage Contacts form posts to ${action}`);
+    assert(new URL(action).pathname.endsWith('/demographic/ContactSaveList'), `The Manage Contacts form posts to ${action}`);
     await editor.close();
   });
 
@@ -124,24 +121,23 @@ async function workflow(s) {
   await s.step('each removed target posted with its old parameters is answered by the application', async () => {
     for (const [method, params] of probes) {
       const before = snapshot();
-      const response = await post({ method, demographic_no: patient, ...params });
+      const response = await post('/demographic/Contact', { method, demographic_no: patient, ...params });
       const status = response.status();
       const text = await response.text().catch(() => '');
       const after = snapshot();
-      const manageView = status === 200 && text.includes('name="contactForm"') && text.includes('value="saveManage"');
       // Only CARLOS's own filters add this header; the WAF page and a bare proxy answer lack it.
       const fromApplication = Object.prototype.hasOwnProperty.call(response.headers(), APPLICATION_HEADER);
-      const refused = fromApplication && status >= 400 && status < 500 && status !== 403;
+      const refused = fromApplication && status === 405;
       const label = `${method}${params.contactGroup ? ` (${params.contactGroup})` : ''}`;
-      results.push({ label, status, waf: isWafPage(status, text), answered: manageView || refused, changed: before !== after });
-      console.log(`  probe ${NAME}: ${label} -> HTTP ${status}${manageView ? ', Manage Contacts view' : ''}`
+      results.push({ label, status, waf: isWafPage(status, text), answered: refused, changed: before !== after });
+      console.log(`  probe ${NAME}: ${label} -> HTTP ${status}`
         + `${refused ? ', application refusal' : ''}${before !== after ? ', CHANGED the owned rows' : ''}`);
     }
   });
 
-  await s.step('the same request naming a live writer (removeContact) is accepted and deletes its association', async () => {
-    const response = await post({
-      method: 'removeContact', demographic_no: patient, contactId: personal, 'contact.delete': null, 'procontact.delete': null,
+  await s.step('the same request to a live writer (ContactRemove) is accepted and deletes its association', async () => {
+    const response = await post('/demographic/ContactRemove', {
+      demographic_no: patient, id: personal, 'contact.delete': null, 'procontact.delete': null,
     });
     const status = response.status();
     assert(!isWafPage(status, await response.text().catch(() => '')),
@@ -155,7 +151,7 @@ async function workflow(s) {
     assert(results.length === probes.length, `Only ${results.length} of ${probes.length} probes were sent`);
     assert(!failed.length, `${failed.length} of ${results.length} removed target(s) failed: `
       + failed.map(r => `${r.label} HTTP ${r.status}${r.waf ? ' (WAF page)' : ''}`
-        + `${r.answered ? '' : ' (neither the Manage Contacts view nor an application 4xx other than 403)'}`
+        + `${r.answered ? '' : " (not the application's 405)"}`
         + `${r.changed ? ' and CHANGED the owned rows' : ''}`).join('; '));
   });
 }

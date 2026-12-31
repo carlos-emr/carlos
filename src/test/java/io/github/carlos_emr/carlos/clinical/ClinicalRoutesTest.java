@@ -12,19 +12,12 @@
  */
 package io.github.carlos_emr.carlos.clinical;
 
-import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController;
-import io.github.carlos_emr.carlos.clinical.gate.ViewMeasurementMapController;
-import io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController;
-import io.github.carlos_emr.carlos.dxresearch.gate.ViewDxResearchController;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,9 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * promise of PR #1682. The JSP files themselves are on disk under
  * {@code /WEB-INF/jsp/}; the only way they become publicly reachable again is
  * if a controller (a) shows an {@code /encounter/*.jsp} or
- * {@code /casemgmt/*.jsp} path outside {@code /WEB-INF/}, or (b) takes over an
- * address from the shared {@link ViewClinicalController} gate without a check of
- * its own.
+ * {@code /casemgmt/*.jsp} path outside {@code /WEB-INF/}, or (b) opens a
+ * page of the chart without a check of its own.
  *
  * @since 2026-04-14
  */
@@ -45,41 +37,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("clinical")
 class ClinicalRoutesTest {
 
-    private static final String FLOWSHEET_EDITOR =
-            "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
-
-    /**
-     * PR #1682 introduced ~129 addresses of view gates; without the legacy CAISI/PMmodule views 118 remain.
-     * Far fewer means that addresses went missing.
-     */
-    private static final int VIEW_GATES = 115;
-
-    @Test
-    @DisplayName("should show a page below WEB-INF at every address of a chart view gate")
-    void shouldShowInternalPage_atEveryViewGate() {
-        assertThat(PageRoutes.all()).filteredOn(ClinicalRoutesTest::isViewGate)
-                .hasSizeGreaterThanOrEqualTo(VIEW_GATES)
-                .allSatisfy(route -> {
-                    assertThat(route.pages()).as(route.address()).isNotEmpty();
-                    assertThat(route.outcomes().values()).as(route.address())
-                            .allMatch(target -> target.startsWith("view:/WEB-INF/jsp/"));
-                });
-    }
-
-    private static boolean isViewGate(PageRoutes.Route route) {
-        return List.of(ViewClinicalController.class.getName(), ViewMeasurementMapController.class.getName(),
-                ViewDxResearchController.class.getName()).contains(route.controller());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"ViewAddMeasurementMap", "ViewAddMeasurementMap2", "ViewNewMeasurementMap",
-            "ViewRemapMeasurementMap", "ViewRemoveMeasurementMap", "ViewViewMeasurementMap"})
-    @DisplayName("should let the administration gate decide who sees the measurement mapping")
-    void shouldRouteMeasurementMapViews_throughAdminGate(String address) {
-        assertThat(PageRoutes.of("/encounter/oscarMeasurements/" + address).controllerType())
-                .isEqualTo(ViewMeasurementMapController.class);
-    }
-
     @Test
     @DisplayName("should show no chart page that a browser could open directly")
     void shouldForbidPublicChartPages_atEveryAddress() {
@@ -88,32 +45,11 @@ class ClinicalRoutesTest {
                 .noneMatch(page -> page.startsWith("/encounter/") || page.startsWith("/casemgmt/"));
     }
 
-    /** The pages edited in PR #1682 link to these addresses. */
-    @ParameterizedTest
-    @ValueSource(strings = {"/casemgmt/ViewNoteBrowser", "/encounter/oscarMeasurements/ViewTemplateFlowSheet",
-            "/encounter/oscarMeasurements/ViewViewMeasurementMap",
-            "/encounter/immunization/config/ViewCreateImmunizationSetInit"})
-    @DisplayName("should keep the addresses that other pages link to")
-    void shouldKeepAddress_forLinkedViewGate(String address) {
-        assertThat(isViewGate(PageRoutes.of(address))).isTrue();
-    }
-
     @Test
     @DisplayName("should show the disease registry again after a code that does not exist")
     void shouldShowRegistryAgain_afterInvalidCode() {
         assertThat(PageRoutes.of("/oscarResearch/oscarDxResearch/dxResearch").page())
                 .as("a redirect to setupDxResearch would lose the message")
                 .isEqualTo("/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"success", "error"})
-    @DisplayName("should stay in the flowsheet editor, which shows the message of a refused change")
-    void shouldShowFlowsheetEditor_whateverTheAnswer(String outcome) {
-        PageRoutes.Route change =
-                PageRoutes.of("/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomAction");
-
-        assertThat(change.controllerType()).isEqualTo(FlowSheetCustomController.class);
-        assertThat(change.page(outcome)).isEqualTo(FLOWSHEET_EDITOR);
     }
 }

@@ -44,7 +44,6 @@
     }
 %>
 
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
 <%
     if (session.getAttribute("user") == null)
         response.sendRedirect(request.getContextPath() + "/logoutPage");
@@ -56,23 +55,12 @@
 
 
 
-<%@ page import="java.util.*" %>
-
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingViewBean" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillViewModel" %>
 <%
 
     String color = "", colorflag = "";
-    // This request's invoice (BillingViewController), never the one viewed last in any window (#4673).
-    BillingViewBean bean = (BillingViewBean) request.getAttribute("billingViewBean");
-    DemographicData demoData = new DemographicData();
-    Demographic demo = demoData.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), bean.getPatientNo());
-
-    List<BillingBillingManager.BillingItem> billItem = bean.getBillItem();
-    BillingFormData billform = new BillingFormData();
+    // The invoice of this request (BcReceiptController), never the one viewed last in any window (#4673).
+    BcBillViewModel bill = (BcBillViewModel) request.getAttribute("billView");
 
 %>
 
@@ -210,7 +198,7 @@
         function gotoPrintReceipt() {
             <%-- Context-relative, never built from the Host header: behind a port-forward the
                  server-side scheme/host/port are not the browser's origin. --%>
-            document.location.href = "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath() + "/billing/CA/BC/billingView?billing_no=" + bean.getBillingNo() + "&receipt=yes") %>";
+            document.location.href = "<%= io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(request.getContextPath() + "/billing/CA/BC/billingViewReceipt?billing_no=" + bill.numbers().getFirst()) %>";
         }
 
         //-->
@@ -245,34 +233,34 @@
                 </tr>
                 <tr>
                     <td width="12%" height="16">Patient Name:</td>
-                    <td width="12%"><carlos:encode value='<%= bean.getPatientLastName() + ", " + bean.getPatientFirstName() %>' context="html"/>&nbsp;</td>
+                    <td width="12%"><carlos:encode value='<%= bill.patient().getLastName() + ", " + bill.patient().getFirstName() %>' context="html"/>&nbsp;</td>
                     <td width="16%">Patient PHN:</td>
-                    <td width="17%"><carlos:encode value='<%= bean.getPatientPHN() %>' context="html"/>
+                    <td width="17%"><carlos:encode value='<%= bill.healthNumber() %>' context="html"/>
                     </td>
                     <td width="19%">Health Card Type:</td>
-                    <td width="24%"><carlos:encode value='<%= bean.getPatientHCType() %>' context="html"/>
+                    <td width="24%"><carlos:encode value='<%= bill.patient().getHcType() %>' context="html"/>
                     </td>
                 </tr>
                 <tr>
                     <td height="16">Patient DoB:</td>
-                    <td><%=bean.getPatientDoB()%>
+                    <td><carlos:encode value='<%= bill.patient().getFormattedDob() %>'/>
                     </td>
                     <td>Patient Age:</td>
-                    <td><%=bean.getPatientAge()%>
+                    <td><carlos:encode value='<%= bill.patient().getAge() %>'/>
                     </td>
                     <td>Patient Sex:</td>
-                    <td><%=bean.getPatientSex()%>
+                    <td><carlos:encode value='<%= bill.patient().getSex() %>'/>
                     </td>
                 </tr>
                 <tr>
                     <td height="16">Patient Address:</td>
-                    <td><carlos:encode value='<%= bean.getPatientAddress1() %>' context="html"/>
+                    <td><carlos:encode value='<%= bill.patient().getAddress() %>' context="html"/>
                     </td>
                     <td>City:</td>
-                    <td><carlos:encode value='<%= bean.getPatientAddress2() %>' context="html"/>
+                    <td><carlos:encode value='<%= bill.patient().getCity() %>' context="html"/>
                     </td>
                     <td>Postal:</td>
-                    <td><carlos:encode value='<%= bean.getPatientPostal() %>' context="html"/>
+                    <td><carlos:encode value='<%= bill.patient().getPostal() %>' context="html"/>
                     </td>
                 </tr>
                 <tr>
@@ -291,48 +279,48 @@
                 </tr>
                 <tr>
                     <td width="12%" height="16">Billing Type:</td>
-                    <td width="12%"><%=bean.getBillingType()%>
+                    <td width="12%"><carlos:encode value='<%= bill.invoice().getBillingtype() %>'/>
                     </td>
                     <td width="16%">Visit Type:</td>
-                    <td width="17%"><%=bean.getVisitType()%>
+                    <td width="17%"><carlos:encode value='<%= bill.claim().getServiceLocation() %>'/>
                     </td>
                     <td width="19%">Visit Location:</td>
-                    <td width="24%"><%=bean.getVisitLocation()%>
+                    <td width="24%"><carlos:encode value='<%= bill.claim().getClarificationCode() %>'/>
                     </td>
                 </tr>
                 <tr>
                     <td height="16">Service Date:</td>
-                    <td><%=bean.getServiceDate()%>
+                    <td><carlos:encode value='<%= bill.serviceDate() %>'/>
                     </td>
-                    <td>StartTime: <%=bean.getStartTime()%>
+                    <td>StartTime: <carlos:encode value='<%= bill.claim().getServiceStartTime() %>'/>
                     </td>
-                    <td>EndTime: <%=bean.getEndTime()%>
+                    <td>EndTime: <carlos:encode value='<%= bill.claim().getServiceEndTime() %>'/>
                     </td>
                     <td>Admission Date:</td>
-                    <td><%=bean.getAdmissionDate()%>
+                    <td><carlos:encode value='<%= bill.admissionDate() %>'/>
                     </td>
                 </tr>
                 <tr>
                     <td height="16">Billing Provider:</td>
-                    <td><carlos:encode value='<%= billform.getProviderName(bean.getBillingProvider()) %>' context="html"/>
+                    <td><carlos:encode value='<%= bill.names().billingProvider() %>' context="html"/>
                     </td>
                     <td>Appointment Provider:</td>
-                    <td><carlos:encode value='<%= billform.getProviderName(bean.getApptProviderNo()) %>' context="html"/>
+                    <td><carlos:encode value='<%= bill.names().practitioner() %>' context="html"/>
                     </td>
                     <td>Creator:</td>
-                    <td><carlos:encode value='<%= billform.getProviderName(bean.getCreator()) %>' context="html"/>
+                    <td><carlos:encode value='<%= bill.names().creator() %>' context="html"/>
                     </td>
                 </tr>
                 <tr>
                     <td height="16">Referral Doctor1:</td>
-                    <td><%=bean.getReferral1()%>
+                    <td><carlos:encode value='<%= bill.claim().getReferralNo1() %>'/>
                     </td>
-                    <td>Referral Type1: <%=bean.getReferType1()%>
+                    <td>Referral Type1: <carlos:encode value='<%= bill.claim().getReferralFlag1() %>'/>
                     </td>
                     <td>Referral Doctor 2:</td>
-                    <td><%=bean.getReferral2()%>
+                    <td><carlos:encode value='<%= bill.claim().getReferralNo2() %>'/>
                     </td>
-                    <td>Referral Type2:<%=bean.getReferType2()%>
+                    <td>Referral Type2:<carlos:encode value='<%= bill.claim().getReferralFlag2() %>'/>
                     </td>
                 </tr>
             </table>
@@ -350,17 +338,17 @@
                                 <td><fmt:message key="billing.service.fee"/></td>
                                 <td><fmt:message key="billing.service.total"/></td>
                             </tr>
-                            <% for (int i = 0; i < billItem.size(); i++) { %>
+                            <% for (BcBillViewModel.Line line : bill.lines()) { %>
                             <tr>
-                                <td><carlos:encode value='<%= ((BillingBillingManager.BillingItem) billItem.get(i)).getServiceCode() %>'/>
+                                <td><carlos:encode value='<%= line.serviceCode() %>'/>
                                 </td>
-                                <td><carlos:encode value='<%= ((BillingBillingManager.BillingItem) billItem.get(i)).getDescription() %>'/>
+                                <td><carlos:encode value='<%= line.description() %>'/>
                                 </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getUnit()%>
+                                <td><%=line.units()%>
                                 </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getDispPrice()%>
+                                <td><carlos:encode value='<%= line.shownPrice() %>'/>
                                 </td>
-                                <td><%=((BillingBillingManager.BillingItem) billItem.get(i)).getDispLineTotal()%>
+                                <td><carlos:encode value='<%= line.shownAmount() %>'/>
                                 </td>
                             </tr>
                             <% } %>
@@ -369,7 +357,7 @@
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
-                                <td><%=bean.getGrandtotal()%>
+                                <td><carlos:encode value='<%= bill.shownTotal() %>'/>
                                 </td>
                             </tr>
                             <tr>
@@ -388,25 +376,25 @@
                                 <td width="14%">&nbsp;</td>
                             </tr>
                             <tr>
-                                <td><%=bean.getDx1()%>
+                                <td><carlos:encode value='<%= bill.names().diagnoses().get(0).code() %>'/>
                                 </td>
-                                <td><%=billform.getDiagDesc(bean.getDx1(), bean.getBillRegion())%>
-                                </td>
-                                <td>&nbsp;</td>
-                                <td>&nbsp;</td>
-                            </tr>
-                            <tr>
-                                <td><%=bean.getDx2()%>
-                                </td>
-                                <td><%=billform.getDiagDesc(bean.getDx2(), bean.getBillRegion())%>
+                                <td><carlos:encode value='<%= bill.names().diagnoses().get(0).description() %>'/>
                                 </td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
                             </tr>
                             <tr>
-                                <td><%=bean.getDx3()%>
+                                <td><carlos:encode value='<%= bill.names().diagnoses().get(1).code() %>'/>
                                 </td>
-                                <td><%=billform.getDiagDesc(bean.getDx3(), bean.getBillRegion())%>
+                                <td><carlos:encode value='<%= bill.names().diagnoses().get(1).description() %>'/>
+                                </td>
+                                <td>&nbsp;</td>
+                                <td>&nbsp;</td>
+                            </tr>
+                            <tr>
+                                <td><carlos:encode value='<%= bill.names().diagnoses().get(2).code() %>'/>
+                                </td>
+                                <td><carlos:encode value='<%= bill.names().diagnoses().get(2).description() %>'/>
                                 </td>
                                 <td>&nbsp;</td>
                                 <td>&nbsp;</td>
@@ -415,7 +403,7 @@
                                 <td height="14" colspan="4">Correspondence Note</td>
                             </tr>
                             <tr>
-                                <td height="14" colspan="4"><carlos:encode value='<%= bean.getMSPBillingNote() %>' context="html"/>
+                                <td height="14" colspan="4"><carlos:encode value='<%= bill.noteToMsp() %>' context="html"/>
                                 </td>
                             </tr>
 
@@ -423,7 +411,7 @@
                                 <td height="14" colspan="4">Messages</td>
                             </tr>
                             <tr>
-                                <td height="14" colspan="4"><carlos:encode value='<%= bean.getMessageNotes() %>' context="html"/>
+                                <td height="14" colspan="4"><carlos:encode value='<%= bill.note() %>' context="html"/>
                                 </td>
                             </tr>
                         </table>

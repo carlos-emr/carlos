@@ -35,7 +35,10 @@ public final class FormFields {
     private FormFields() {
     }
 
-    /** The name and type of every value a page controller takes from a form, the first letter in lower case. */
+    /**
+     * The name and type of every value a page controller takes from a form, the first letter in lower case. For a name that
+     * its handlers take as different types it is the first of them by name: Java lists the methods in no fixed order.
+     */
     public static Map<String, Class<?>> of(Class<?> controller) {
         Map<String, Class<?>> fields = new TreeMap<>();
         FormShape.of(controller).names().forEach((name, type) -> fields.put(StringUtils.uncapitalize(name), type));
@@ -44,14 +47,18 @@ public final class FormFields {
                 RequestParam single = taken.getAnnotation(RequestParam.class);
                 if (taken.isAnnotationPresent(ModelAttribute.class)) {
                     FormClass.fields(taken.getType())
-                            .forEach((name, type) -> fields.put(StringUtils.uncapitalize(name), type));
+                            .forEach((name, type) -> fields.merge(StringUtils.uncapitalize(name), type, FormFields::first));
                 } else if (single != null) {
-                    fields.put(StringUtils.uncapitalize(single.name().isEmpty() ? taken.getName() : single.name()),
-                            taken.getType());
+                    fields.merge(StringUtils.uncapitalize(single.name().isEmpty() ? taken.getName() : single.name()),
+                            taken.getType(), FormFields::first);
                 }
             }
         }
         return fields;
+    }
+
+    private static Class<?> first(Class<?> one, Class<?> other) {
+        return one.getSimpleName().compareTo(other.getSimpleName()) <= 0 ? one : other;
     }
 
     /** The form class of a page controller, or null when its handlers take single values only. */

@@ -38,6 +38,14 @@ import io.github.carlos_emr.carlos.commn.model.Contact;
 public interface ContactDao extends AbstractDao<Contact>, CdsExportPatientTableReadDao {
     public List<Contact> search(String searchMode, String orderBy, String keyword);
 
+    /**
+     * Reads an entry of the directory as it is now, and locks it until the caller's transaction ends.
+     *
+     * @param kind {@link Contact} for every entry, or the subclass that the entry has to be
+     * @return {@code null} when there is no such entry
+     */
+    <T extends Contact> T findForUpdate(Class<T> kind, int id);
+
     /** Lock the active directory row before merging a detached personal or professional edit. */
     void mergeActive(Contact edited);
 }

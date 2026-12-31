@@ -43,7 +43,7 @@ async function withPanel(searchLabel, steps) {
     await context.route('**/*', (route) => {
       const url = new URL(route.request().url());
       if (assets[url.pathname]) return route.fulfill({ contentType: 'text/javascript', body: assets[url.pathname] });
-      if (url.pathname === '/carlos/demographic/Contact') {
+      if (url.pathname === '/carlos/demographic/ContactSaveTeamMember') {
         saves.push(new URLSearchParams(route.request().postData()));
         return route.fulfill({ contentType: 'text/html', body: `<html><body>${TEAM}</body></html>` });
       }
@@ -61,21 +61,21 @@ async function withPanel(searchLabel, steps) {
 /** Hands a saved contact back to the panel as professional-contact-editor.js does, and waits for the refreshed list. */
 const handBack = (contact) => (page) => page.evaluate((data) => new Promise((resolve, reject) => {
   popUpData(JSON.stringify(data), resolve, () => reject(new Error('the panel reported an error')));
-}), { contactId: '37', contactName: 'FAKE, External', contactType: '2', method: 'saveManage', ...contact });
+}), { contactId: '37', contactName: 'FAKE, External', contactType: '2', ...contact });
 
 test('keeps the role of an edited member as it is stored', async () => {
   // The eChart's doctor panels look the role up by its exact text.
   const { saves } = await withPanel('Search', handBack({ demographicContactId: '71', contactRole: 'Family Doctor' }));
   assert.equal(saves.length, 1);
-  assert.equal(saves[0].get('procontact_1.id'), '71');
-  assert.equal(saves[0].get('procontact_1.role'), 'Family Doctor');
+  assert.equal(saves[0].get('id'), '71');
+  assert.equal(saves[0].get('role'), 'Family Doctor');
 });
 
 test('adds a new member with the role in capitals, or with the chosen specialty when there is none', async () => {
   const named = await withPanel('Search', handBack({ demographicContactId: '0', contactRole: 'Dermatology' }));
-  assert.equal(named.saves[0].get('procontact_1.role'), 'DERMATOLOGY');
+  assert.equal(named.saves[0].get('role'), 'DERMATOLOGY');
   const picked = await withPanel('Search', handBack({ demographicContactId: '0', contactRole: '' }));
-  assert.equal(picked.saves[0].get('procontact_1.role'), '12');
+  assert.equal(picked.saves[0].get('role'), '12');
 });
 
 test('asks the search window to search, whatever the Search button is called', async () => {

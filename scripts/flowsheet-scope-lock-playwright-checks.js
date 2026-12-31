@@ -80,13 +80,13 @@ async function workflow(s) {
     const title = await lock.getAttribute('title');
     h.assert(title === `Cannot remove - created at ${createdAt} level`,
       `${where}: the ${level} item's lock says "${title}", expected it created at ${createdAt} level`);
-    h.assert(await r.locator('a[onclick*="archiveMod"]').count() === 0, `${where}: the locked ${level} item still has a delete link`);
+    h.assert(await r.locator('a[onclick*="FlowSheetCustomRemoveChange"]').count() === 0, `${where}: the locked ${level} item still has a delete link`);
   };
   const expectRemovable = async (level, where) => {
     const r = row(level);
     h.assert(await r.count() === 1, `${where}: the Custom List does not show the ${level} item exactly once`);
     h.assert(await r.locator('i.fa-lock').count() === 0, `${where}: the ${level} item is locked`);
-    h.assert(await r.locator('a[onclick*="archiveMod"]').count() === 1, `${where}: the ${level} item has no delete link`);
+    h.assert(await r.locator('a[onclick*="FlowSheetCustomRemoveChange"]').count() === 1, `${where}: the ${level} item has no delete link`);
   };
 
   await s.step('the patient editor locks the clinic and provider items and leaves the patient item removable', async () => {

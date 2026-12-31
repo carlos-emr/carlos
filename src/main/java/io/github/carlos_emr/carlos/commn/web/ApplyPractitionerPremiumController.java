@@ -29,86 +29,45 @@
 
 package io.github.carlos_emr.carlos.commn.web;
 
-import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
-import io.github.carlos_emr.carlos.commn.dao.BillingONPremiumDao;
-import io.github.carlos_emr.carlos.commn.model.BillingONPremium;
-import io.github.carlos_emr.carlos.commn.model.Provider;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.service.PractitionerPremiumService;
+import io.github.carlos_emr.carlos.commn.service.PractitionerPremiumService.Choice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
-/**
- * @author mweston4
- */
+/** Stores which premiums of a remittance advice belong to which provider, and shows the remittance again. */
+@Controller
+public class ApplyPractitionerPremiumController {
 
-@PageController
-public class ApplyPractitionerPremiumController extends PageSupport {
-    private final BillingONPremiumDao bPremiumDao;
-    private final ProviderDao providerDao;
+    private static final String PROVIDER = "providerNo";
+    private static final String CHOSEN = "choosePremium";
 
-    public ApplyPractitionerPremiumController(BillingONPremiumDao bPremiumDao,
-            ProviderDao providerDao) {
-        this.bPremiumDao = bPremiumDao;
-        this.providerDao = providerDao;
+    private final PractitionerPremiumService premiums;
+
+    public ApplyPractitionerPremiumController(PractitionerPremiumService premiums) {
+        this.premiums = premiums;
     }
 
+    /** Reads two fields for each premium from the request itself, because their names end with the number of the premium. */
     @PostMapping("/billing/CA/ON/ApplyPractitionerPremium")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    @Outcome(forward = "/billing/CA/ON/ViewGenRADesc")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        return applyPremium(request, response);
-    }
-
-    public String applyPremium(HttpServletRequest request, HttpServletResponse response) {
-        // Reject before reading or changing premiums; the chained report is too late.
-
-        // rano is the page's own hidden field; a missing or altered value is a bad request, not a 500.
-        Integer raHeaderNo;
-        try {
-            raHeaderNo = Integer.valueOf(StringUtils.trimToEmpty(request.getParameter("rano")));
-        } catch (NumberFormatException invalid) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
-
-        List<BillingONPremium> bPremiumList = bPremiumDao.getRAPremiumsByRaHeaderNo(raHeaderNo);
-
-        for (BillingONPremium bPremium : bPremiumList) {
-
-            String premiumId = String.valueOf(bPremium.getId());
-            //check this providers is in OSCAR
-            String providerNo = request.getParameter("providerNo" + premiumId);
-            if (providerNo != null && !providerNo.isEmpty()) {
-                Provider p = providerDao.getProvider(providerNo);
-
-                String premiumSelected = request.getParameter("choosePremium" + premiumId);
-
-                if (premiumSelected != null && premiumSelected.equals("Y")) {
-                    bPremium.setStatus(true);
-                } else {
-                    bPremium.setStatus(false);
-                    providerNo = null;
-                }
-
-                if (p != null) {
-                    bPremium.setProviderNo(providerNo);
-                    bPremiumDao.merge(bPremium);
-                } else {
-                    return "failure";
-                }
+    public String apply(@RequestParam("rano") int remittance, HttpServletRequest request) {
+        Map<String, Choice> choices = new HashMap<>();
+        request.getParameterMap().forEach((name, values) -> {
+            if (name.startsWith(PROVIDER) && StringUtils.isNotEmpty(values[0])) {
+                String premium = name.substring(PROVIDER.length());
+                choices.put(premium, new Choice(values[0], "Y".equals(request.getParameter(CHOSEN + premium))));
             }
-        }
-
-        return SUCCESS;
+        });
+        return premiums.apply(remittance, choices) ? "forward:/billing/CA/ON/ViewGenRADesc" : "error/failure";
     }
 }

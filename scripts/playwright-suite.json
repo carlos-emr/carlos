@@ -3698,7 +3698,7 @@
       "timeoutSec": 240,
       "assertsDatabase": true,
       "env": [],
-      "notes": "#4974: the Diabetes Flowsheet's left panel links a current diagnosis or drug to the flowsheet (encounter/oscarMeasurements/FlowSheetDrugAction). The flowsheet offers the owned diagnosis and current drug as links; linking the diagnosis saves one flowsheet_dx row and comes back to the flowsheet showing it linked; a reload of that page saves nothing more; linking the drug saves one flowsheet_drug row and the flowsheet shows it linked instead of offering it; last, the same drug clicked in a flowsheet window opened before the link saves nothing more. The linked medication row respects Last Only, All, date windows and the latest one to three starts on screen and in print (#7783). The diagnosis step checks #4974 (the link saved the row, then answered HTTP 500, a reload saved it again, and a linked drug was still offered); its release fix #4981 merged on 18 Oct. Notes only, no pin.",
+      "notes": "#4974: the Diabetes Flowsheet's left panel links a current diagnosis or drug to the flowsheet (encounter/oscarMeasurements/FlowSheetLinkDiagnosis and FlowSheetLinkDrug). The flowsheet offers the owned diagnosis and current drug as links; linking the diagnosis saves one flowsheet_dx row and comes back to the flowsheet showing it linked; a reload of that page saves nothing more; linking the drug saves one flowsheet_drug row and the flowsheet shows it linked instead of offering it; last, the same drug clicked in a flowsheet window opened before the link saves nothing more. The linked medication row respects Last Only, All, date windows and the latest one to three starts on screen and in print (#7783). The diagnosis step checks #4974 (the link saved the row, then answered HTTP 500, a reload saved it again, and a linked drug was still offered); its release fix #4981 merged on 18 Oct. Notes only, no pin.",
       "fixtures": "The owned FAKE- patient, with one active ICD-9 250 diagnosis and five FAKE prescription courses (one current, ATC C10AA05), both set-up rather than the behaviour under test. Every row the check writes or makes the application write is keyed to that patient; cleanup deletes the patient's flowsheet_dx and flowsheet_drug rows, the diagnosis and the courses, and asserts each is gone."
     },
     {
@@ -8365,7 +8365,7 @@
         "MYSQL_PASSWORD"
       ],
       "fixtures": "Seeds two secObjPrivilege rows of a marker role, a throwaway provider and login holding doctor (lib/throwaway-login-fixture.js), two messages to the test provider and one ICD-9 row with a marker code; each write is performed once by the real page's POST and replayed as GET/HEAD against the second owned row. Cleanup deletes those rows and the recyclebin copies the privilege and role pages write, and asserts it.",
-      "notes": "Issue #3394: writes that the name of the route does not show (admin/ProviderPrivilegeUpdate and ProviderPrivilegeDelete, admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete and ProviderRoleSetPrimary, messenger/DeleteMessage, report/DxresearchReport method=editDesc). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
+      "notes": "Issue #3394: writes that the name of the route does not show (admin/ProviderPrivilegeUpdate and ProviderPrivilegeDelete, admin/ProviderRoleAdd, ProviderRoleUpdate, ProviderRoleDelete and ProviderRoleSetPrimary, messenger/DeleteMessage, report/DxresearchReportEditDescription). The code-description editor has no link that fills its hidden code fields, so the check sets them on the page before Modify."
     },
     {
       "name": "get-reject-chart-notes",
@@ -8465,7 +8465,7 @@
         "professionalSpecialists"
       ],
       "fixtures": "The marker Contact rows the pages create (and any professionalSpecialists row a regressed save would add) are in clinic-wide lists while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Owned synthetic patient; cleanup deletes marker Contact and professionalSpecialists rows and their patient DemographicContact associations and asserts they are gone.",
-      "notes": "demographic/Contact methods saveContact and saveProContact reject GET/HEAD with 405 since issue #3682; the last step fails if either replay writes again. Editor script behavior is also independently covered by contact-editor."
+      "notes": "demographic/ContactSave and demographic/ContactSaveProfessional reject GET/HEAD with 405 since issue #3682; the last step fails if either replay writes again. Editor script behavior is also independently covered by contact-editor."
     },
     {
       "name": "contact-removed-targets",
@@ -8488,7 +8488,7 @@
         "pharmacyInfo"
       ],
       "fixtures": "Its marker Contact and pharmacyInfo rows are in the clinic-wide contact and pharmacy lists while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Owned synthetic patient with two SQL-seeded DemographicContact rows and one demographicPharmacy row; cleanup deletes them, the marker Contact and every marker pharmacyInfo row, and asserts they are gone.",
-      "notes": "Issues #3509 and #4402: POSTs the Manage Contacts form with method set to each removed ContactController target (setEmergencyContact, setDNC, setMRP, addPharmacy, removePharmacy, addPharmacyInfo, editPharmacyInfo, savePharmacyInfo); each must leave the patient's associations and pharmacies unchanged and be answered by the application (today the read-only Manage Contacts view; an application 4xx other than 403 also passes). A positive control through the same request (removeContact) must delete its association."
+      "notes": "Issues #3509 and #4402: POSTs the fields of the Manage Contacts form to demographic/Contact with method set to each removed target (setEmergencyContact, setDNC, setMRP, addPharmacy, removePharmacy, addPharmacyInfo, editPharmacyInfo, savePharmacyInfo); each must leave the patient's associations and pharmacies unchanged and be answered with the application's 405. A positive control with the same fields (demographic/ContactRemove) must delete its association."
     },
     {
       "name": "get-reject-measurement-groups",
@@ -14584,7 +14584,7 @@
         "billing_history",
         "teleplanS00"
       ],
-      "notes": "BC Administration \u25b8 Billing \u25b8 Settle Paid Claims: Submit settles every MSP claim paid an amount different from what was billed (explanation BG) that is still waiting on its balance. First committed coverage of this page. Before Submit, the same request as a GET and as a HEAD (settled=false) must be answered 405 and settle nothing (#4439 task 7). Because the action is clinic-wide, the check SKIPs when the database already holds a BG payment line, and before each Submit it asserts that its own FAKE claim is the only bill line in status E with a BG payment.",
+      "notes": "BC Administration \u25b8 Billing \u25b8 Settle Paid Claims: Submit settles every MSP claim paid an amount different from what was billed (explanation BG) that is still waiting on its balance. First committed coverage of this page. Before Submit, the same request as a GET and as a HEAD must be answered 405 and settle nothing (#4439 task 7). Because the action is clinic-wide, the check SKIPs when the database already holds a BG payment line, and before each Submit it asserts that its own FAKE claim is the only bill line in status E with a BG payment.",
       "fixtures": "The owned FAKE- patient and one MSP bill on it: a billing row, its bill line (status E, $33.70) and a BG payment line paying $20.00 (filename = the run marker). Cleanup deletes those rows by id and marker plus the billing-history rows the page writes for that FAKE bill line. Submit acts on every qualifying claim in the clinic, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1)."
     },
     {

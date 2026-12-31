@@ -34,7 +34,7 @@
     Page role: entry view for the CARLOS Health Tracker.
 
     Reached only through the address
-    /encounter/oscarMeasurements/ViewHealthTracker (ViewClinicalController, _eChart r);
+    /encounter/oscarMeasurements/ViewHealthTracker (FlowsheetWindowController, _eChart r);
     the page itself lives under /WEB-INF so it has no public JSP URL.
 
     Mirrors TemplateFlowSheet.jsp: this wrapper exists purely so the included

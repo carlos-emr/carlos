@@ -43,14 +43,10 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.admin.service.ProviderRecordService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.web.GroupPreferenceController;
 import io.github.carlos_emr.carlos.daos.security.SecuserroleDao;
 import io.github.carlos_emr.carlos.managers.ProviderNumberValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,11 +58,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -231,90 +224,6 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
             request.setParameter("sites", "");
             assertThat(PageRequests.call(controller, "add", request, response)).isEqualTo("admin/providerAddRecordSaved");
             assertThat(PageRequests.call(controller, "update", request, response)).isEqualTo("admin/providerupdate");
-        }
-
-        @Test
-        void shouldRequireFullAdminWriteAndPostForSave_inGroupPreferenceController() {
-            MyGroupDao myGroupDao = createAndRegisterMock(MyGroupDao.class);
-            when(securityInfoManager.hasPrivilege(actor, "_pref", "w", null)).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(false);
-
-            request.setMethod("POST");
-            request.setParameter("method", "save");
-            GroupPreferenceController blocked = newController(GroupPreferenceController.class);
-            assertThatThrownBy(() -> DeclaredRights.check(blocked, "execute", securityInfoManager, request))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_admin)");
-
-            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
-            request.setMethod("GET");
-            GroupPreferenceController getSave = newController(GroupPreferenceController.class);
-            assertThat(getSave.execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            verifyNoInteractions(myGroupDao);
-        }
-    }
-
-    @Nested
-    @DisplayName("Preferences of a provider and of a group (#6811)")
-    class ProviderPreferencesHardening {
-
-        @Test
-        void shouldEnforceSiteScopeAcrossSelectedGroups_inGroupPreferenceController() {
-            io.github.carlos_emr.carlos.commn.dao.MyGroupDao myGroupDao =
-                    createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.MyGroupDao.class);
-            when(securityInfoManager.hasPrivilege(actor, "_admin", "w", null)).thenReturn(true);
-            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
-
-            io.github.carlos_emr.carlos.commn.model.MyGroup inSite =
-                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
-            inSite.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("G1", "101"));
-            io.github.carlos_emr.carlos.commn.model.MyGroup crossSite =
-                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
-            crossSite.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("G1", "300"));
-            when(myGroupDao.getGroupByGroupNo("G1")).thenReturn(List.of(inSite, crossSite));
-            when(myGroupDao.getGroupByGroupNo("G_NULL")).thenReturn(null);
-            when(targetValidator.sharesActiveSiteWith(actor, "101")).thenReturn(true);
-            when(targetValidator.sharesActiveSiteWith(actor, "300")).thenReturn(false);
-
-            // Cross-site member in selected group aborts atomically before any merge()
-            request.setMethod("POST");
-            request.setParameter("method", "save");
-            request.setParameter("chosenForm", "ON");
-            request.setParameter("data", new String[]{"G_NULL", "G1"});
-            GroupPreferenceController crossSiteAction = newController(GroupPreferenceController.class);
-            assertThatThrownBy(() -> crossSiteAction.execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-            verify(myGroupDao, never()).merge(any());
-
-            // In-scope group and empty-group clear-form succeed and merge all rows
-            io.github.carlos_emr.carlos.commn.model.MyGroup clearedRow =
-                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
-            clearedRow.setId(new io.github.carlos_emr.carlos.commn.model.MyGroupPrimaryKey("", "101"));
-            when(myGroupDao.getGroupByGroupNo("G_OK")).thenReturn(List.of(inSite));
-            when(myGroupDao.getGroupByGroupNo("")).thenReturn(List.of(clearedRow));
-            request.setParameter("data", new String[]{"G_OK", ""});
-            assertThat(newController(GroupPreferenceController.class).execute(request, response)).isEqualTo("saved");
-            verify(myGroupDao).merge(inSite);
-            verify(myGroupDao).merge(clearedRow);
-            assertThat(inSite.getDefaultBillingForm()).isEqualTo("ON");
-            assertThat(clearedRow.getDefaultBillingForm()).isNull();
-
-            // Null MyGroup primary key under site-scoped actor -> OUT_OF_SCOPE
-            io.github.carlos_emr.carlos.commn.model.MyGroup nullIdRow =
-                    new io.github.carlos_emr.carlos.commn.model.MyGroup();
-            when(myGroupDao.getGroupByGroupNo("G_NULLID")).thenReturn(List.of(nullIdRow));
-            request.setParameter("data", new String[]{"G_NULLID"});
-            GroupPreferenceController nullIdAction = newController(GroupPreferenceController.class);
-            assertThatThrownBy(() -> nullIdAction.execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-
-            // Non-site-scoped actor bypasses site filter
-            when(targetValidator.isSiteScoped(actor)).thenReturn(false);
-            request.setParameter("data", new String[]{"G_OK"});
-            assertThat(newController(GroupPreferenceController.class).execute(request, response)).isEqualTo("saved");
         }
     }
 }

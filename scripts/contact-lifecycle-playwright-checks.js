@@ -19,7 +19,7 @@ async function workflow(s) {
   assert(/^[1-9]\d*$/.test(contact), 'Contact directory fixture was not created');
   let editor;
   const open = async () => {
-    editor = await s.popup(s.master, masterRecordLink(s.master, 'Contact?method=manage').first(), 'contacts');
+    editor = await s.popup(s.master, masterRecordLink(s.master, '/demographic/Contact?demographic_no=').first(), 'contacts');
   };
   const field = name => editor.locator(`[name="contact_1.${name}"]`);
   const row = () => `SELECT CONCAT(role,'|',sdm,'|',ec,'|',consentToContact,'|',active,'|',note)
@@ -172,7 +172,7 @@ async function workflow(s) {
       action: element.action, entries: Array.from(new FormData(element).entries()),
     }));
     const original = new URLSearchParams(form.entries);
-    assert(original.get('method') === 'saveManage', 'The actual contact form does not target saveManage');
+    assert(new URL(form.action).pathname.endsWith('/demographic/ContactSaveList'), 'The actual contact form does not save the lists');
     const ownId = original.get('contact_1.id');
     const related = original.get('contact_1.contactId');
     assert(/^[1-9]\d*$/.test(ownId) && /^[1-9]\d*$/.test(related), 'Missing owned internal association');

@@ -158,11 +158,8 @@ jQuery(document).ready(function () {
 
     jQuery
         .getJSON(
-            recordDetailsData.contextPath + '/demographicSupport',
-            {
-                method: 'getAddressAndPhoneHistoryAsJson',
-                demographicNo: demographicNo
-            },
+            recordDetailsData.contextPath + '/demographic/PhoneAndAddressHistory',
+            { demographicNo: demographicNo },
             function (response) {
                 if (Array.isArray(response)) {
                     addresses = response;

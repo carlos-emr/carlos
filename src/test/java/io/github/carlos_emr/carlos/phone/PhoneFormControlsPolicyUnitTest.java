@@ -150,7 +150,7 @@ class PhoneFormControlsPolicyUnitTest {
                             assertThat(tag).doesNotMatch("(?is).*\\s(?:disabled|readonly|required)\\b.*"));
         }
         String professional = Files.readString(WEB.resolve("js/demographic/professional-contact-editor.js"));
-        assertThat(professional).contains("fieldname == 'pcontact.workPhone' && fieldvalue.length == 0");
+        assertThat(professional).contains("['lastName', 'firstName', 'workPhone'].map(");
     }
 
     @Test

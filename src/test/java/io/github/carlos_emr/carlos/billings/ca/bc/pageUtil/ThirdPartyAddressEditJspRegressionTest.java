@@ -74,13 +74,12 @@ class ThirdPartyAddressEditJspRegressionTest {
     }
 
     @Test
-    @DisplayName("should send the value Save whatever the button's translated label")
-    void shouldSendSaveValue_withTranslatedLabel() throws IOException {
+    @DisplayName("should change the address found or add a new one, whatever the label of Save")
+    void shouldSendTheFormToTheOperation_forBritishColumbia() throws IOException {
         assertThat(page("BC"))
-                .contains("<button\n                        type=\"submit\" name=\"submit\" value=\"Save\"\n"
-                        + "                        onclick=\"javascript:return onSave();\">"
-                        + "<fmt:message key=\"admin.resourcebaseurl.btnSave\"/></button>")
-                .doesNotContain("value=\"<fmt:message key=\"admin.resourcebaseurl.btnSave\"/>\"");
+                .contains("${empty addrModel.id ? '/billing/CA/BC/OnAddEdit3rdAddrAdd' : '/billing/CA/BC/OnAddEdit3rdAddrSave'}")
+                .contains("formaction=\"${pageContext.request.contextPath}/billing/CA/BC/OnAddEdit3rdAddrSearch\"")
+                .doesNotContain("name=\"submit\"", "name=\"action\"");
     }
 
     @ParameterizedTest(name = "{0}")

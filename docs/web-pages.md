@@ -559,7 +559,7 @@ a redirect would break its caller.
   installed eForms, see [OSCAR 19 eForms in CARLOS](eform-oscar19-compatibility.md).
 
 To take an operation out of an older controller, add its name to the address and stay in the same directory, because
-pages hold relative links: `/admin/ManageClinic?method=update` becomes `/admin/ManageClinicUpdate`. (An answer that is
+pages hold relative links: what `/admin/ManageClinic` did for `method=update` becomes `/admin/ManageClinicUpdate`. (An answer that is
 no page has none, so an operation that sends JSON may move to the directory it belongs to.) The old address keeps the
 operation it had without the parameter, and refuses the parameter:
 

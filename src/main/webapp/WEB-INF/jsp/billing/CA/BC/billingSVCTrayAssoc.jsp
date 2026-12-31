@@ -81,10 +81,6 @@
                 popup(height, width, url, windowName);
             }
 
-            function setMode(mode) {
-                document.forms[0].actionMode.value = mode;
-            }
-
             function editAssociation(primary, secondary) {
                 var frm = document.forms[0];
                 frm.primaryCode.value = primary;
@@ -94,7 +90,7 @@
             function deleteAssociation(id) {
                 var frm = document.forms[0];
                 if (confirm("Do you really want to delete this entry?")) {
-                    frm.actionMode.value = "delete";
+                    frm.action = "<%= request.getContextPath() %>/billing/CA/BC/supServiceCodeAssocDelete";
                     frm.id.value = id;
                     frm.submit();
                 }
@@ -110,23 +106,21 @@
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
-    <form id="supServiceCodeAssocActionForm" name="supServiceCodeAssocActionForm" action="${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocAction" method="post">
-        <input type="hidden" name="actionMode" id="actionMode"/>
+    <form id="supServiceCodeAssocActionForm" name="supServiceCodeAssocActionForm" action="${pageContext.request.contextPath}/billing/CA/BC/supServiceCodeAssocSave" method="post">
         <input type="hidden" name="id" id="id"/>
         <fieldset>
             <legend> Edit Procedure/Tray Fee
                 Associations
             </legend>
             <p><label for="primaryCode"> Procedure Fee Code: </label>
-                <input type="text" name="primaryCode" id="primaryCode"/> <a href="#"
+                <input type="text" name="primaryCode" id="primaryCode" value="${carlos:forHtmlAttribute(primaryCode)}"/> <a href="#"
                                                                       onClick="popFeeItemList('supServiceCodeAssocActionForm','primaryCode'); return false;">Search</a>
             </p>
             <p><label for="secondaryCode"> Tray Fee Code: </label>
-                <input type="text" name="secondaryCode" id="secondaryCode"/> <a href="#"
+                <input type="text" name="secondaryCode" id="secondaryCode" value="${carlos:forHtmlAttribute(secondaryCode)}"/> <a href="#"
                                                                           onClick="popFeeItemList('supServiceCodeAssocActionForm','secondaryCode'); return false;">Search</a>
             </p>
-            <input type="submit" name="submitButton" value="Save Association"
-                   onclick="setMode('edit');"/> <input type="reset" value="Clear"/></fieldset>
+            <input type="submit" name="submitButton" value="Save Association"/> <button type="button" onclick="editAssociation('', '');">Clear</button></fieldset>
     </form>
     <%-- Navigation replaces results only, preserving unsaved fee codes. Sorting remains within each page. --%>
     <div id="serverTableRegion" data-server-page-region>

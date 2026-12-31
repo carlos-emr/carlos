@@ -42,6 +42,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 import io.github.carlos_emr.CarlosProperties;
+import java.io.IOException;
 
 
 /**
@@ -67,12 +68,12 @@ REM030 **          Amount               for this Fee Item            **   REM031
 REM075 **          Description          This is a Title description   **                      
 REM076 **                                                             **        
      */
-    public List parse(File f) throws Exception {
+    public List parse(File f) throws IOException {
         // Use PathValidationUtils to validate file is in allowed directory or temp
         File allowedDir = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
         try {
             f = PathValidationUtils.validateExistingPath(f, allowedDir);
-        } catch (SecurityException e) {
+        } catch (SecurityException _) {
             // File might be in temp directory from Teleplan API
             if (!PathValidationUtils.isInAllowedTempDirectory(f)) {
                 throw new SecurityException("File access not allowed outside designated directory");

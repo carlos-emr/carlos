@@ -17,7 +17,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
  * The BC private receipt posts its "Billing To" fields and its note back on "Update Invoice", and
@@ -39,14 +39,14 @@ class BillReceiptJspRegressionTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"recipientName", "recipientAddress", "recipientCity", "recipientProvince",
-            "recipientPostal"})
-    void shouldRenderTheStoredValue_forEachBillingToField(String field) throws IOException {
+    @CsvSource({"recipientName, name", "recipientAddress, address", "recipientCity, city", "recipientProvince, province",
+            "recipientPostal, postal"})
+    void shouldRenderTheStoredValue_forEachBillingToField(String field, String stored) throws IOException {
         Matcher input = Pattern.compile("<input[^>]*\\bname=\"" + field + "\"[^>]*>", Pattern.DOTALL).matcher(page());
 
         assertThat(input.find()).as("the %s input", field).isTrue();
         assertThat(input.group())
-                .contains("value=\"${carlos:forHtmlAttribute(billingViewForm." + field + ")}\"");
+                .contains("value=\"${carlos:forHtmlAttribute(billView.recipient." + stored + ")}\"");
     }
 
     @Test
@@ -56,7 +56,7 @@ class BillReceiptJspRegressionTest {
 
         assertThat(notes.find()).as("the messageNotes textarea").isTrue();
         // A literal &nbsp; here was posted back as the note on every update.
-        assertThat(notes.group(1)).isEqualTo("<carlos:encode value=\"${billingViewForm.messageNotes}\"/>");
+        assertThat(notes.group(1)).isEqualTo("<carlos:encode value=\"${billView.note}\"/>");
     }
 
     @Test
@@ -67,10 +67,7 @@ class BillReceiptJspRegressionTest {
         int billNoSource = page.lastIndexOf("<c:set var=\"__enc_1\">", link);
         assertThat(billNoSource).as("the link's bill number").isNotNegative();
 
-        assertThat(page.substring(billNoSource, link))
-                .contains("bi.getBillingNo()")
-                .as("the receipt's first bill is only the fallback for a line without its own")
-                .containsPattern("bi\\.getBillingNo\\(\\)\\s*!=\\s*null\\s*\\?\\s*bi\\.getBillingNo\\(\\)\\s*:\\s*bean\\.getBillingNo\\(\\)");
+        assertThat(page.substring(billNoSource, link)).contains("bi.invoice()");
 
         int linkEnd = page.indexOf('\n', link);
         assertThat(page.substring(link, linkEnd))

@@ -588,8 +588,7 @@ div.recommendations ul{
             %>
             <li>
                     <% if (pDx == null){ %>
-                     <form method="post" action="FlowSheetDrugAction" style="display:inline;">
-                         <input type="hidden" name="method" value="dxSave"/>
+                     <form method="post" action="<%= request.getContextPath() %>/encounter/oscarMeasurements/FlowSheetLinkDiagnosis" style="display:inline;">
                          <input type="hidden" name="flowsheet" value="<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(temp) %>' context="htmlAttribute"/>"/>
                          <input type="hidden" name="demographic" value="<%= safeDemoNoHtml %>"/>
                          <input type="hidden" name="dxCode" value="<%=code.getDxSearchCode()%>"/>
@@ -639,8 +638,7 @@ div.recommendations ul{
                         <% } else if (rxAtc == null || rxAtc.isBlank()) { %>
                             - <carlos:encode value='<%= org.apache.commons.lang3.StringUtils.abbreviate(rxP, 12) %>' context="html"/>
                         <% } else { %>
-                            <form method="post" action="FlowSheetDrugAction" style="display:inline;">
-                                <input type="hidden" name="method" value="save"/>
+                            <form method="post" action="<%= request.getContextPath() %>/encounter/oscarMeasurements/FlowSheetLinkDrug" style="display:inline;">
                                 <input type="hidden" name="flowsheet" value="<carlos:encode value='<%= io.github.carlos_emr.carlos.util.StringUtils.noNull(temp) %>' context="htmlAttribute"/>"/>
                                 <input type="hidden" name="demographic" value="<%= safeDemoNoHtml %>"/>
                                 <input type="hidden" name="atcCode" value="<carlos:encode value='<%= rxAtc %>' context="htmlAttribute"/>"/>

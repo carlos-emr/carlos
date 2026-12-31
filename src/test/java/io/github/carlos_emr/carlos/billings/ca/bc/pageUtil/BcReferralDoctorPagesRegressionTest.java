@@ -54,39 +54,6 @@ class BcReferralDoctorPagesRegressionTest {
     }
 
     @Test
-    @DisplayName("should open a doctor's Update form filled from that doctor, each field labelled, and post its id back")
-    void shouldFillUpdateForm_fromDoctorWithItsId() throws IOException {
-        String jsp = read("billingAddReferralDoc.jsp");
-
-        // Without the id the save took AddReferralDoc's add branch: a new row, or "Billing # already in use".
-        assertThat(jsp)
-                .contains("Billingreferral doctor = (id != null && id.matches(\"\\\\d{1,9}\")) ? billingReferralDao.getById(Integer.parseInt(id)) : null;")
-                .contains("<input type=\"hidden\" name=\"id\" value=\"<carlos:encode value='<%= String.valueOf(doctor.getBillingreferralNo()) %>' context=\"htmlAttribute\"/>\"/>")
-                .contains("<legend><%=(doctor == null) ? \"Add\" : \"Update\"%> Referral Doctor</legend>");
-        for (String[] field : new String[][] {
-                {"referral_no", "getReferralNo"}, {"last_name", "getLastName"}, {"first_name", "getFirstName"},
-                {"specialty", "getSpecialty"}, {"address1", "getAddress1"}, {"address2", "getAddress2"},
-                {"city", "getCity"}, {"province", "getProvince"}, {"postal", "getPostal"},
-                {"phone", "getPhone"}, {"fax", "getFax"}}) {
-            assertThat(jsp).contains("<label for=\"" + field[0] + "\">")
-                    .contains("name=\"" + field[0] + "\" id=\"" + field[0] + "\"")
-                    .contains("value=\"<carlos:encode value='<%= doctor == null ? null : doctor." + field[1] + "() %>' context=\"htmlAttribute\"/>\"");
-        }
-    }
-
-    @Test
-    @DisplayName("should take the two address lines in text boxes")
-    void shouldTakeAddressLines_inTextBoxes() throws IOException {
-        String jsp = read("billingAddReferralDoc.jsp");
-
-        // As checkboxes the fields could only ever send "on", never the address typed for them.
-        assertThat(jsp)
-                .contains("<label for=\"address1\">Address 1:</label><input type=\"text\" name=\"address1\"")
-                .contains("<label for=\"address2\">Address 2:</label><input type=\"text\" name=\"address2\"")
-                .doesNotContain("type=\"checkbox\"");
-    }
-
-    @Test
     @DisplayName("should name the form the way its billing number check and the panel look it up")
     void shouldNameForm_forItsCheckAndThePanel() throws IOException {
         String jsp = read("billingAddReferralDoc.jsp");
@@ -123,17 +90,5 @@ class BcReferralDoctorPagesRegressionTest {
 
         // Only administration/index.jsp defines it; opened on their own the pages threw a ReferenceError.
         assertThat(jsp).containsSubsequence("if (typeof registerFormSubmit === 'function') {", "registerFormSubmit('");
-    }
-
-    @Test
-    @DisplayName("should list nothing, not fail, when a last-name search matches nobody")
-    void shouldListNothing_whenSearchMatchesNobody() throws IOException {
-        String jsp = read("billingManageReferralDoc.jsp");
-
-        // getBillingreferralByLastName answers no match with null, and .size() on it was an HTTP 500.
-        assertThat(jsp).containsSubsequence(
-                "List<Billingreferral> alist = billingReferralDao.getBillingreferralByLastName(lastname);",
-                "if (alist == null) alist = Collections.emptyList();",
-                "for (int i = 0; i < alist.size(); i++) {");
     }
 }

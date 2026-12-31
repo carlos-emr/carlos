@@ -515,7 +515,7 @@ async function billInTwoWindows(s, A, B, physician) {
       await changeAndAwaitReloads(form, '#xml_billtype', 'Pri', 1, 'choosing a private bill');
       await continueToReview(form, label, { physician: physician.providerNo, codes, dx: '780' });
       await save(s.recorder, form, label, 'Save and Print Receipt');
-      await form.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingView'), { timeout: TIMEOUT });
+      await form.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingViewReceipt'), { timeout: TIMEOUT });
       await settle(form, `${label}'s receipt`);
       return form;
     }
@@ -534,7 +534,7 @@ async function billInTwoWindows(s, A, B, physician) {
     ]);
     h.assert(updated.status() < 400, `Update Invoice answered HTTP ${updated.status()}`);
     if (updated.status() === 302) {
-      await receiptA.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingView'), { timeout: TIMEOUT });
+      await receiptA.waitForURL(url => url.pathname.endsWith('/billing/CA/BC/billingViewReceipt'), { timeout: TIMEOUT });
     }
     await settle(receiptA, 'A\'s receipt after Update Invoice');
     const text = await textOf(receiptA.locator('body'));
@@ -543,7 +543,7 @@ async function billInTwoWindows(s, A, B, physician) {
       h.assert(text.includes(code), `The receipt after Update Invoice lost A's ${code} line`);
     }
     // Shown by the view of the receipt's own bills, loaded again, not rendered from the session.
-    h.assert(updated.status() === 302 && new URL(receiptA.url()).pathname.endsWith('/billing/CA/BC/billingView')
+    h.assert(updated.status() === 302 && new URL(receiptA.url()).pathname.endsWith('/billing/CA/BC/billingViewReceipt')
       && new URL(receiptA.url()).searchParams.getAll('billing_no').join(',') === billsA.join(','),
     `Update Invoice did not show the view of A's bills ${billsA} (HTTP ${updated.status()}, ${receiptA.url()})`);
     await receiptA.close();

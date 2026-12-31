@@ -989,7 +989,7 @@
         if (!inputEl || !dropdownEl) return;
 
         inputEl.setAttribute('autocomplete', 'off');
-        var baseUrl = '${pageContext.servletContext.contextPath}/provider/SearchProvider?method=labSearch';
+        var baseUrl = '${pageContext.servletContext.contextPath}/provider/SearchProviderForLab';
         var abortCtrl = null;
 
         inputEl.addEventListener('input', function () {
@@ -1001,7 +1001,7 @@
             }
             if (abortCtrl) { abortCtrl.abort(); }
             abortCtrl = new AbortController();
-            fetch(baseUrl + '&term=' + encodeURIComponent(term), { signal: abortCtrl.signal })
+            fetch(baseUrl + '?term=' + encodeURIComponent(term), { signal: abortCtrl.signal })
                 .then(function (r) { return r.json(); })
                 .then(function (items) {
                     dropdownEl.innerHTML = '';

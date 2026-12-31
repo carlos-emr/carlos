@@ -49,7 +49,7 @@
 %>
 
 <%
-    java.text.NumberFormat nf = java.text.NumberFormat.getCurrencyInstance();
+    java.text.NumberFormat nf = java.text.NumberFormat.getCurrencyInstance(java.util.Locale.CANADA);
     String billNo = request.getParameter("billNo");
     String billMasterNo = request.getParameter("billMasterNo");
     MSPReconcile rec = new MSPReconcile();

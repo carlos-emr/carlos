@@ -31,15 +31,18 @@
 
 <%--
     Add/edit form for a professional contact, shown in the search popup's window.
-    Features: saves through ContactController saveProContact, then hands the saved
+    Features: posts to /demographic/ContactSaveProfessional, then hands the saved
     contact back to the opener.
-    Parameters: contactType is 2 for an external professional contact or 3 for a
-    professional specialist; pcontact.id edits an existing contact. The hand-back
-    goes to the opener's popUpData callback when it has one (Health Care Team panel,
-    which links the contact to the patient). Otherwise (Contacts editor) it fills
-    the opener's parentForm fields parentElementId and parentElementName, provided
-    that row's type select still matches the saved contact; the Contacts editor
-    links the patient when it is saved.
+    Model: contact, the entry to show (a new one has no id); contactType, 2 for an
+    external professional contact or 3 for a specialist; demographicContactId, the
+    member of a patient's team for whom the form is open, or 0; contactRole, what
+    the list of specialties selects; saved, set after a save.
+    The hand-back goes to the opener's popUpData callback when it has one (Health
+    Care Team panel, which links the contact to the patient). Otherwise (Contacts
+    editor) it fills the opener's fields that the parameters parentForm,
+    parentElementId and parentElementName name, provided that row's type select
+    still matches the saved contact; the Contacts editor links the patient when it
+    is saved.
     @since 2026.08 (#4987)
 --%>
 
@@ -57,17 +60,14 @@
     <head>
         <%@ include file="record-policy.jspf" %>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js" integrity="sha384-fN13EUrYXZkbgbPSDU5hWZG8zBI2EHSoHj5OJGWyMTO+MqbTug8sZw1T1UfHsWAq"></script>
         <title><fmt:message key="demographic.profContactForm.title"/></title>
-        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-DHpicjVJShRyhi1Sky51ZIxtsxHmMsRkk3Ha4Vh56iBA5aAA+PSkN4Iq5MRXlS6D"
-                data-keyword="${carlos:forHtmlAttribute(param.keyword)}"
-                data-first-name="${carlos:forHtmlAttribute(pcontact.firstName)}"
-                data-last-name="${carlos:forHtmlAttribute(pcontact.lastName)}"
-                data-contact-id="${carlos:forHtmlAttribute(requestScope.contactId)}"
-                data-demographic-contact-id="${carlos:forHtmlAttribute(requestScope.demographicContactId)}"
-                data-contact-role="${carlos:forHtmlAttribute(requestScope.contactRole)}"
-                data-contact-name="${carlos:forHtmlAttribute(requestScope.contactName)}"
-                data-contact-type="${carlos:forHtmlAttribute(requestScope.contactType)}"
+        <script src="${pageContext.request.contextPath}/js/demographic/professional-contact-editor.js" integrity="sha384-CI3kBseR51QzsGBU15E/sqIxphFbqfPfF4S6O/KUDBuFnp/V3pqWutf4loTjXqdz"
+                data-contact-id="${carlos:forHtmlAttribute(saved ? contact.id : '')}"
+                data-demographic-contact-id="${carlos:forHtmlAttribute(demographicContactId)}"
+                data-contact-role="${carlos:forHtmlAttribute(contactRole)}"
+                data-contact-name="${carlos:forHtmlAttribute(contact.formattedName)}"
+                data-contact-type="${carlos:forHtmlAttribute(contactType)}"
                 data-parent-form="${carlos:forHtmlAttribute(param.parentForm)}"
                 data-parent-element-id="${carlos:forHtmlAttribute(param.parentElementId)}"
                 data-parent-element-name="${carlos:forHtmlAttribute(param.parentElementName)}"></script>
@@ -84,7 +84,7 @@
             <tr BGCOLOR="#CCFFFF">
                 <th style="text-align:center;">
                     <c:choose>
-                        <c:when test="${ pcontact.id gt 0 }"><fmt:message key="demographic.profContactForm.edit"/></c:when>
+                        <c:when test="${ contact.id gt 0 }"><fmt:message key="demographic.profContactForm.edit"/></c:when>
                         <c:otherwise><fmt:message key="demographic.profContactForm.add"/></c:otherwise>
                     </c:choose>
                     <fmt:message key="demographic.profContactForm.titleSuffix"/>
@@ -95,28 +95,17 @@
     <div id="contactReturnError" role="alert" hidden>
         <fmt:message key="demographic.demographiceditdemographic.msgAjaxError"/>
     </div>
-    <form action="<%= request.getContextPath() %>/demographic/Contact" method="post" id="addEditProfessionalForm" name="contactForm">
-        <c:if test="${not empty requestScope.existing_contact_found}">
-            <div class="alert alert-danger" role="alert"><fmt:message key="contact.specialist.duplicateReferral"/></div>
+    <form action="${pageContext.request.contextPath}/demographic/ContactSaveProfessional" method="post" id="addEditProfessionalForm" name="contactForm">
+        <c:if test="${not empty actionErrors}">
+            <div class="alert alert-danger" role="alert"><carlos:messages value="${actionErrors}" cssClass="errorMessage"/></div>
         </c:if>
-        <c:if test="${requestScope.contactUnavailable}">
-            <div class="alert alert-danger" role="alert"><fmt:message key="contact.directory.unavailable"/></div>
-        </c:if>
-
-        <c:if test="${specialistContactConflict}">
-            <div class="alert alert-danger" role="alert"><fmt:message key="contact.specialist.editRefused"/></div>
-        </c:if>
-        <input type="hidden" name="specialistEditVersion" value="${carlos:forHtmlAttribute(requestScope.specialistEditVersion)}"/>
-        <c:if test="${ pcontact.id gt 0 }">
-            <input type="hidden" name="pcontact.id" value="${ pcontact.id }"/>
+        <input type="hidden" name="specialistEditVersion" value="${carlos:forHtmlAttribute(specialistEditVersion)}"/>
+        <c:if test="${ contact.id gt 0 }">
+            <input type="hidden" name="id" value="${ contact.id }"/>
         </c:if>
 
-        <input type="hidden" name="method" value="saveProContact"/>
-        <input type="hidden" name="demographicContactId" value="${carlos:forHtmlAttribute(requestScope.demographicContactId)}"/>
-        <input type="hidden" name="keywordFirstName" id="keywordFirstName" value=""/>
-        <input type="hidden" name="keywordLastName" id="keywordLastName" value=""/>
-        <c:set var="phoneContactType" value="${not empty requestScope.contactType ? requestScope.contactType : param.contactType}"/>
-        <input type="hidden" name="contactType" id="contactType" value="${carlos:forHtmlAttribute(phoneContactType)}"/>
+        <input type="hidden" name="demographicContactId" value="${carlos:forHtmlAttribute(demographicContactId)}"/>
+        <input type="hidden" name="contactType" id="contactType" value="${carlos:forHtmlAttribute(contactType)}"/>
         <input type="hidden" name="parentForm" value="${carlos:forHtmlAttribute(param.parentForm)}"/>
         <input type="hidden" name="parentElementId" value="${carlos:forHtmlAttribute(param.parentElementId)}"/>
         <input type="hidden" name="parentElementName" value="${carlos:forHtmlAttribute(param.parentElementName)}"/>
@@ -128,34 +117,34 @@
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.lastName"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.lastName" id="pcontact.lastName"
-                           value="${carlos:forHtmlAttribute(pcontact.lastName)}" size="30">
+                    <input type="text" name="lastName" id="lastName"
+                           value="${carlos:forHtmlAttribute(contact.lastName)}" size="30">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.firstName"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.firstName" id="pcontact.firstName"
-                           value="${carlos:forHtmlAttribute(pcontact.firstName)}" size="30">
+                    <input type="text" name="firstName" id="firstName"
+                           value="${carlos:forHtmlAttribute(contact.firstName)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><label for="pcontact.address"><fmt:message key="demographic.contactForm.address"/></label></b></td>
+                <td align="right"><b><label for="address"><fmt:message key="demographic.contactForm.address"/></label></b></td>
                 <td>
-                    <textarea name="pcontact.address" id="pcontact.address" cols="50" rows="2">${carlos:forHtmlContent(pcontact.address)}</textarea>
+                    <textarea name="address" id="address" cols="50" rows="2">${carlos:forHtmlContent(contact.address)}</textarea>
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.address2"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.address2" id="pcontact.address2"
-                           value="${carlos:forHtmlAttribute(pcontact.address2)}" size="50">
+                    <input type="text" name="address2" id="address2"
+                           value="${carlos:forHtmlAttribute(contact.address2)}" size="50">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.city"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.city" id="pcontact.city" value="${carlos:forHtmlAttribute(pcontact.city)}"
+                    <input type="text" name="city" id="city" value="${carlos:forHtmlAttribute(contact.city)}"
                            size="30">
                 </td>
             </tr>
@@ -163,90 +152,83 @@
                 <td align="right"><b><fmt:message key="demographic.contactForm.province"/></b></td>
                 <td>
 
-                    <c:set var="select" value="${ region }" scope="page"/>
-                    <c:if test="${ not empty pcontact.province }">
-                        <c:set var="select" value="${ pcontact.province }"/>
-                    </c:if>
-
-                    <c:if test="${pcontact.id gt 0}"><c:set var="select" value="${pcontact.province}" scope="page"/></c:if>
-                    <select name="pcontact.province" id="pcontact.province">
-                        <c:set var="selectedProvinceToken" value="|${pageScope.select}|"/>
-                        <c:if test="${empty pageScope.select or fn:contains(pageScope.select, '|') or not fn:contains('|AB|BC|MB|NB|NL|NT|NS|NU|ON|PE|QC|SK|YT|US|', selectedProvinceToken)}">
-                            <option value="${carlos:forHtmlAttribute(pageScope.select)}" selected="selected">${carlos:forHtmlContent(pageScope.select)}</option>
+                    <select name="province" id="province">
+                        <c:set var="provinceToken" value="|${contact.province}|"/>
+                        <c:if test="${empty contact.province or fn:contains(contact.province, '|') or not fn:contains('|AB|BC|MB|NB|NL|NT|NS|NU|ON|PE|QC|SK|YT|US|', provinceToken)}">
+                            <option value="${carlos:forHtmlAttribute(contact.province)}" selected="selected">${carlos:forHtmlContent(contact.province)}</option>
                         </c:if>
-                        <option value="AB" ${ pageScope.select eq 'AB' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.AB"/></option>
-                        <option value="BC" ${ pageScope.select eq 'BC' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.BC"/></option>
-                        <option value="MB" ${ pageScope.select eq 'MB' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.MB"/></option>
-                        <option value="NB" ${ pageScope.select eq 'NB' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NB"/></option>
-                        <option value="NL" ${ pageScope.select eq 'NL' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NL"/></option>
-                        <option value="NT" ${ pageScope.select eq 'NT' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NT"/></option>
-                        <option value="NS" ${ pageScope.select eq 'NS' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NS"/></option>
-                        <option value="NU" ${ pageScope.select eq 'NU' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NU"/></option>
-                        <option value="ON" ${ pageScope.select eq 'ON' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.ON"/></option>
-                        <option value="PE" ${ pageScope.select eq 'PE' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.PE"/></option>
-                        <option value="QC" ${ pageScope.select eq 'QC' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.QC"/></option>
-                        <option value="SK" ${ pageScope.select eq 'SK' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.SK"/></option>
-                        <option value="YT" ${ pageScope.select eq 'YT' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.YT"/></option>
-                        <option value="US" ${ pageScope.select eq 'US' ? 'selected' : '' }><fmt:message key="demographic.contactForm.usResident"/></option>
+                        <option value="AB" ${ contact.province eq 'AB' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.AB"/></option>
+                        <option value="BC" ${ contact.province eq 'BC' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.BC"/></option>
+                        <option value="MB" ${ contact.province eq 'MB' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.MB"/></option>
+                        <option value="NB" ${ contact.province eq 'NB' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NB"/></option>
+                        <option value="NL" ${ contact.province eq 'NL' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NL"/></option>
+                        <option value="NT" ${ contact.province eq 'NT' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NT"/></option>
+                        <option value="NS" ${ contact.province eq 'NS' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NS"/></option>
+                        <option value="NU" ${ contact.province eq 'NU' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.NU"/></option>
+                        <option value="ON" ${ contact.province eq 'ON' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.ON"/></option>
+                        <option value="PE" ${ contact.province eq 'PE' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.PE"/></option>
+                        <option value="QC" ${ contact.province eq 'QC' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.QC"/></option>
+                        <option value="SK" ${ contact.province eq 'SK' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.SK"/></option>
+                        <option value="YT" ${ contact.province eq 'YT' ? 'selected' : '' }><fmt:message key="admin.sitesAdminDetail.province.YT"/></option>
+                        <option value="US" ${ contact.province eq 'US' ? 'selected' : '' }><fmt:message key="demographic.contactForm.usResident"/></option>
                     </select>
 
-                    <label for="pcontact.country"><fmt:message key="demographic.contactForm.country"/> </label>
-                    <input type="text" name="pcontact.country" id="pcontact.country"
-                           value="${carlos:forHtmlAttribute(pcontact.country)}" size="2" maxlength="2">
+                    <label for="country"><fmt:message key="demographic.contactForm.country"/> </label>
+                    <input type="text" name="country" id="country"
+                           value="${carlos:forHtmlAttribute(contact.country)}" size="2" maxlength="2">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.postal"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.postal" id="pcontact.postal"
-                           value="${carlos:forHtmlAttribute(pcontact.postal)}" size="30">
+                    <input type="text" name="postal" id="postal"
+                           value="${carlos:forHtmlAttribute(contact.postal)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><label for="pcontact.residencePhone"><fmt:message key="demographic.contactForm.resPhone"/></label></b></td>
+                <td align="right"><b><label for="residencePhone"><fmt:message key="demographic.contactForm.resPhone"/></label></b></td>
                 <td>
-                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.residencePhone" id="pcontact.residencePhone"
-                           value="${carlos:forHtmlAttribute(pcontact.residencePhone)}" size="30">
+                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="residencePhone" id="residencePhone"
+                           value="${carlos:forHtmlAttribute(contact.residencePhone)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><label for="pcontact.cellPhone"><fmt:message key="demographic.contactForm.cellPhone"/></label></b></td>
+                <td align="right"><b><label for="cellPhone"><fmt:message key="demographic.contactForm.cellPhone"/></label></b></td>
                 <td>
-                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.cellPhone" id="pcontact.cellPhone"
-                           value="${carlos:forHtmlAttribute(pcontact.cellPhone)}" size="30">
+                    <input data-carlos-phone="phone" data-carlos-phone-notes="contactNotes" type="text" name="cellPhone" id="cellPhone"
+                           value="${carlos:forHtmlAttribute(contact.cellPhone)}" size="30">
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><label for="pcontact.workPhone"><fmt:message key="demographic.contactForm.workPhone"/></label></b></td>
+                <td align="right"><b><label for="workPhone"><fmt:message key="demographic.contactForm.workPhone"/></label></b></td>
                 <td>
-                    <input data-carlos-phone="phone" data-carlos-phone-ext="pcontact.workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhone" id="pcontact.workPhone"
-                           value="${carlos:forHtmlAttribute(pcontact.workPhone)}" size="15"/>
-                    <label for="pcontact.workPhoneExtension"><fmt:message key="demographic.contactForm.ext"/></label> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhoneExtension" id="pcontact.workPhoneExtension"
-                                data-carlos-phone-joined-base="${phoneContactType eq '3' ? 'pcontact.workPhone' : ''}"
-                                value="${carlos:forHtmlAttribute(pcontact.workPhoneExtension)}" size="10"/>
+                    <input data-carlos-phone="phone" data-carlos-phone-ext="workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="workPhone" id="workPhone"
+                           value="${carlos:forHtmlAttribute(contact.workPhone)}" size="15"/>
+                    <label for="workPhoneExtension"><fmt:message key="demographic.contactForm.ext"/></label> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="workPhoneExtension" id="workPhoneExtension"
+                                data-carlos-phone-joined-base="${contactType eq 3 ? 'workPhone' : ''}"
+                                value="${carlos:forHtmlAttribute(contact.workPhoneExtension)}" size="10"/>
                 </td>
             </tr>
             <tr>
-                <td align="right"><b><label for="pcontact.fax"><fmt:message key="demographic.contactForm.fax"/></label></b></td>
+                <td align="right"><b><label for="fax"><fmt:message key="demographic.contactForm.fax"/></label></b></td>
                 <td>
-                    <input data-carlos-phone="fax" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.fax" id="pcontact.fax" value="${carlos:forHtmlAttribute(pcontact.fax)}"
+                    <input data-carlos-phone="fax" data-carlos-phone-notes="contactNotes" type="text" name="fax" id="fax" value="${carlos:forHtmlAttribute(contact.fax)}"
                            size="30">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.email"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.email" id="pcontact.email"
-                           value="${carlos:forHtmlAttribute(pcontact.email)}" size="30">
+                    <input type="text" name="email" id="email"
+                           value="${carlos:forHtmlAttribute(contact.email)}" size="30">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.specialty"/></b></td>
                 <td>
                     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="true">
-                        <%-- Determine which specialty value to use for selection: contactRole (from DemographicContact) or pcontact.specialty --%>
-                        <c:set var="selectedSpecialty" value="${ not empty requestScope.contactRole ? requestScope.contactRole : pcontact.specialty }"/>
-                        <select id="pcontact.specialty" name="pcontact.specialty">
+                        <c:set var="selectedSpecialty" value="${ not empty contactRole ? contactRole : contact.specialty }"/>
+                        <select id="specialty" name="specialty">
                             <%-- The role may be text, as the Contacts editor writes it: compare as text and keep a role the list does not hold. --%>
                             <c:set var="specialtyListed" value="${ empty selectedSpecialty }"/>
                             <c:forEach items="${ specialties }" var="specialtyType">
@@ -262,31 +244,31 @@
                         </select>
                     </oscar:oscarPropertiesCheck>
                     <oscar:oscarPropertiesCheck property="DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM" value="false">
-                        <input type="text" name="pcontact.specialty" value="${carlos:forHtmlAttribute(pcontact.specialty)}"
+                        <input type="text" name="specialty" value="${carlos:forHtmlAttribute(contact.specialty)}"
                                size="30">
                     </oscar:oscarPropertiesCheck>
                 </td>
             </tr>
             <tr>
-                <td style="text-align: right;"><b><label for="pcontactCpso"><fmt:message key="demographic.contactForm.cpso"/></label></b></td>
+                <td style="text-align: right;"><b><label for="cpso"><fmt:message key="demographic.contactForm.cpso"/></label></b></td>
                 <td>
-                    <input type="text" name="pcontact.cpso" id="pcontactCpso" value="${carlos:forHtmlAttribute(pcontact.cpso)}" size="30"
-                           aria-describedby="pcontactCpsoHint">
+                    <input type="text" name="cpso" id="cpso" value="${carlos:forHtmlAttribute(contact.cpso)}" size="30"
+                           aria-describedby="cpsoHint">
                     <%-- Issue #6202: the number is optional for a consultation request; say what it is used for. --%>
-                    <div id="pcontactCpsoHint" style="font-size: smaller;"><fmt:message key="demographic.contactForm.cpsoHint"/></div>
+                    <div id="cpsoHint" style="font-size: smaller;"><fmt:message key="demographic.contactForm.cpsoHint"/></div>
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.systemId"/></b></td>
                 <td>
                     <input type="text" readonly="readonly"
-                           name="pcontact.systemId" value="${carlos:forHtmlAttribute(pcontact.systemId)}" size="30">
+                           name="systemId" value="${carlos:forHtmlAttribute(contact.systemId)}" size="30">
                 </td>
             </tr>
             <tr>
                 <td align="right"><b><fmt:message key="demographic.contactForm.note"/></b></td>
                 <td>
-                    <input type="text" name="pcontact.note" value="${carlos:forHtmlAttribute(pcontact.note)}" size="30">
+                    <input type="text" name="note" value="${carlos:forHtmlAttribute(contact.note)}" size="30">
                 </td>
             </tr>
             <tr>

@@ -4,8 +4,8 @@
  * BC private (pay patient) bill: the receipt, Update Invoice and Receive Payment.
  *
  * A BC private bill (billing.billingtype 'Pri', billingmaster.billingstatus 'P') is billed to the
- * patient, not MSP. Its invoice number in Bill Status opens the receipt (billing/CA/BC/billingView
- * with receipt=yes, billReceipt.jsp). There staff set who the invoice is addressed to and add a
+ * patient, not MSP. Its invoice number in Bill Status opens the receipt
+ * (billing/CA/BC/billingViewReceipt, billReceipt.jsp). There staff set who the invoice is addressed to and add a
  * note (Update Invoice, billing/CA/BC/UpdateBilling), and record what the patient paid (Receive
  * Payment, billing/CA/BC/viewReceivePaymentAction, a popup posting to receivePaymentAction). No
  * browser check covered any of it.
@@ -56,13 +56,13 @@ async function workflow(s) {
   await s.step('Bill Status lists the owned private bill under Bill Patient', async () => {
     statusPage = await bc.openBillStatus(s, ui);
     await bc.reportBillStatus(statusPage, ui, { status: 'P' });
-    h.assert(await statusPage.locator(`a[href*="billingView?billing_no=${billingNo}&receipt=yes"]`).count() === 1,
+    h.assert(await statusPage.locator(`a[href*="billingViewReceipt?billing_no=${billingNo}"]`).count() === 1,
       'Bill Status did not list the owned private bill with its invoice link');
   });
 
   let receipt;
   await s.step('the invoice number opens the receipt of the owned bill with its amount', async () => {
-    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingView?billing_no=${billingNo}&receipt=yes"]`), 'bc-receipt');
+    receipt = await s.popup(statusPage, statusPage.locator(`a[href*="billingViewReceipt?billing_no=${billingNo}"]`), 'bc-receipt');
     await receipt.waitForLoadState('domcontentloaded');
     await h.assertNotErrorPage(receipt, 'BC private bill receipt');
     const text = await receipt.locator('body').innerText();

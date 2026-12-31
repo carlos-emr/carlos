@@ -159,7 +159,7 @@ public final class FormSubmissionGuard {
         CLINIC_MESSAGE_ADD,
         /** {@code issueAdminSave} from Administration &gt; Issue Editor &gt; Add Issue. */
         ISSUE_ADD,
-        /** {@code FlowSheetCustomAction?method=createNewFlowSheet} from Create New Flowsheet. */
+        /** {@code encounter/oscarMeasurements/adminFlowsheet/CreateFlowsheet} from Create New Flowsheet. */
         FLOWSHEET_CREATE,
         /** One patient-bound encounter measurement group. */
         ENCOUNTER_MEASUREMENTS,

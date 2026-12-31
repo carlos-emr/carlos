@@ -81,6 +81,7 @@ CHARTSPACE = "/carlos/encounter/chartspace"
 ENTRY = "/carlos/CaseManagementEntry"
 PREVENTION = "/carlos/prevention/AddPrevention"
 PREGNANCY = "/carlos/Pregnancy"
+PREGNANCY_CREATE = "/carlos/PregnancyCreate"
 ERROR_LOG = "/carlos/eform/logEformError"
 DHDR_DECISION = "/carlos/dhdr/consentDecision"
 # Reasons a clinician gives for continuing past (or declining) a patient's consent directive in
@@ -475,7 +476,7 @@ CREDENTIAL_PASSWORDS = (
 )
 
 PASSWORD_FORMS = (
-    # name, route, the exempt fields of rules 1322 to 1338, a field of the same request that stays inspected
+    # name, route, the exempt fields of rules 1322 to 1339 and 1344, a field of the same request that stays inspected
     ("oneid", "/carlos/admin/oneId/settings", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
     ("ereferral", "/carlos/admin/ereferral/saveSettings", ("partnerCredential",), "otnhubLaunchUrl"),
     ("smart", "/carlos/admin/smart/saveClient", ("clientSecret",), "displayName"),
@@ -489,8 +490,10 @@ PASSWORD_FORMS = (
     ("oneid-link", "/carlos/oneId/linkStart", ("localPassword",), "comment"),
     ("oneid-unlink", "/carlos/oneId/unlink", ("localPassword",), "comment"),
     ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
+    ("teleplan-account", "/carlos/billing/CA/BC/ManageTeleplanSetUserNameAndPassword", ("pass",), "user"),
+    ("teleplan-password", "/carlos/billing/CA/BC/ManageTeleplanSetPassword", ("newpass",), "pass"),
+    ("teleplan-change-password", "/carlos/billing/CA/BC/ManageTeleplanChangePassword", ("newpass", "confpass"), "pass"),
     ("mcedt", "/carlos/mcedt/kaichpassChangePassword", ("password", "conPassword"), "comment"),
-    ("teleplan", "/carlos/billing/CA/BC/ManageTeleplan", ("pass", "newpass", "confpass"), "user"),
     ("ontariomd", "/carlos/saveOntarioMDId", ("dateProperty2.value",), "dateProperty.value"),
     ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
 )
@@ -541,7 +544,7 @@ def credential_cases():
 
 
 def password_cases():
-    """Passwords of the sign-in, account and settings pages (1322 to 1338, and the PDF password of 1124).
+    """Passwords of the sign-in, account and settings pages (1322 to 1339, 1344, and the PDF password of 1124).
 
     One random password in a hundred looks like an attack to the CRS. Its owner could neither set it nor
     sign in with it, and the audit log kept it.
@@ -837,7 +840,6 @@ def body_smuggling_targets(repo):
     special = {
         "CaseManagementEntry": ("caseNote_note", ()),
         "eform/addEForm": ("Letter", ()),
-        "Pregnancy": ("notes", (("method", "create"),)),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),
         "form/formmhassessmentprint": ("a_assComments", (("form_class", "MentalHealth"),)),
@@ -845,8 +847,8 @@ def body_smuggling_targets(repo):
         "form/formmhreferralprint": ("r_refComments", (("form_class", "MentalHealth"),)),
         "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
+        "demographic/ContactSaveList": ("contact_1.note", ()),
         "oscarMDS/SaveManualLab": ("test_1.labnotes", ()),
-        "demographic/Contact": ("contact_1.note", ()),
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
         "form/nativeSave": ("json.set.note", ()),
@@ -972,25 +974,23 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("form-xss", 5400, form_save, "admissionNotes", XSS, extra=identity,
                               expect="inbound", signatures=("941100", "941110")))
     cases += print_cases(variants, corpus)
-    for operation in ("create", "complete"):
+    for operation in ("Create", "Complete"):
         for name, value in (("baseline", "Routine follow up."), ("corpus", corpus), ("literal-markup", XSS)):
-            cases.append(request_case(f"pregnancy-{operation}-{name}", 5184, PREGNANCY, "notes", value,
-                                      extra=(("method", operation),)))
+            cases.append(request_case(f"pregnancy-{operation.lower()}-{name}", 5184, PREGNANCY + operation, "notes", value))
     for field in ("demographicNo", "episodeId", "code", "startDate", "endDate", "method", "unrelatedField"):
-        cases.append(request_case(f"pregnancy-protected-{field}", 5184, PREGNANCY, field, XSS,
-                                  extra=() if field == "method" else (("method", "create"),),
+        cases.append(request_case(f"pregnancy-protected-{field}", 5184, PREGNANCY_CREATE, field, XSS,
                                   expect="inbound", signatures=("941100", "941110")))
-    for suffix in ("Evil", "/child"):
-        cases.append(request_case(f"pregnancy-wrong-route-{suffix.replace('/', '-')}", 5184, PREGNANCY + suffix,
-                                  "notes", XSS, extra=(("method", "create"),),
+    for name, route in (("-Evil", PREGNANCY_CREATE + "Evil"), ("--child", PREGNANCY_CREATE + "/child"),
+                        ("list", PREGNANCY), ("new", PREGNANCY + "New"), ("edit", PREGNANCY + "Edit")):
+        cases.append(request_case(f"pregnancy-wrong-route-{name}", 5184, route, "notes", XSS,
                                   expect="inbound", signatures=("941100", "941110")))
     for verb in ("GET", "PUT"):
-        cases.append(request_case(f"pregnancy-wrong-{verb}", 5184, PREGNANCY, "notes", XSS, method=verb,
-                                  extra=(("method", "create"),), expect="inbound", signatures=("941100", "941110")))
-    for name, extra in (("absent", ()), ("unknown", (("method", "saveFormAjax"),)),
-                        ("duplicate", (("method", "create"), ("method", "complete")))):
-        cases.append(request_case(f"pregnancy-operation-{name}", 5184, PREGNANCY, "notes", XSS, extra=extra,
+        cases.append(request_case(f"pregnancy-wrong-{verb}", 5184, PREGNANCY_CREATE, "notes", XSS, method=verb,
                                   expect="inbound", signatures=("941100", "941110")))
+    # The parameter that chose the operation at the old address opens nothing any more.
+    for operation in ("create", "complete"):
+        cases.append(request_case(f"pregnancy-operation-{operation}", 5184, PREGNANCY, "notes", XSS,
+                                  extra=(("method", operation),), expect="inbound", signatures=("941100", "941110")))
     # Preserve diagnostic case names while the submitted Rx comment name is
     # distinct from comment_<n> used by the unrelated growth forms.
     rx_fields = {"instructions": "instructions", "drugName": "drugName", "comment": "rxComment"}
@@ -1195,7 +1195,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         # AFTER-CRS file exempts on every route and method (its documented trade-off).
         cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
                                   SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
-        if route not in ("encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/Contact",
+        if route not in ("encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/ContactSaveList",
                          "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
                          "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke"):
             cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,
@@ -1296,23 +1296,24 @@ def build_cases(phrases, corpus, repo=ROOT):
         *[(f"/carlos/{route}", ("label",), ()) for route in (
             "lab/CA/ALL/createLabLabel", "oscarMDS/UpdateStatus", "oscarMDS/AddReportComment", "oscarMDS/RunMacro",
             "lab/CA/ALL/PrintPDF")],
+        ("/carlos/demographic/ContactSave", ("note",), ()),
+        ("/carlos/demographic/ContactSaveProfessional", ("note",), ()),
         ("/carlos/lab/CA/BC/SavePathnetReportNotes", ("notes",), ()),
         ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFaxQueue", ("comments",), ()),
         ("/carlos/encounter/oscarConsultationRequest/ConsultationFormFaxCancel", ("comments",), ()),
-        ("/carlos/demographic/Contact", ("contact.note", "pcontact.note"), ()),
         ("/carlos/billing/CA/BC/UpdateBilling", ("messageNotes",), ()),
         ("/carlos/billing/CA/BC/formwcb", ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB",
          ("w_problem", "w_diagnosis", "w_clinicinfo", "w_capreason"), ()),
         ("/carlos/billing/CA/BC/CreateBilling", ("notes", "messageNotes"), ()),
-        ("/carlos/Episode", ("episode.description",), ()),
+        ("/carlos/EpisodeSave", ("description",), ()),
         ("/carlos/eform/addEForm", ("subject", "carlos-eform-prose"), ()),
         ("/carlos/saveLabRecallPreferences", ("labRecallMsgSubject.value",), ()),
         ("/carlos/deleteLabRecallPreferences", ("labRecallMsgSubject.value",), ()),
         ("/carlos/EnterSignature", ("signature",), ()),
+        ("/carlos/admin/ManageClinicUpdate", ("clinicAddress",), ()),
         ("/carlos/appointment/appointmentTypeSave", ("reason", "notes"), ()),
         ("/carlos/admin/BillingSettingsSave", ("invoice_custom_clinic_info",), ()),
-        ("/carlos/admin/ManageClinic", ("clinic.clinicAddress",), ()),
         ("/carlos/DocumentDescriptionTemplateAdd", ("description",), ()),
         ("/carlos/DocumentDescriptionTemplateUpdate", ("description",), ()),
         ("/carlos/eform/uploadHtml", ("formSubject",), ()),
@@ -1717,14 +1718,6 @@ def build_cases(phrases, corpus, repo=ROOT):
     cases.append(request_case("discharge-hpp-dup-form-class", 6802, form_save, "admissionNotes", RFI,
                               extra=(("form_class", "PalliativeCare"), ("form_class", "DischargeSummary")),
                               expect="inbound", signatures=("931100",)))
-
-    # Rule 1098 (Pregnancy): verify embedded/trailing newlines and wrong-case METHOD are blocked.
-    for label, bad_method in (("trailing-lf", "create\n"), ("leading-lf", "\ncreate"),
-                              ("second-line", "delete\ncreate"), ("first-line-smuggle", "complete\nsaveFormAjax")):
-        cases.append(request_case(f"pregnancy-method-multiline-{label}", 6802, PREGNANCY, "notes", XSS,
-                                  extra=(("method", bad_method),), expect="inbound", signatures=("941100", "941110")))
-    cases.append(request_case("pregnancy-method-wrong-case", 6802, PREGNANCY, "notes", XSS,
-                              extra=(("METHOD", "create"),), expect="inbound", signatures=("941100", "941110")))
 
     # Rule 1402 (Report by Template): unique case-sensitive add/edit operation with whole-value \A...\z anchor.
     report_tpl = "/carlos/oscarReport/reportByTemplate/addEditTemplatesAction"

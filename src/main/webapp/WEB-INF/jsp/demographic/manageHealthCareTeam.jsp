@@ -107,7 +107,7 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-KtliBF5cCDn2/0p2NVaTAJdLsm3qDA/a2I3jxYQTVIUEKZGX251o34Nh8NrHlCRA"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-wzS5Oohi5reVk3M1j7FXeFZHlcoHq4KxI1W83mafQq8kYJ7RAWLaWFaKoZif0Izv"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>

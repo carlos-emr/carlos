@@ -3,18 +3,15 @@
 /*
  * Satellite-site administration, entered the way an administrator enters it:
  *   Schedule ▸ Administration ▸ Satellite-sites Admin (admin/ManageSites, in the shell's iframe)
- *   ▸ Add New Site (POST method=add) ▸ Save (POST method=save) ▸ the site's name in the list
- *   (method=update&siteId=, or method=edit once #4700's release fix is forward-merged)
- *   ▸ change the telephone, the address, the city and the postal code ▸ Save ▸ the name again.
+ *   ▸ Add New Site (admin/ManageSitesNew) ▸ Save (POST admin/ManageSitesSave) ▸ the site's name in the list
+ *   (admin/ManageSitesEdit?siteId=) ▸ change the telephone, the address, the city and the postal code ▸ Save
+ *   ▸ the name again.
  * Asserts the owned `site` row after each save (name, short name, colour, active flag, telephone,
  * address, city, province, postal code), the list showing the new site, the edit page showing the
  * stored values before and after the edit, the edit updating that row rather than adding one, and
- * that GET with a save flag is refused and stores nothing.
+ * that GET at the address of the save is refused and stores nothing.
  * The menu entry exists only with multisites=on (admin.jsp and administration/leftNav.jspf);
  * without it the check SKIPs, as on the Ontario and BC demo installs (multisites=off).
- * Finding 276 (#4700, fixed by #4875): Save used to fail because the detail form posted site.* fields
- * that SitesManageController did not bind, the list's name link was a GET with method=update that the
- * GET guard refuses, and the edit form showed no stored values.
  * Fixtures: one owned site named with the run marker, removed in cleanup (with any providersite
  * link to it) and verified gone. No other site is read or changed.
  */
@@ -64,12 +61,9 @@ async function workflow(s) {
     await frame.waitForLoadState('domcontentloaded', {timeout: TIMEOUT}).catch(() => {});
     await h.assertNotErrorPage(frame, label);
   }
-  const addNew = () => frame.locator(`form[action$="${SECTION}"]:has(input[name="method"][value="add"]) input[type="submit"]`);
-  const save = () => frame.locator(`form[action$="${SECTION}"] input[type="submit"]:not([onclick])`);
-  // The name link is method=update today; #4700's release fix makes it method=edit. Match both so the check
-  // works before and after that fix reaches develop.
-  const siteLink = () => frame.locator(`a[href*="${SECTION}?method=update"], a[href*="${SECTION}?method=edit"]`,
-    {hasText: marker});
+  const addNew = () => frame.locator(`form[action$="${SECTION}New"] input[type="submit"]`);
+  const save = () => frame.locator(`form[action$="${SECTION}Save"] input[type="submit"]`);
+  const siteLink = () => frame.locator(`a[href*="${SECTION}Edit?siteId="]`, {hasText: marker});
 
   await s.step('Administration ▸ Satellite-sites Admin opens the site list with Add New Site', async () => {
     await revealAuditLink(admin, menuEntry, TIMEOUT);
@@ -85,22 +79,22 @@ async function workflow(s) {
     h.assert(await siteLink().count() === 0, 'The site list already shows a site named with this run\'s marker');
   });
 
-  await s.step('GET with a save flag is refused and stores nothing', async () => {
-    const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, SECTION), {
-      params: {method: 'save', 'site.name': marker, 'site.shortName': shortName, 'site.bgColor': '#C0FFEE'}, maxRedirects: 0,
+  await s.step('GET at the address of the save is refused and stores nothing', async () => {
+    const response = await authenticatedProbe({context, config: s.config}, h.appUrl(s.config.baseUrl, `${SECTION}Save`), {
+      params: {name: marker, shortName, bgColor: '#C0FFEE'}, maxRedirects: 0,
     });
-    await h.assertRefused(s, {label: 'GET admin/ManageSites method=save', table: 'site', where: owned, before: '0', response});
+    await h.assertRefused(s, {label: 'GET admin/ManageSitesSave', table: 'site', where: owned, before: '0', response});
   });
 
   await s.step('Add New Site ▸ Save stores the new site and lists it', async () => {
     await frameNavigation(() => addNew().click(), 'the new site form');
-    for (const [name, value] of [['site.name', marker], ['site.shortName', shortName], ['site.bgColor', '#C0FFEE'],
-      ['site.phone', '613-555-0100'], ['site.fax', '613-555-0101'], ['site.address', `${marker} street`], ['site.city', 'Testville'],
-      ['site.postal', 'A1A 1A1']]) {
+    for (const [name, value] of [['name', marker], ['shortName', shortName], ['bgColor', '#C0FFEE'],
+      ['phone', '613-555-0100'], ['fax', '613-555-0101'], ['address', `${marker} street`], ['city', 'Testville'],
+      ['postal', 'A1A 1A1']]) {
       await frame.locator(`input[name="${name}"]`).fill(value);
     }
-    await frame.locator('input[name="site.status"]').check();
-    await frame.locator('select[name="site.province"]').selectOption('ON');
+    await frame.locator('input[name="status"]').check();
+    await frame.locator('select[name="province"]').selectOption('ON');
     await frameNavigation(() => save().click(), 'the site list after Save');
     h.assert(stored() === `${shortName} | #C0FFEE | 1 | +16135550100 | ${marker} street | Testville | ON | A1A 1A1`, `Save did not store the new site as entered: "${stored()}"`);
     h.assert(await siteLink().count() === 1, 'The site list does not show the saved site');
@@ -108,14 +102,14 @@ async function workflow(s) {
 
   await s.step('the site\'s name opens its details with the stored values filled in', async () => {
     await frameNavigation(() => siteLink().click(), 'the site details');
-    const expected = {'site.name': marker, 'site.shortName': shortName, 'site.bgColor': '#C0FFEE', 'site.phone': '613-555-0100',
-      'site.address': `${marker} street`, 'site.city': 'Testville', 'site.postal': 'A1A 1A1'};
+    const expected = {'name': marker, 'shortName': shortName, 'bgColor': '#C0FFEE', 'phone': '613-555-0100',
+      'address': `${marker} street`, 'city': 'Testville', 'postal': 'A1A 1A1'};
     const shown = await details(Object.keys(expected));
     h.assert(shown === JSON.stringify(expected), `The site details do not show the stored values: ${shown}`);
-    h.assert(await frame.locator('input[name="site.status"]').isChecked(), 'The site details do not show the site as active');
+    h.assert(await frame.locator('input[name="status"]').isChecked(), 'The site details do not show the site as active');
   });
 
-  const changed = {'site.phone': '613-555-0199', 'site.address': `${marker} avenue`, 'site.city': 'Sampletown', 'site.postal': 'B2B 2B2'};
+  const changed = {'phone': '613-555-0199', 'address': `${marker} avenue`, 'city': 'Sampletown', 'postal': 'B2B 2B2'};
   await s.step('Save after changing the telephone, address, city and postal code updates the same site', async () => {
     for (const [name, value] of Object.entries(changed)) await frame.locator(`input[name="${name}"]`).fill(value);
     await frameNavigation(() => save().click(), 'the site list after the edit');

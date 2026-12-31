@@ -27,11 +27,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
-import java.util.List;
 import java.util.Properties;
 import java.util.regex.Pattern;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -139,12 +137,5 @@ class ServiceCodeAssocEditorPageUnitTest {
         }
         // "Operacja nie powiodła się" (the operation failed), as the English says; it read "the operation succeeded".
         assertThat(bundle.getProperty("oscar.billing.CA.BC.billingBC.error.assocexists")).startsWith("Operacja nie powiod\u0142a si\u0119");
-    }
-
-    @Test
-    void shouldShowTheEditorAgain_forARefusedSave() {
-        assertThat(List.of(SaveAssocController.class, AssociateCodesController.class)).isNotEmpty().allSatisfy(save ->
-                assertThat(PageRoutes.of(save).getFirst().page("input"))
-                        .isEqualTo("/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp"));
     }
 }

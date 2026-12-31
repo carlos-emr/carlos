@@ -198,7 +198,7 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Enforces generation privileges for {@code GenerateTeleplanFileController}, resolving
+     * Enforces generation privileges for {@code TeleplanFileController}, resolving
      * optional {@link SiteDao} and {@link ProviderDao} beans from Spring when required.
      *
      * @param security SecurityInfoManager the privilege lookup service
@@ -213,7 +213,7 @@ public final class BcTeleplanAccessValidator {
     }
 
     /**
-     * Enforces generation privileges for {@code GenerateTeleplanFileController}.
+     * Enforces generation privileges for {@code TeleplanFileController}.
      *
      * <p>Requires {@code _admin.billing w} for {@code providers=all} or for generating another
      * provider's claims. A caller holding {@code _billing w} without {@code _admin.billing w}
@@ -459,7 +459,7 @@ public final class BcTeleplanAccessValidator {
 
     /**
      * Returns whether the batch list should offer a download link for one file, using the same
-     * decision {@code DownloadBillingController} makes when the link is followed.
+     * decision {@code TeleplanFileController} makes when the link is followed.
      *
      * <p>Each file of a row is decided on its own. In a multi-provider batch the shared MSP claim
      * file can be out of scope while a provider's own HTML report is not, so the page must show

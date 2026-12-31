@@ -71,15 +71,17 @@ class ProfessionalContactFormJspUnitTest {
     @Test
     void shouldHandBackTheSavedNameAndSpecialty_throughTheHtmlAttributeEncoder() throws IOException {
         assertThat(scriptInputs()).contains(
-                "${carlos:forHtmlAttribute(requestScope.contactName)}",
-                "${carlos:forHtmlAttribute(requestScope.contactRole)}",
-                "${carlos:forHtmlAttribute(requestScope.contactId)}");
+                "${carlos:forHtmlAttribute(contact.formattedName)}",
+                "${carlos:forHtmlAttribute(contactRole)}",
+                "${carlos:forHtmlAttribute(contactType)}",
+                // Only a saved contact is handed back.
+                "${carlos:forHtmlAttribute(saved ? contact.id : '')}");
     }
 
     @Test
     void shouldEncodeEveryDynamicAttribute_onTheLinkedEditorScript() throws IOException {
         List<String> values = scriptInputs();
-        assertThat(values).as("data attributes on the editor script").hasSizeGreaterThanOrEqualTo(11)
+        assertThat(values).as("data attributes on the editor script").hasSize(8)
                 .allSatisfy(value -> assertThat(value).startsWith("${carlos:forHtmlAttribute("));
     }
 

@@ -7,6 +7,14 @@ package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanC12;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS00;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS21;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS22;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS23;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanS25;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -17,7 +25,7 @@ import io.github.carlos_emr.carlos.billing.CA.BC.model.TeleplanAmount;
 
 /**
  * Synthetic MSP replies in Teleplan 4.8 field order (§§3.4, 3.7–3.13). Use the parsers
- * that GenTaController uses, with the CR/LF already removed by BufferedReader.readLine().
+ * that an import uses, with the CR/LF already removed by BufferedReader.readLine().
  */
 @Tag("unit")
 @Tag("billing")
@@ -38,23 +46,37 @@ class TeleplanOutboundSpecUnitTest {
                 + EXPLANATIONS + FOLIO + " ".repeat(24);
         assertThat(line).hasSize(70);
 
-        C12 refusal = new C12(line);
+        TeleplanC12 refusal = TeleplanRemittanceParser.refusal(line);
 
-        assertThat(refusal.getT_c12type()).isEqualTo("C12");
-        assertThat(refusal.getT_datacenter()).isEqualTo("A1234");
-        assertThat(refusal.getT_dataseq()).isEqualTo("0000042");
-        assertThat(refusal.getT_payeeno()).isEqualTo("81234");
-        assertThat(refusal.getT_practitionerno()).isEqualTo(PRACTITIONER);
-        assertThat(refusal.getT_exp1()).isEqualTo("HA");
-        assertThat(refusal.getT_exp2()).isEqualTo("DR");
-        assertThat(refusal.getT_exp3()).isEqualTo("FX");
-        assertThat(refusal.getT_exp4()).isEqualTo("  ");
-        assertThat(refusal.getT_exp5()).isEqualTo("  ");
-        assertThat(refusal.getT_exp6()).isEqualTo("  ");
-        assertThat(refusal.getT_exp7()).isEqualTo("  ");
-        assertThat(refusal.getT_officefolioclaimno()).isEqualTo(FOLIO);
-        assertThat(refusal.getBillingMasterNo()).isEqualTo("123");
-        assertThat(refusal.getT_filler()).isEqualTo(" ".repeat(24));
+        assertThat(refusal.getDataCentre()).isEqualTo("A1234");
+        assertThat(refusal.getDataSeq()).isEqualTo("0000042");
+        assertThat(refusal.getPayeeNo()).isEqualTo("81234");
+        assertThat(refusal.getPractitionerNo()).isEqualTo(PRACTITIONER);
+        assertThat(refusal.getExp1()).isEqualTo("HA");
+        assertThat(refusal.getExp2()).isEqualTo("DR");
+        assertThat(refusal.getExp3()).isEqualTo("FX");
+        assertThat(refusal.getExp4()).isEqualTo("  ");
+        assertThat(refusal.getExp5()).isEqualTo("  ");
+        assertThat(refusal.getExp6()).isEqualTo("  ");
+        assertThat(refusal.getExp7()).isEqualTo("  ");
+        assertThat(refusal.getOfficeFolioClaimNo()).isEqualTo(FOLIO);
+        assertThat(refusal.getFiller()).isEqualTo(" ".repeat(24));
+    }
+
+    /** What the clinic keeps of a claim, in the order of the columns. */
+    private static List<String> columns(TeleplanS00 row) {
+        return List.of(row.getS00Type(), row.getDataCentre(), row.getDataSeq(), row.getPayment(), row.getLineCode().toString(),
+                row.getPayeeNo(), row.getMspCtlNo(), row.getPractitionerNo(), row.getMspRcdDate(),
+                row.getInitial(), row.getSurname(), row.getPhn(), row.getPhnDepNo(), row.getServiceDate(),
+                row.getToday(), row.getBillNoServices(), row.getBillClafCode(), row.getBillFeeSchedule(), row.getBillAmount(),
+                row.getPaidNoServices(), row.getPaidClafCode(), row.getPaidFeeSchedule(), row.getPaidAmount(), row.getOfficeNo(),
+                row.getExp1(), row.getExp2(), row.getExp3(), row.getExp4(), row.getExp5(),
+                row.getExp6(), row.getExp7(),
+                row.getAjc1(), row.getAja1(), row.getAjc2(), row.getAja2(), row.getAjc3(),
+                row.getAja3(), row.getAjc4(), row.getAja4(), row.getAjc5(), row.getAja5(),
+                row.getAjc6(), row.getAja6(), row.getAjc7(), row.getAja7(),
+                row.getPaidRate(), row.getPlanRefNo(), row.getClaimSource(), row.getPreviousPaidDate(), row.getIcBcWcb(),
+                row.getInsurerCode(), row.getFiller());
     }
 
     @Test
@@ -63,27 +85,26 @@ class TeleplanOutboundSpecUnitTest {
                 + FOLIO + "0023467" + "20260422" + "  " + "L1005213" + "IP" + " ".repeat(29);
         assertThat(line).hasSize(166);
 
-        S01 paid = new S01(line);
+        TeleplanS00 paid = TeleplanRemittanceParser.paid(line);
 
-        assertThat(paid.t_dataseq).isEqualTo("0000042");
-        assertThat(paid.t_payment).isEqualTo("20260515");
-        assertThat(paid.t_practitionerno).isEqualTo(PRACTITIONER);
-        assertThat(paid.t_ajc1).isEqualTo("01");
-        assertThat(paid.t_aja1).isEqualTo("0000111");
-        assertThat(paid.t_ajc7).isEqualTo("07");
-        assertThat(TeleplanAmount.decode(paid.t_aja7)).isEqualTo("-15.09");
-        assertThat(paid.getBillingMasterNo()).isEqualTo("123");
-        assertThat(TeleplanAmount.decode(paid.t_paidamt)).isEqualTo("234.67");
-        assertThat(paid.t_msprcddate).isEqualTo("20260422");
-        assertThat(paid.t_icbcwcb).isEqualTo("L1005213");
-        assertThat(paid.t_insurercode).isEqualTo("IP");
-        assertThat(paid.t_filler).hasSize(29);
-        String[] columns = paid.getParam("batch", "41");
-        assertThat(columns).hasSize(54).startsWith("41", "batch", "S01", "A1234", "0000042", "20260515",
+        assertThat(paid.getDataSeq()).isEqualTo("0000042");
+        assertThat(paid.getPayment()).isEqualTo("20260515");
+        assertThat(paid.getPractitionerNo()).isEqualTo(PRACTITIONER);
+        assertThat(paid.getAjc1()).isEqualTo("01");
+        assertThat(paid.getAja1()).isEqualTo("0000111");
+        assertThat(paid.getAjc7()).isEqualTo("07");
+        assertThat(TeleplanAmount.decode(paid.getAja7())).isEqualTo("-15.09");
+        assertThat(TeleplanAmount.decode(paid.getPaidAmount())).isEqualTo("234.67");
+        assertThat(paid.getMspRcdDate()).isEqualTo("20260422");
+        assertThat(paid.getIcBcWcb()).isEqualTo("L1005213");
+        assertThat(paid.getInsurerCode()).isEqualTo("IP");
+        assertThat(paid.getFiller()).hasSize(29);
+        List<String> columns = columns(paid);
+        assertThat(columns).hasSize(52).startsWith("S01", "A1234", "0000042", "20260515",
                 "P", "81234", "654321", PRACTITIONER, "20260422");
-        assertThat(java.util.Arrays.copyOfRange(columns, 11, 24)).containsOnly("");
-        assertThat(columns[24]).isEqualTo("0023467");
-        assertThat(columns[25]).isEqualTo(FOLIO);
+        assertThat(columns.subList(9, 22)).containsOnly("");
+        assertThat(columns.get(22)).isEqualTo("0023467");
+        assertThat(columns.get(23)).isEqualTo(FOLIO);
         assertThat(columns).endsWith("07", "000150R", "  ", "", "", "", "L1005213", "IP", " ".repeat(29));
     }
 
@@ -99,32 +120,30 @@ class TeleplanOutboundSpecUnitTest {
                 + "1234567890" + source + "20260430" + "IP" + "L1005213" + " ".repeat(31);
         assertThat(line).hasSize(268);
 
-        S02 detail = new S02(line); // §3.8 shares this layout across S00/S02/S03.
+        TeleplanS00 detail = TeleplanRemittanceParser.explained(line); // §3.8 shares this layout across S00/S02/S03.
 
-        assertThat(detail.t_s00type).isEqualTo(type);
-        assertThat(detail.t_linecode).isEqualTo(code);
-        assertThat(detail.t_mspctlno).isEqualTo("654321");
-        assertThat(detail.t_phn).isEqualTo("9012372173");
-        assertThat(detail.t_servicedate).isEqualTo("20260421");
-        assertThat(detail.t_billnoservices).isEqualTo("002");
-        assertThat(detail.t_billfeeschedule).isEqualTo("00100");
-        assertThat(TeleplanAmount.decode(detail.t_billamt)).isEqualTo("234.67");
-        assertThat(detail.t_paidnoservices).isEqualTo("001");
-        assertThat(detail.t_paidfeeschedule).isEqualTo("00101");
-        assertThat(TeleplanAmount.decode(detail.t_paidamt)).isEqualTo(dollars);
-        assertThat(detail.getBillingMasterNo()).isEqualTo("123");
-        assertThat(detail.t_exp1).isEqualTo("HA");
-        assertThat(detail.t_exp3).isEqualTo("FX");
-        assertThat(detail.t_ajc1).isEqualTo("01");
-        assertThat(detail.t_aja7).isEqualTo("000150R");
-        assertThat(detail.t_planrefno).isEqualTo("1234567890");
-        assertThat(detail.t_claimsource).isEqualTo(source);
-        assertThat(detail.t_previouspaiddate).isEqualTo("20260430");
-        assertThat(detail.t_insurercode).isEqualTo("IP");
-        assertThat(detail.t_icbcwcb).isEqualTo("L1005213");
-        assertThat(detail.t_filler).hasSize(31);
-        // Verify the legacy storage projection independently of the parser's field getters.
-        assertThat(detail.getParam("batch", "41")).containsExactly("41", "batch", type, "A1234",
+        assertThat(detail.getS00Type()).isEqualTo(type);
+        assertThat(detail.getLineCode()).hasToString(code);
+        assertThat(detail.getMspCtlNo()).isEqualTo("654321");
+        assertThat(detail.getPhn()).isEqualTo("9012372173");
+        assertThat(detail.getServiceDate()).isEqualTo("20260421");
+        assertThat(detail.getBillNoServices()).isEqualTo("002");
+        assertThat(detail.getBillFeeSchedule()).isEqualTo("00100");
+        assertThat(TeleplanAmount.decode(detail.getBillAmount())).isEqualTo("234.67");
+        assertThat(detail.getPaidNoServices()).isEqualTo("001");
+        assertThat(detail.getPaidFeeSchedule()).isEqualTo("00101");
+        assertThat(TeleplanAmount.decode(detail.getPaidAmount())).isEqualTo(dollars);
+        assertThat(detail.getExp1()).isEqualTo("HA");
+        assertThat(detail.getExp3()).isEqualTo("FX");
+        assertThat(detail.getAjc1()).isEqualTo("01");
+        assertThat(detail.getAja7()).isEqualTo("000150R");
+        assertThat(detail.getPlanRefNo()).isEqualTo("1234567890");
+        assertThat(detail.getClaimSource()).isEqualTo(source);
+        assertThat(detail.getPreviousPaidDate()).isEqualTo("20260430");
+        assertThat(detail.getInsurerCode()).isEqualTo("IP");
+        assertThat(detail.getIcBcWcb()).isEqualTo("L1005213");
+        assertThat(detail.getFiller()).hasSize(31);
+        assertThat(columns(detail)).containsExactly(type, "A1234",
                 "0000042", "20260515", code, "81234", "654321", PRACTITIONER, "20260422",
                 "AB", "TEST" + " ".repeat(14), "9012372173", "00", "20260421", "00",
                 "002", "01", "00100", "0023467", "001", "02", "00101", amount, FOLIO,
@@ -140,29 +159,28 @@ class TeleplanOutboundSpecUnitTest {
                 + FOLIO + EXPLANATIONS + "L1005213" + "IP" + " ".repeat(87);
         assertThat(line).hasSize(166);
 
-        S04 hold = new S04(line);
+        TeleplanS00 hold = TeleplanRemittanceParser.held(line);
 
-        assertThat(hold.t_s00type).isEqualTo("S04");
-        assertThat(hold.t_datacenter).isEqualTo("A1234");
-        assertThat(hold.t_dataseq).isEqualTo("0000042");
-        assertThat(hold.t_payment).isEqualTo("20260515");
-        assertThat(hold.t_payeeno).isEqualTo("81234");
-        assertThat(hold.t_mspctlno).isEqualTo("654321");
-        assertThat(hold.t_practitionerno).isEqualTo(PRACTITIONER);
-        assertThat(hold.t_officeno).isEqualTo(FOLIO);
-        assertThat(hold.t_linecode).isEqualTo("H");
-        assertThat(hold.t_msprcddate).isEqualTo("20260422");
-        assertThat(hold.getBillingMasterNo()).isEqualTo("123");
-        assertThat(hold.t_exp1).isEqualTo("HA");
-        assertThat(hold.t_exp2).isEqualTo("DR");
-        assertThat(hold.t_exp3).isEqualTo("FX");
-        assertThat(hold.t_exp4).isEqualTo("  ");
-        assertThat(hold.t_exp5).isEqualTo("  ");
-        assertThat(hold.t_exp6).isEqualTo("  ");
-        assertThat(hold.t_exp7).isEqualTo("  ");
-        assertThat(hold.t_icbcwcb).isEqualTo("L1005213");
-        assertThat(hold.t_insurercode).isEqualTo("IP");
-        assertThat(hold.t_filler).isEqualTo(" ".repeat(87));
+        assertThat(hold.getS00Type()).isEqualTo("S04");
+        assertThat(hold.getDataCentre()).isEqualTo("A1234");
+        assertThat(hold.getDataSeq()).isEqualTo("0000042");
+        assertThat(hold.getPayment()).isEqualTo("20260515");
+        assertThat(hold.getPayeeNo()).isEqualTo("81234");
+        assertThat(hold.getMspCtlNo()).isEqualTo("654321");
+        assertThat(hold.getPractitionerNo()).isEqualTo(PRACTITIONER);
+        assertThat(hold.getOfficeNo()).isEqualTo(FOLIO);
+        assertThat(hold.getLineCode()).hasToString("H");
+        assertThat(hold.getMspRcdDate()).isEqualTo("20260422");
+        assertThat(hold.getExp1()).isEqualTo("HA");
+        assertThat(hold.getExp2()).isEqualTo("DR");
+        assertThat(hold.getExp3()).isEqualTo("FX");
+        assertThat(hold.getExp4()).isEqualTo("  ");
+        assertThat(hold.getExp5()).isEqualTo("  ");
+        assertThat(hold.getExp6()).isEqualTo("  ");
+        assertThat(hold.getExp7()).isEqualTo("  ");
+        assertThat(hold.getIcBcWcb()).isEqualTo("L1005213");
+        assertThat(hold.getInsurerCode()).isEqualTo("IP");
+        assertThat(hold.getFiller()).isEqualTo(" ".repeat(87));
     }
 
     @Test
@@ -171,20 +189,21 @@ class TeleplanOutboundSpecUnitTest {
                 + "999999999" + "123456789" + "00000150}" + "123455239" + "000000050" + " ".repeat(61);
         assertThat(line).hasSize(166);
 
-        S21 totals = new S21();
-        totals.parse(line);
+        TeleplanS21 totals = TeleplanRemittanceParser.summary(line);
 
-        assertThat(totals.getT_payeeno()).isEqualTo("81234");
-        assertThat(totals.getT_payeename().stripTrailing()).isEqualTo("TEST PAYEE");
-        assertThat(TeleplanAmount.decode(totals.getT_amtbilled())).isEqualTo("9999999.99");
-        assertThat(TeleplanAmount.decode(totals.getT_amtpaid())).isEqualTo("1234567.89");
-        assertThat(TeleplanAmount.decode(totals.getT_balancefwd())).isEqualTo("-15.00");
-        assertThat(TeleplanAmount.decode(totals.getT_cheque())).isEqualTo("1234552.39");
-        assertThat(TeleplanAmount.decode(totals.getT_newbalance())).isEqualTo("0.50");
-        assertThat(totals.getT_filler()).hasSize(61);
-        assertThat(totals.getParam("batch")).containsExactly("batch", "A1234", "0000000", "20260515",
-                "Z", "81234", "654321", "TEST PAYEE" + " ".repeat(15), "999999999", "123456789",
-                "00000150}", "123455239", "000000050", " ".repeat(61), "N");
+        assertThat(totals.getPayeeNo()).isEqualTo("81234");
+        assertThat(totals.getPayeeName().stripTrailing()).isEqualTo("TEST PAYEE");
+        assertThat(TeleplanAmount.decode(totals.getAmountBilled())).isEqualTo("9999999.99");
+        assertThat(TeleplanAmount.decode(totals.getAmountPaid())).isEqualTo("1234567.89");
+        assertThat(TeleplanAmount.decode(totals.getBalanceForward())).isEqualTo("-15.00");
+        assertThat(TeleplanAmount.decode(totals.getCheque())).isEqualTo("1234552.39");
+        assertThat(TeleplanAmount.decode(totals.getNewBalance())).isEqualTo("0.50");
+        assertThat(totals.getFiller()).hasSize(61);
+        assertThat(totals.getDataCentre()).isEqualTo("A1234");
+        assertThat(totals.getDataSeq()).isEqualTo("0000000");
+        assertThat(totals.getPayment()).isEqualTo("20260515");
+        assertThat(totals.getLineCode()).hasToString("Z");
+        assertThat(totals.getMspCtlNo()).isEqualTo("654321");
     }
 
     @Test
@@ -203,8 +222,8 @@ class TeleplanOutboundSpecUnitTest {
                 + FOLIO + " ".repeat(96) + "IP" + "L1005213" + " ".repeat(30);
         assertThat(partial).hasSize(165);
         assertThat(full).hasSize(267);
-        assertThat(new S01(partial).t_insurercode).isEqualTo("IP");
-        assertThat(new S02(full).t_icbcwcb).isEqualTo("L1005213");
+        assertThat(TeleplanRemittanceParser.paid(partial).getInsurerCode()).isEqualTo("IP");
+        assertThat(TeleplanRemittanceParser.explained(full).getIcBcWcb()).isEqualTo("L1005213");
     }
 
     @Test
@@ -213,21 +232,21 @@ class TeleplanOutboundSpecUnitTest {
                 + "000023467" + "000012345" + " ".repeat(83);
         assertThat(line).hasSize(166);
 
-        S22 totals = new S22(line);
+        TeleplanS22 totals = TeleplanRemittanceParser.practitioner(line);
 
-        assertThat(totals.t_s22type).isEqualTo("S22");
-        assertThat(totals.t_datacenter).isEqualTo("A1234");
-        assertThat(totals.t_dataseq).isEqualTo("0000000");
-        assertThat(totals.t_payment).isEqualTo("20260515");
-        assertThat(totals.t_linecode).isEqualTo("Y");
-        assertThat(totals.t_payeeno).isEqualTo("81234");
-        assertThat(totals.t_mspctlno).isEqualTo("654321");
-        assertThat(totals.t_practitionerno).isEqualTo(PRACTITIONER);
-        assertThat(totals.t_practitionername.stripTrailing()).isEqualTo("TEST NAME");
-        assertThat(totals.t_practitionername).isEqualTo("TEST NAME" + " ".repeat(16));
-        assertThat(totals.t_amtbilled).isEqualTo("000023467");
-        assertThat(totals.t_amtpaid).isEqualTo("000012345");
-        assertThat(totals.t_filler).isEqualTo(" ".repeat(83));
+        assertThat(totals.getS22Type()).isEqualTo("S22");
+        assertThat(totals.getDataCentre()).isEqualTo("A1234");
+        assertThat(totals.getDataSeq()).isEqualTo("0000000");
+        assertThat(totals.getPayment()).isEqualTo("20260515");
+        assertThat(totals.getLineCode()).hasToString("Y");
+        assertThat(totals.getPayeeNo()).isEqualTo("81234");
+        assertThat(totals.getMspCtlNo()).isEqualTo("654321");
+        assertThat(totals.getPractitionerNo()).isEqualTo(PRACTITIONER);
+        assertThat(totals.getPractitionerName().stripTrailing()).isEqualTo("TEST NAME");
+        assertThat(totals.getPractitionerName()).isEqualTo("TEST NAME" + " ".repeat(16));
+        assertThat(totals.getAmountBilled()).isEqualTo("000023467");
+        assertThat(totals.getAmountPaid()).isEqualTo("000012345");
+        assertThat(totals.getFiller()).isEqualTo(" ".repeat(83));
     }
 
     @ParameterizedTest
@@ -238,29 +257,29 @@ class TeleplanOutboundSpecUnitTest {
                 + "000000100" + "00000150}" + "000000200" + " ".repeat(32);
         assertThat(line).hasSize(166);
 
-        S23 adjustment = new S23(line);
+        TeleplanS23 adjustment = TeleplanRemittanceParser.adjustment(line);
 
-        assertThat(adjustment.t_s23type).isEqualTo(type);
-        assertThat(adjustment.t_linecode).isEqualTo(code);
-        assertThat(adjustment.t_datacenter).isEqualTo("A1234");
-        assertThat(adjustment.t_dataseq).isEqualTo("0000000");
-        assertThat(adjustment.t_payment).isEqualTo("20260515");
-        assertThat(adjustment.t_payeeno).isEqualTo("81234");
-        assertThat(adjustment.t_mspctlno).isEqualTo("654321");
-        assertThat(adjustment.t_ajc).isEqualTo("05");
-        assertThat(adjustment.t_ajm).isEqualTo("MSP DEDUCTION" + " ".repeat(7));
-        assertThat(adjustment.t_aji).isEqualTo(identifier);
-        assertThat(adjustment.t_calcmethod).isEqualTo("G");
-        assertThat(adjustment.t_rpercent).isEqualTo("01000");
-        assertThat(adjustment.t_opercent).isEqualTo("00500");
-        assertThat(adjustment.t_gamount).isEqualTo("000010000");
-        assertThat(adjustment.t_ramount).isEqualTo("000001000");
-        assertThat(adjustment.t_oamount).isEqualTo("000000500");
-        assertThat(adjustment.t_balancefwd).isEqualTo("000000100");
-        assertThat(adjustment.t_adjmade).isEqualTo("00000150}");
-        assertThat(TeleplanAmount.decode(adjustment.t_adjmade)).isEqualTo("-15.00");
-        assertThat(adjustment.t_adjoutstanding).isEqualTo("000000200");
-        assertThat(adjustment.t_filler).isEqualTo(" ".repeat(32));
+        assertThat(adjustment.getS23Type()).isEqualTo(type);
+        assertThat(adjustment.getLineCode()).hasToString(code);
+        assertThat(adjustment.getDataCentre()).isEqualTo("A1234");
+        assertThat(adjustment.getDataSeq()).isEqualTo("0000000");
+        assertThat(adjustment.getPayment()).isEqualTo("20260515");
+        assertThat(adjustment.getPayeeNo()).isEqualTo("81234");
+        assertThat(adjustment.getMspCtlNo()).isEqualTo("654321");
+        assertThat(adjustment.getAjc()).isEqualTo("05");
+        assertThat(adjustment.getAjm()).isEqualTo("MSP DEDUCTION" + " ".repeat(7));
+        assertThat(adjustment.getAji()).isEqualTo(identifier);
+        assertThat(adjustment.getCalcMethod()).isEqualTo("G");
+        assertThat(adjustment.getrPercent()).isEqualTo("01000");
+        assertThat(adjustment.getoPercent()).isEqualTo("00500");
+        assertThat(adjustment.getgAmount()).isEqualTo("000010000");
+        assertThat(adjustment.getrAmount()).isEqualTo("000001000");
+        assertThat(adjustment.getoAmount()).isEqualTo("000000500");
+        assertThat(adjustment.getBalanceForward()).isEqualTo("000000100");
+        assertThat(adjustment.getAdjMade()).isEqualTo("00000150}");
+        assertThat(TeleplanAmount.decode(adjustment.getAdjMade())).isEqualTo("-15.00");
+        assertThat(adjustment.getAdjOutstanding()).isEqualTo("000000200");
+        assertThat(adjustment.getFiller()).isEqualTo(" ".repeat(32));
     }
 
     @Test
@@ -269,18 +288,18 @@ class TeleplanOutboundSpecUnitTest {
         String line = "S25" + SUMMARY + "B" + PAYEE + PRACTITIONER + message + " ".repeat(46);
         assertThat(line).hasSize(166);
 
-        S25 broadcast = new S25(line);
+        TeleplanS25 broadcast = TeleplanRemittanceParser.message(line);
 
-        assertThat(broadcast.t_s25type).isEqualTo("S25");
-        assertThat(broadcast.t_datacenter).isEqualTo("A1234");
-        assertThat(broadcast.t_dataseq).isEqualTo("0000000");
-        assertThat(broadcast.t_payment).isEqualTo("20260515");
-        assertThat(broadcast.t_linecode).isEqualTo("B");
-        assertThat(broadcast.t_payeeno).isEqualTo("81234");
-        assertThat(broadcast.t_mspctlno).isEqualTo("654321");
-        assertThat(broadcast.t_practitionerno).isEqualTo(PRACTITIONER);
-        assertThat(broadcast.t_message).isEqualTo(message);
-        assertThat(broadcast.t_filler).isEqualTo(" ".repeat(46));
+        assertThat(broadcast.getS25Type()).isEqualTo("S25");
+        assertThat(broadcast.getDataCentre()).isEqualTo("A1234");
+        assertThat(broadcast.getDataSeq()).isEqualTo("0000000");
+        assertThat(broadcast.getPayment()).isEqualTo("20260515");
+        assertThat(broadcast.getLineCode()).hasToString("B");
+        assertThat(broadcast.getPayeeNo()).isEqualTo("81234");
+        assertThat(broadcast.getMspCtlNo()).isEqualTo("654321");
+        assertThat(broadcast.getPractitionerNo()).isEqualTo(PRACTITIONER);
+        assertThat(broadcast.getMessage()).isEqualTo(message);
+        assertThat(broadcast.getFiller()).isEqualTo(" ".repeat(46));
     }
 
     @ParameterizedTest

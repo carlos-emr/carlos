@@ -231,8 +231,8 @@ public class RecordUxService extends AbstractServiceImpl {
         }
 
 		/*measurements, <a onclick="popupPage(600, 1000,'measurements69','/oscar/encounter/oscarMeasurements/SetupHistoryIndex'); return false;" href="#">Measurements</a>
-		 <a onclick="popupPage(500, 900,'episode69','/oscar/Episode?method=list&amp;demographicNo=69'); return false;" href="#">Episodes</a>
-		 <a onclick="popupPage(500, 900,'pregnancy69','/oscar/Pregnancy?method=list&amp;demographicNo=69'); return false;" href="#">Pregnancies</a>
+		 <a onclick="popupPage(500, 900,'episode69','/oscar/Episode?demographicNo=69'); return false;" href="#">Episodes</a>
+		 <a onclick="popupPage(500, 900,'pregnancy69','/oscar/Pregnancy?demographicNo=69'); return false;" href="#">Pregnancies</a>
 		 */
         if (!morelist.isEmpty()) {  // If the more list is empty no sense in displaying it.
             moreMenu.setDropdownItems(morelist);

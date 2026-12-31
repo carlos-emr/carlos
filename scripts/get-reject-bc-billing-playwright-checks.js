@@ -51,7 +51,7 @@ async function workflow(s) {
     context.setDefaultTimeout(20000);
     s.cleanup(() => context.close().catch(() => {}));
     await h.login(context, { ...config, testUser: fixture.username }, h.createRecorder());
-    const view = await authenticatedProbe({context, config}, new URL(`billing/CA/BC/billingView?billing_no=${targets.bill.billingNo}&receipt=no`,
+    const view = await authenticatedProbe({context, config}, new URL(`billing/CA/BC/billingView?billing_no=${targets.bill.billingNo}`,
       `${config.baseUrl.href.replace(/\/$/, '')}/`).toString(), { maxRedirects: 0, failOnStatusCode: false });
     h.assert(view.status() === 200 && (await view.text()).includes(marker),
       `The throwaway login could not open the owned bill (HTTP ${view.status()}), so it is not a clinician with billing rights`);

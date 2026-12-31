@@ -39,7 +39,7 @@ class TransactionDemandsUnitTest {
 
     /** Calls that hold although a transaction is demanded behind them and none is seen to begin, each with the reason. */
     private static final Map<String, String> HOLDING = Map.of(
-            "billings.ca.bc.pageUtil.SimulateTeleplanFileController.execute TeleplanFileWriter.preview",
+            "billings.ca.bc.pageUtil.TeleplanFileController.preview TeleplanFileWriter.preview",
             "A preview reads the claims without locking them; only a real submission takes the way with the locks",
             "casemgmt.web.CaseManagementEntryController.replacingGroupNoteCopies lambda",
             "The method returns the lambda to its callers, and they hand it to saveWithOwnedNoteLock, which calls it in its transaction",
@@ -55,7 +55,7 @@ class TransactionDemandsUnitTest {
         StoredWrites calls = new StoredWrites(classes, types::contains);
         Set<StoredWrites.Node> entries = EntryPoints.of(classes, calls, beans.definitions());
         assertThat(entries).extracting(WriteBoundaries::describe).as("One entry point of each kind").contains(
-                "tickler.pageUtil.AddTicklerController.execute", "webserv.rest.PersonaService.updatePreference", "webserv.DemographicWs.getDemographic",
+                "tickler.pageUtil.AddTicklerController.save", "webserv.rest.PersonaService.updatePreference", "webserv.DemographicWs.getDemographic",
                 "report.pageUtil.RptDownloadCSVServlet.service", "login.RootEntryRedirectFilter.doFilter", "documentManager.inbox.InboxItemIncludeTag.doTag",
                 "web.OscarSessionListener.sessionDestroyed", "service.OscarSuperManagerImpl.init", "mobile.MobileAdministrationService.maintain",
                 "commn.jobs.OscarJobUtils$ScheduledInvocation.run").hasSizeGreaterThan(1_500);

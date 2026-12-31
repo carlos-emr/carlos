@@ -94,10 +94,10 @@
     bind('click', 'new-status1', function () {
         newStatus1();
     });
-    // The personal editor submits natively. The professional editor uses a button
+    // The personal editor submits natively, unless onSave refuses. The professional editor uses a button
     // and submits from onSave only after validation.
-    bind('click', 'on-save', function () {
-        onSave();
+    bind('click', 'on-save', function (event) {
+        if (onSave() === false) event.preventDefault();
     });
     bind('click', 'open', function () {
         window.open(this.dataset.url);

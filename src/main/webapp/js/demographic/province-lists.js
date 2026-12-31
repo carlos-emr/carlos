@@ -76,9 +76,8 @@ function loadProvinceList(countrySelector, provinceSelector, province, afterSele
         return;
     }
     jQuery.ajax({
-        type: "POST",
-        url: provinceListsData.contextPath + '/demographicSupport',
-        data: { method: 'getCountryAndProvinceCodes', country: country },
+        url: provinceListsData.contextPath + '/demographic/CountryAndProvinceCodes',
+        data: { country: country },
         dataType: 'json',
         success: function (data) {
             jQuery(provinceSelector).empty();

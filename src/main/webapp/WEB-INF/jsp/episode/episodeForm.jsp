@@ -30,14 +30,14 @@
 --%>
 <%--
     Episode create/edit form for an authorized patient's care history. Supports
-    coding-system selection, description, status, dates and notes; completion
+    coding-system selection, description, status and dates; completion
     requires an end date, and server-side validation remains authoritative.
 
     Request attributes: demographicNo (authorized patient), episode (optional
     stored record), and codingSystems (available diagnosis coding systems).
-    Submits method=save and episode.* fields to the Episode action with CSRF
-    protection. EpisodeController checks the patient (_demographic) and chart (_eChart)
-    rights before it shows this page; the page itself checks only the session.
+    Submits the fields to /EpisodeSave with CSRF protection. EpisodeController checks the
+    patient (_demographic) and chart (_eChart) rights before it shows this page; the page
+    itself checks only the session.
     @since 2026-09-17
 --%>
 <!DOCTYPE html>
@@ -90,22 +90,22 @@
                     select: function (event, ui) {
                         $("#description").val(ui.item.label);
                         $("#code").val(ui.item.value);
-                        $('input[name="episode.codingSystem"]').val($("#search_coding_system").val());
+                        $('input[name="codingSystem"]').val($("#search_coding_system").val());
                         return false;
                     }
                 });
 
                 $("#search_coding_system").bind('change', function () {
                     $("#description").autocomplete("option", "source", ctx + '/CodeSearch?codingSystem=' + $("#search_coding_system").val());
-                    $('input[name="episode.codingSystem"]').val($("#search_coding_system").val());
+                    $('input[name="codingSystem"]').val($("#search_coding_system").val());
                 });
 
-                $('input[name="episode.codingSystem"]').val($("#search_coding_system").val());
+                $('input[name="codingSystem"]').val($("#search_coding_system").val());
 
                 <%if(episode != null) { %>
                 $("#code").val('<%=SafeEncode.forJavaScript(episode.getCode())%>');
-                $('input[name="episode.status"]').val('<%=SafeEncode.forJavaScript(episode.getStatus())%>');
-                $('input[name="episode.id"]').val('<%=episode.getId()%>');
+                $('input[name="status"]').val('<%=SafeEncode.forJavaScript(episode.getStatus())%>');
+                $('input[name="id"]').val('<%=episode.getId()%>');
                 $("#description").val('<%=SafeEncode.forJavaScript(episode.getDescription())%>');
                 var savedSystem = '<%=SafeEncode.forJavaScript(episode.getCodingSystem())%>';
                 if (savedSystem) {
@@ -116,7 +116,7 @@
                     }
                     systems.trigger('change');
                 }
-                $('input[name="episode.demographicNo"]').val('<%=episode.getDemographicNo()%>');
+                $('input[name="demographicNo"]').val('<%=episode.getDemographicNo()%>');
                 $("#startDate").val('<%=episode.getStartDateStr()%>');
                 $("#endDate").val('<%=episode.getEndDateStr()%>');
                 <% } %>
@@ -136,7 +136,7 @@
                     return false;
                 }
 
-                if ($("#endDate").val().length == 0 && $('select[name="episode.status"]').val() == 'Complete') {
+                if ($("#endDate").val().length == 0 && $('select[name="status"]').val() == 'Complete') {
                     alert("End Date Required");
                     return false;
                 }
@@ -183,11 +183,10 @@
                 &nbsp;
             </td>
             <td class="MainTableRightColumn">
-                <form action="${pageContext.request.contextPath}/Episode" method="post">
-                    <input type="hidden" name="method" value="save"/>
-                    <input type="hidden" id="episode.demographicNo" name="episode.demographicNo"
+                <form action="${pageContext.request.contextPath}/EpisodeSave" method="post">
+                    <input type="hidden" name="demographicNo"
                            value="<%=request.getAttribute("demographicNo")%>"/>
-                    <input type="hidden" id="episode.id" name="episode.id" value=""/>
+                    <input type="hidden" name="id" value=""/>
 
                     <table>
                         <tr>
@@ -206,22 +205,22 @@
                         </tr>
                         <tr>
                             <td>Description:</td>
-                            <td><input id="description" name="episode.description" type="text"
+                            <td><input id="description" name="description" type="text"
                                        onkeypress="$('#code').val('')"/></td>
                         </tr>
                         <tr>
                             <td>Start Date:</td>
-                            <td><input id="startDate" name="episode.startDateStr" type="text"/></td>
+                            <td><input id="startDate" name="startDate" type="text"/></td>
                         </tr>
                         <tr>
                             <td>End Date:</td>
-                            <td><input id="endDate" name="episode.endDateStr" type="text"/></td>
+                            <td><input id="endDate" name="endDate" type="text"/></td>
                         </tr>
                         <tr>
                             <td>Code:</td>
                             <td>
-                                <input type="hidden" id="episode.codingSystem" name="episode.codingSystem" value=""/>
-                                <input id="code" name="episode.code" type="text" readonly="readonly"/>
+                                <input type="hidden" name="codingSystem" value=""/>
+                                <input id="code" name="code" type="text" readonly="readonly"/>
                             </td>
                         </tr>
                         <tr>
@@ -235,7 +234,7 @@
                                     }
                                     String selected = " selected=\"selected\" ";
                                 %>
-                                <select id="episode.status" name="episode.status">
+                                <select id="status" name="status">
                                     <option value="Current" <%=("Current".equals(status)) ? selected : "" %>>Current
                                     </option>
                                     <option value="Complete" <%=("Complete".equals(status)) ? selected : "" %>>

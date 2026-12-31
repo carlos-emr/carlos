@@ -67,7 +67,7 @@ public final class BcCorrectionStaging {
     public static final String KEY_PARAMETER = "correctionKey";
 
     /**
-     * The request attribute holding the invoice number as {@link ViewBillingCorrectionController} read it,
+     * The request attribute holding the invoice number as {@link BcCorrectionController} read it,
      * an {@link Integer}, set only when {@code billing_no} is one. The page parses no number itself: with none
      * set (absent, empty as "Correct Another One" sends it, not digits, or past the largest invoice number) it
      * only asks for an invoice. When it parsed the text itself, most of those failed with HTTP 500, as in
