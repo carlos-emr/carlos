@@ -214,7 +214,7 @@ class EFormBrowserPdfServiceUnitTest {
         assertThat(EFormBrowserPdfService.COMPUTE_PAGE_GEOMETRY_JS)
                 .contains("contentBox")
                 .contains("getBoundingClientRect")
-                .contains("/^page\\d+$/i")
+                .contains("/^page_?\\d+$/i")
                 .contains("id: pageNode.id")
                 // Width is the content extent FROM THE PAGE-DIV ORIGIN (box.right - own.left), not the
                 // content span: sizing to the span discarded the content's left offset and cropped

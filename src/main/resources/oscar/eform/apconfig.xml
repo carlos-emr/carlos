@@ -1587,11 +1587,12 @@
 	</databaseap>
 	<databaseap>
 		<ap-name>today_notes</ap-name>
-		<ap-sql>SELECT GROUP_CONCAT(CONCAT(IFNULL(note, "Please contact support"), "&#10;") SEPARATOR ' ') AS notes,
-			demographic_no FROM casemgmt_note WHERE note_id IN (SELECT max(note_id) FROM casemgmt_note WHERE
-			encounter_type='face to face encounter with client' AND update_date &gt; curdate() AND update_date &lt;
-			CURDATE() + INTERVAL 1 DAY AND demographic_no=${demographic} AND archived &lt;&gt; 1 GROUP BY uuid)
-			AND demographic_no=${demographic} GROUP BY demographic_no
+		<ap-sql>SELECT GROUP_CONCAT(CONCAT(IFNULL(cn.note, 'Please contact support'), '&#10;') SEPARATOR ' ') AS notes,
+			cn.demographic_no FROM casemgmt_note cn WHERE cn.encounter_type='face to face encounter with client'
+			AND cn.update_date &gt;= CURDATE() AND cn.update_date &lt; CURDATE() + INTERVAL '1' DAY
+			AND cn.demographic_no=${demographic} AND cn.archived = 0
+			AND NOT EXISTS (SELECT 1 FROM casemgmt_note cn2 WHERE cn2.uuid = cn.uuid AND cn2.note_id &gt; cn.note_id)
+			GROUP BY cn.demographic_no
 		</ap-sql>
 		<ap-output>${notes}</ap-output>
 	</databaseap>
@@ -3037,7 +3038,7 @@
 	<databaseap>
 		<ap-name>guardian_label2</ap-name>
 		<ap-sql>select d.first_name, d.last_name, d.address, d.city, CASE WHEN d.province LIKE 'CA-__' THEN RIGHT(d.province, 2) ELSE d.province END AS province, d.postal from DemographicContact r,
-			demographic d where r.contactId = d.demographic_no and r.sdm = 'true' and r.demographicNo = ${demographic}
+			demographic d where r.contactId = d.demographic_no and r.type = 1 and r.deleted = 0 and r.active = 1 and r.sdm = 'true' and r.demographicNo = ${demographic}
 		</ap-sql>
 		<ap-output>${first_name} ${last_name} \n${address} \n${city} ${province} \n${postal}</ap-output>
 	</databaseap>

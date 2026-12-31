@@ -457,89 +457,65 @@ public class BpmhForm2Handler {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public void setFormBeanFamilyDoctor(String familyDrName, String familyDrPhone, String familyDrFax) {
 
-        List<DemographicCust> demographicCustList = null;
-        String parseMe = "";
-        List<DemographicContact> demographicContacts = null;
-        Integer demographicContactId = null;
-        String familyDrRole = "";
-        String familyDrContactId = "";
-        Integer familyDrId = null;
-        Integer contactType = null;
-        ProfessionalSpecialist professionalSpecialist = null;
-        Contact professionalContact = null;
-
-        if (familyDrName.isEmpty() && familyDrPhone.isEmpty() &&
-                familyDrFax.isEmpty() && getFormHistory() == null) {
-
-            // look for the Dr. in the demographic health care team.
-            demographicContacts = getDemographicContactDao().findByDemographicNoAndCategory(demographicNo, DemographicContact.CATEGORY_PROFESSIONAL);
-
-            for (DemographicContact demographicContact : demographicContacts) {
-
-                if (StringUtils.isNumeric(demographicContact.getRole())) {
-                    familyDrRole = getSpecialtyDao().find(Integer.parseInt(demographicContact.getRole())).getSpecialty();
-                } else {
-                    familyDrRole = demographicContact.getRole();
+        String contactId = "";
+        if (StringUtils.isAllBlank(familyDrName, familyDrPhone, familyDrFax) && getFormHistory() == null) {
+            DemographicContact doctor = null;
+            for (DemographicContact contact : getDemographicContactDao().findByDemographicNoAndCategory(
+                    demographicNo, DemographicContact.CATEGORY_PROFESSIONAL)) {
+                String role = contact.getRole();
+                if (StringUtils.isNumeric(role)) {
+                    var specialty = getSpecialtyDao().find(Integer.parseInt(role));
+                    role = specialty == null ? null : specialty.getSpecialty();
                 }
-
-                if (PRIMARY_DR_TITLE.equalsIgnoreCase(familyDrRole)) {
-                    demographicContactId = demographicContact.getId();
-                    familyDrContactId = demographicContact.getContactId().trim();
-
-                    if (StringUtils.isNumeric(familyDrContactId)) {
-                        familyDrId = Integer.parseInt(familyDrContactId);
-                    }
-
-                    contactType = demographicContact.getType();
+                if (PRIMARY_DR_TITLE.equalsIgnoreCase(role)) {
+                    doctor = contact;
                 }
             }
 
-            logger.debug("Found Family Dr. in Health Care Contacts. Provider Type: " + contactType + " Provider ID: " + familyDrId);
-
-            // populate the Dr. found in the Health Care Team
-            if (familyDrId != null && contactType != null) {
-
-                if (contactType == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
-
-                    professionalSpecialist = getProfessionalSpecialistDao().find(familyDrId);
-                    familyDrName = professionalSpecialist.getFormattedName().trim();
-                    familyDrPhone = professionalSpecialist.getPhoneNumber().trim();
-                    familyDrFax = professionalSpecialist.getFaxNumber().trim();
-
-                } else {
-
-                    professionalContact = getProContactDao().find(familyDrId);
-                    familyDrName = professionalContact.getFormattedName().trim();
-                    familyDrPhone = professionalContact.getWorkPhone().trim();
-                    familyDrFax = professionalContact.getFax().trim();
-
+            if (doctor == null) {
+                List<DemographicCust> records = getDemographicCustDao().findAllByDemographicNumber(demographicNo);
+                String notes = records == null || records.isEmpty() ? null : records.getFirst().getNotes();
+                if (StringUtils.isNotBlank(notes)) {
+                    familyDrName = CaseNoteParser.getFamilyDr(notes);
+                    familyDrPhone = CaseNoteParser.getPhoneNumber(notes);
+                    familyDrFax = CaseNoteParser.getFaxNumber(notes);
                 }
-
-                // otherwise check the Demogrpahic notes - just in case (soon to be deprecated.)
             } else {
-
-                demographicCustList = getDemographicCustDao().findAllByDemographicNumber(demographicNo);
-
-                if ((demographicCustList != null) && (demographicCustList.size() > 0)) {
-                    parseMe = (demographicCustList.get(0)).getNotes();
+                contactId = java.util.Objects.toString(doctor.getId(), "");
+                String id = StringUtils.trimToEmpty(doctor.getContactId());
+                // Provider numbers are strings. A numeric match in another table is a different person.
+                if (doctor.getType() == DemographicContact.TYPE_PROVIDER && !id.isEmpty()) {
+                    Provider provider = getProviderDao().getProvider(id);
+                    if (provider != null) {
+                        familyDrName = provider.getFormattedName();
+                        familyDrPhone = provider.getWorkPhone();
+                        familyDrFax = "";
+                    }
+                } else if (StringUtils.isNumeric(id)) {
+                    Integer key = org.apache.commons.lang3.math.NumberUtils.toInt(id, -1);
+                    if (key > 0 && doctor.getType() == DemographicContact.TYPE_PROFESSIONALSPECIALIST) {
+                        ProfessionalSpecialist specialist = getProfessionalSpecialistDao().find(key);
+                        if (specialist != null) {
+                            familyDrName = specialist.getFormattedName();
+                            familyDrPhone = specialist.getPhoneNumber();
+                            familyDrFax = specialist.getFaxNumber();
+                        }
+                    } else if (key > 0 && doctor.getType() == DemographicContact.TYPE_CONTACT) {
+                        Contact contact = getProContactDao().find(key);
+                        if (contact != null) {
+                            familyDrName = contact.getFormattedName();
+                            familyDrPhone = contact.getWorkPhone();
+                            familyDrFax = contact.getFax();
+                        }
+                    }
                 }
-
-                // Do NOT log parseMe: it is the free-text demographic notes field (PHI).
-                logger.debug("Scanning demographic note field for a family physician reference");
-
-                if (!parseMe.isEmpty()) {
-                    familyDrName = CaseNoteParser.getFamilyDr(parseMe);
-                    familyDrPhone = CaseNoteParser.getPhoneNumber(parseMe);
-                    familyDrFax = CaseNoteParser.getFaxNumber(parseMe);
-                }
-
             }
         }
 
-        getBpmhFormBean().setFamilyDrContactId(demographicContactId + "");
-        getBpmhFormBean().setFamilyDrName(familyDrName);
-        getBpmhFormBean().setFamilyDrPhone(familyDrPhone);
-        getBpmhFormBean().setFamilyDrFax(familyDrFax);
+        getBpmhFormBean().setFamilyDrContactId(contactId);
+        getBpmhFormBean().setFamilyDrName(StringUtils.trimToEmpty(familyDrName));
+        getBpmhFormBean().setFamilyDrPhone(StringUtils.trimToEmpty(familyDrPhone));
+        getBpmhFormBean().setFamilyDrFax(StringUtils.trimToEmpty(familyDrFax));
 
     }
 

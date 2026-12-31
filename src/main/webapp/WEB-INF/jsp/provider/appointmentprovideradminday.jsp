@@ -132,13 +132,13 @@
     ScheduleDateDao scheduleDateDao = SpringUtils.getBean(ScheduleDateDao.class);
     ProviderSiteDao providerSiteDao = SpringUtils.getBean(ProviderSiteDao.class);
     LookupListManager lookupListManager = SpringUtils.getBean(LookupListManager.class);
-    Map<Integer, LookupListItem> reasonCodesMap = new HashMap<>();
     CarlosProperties oscarVariables = CarlosProperties.getInstance();
     AppManager appManager = SpringUtils.getBean(AppManager.class);
     io.github.carlos_emr.carlos.managers.PreventionManager providerPreventionManager = SpringUtils.getBean(io.github.carlos_emr.carlos.managers.PreventionManager.class);
     LegacyScheduleDayPreloader legacyScheduleDayPreloader = SpringUtils.getBean(LegacyScheduleDayPreloader.class);
 %>
 <%
+    Map<Integer, LookupListItem> reasonCodesMap = new HashMap<>();
     LookupList reasonCodes = lookupListManager.findLookupListByName(loggedInInfo1, "reasonCode");
     if (reasonCodes != null && reasonCodes.getItems() != null) {
         for (LookupListItem lli : reasonCodes.getItems()) {

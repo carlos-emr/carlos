@@ -575,7 +575,7 @@ public class OscarChartPrinter implements java.io.Closeable {
             table.addCell(generalCellForApptHistory(timeFormatter.format(appt.getStartTime())));
             table.addCell(generalCellForApptHistory(timeFormatter.format(appt.getEndTime())));
             table.addCell(generalCellForApptHistory(appt.getReason()));
-            table.addCell(generalCellForApptHistory(providerDao.getProvider(appt.getProviderNo()).getFormattedName()));
+            table.addCell(generalCellForApptHistory(getProviderName(appt.getProviderNo())));
             table.addCell(generalCellForApptHistory(appt.getNotes()));
         }
 
@@ -772,7 +772,7 @@ public class OscarChartPrinter implements java.io.Closeable {
             String providerName = getProviderName(tickler.getCreator());
             String assigneeName = getProviderName(tickler.getTaskAssignedTo());
             String serviceDate = tickler.getServiceDateWeb();
-            String priority = tickler.getPriority().toString();
+            String priority = tickler.getPriority() == null ? "Unknown" : tickler.getPriority().toString();
             String status = tickler.getStatus() == null ? "Unknown" : tickler.getStatusDesc(Locale.ENGLISH);
             String message = tickler.getMessage();
 

@@ -55,8 +55,8 @@ public final class RxAddReaction2Action extends ActionSupport {
     public String execute()
             throws IOException, ServletException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null)) {
-            throw new SecurityException("missing required sec object (_rx)");
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_allergy", "w", null)) {
+            throw new SecurityException("missing required sec object (_allergy)");
         }
 
 
