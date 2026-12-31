@@ -76,6 +76,8 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
 | [differences/group-2.md](differences/group-2.md) | GR2-1, Dnew-group-2-1, Dnew-group-2-2 |
 | [differences/integration.md](differences/integration.md) | integration-1 to integration-54 |
+| [differences/integration.md](differences/integration.md) | integration-1 to integration-13 |
+| [differences/integration-2.md](differences/integration-2.md) | Dnew-integration-2-1 to Dnew-integration-2-10 |
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
 | [differences/rx-2.md](differences/rx-2.md) | rx-2-1 |

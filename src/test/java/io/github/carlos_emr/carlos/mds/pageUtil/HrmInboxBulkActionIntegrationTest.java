@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -43,8 +44,10 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemo
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController;
+import io.github.carlos_emr.carlos.lab.service.MrpDeliveryService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.mds.web.SplitViewerViewModelAssembler;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.EntityManager;
@@ -226,11 +229,9 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         patient.setDemographicNo(PATIENT);
         patient.setProviderNo(mrp);
         when(demographics.getDemographic(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(patient);
-        request.setRequestURI("/carlos/oscarMDS/SendMostResponProv");
-        request.setParameter("demoId", String.valueOf(PATIENT));
-        request.setParameter("docLabId", String.valueOf(reportId));
-        request.setParameter("docLabType", "HRM");
-        new SendMostResponProvController(demographics, security, patientLinks, providerDao).execute(request, response);
+        new InboxReportController(security, mock(SplitViewerViewModelAssembler.class),
+                new MrpDeliveryService(demographics, providerDao, security, patientLinks))
+                .sendToMostResponsibleProvider(PATIENT, String.valueOf(reportId), "HRM", user, response);
     }
 
     /** Lets the user read {@link #OTHER_PATIENT}'s chart, so a relink is a conflict, not a refusal. */
@@ -253,7 +254,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
     private void file() {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", selected());
-        new FileLabsController().fileSelection(user, request, response);
+        newController(FileLabsController.class).fileSelection(user, request, response);
     }
 
     /** Whether the provider's HRM inbox (unsigned reports) lists the report: the inbox's own query. */
@@ -449,7 +450,7 @@ class HrmInboxBulkActionIntegrationTest extends CarlosTestBase {
         request.setRequestURI("/carlos/oscarMDS/FileLabs");
         request.setParameter("flaggedLabs", "{\"files\":[\"" + missing + ":HRM\"]}");
 
-        new FileLabsController().fileSelection(user, request, response);
+        newController(FileLabsController.class).fileSelection(user, request, response);
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(routingRowsOf(missing)).isEmpty();

@@ -42,8 +42,7 @@ import io.github.carlos_emr.carlos.lab.ca.all.parsers.PATHL7Handler;
 
 /**
  * Decodes and classifies the document an HL7 {@code ED} OBX carries, for the lab display page and
- * the two endpoints that serve it ({@link ViewEmbeddedDocumentFromLabController} inline,
- * {@link DownloadEmbeddedDocumentFromLabController} as an attachment).
+ * the two endpoints of {@link EmbeddedLabDocumentController} that serve it.
  *
  * <p>All three read the payload through this class so the page never offers a preview or a
  * download link the endpoints would then refuse. Only content that starts with the PDF signature

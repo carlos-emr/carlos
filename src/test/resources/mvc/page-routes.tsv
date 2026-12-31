@@ -879,6 +879,7 @@
 /errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
 /failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
 /fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#execute	sign-in	-
+/fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#search	sign-in	-
 /fax/faxAction	GET,POST	io.github.carlos_emr.carlos.fax.action.FaxController#execute	sign-in	eFormError=view:/WEB-INF/jsp/fax/EFormFaxError.jsp eFormMissingContent=view:/WEB-INF/jsp/fax/EFormMissingContent.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp faxUncertain=view:/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp preview=view:/WEB-INF/jsp/fax/CoverPage.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
 /forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#show	public	redirect:/loginfailed?errorCode=* view:/WEB-INF/jsp/login/forcepasswordreset.jsp
 /forcepasswordresetSubmit	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
@@ -949,33 +950,36 @@
 /index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showSignIn	public	view:/WEB-INF/jsp/login/index.jsp
 /issueAdmin	GET,POST	io.github.carlos_emr.carlos.www.IssueAdminController#execute	right:_admin,_admin.issueEditor:r	edit=view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
 /lab/CA/ALL/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
-/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#execute	right:_lab:r on-failure:error	error=view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
-/lab/CA/ALL/UnlinkDemographic	POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController#execute	right:_lab:u	-
+/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#print	right:_lab:r	-
+/lab/CA/ALL/UnlinkDemographic	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#unlink	right:_lab:u	-
 /lab/CA/ALL/ViewInsideLabUpload	GET	io.github.carlos_emr.carlos.lab.gate.ViewInsideLabUploadController#execute	right:_lab:w	success=view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
-/lab/CA/ALL/ViewLabDisplay	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabDisplayController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
-/lab/CA/ALL/ViewLabDisplayAjax	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabDisplayAjaxController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
+/lab/CA/ALL/ViewLabDisplay	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#show	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
+/lab/CA/ALL/ViewLabDisplayAjax	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showInInbox	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
 /lab/CA/ALL/createLabLabel	POST	io.github.carlos_emr.carlos.lab.ca.all.web.CreateHl7LabLabelController#execute	right:_lab:w	complete=view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 /lab/CA/ALL/insideLabUpload	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController#execute	right:_lab:w uploads	input=view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp success=view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
 /lab/CA/BC/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
-/lab/CA/BC/ViewDemoSelect	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewDemoSelectController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/BC/demo_select.jsp
+/lab/CA/BC/ViewDemoSelect	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#choosePatient	right:_lab:r	view:/WEB-INF/jsp/lab/CA/BC/demo_select.jsp
 /lab/CA/BC/ViewIndex	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabBcIndexController#execute	right:_lab:w	success=view:/WEB-INF/jsp/lab/CA/BC/index.jsp
-/lab/CA/BC/ViewLabDisplay	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabBcDisplayController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/BC/labDisplay.jsp
+/lab/CA/BC/ViewLabDisplay	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showPathNet	right:_lab:r	view:/WEB-INF/jsp/lab/CA/BC/labDisplay.jsp
 /lab/CA/BC/ViewReport	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabBcReportController#execute	right:_lab:w	success=view:/WEB-INF/jsp/lab/CA/BC/report.jsp
-/lab/CA/BC/ViewSearchReports	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabBcSearchReportsController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/BC/searchreports.jsp
+/lab/CA/BC/ViewSearchReports	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.PathNetReportController#search	right:_lab:r	view:/WEB-INF/jsp/lab/CA/BC/searchreports.jsp
 /lab/CA/ON/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
-/lab/CA/ON/ViewCMLDisplay	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewCMLDisplayController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp
-/lab/CA/ON/ViewLabValues	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabValuesController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/ON/labValues.jsp
-/lab/CA/ON/ViewLabValuesGraph	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLabValuesGraphController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CA/ON/labValuesGraph.jsp
-/lab/CMLlabUpload	GET,POST	io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController#execute	right:_lab:w uploads	input=view:/WEB-INF/jsp/common/uploadRejected.jsp success=view:/WEB-INF/jsp/lab/CA/ON/uploadComplete.jsp
-/lab/DownloadEmbeddedDocumentFromLab	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.DownloadEmbeddedDocumentFromLabController#downloadEmbeddedDocumentFromLab	right:_lab:r	-
-/lab/ViewCumulativeLabValues	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewCumulativeLabValuesController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CumulativeLabValues.jsp
-/lab/ViewCumulativeLabValues3	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewCumulativeLabValues3Controller#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/CumulativeLabValues3.jsp
-/lab/ViewDemographicLab	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewDemographicLabController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/DemographicLab.jsp
-/lab/ViewDisplayLabValue	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewDisplayLabValueController#execute	right:_lab:r	success=view:/WEB-INF/jsp/lab/DisplayLabValue.jsp
-/lab/ViewEmbeddedDocumentFromLab	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.ViewEmbeddedDocumentFromLabController#viewEmbeddedDocumentFromLab	right:_lab:r	-
+/lab/CA/ON/ViewCMLDisplay	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showCml	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp
+/lab/CA/ON/ViewLabValues	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showValues	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ON/labValues.jsp
+/lab/CA/ON/ViewLabValuesGraph	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showGraph	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ON/labValuesGraph.jsp
+/lab/CMLlabUpload	GET	io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.CmlLabUploadController#refuse	right:_lab:w	view:/WEB-INF/jsp/lab/CA/ON/uploadComplete.jsp
+/lab/CMLlabUpload	POST	io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.CmlLabUploadController#receive	right:_lab:w uploads	view:/WEB-INF/jsp/lab/CA/ON/uploadComplete.jsp
+/lab/DownloadEmbeddedDocumentFromLab	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentController#download	right:_lab:r	-
+/lab/ViewCumulativeLabValues	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showCumulative	right:_lab:r	view:/WEB-INF/jsp/lab/CumulativeLabValues.jsp
+/lab/ViewCumulativeLabValues3	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showCumulativeGrid	right:_lab:r	view:/WEB-INF/jsp/lab/CumulativeLabValues3.jsp
+/lab/ViewDemographicLab	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showReports	right:_lab:r	view:/WEB-INF/jsp/lab/DemographicLab.jsp
+/lab/ViewDisplayLabValue	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController#showCumulativeRow	right:_lab:r	view:/WEB-INF/jsp/lab/DisplayLabValue.jsp
+/lab/ViewEmbeddedDocumentFromLab	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentController#preview	right:_lab:r	-
 /lab/ViewLinkReq	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewLinkReqController#execute	right:_lab:w	success=view:/WEB-INF/jsp/lab/LinkReq.jsp
-/lab/labUpload	GET,POST	io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController#execute	right:_lab:w uploads	input=view:/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp success=view:/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp
-/lab/newLabUpload	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController#execute	right:_lab:w uploads	input=view:/WEB-INF/jsp/common/uploadRejected.jsp success=view:/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp
+/lab/labUpload	GET	io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.PathNetLabUploadController#show	right:_lab:w	view:/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp
+/lab/labUpload	POST	io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.PathNetLabUploadController#receive	right:_lab:w uploads	view:/WEB-INF/jsp/lab/CA/BC/LabUpload.jsp
+/lab/newLabUpload	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SignedLabUploadController#refuse	right:_lab:w	view:/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp
+/lab/newLabUpload	POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SignedLabUploadController#receive	right:_lab:w uploads	view:/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp
 /library/eforms/signatureControl	GET	io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController#execute	right:_eform:w	success=view:/WEB-INF/jsp/library/eforms/signatureControl.jsp
 /library/eforms/signatureControl.jsp	GET	io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController#execute	right:_eform:w	success=view:/WEB-INF/jsp/library/eforms/signatureControl.jsp
 /login	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
@@ -1084,26 +1088,26 @@
 /oscarEncounter/InsertTemplate.do	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#execute	right:_newCasemgmt.templates:r	success2=view:/WEB-INF/jsp/encounter/InsertTemplate2.jsp success=view:/WEB-INF/jsp/encounter/InsertTemplate.jsp
 /oscarMDS/AddReportComment	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#addComment	right:_lab:w	-
 /oscarMDS/FileLabs	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileSelection	sign-in	-
-/oscarMDS/FileLabsOnBehalf	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController#execute	sign-in	-
+/oscarMDS/FileLabsOnBehalf	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileForColleagues	sign-in	-
 /oscarMDS/FileReport	POST	io.github.carlos_emr.carlos.lab.pageUtil.FileLabsController#fileReport	sign-in	-
 /oscarMDS/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
 /oscarMDS/ForwardingRules	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController#forwardingRules	right:_lab:w	failure=view:/WEB-INF/jsp/error/errorpage.jsp success=view:/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp
-/oscarMDS/PatientMatch	POST	io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController#execute	right:_lab:w	-
+/oscarMDS/PatientMatch	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#match	right:_lab:w	redirect:/oscarMDS/ViewOpenEChart
 /oscarMDS/ReportReassign	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
-/oscarMDS/RunMacro	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroController#execute	right:_lab:w	-
-/oscarMDS/SearchPatient	GET,POST	io.github.carlos_emr.carlos.mds.pageUtil.SearchPatientController#execute	right:_lab:r	-
-/oscarMDS/SendMRP	POST	io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController#execute	right:_lab:w	-
+/oscarMDS/RunMacro	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#runMacro	right:_lab:w	-
+/oscarMDS/SearchPatient	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#openPatient	right:_lab:r	redirect:/oscarMDS/ViewOpenEChart redirect:/oscarMDS/ViewPatientSearch?search_mode=search_name&limit1=0&limit2=500
+/oscarMDS/SendMRP	POST	io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#sendToMostResponsibleProvider	right:_lab:w	-
 /oscarMDS/SubmitLab	POST	io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByFormController#execute	sign-in	manage=view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
 /oscarMDS/UpdateStatus	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#updateStatus	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/Close.jsp
-/oscarMDS/ViewCreateLab	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewCreateLabController#execute	right:_lab:w	success=view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
-/oscarMDS/ViewCreateLabTest	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewCreateLabTestController#execute	right:_lab:w	success=view:/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
-/oscarMDS/ViewOpenEChart	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewOpenEChartController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
-/oscarMDS/ViewPatientSearch	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewPatientSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
-/oscarMDS/ViewSearch	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/Search.jsp
-/oscarMDS/ViewSegmentDisplay	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSegmentDisplayController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
+/oscarMDS/ViewCreateLab	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#show	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
+/oscarMDS/ViewCreateLabTest	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#showTest	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
+/oscarMDS/ViewOpenEChart	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#showChart	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
+/oscarMDS/ViewPatientSearch	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController#showSearch	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
+/oscarMDS/ViewSearch	GET	io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#showSearch	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/Search.jsp
+/oscarMDS/ViewSegmentDisplay	GET,POST	io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController#showMds	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/SegmentDisplay.jsp
 /oscarMDS/ViewSelectProvider	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSelectProviderController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SelectProvider.jsp
-/oscarMDS/ViewSelectProviderAltView	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSelectProviderAltViewController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
-/oscarMDS/ViewSplit	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSplitController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/Split.jsp
+/oscarMDS/ViewSelectProviderAltView	GET	io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#chooseProviderInReport	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/SelectProviderAltView.jsp
+/oscarMDS/ViewSplit	GET	io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController#showSplit	right:_lab:r	view:/WEB-INF/jsp/oscarMDS/Split.jsp
 /oscarMeasurement/AddShortMeasurement	POST	io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurementController#execute	right:_measurement:w	-
 /oscarReport/DbManageProvider	POST	io.github.carlos_emr.carlos.report.pageUtil.DbManageProviderController#execute	right:_admin,_admin.reporting:w	success=view:/WEB-INF/jsp/oscarReport/dbManageProvider.jsp
 /oscarReport/DbReportAgeSex	POST	io.github.carlos_emr.carlos.report.pageUtil.DbReportAgeSexController#execute	right:_report,_admin.reporting:w	success=view:/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp

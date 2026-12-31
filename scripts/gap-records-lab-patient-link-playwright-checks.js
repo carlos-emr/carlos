@@ -232,7 +232,7 @@ async function workflow(s) {
   await s.step('the lab display open during the match shows the patient without a reload', async () => {
     const problems = [];
     if (!openerUpdated) problems.push('the lab display that was open while the patient was chosen still shows the unmatched lab highlight (the matching popup is redirected and loses its opener, ISSUES L220)');
-    if (chartGateAborted) problems.push('the match answers with a redirect to oscarMDS/ViewOpenEChart that the popup\'s fetch() follows, so the chart-gate page is requested and then aborted by window.close() (PatientMatchController.java:123 sendRedirect for a fetch caller)');
+    if (chartGateAborted) problems.push('the match answers with a redirect to oscarMDS/ViewOpenEChart that the popup\'s fetch() follows, so the chart-gate page is requested and then aborted by window.close() (LabPatientController#match redirects a caller that does not accept JSON)');
     h.assert(problems.length === 0, problems.join('; '));
   });
 }

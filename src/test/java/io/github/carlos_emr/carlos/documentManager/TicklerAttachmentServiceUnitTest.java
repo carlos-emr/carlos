@@ -179,6 +179,35 @@ class TicklerAttachmentServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
+    @DisplayName("createWithAttachments")
+    class CreateWithAttachments {
+
+        @Test
+        @DisplayName("should store the tickler before its attachment, which needs its number")
+        void shouldStoreTicklerFirst_whenItHasAnAttachment() {
+            documentOwnedBy(11, DEMOGRAPHIC_NO);
+
+            service.createWithAttachments(loggedInInfo, tickler, submission(DocumentType.DOC, "11"));
+
+            var order = org.mockito.Mockito.inOrder(ticklerDao, ticklerDocsDao);
+            order.verify(ticklerDao).persist(tickler);
+            order.verify(ticklerDocsDao).persist(any(TicklerDocs.class));
+        }
+
+        /** The exception takes the tickler with it: {@code TicklerWithAttachmentIntegrationTest} shows that in a database. */
+        @Test
+        @DisplayName("should let a refused attachment through to the transaction")
+        void shouldFail_whenAttachmentIsRefused() {
+            documentOwnedBy(11, DEMOGRAPHIC_NO + 1);
+
+            assertThatThrownBy(() -> service.createWithAttachments(loggedInInfo, tickler, submission(DocumentType.DOC, "11")))
+                    .isInstanceOf(SecurityException.class);
+
+            verify(ticklerDocsDao, never()).persist(any());
+        }
+    }
+
+    @Nested
     @DisplayName("syncAttachments")
     class SyncAttachments {
 

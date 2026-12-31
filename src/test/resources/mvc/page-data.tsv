@@ -118,6 +118,7 @@ io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSelectMeasur
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSetupAddMeasurementGroupController	groupName:String styleSheet:String	-
 io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctSetupEditMeasurementGroupController	groupName:String	-
 io.github.carlos_emr.carlos.fax.action.FaxController	comments:String copyToRecipients:String[] coverpage:String demographicNo:Integer faxFilePath:String letterheadFax:String recipient:String recipientFaxNumber:String senderFaxNumber:String transactionId:Integer transactionType:String	-
+io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController	term:String	-
 io.github.carlos_emr.carlos.fax.admin.ManageFaxesController	comments:String copyToRecipients:String[] coverpage:String demographicNo:Integer faxFilePath:String letterheadFax:String recipient:String recipientFaxNumber:String senderFaxNumber:String transactionId:Integer transactionType:String	-
 io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController	forward:String groupName:String selectedAddTypes:String[] selectedDeleteTypes:String[]	-
 io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController	form.allergiesString:String form.confirm:boolean form.demographicNo:String form.familyDrContactId:String form.familyDrFax:String form.familyDrName:String form.familyDrPhone:String form.formId:String form.note:String form.reviewToken:String	-
@@ -148,6 +149,7 @@ io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController	pageNo
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController	addUploadFile:MultipartFile fileName:String resourceType:String	-
 io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController	magneticStripe:String	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController	demographicNo:String limit:Integer patientLastName:String	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController	demographicNo:Integer limit:Integer patientLastName:String	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController	blockType:String consentBasis:String decision:String dropped:Integer ending:String error:String[] reason:String status:String success:String[] transactionLogId:Long transport:String utility:String[]	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisQueryController	abnormalFlag:String birthDate:String consentBasis:String consentOverride:boolean consentReason:String dateAxis:String emergencyRisk:String endDate:String hin:String placerGroupAuthority:String placerGroupNumber:String profile:String requestCodes:String resultCodes:String sdmFirstName:String sdmLastName:String startDate:String status:String transport:String	-
 io.github.carlos_emr.carlos.integration.olis.web.OlisReportController	labNo:Integer overrideApplied:boolean patientConfirmed:boolean reportIndex:Integer resultHandle:String	-
@@ -170,6 +172,18 @@ io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController	clientId
 io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
 io.github.carlos_emr.carlos.login.UploadLoginTextController	foreverFrom:String importFile:MultipartFile validDurationNumber:String validDurationPeriod:String validForever:String	-
 io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String labType:String multiID:String segmentID:Integer status:String	-
+io.github.carlos_emr.carlos.lab.ca.all.pageUtil.EmbeddedLabDocumentController	group:String labNo:String legacy:String segment:String	-
+io.github.carlos_emr.carlos.lab.ca.all.pageUtil.SignedLabUploadController	importFile:MultipartFile key:String service:String signature:String use_http_response_code:String	-
+io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.PathNetLabUploadController	importFile:MultipartFile	-
+io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.CmlLabUploadController	importFile:MultipartFile key:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabDisplayController	all:String multiID:String segmentID:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController	id:String submission:String	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabPatientController	assignmentRevision:String demographicNo:int labNo:Integer labType:String name:String reason:String segmentID:Integer	-
+io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController	demo:String demographicNo:String demographic_no:String	-
+io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
+io.github.carlos_emr.carlos.login.UploadLoginTextController	foreverFrom:String importFile:MultipartFile validDurationNumber:String validDurationPeriod:String validForever:String	-
+io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController	demoId:int demoName:String docLabId:String docLabType:String document:String queueID:String	-
+io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String demographicNo:String labType:String multiID:String name:String segmentID:String status:String	-
 io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	group:int groupName:String member:String parentId:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographic_no:String isPreview:boolean item:String[] previewItem:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgCreateMessageController	attachmentKey:String demographic_no:String message:String provider:String[] subject:String	-
