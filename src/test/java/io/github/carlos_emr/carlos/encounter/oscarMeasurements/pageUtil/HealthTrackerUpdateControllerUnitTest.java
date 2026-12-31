@@ -22,23 +22,19 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
+import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerMeasurementPersister.ValidationFailure;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionResult;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.healthtracker.HealthTrackerSubmissionService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +44,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -56,20 +51,17 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Unit tests for {@link HealthTrackerUpdateController}.
@@ -86,56 +78,57 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("measurement")
 class HealthTrackerUpdateControllerUnitTest {
 
+    private static final String PROVIDER = "999998";
+    private static final String TRACKER = "/WEB-INF/jsp/encounter/oscarMeasurements/HealthTracker.jsp";
+
+    private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+    private final FlowSheetCustomizationDao flowSheetCustomizationDao = mock(FlowSheetCustomizationDao.class);
+    private final HealthTrackerSubmissionService submissionService = mock(HealthTrackerSubmissionService.class);
+    private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
+    private final EctProgramManager programs = mock(EctProgramManager.class);
+    private final MeasurementTemplateFlowSheetConfig flowSheetConfig = mock(MeasurementTemplateFlowSheetConfig.class);
+    private MockedStatic<MeasurementTemplateFlowSheetConfig> flowSheetConfigStatic;
+    private MockedStatic<EctProgram> ectProgram;
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<LoggedInInfo> loggedInInfo;
-    private MockedStatic<MeasurementTemplateFlowSheetConfig> flowSheetConfigStatic;
-    private MeasurementTemplateFlowSheetConfig flowSheetConfig;
-    private MockedConstruction<EctProgram> ectProgram;
-
-    private SecurityInfoManager securityInfoManager;
-    private FlowSheetCustomizationDao flowSheetCustomizationDao;
-    private HealthTrackerSubmissionService submissionService;
-    private OscarAppointmentDao appointmentDao;
-    private HealthTrackerUpdateController action;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        request.setContextPath("/carlos");
-        response = new MockHttpServletResponse();
-
-        loggedInInfo = mockStatic(LoggedInInfo.class);
-        loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mock(LoggedInInfo.class));
-
         // The flowsheet registry is a Spring-populated singleton; stubbing the
         // accessor keeps this a unit test and lets each case choose whether the
         // requested template resolves.
-        flowSheetConfig = mock(MeasurementTemplateFlowSheetConfig.class);
         flowSheetConfigStatic = mockStatic(MeasurementTemplateFlowSheetConfig.class);
         flowSheetConfigStatic.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowSheetConfig);
-
-        // EctProgram resolves the CAISI program from the servlet context's Spring
-        // context, which a unit test has no way to supply; stub the lookup so the
-        // note's program_no is a fixed value instead of an NPE.
-        ectProgram = mockConstruction(EctProgram.class,
-                (mockProgram, context) -> when(mockProgram.getProgram(nullable(String.class))).thenReturn("10"));
-
-        securityInfoManager = mock(SecurityInfoManager.class);
-        flowSheetCustomizationDao = mock(FlowSheetCustomizationDao.class);
-        submissionService = mock(HealthTrackerSubmissionService.class);
-        appointmentDao = mock(OscarAppointmentDao.class);
-
-        action = new HealthTrackerUpdateController(securityInfoManager, flowSheetCustomizationDao, submissionService,
-                appointmentDao);
+        ectProgram = mockStatic(EctProgram.class);
+        ectProgram.when(() -> EctProgram.programFor(programs, PROVIDER)).thenReturn("10");
+        pages = PageServletFixture.with(securityInfoManager, HealthTrackerUpdateController.class,
+                () -> new HealthTrackerUpdateController(securityInfoManager, flowSheetCustomizationDao,
+                        submissionService, appointmentDao, programs));
+        request = pages.signedIn("POST", "/encounter/oscarMeasurements/HealthTrackerUpdate");
+        request.addParameter("demographic_no", "111");
+        grantPrivilege(true);
     }
 
     @AfterEach
     void tearDown() {
-        loggedInInfo.close();
+        pages.close();
         flowSheetConfigStatic.close();
         ectProgram.close();
+    }
+
+    private void save() throws Exception {
+        response = pages.send(request);
+    }
+
+    private void assertRefused(int status) throws Exception {
+        save();
+        assertThat(response.getStatus()).isEqualTo(status);
+        verifyNoInteractions(submissionService);
+    }
+
+    private void assertSavedTo(int appointmentNo) {
+        verify(submissionService).submit(any(), any(), eq(111), any(), eq(appointmentNo), eq("10"), anyString());
     }
 
     @ParameterizedTest
@@ -143,110 +136,75 @@ class HealthTrackerUpdateControllerUnitTest {
     @DisplayName("should reject unsafe methods with 405 before any save work happens")
     void shouldReject_whenMethodIsNotPost(String method) throws Exception {
         request.setMethod(method);
-        request.addParameter("demographic_no", "111");
         request.addParameter("template", "tracker");
+        clearInvocations(securityInfoManager);
 
-        DeclaredMethods.refuse(action, "execute", request, response);
+        assertRefused(405);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(securityInfoManager, flowSheetCustomizationDao, submissionService);
+        verifyNoInteractions(securityInfoManager, flowSheetCustomizationDao);
     }
 
     @Test
-    @DisplayName("should throw when the provider lacks measurement write access")
-    void shouldThrowSecurityException_whenMeasurementWriteMissing() {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "111");
+    @DisplayName("should answer 403 when the provider lacks measurement write access")
+    void shouldAnswer403_whenMeasurementWriteMissing() throws Exception {
         request.addParameter("template", "tracker");
         grantPrivilege(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_measurement)");
+        assertRefused(403);
 
-        verifyNoInteractions(flowSheetCustomizationDao, submissionService);
+        verifyNoInteractions(flowSheetCustomizationDao);
     }
 
     @Test
-    @DisplayName("should throw when the provider may not open that patient's record")
-    void shouldThrowSecurityException_whenPatientRecordNotAccessible() {
+    @DisplayName("should answer 403 when the provider may not open that patient's record")
+    void shouldAnswer403_whenPatientRecordNotAccessible() throws Exception {
         // Chart-wide _measurement w is held; this patient's chart is locked to the
         // role. The demographic number is submitted, so without this check a
         // hand-built POST could write measurements and a signed note into it.
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "111");
         request.addParameter("template", "tracker");
-        grantPrivilege(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
-                .thenReturn(false);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_measurement)");
+        assertRefused(403);
 
-        verifyNoInteractions(flowSheetCustomizationDao, submissionService);
+        verifyNoInteractions(flowSheetCustomizationDao);
     }
 
     @Test
-    @DisplayName("should throw when measurement write is denied for that patient")
-    void shouldThrowSecurityException_whenPatientScopedWriteMissing() {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "111");
+    @DisplayName("should answer 403 when measurement write is denied for that patient")
+    void shouldAnswer403_whenPatientScopedWriteMissing() throws Exception {
         request.addParameter("template", "tracker");
-        grantPrivilege(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), eq("111")))
-                .thenReturn(false);
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), eq("111"))).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(request, response, PageRequests.messages()))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_measurement)");
+        assertRefused(403);
 
-        verifyNoInteractions(flowSheetCustomizationDao, submissionService);
+        verifyNoInteractions(flowSheetCustomizationDao);
     }
 
     @Test
     @DisplayName("should answer 400 when demographic_no is not a positive number")
     void shouldReturnBadRequest_whenDemographicNoNotPositive() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "0");
+        request.setParameter("demographic_no", "0");
         request.addParameter("template", "tracker");
-        grantPrivilege(true);
 
-        String result = action.execute(request, response, PageRequests.messages());
+        assertRefused(400);
 
-        assertThat(result).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verifyNoInteractions(flowSheetCustomizationDao, submissionService);
+        verifyNoInteractions(flowSheetCustomizationDao);
     }
 
     @Test
     @DisplayName("should answer 400 when demographic_no is not a number")
     void shouldReturnBadRequest_whenDemographicNoNotNumeric() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "not-a-number");
+        request.setParameter("demographic_no", "not-a-number");
         request.addParameter("template", "tracker");
-        grantPrivilege(true);
 
-        String result = action.execute(request, response, PageRequests.messages());
-
-        assertThat(result).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verifyNoInteractions(submissionService);
+        assertRefused(400);
     }
 
     @Test
     @DisplayName("should answer 404 when the request names no template")
     void shouldReturnNotFound_whenTemplateMissing() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "111");
-        grantPrivilege(true);
-
-        String result = action.execute(request, response, PageRequests.messages());
-
-        assertThat(result).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-        verifyNoInteractions(submissionService);
+        assertRefused(404);
     }
 
     @Test
@@ -254,17 +212,16 @@ class HealthTrackerUpdateControllerUnitTest {
     void shouldReturnFailure_whenSubmissionRejectsValues() throws Exception {
         givenTrackerFlowsheet();
         request.addParameter("template", "tracker");
-        when(submissionService.submit(any(), any(), anyInt(), any(LoggedInInfo.class), anyInt(),
-                nullable(String.class), anyString()))
+        when(submissionService.submit(any(), any(), anyInt(), any(), anyInt(), any(), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(
                         1,
                         List.of("Weight (kg): 9999"),
                         List.of(new ValidationFailure("errors.range", List.of("Weight (kg)", "0.0", "500.0"))),
                         ""));
 
-        String result = action.execute(request, response, PageRequests.messages());
+        save();
 
-        assertThat(result).isEqualTo("failure");
+        assertThat(response.getForwardedUrl()).isEqualTo(TRACKER);
         assertThat(String.valueOf(request.getAttribute("testOutput")))
                 .contains("Weight (kg): 9999")
                 .contains("Weight (kg) is not in the range 0.0 through 500.0")
@@ -280,9 +237,8 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("ycoord", "480");
         givenCleanSubmission();
 
-        String result = action.execute(request, response, PageRequests.messages());
+        save();
 
-        assertThat(result).isEqualTo("none");
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/encounter/oscarMeasurements/ViewHealthTracker"
                         + "?demographic_no=111&appointmentNo=0&template=tracker&ycoord=480");
@@ -296,7 +252,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("ycoord", "javascript:alert(1)");
         givenCleanSubmission();
 
-        action.execute(request, response, PageRequests.messages());
+        save();
 
         assertThat(response.getRedirectedUrl())
                 .isEqualTo("/carlos/encounter/oscarMeasurements/ViewHealthTracker"
@@ -307,11 +263,13 @@ class HealthTrackerUpdateControllerUnitTest {
     void shouldShowWarning_whenMeasurementsSaveButNoteFails() throws Exception {
         givenTrackerFlowsheet();
         request.addParameter("template", "tracker");
-        when(submissionService.submit(any(), any(), anyInt(), any(LoggedInInfo.class), anyInt(),
-                nullable(String.class), anyString()))
+        when(submissionService.submit(any(), any(), anyInt(), any(), anyInt(), any(), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(1, List.of(),
                         List.of(new ValidationFailure("oscarEncounter.healthTracker.noteSaveFailed", List.of())), ""));
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("failure");
+
+        save();
+
+        assertThat(response.getForwardedUrl()).isEqualTo(TRACKER);
         assertThat(request.getAttribute("testOutput")).isEqualTo("The measurements were saved, but the progress note "
                 + "could not be confirmed. Check the chart before adding the note manually. "
                 + "Do not submit the measurements again.");
@@ -328,10 +286,9 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "501");
         when(appointmentDao.find(501)).thenReturn(appointment(501, 111));
 
-        action.execute(request, response, PageRequests.messages());
+        save();
 
-        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
-                nullable(String.class), anyString());
+        assertSavedTo(501);
     }
 
     @ParameterizedTest
@@ -348,11 +305,10 @@ class HealthTrackerUpdateControllerUnitTest {
         original.setStatus(status);
         when(appointmentDao.find(501)).thenReturn(original);
 
-        action.execute(request, response, PageRequests.messages());
+        save();
 
         assertThat(response.getRedirectedUrl()).endsWith("?demographic_no=111&appointmentNo=501&template=tracker");
-        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(501),
-                nullable(String.class), anyString());
+        assertSavedTo(501);
     }
 
     @Test
@@ -366,10 +322,9 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("222"), "502");
         request.getSession().setAttribute("cur_appointment_no", "502");
 
-        action.execute(request, response, PageRequests.messages());
+        save();
 
-        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
-                nullable(String.class), anyString());
+        assertSavedTo(0);
         verifyNoInteractions(appointmentDao);
     }
 
@@ -382,10 +337,9 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "503");
         when(appointmentDao.find(503)).thenReturn(appointment(503, 222));
 
-        action.execute(request, response, PageRequests.messages());
+        save();
 
-        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
-                nullable(String.class), anyString());
+        assertSavedTo(0);
         verifyNoInteractions(appointmentDao);
     }
 
@@ -397,10 +351,9 @@ class HealthTrackerUpdateControllerUnitTest {
         request.getSession().setAttribute(ChartSessionKeys.currentAppointment("111"), "503");
         givenCleanSubmission();
 
-        action.execute(request, response, PageRequests.messages());
+        save();
 
-        verify(submissionService).submit(any(), any(), eq(111), any(LoggedInInfo.class), eq(0),
-                nullable(String.class), anyString());
+        assertSavedTo(0);
         verifyNoInteractions(appointmentDao);
     }
 
@@ -411,10 +364,9 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         request.addParameter("appointmentNo", value);
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+        assertRefused(400);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verifyNoInteractions(appointmentDao, submissionService);
+        verifyNoInteractions(appointmentDao);
     }
 
     @Test
@@ -423,10 +375,9 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         request.addParameter("appointmentNo", "501", "502");
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+        assertRefused(400);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
-        verifyNoInteractions(appointmentDao, submissionService);
+        verifyNoInteractions(appointmentDao);
     }
 
     @Test
@@ -436,10 +387,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("appointmentNo", "503");
         when(appointmentDao.find(503)).thenReturn(appointment(503, 222));
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        verifyNoInteractions(submissionService);
+        assertRefused(409);
     }
 
     @ParameterizedTest
@@ -455,10 +403,7 @@ class HealthTrackerUpdateControllerUnitTest {
         request.addParameter("template", "tracker");
         request.addParameter("appointmentNo", "504");
 
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
-
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        verifyNoInteractions(submissionService);
+        assertRefused(409);
     }
 
     private static Appointment appointment(int id, int demographicNo) {
@@ -469,8 +414,7 @@ class HealthTrackerUpdateControllerUnitTest {
     }
 
     private void givenCleanSubmission() {
-        when(submissionService.submit(any(), any(), anyInt(), any(LoggedInInfo.class), anyInt(),
-                nullable(String.class), anyString()))
+        when(submissionService.submit(any(), any(), anyInt(), any(), anyInt(), any(), anyString()))
                 .thenReturn(new HealthTrackerSubmissionResult(2, List.of(), List.of(), ""));
     }
 
@@ -479,31 +423,22 @@ class HealthTrackerUpdateControllerUnitTest {
      * as far as the submission service.
      */
     private void givenTrackerFlowsheet() {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "111");
-        grantPrivilege(true);
-        when(flowSheetCustomizationDao.getFlowSheetCustomizations(anyString(), nullable(String.class), anyInt()))
+        MeasurementFlowSheet flowSheet = mock(MeasurementFlowSheet.class);
+        when(flowSheetCustomizationDao.getFlowSheetCustomizations(anyString(), anyString(), anyInt()))
                 .thenReturn(List.of());
-        when(flowSheetConfig.getFlowSheet(anyString(), nullable(String.class), anyInt(), any(List.class)))
-                .thenReturn(mock(MeasurementFlowSheet.class));
+        when(flowSheetConfig.getFlowSheet(anyString(), anyString(), anyInt(), any()))
+                .thenReturn(flowSheet);
     }
 
     @Test
     @DisplayName("should answer 404 when the named flowsheet does not exist")
     void shouldReturnNotFound_whenFlowsheetUnknown() throws Exception {
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "111");
         request.addParameter("template", "no-such-flowsheet");
-        grantPrivilege(true);
-        when(flowSheetCustomizationDao.getFlowSheetCustomizations(anyString(), nullable(String.class), anyInt()))
+        when(flowSheetCustomizationDao.getFlowSheetCustomizations(anyString(), anyString(), anyInt()))
                 .thenReturn(List.of());
-        when(flowSheetConfig.getFlowSheet(anyString(), nullable(String.class), anyInt(), any(List.class))).thenReturn(null);
+        when(flowSheetConfig.getFlowSheet(anyString(), anyString(), anyInt(), any())).thenReturn(null);
 
-        String result = action.execute(request, response, PageRequests.messages());
-
-        assertThat(result).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-        verifyNoInteractions(submissionService);
+        assertRefused(404);
     }
 
     /**
@@ -511,20 +446,7 @@ class HealthTrackerUpdateControllerUnitTest {
      * patient-scoped one the action applies once it knows which patient is named.
      */
     private void grantPrivilege(boolean granted) {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(),
-                nullable(String.class))).thenReturn(granted);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt()))
-                .thenReturn(granted);
-    }
-
-    @Test
-    void shouldUseTheApplicationSecurityService_forTheDefaultSubmissionService() {
-        try (var spring = mockStatic(io.github.carlos_emr.carlos.utility.SpringUtils.class)) {
-            spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(SecurityInfoManager.class))
-                    .thenReturn(securityInfoManager);
-            var wired = newController(HealthTrackerUpdateController.class);
-            var service = org.springframework.test.util.ReflectionTestUtils.getField(wired, "submissionService");
-            assertThat(org.springframework.test.util.ReflectionTestUtils.getField(service, "security")).isSameAs(securityInfoManager);
-        }
+        when(securityInfoManager.hasPrivilege(any(), eq("_measurement"), eq("w"), nullable(String.class))).thenReturn(granted);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(granted);
     }
 }

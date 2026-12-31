@@ -203,7 +203,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController", "_admin.smart", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController", "_admin.smart", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController", "_con", "w"),
                 // Fetching hospital reports asks the HRM server and stores what is new. The hrm package
                 // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                 Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController", "_hrm", "r"),
@@ -459,13 +458,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
                 // --- clinical measurements / flowsheets ---
-                // Health Tracker save endpoint. Unconditional: it rejects non-POST before
-                // it looks at any parameter, so the restored tracker page cannot be made
-                // to write measurements from a link or an image tag.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.HealthTrackerUpdateController",
-                        "_measurement",
-                        "w"),
                 // Customize Measurements writes (issue #3335). Every one is the target of a POST
                 // form
                 // and 405s any other method before its privilege check and before any DAO use; the
@@ -1159,7 +1151,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.ViewCdsExportController",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportStatusController",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportReportController",
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.FormExistsController",
                     // Read-scope gates — permit GET, only 405 truly unsupported methods.
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentController",
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentWriteController",
@@ -1269,7 +1260,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; its legacy form

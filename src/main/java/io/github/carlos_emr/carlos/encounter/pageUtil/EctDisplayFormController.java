@@ -56,7 +56,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.sql.Timestamp;
-import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import org.springframework.stereotype.Controller;
 
@@ -105,9 +104,9 @@ public class EctDisplayFormController extends EctDisplayController {
                 String BGCOLOUR = request.getParameter("hC");
                 String appointment = appointmentNo != null ? "&appointmentNo=" + appointmentNo : "";
                 for (HistoryEntry form : forms.started()) {
-                    String edited = edited(form);
+                    String edited = StartedFormWindow.edited(form);
                     // The item opens the newest record, also one that is saved after this list was drawn.
-                    String url = popup(NavBarDisplayDAO.popupWindowHash(form.label() + bean.demographicNo + edited) + "started",
+                    String url = popup(StartedFormWindow.name(form, bean.demographicNo),
                             request.getContextPath() + form.latestUrl() + appointment);
                     Dao.addAutoCompleteItem(StringUtils.maxLenString(form.label(), MAX_LEN_KEY, CROP_LEN_KEY, ELLIPSES) + "(" + edited + ")",
                             url, BGCOLOUR);
@@ -160,11 +159,6 @@ public class EctDisplayFormController extends EctDisplayController {
 
             return true;
         }
-    }
-
-    /** Edit time as the window names of this list have it, see {@link FormExistsController}. */
-    static String edited(HistoryEntry form) {
-        return form.edited() == null ? "" : form.edited().format(DateTimeFormatter.ofPattern(EctFormData.DATETIME_FORMAT));
     }
 
     /** The history service URL-encodes its addresses, so they have no quotes. The search box reads this text without a JavaScript parser. */

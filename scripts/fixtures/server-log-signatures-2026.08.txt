@@ -54,7 +54,7 @@ ERROR pageUtil.InsideLabUploadController (InsideLabUploadController.java:205) @H
 ERROR pageUtil.FrmXmlUploadController (FrmXmlUploadController.java:201)
 ERROR pageUtil.FrmFormRHPreventionController (FrmFormRHPreventionController.java:134) @FrmFormRHPreventionController.lambda$execute$0 :: java.lang.IllegalStateException java.sql.SQLException
 ERROR pageUtil.DownloadPatientLettersController (DownloadPatientLettersController.java:94) @ManageLetters.getReportData :: java.lang.NumberFormatException
-ERROR pageUtil.CpsoSearchController (CpsoSearchController.java:108) @CpsoSearchController.callCpsoApi :: javax.net.ssl.SSLHandshakeException sun.security.validator.ValidatorException sun.security.provider.certpath.SunCertPathBuilderException
+ERROR pageUtil.CpsoSearchController (CpsoSearchController.java:108) @CpsoPhysicianLoader.findByName :: javax.net.ssl.SSLHandshakeException sun.security.validator.ValidatorException sun.security.provider.certpath.SunCertPathBuilderException
 ERROR managers.EmailManager (EmailManager.java:144) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException java.net.ConnectException org.springframework.mail.MailSendException org.eclipse.angus.mail.util.MailConnectException
 ERROR managers.ConsultationSignatureService (ConsultationSignatureService.java:143)
 ERROR healthtracker.HealthTrackerSubmissionService (HealthTrackerSubmissionService.java:162)

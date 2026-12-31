@@ -361,6 +361,8 @@ Dnew-chart-31. The consultation directory. A second click on "Add", or a reload 
 
 Dnew-chart-32. The window that chooses the patients of a group note shows the error page when it is refused. It was an empty window. The status is the same: 400 for a number that names nothing, 403 without the right to write in the chart or in the chart of a recipient, 409 when the editor has gone on to another note. `GroupNoteSelectControllerUnitTest`.
 
+Dnew-chart-33. Printing the whole chart sends nothing before the PDF is complete and its line is in the log. A print that fails, or one that cannot be logged, shows the error page. The browser was given a broken download before. A note whose issue is missing in the list of issues no longer stops the print, and an unknown patient is answered with 404. The CPSO search answers "not available" when the register sends something that is not JSON. (`ChartPrintReadAccessUnitTest`, `CpsoSearchControllerUnitTest`)
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

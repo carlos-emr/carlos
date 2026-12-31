@@ -242,11 +242,9 @@ flowsheet admin pages find their way back to it:
 | `HealthTrackerNoteComposerUnitTest` | opt-in note content and the empty-note case |
 | `HealthTrackerSubmissionServiceUnitTest` | partial success, note filing, role fallback |
 | `HealthTrackerFlowsheetDefinitionUnitTest` | flowsheet identity, absence of triggers/items, DRL compiles |
-| `MutatorActionGetRejectionContractUnitTest` | `HealthTrackerUpdateController` registered as an unconditional mutator |
 
 ```bash
 mvn test -Dtest='HealthTracker*'
-mvn test -Dtest=MutatorActionGetRejectionContractUnitTest
 ```
 
 The JSP itself is not covered by the default build: `jspc-maven-plugin` excludes

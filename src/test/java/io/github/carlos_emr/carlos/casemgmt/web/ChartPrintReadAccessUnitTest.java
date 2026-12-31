@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.dao.CaisiAccessTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
+import io.github.carlos_emr.carlos.encounter.pageUtil.InvalidPatientException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
@@ -88,6 +89,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockFilterConfig;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -169,7 +171,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefusePdfBeforeWritingBytes_whenStructuredChartCannotBeProjected() throws Exception {
         org.mockito.Mockito.doThrow(new io.github.carlos_emr.carlos.commn.model.CdsLegacyProjectionException())
                 .when(projections).requireWholeChartSupported(101);
-        fullChart.print(request, response);
+        printFullChart();
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("cannot represent");
         assertThat(response.getContentType()).startsWith("text/plain");
@@ -500,7 +502,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldReturnNotFoundBeforePdfHeaders_whenPatientIsAbsent() throws Exception {
-        fullChart.print(request, response);
+        printFullChart();
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -548,7 +550,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         patient.setDemographicNo(101);
         when(demographics.getClientByDemographicNo(101)).thenReturn(patient);
         try (var renderer = mockConstruction(OscarChartPrinter.class)) {
-            fullChart.print(request, response);
+            printFullChart();
             assertThat(renderer.constructed()).hasSize(1);
             verify(renderer.constructed().getFirst()).setDemographic(patient);
             verify(renderer.constructed().getFirst()).printMasterRecord();
@@ -557,7 +559,32 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verify(demographics).getClientByDemographicNo(101);
         verify(demographics, never()).getClientByDemographicNo(202);
         verify(notes).getMostRecentNotes(101);
-        assertThat(response.getHeader("Content-Disposition")).contains("101.pdf");
+        assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"101.pdf\"");
+        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        logActionMock.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(login, "print echart", "101"));
+    }
+
+    /** Half a chart, or one that no log knows, must not reach the user. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSendNothing_whenTheFullPdfOrItsLogEntryFails(boolean pdf) {
+        ownDemographic();
+        if (!pdf) {
+            logActionMock.when(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(login, "print echart", "101"))
+                    .thenThrow(new IllegalStateException("log unavailable"));
+        }
+        try (var renderer = mockConstruction(OscarChartPrinter.class, (mock, construction) -> {
+            ((OutputStream) construction.arguments().get(1)).write(new byte[]{'%', 'P', 'D', 'F'});
+            if (pdf) {
+                doThrow(new IllegalStateException("cannot print")).when(mock).printRx("101");
+            }
+        })) {
+            assertThatThrownBy(this::printFullChart).isInstanceOf(IllegalStateException.class);
+            verify(renderer.constructed().getFirst()).close();
+        }
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(response.getContentType()).isNull();
+        assertThat(response.getHeader("Content-Disposition")).isNull();
     }
 
     static Stream<Arguments> invalidPrintContexts() {
@@ -582,18 +609,6 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentType()).isNull();
         assertThat(response.getHeader("Content-Disposition")).isNull();
         logActionMock.verifyNoInteractions();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"forged", "ambiguous", "foreign", "blank"})
-    void shouldRefuseInvalidContext_beforeStandaloneCppReadsOrRendering(String invalid) {
-        invalidContext(invalid);
-        OscarChartPrinter printer = mock(OscarChartPrinter.class);
-        assertThatThrownBy(() -> fullChart.printCppItem(request, printer, "Medical History", "MedHistory", 101))
-                .isInstanceOf(SecurityException.class);
-        verifyNoInteractions(manager, notes, demographics, allergies, printer);
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(response.getContentType()).isNull();
     }
 
     @Test
@@ -724,7 +739,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                  // A second same-patient chart changes compatibility state after capture.
                  rememberOtherWindow("101", "8");
              })) {
-            fullChart.print(request, response);
+            printFullChart();
             OscarChartPrinter printer = renderer.constructed().getFirst();
             verify(printer).printNotes(List.of(visible), true);
             for (String header : List.of("Social History", "Medical History", "Ongoing Concerns", "Reminders",
@@ -742,9 +757,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(200);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"full", "cpp"})
-    void shouldApplyTheAuthenticatedDefaultBeforeRendering_whenFullChartContextIsAbsent(String mode) throws Exception {
+    @Test
+    void shouldApplyTheAuthenticatedDefaultBeforeRendering_whenFullChartContextIsAbsent() throws Exception {
         when(defaultPrograms.getProgramBeans("4249", null)).thenReturn(List.of(new LabelValueBean("FAKE restricted", "7")));
         when(defaultPrograms.getDefaultProgramId("4249")).thenReturn(7);
         request.setParameter("programId", "0");
@@ -761,23 +775,14 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(notes.findNotesByDemographicAndIssueCode(eq(101), any(String[].class)))
                 .thenReturn(List.of(visibleCpp, hiddenCpp));
         ownDemographic();
-        try (RealVisibility policy = new RealVisibility("same-role")) {
-            if ("full".equals(mode)) {
-                try (var renderer = mockConstruction(OscarChartPrinter.class, (mock, construction) ->
-                        rememberOtherWindow("101", "8"))) {
-                    fullChart.print(request, response);
-                    OscarChartPrinter printer = renderer.constructed().getFirst();
-                    verify(printer).printNotes(List.of(visible), true);
-                    verify(printer, times(7)).printCPPItem(anyString(), eq(List.of(visibleCpp)));
-                    verify(manager, times(8)).filterNotes(eq(login), eq("4249"), anyCollection(), eq("7"));
-                }
-            } else {
-                OscarChartPrinter printer = mock(OscarChartPrinter.class);
-                fullChart.printCppItem(request, printer, "Medical History", "MedHistory", 101);
-                verify(printer).printCPPItem("Medical History", List.of(visibleCpp));
-                verify(manager).filterNotes(eq(login), eq("4249"), anyCollection(), eq("7"));
-                assertThat(ChartProgramContext.resolve(request)).isNull();
-            }
+        try (RealVisibility policy = new RealVisibility("same-role");
+             var renderer = mockConstruction(OscarChartPrinter.class, (mock, construction) ->
+                     rememberOtherWindow("101", "8"))) {
+            printFullChart();
+            OscarChartPrinter printer = renderer.constructed().getFirst();
+            verify(printer).printNotes(List.of(visible), true);
+            verify(printer, times(7)).printCPPItem(anyString(), eq(List.of(visibleCpp)));
+            verify(manager, times(8)).filterNotes(eq(login), eq("4249"), anyCollection(), eq("7"));
         }
         assertThat(ChartProgramContext.token(request)).isNull();
     }
@@ -800,7 +805,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         try (var contexts = mockStatic(ChartProgramContext.class, CALLS_REAL_METHODS);
              var renderer = mockConstruction(OscarChartPrinter.class, (mock, construction) ->
                      rememberOtherWindow("101", "8"))) {
-            fullChart.print(request, response);
+            printFullChart();
             OscarChartPrinter printer = renderer.constructed().getFirst();
             verify(printer).printNotes(all, true);
             verify(printer, times(7)).printCPPItem(anyString(), eq(all));
@@ -913,11 +918,23 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "101");
     }
 
+    /** The servlet answers a refused patient or an absent chart with the status that the exception names. */
+    private void printFullChart() throws Exception {
+        try {
+            fullChart.print(request, LoggedInInfo.getLoggedInInfoFromSession(request), response);
+        } catch (InvalidPatientException | ResponseStatusException refused) {
+            response.setStatus(refused.getStatusCode().value());
+        }
+    }
+
     private String read(String operation) throws Exception {
         return switch (operation) {
             case "selectedPdf" -> entry.print(request, response);
             case "html" -> entry.displayNotes(request, response);
-            case "fullPdf" -> fullChart.print(request, response);
+            case "fullPdf" -> {
+                printFullChart();
+                yield null;
+            }
             default -> throw new IllegalArgumentException(operation);
         };
     }
