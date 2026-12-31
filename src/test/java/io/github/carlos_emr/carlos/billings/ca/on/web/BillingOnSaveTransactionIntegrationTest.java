@@ -4,9 +4,9 @@ package io.github.carlos_emr.carlos.billings.ca.on.web;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingClaimSubmissionService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -30,7 +30,7 @@ import static org.mockito.Mockito.*;
 @Tag("integration") @Tag("billing")
 class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
     @ParameterizedTest
-    @ValueSource(strings={"appointment-exception","appointment-false","cleanup-exception","cleanup-refused"})
+    @ValueSource(strings={"appointment-exception","appointment-false","cleanup-exception","cleanup-refused","wrong-patient"})
     void shouldRollbackWholeOperationAndAllowOneSuccessfulRetry_afterDependentWriteFailure(String failure) {
         var dataSource=new JdbcDataSource();dataSource.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";DB_CLOSE_DELAY=-1");
         var jdbc=new JdbcTemplate(dataSource);
@@ -45,6 +45,8 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         var request=new MockHttpServletRequest("POST","/billing/CA/ON/billingONSave");
         var response=new MockHttpServletResponse();var user=mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(user, "_billing", "w", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(user, 101)).thenReturn(true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),user);
         request.setParameter("demographic_no","101");request.setParameter("billingAction","SAVE");
         request.setParameter("xml_billtype","HCP");request.setParameter("appointment_no","880");
@@ -66,16 +68,24 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             }
             return true;
         });
-        when(bills.find(9)).thenAnswer(call->{var bill=new Billing();bill.setStatus("O");return bill;});
-        doAnswer(call->{
+        var corrections = mock(BillingCorrectionRecordService.class);
+        when(corrections.unbillClaimOfPatient(9, 101, "999998")).thenAnswer(call -> {
+            boolean firstAttempt = inject.getAndSet(false);
+            if (firstAttempt && failure.equals("cleanup-refused")) {
+                return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
+            }
+            if (firstAttempt && failure.equals("wrong-patient")) {
+                return UnbillOutcome.NOT_FOUND;
+            }
             jdbc.update("update old_bill_state set state='D' where id=9");
-            if(failure.equals("cleanup-exception") && inject.getAndSet(false)) throw new IllegalStateException("Synthetic cleanup failure");
-            return null;
-        }).when(bills).merge(any());
-        if(failure.equals("cleanup-refused")) request.setParameter("billStatus_old","B");
+            if (firstAttempt && failure.equals("cleanup-exception")) {
+                throw new IllegalStateException("Synthetic cleanup failure");
+            }
+            return UnbillOutcome.DELETED;
+        });
         var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn("false");
         var action=new BillingOnSave2Action(security,mock(UserPropertyDAO.class),bills,service,
-                mock(BillingCorrectionRecordService.class),transactions);
+                corrections,transactions);
         try(var servlet=mockStatic(ServletActionContext.class);var properties=mockStatic(CarlosProperties.class)) {
             servlet.when(ServletActionContext::getRequest).thenReturn(request);
             servlet.when(ServletActionContext::getResponse).thenReturn(response);
@@ -85,12 +95,12 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isZero();
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("t");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("O");
-            request.setParameter("billStatus_old","O");
             assertThat(action.execute()).isEqualTo("success");
             assertThat(action.execute()).isEqualTo("success");
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isEqualTo(1);
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("b");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("D");
+            verifyNoInteractions(bills);
             verify(service,times(2)).saveBillingWithExtAndPayee(any(),eq(request),eq("HCP"),any());
         } finally {jdbc.execute("drop all objects");}
     }

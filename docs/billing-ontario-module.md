@@ -492,25 +492,25 @@ A `B` or `S` claim was sent to the Ministry, so it is never unbilled, deleted
 or replaced: sending the service again would bill it twice.
 `BillingStatus.isSubmittedOrSettled` is the one rule, applied to the status
 *stored* on the claim and read under a row lock, never to a status the browser
-posts (issue #4538). Its three callers:
+posts (issue #4538).
 
-- Billing History ▸ Unbill — `BillingCorrectionRecordService.unbillClaim`.
-- The schedule's "-B" link — `unbillAppointmentClaims`, which locks every claim
-  of the appointment and changes nothing if any live one is `B` or `S` (the
-  database returns an appointment's claims in no set order, so checking only
-  the last one is not enough).
-- The replace step when a corrected bill is saved
-  (`BillingDeleteWithBillNo2Action`) — `unbillClaim` on the claim the form
-  names in `billNo_old`, and only that claim. Under new Ontario billing the
-  legacy `billing` table is never searched by appointment for a claim to
-  replace: its ids are not claim ids, and appointment `0` (a bill made without
-  an appointment) matches every such legacy bill. The posted `billStatus_old`
-  is not consulted under new billing: it is only what the form was opened with.
+- Billing History ▸ Unbill posts the invoice ID and the displayed patient number.
+  Reload history pages opened before this change to include the patient number.
+- When a corrected bill is saved, `billNo_old` identifies an Ontario claim in
+  either billing mode. A missing or mismatched claim rolls back the new bill.
+- The schedule's "-B" link calls `unbillAppointmentClaims`, which locks every
+  claim of the appointment and changes nothing if any live one is `B` or `S`.
 
-`unbillClaim` also reports a claim that is already `D` (`ALREADY_DELETED`)
-under the same lock and writes nothing, so a repeated Unbill or a replace of a
-claim unbilled since the form was opened adds no second audit row; both callers
-treat it as success.
+Both paths that name a claim require billing write permission and access to
+the patient record. `BillingCorrectionRecordService.unbillClaimOfPatient`
+checks the patient under the claim lock before checking the status. A repeat
+request for that patient's deleted claim succeeds without a second audit row.
+
+Only a replacement form with no claim number, a positive appointment number
+and `isNewONbilling` off can select a legacy bill by appointment. The selected
+bill must belong to the patient on the form. The two tables allocate IDs
+independently, so looking up a claim ID in `billing` can select another
+patient's bill (issue #7950).
 
 The bill save and the schedule's "-B" unbill both lock the appointment row
 (`BillingOnLookupService.lockAppointment`, `OscarAppointmentDao.findForUpdate`)
