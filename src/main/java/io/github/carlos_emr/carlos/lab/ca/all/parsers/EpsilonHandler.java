@@ -446,11 +446,10 @@ public class EpsilonHandler extends DefaultGenericHandler {
         String result = "";
         try {
 
-            Terser terser = new Terser(msg);
             result = TextObservationValue.read(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX(), this::getString);
 
-            // format the result
-            if (result.endsWith("."))
+            // Keep sentence punctuation on narrative rows.
+            if (result.endsWith(".") && !isOBXNameWithheld(i, j))
                 result = result.substring(0, result.length() - 1);
 
         } catch (Exception e) {
@@ -485,7 +484,7 @@ public class EpsilonHandler extends DefaultGenericHandler {
 
     @Override
     public int getOBRCommentCount(int i) {
-        return commentRows.get(i).size();
+        return i < 0 || i >= commentRows.size() ? 0 : commentRows.get(i).size();
     }
 
     /**
