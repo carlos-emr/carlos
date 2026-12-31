@@ -60,6 +60,7 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -999,6 +1000,104 @@ class RxWriteScriptControllerCardCorrectionUnitTest extends CarlosUnitTestBase {
 
         saveStagedQuantity("30");
         assertThat(card.getRecordedQuantity()).isEqualTo("30");
+    }
+
+    /** The typed quantity decides the number of days, so a wrong one can put the end of the course after the year 9999. */
+    @Test
+    void shouldWarnAndSaveNothing_whenATypedQuantityLeavesTheCourseWithoutAnEndDate() throws Exception {
+        stageDailyCourse("30");
+
+        var calculated = calculate("updateQuantity", "quantity", "99999999");
+
+        assertThat(calculated.path("duration").asText()).isEqualTo("99999999");
+        assertThat(calculated.path("policyViolations")).hasSize(1);
+        assertThat(calculated.path("policyViolations").path(0).asText()).contains("9999");
+        assertCourseSaveRefused("99999999");
+    }
+
+    @Test
+    void shouldSaveNothing_whenTheQuantityThatLeavesNoEndDateArrivesWithTheSave() throws Exception {
+        stageDailyCourse("30");
+
+        assertCourseSaveRefused("99999999");
+        assertThat(card.getQuantity()).isEqualTo("30");
+    }
+
+    /** 999999 tablets are a course that ends before the year 9999 with one a day, and one that does not with less. */
+    @ParameterizedTest
+    @CsvSource({"minimum_1, 0.1", "frequency_1, Q1Week"})
+    void shouldWarnAndSaveNothing_whenAChangedDoseOrFrequencyLeavesTheCourseWithoutAnEndDate(String field, String value)
+            throws Exception {
+        stageDailyCourse("999999");
+        if (field.startsWith("minimum_")) card.setTakeMax(0.1f);
+        request.setParameter("elementId", field);
+        request.setParameter("propertyValue", value);
+        page.updateProperty(request, response);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        var payload = new ObjectMapper().readTree(response.getContentAsString());
+        assertThat(payload.path("policyViolations")).hasSize(1);
+        assertThat(payload.path("policyViolations").path(0).asText()).contains("9999");
+        assertCourseSaveRefused("999999");
+    }
+
+    /** The directions of an issued prescription are not checked again at its renewal, but its end date is a new one. */
+    @Test
+    void shouldSaveNothing_whenAnUnchangedRenewalHasNoEndDate() throws Exception {
+        stageDailyCourse("99999999");
+        card.setDrugForm("OPHTHALMIC SOLUTION");
+        card.setSpecial("1 drop OD");
+        card.markIssuedRenewal();
+
+        assertThat(StagedSigNoticeFormatter.localizedPolicyViolations(card, Locale.ENGLISH)).hasSize(2);
+        assertThat(StagedSigNoticeFormatter.initialPolicyNotice(card, Locale.ENGLISH))
+                .startsWith("The course would end after the year 9999");
+        assertCourseSaveRefused("99999999");
+    }
+
+    @Test
+    void shouldWarn_whenTheDispensedTimeLeavesTheCourseWithoutAnEndDate() {
+        stageDailyCourse("99999999");
+        card.setDuration("");
+        card.setUnitName("days");
+
+        assertThat(StagedSigNoticeFormatter.initialPolicyNotice(card, Locale.ENGLISH)).contains("9999");
+        card.setQuantity("90");
+        assertThat(StagedSigNoticeFormatter.initialPolicyNotice(card, Locale.ENGLISH)).isEmpty();
+    }
+
+    /** The page asks for the end date of such a course, and the save checks it on its own. */
+    @Test
+    void shouldNotWarn_whenTheEndDateOfAFavouriteIsAskedFor() {
+        RxPrescriptionData.Prescription favourite = mock(RxPrescriptionData.Prescription.class);
+        when(favourite.isFavoriteCourse()).thenReturn(true);
+        when(favourite.isEndBeyondCalendar()).thenReturn(true);
+
+        assertThat(StagedSigNoticeFormatter.missingEndDate(favourite, Locale.ENGLISH)).isNull();
+    }
+
+    private void stageDailyCourse(String quantity) {
+        card.setRxDate(new java.util.Date());
+        card.setSpecial("Take as directed");
+        card.setFrequencyCode("OD");
+        card.setDurationUnit("D");
+        card.setQuantity(quantity);
+        card.setDuration(quantity);
+        card.setRepeat(0);
+        request.setParameter("draftRevision", card.getDraftRevision());
+    }
+
+    private void assertCourseSaveRefused(String quantity) throws Exception {
+        response = new MockHttpServletResponse();
+        request.setParameter("draftRevision_1", card.getDraftRevision());
+        request.setParameter("calculationAck_1", Integer.toString(card.getCalculationSequence()));
+        request.setParameter("drugName_1", "SYNTHETIC DRUG");
+        request.setParameter("quantity_1", quantity);
+
+        assertThat(page.saveCards(request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getContentAsString()).contains("AMBIGUOUS_RX_DIRECTIONS", "9999");
+        verify(page.saves, never()).persistStash(any(), any(), any());
     }
 
     /** The text "null" is what a form sends for a value that is missing. It names no reason. */

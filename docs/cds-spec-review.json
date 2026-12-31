@@ -4444,7 +4444,8 @@
     "Reviewed EctDisplayRxController once more. Its handler now calls show of the base class of the boxes, which returns the page of the box itself. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
     "Reviewed SetupFormPageService after it was divided into smaller methods. The medications and allergies that it reads, the order and text of their lines and the medication line with its date precision are unchanged.",
     "Reviewed EctDisplayRxController after its annotations and the name of its method changed. What it reads of the medications and their preference dates is unchanged.",
-    "Reviewed the classes that the printed prescription leaves behind. RxPrescriptionData loses two methods without a caller: one read the notes of a prescription, the other added a print to its list of prints, which PrescriptionReprintService does under a lock on the row. RxStashSaveService loses the second way to save the open cards, which the window of a printed prescription had; the save of the prescribing page is unchanged. RxSubmittedCardsValidator and RxWriteScriptController answer a dose range that ends below its start in one form only. Doses, dates, course, quantity and repeats of the stored rows and the CDS mappings are unchanged."
+    "Reviewed the classes that the printed prescription leaves behind. RxPrescriptionData loses two methods without a caller: one read the notes of a prescription, the other added a print to its list of prints, which PrescriptionReprintService does under a lock on the row. RxStashSaveService loses the second way to save the open cards, which the window of a printed prescription had; the save of the prescribing page is unchanged. RxSubmittedCardsValidator and RxWriteScriptController answer a dose range that ends below its start in one form only. Doses, dates, course, quantity and repeats of the stored rows and the CDS mappings are unchanged.",
+    "Reviewed the message about a course without an end date. RxPrescriptionData.isEndBeyondCalendar now also answers for a course that comes from a dispensed time, such as 90 days, and RxSubmittedCardsValidator and RxWriteScriptController refuse a card whose course would end after the year 9999. Such a prescription was stored without an end date before. No stored value is computed differently, an imported prescription keeps its recorded end date, and the CDS mappings are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
@@ -4583,11 +4584,11 @@
     "src/main/java/io/github/carlos_emr/carlos/phone/adapter/CdsPhoneParser.java": "d85c5a895e010b869f08bb73590c4ebdccbb9a407ce07c7cc22f0caa53237768",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationActivity.java": "5d55dc78920be91c18804bd0f19307836fdc51c8941e3a9894a2b68efd0ca371",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/MedicationDisplay.java": "3ff2bfb59ff0ac3340fe48fc57890ac46bcc6c76d28e3a6029c00890d857e7ac",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "93ec8b5973a3e7029b2ca94883e6632efd52753f63fc40a208652d7891070193",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxPrescriptionData.java": "d0495a6e81aae0aa0be2ee3cb7993fd28f7eda76972a8886a7716e4ca8073cd1",
     "src/main/java/io/github/carlos_emr/carlos/prescript/data/UniqueMedicationList.java": "f45961aef8d37aeb7d0b48c7d2c72a260fed5f6e0f9c3976f37ded1b29470836",
     "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStashSaveService.java": "d33143622201f496c4e5a1f4640412c1291489b420b589a62b837a028b04ca5d",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java": "2763558c80d61be7254c98a7643fd66bc6713349f35540bb2bd2ce88553f3303",
-    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "bf4203c2c3d8feeaf67b8ff21a914120c56a16ff30fd5ab711f905a39e0c051e",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java": "73468a4e1b91f8ca1d99ba0915620113d9ed0f1035cdb95396c23e45e03f1132",
+    "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java": "93ceb4425b506515170511bcf04ba8e1db6e3b5f7d8e65b8c101d4b2eb840243",
     "src/main/java/io/github/carlos_emr/carlos/prescript/service/RxSavedDrugService.java": "80ec3b8289969e44e04facf8ec48c440973be45f30d8e1395f45194ebab270fc",
     "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": "4dc93785133ddc72d2099995c6484ee5403c68ef1f06074563e2296465f36784",
     "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": "c215c86cee6e3a8eb37a963e8852b651465919d58f2b59d144789bea8f8a4c6c",

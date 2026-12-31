@@ -360,12 +360,12 @@ class RxSubmittedCardsValidator {
                         String footer = PrescriptionDispensingFooter.forIssue(
                                 rx.getSpecial(), rx.isMitte(), dispenseAmount, rx.getUnitName(), rx.getRecordedRepeat(), rx.getCarriedPackageUnit());
                         if (!footer.isEmpty()) special += newline + footer;
-                        if (!isUnchangedRenewalSubmission(current, rx, special)) {
-                            String blocker = StagedSigNoticeFormatter.saveBlockerMessage(rx.getSpecial(), rx, request);
-                            if (blocker != null) {
-                                RxSaveRefusals.reportDirectionClarification(response, blocker);
-                                return null;
-                            }
+                        String blocker = isUnchangedRenewalSubmission(current, rx, special)
+                                ? StagedSigNoticeFormatter.missingEndDate(rx, StagedSigNoticeFormatter.resolveLocale(request))
+                                : StagedSigNoticeFormatter.saveBlockerMessage(rx.getSpecial(), rx, request);
+                        if (blocker != null) {
+                            RxSaveRefusals.reportDirectionClarification(response, blocker);
+                            return null;
                         }
                     }
 

@@ -2061,8 +2061,10 @@ public class RxPrescriptionData {
 
         /** Whether the written course ends after the last year that an end date can be stored in. */
         public boolean isEndBeyondCalendar() {
-            return getRxDate() != null && StringUtils.isNotBlank(duration) && numericCourse(duration) != null
-                    && RxUtil.findNDays(durationUnit) > 0 && calculatedCourseEnd() == null;
+            // Without a duration, the dispensed amount gives the course if it is a time, such as 90 days.
+            boolean hasCourse = StringUtils.isBlank(duration) ? isMitte()
+                    : numericCourse(duration) != null && RxUtil.findNDays(durationUnit) > 0;
+            return hasCourse && getRxDate() != null && calculatedCourseEnd() == null;
         }
 
         /** End dates have day precision. Include every fill before rounding a partial day upward. */

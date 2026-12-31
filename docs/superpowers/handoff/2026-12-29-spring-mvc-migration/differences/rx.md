@@ -147,6 +147,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `ViewAddRxComment` took the original notes or the version of the row instead of the digest, and answered the version in a header (`originalComment`, `originalVersion`, `X-Carlos-Rx-Comment-Version`). The page sends the digest and reads neither.
   Tests: `PrintedPrescriptionControllerUnitTest`, `SavedPrescriptionControllerUnitTest`, `SavedPrescriptionNotesUnitTest`, `PrintedPrescriptionLoaderUnitTest`, `SavedPrescriptionDaoTransactionIntegrationTest`, `RxPatientWriteAuthorizationUnitTest`, `RxAuditRowContentUnitTest`.
 
+- rx-16 A course that ends after the year 9999 (`StagedSigNoticeFormatter`, `RxWriteScriptController`, `RxSubmittedCardsValidator`), both directories.
+  - It has no end date that can be stored. Only a changed duration, unit or number of refills was refused; after a changed quantity, dose or frequency the prescription was stored without an end date. Now the card says so (`WriteScript.policy.noEndDate`, five languages), and the save answers 409 with that text.
+  - A renewal without a change is asked as well: its directions are not checked again, but its end date is a new one. A favourite whose course has no end date keeps the question that it had.
+  Tests: `RxWriteScriptControllerCardCorrectionUnitTest`.
+
 ## Nothing reaches it
 
 - `PharmacyInfoDao.searchPharmacyByNameAddressCity`, `searchPharmacyByCity`, `getPharmacyByRecordID` and the two writes with single values: the pages filter the list in the browser. The five methods of the former
