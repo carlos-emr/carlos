@@ -30,11 +30,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    // Defensive top-of-page model resolver. The canonical entrypoint is
-    // billing/CA/ON/ViewBillingCalendarPopup; any direct forward gets the
-    // privilege check + assembler re-run inline so the body can stay 100% EL.
-    %>
 <fmt:setBundle basename="oscarResources"/>
 <html>
 <head>

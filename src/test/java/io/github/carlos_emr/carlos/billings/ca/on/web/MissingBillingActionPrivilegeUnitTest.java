@@ -7,14 +7,9 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnNewReportViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportControlViewModelAssembler;
-import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingReportFragmentViewModelAssembler;
 import io.github.carlos_emr.DocumentBean;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OnRaImportService;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.commn.dao.ReportProviderDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -87,32 +82,6 @@ class MissingBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                             io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler assembler =
                                     mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class);
                             return harness(() -> PageRequests.answer(new OnMohLReportController(validator, assembler), "show", security, mockRequest, mockResponse), validator, assembler);
-                        }),
-                Arguments.of("ViewBillingOhipSimulationController", "_billing",
-                        (ActionHarnessFactory) security -> {
-                            BillingOhipSimulationViewModelAssembler assembler =
-                                    mock(BillingOhipSimulationViewModelAssembler.class);
-                            return harness(() -> PageRequests.answer(new ViewBillingOhipSimulationController(security, assembler), "execute", security, mockRequest, mockResponse), assembler);
-                        }),
-                Arguments.of("ViewBillingOnNewReportController", "_billing",
-                        (ActionHarnessFactory) security -> {
-                            BillingOnNewReportViewModelAssembler assembler = mock(BillingOnNewReportViewModelAssembler.class);
-                            return harness(() -> PageRequests.answer(new ViewBillingOnNewReportController(assembler), "execute", security, mockRequest, mockResponse), assembler);
-                        }),
-                Arguments.of("ViewBillingReportCenterController", "_report",
-                        (ActionHarnessFactory) security -> {
-                            ReportProviderDao dao = mock(ReportProviderDao.class);
-                            return harness(() -> PageRequests.answer(new ViewBillingReportCenterController(security, dao), "execute", security, mockRequest, mockResponse), dao);
-                        }),
-                Arguments.of("ViewBillingReportControlController", "_report",
-                        (ActionHarnessFactory) security -> {
-                            BillingReportFragmentViewModelAssembler fragmentAssembler =
-                                    mock(BillingReportFragmentViewModelAssembler.class);
-                            BillingReportControlViewModelAssembler controlAssembler =
-                                    mock(BillingReportControlViewModelAssembler.class);
-                            return harness(
-                                    () -> PageRequests.answer(new ViewBillingReportControlController(fragmentAssembler, controlAssembler), "execute", security, mockRequest, mockResponse),
-                                    fragmentAssembler, controlAssembler);
                         }),
                 Arguments.of("ViewGenRaController upload", "_billing",
                         (ActionHarnessFactory) security -> {

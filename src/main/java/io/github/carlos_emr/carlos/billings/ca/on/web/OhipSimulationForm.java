@@ -1,5 +1,6 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * Copyright (c) 2006-. OSCARservice, OpenSoft System. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
@@ -21,27 +22,20 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.web.bind.annotation.BindParam;
 
 /**
- * Legacy URL alias for {@code billing/CA/ON/ViewBillingONMRI}. Enforces
- * {@code _billing r} privilege, then the struts mapping chains to the
- * canonical MRI report action. Preserves the {@code ViewBillingOHIPreport}
- * URL contract carried forward from the pre-migration era.
+ * Whose claims of which days a simulation reads.
  *
- * @since 2026-04-13
+ * @param providers   the number of one provider, or "all"
+ * @param today       stands in for an end that is left empty
+ * @param summaryView "on" for one line for each provider
  */
-@PageController
-public class ViewBillingOhipReportController extends PageSupport {
+public record OhipSimulationForm(String providers, @BindParam("xml_vdate") String start,
+                                 @BindParam("xml_appointment_date") String end, @BindParam("curDate") String today,
+                                 String summaryView) {
 
-    @GetOrPostMapping("/billing/CA/ON/ViewBillingOHIPreport")
-    @RequiresPrivilege("_billing")
-    @Outcome(forward = "/billing/CA/ON/ViewBillingONMRI")
-    public String execute() throws Exception {
-        return SUCCESS;
+    public boolean isSummary() {
+        return "on".equals(summaryView);
     }
 }

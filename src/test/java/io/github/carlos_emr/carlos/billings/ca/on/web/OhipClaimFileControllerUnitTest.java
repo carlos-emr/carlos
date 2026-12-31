@@ -41,9 +41,11 @@ import org.springframework.ui.Model;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnProviderScope;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService.FailedProvider;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService.Mode;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
@@ -51,8 +53,10 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.billings.ca.on.validator.ClaimFileValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InvalidBillingGroupException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InvalidOhipProviderFieldsException;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
 import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -71,7 +75,7 @@ import static org.mockito.Mockito.when;
 class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String LIST = "forward:/billing/CA/ON/ViewBillingONMRI";
-    private static final String REPORT = "forward:/billing/CA/ON/ViewBillingOHIPreport";
+    private static final String REPORT = "forward:/billing/CA/ON/ViewBillingONMRI";
     private static final FailedProvider ALONE = new FailedProvider("803601", "123456", "BillingFileWriteException", "Full");
     private static final FailedProvider IN_A_GROUP =
             new FailedProvider("803602", "654321", "BillingFileWriteException", "Not written");
@@ -79,7 +83,10 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
     private final BillingOnMriViewModelAssembler claimFiles = mock(BillingOnMriViewModelAssembler.class);
     private final BillingOnDiskService disks = mock(BillingOnDiskService.class);
     private final OhipReportGenerationService reports = mock(OhipReportGenerationService.class);
-    private final OhipClaimFileController controller = new OhipClaimFileController(claimFiles, disks, reports);
+    private final BillingOhipSimulationViewModelAssembler simulations = mock(BillingOhipSimulationViewModelAssembler.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final OhipClaimFileController controller =
+            new OhipClaimFileController(claimFiles, disks, reports, simulations, security);
     private final LoggedInInfo user = new LoggedInInfo();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -90,7 +97,8 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"show,r", "create,w", "createAgain,w", "createReport,w", "createForGroup,w"})
+    @CsvSource({"show,r", "create,w", "createAgain,w", "createReport,w", "createForGroup,w",
+            "showSimulation,r", "simulate,r"})
     void shouldNeedTheRightForBills_forEveryPage(String handler, String level) {
         DeclaredRights.assertNeeds(controller, handler, level, "_billing");
     }
@@ -229,7 +237,7 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
     class Reports {
 
         @ParameterizedTest
-        @CsvSource({"false,forward:/billing/CA/ON/ViewBillingOHIPreport", "true,forward:/billing/CA/ON/ViewGenGroupReport"})
+        @CsvSource({"false,forward:/billing/CA/ON/ViewBillingONMRI", "true,forward:/billing/CA/ON/ViewGenGroupReport"})
         void shouldGoOnWithTheGroups_whereSomeProvidersBillAsOne(boolean both, String next) {
             when(reports.isHybridBilling()).thenReturn(both);
             when(reports.generateReport(user, request, Mode.SOLO_REPORT)).thenReturn(List.of(ALONE));
@@ -268,6 +276,45 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
             assertThat(response.getErrorMessage()).isEqualTo(problem);
             verifyNoInteractions(reports);
+        }
+    }
+
+    @Nested
+    class Simulation {
+
+        private static final String PAGE = "billing/CA/ON/billingOHIPsimulation";
+        /** The user may only choose the providers of the own team. */
+        private static final BillingOnProviderScope OWN_TEAM = new BillingOnProviderScope(true, false, false);
+
+        private final BillingOhipSimulationViewModel page = BillingOhipSimulationViewModel.builder().build();
+
+        @BeforeEach
+        void limitTheUserToTheTeam() {
+            when(security.hasPrivilege(user, "_team_billing_only", "r", null)).thenReturn(true);
+        }
+
+        @Test
+        void shouldShowTheForm_withoutAnEntryInTheAuditLog() {
+            when(simulations.assemble(user, OWN_TEAM)).thenReturn(page);
+
+            assertThat(controller.showSimulation(user, model)).isEqualTo(PAGE);
+
+            assertThat(model.getAttribute("simulationModel")).isSameAs(page);
+            logActionMock.verifyNoInteractions();
+        }
+
+        @Test
+        void shouldAuditTheReport_andCreateNoFile() {
+            var form = new OhipSimulationForm("999998", "2026-04-01", "2026-04-30", "2026-05-02", "on");
+            request.setContextPath("/carlos");
+            when(simulations.simulate(form, user, OWN_TEAM, "/carlos")).thenReturn(page);
+
+            assertThat(controller.simulate(form, request, user, model)).isEqualTo(PAGE);
+
+            assertThat(model.getAttribute("simulationModel")).isSameAs(page);
+            logActionMock.verify(() -> LogAction.addLog(user, "simulate", "ohip file", null, null,
+                    "provider_no=999998; dateBegin=2026-04-01; dateEnd=2026-04-30"));
+            verifyNoInteractions(disks, reports);
         }
     }
 }

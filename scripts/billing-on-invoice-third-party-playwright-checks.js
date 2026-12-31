@@ -226,7 +226,7 @@ async function openInvoiceReport(s, { date, statusId, billingProvider, billingCo
     ({ page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
       { context: s.context, recorder: s.recorder, label: 'billing-administration', timeout: 20000 }));
   }
-  const link = admin.locator('a[rel$="/billing/CA/ON/ViewBillStatus"]').first();
+  const link = admin.locator('a[rel$="/billing/CA/ON/ViewBillingONStatus"]').first();
   await link.waitFor({ state: 'attached', timeout: 20000 });
   await revealAuditLink(admin, link, 20000);
   await link.click();

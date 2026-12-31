@@ -355,7 +355,7 @@
                     <li><a href="#"
                            onclick='popupPage(700,700, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOHIPsimulation");return false;'><fmt:message key="admin.admin.btnSimulationOHIPDiskette"/></a></li>
                     <li><a href="#"
-                           onclick='popupPage(700,720, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingOHIPreport");return false;'><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
+                           onclick='popupPage(700,720, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONMRI");return false;'><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
                     </security:oscarSec>
                     <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="w">
                     <li><a href="#"
@@ -385,7 +385,7 @@
                     </li>
                     <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_billing" rights="r">
                     <li><a href="#"
-                           onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/ON/ViewBillStatus");return false;'><fmt:message key="admin.admin.invoiceRpts"/></a></li>
+                           onclick='popupPage(800,1000,"${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONStatus");return false;'><fmt:message key="admin.admin.invoiceRpts"/></a></li>
                     <li><a href="#"
                            onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/ON/endYearStatement");return false;'><fmt:message key="admin.admin.endYearStatement"/></a></li>
                     </security:oscarSec>

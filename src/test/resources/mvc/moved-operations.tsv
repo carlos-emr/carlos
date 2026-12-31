@@ -26,6 +26,7 @@ old address	parameter=value	new address	old address	firewall
 /billing/CA/ON/OnAddEdit3rdAddr	submit=Save	/billing/CA/ON/OnAddEdit3rdAddrSave	-	-
 /billing/CA/ON/OnAddEdit3rdAddr	submit=Search	/billing/CA/ON/OnAddEdit3rdAddrSearch	-	-
 /billing/CA/ON/UpdateBillingONCorrection	submit=Save&Correct Another	/billing/CA/ON/UpdateBillingONCorrectionCorrectAnother	-	same
+/billing/CA/ON/ViewBillingOHIPsimulation	submit=Create Report	/billing/CA/ON/ViewBillingOHIPsimulationReport	-	-
 /billing/CA/ON/ViewBillingONEditPrivateCode	action=add(code)	/billing/CA/ON/BillingONPrivateCodeAdd	-	-
 /billing/CA/ON/ViewBillingONEditPrivateCode	submit=Delete	/billing/CA/ON/BillingONPrivateCodeDelete	-	-
 /billing/CA/ON/ViewBillingONEditPrivateCode	submit=Save	/billing/CA/ON/BillingONPrivateCodeSave	-	-

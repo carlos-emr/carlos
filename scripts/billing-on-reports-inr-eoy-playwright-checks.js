@@ -4,7 +4,7 @@
 /*
  * Ontario billing reports: billed report, INR batch billing, end-of-year statement, MOH L report.
  * User paths: Schedule ▸ Report ▸ Billing Report ▸ Billed ▸ Create Report (ViewBillingReportCenter,
- * ViewBillingONReport); Schedule ▸ Administration ▸ Billing ▸ INR Batch Billing ▸ tick ▸ Generate
+ * ViewBillingONNewReport); Schedule ▸ Administration ▸ Billing ▸ INR Batch Billing ▸ tick ▸ Generate
  * (ViewInrOnGenINRbilling) ▸ patient name (InrUpdateINRbilling); … ▸ End Year Statement ▸ search ▸
  * pick (demosearch) ▸ Create Statement ▸ Print PDF; … ▸ Upload MOH File ▸ L file (billingLreport).
  * Asserted (DB + page): one billed-report row per owned open claim in range; INR generation writes
@@ -221,7 +221,7 @@ async function workflow(s) {
     await report.locator('#xml_vdate').fill(WINDOW.from);
     await report.locator('#xml_appointment_date').fill(today);
     await Promise.all([
-      report.waitForURL(/\/billing\/CA\/ON\/ViewBillingONReport/, { timeout: 30000 }),
+      report.waitForURL(/\/billing\/CA\/ON\/ViewBillingONNewReport/, { timeout: 30000 }),
       report.locator('input[type="submit"][value="Create Report"]').click(),
     ]);
     await report.locator('#reportTbl').waitFor();

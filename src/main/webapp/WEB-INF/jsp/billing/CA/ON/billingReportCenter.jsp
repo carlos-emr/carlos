@@ -28,9 +28,9 @@
 --%>
 <%--
     billingReportCenter.jsp (view) - Ontario billing report center landing.
-    Rendered by ViewBillingReportCenterController which:
+    Rendered by BillingReportController which:
       - enforces _report r privilege
-      - redirects admin/doctor roles to the new-report dashboard
+      - forwards admin/doctor roles to the new-report dashboard
       - resolves the provider-list select rows and echoed filters into ${reportCenterModel}.
     Features: provider/date filters and independent, default-off No-Show and
     Cancelled opt-ins for unbilled appointments. Lowercase custom statuses remain eligible.

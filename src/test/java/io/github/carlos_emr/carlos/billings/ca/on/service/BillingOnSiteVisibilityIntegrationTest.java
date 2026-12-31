@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONDiskNameDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -13,7 +12,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulatio
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnMriViewModel;
-import io.github.carlos_emr.carlos.billings.ca.on.web.ViewBillingOhipSimulationController;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderBillCenterDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
@@ -319,12 +317,12 @@ class BillingOnSiteVisibilityIntegrationTest extends CarlosTestBase {
                 providerBillCenterDao, security, reviews, lookup, fileAccess);
 
         BillingOnMriViewModel generationView;
+        BillingOhipSimulationViewModel simulationView;
         try (var properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
-            assertThat(new ViewBillingOhipSimulationController(security, simulation).execute(request)).isEqualTo(PageSupport.SUCCESS);
+            simulationView = simulation.assemble(login, BillingOnProviderScope.forLogin(security, login));
             generationView = generation.assemble(request, login);
         }
-        var simulationView = (BillingOhipSimulationViewModel) request.getAttribute("simulationModel");
         var fixtureIds = List.of(ADMIN, LOCAL, OTHER);
         assertThat(simulationView.getProviders()).extracting(BillingOhipSimulationViewModel.ProviderOption::providerNo)
                 .filteredOn(fixtureIds::contains).containsExactlyInAnyOrderElementsOf(expectedProviders);

@@ -38,3 +38,9 @@ billing/CA/ON/ManageBillingLocation	*	body	S~function selectprovider\(s\).*?(?=f
 billing/CA/ON/ManageBillingLocation	*	body	S~action="[^"]*(DbManageBillingLocation|/billing/CA/ON/ManageBillingLocation)(?:Delete)?"~action="\1"~	on-billing-14	the whole address of the first form, and an address for the deletion
 billing/CA/ON/ManageBillingLocation	*	body	S~ name="submit"~~	on-billing-14	the button Delete has no name
 billing/CA/ON/ManageBillingform	*	body	S~action="[^"]*(DbManageBillingform(?:Service|Dx|Premium|PremiumDelete))"~action="\1"~	on-billing-14	the whole address of the form
+billing/CA/ON/ViewBillingOHIPsimulation	*	body	S~(ViewBillingOHIPsimulation)Report"~\1"~	on-billing-15	the report has an address of its own
+billing/CA/ON/ViewBillingOHIPsimulation	*	body	S~\s*<input type="hidden" name="submit" value="Create Report">~~	on-billing-15	the report has an address of its own
+billing/CA/ON/ViewBillingOHIPsimulation	*	body	S~ name="submit" value="Create Report"~~	on-billing-15	the report has an address of its own
+billing/CA/ON/ViewBillingONNewReport	*	body	S~ViewBillingONReport"~ViewBillingONNewReport"~	on-billing-15	the form names the page itself
+admin/ViewAdmin|administration|administration/|administration/index	*	body	S~/billing/CA/ON/ViewBillStatus"~/billing/CA/ON/ViewBillingONStatus"~	on-billing-15	the link names the page itself
+admin/ViewAdmin|administration|administration/|administration/index	*	body	S~/billing/CA/ON/ViewBillingOHIPreport"~/billing/CA/ON/ViewBillingONMRI"~	on-billing-15	the link names the page itself

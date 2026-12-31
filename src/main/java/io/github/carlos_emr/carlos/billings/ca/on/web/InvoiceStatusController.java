@@ -29,10 +29,10 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnStatusViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnErrorReportService;
@@ -56,11 +56,8 @@ public class InvoiceStatusController {
         this.rejectedClaims = rejectedClaims;
     }
 
-    /**
-     * {@code _team_billing_only} is no right to open the page: it only limits the list to the bills of the user's team.
-     * The form sends GET; {@code ViewBillStatus} forwards both methods here.
-     */
-    @GetOrPostMapping("/billing/CA/ON/ViewBillingONStatus")
+    /** {@code _team_billing_only} is no right to open the page: it only limits the list to the bills of the user's team. */
+    @GetMapping("/billing/CA/ON/ViewBillingONStatus")
     @RequiresPrivilege("_billing")
     public String show(HttpServletRequest request, LoggedInInfo user, Model model) {
         model.addAttribute("statusModel", invoices.assemble(request, user));

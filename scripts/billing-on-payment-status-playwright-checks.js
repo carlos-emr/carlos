@@ -150,7 +150,7 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT status FROM appointment WHERE appointment_no=${appointment}`) === 't',
       'Opening the bill form without saving changed the appointment status');
   });
-  const { admin, frame: report } = await openAdminFrame(s, '/billing/CA/ON/ViewBillStatus', 'form[name="serviceform"]');
+  const { admin, frame: report } = await openAdminFrame(s, '/billing/CA/ON/ViewBillingONStatus', 'form[name="serviceform"]');
   const search = opts => runInvoiceReport(admin, report, { date, billingProvider: pat.provider, billingContext, demographic: patient, ...opts });
 
   await s.step('Invoice Reports status filters list only the owned bills carrying that status', async () => {

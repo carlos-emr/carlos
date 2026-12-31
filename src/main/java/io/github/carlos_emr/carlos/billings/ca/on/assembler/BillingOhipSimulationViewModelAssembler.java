@@ -25,8 +25,8 @@ import java.math.BigDecimal;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
+import java.util.Objects;
 
-import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.OhipProviderFields;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimFileService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService;
+import io.github.carlos_emr.carlos.billings.ca.on.web.OhipSimulationForm;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
@@ -47,21 +48,8 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnProviderScope
 
 import org.springframework.beans.factory.ObjectFactory;
 /**
- * Assembles {@link BillingOhipSimulationViewModel} for
- * {@code billingOHIPsimulation.jsp}, the OHIP-extract simulation admin form.
- *
- * <p>Owns the form-defaulting logic (provider, date range, multisite flag,
- * health-office lookup) and the "Create Report" mutation branch the legacy
- * JSP performed inline. The Create Report path runs
- * {@link OhipClaimFileService} with {@code eFlag="0"} (dry run);
- * the resulting preview rows and summary are exposed to the JSP via the
- * model's {@code preview} property.</p>
- *
- * <p>Honours the per-user privacy filter trio
- * ({@code _team_billing_only}, {@code _site_access_privacy},
- * {@code _team_access_privacy}) the legacy {@code <security:oscarSec>}
- * scriptlets evaluated. Those checks now resolve up-front in the data
- * assembler so the JSP body needs none of them.</p>
+ * What the page of the OHIP simulation shows: the form with the providers the user may choose, and the report. The report
+ * is made by {@link OhipClaimFileService}, the writer of the claim files, which creates no file with {@code eFlag="0"}.
  *
  * @since 2026-04-25
  */
@@ -82,72 +70,71 @@ public class BillingOhipSimulationViewModelAssembler {
         this.ohipClaimFileFactory = ohipClaimFileFactory;
     }
 
-    /** Build the simulation view model. */
-    public BillingOhipSimulationViewModel assemble(HttpServletRequest request,
-                                                   LoggedInInfo loggedInInfo,
-                                                   boolean teamBillingOnly,
-                                                   boolean siteAccessPrivacy,
-                                                   boolean teamAccessPrivacy) {
-        String userNo = loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null
-                ? "" : loggedInInfo.getLoggedInProviderNo();
-        boolean bMultisites = IsPropertiesOn.isMultisitesEnable();
+    /** The form as it opens: for the own claims, up to today. */
+    public BillingOhipSimulationViewModel assemble(LoggedInInfo user, BillingOnProviderScope scope) {
+        return page(new OhipSimulationForm(null, null, null, null, null), user, providers(user, scope),
+                BillingOhipSimulationViewModel.SimulationPreview.EMPTY);
+    }
 
-        GregorianCalendar now = new GregorianCalendar();
-        int curMonth = now.get(Calendar.MONTH) + 1;
-        String nowDate = UtilDateUtilities.DateToString(new java.util.Date());
-        String monthCode = BillingOnConstants.propMonthCode.getProperty(String.valueOf(curMonth));
+    /**
+     * The form as it was sent, with the report.
+     *
+     * @param contextPath stands in front of the links from the report to the bills
+     */
+    public BillingOhipSimulationViewModel simulate(OhipSimulationForm form, LoggedInInfo user, BillingOnProviderScope scope,
+                                                   String contextPath) {
+        List<BillingOhipSimulationViewModel.ProviderOption> providers = providers(user, scope);
+        return page(form, user, providers, preview(form, user, contextPath,
+                providers.stream().map(BillingOhipSimulationViewModel.ProviderOption::providerNo).toList()));
+    }
 
-        CarlosProperties props = CarlosProperties.getInstance();
-        String billCenter = props.getProperty("billcenter", "").trim();
-        String healthOffice = BillingOnConstants.propBillingCenter.getProperty(billCenter);
-
-        boolean summaryView = "on".equals(request.getParameter("summaryView"));
-        String providerView = request.getParameter("providers") == null
-                ? userNo : request.getParameter("providers");
-        String xmlVdate = request.getParameter("xml_vdate") == null
-                ? "" : request.getParameter("xml_vdate");
-        String xmlApptDate = request.getParameter("xml_appointment_date") == null
-                ? nowDate : request.getParameter("xml_appointment_date");
-
-        var scope = new BillingOnProviderScope(teamBillingOnly, siteAccessPrivacy, teamAccessPrivacy);
-        var providers = scope.selectableProviders(reviewPrep, userNo).stream()
+    private List<BillingOhipSimulationViewModel.ProviderOption> providers(LoggedInInfo user, BillingOnProviderScope scope) {
+        return scope.selectableProviders(reviewPrep, Objects.toString(user.getLoggedInProviderNo(), "")).stream()
                 .map(p -> new BillingOhipSimulationViewModel.ProviderOption(p.providerNo(), p.lastName(), p.firstName()))
                 .toList();
+    }
 
-        BillingOhipSimulationViewModel.SimulationPreview preview = BillingOhipSimulationViewModel.SimulationPreview.EMPTY;
-        if ("Create Report".equals(request.getParameter("submit"))) {
-            String selected = request.getParameter("providers");
-            List<String> eligible = providers.stream().map(BillingOhipSimulationViewModel.ProviderOption::providerNo).toList();
-            if (!bMultisites && "all".equals(selected) && !eligible.isEmpty()) {
-                preview = buildSoloPreview(request, loggedInInfo, eligible, summaryView);
-            } else if (selected != null && eligible.contains(selected)) {
-                preview = bMultisites ? buildMultisitePreview(request, loggedInInfo)
-                        : buildSoloPreview(request, loggedInInfo, List.of(selected), summaryView);
-            } else {
-                preview = new BillingOhipSimulationViewModel.SimulationPreview(true, bMultisites, summaryView,
-                        List.of("Select an available provider to simulate."), "", 0, 0, "0.00");
-            }
-        }
-
+    private static BillingOhipSimulationViewModel page(OhipSimulationForm form, LoggedInInfo user,
+                                                       List<BillingOhipSimulationViewModel.ProviderOption> providers,
+                                                       BillingOhipSimulationViewModel.SimulationPreview preview) {
+        String userNo = Objects.toString(user.getLoggedInProviderNo(), "");
+        int month = new GregorianCalendar().get(Calendar.MONTH) + 1;
+        String today = UtilDateUtilities.DateToString(new java.util.Date());
+        String billCenter = CarlosProperties.getInstance().getProperty("billcenter", "").trim();
         return BillingOhipSimulationViewModel.builder()
-                .multisites(bMultisites)
+                .multisites(IsPropertiesOn.isMultisitesEnable())
                 .billCenter(billCenter)
-                .healthOffice(healthOffice)
-                .monthCode(monthCode)
-                .nowDate(nowDate)
+                .healthOffice(BillingOnConstants.propBillingCenter.getProperty(billCenter))
+                .monthCode(BillingOnConstants.propMonthCode.getProperty(String.valueOf(month)))
+                .nowDate(today)
                 .userNo(userNo)
-                .providerView(providerView)
-                .startDate(xmlVdate)
-                .endDate(xmlApptDate)
-                .summaryView(summaryView)
+                .providerView(Objects.toString(form.providers(), userNo))
+                .startDate(Objects.toString(form.start(), ""))
+                .endDate(Objects.toString(form.end(), today))
+                .summaryView(form.isSummary())
                 .providers(providers)
                 .preview(preview)
                 .build();
     }
 
+    private BillingOhipSimulationViewModel.SimulationPreview preview(OhipSimulationForm form, LoggedInInfo user,
+                                                                     String contextPath, List<String> eligible) {
+        boolean multisites = IsPropertiesOn.isMultisitesEnable();
+        String selected = form.providers();
+        if (!multisites && "all".equals(selected) && !eligible.isEmpty()) {
+            return buildSoloPreview(form, user, contextPath, eligible);
+        }
+        if (selected != null && eligible.contains(selected)) {
+            return multisites ? buildMultisitePreview(form, user, contextPath)
+                    : buildSoloPreview(form, user, contextPath, List.of(selected));
+        }
+        return new BillingOhipSimulationViewModel.SimulationPreview(true, multisites, form.isSummary(),
+                List.of("Select an available provider to simulate."), "", 0, 0, "0.00");
+    }
+
     private BillingOhipSimulationViewModel.SimulationPreview buildMultisitePreview(
-            HttpServletRequest request, LoggedInInfo loggedInInfo) {
-        OhipClaimFileService dbObj = newDryRun(request, request.getParameter("providers"));
+            OhipSimulationForm form, LoggedInInfo loggedInInfo, String contextPath) {
+        OhipClaimFileService dbObj = newDryRun(form, contextPath, form.providers());
         dbObj.createSiteBillingFileStr(loggedInInfo, "0", new String[]{"O", "W", "I"});
 
         return new BillingOhipSimulationViewModel.SimulationPreview(
@@ -156,17 +143,16 @@ public class BillingOhipSimulationViewModelAssembler {
     }
 
     private BillingOhipSimulationViewModel.SimulationPreview buildSoloPreview(
-            HttpServletRequest request, LoggedInInfo loggedInInfo,
-            List<String> providerList, boolean summaryView) {
+            OhipSimulationForm form, LoggedInInfo loggedInInfo, String contextPath, List<String> providerList) {
         BigDecimal bigTotal = BillingMoney.zeroAmount();
         int recordCount = 0;
         int errorCount = 0;
         StringBuilder htmlValue = new StringBuilder();
 
         for (String provider : providerList) {
-            OhipClaimFileService dbObj = newDryRun(request, provider);
+            OhipClaimFileService dbObj = newDryRun(form, contextPath, provider);
             dbObj.createBillingFileStr(loggedInInfo, "0",
-                    new String[]{"O", "W", "I"}, true, null, summaryView);
+                    new String[]{"O", "W", "I"}, true, null, form.isSummary());
             if (dbObj.getRecordCount() > 0
                     || !"".equals(dbObj.getErrorMsg())
                     || !"".equals(dbObj.getErrorFatalMsg())) {
@@ -179,7 +165,7 @@ public class BillingOhipSimulationViewModelAssembler {
         }
 
         return new BillingOhipSimulationViewModel.SimulationPreview(
-                true, false, summaryView, List.of(), htmlValue.toString(),
+                true, false, form.isSummary(), List.of(), htmlValue.toString(),
                 recordCount, errorCount, bigTotal.toString());
     }
 
@@ -187,7 +173,7 @@ public class BillingOhipSimulationViewModelAssembler {
      * A claim-file writer that changes nothing, set up for one provider. Problems with the provider's own billing
      * fields are already on its error list, so they count towards the verdict of the report.
      */
-    private OhipClaimFileService newDryRun(HttpServletRequest request, String provider) {
+    private OhipClaimFileService newDryRun(OhipSimulationForm form, String contextPath, String provider) {
         StringBuilder errorMsg = new StringBuilder();
         var proObj = lookupService.getProviderObj(provider);
         // Same rule generation enforces before allocating a disk (OhipProviderFields).
@@ -209,9 +195,9 @@ public class BillingOhipSimulationViewModelAssembler {
         }
 
         OhipClaimFileService dbObj = ohipClaimFileFactory.getObject();
-        dbObj.setContextPath(request.getContextPath());
+        dbObj.setContextPath(contextPath);
         dbObj.setEFlag("0");
-        dbObj.setDateRange(resolveDateRange(request));
+        dbObj.setDateRange(resolveDateRange(form));
         dbObj.setProviderNo(provider);
         BillingBatchHeaderDto bhObj = new BillingBatchHeaderDto();
         // The multi-site report builds the batch header record and calls a record of the wrong length fatal, so the
@@ -237,11 +223,11 @@ public class BillingOhipSimulationViewModelAssembler {
         return "".equals(errors) ? 0 : errors.split("<br>").length;
     }
 
-    private DateRange resolveDateRange(HttpServletRequest request) {
-        String dateBegin = request.getParameter("xml_vdate");
-        String dateEnd = request.getParameter("xml_appointment_date");
+    private static DateRange resolveDateRange(OhipSimulationForm form) {
+        String dateBegin = form.start();
+        String dateEnd = form.end();
         if (dateEnd == null || "".equals(dateEnd)) {
-            dateEnd = request.getParameter("curDate");
+            dateEnd = form.today();
         }
         if (dateBegin == null || "".equals(dateBegin)) {
             return new DateRange(null, ConversionUtils.fromDateString(dateEnd));

@@ -31,15 +31,19 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnMriViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingDataLoadException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnDiskService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnProviderScope;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipReportGenerationService;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.InvalidBillingGroupException;
@@ -59,15 +63,23 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Controller
 public class OhipClaimFileController {
 
+    private static final String TO_CLAIM_FILES = "forward:/billing/CA/ON/ViewBillingONMRI";
+    private static final String SKIPPED_PROVIDERS = "skippedProviders";
+
     private final BillingOnMriViewModelAssembler claimFiles;
     private final BillingOnDiskService disks;
     private final OhipReportGenerationService reports;
+    private final BillingOhipSimulationViewModelAssembler simulations;
+    private final SecurityInfoManager security;
 
     public OhipClaimFileController(BillingOnMriViewModelAssembler claimFiles, BillingOnDiskService disks,
-                                   OhipReportGenerationService reports) {
+                                   OhipReportGenerationService reports, BillingOhipSimulationViewModelAssembler simulations,
+                                   SecurityInfoManager security) {
         this.claimFiles = claimFiles;
         this.disks = disks;
         this.reports = reports;
+        this.simulations = simulations;
+        this.security = security;
     }
 
     /** A link opens the page, and the handlers that write a file forward back to it with POST. */
@@ -103,7 +115,7 @@ public class OhipClaimFileController {
             audit(user, creation(request) + "; outcome=stopped: "
                     + LogSafe.sanitize(rejected.getClass().getSimpleName()));
         }
-        return "forward:/billing/CA/ON/ViewBillingONMRI";
+        return TO_CLAIM_FILES;
     }
 
     private static String creation(HttpServletRequest request) {
@@ -123,7 +135,7 @@ public class OhipClaimFileController {
         } catch (BillingValidationException rejected) {
             model.addAttribute("ohipGenerationError", rejected.getMessage());
         }
-        return "forward:/billing/CA/ON/ViewBillingONMRI";
+        return TO_CLAIM_FILES;
     }
 
     private static void audit(LoggedInInfo user, String what) {
@@ -134,10 +146,10 @@ public class OhipClaimFileController {
     @PostMapping("/billing/CA/ON/ViewGenReport")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String createReport(HttpServletRequest request, LoggedInInfo user, Model model) {
-        model.addAttribute("skippedProviders",
+        model.addAttribute(SKIPPED_PROVIDERS,
                 reports.generateReport(user, request, OhipReportGenerationService.Mode.SOLO_REPORT));
         return reports.isHybridBilling() ? "forward:/billing/CA/ON/ViewGenGroupReport"
-                : "forward:/billing/CA/ON/ViewBillingOHIPreport";
+                : TO_CLAIM_FILES;
     }
 
     @PostMapping("/billing/CA/ON/ViewGenGroupReport")
@@ -152,12 +164,12 @@ public class OhipClaimFileController {
         }
         List<Object> skipped = new ArrayList<>();
         // Those of the reports that were created before, when this address is the second step.
-        if (request.getAttribute("skippedProviders") instanceof List<?> before) {
+        if (request.getAttribute(SKIPPED_PROVIDERS) instanceof List<?> before) {
             skipped.addAll(before);
         }
         skipped.addAll(reports.generateReport(user, request, OhipReportGenerationService.Mode.GROUP_REPORT));
-        model.addAttribute("skippedProviders", skipped);
-        return "forward:/billing/CA/ON/ViewBillingOHIPreport";
+        model.addAttribute(SKIPPED_PROVIDERS, skipped);
+        return TO_CLAIM_FILES;
     }
 
     private static String invalidGroupReport(String monthCode, String providers) {
@@ -168,5 +180,27 @@ public class OhipClaimFileController {
             return "Missing providers parameter";
         }
         return providers.matches("all|[A-Za-z0-9]{6}") ? null : "Invalid providers parameter";
+    }
+
+    /** The report has an address of its own, so {@code submit} is refused here. */
+    @GetMapping(value = "/billing/CA/ON/ViewBillingOHIPsimulation", params = "!submit")
+    @RequiresPrivilege("_billing")
+    public String showSimulation(LoggedInInfo user, Model model) {
+        model.addAttribute("simulationModel",
+                simulations.assemble(user, BillingOnProviderScope.forLogin(security, user)));
+        return "billing/CA/ON/billingOHIPsimulation";
+    }
+
+    /** Shows what a claim file would contain. It creates no file and changes no claim. */
+    @GetMapping("/billing/CA/ON/ViewBillingOHIPsimulationReport")
+    @RequiresPrivilege("_billing")
+    public String simulate(@ModelAttribute OhipSimulationForm form, HttpServletRequest request, LoggedInInfo user,
+                           Model model) {
+        model.addAttribute("simulationModel", simulations.simulate(form, user,
+                BillingOnProviderScope.forLogin(security, user), request.getContextPath()));
+        LogAction.addLog(user, LogConst.SIMULATE, LogConst.CON_OHIP, null, null,
+                "provider_no=" + LogSafe.sanitize(form.providers()) + "; dateBegin=" + LogSafe.sanitize(form.start())
+                        + "; dateEnd=" + LogSafe.sanitize(form.end()));
+        return "billing/CA/ON/billingOHIPsimulation";
     }
 }

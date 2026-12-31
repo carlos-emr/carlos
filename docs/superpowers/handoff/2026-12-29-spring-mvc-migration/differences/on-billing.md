@@ -75,6 +75,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   style stands at its place in the alphabet at once; before, it was the last one until the page was opened again. After a deletion the page of the places is opened again, so a reload no longer asks to send the deletion a second
   time. That page no longer has the scripts of another page, which no button called. A style that somebody else has just deleted can no longer be brought back by a save. Test: `BillingCodeStyleControllerUnitTest`,
   `BillingCodeStyleTransactionIntegrationTest`, `BillingLocationControllerUnitTest`, `BillingConfigurationPagesJspIntegrationTest`. Recordings: the forms and the scripts of the two pages; the answer to the deletion of a place (302).
+- on-billing-15 `/billing/CA/ON/ViewBillingOHIPsimulation` (simulation of a claim file). The form sends its fields to `/billing/CA/ON/ViewBillingOHIPsimulationReport`, without `submit`; a stored link with
+  `submit=Create Report` is refused with 400. The fields, the report and the entry in the audit log are the same. The links of the Administration to the claim files and to the invoice reports, and the form of the "Ontario
+  Billing Report", name the page itself instead of an address that only led to it. Test: `OhipClaimFileControllerUnitTest`, `BillingReportPagesJspIntegrationTest`. Recordings: the form of the simulation, the form of
+  `ViewBillingONNewReport`, two links of `/administration` and `/admin/ViewAdmin`.
 
 ## Nothing reaches it
 
@@ -91,3 +95,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 | `/billing/CA/ON/ViewBillingCorrection` | opened `BillingONCorrection` | the entry "Billing Correction" of the Administration, the older correction, the unpaid report | `/billing/CA/ON/BillingONCorrection` with the same parameters | a bookmark; the four links are changed |
 | `/billing/CA/ON/billingON3rdPayments?method=viewPayment` | one payment as JSON | nothing | `/billing/CA/ON/billingON3rdPaymentsView?billPaymentId=` | none: it served the window before `viewPayment_ext` |
 | `/billing/DbManageBillingformAdd`, `…Delete`, `…Dx`, `…Premium`, `…PremiumDelete`, `…Service` | older copies of the addresses below `/billing/CA/ON/` | nothing: the forms stand on `/billing/CA/ON/ManageBillingform` and named the address without its directory | the same names below `/billing/CA/ON/` | none: no page, script or document names them |
+| `/billing/CA/ON/ViewBillStatus` | opened `ViewBillingONStatus` | the entry "Invoice Reports" of the Administration | `/billing/CA/ON/ViewBillingONStatus` with the same parameters | a bookmark; the two links are changed |
+| `/billing/CA/ON/ViewBillingOHIPreport` | opened `ViewBillingONMRI` | the entry "Generate OHIP Diskette" of the Administration | `/billing/CA/ON/ViewBillingONMRI` with the same parameters | a bookmark; the two links are changed |
+| `/billing/CA/ON/ViewBillingONReport` | opened `ViewBillingONNewReport` | the form of that page | `/billing/CA/ON/ViewBillingONNewReport` with the same parameters | a bookmark; the form is changed |
