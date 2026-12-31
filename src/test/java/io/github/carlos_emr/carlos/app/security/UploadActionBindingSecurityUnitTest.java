@@ -103,7 +103,6 @@ class UploadActionBindingSecurityUnitTest {
 
     private static Stream<String> multipartUploadActionSources() {
         return Stream.of(
-                "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUploadController.java",
                 "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUploadController.java",
@@ -138,7 +137,6 @@ class UploadActionBindingSecurityUnitTest {
 
     private static Stream<BindingMethod> uploadBindingMethods() {
         return Stream.of(
-                binding("io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUploadController", "withUploadedFiles", List.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtml", File.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlContentType", String.class),
                 binding("io.github.carlos_emr.carlos.eform.upload.HtmlUploadController", "setFormHtmlFileName", String.class),

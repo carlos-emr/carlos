@@ -22,11 +22,8 @@
  */
 package io.github.carlos_emr.carlos.app.security;
 
-import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsUploadController;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementCSSLocationDao;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController;
 import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
@@ -34,14 +31,11 @@ import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -51,12 +45,8 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -156,62 +146,6 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         assertThat(action.getImage().getCanonicalPath()).isEqualTo(upload.toFile().getCanonicalPath());
         assertThat(action.getImageFileName()).isEqualTo("signature.png");
         assertThat(action.getImageFileContentType()).isEqualTo("image/png");
-    }
-
-    @Test
-    @DisplayName("flowsheet callback should redirect invalid filenames through flash error")
-    void shouldSetFlashError_whenFlowsheetFilenameIsInvalid() throws Exception {
-        Path upload = Files.createTempFile(tempDir, "flowsheet", ".xml");
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setMethod("POST");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        when(securityInfoManager.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
-
-        ManageFlowsheetsUploadController action = newController(ManageFlowsheetsUploadController.class);
-        action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), ".hidden.xml", "application/xml")));
-
-        String result = action.execute(request, response);
-
-        assertThat(result).isEqualTo("none");
-        assertThat(request.getSession().getAttribute("flashError"))
-                .isEqualTo(PathValidationUtils.INVALID_FILENAME_MESSAGE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("ManageFlowsheets");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"invalid", "save failed", "refresh failed", "unverified", "success"})
-    void shouldDistinguishACommittedUploadFromARejectedWrite_whenRefreshingFlowsheets(String outcome) throws Exception {
-        String xml = "<flowsheet name='FAKE'/>";
-        Path upload = Files.writeString(tempDir.resolve("test.xml"), xml);
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(any(), eq("_admin.flowsheet"), eq("w"), isNull())).thenReturn(true);
-        var config = mock(MeasurementTemplateFlowSheetConfig.class);
-        if ("save failed".equals(outcome)) {
-            when(config.saveUpload(xml)).thenThrow(new org.springframework.dao.QueryTimeoutException("FAKE timeout"));
-        } else {
-            when(config.saveUpload(xml)).thenReturn(switch (outcome) {
-                case "invalid" -> UploadResult.INVALID;
-                case "unverified" -> UploadResult.STORAGE_MISMATCH;
-                case "refresh failed" -> UploadResult.REFRESH_PENDING;
-                default -> UploadResult.SAVED;
-            });
-        }
-        try (var registry = mockStatic(MeasurementTemplateFlowSheetConfig.class)) {
-            registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
-            var action = newController(ManageFlowsheetsUploadController.class);
-            action.withUploadedFiles(List.of(uploadedFile(upload.toFile(), "test.xml", "application/xml")));
-            assertThat(action.execute(request, response)).isEqualTo("none");
-        }
-
-        verify(config).saveUpload(xml);
-        var message = (String) request.getSession().getAttribute("flashError");
-        switch (outcome) {
-            case "invalid" -> assertThat(message).contains("invalid flowsheet definition");
-            case "save failed" -> assertThat(message).startsWith("Flowsheet upload failed");
-            case "unverified" -> assertThat(message).contains("could not be verified").doesNotContain("retry");
-            case "refresh failed" -> assertThat(message).contains("saved", "retry").doesNotContain("FAKE");
-            default -> assertThat(message).isNull();
-        }
     }
 
     private static UploadedFile uploadedFile(File content, String originalName, String contentType) {

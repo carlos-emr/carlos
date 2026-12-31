@@ -21,217 +21,230 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.dao.QueryTimeoutException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.admin.service.ManagedFlowsheetLoader;
+import io.github.carlos_emr.carlos.admin.service.ManagedFlowsheetLoader.ManagedFlowsheet;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/**
- * Issue #4623: the Administration left nav and {@code manageFlowsheets.jsp} admit {@code _admin},
- * {@code _admin.misc} or {@code _admin.flowsheet} <em>read</em>, but the action used to demand
- * <em>write</em> for every request, so the seeded doctor (holding {@code _admin.flowsheet} read)
- * was offered the link and then refused. Viewing the list is a read; enabling or disabling a
- * flowsheet is a write.
- */
-@DisplayName("ManageFlowsheetsController read/write privilege split")
+@DisplayName("Manage Flowsheets")
 @Tag("unit")
-@Tag("security")
+@Tag("admin")
 class ManageFlowsheetsControllerUnitTest extends CarlosUnitTestBase {
 
-    private static final String[] GATE_OBJECTS = {"_admin", "_admin.misc", "_admin.flowsheet"};
+    private static final String PAGE = "/WEB-INF/jsp/admin/manageFlowsheets.jsp";
+    private static final String LIST = PageServletFixture.CONTEXT_PATH + "/admin/ManageFlowsheets";
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private MockedStatic<MeasurementTemplateFlowSheetConfig> configStaticMock;
-    private MeasurementTemplateFlowSheetConfig mockConfig;
-    private SecurityInfoManager mockSecurityInfoManager;
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private ManageFlowsheetsController action;
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final ManagedFlowsheetLoader loader = mock(ManagedFlowsheetLoader.class);
+    private final MeasurementTemplateFlowSheetConfig flowsheets = mock(MeasurementTemplateFlowSheetConfig.class);
+    private MockedStatic<MeasurementTemplateFlowSheetConfig> registry;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        request.setMethod("GET");
-        response = new MockHttpServletResponse();
-        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
-        mockConfig = mock(MeasurementTemplateFlowSheetConfig.class);
-        configStaticMock = mockStatic(MeasurementTemplateFlowSheetConfig.class);
-        configStaticMock.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(mockConfig);
-        mockSecurityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
-        action = newController(ManageFlowsheetsController.class);
+        registry = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+        registry.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(flowsheets);
+        when(loader.load()).thenReturn(List.of(new ManagedFlowsheet("fake", "FAKE sheet", true, "", "", false, true, true)));
+        pages = PageServletFixture.with(rights, ManageFlowsheetsController.class,
+                () -> new ManageFlowsheetsController(loader, rights));
     }
 
     @AfterEach
-    void tearDown() {
-        configStaticMock.close();
-        loggedInInfoMock.close();
+    void tearDown() throws Exception {
+        pages.close();
+        registry.close();
     }
 
-    /**
-     * Grants exactly one right on exactly one object the way {@code SecurityInfoManagerImpl} does:
-     * a stronger right (w, x) satisfies a weaker request (r), never the reverse.
-     */
-    private void grant(String objectName, String right) {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(objectName), anyString(), isNull()))
-                .thenAnswer(invocation -> {
-                    String requested = invocation.getArgument(2);
-                    return "w".equals(right) || right.equals(requested);
-                });
+    /** One right on one object. Like in the application, a right to write is one to read as well. */
+    private void grant(String object, String right) {
+        when(rights.hasPrivilege(any(), eq(object), anyString(), nullable(String.class)))
+                .thenAnswer(call -> "w".equals(right) || right.equals(call.getArgument(2)));
     }
 
+    private MockHttpServletResponse send(String method, String address, String... field) throws Exception {
+        MockHttpServletRequest request = pages.signedIn(method, address);
+        for (int i = 0; i < field.length; i += 2) {
+            request.setParameter(field[i], field[i + 1]);
+        }
+        return pages.send(request);
+    }
+
+    /** The shipped role "doctor" holds only the right to read flowsheets, and the menu offers it the page (issue #4623). */
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("a read-only flowsheet administrator can open the list")
-    void shouldRenderList_whenOnlyFlowsheetReadIsGranted(String httpMethod) throws Exception {
-        grant("_admin.flowsheet", "r");
-        request.setMethod(httpMethod);
+    @CsvSource({"_admin,r,false", "_admin.misc,r,false", "_admin.flowsheet,r,false",
+            "_admin,w,true", "_admin.misc,w,true", "_admin.flowsheet,w,true"})
+    void shouldOpenTheList_forEveryRightOfTheMenu(String object, String right, boolean mayChange) throws Exception {
+        grant(object, right);
+        for (String method : List.of("GET", "HEAD")) {
+            MockHttpServletRequest request = pages.signedIn(method, "/admin/ManageFlowsheets");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGE);
 
-        assertThat(request.getAttribute("flowsheetWriteAccess")).isEqualTo(Boolean.FALSE);
-        verifyNoInteractions(mockConfig);
+            assertThat(request.getAttribute("mayChange")).isEqualTo(mayChange);
+            assertThat(request.getAttribute("flowsheets")).isEqualTo(loader.load());
+        }
+        verifyNoInteractions(flowsheets);
     }
 
     @Test
-    @DisplayName("each gate object at read opens the list without write controls")
-    void shouldRenderReadOnlyList_forEachGateObjectAtRead() throws Exception {
-        for (String object : GATE_OBJECTS) {
-            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), isNull()))
-                    .thenReturn(false);
-            grant(object, "r");
-            request.removeAttribute("flowsheetWriteAccess");
+    void shouldRefuseEverything_withoutARight() throws Exception {
+        assertThat(send("GET", "/admin/ManageFlowsheets").getStatus()).isEqualTo(403);
+        verifyNoInteractions(loader);
+    }
 
-            assertThat(action.execute(request, response)).as("read on %s", object).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("flowsheetWriteAccess")).as("write access via %s", object)
-                    .isEqualTo(Boolean.FALSE);
+    @ParameterizedTest
+    @ValueSource(strings = {"Enable", "Disable", "Upload"})
+    void shouldChangeNothing_forAReader(String operation) throws Exception {
+        grant("_admin.flowsheet", "r");
+
+        assertThat(send("POST", "/admin/ManageFlowsheets" + operation, "name", "fake").getStatus()).isEqualTo(403);
+
+        verifyNoInteractions(flowsheets);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Enable", "Disable", "Upload"})
+    void shouldChangeNothing_forALink(String operation) throws Exception {
+        grant("_admin.flowsheet", "w");
+
+        assertThat(send("GET", "/admin/ManageFlowsheets" + operation, "name", "fake").getStatus()).isEqualTo(405);
+
+        verifyNoInteractions(flowsheets);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"_admin,Enable", "_admin.misc,Disable", "_admin.flowsheet,Enable", "_admin.flowsheet,Disable"})
+    void shouldSwitchAFlowsheet_andReturnToTheList(String object, String operation) throws Exception {
+        grant(object, "w");
+
+        assertThat(send("POST", "/admin/ManageFlowsheets" + operation, "name", "FAKE sheet").getRedirectedUrl()).isEqualTo(LIST);
+
+        if ("Enable".equals(operation)) {
+            verify(flowsheets).enableFlowsheet("FAKE sheet");
+        } else {
+            verify(flowsheets).disableFlowsheet("FAKE sheet");
+        }
+        verifyNoMoreInteractions(flowsheets);
+    }
+
+    @Test
+    void shouldAnswer400_withoutAName() throws Exception {
+        grant("_admin", "w");
+
+        assertThat(send("POST", "/admin/ManageFlowsheetsEnable").getStatus()).isEqualTo(400);
+        assertThat(send("POST", "/admin/ManageFlowsheetsDisable", "name", "").getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(flowsheets);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,400", "POST,405"})
+    void shouldRefuseTheParameterMethod_atTheAddressOfTheList(String method, int status) throws Exception {
+        grant("_admin", "w");
+
+        assertThat(send(method, "/admin/ManageFlowsheets", "method", "disable", "name", "fake").getStatus()).isEqualTo(status);
+
+        verifyNoInteractions(flowsheets);
+    }
+
+    private MockHttpServletRequest upload(String... part) {
+        MockHttpServletRequest request = pages.signedIn("POST", "/admin/ManageFlowsheetsUpload");
+        request.setContentType("multipart/form-data; boundary=FAKE");
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < part.length; i += 3) {
+            body.append("--FAKE\r\nContent-Disposition: form-data; name=\"").append(part[i]).append("\"; filename=\"")
+                    .append(part[i + 1]).append("\"\r\nContent-Type: text/xml\r\n\r\n").append(part[i + 2]).append("\r\n");
+        }
+        // Each character of the test is one byte of the upload.
+        request.setContent(body.append("--FAKE--\r\n").toString().getBytes(StandardCharsets.ISO_8859_1));
+        return request;
+    }
+
+    private static String utf8(String text) {
+        return new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.ISO_8859_1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"SAVED,", "INVALID,definition", "STORAGE_MISMATCH,unverified", "REFRESH_PENDING,pending"})
+    void shouldSayWhatBecameOfAnUpload_inTheList(UploadResult result, String problem) throws Exception {
+        grant("_admin.flowsheet", "w");
+        when(flowsheets.saveUpload("<flowsheet name='FAKE é'/>")).thenReturn(result);
+
+        String list = pages.send(upload("flowsheet_file", "fake.xml", utf8("<flowsheet name='FAKE é'/>"))).getRedirectedUrl();
+
+        assertThat(list).isEqualTo(problem == null ? LIST : LIST + "?problem=" + problem);
+    }
+
+    @Test
+    void shouldLogNoTextOfAFailure_whenAnUploadIsNotStored() throws Exception {
+        grant("_admin.flowsheet", "w");
+        when(flowsheets.saveUpload(anyString())).thenThrow(new QueryTimeoutException("FAKE text of the database"));
+        try (LogCapture log = LogCapture.forLogger(ManageFlowsheetsController.class)) {
+            assertThat(pages.send(upload("flowsheet_file", "fake.xml", "<flowsheet/>")).getRedirectedUrl())
+                    .isEqualTo(LIST + "?problem=upload");
+            assertThat(log.messages()).anyMatch(line -> line.contains("QueryTimeoutException"))
+                    .noneMatch(line -> line.contains("FAKE text"));
         }
     }
 
     @Test
-    @DisplayName("each gate object at write still opens the list and marks it writable")
-    void shouldRenderWritableList_forEachGateObjectAtWrite() throws Exception {
-        for (String object : GATE_OBJECTS) {
-            when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), isNull()))
-                    .thenReturn(false);
-            grant(object, "w");
-            request.removeAttribute("flowsheetWriteAccess");
-
-            assertThat(action.execute(request, response)).as("write on %s", object).isEqualTo(PageSupport.SUCCESS);
-            assertThat(request.getAttribute("flowsheetWriteAccess")).as("write access via %s", object)
-                    .isEqualTo(Boolean.TRUE);
-        }
-    }
-
-    @Test
-    @DisplayName("a login with no flowsheet or admin right is refused the list")
-    void shouldThrowSecurityException_whenNoGateObjectIsGranted() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), isNull()))
-                .thenReturn(false);
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin)");
-        assertThat(request.getAttribute("flowsheetWriteAccess")).isNull();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"disable", "enable"})
-    @DisplayName("a read-only flowsheet administrator cannot change a flowsheet")
-    void shouldRefuseMutation_whenOnlyFlowsheetReadIsGranted(String method) {
-        grant("_admin.flowsheet", "r");
-        request.setMethod("POST");
-        request.setParameter("method", method);
-        request.setParameter("name", "diabetes");
-
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin, _admin.misc, or _admin.flowsheet)");
-
-        verifyNoInteractions(mockConfig);
-        assertThat(response.getRedirectedUrl()).isNull();
-    }
-
-    @Test
-    @DisplayName("a flowsheet writer can still disable a flowsheet and is redirected back")
-    void shouldDisableFlowsheet_whenFlowsheetWriteIsGranted() throws Exception {
+    void shouldStoreNothing_forAFileThatCannotBeUsed() throws Exception {
         grant("_admin.flowsheet", "w");
-        request.setMethod("POST");
-        request.setParameter("method", "disable");
-        request.setParameter("name", "diabetes");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(pages.send(upload("flowsheet_file", ".fake.xml", "<flowsheet/>")).getRedirectedUrl())
+                .isEqualTo(LIST + "?problem=fileName");
+        // Not UTF-8: the letter would be replaced without a word.
+        assertThat(pages.send(upload("flowsheet_file", "fake.xml", "<flowsheet name='FAKE \u00e9'/>")).getRedirectedUrl())
+                .isEqualTo(LIST + "?problem=upload");
+        assertThat(pages.send(upload("other", "fake.xml", "<flowsheet/>")).getRedirectedUrl()).isEqualTo(LIST);
 
-        verify(mockConfig).disableFlowsheet("diabetes");
-        assertThat(response.getRedirectedUrl()).endsWith("/admin/ManageFlowsheets");
+        verifyNoInteractions(flowsheets);
     }
 
+    /** An upload is refused as a whole: the other file of the same request is not stored either. */
     @Test
-    @DisplayName("a flowsheet writer can still enable a flowsheet and is redirected back")
-    void shouldEnableFlowsheet_whenFlowsheetWriteIsGranted() throws Exception {
+    void shouldShowTheListWithTheReason_whenOneFileIsEmpty() throws Exception {
         grant("_admin.flowsheet", "w");
-        request.setMethod("POST");
-        request.setParameter("method", "enable");
-        request.setParameter("name", "diabetes");
+        MockHttpServletRequest request = upload("flowsheet_file", "empty.xml", "", "other", "flowsheet.xml", "<flowsheet/>");
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        MockHttpServletResponse answer = pages.send(request);
 
-        verify(mockConfig).enableFlowsheet("diabetes");
-        assertThat(response.getRedirectedUrl()).endsWith("/admin/ManageFlowsheets");
-    }
-
-    @Test
-    @DisplayName("a GET carrying a mutation method never changes a flowsheet")
-    void shouldNotMutate_whenMutationMethodArrivesOnGet() throws Exception {
-        grant("_admin.flowsheet", "w");
-        request.setMethod("GET");
-        request.setParameter("method", "disable");
-        request.setParameter("name", "diabetes");
-
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-
-        verifyNoInteractions(mockConfig);
-    }
-
-    @Test
-    @DisplayName("a POST with no method is a read: a read-only administrator gets the list back")
-    void shouldRenderList_whenPostCarriesNoMutationMethodAndOnlyReadIsGranted() throws Exception {
-        grant("_admin.flowsheet", "r");
-        request.setMethod("POST");
-
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-
-        assertThat(request.getAttribute("flowsheetWriteAccess")).isEqualTo(Boolean.FALSE);
-        verifyNoInteractions(mockConfig);
+        assertThat(answer.getStatus()).isEqualTo(200);
+        assertThat(answer.getForwardedUrl()).isEqualTo(PAGE);
+        assertThat((List<?>) request.getAttribute("actionErrors")).hasSize(1);
+        assertThat(request.getAttribute("mayChange")).isEqualTo(true);
+        verifyNoInteractions(flowsheets);
     }
 }

@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
+import io.github.carlos_emr.carlos.admin.service.ManagedFlowsheetLoader;
+import io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -71,6 +73,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.jsoup.select.Elements;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -179,6 +182,8 @@ class FlowsheetPagesJspIntegrationTest {
 
         server = JspRenderServer.builder(files)
                 .jsp(FLOWSHEET, HEALTH_TRACKER, ADD_MEASUREMENT, MANAGE_FLOWSHEETS, OLDER_CHART_LINKS)
+                .controller(ManageFlowsheetsController.class,
+                        () -> new ManageFlowsheetsController(new ManagedFlowsheetLoader(), rights()))
                 // It keeps the date DAO of its first use in a static field.
                 .isolateClass(dxResearchBean.class).isolateClass(dxResearchBeanHandler.class)
                 .bean(PartialDateDao.class, mock(PartialDateDao.class))
@@ -440,10 +445,10 @@ class FlowsheetPagesJspIntegrationTest {
         when(settings.findSettingIds(any())).thenReturn(java.util.Map.of("builtin", 8));
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
 
-        var row = open(MANAGE_FLOWSHEETS, "").document().select("tbody tr:contains(FAKE upload)");
+        Elements row = rowOfTheAdministration("FAKE upload");
 
         assertThat(row).hasSize(1);
-        assertThat(row.select("a[onclick]").eachAttr("onclick")).containsExactly("submitFlowsheetAction('enable','builtin');");
+        assertThat(row.select("button[formaction=/carlos/admin/ManageFlowsheetsEnable]").eachAttr("value")).containsExactly("builtin");
         assertThat(row.select("td").eachText()).contains("Custom").doesNotContain("System");
     }
 
@@ -452,10 +457,10 @@ class FlowsheetPagesJspIntegrationTest {
         switchedOff.add("fprv");
         MeasurementTemplateFlowSheetConfig.getInstance().reloadFlowsheets();
 
-        var row = open(MANAGE_FLOWSHEETS, "").document().select("tbody tr:contains(FAKE own version)");
+        Elements row = rowOfTheAdministration("FAKE own version");
 
         assertThat(row).hasSize(1);
-        assertThat(row.select("a[onclick]").eachAttr("onclick")).containsExactly("submitFlowsheetAction('enable','fprv');");
+        assertThat(row.select("button[formaction=/carlos/admin/ManageFlowsheetsEnable]").eachAttr("value")).containsExactly("fprv");
         assertThat(row.select("a[href*=ViewEditFlowsheet]")).as("the clinic's editor cannot open it").isEmpty();
     }
 
@@ -491,6 +496,11 @@ class FlowsheetPagesJspIntegrationTest {
         request.getSession().setAttribute("userrole", "doctor");
         request.setAttribute("flowsheetWriteAccess", true);
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
+    }
+
+    private Elements rowOfTheAdministration(String name) throws Exception {
+        return server.open("/admin/ManageFlowsheets").render(this::logIn).assertOk().document()
+                .select("tbody tr:contains(" + name + ")");
     }
 
     private JspRenderServer.RenderedPage open(String page, String template) throws Exception {

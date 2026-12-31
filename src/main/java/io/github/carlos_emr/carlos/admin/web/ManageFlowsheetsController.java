@@ -21,106 +21,156 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import io.github.carlos_emr.carlos.admin.service.ManagedFlowsheetLoader;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 
 /**
- * Admin action for managing flowsheet enable/disable state.
+ * "Manage Flowsheets": switches flowsheets on and off and stores uploaded definitions.
  *
- * <p>Viewing the list needs <em>read</em> on any of {@code _admin}, {@code _admin.misc} or
- * {@code _admin.flowsheet}; changing a flowsheet needs <em>write</em> on one of them. The read
- * gate matches the Administration left nav and {@code manageFlowsheets.jsp}, so every login
- * offered the link can open it (issue #4623: the seeded doctor role holds only
- * {@code _admin.flowsheet r} and used to be answered 403). A POST carrying a {@code method}
- * parameter is the mutation: it routes to {@code enable} or {@code disable}, applies the change via
- * {@link MeasurementTemplateFlowSheetConfig}, then redirects (PRG pattern). Anything else returns
- * SUCCESS to render the list view, and publishes {@value #WRITE_ACCESS_ATTRIBUTE} so the view
- * offers the enable/disable and upload controls only to a login that may use them. Each gate
- * object is checked on its own: the combined {@code oscarSec} tag keeps one privilege per role
- * across the objects it names, so it must not be repeated as a second gate in the view.</p>
+ * <p>Whoever may read opens the list, as the left menu of the administration offers it (issue #4623: the shipped role
+ * "doctor" holds only {@code _admin.flowsheet} read). The page offers the buttons and the upload only to those who may
+ * write. A second {@code oscarSec} tag over the three objects in the page would disagree with that: it keeps one right
+ * for each role over all objects that it names.</p>
  *
  * @since 2026-04-05
  */
-@PageController
-public class ManageFlowsheetsController extends PageSupport {
+@Controller
+public class ManageFlowsheetsController {
 
-    /**
-     * Request attribute read by {@code manageFlowsheets.jsp}: {@link Boolean#TRUE} when the login
-     * holds write on a gate object, {@link Boolean#FALSE} for a read-only login. Its presence is
-     * this action's statement that the login may view the list; the view refuses a request that
-     * arrives without it rather than re-deciding access with a second, differently-evaluated check.
-     */
-    static final String WRITE_ACCESS_ATTRIBUTE = "flowsheetWriteAccess";
+    private static final String LIST = "/admin/ManageFlowsheets";
+    private static final String[] OBJECTS = {"_admin", "_admin.misc", "_admin.flowsheet"};
+    /** What the page says about the request before this one. */
+    private static final Map<String, String> PROBLEMS = Map.of(
+            "fileName", "admin.manageFlowsheets.msgFileName",
+            "definition", "admin.manageFlowsheets.msgInvalid",
+            "unverified", "admin.manageFlowsheets.msgUnverified",
+            "pending", "admin.manageFlowsheets.msgPending",
+            "upload", "admin.manageFlowsheets.msgUploadFailed");
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private final ManagedFlowsheetLoader flowsheets;
+    private final SecurityInfoManager rights;
 
-    public ManageFlowsheetsController(SecurityInfoManager securityInfoManager) {
-        this.securityInfoManager = securityInfoManager;
+    public ManageFlowsheetsController(ManagedFlowsheetLoader flowsheets, SecurityInfoManager rights) {
+        this.flowsheets = flowsheets;
+        this.rights = rights;
     }
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    @GetOrPostMapping("/admin/ManageFlowsheets")
+    @GetMapping(value = LIST, params = "!method")
     @RequiresPrivilege({"_admin", "_admin.misc", "_admin.flowsheet"})
-    @Outcome(view = "/WEB-INF/jsp/admin/manageFlowsheets.jsp")
-    @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String method = request.getParameter("method");
-        boolean mutation = "POST".equalsIgnoreCase(request.getMethod()) && method != null;
-
-        // Write satisfies read, so a writer needs no second lookup; a mutation never settles for read.
-        boolean canWrite = hasFlowsheetAdminPrivilege(loggedInInfo, "w");
-        if (!canWrite && mutation) {
-            throw new SecurityException("missing required sec object (_admin, _admin.misc, or _admin.flowsheet)");
+    public String show(@RequestParam(defaultValue = "") String problem, LoggedInInfo user, PageMessages messages, Model model) {
+        String text = PROBLEMS.get(problem);
+        if (text != null) {
+            messages.addError(text);
         }
-
-        if (mutation) {
-            String name = request.getParameter("name");
-            if (name == null || name.isEmpty()) {
-                response.sendRedirect(request.getContextPath() + "/admin/ManageFlowsheets");
-                return NONE;
-            }
-            MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();
-
-            try {
-                if ("disable".equalsIgnoreCase(method)) {
-                    config.disableFlowsheet(name);
-                } else if ("enable".equalsIgnoreCase(method)) {
-                    config.enableFlowsheet(name);
-                } else {
-                    MiscUtils.getLogger().warn("Unknown flowsheet method parameter");
-                }
-            } catch (RuntimeException e) {
-                MiscUtils.getLogger().error("Failed to update flowsheet state", e);
-            }
-
-            // PRG pattern: redirect after mutation to prevent duplicate submissions
-            response.sendRedirect(request.getContextPath() + "/admin/ManageFlowsheets");
-            return NONE;
-        }
-
-        request.setAttribute(WRITE_ACCESS_ATTRIBUTE, canWrite);
-        return SUCCESS;
+        return page(user, model);
     }
 
-    /** True when the login holds {@code right} on any object that may administer flowsheets. */
-    private boolean hasFlowsheetAdminPrivilege(LoggedInInfo loggedInInfo, String right) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, "_admin", right, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", right, null)
-                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.flowsheet", right, null);
+    @PostMapping("/admin/ManageFlowsheetsEnable")
+    @RequiresPrivilege(value = {"_admin", "_admin.misc", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
+    public String enable(@RequestParam String name) {
+        return change(name, true);
+    }
+
+    @PostMapping("/admin/ManageFlowsheetsDisable")
+    @RequiresPrivilege(value = {"_admin", "_admin.misc", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
+    public String disable(@RequestParam String name) {
+        return change(name, false);
+    }
+
+    /** Stores a definition. Without a file the list comes back as it was. */
+    @PostMapping("/admin/ManageFlowsheetsUpload")
+    @RequiresPrivilege(value = {"_admin", "_admin.misc", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
+    public String upload(@RequestParam(name = "flowsheet_file", required = false) MultipartFile file) {
+        return list(file == null ? null : store(file));
+    }
+
+    /** A file that is empty, too large or cut off. */
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, LoggedInInfo user, PageMessages messages, Model model) {
+        messages.addErrors(refused);
+        return page(user, model);
+    }
+
+    private String page(LoggedInInfo user, Model model) {
+        model.addAttribute("flowsheets", flowsheets.load());
+        model.addAttribute("mayChange", mayWrite(user));
+        return "admin/manageFlowsheets";
+    }
+
+    private boolean mayWrite(LoggedInInfo user) {
+        for (String object : OBJECTS) {
+            if (rights.hasPrivilege(user, object, SecurityInfoManager.WRITE, null)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String change(String name, boolean enabled) {
+        if (name.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        MeasurementTemplateFlowSheetConfig config = MeasurementTemplateFlowSheetConfig.getInstance();
+        try {
+            if (enabled) {
+                config.enableFlowsheet(name);
+            } else {
+                config.disableFlowsheet(name);
+            }
+        } catch (RuntimeException failure) {
+            MiscUtils.getLogger().error("A flowsheet was not switched on or off: {}", LogSafe.exceptionTrace(failure));
+        }
+        return list(null);
+    }
+
+    /** @return the problem that the list has to name, or {@code null} if the definition is stored and in use */
+    private static String store(MultipartFile file) {
+        try {
+            PathValidationUtils.validateStrictFileName(file.getOriginalFilename());
+        } catch (FileValidationException refused) {
+            return "fileName";
+        }
+        try {
+            // A definition in another character set is refused; replacing its letters would store other names.
+            String definition = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(file.getBytes())).toString();
+            return switch (MeasurementTemplateFlowSheetConfig.getInstance().saveUpload(definition)) {
+                case INVALID -> "definition";
+                case STORAGE_MISMATCH -> "unverified";
+                case REFRESH_PENDING -> "pending";
+                case SAVED -> null;
+            };
+        } catch (IOException | RuntimeException failure) {
+            MiscUtils.getLogger().error("An uploaded flowsheet was not stored: {}", LogSafe.exceptionTrace(failure));
+            return "upload";
+        }
+    }
+
+    private static String list(String problem) {
+        return "redirect:" + LocalAddress.of(LIST).withOptional("problem", problem);
     }
 }
