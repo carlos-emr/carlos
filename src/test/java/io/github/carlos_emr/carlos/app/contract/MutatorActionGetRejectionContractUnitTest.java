@@ -999,10 +999,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Administration > Clinic / Group Preference (#6612, #6649): write dispatches require POST + _admin w.
                     "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                    // Measurement data: action=saveMeasurement/saveValues must be POST; its reads
-                    // permit GET.
-                    // Focused GET/HEAD cases in MeasurementDataControllerMethodGuardUnitTest.
-                    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
                     // PHCP provider settings: role mutations require POST; focused
                     // Alpha20RequestAuthorizationUnitTest.
                     "io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController",
@@ -1414,9 +1410,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // The facility / PMmodule / commn admin dispatchers register explicitly (conditional mutators).
                     "io.github.carlos_emr.carlos.commn.web.ClinicManageController",
                     "io.github.carlos_emr.carlos.commn.web.GroupPreferenceController",
-                    // measurements.web is not in IN_SCOPE_PACKAGE_PREFIXES; its data dispatcher
-                    // registers here.
-                    "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
                     // The provider.web package is not in IN_SCOPE_PACKAGE_PREFIXES; its methodMap
                     // dispatcher is

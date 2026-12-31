@@ -16,3 +16,5 @@ encounter/oscarMeasurements/RemapMeasurementMap	*	*	. && ^status 200->400$	Dnew-
 oscarMeasurement/AddShortMeasurement	*	*	. && ^status (?:200|403)->400$	Dnew-chart-3	without a type, a value or patients
 # Dnew-chart-4, graphs
 encounter/GraphMeasurements	*	*	. && ^status \d+->400$	Dnew-chart-4	a request with method, or without a type
+# Dnew-chart-5, measurement window
+encounter/MeasurementData	*	*	. && ^new 404 	Dnew-chart-5	the operations of the window have addresses of their own

@@ -33,8 +33,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
@@ -49,21 +47,17 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
-import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
-import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.flowsheet.FlowsheetController;
 import io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroController;
-import io.github.carlos_emr.carlos.measurements.web.MeasurementDataController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -77,8 +71,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
     private static final Path PROJECT_ROOT = Path.of(System.getProperty("user.dir"));
     private static final Path REPORT_MACRO_ACTION = PROJECT_ROOT.resolve(
             "src/main/java/io/github/carlos_emr/carlos/mds/pageUtil/ReportMacroController.java");
-    private static final Path MEASUREMENT_DATA_ACTION = PROJECT_ROOT.resolve(
-            "src/main/java/io/github/carlos_emr/carlos/measurements/web/MeasurementDataController.java");
 
     @Test
     @DisplayName("should set JSON content type before report macro writes")
@@ -93,41 +85,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         assertThat(firstWriteIndex).isNotNegative();
         assertThat(contentTypeIndex).isLessThan(firstWriteIndex);
     }
-
-    @Test
-    @DisplayName("should set JSON content type for measurement write paths")
-    void shouldSetJsonContentType_forMeasurementWritePaths() throws IOException {
-        String source = Files.readString(MEASUREMENT_DATA_ACTION, StandardCharsets.UTF_8);
-
-        int getLatestValuesIndex = source.indexOf("public String getLatestValues(");
-        int javascriptContentTypeIndex = source.indexOf(
-                "response.setContentType(\"application/javascript; charset=UTF-8\");", getLatestValuesIndex);
-        int latestValuesWriteIndex = source.indexOf("response.getWriter().print(script);", getLatestValuesIndex);
-        int getDataByTypeIndex = source.indexOf("public String getDataByType(");
-        int directJsonContentTypeIndex = source.indexOf(
-                "response.setContentType(JSON_CONTENT_TYPE);", getDataByTypeIndex);
-        int directJsonWriteIndex = source.indexOf("objectMapper.writeValue(response.getWriter(), json);",
-                getDataByTypeIndex);
-        int writeJsonIndex = source.indexOf("private void writeJson");
-        int helperJsonContentTypeIndex = source.indexOf("response.setContentType(JSON_CONTENT_TYPE);",
-                writeJsonIndex);
-        int helperJsonWriteIndex = source.indexOf(
-                "response.getOutputStream().write(json.getBytes(StandardCharsets.UTF_8));", writeJsonIndex);
-
-        assertThat(getLatestValuesIndex).isNotNegative();
-        assertThat(getDataByTypeIndex).isNotNegative();
-        assertThat(writeJsonIndex).isNotNegative();
-        assertThat(javascriptContentTypeIndex).isNotNegative();
-        assertThat(latestValuesWriteIndex).isNotNegative();
-        assertThat(javascriptContentTypeIndex).isLessThan(latestValuesWriteIndex);
-        assertThat(directJsonContentTypeIndex).isNotNegative();
-        assertThat(directJsonWriteIndex).isNotNegative();
-        assertThat(directJsonContentTypeIndex).isLessThan(directJsonWriteIndex);
-        assertThat(helperJsonContentTypeIndex).isNotNegative();
-        assertThat(helperJsonWriteIndex).isNotNegative();
-        assertThat(helperJsonContentTypeIndex).isLessThan(helperJsonWriteIndex);
-    }
-
 
     @Test
     @DisplayName("should emit UTF-8 JSON for flowsheet validations")
@@ -201,104 +158,6 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         assertThat(new String(response.getContentAsByteArray(), StandardCharsets.UTF_8)).contains("\"success\":true");
     }
 
-    @Test
-    @DisplayName("should emit UTF-8 JSON for measurement data")
-    void shouldEmitUtf8Json_forMeasurementData() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
-        request.setParameter("demoNo", "123");
-        request.setParameter("typeList", "bp");
-        request.setParameter("searchDate", "");
-        addLoggedInInfo(request);
-
-        MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
-        createAndRegisterMock(OscarAppointmentDao.class);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        Measurement measurement = newMeasurement("bp", "José 東京");
-
-        grantMeasurementRead(securityInfoManager);
-        when(measurementDao.findMeasurementByTypeAndDate(eq(123), eq("bp"), any(), any()))
-                .thenReturn(List.of(measurement));
-
-        MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, securityInfoManager);
-
-        action.getDataByType(request, response);
-
-        String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
-        assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
-        assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
-        assertThat(body).contains("José 東京");
-    }
-
-    @Test
-    @DisplayName("should emit UTF-8 JSON for measurement output stream")
-    void shouldEmitUtf8Json_forMeasurementOutputStream() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
-        request.setParameter("demographicNo", "123");
-        request.setParameter("measurementType", "bp");
-        addLoggedInInfo(request);
-
-        MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
-        createAndRegisterMock(OscarAppointmentDao.class);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        Measurement measurement = newMeasurement("bp", "José 東京");
-
-        grantMeasurementRead(securityInfoManager);
-        when(measurementDao.findByType(eq(123), eq("bp"))).thenReturn(List.of(measurement));
-
-        MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, securityInfoManager);
-
-        action.getMeasurementsByType(request, response);
-
-        String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
-        assertThat(response.getContentType()).isEqualTo("application/json; charset=UTF-8");
-        assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
-        assertThat(body).contains("José 東京");
-    }
-
-    @Test
-    @DisplayName("should emit UTF-8 JavaScript for latest measurement values")
-    void shouldEmitUtf8JavaScript_forLatestMeasurementValues() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        response.setCharacterEncoding(StandardCharsets.ISO_8859_1.name());
-        request.setParameter("demographicNo", "123");
-        request.setParameter("types", "bp");
-        request.setParameter("appointmentNo", "1");
-        addLoggedInInfo(request);
-
-        MeasurementDao measurementDao = createAndRegisterMock(MeasurementDao.class);
-        OscarAppointmentDao appointmentDao = createAndRegisterMock(OscarAppointmentDao.class);
-        SecurityInfoManager securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        HashMap<String, Measurement> measurements = new HashMap<>();
-        measurements.put("bp", newMeasurement("bp", "José 東京"));
-
-        grantMeasurementRead(securityInfoManager);
-        when(appointmentDao.getAppointmentHistory(123)).thenReturn(List.of());
-        when(measurementDao.getMeasurements(eq(123), any(String[].class))).thenReturn(measurements);
-
-        MeasurementDataController action = newController(MeasurementDataController.class, measurementDao, appointmentDao, securityInfoManager);
-
-        action.getLatestValues(request, response);
-
-        String body = new String(response.getContentAsByteArray(), StandardCharsets.UTF_8);
-        assertThat(response.getContentType()).isEqualTo("application/javascript; charset=UTF-8");
-        assertThat(response.getCharacterEncoding()).isEqualTo(StandardCharsets.UTF_8.name());
-        assertThat(body).contains("jQuery");
-    }
-
-    /** Patient 123's demographic and measurement read, and its chart, which the measurement reads all require. */
-    private static void grantMeasurementRead(SecurityInfoManager securityInfoManager) {
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("r"), eq("123")))
-                .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_measurement"), eq("r"), eq("123")))
-                .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(123))).thenReturn(true);
-    }
-
     private void registerFlowsheetActionBeans(FlowSheetUserCreatedDao flowsheetUserCreatedDao,
             ValidationsDao validationsDao) {
         registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
@@ -329,15 +188,5 @@ class JsonResponseHeaderRegressionTest extends CarlosUnitTestBase {
         loggedInInfo.setLoggedInProvider(provider);
         loggedInInfo.setIp("127.0.0.1");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-    }
-
-    private Measurement newMeasurement(String type, String dataField) {
-        Measurement measurement = new Measurement();
-        measurement.setType(type);
-        measurement.setDataField(dataField);
-        measurement.setAppointmentNo(1);
-        measurement.setCreateDate(new Date());
-        measurement.setDateObserved(new Date());
-        return measurement;
     }
 }
