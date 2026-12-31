@@ -35,7 +35,7 @@
     Parameters: provider_no, year, month, day. Saves through schedule/DateSave, deletes through schedule/DateDelete.
     Since 2026.08, generated days are visible without requiring a session cache entry.
 --%>
-<%! boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable(); %>
+<% boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable(); %>
 
 <%@ page import="java.util.*, io.github.carlos_emr.*, java.lang.*" errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
