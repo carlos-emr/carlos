@@ -22,6 +22,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
 import org.springframework.orm.jpa.persistenceunit.PersistenceManagedTypes;
@@ -70,6 +71,8 @@ class ImmunizationScheduleOverlapMariaDbIntegrationTest {
     private ImmunizationsDao schedules;
     @Autowired
     private PlatformTransactionManager transactions;
+    @Autowired
+    private DataSource dataSource;
     @PersistenceContext
     private EntityManager entityManager;
     private int patient;
@@ -77,6 +80,14 @@ class ImmunizationScheduleOverlapMariaDbIntegrationTest {
 
     @BeforeEach
     void storeTheFirstVersion() {
+        if (!"flyway".equals(System.getenv("CARLOS_TEST_MARIADB_SCHEMA"))) {
+            // The formulas of Demographic read these tables, which are not entities.
+            JdbcTemplate sql = new JdbcTemplate(dataSource);
+            sql.execute("CREATE TABLE IF NOT EXISTS admission(client_id INT, admission_status VARCHAR(20), program_id INT)");
+            sql.execute("CREATE TABLE IF NOT EXISTS program(id INT, type VARCHAR(20))");
+            sql.execute("CREATE TABLE IF NOT EXISTS health_safety(demographic_no INT)");
+            sql.execute("CREATE TABLE IF NOT EXISTS lst_gender(code VARCHAR(10), description VARCHAR(100))");
+        }
         patient = new TransactionTemplate(transactions).execute(status -> {
             Demographic person = new Demographic();
             person.setFirstName("FAKE");

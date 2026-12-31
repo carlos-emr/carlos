@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
@@ -35,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDocsDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -69,7 +69,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
 class TicklerWithAttachmentIntegrationTest extends CarlosTestBase {
 
-    private static final int PATIENT = 990042;
     private static final Map<DocumentType, Set<String>> THE_LAB = Map.of(DocumentType.LAB, Set.of("HL7:123"));
 
     @Autowired private TicklerDao ticklers;
@@ -80,23 +79,44 @@ class TicklerWithAttachmentIntegrationTest extends CarlosTestBase {
 
     private final PatientLabRoutingDao reports = mock(PatientLabRoutingDao.class);
     private final LoggedInInfo user = new LoggedInInfo();
+    private boolean providerIsOurs;
+    private int patient;
 
     @BeforeEach
     void fileTheReport() {
         user.setLoggedInProvider(new Provider("999998"));
+        patient = new TransactionTemplate(transactions).execute(_ -> {
+            Demographic person = new Demographic();
+            person.setFirstName("FAKE");
+            person.setLastName("FAKE-Reminder");
+            person.setPrefName("");
+            person.setSex("F");
+            em.persist(person);
+            return person.getDemographicNo();
+        });
         PatientLabRouting filed = new PatientLabRouting();
         filed.setLabNo(123);
         filed.setLabType("HL7");
-        filed.setDemographicNo(PATIENT);
+        filed.setDemographicNo(patient);
         when(reports.findByLabNoAndLabType(123, "HL7")).thenReturn(List.of(filed));
+        // The task names a provider, and the database asks for the record. Another test may have left it there.
+        providerIsOurs = Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(_ -> {
+            if (em.find(Provider.class, "999998") != null) return false;
+            Provider provider = new Provider("999998", "FAKE", "doctor", "F", "", "Tickler");
+            provider.setStatus("1");
+            em.persist(provider);
+            return true;
+        }));
     }
 
     @AfterEach
     void deleteTheRows() {
         new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             em.createQuery("DELETE FROM TicklerDocs d WHERE d.ticklerId IN"
-                    + " (SELECT t.id FROM Tickler t WHERE t.demographicNo = :patient)").setParameter("patient", PATIENT).executeUpdate();
-            em.createQuery("DELETE FROM Tickler t WHERE t.demographicNo = :patient").setParameter("patient", PATIENT).executeUpdate();
+                    + " (SELECT t.id FROM Tickler t WHERE t.demographicNo = :patient)").setParameter("patient", patient).executeUpdate();
+            em.createQuery("DELETE FROM Tickler t WHERE t.demographicNo = :patient").setParameter("patient", patient).executeUpdate();
+            em.remove(em.find(Demographic.class, patient));
+            if (providerIsOurs) em.remove(em.find(Provider.class, "999998"));
         });
     }
 
@@ -110,9 +130,9 @@ class TicklerWithAttachmentIntegrationTest extends CarlosTestBase {
         return (TicklerAttachmentService) proxy.getProxy();
     }
 
-    private static Tickler reminder() {
+    private Tickler reminder() {
         Tickler tickler = new Tickler();
-        tickler.setDemographicNo(PATIENT);
+        tickler.setDemographicNo(patient);
         tickler.setMessage("FAKE reminder");
         tickler.setCreator("999998");
         tickler.setTaskAssignedTo("999998");
@@ -120,7 +140,7 @@ class TicklerWithAttachmentIntegrationTest extends CarlosTestBase {
     }
 
     private List<Tickler> stored() {
-        return new TransactionTemplate(transactions).execute(_ -> ticklers.findActiveByDemographicNo(PATIENT));
+        return new TransactionTemplate(transactions).execute(_ -> ticklers.findActiveByDemographicNo(patient));
     }
 
     @Test
@@ -133,7 +153,7 @@ class TicklerWithAttachmentIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldStoreNoTickler_whenItsAttachmentCannotBeStored() {
-        TicklerDocsDao broken = spy(attachments);
+        TicklerDocsDao broken = mock(TicklerDocsDao.class);
         doThrow(new IllegalStateException("FAKE failure")).when(broken).persist(any());
         TicklerAttachmentService service = service(broken);
         Tickler reminder = reminder();
