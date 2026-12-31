@@ -25,7 +25,7 @@
     Result Viewer, Chart/Inbox Import, and PDF Print interface.
 
     Parameters:
-    Populated by ViewOlisSearchController (GET olis/search) after enforcing _lab r, Ontario region,
+    Populated by OlisSearchController (GET olis/search) after enforcing _lab r, Ontario region,
     and OLIS enabled status. Emits PcoiFramePolicyResolver CSP frame-src headers.
 
     Security:
@@ -399,13 +399,11 @@
 
     <form id="olisConnectOneIdForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/oneId/connect" class="d-none">
         <input type="hidden" name="returnDestination" value="OLIS_RESUME"/>
-        <input type="hidden" name="returnTo" value="OLIS_RESUME"/>
     </form>
 
     <form id="olisPdfPostForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/olis/pdf" target="_blank" class="d-none">
         <input type="hidden" name="demographicNo" id="olisPdfDemographicNo" value="${carlos:forHtmlAttribute(olisDemographicNo)}"/>
         <input type="hidden" name="resultHandle" id="olisPdfResultHandle" value=""/>
-        <input type="hidden" name="format" id="olisPdfFormat" value=""/>
     </form>
 </main>
 </body>

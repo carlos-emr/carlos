@@ -111,6 +111,17 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-36 Printout that cannot be made (`/dhdr/print`). Before: an empty answer 503. Now: the page for unexpected errors with an incident number, and the log has the failure under the same number. Test: `DhdrWebActionsUnitTest`.
 - integration-37 Saving the settings (`/admin/dhdr/settings/save`). Before: the way back to the page was a 303. Now: 302, as everywhere. Test: `DhdrSettingsActionsUnitTest`.
 
+## OLIS (laboratory results of the province)
+
+- integration-38 Outside Ontario. Before: 403 without the right, else 404. Now: 404 for everybody, on every OLIS address, before the right is asked. Test: `OlisWebActionsUnitTest`.
+- integration-39 Settings and polling target (`/admin/olis/settings/save`). Before: the settings were stored, then the target in a second step; a failure in between left the new settings with the old target. A poll that moved the start of
+  the target while the page was saved was set back. Now: both are stored or neither, and the target is locked and read again before it changes. Test: `OlisSettingsTransactionIntegrationTest`.
+- integration-40 Printing (`/olis/pdf`). Before: a report could also be sent in the request (`payload` with `format`), and printed as if it came from OLIS; a stored laboratory report (`labNo`) could be asked for with POST. Now: a stored
+  report by a link, a result of the search by its handle; anything else is 404. No page used the others (DEF-240). Test: `OlisWebActionsUnitTest`.
+- integration-41 Requests made by hand. A number that cannot be read is 400 (before: as if it were missing). Marks such as `enabled` count only as `true`, which is what the page sends (before: also "on" and "1"). A code list is taken only
+  from the field `nomenclatureFile` (before: any file, or the text `nomenclatureContent`, which no page sends). `returnTo` is gone from the search page; nothing read it (DEF-241). Test: `OlisWebActionsUnitTest`.
+- integration-42 Changes of the administration. Before: the way back to the page was a 303. Now: 302, as everywhere. Tests: `OlisWebActionsUnitTest`, `OlisPollingSettingsIntegrationTest`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.

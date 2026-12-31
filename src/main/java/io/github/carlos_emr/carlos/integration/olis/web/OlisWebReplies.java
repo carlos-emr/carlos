@@ -25,7 +25,6 @@ package io.github.carlos_emr.carlos.integration.olis.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -94,18 +93,6 @@ public final class OlisWebReplies {
     }
 
     /**
-     * Writes a bare HTTP error status with sensitive security headers.
-     *
-     * @param response HttpServletResponse target HTTP response
-     * @param status   int HTTP error status
-     * @throws IOException if sending the error fails
-     */
-    public static void sendError(HttpServletResponse response, int status) throws IOException {
-        applySensitiveHeaders(response);
-        response.sendError(status);
-    }
-
-    /**
      * Emits a Content-Security-Policy header with a fresh per-request nonce and pinned PCOI
      * {@code frame-src} origins.
      *
@@ -136,48 +123,6 @@ public final class OlisWebReplies {
         String frames = origins.isEmpty() ? "'none'" : String.join(" ", origins);
         return "script-src 'self' 'nonce-" + nonce + "'; frame-src " + frames
                 + "; object-src 'none'; base-uri 'self'";
-    }
-
-    /**
-     * Validates a relative application path and issues an HTTP {@code 303 See Other} PRG redirect,
-     * rejecting protocol-relative URLs, external origins, backslashes, and CR/LF response-splitting
-     * characters.
-     *
-     * @param request      HttpServletRequest current servlet request
-     * @param response     HttpServletResponse target servlet response
-     * @param relativePath String validated relative path starting with {@code '/'}
-     * @throws IllegalArgumentException if {@code relativePath} or context path fails strict validation
-     */
-    @SuppressFBWarnings(
-            value = "UNVALIDATED_REDIRECT",
-            justification = "Strictly validated relative same-origin path (starts with '/', no '//', no CR/LF/backslash)")
-    public static void sendValidatedPrgRedirect(
-            HttpServletRequest request, HttpServletResponse response, String relativePath) {
-        validateRelativeRedirectPath(relativePath);
-        String ctx = request == null || request.getContextPath() == null ? "" : request.getContextPath();
-        if (!ctx.isEmpty()) {
-            validateRelativeRedirectPath(ctx);
-        }
-        String location = ("/".equals(ctx) ? "" : ctx) + relativePath;
-        validateRelativeRedirectPath(location);
-        applySensitiveHeaders(response);
-        response.setStatus(HttpServletResponse.SC_SEE_OTHER);
-        response.setHeader("Location", location);
-    }
-
-    /**
-     * Enforces strict relative redirect path invariants: non-blank, starts with {@code '/'}, does
-     * not start with {@code "//"}, and contains no CR, LF, NUL, or backslash characters.
-     *
-     * @param path String candidate relative redirect path
-     * @throws IllegalArgumentException if path violates relative redirect invariants
-     */
-    public static void validateRelativeRedirectPath(String path) {
-        if (path == null || path.isBlank() || !path.startsWith("/") || path.startsWith("//")
-                || path.indexOf('\r') >= 0 || path.indexOf('\n') >= 0
-                || path.indexOf('\0') >= 0 || path.indexOf('\\') >= 0) {
-            throw new IllegalArgumentException("Invalid relative redirect path");
-        }
     }
 
     /**

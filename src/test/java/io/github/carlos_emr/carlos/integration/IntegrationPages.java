@@ -24,7 +24,9 @@ package io.github.carlos_emr.carlos.integration;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
+import java.util.Collections;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
@@ -98,17 +100,43 @@ public final class IntegrationPages {
 
     /** @param parameters names and values in turn; a name may come more than once */
     public MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
+        return send(method, address, prepared -> {
+            LoggedInInfo.setLoggedInInfoIntoSession(prepared.getSession(), user);
+            for (int i = 0; i < parameters.length; i += 2) {
+                if (parameters[i + 1] != null) {
+                    prepared.addParameter(parameters[i], parameters[i + 1]);
+                }
+            }
+        });
+    }
+
+    /**
+     * Sends what the test has put together: the method, the session with its user, the values, the languages and the
+     * body. Afterwards {@code example} has the attributes that the page got.
+     */
+    public MockHttpServletResponse send(String address, MockHttpServletRequest example) throws Exception {
+        send(example.getMethod(), address, prepared -> {
+            prepared.setSession(example.getSession());
+            prepared.setParameters(example.getParameterMap());
+            prepared.setPreferredLocales(Collections.list(example.getLocales()));
+            if (example.getContentType() != null) {
+                prepared.setContentType(example.getContentType());
+                prepared.setContent(example.getContentAsByteArray());
+            }
+        });
+        Collections.list(request.getAttributeNames())
+                .forEach(name -> example.setAttribute(name, request.getAttribute(name)));
+        return response;
+    }
+
+    private MockHttpServletResponse send(String method, String address, Consumer<MockHttpServletRequest> preparation)
+            throws Exception {
         CarlosProperties settings = CarlosProperties.getInstance();
         String before = settings.getProperty(REGION);
         settings.setProperty(REGION, region);
         try (PageServletFixture pages = servlet(controller)) {
             request = pages.signedIn(method, address);
-            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-            for (int i = 0; i < parameters.length; i += 2) {
-                if (parameters[i + 1] != null) {
-                    request.addParameter(parameters[i], parameters[i + 1]);
-                }
-            }
+            preparation.accept(request);
             response = pages.send(request);
             return response;
         } finally {
@@ -154,7 +182,6 @@ public final class IntegrationPages {
 
     /** Why the last request got the page for a missing right; {@code null} when it did not. */
     public String refusal() {
-        return response.getStatus() != 403 ? null
-                : (String) request.getAttribute(REFUSAL);
+        return response.getStatus() == 403 ? (String) request.getAttribute(REFUSAL) : null;
     }
 }

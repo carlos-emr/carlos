@@ -22,8 +22,6 @@ io/github/carlos_emr/carlos/form/engine/web/NativeFormInvokeController uses io/g
 io/github/carlos_emr/carlos/form/engine/web/NativeHandlersController uses io/github/carlos_emr/carlos/form/engine/web/NativeFormController
 io/github/carlos_emr/carlos/form/engine/web/NativeHistoryController uses io/github/carlos_emr/carlos/form/engine/web/NativeFormController
 io/github/carlos_emr/carlos/form/pageUtil/FrmFormController uses io/github/carlos_emr/carlos/form/pageUtil/FrmSetupFormController
-io/github/carlos_emr/carlos/integration/olis/web/RecordOlisConsentDecisionController uses io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQueryController
-io/github/carlos_emr/carlos/integration/olis/web/ViewOlisSearchController uses io/github/carlos_emr/carlos/integration/olis/web/SearchOlisCodesController
 io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkConfirmController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkStartController
 io/github/carlos_emr/carlos/login/LogoutController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdControllerSupport
 io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController uses io/github/carlos_emr/carlos/login/Login2Action

@@ -1,0 +1,120 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.olis.web;
+
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
+import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince.Province;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.integration.olis.config.OlisPrivileges;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisTransactionLogDao;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+/**
+ * The two reports of the administration about the use of OLIS: overrides of consent blocks, and transactions. Each
+ * reading is written into the access log, without the filters: they can be the name of a patient.
+ *
+ * @since 2026-12-20
+ */
+@Controller
+@OnlyInProvince(Province.ONTARIO)
+public class OlisAuditController {
+
+    private static final int DEFAULT_PAGE_SIZE = 50;
+    private static final int MAX_PAGE_SIZE = 200;
+
+    private final OlisConsentReportLoader consentReport;
+    private final OlisTransactionLogDao transactions;
+
+    public OlisAuditController(OlisConsentReportLoader consentReport, OlisTransactionLogDao transactions) {
+        this.consentReport = consentReport;
+        this.transactions = transactions;
+    }
+
+    @GetMapping("/admin/olis/consentReport")
+    @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
+    public String showConsentReport(HttpServletResponse response, LoggedInInfo user,
+            @RequestParam(required = false) Integer demographicNo, @RequestParam(required = false) Integer limit,
+            Model model) {
+        return consentReport(response, user, demographicNo, null, limit, model);
+    }
+
+    /** The same report by the last name of a patient. It changes nothing: a name is only ever posted. */
+    @PostMapping("/admin/olis/consentReport")
+    @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
+    public String searchConsentReport(HttpServletResponse response, LoggedInInfo user,
+            @RequestParam(required = false) Integer demographicNo, @RequestParam(required = false) Integer limit,
+            @RequestParam(required = false) String patientLastName, Model model) {
+        return consentReport(response, user, demographicNo, StringUtils.trimToNull(patientLastName), limit, model);
+    }
+
+    private String consentReport(HttpServletResponse response, LoggedInInfo user, Integer demographicNo,
+            String lastName, Integer limit, Model model) {
+        Integer patient = positive(demographicNo);
+        int rows = pageSize(limit);
+        model.addAttribute("olisConsentRows", consentReport.find(patient, lastName, rows));
+        logReading(user, "consentReport", patient != null || lastName != null);
+        OlisWebReplies.applySensitiveHeaders(response);
+        model.addAttribute("olisLimit", rows);
+        model.addAttribute("olisDemoFilter", patient);
+        model.addAttribute("olisLastNameFilter", StringUtils.defaultString(lastName));
+        return "admin/olis/consentReport";
+    }
+
+    @GetMapping("/admin/olis/transactionLog")
+    @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
+    public String showTransactionLog(HttpServletResponse response, LoggedInInfo user,
+            @RequestParam(required = false) Integer demographicNo, @RequestParam(required = false) Integer limit,
+            Model model) {
+        Integer patient = positive(demographicNo);
+        int rows = pageSize(limit);
+        model.addAttribute("olisTransactions", patient != null
+                ? transactions.findByDemographicNo(patient, rows) : transactions.findRecent(rows));
+        logReading(user, "transactionLog", patient != null);
+        OlisWebReplies.applySensitiveHeaders(response);
+        model.addAttribute("olisLimit", rows);
+        model.addAttribute("olisDemoFilter", patient);
+        return "admin/olis/transactionLog";
+    }
+
+    private static void logReading(LoggedInInfo user, String report, boolean filtered) {
+        LogAction.addLog(user, LogConst.READ, LogConst.CON_OLIS, report, null,
+                filtered ? report + " filtered" : report);
+    }
+
+    private static Integer positive(Integer number) {
+        return number != null && number > 0 ? number : null;
+    }
+
+    private static int pageSize(Integer limit) {
+        return positive(limit) == null ? DEFAULT_PAGE_SIZE : Math.min(limit, MAX_PAGE_SIZE);
+    }
+}
