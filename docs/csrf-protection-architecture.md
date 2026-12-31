@@ -139,9 +139,10 @@ The walker is Apache Commons FileUpload with limits of its own:
 A body that breaks a limit, ends early or cannot be read is refused as a whole. None of its fields
 is used, neither by a filter nor by a page, and the log says why in one line without a field name
 or a value. The page servlet then answers 400 with the reason, see [Web pages](web-pages.md#uploads).
-The two upload servlets outside of it take their files from `getParts()`. Tomcat's parser divides the
-cached body there, but only after the walker has accepted the form: `getParts()` fails for a refused
-one, so no file of it is stored.
+The two upload servlets outside of it take their files from `getParts()`. Behind it stands the same
+walker (`PostedParts`), so they get the parts that the filters have seen. `getParts()` fails for a
+refused form, so no file of it is stored. The files lie in the temporary directory of the
+application, readable by the account of CARLOS alone, and are deleted when the request ends.
 
 ### 4. CSRFGuard JavascriptServlet (mapped to `/csrfguard`)
 

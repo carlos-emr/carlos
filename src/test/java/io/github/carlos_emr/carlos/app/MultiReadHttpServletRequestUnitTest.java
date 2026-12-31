@@ -26,7 +26,6 @@ import io.github.carlos_emr.carlos.app.mvc.upload.PostedForm;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import org.apache.logging.log4j.Level;
-import org.apache.tomcat.util.http.fileupload.disk.DiskFileItemFactory;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -39,6 +38,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.Part;
@@ -57,12 +57,9 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.AdditionalAnswers.delegatesTo;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.withSettings;
 
 /**
  * Unit tests for {@link MultiReadHttpServletRequest}.
@@ -725,7 +722,7 @@ class MultiReadHttpServletRequestUnitTest {
         private static final String BOUNDARY = "----DeletePartsBoundary";
         private static final int FIRST_SPOOLED_SIZE = 1_048_577;
 
-        /** A part of 1 MB + 1 byte, one over the 1 MB threshold that sends a part to disk. */
+        /** A part of 1 MB + 1 byte. */
         private MultiReadHttpServletRequest wrapperWithSpooledPart() throws IOException {
             return wrapperWithSpooledParts("file");
         }
@@ -795,13 +792,9 @@ class MultiReadHttpServletRequestUnitTest {
 
         @Test
         void shouldContinueDeletingOtherPartsAndLogOnlyTheCount_whenOneSpoolDeletionFails(@TempDir Path spool) throws Exception {
-            DiskFileItemFactory factory = new DiskFileItemFactory();
-            factory.setRepository(spool.toFile());
             MultiReadHttpServletRequest wrapper = wrapperWithSpooledParts("file", "other");
-            List<Part> parts;
-            try (var ignored = mockConstruction(DiskFileItemFactory.class, withSettings().defaultAnswer(delegatesTo(factory)))) {
-                parts = List.copyOf(wrapper.getParts());
-            }
+            wrapper.getServletContext().setAttribute(ServletContext.TEMPDIR, spool.toFile());
+            List<Part> parts = List.copyOf(wrapper.getParts());
             assertThat(parts).extracting(Part::getName).containsExactly("file", "other");
             List<Path> files;
             try (var paths = Files.list(spool)) {

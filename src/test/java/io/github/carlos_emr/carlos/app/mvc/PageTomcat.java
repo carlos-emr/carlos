@@ -21,6 +21,7 @@ import java.util.function.Supplier;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
+import jakarta.servlet.MultipartConfigElement;
 import jakarta.servlet.http.HttpServlet;
 import org.apache.catalina.Context;
 import org.apache.catalina.LifecycleException;
@@ -139,6 +140,14 @@ public final class PageTomcat implements AutoCloseable {
         /** Another servlet, for example one that stands for a page. */
         public Builder servlet(String name, HttpServlet servlet, String address) {
             Tomcat.addServlet(application, name, servlet);
+            application.addServletMappingDecoded(address, name);
+            return this;
+        }
+
+        /** A servlet that takes files, with the {@code multipart-config} that all of ours have in web.xml. */
+        public Builder uploadServlet(String name, HttpServlet servlet, String address) {
+            Tomcat.addServlet(application, name, servlet)
+                    .setMultipartConfigElement(new MultipartConfigElement(null, 52_428_800, 52_428_800, 1_048_576));
             application.addServletMappingDecoded(address, name);
             return this;
         }

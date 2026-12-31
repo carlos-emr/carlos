@@ -31,11 +31,6 @@ package io.github.carlos_emr.carlos.app;
 import org.apache.commons.fileupload2.core.FileUploadSizeException;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.tomcat.util.http.fileupload.FileItem;
-import org.apache.tomcat.util.http.fileupload.FileUpload;
-import org.apache.tomcat.util.http.fileupload.FileUploadException;
-import org.apache.tomcat.util.http.fileupload.UploadContext;
-import org.apache.tomcat.util.http.fileupload.disk.DiskFileItemFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -48,6 +43,7 @@ import jakarta.servlet.http.Part;
 
 import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
 import io.github.carlos_emr.carlos.app.mvc.upload.FormTexts;
+import io.github.carlos_emr.carlos.app.mvc.upload.PostedParts;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusal;
 import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 
@@ -55,17 +51,14 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.Charset;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Enumeration;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -83,8 +76,8 @@ import java.util.Optional;
  * different forms. A form that breaks a rule has no fields; {@link #texts()} says why.</p>
  *
  * <p>Overrides {@link #getParts()} and {@link #getPart(String)} so that servlet-based
- * upload endpoints (which call {@code request.getParts()} directly) receive properly
- * parsed parts from the cached body. Without this override, {@code getParts()} delegates
+ * upload endpoints (which call {@code request.getParts()} directly) receive the parts of
+ * the same form. Without this override, {@code getParts()} delegates
  * to the original Tomcat {@code Request} which tries to read the already-consumed
  * stream and returns an empty collection or fails.</p>
  */
@@ -97,9 +90,6 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     /** Maximum request body size (50 MB) to match servlet multipart and page upload limits. */
     static final long MAX_BODY_SIZE = 50L * 1024 * 1024;
 
-    /** Maximum number of parts for {@link #getParts()}. */
-    private static final int MAX_PARTS = 256;
-
     /** The text fields of the form; {@code null} means not yet read. */
     private FormTexts texts;
 
@@ -109,7 +99,7 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     /** Why the body could not be received; {@code null} if it was, or if nobody has asked for it. */
     private IOException receiveFailure;
 
-    /** Lazily parsed multipart parts for {@link #getParts()}. {@code null} means not yet parsed. */
+    /** The parts for {@link #getParts()}; {@code null} means not yet read. */
     private Collection<Part> cachedParts;
 
     /**
@@ -245,97 +235,32 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     // ------------------------------------------------------------------
-    // getParts() / getPart() — multipart Part parsing from cached body
+    // getParts() / getPart() — the parts of the cached body
     // ------------------------------------------------------------------
 
     /**
-     * Returns all parts of the posted form, parsed from the cached body.
+     * Returns all parts of the posted form. {@link #texts()} decides for the files as well whether
+     * anything of the form may be used: they would otherwise be stored without the fields that
+     * belong to them.
      *
-     * <p>Uses Tomcat's bundled {@code FileUpload} parser (the same parser Tomcat uses
-     * internally for {@code @MultipartConfig} servlets) to parse parts from the cached
-     * bytes, then wraps each {@code FileItem} in a {@link FileItemPart} adapter. Whether anything
-     * of the form may be used is decided by {@link #texts()} for the files as well: they would
-     * otherwise be stored without the fields that belong to them.</p>
-     *
-     * @return an unmodifiable collection of all parts
-     * @throws IOException never; the servlet API declares it
-     * @throws ServletException if the request is no form with files or cannot be parsed, or if the
-     *                          form was refused; its root cause is an {@link UploadRefusedException} then
+     * @return an unmodifiable collection of all parts that have a name
+     * @throws IOException if a file cannot be stored
+     * @throws ServletException if the request is no form with files, or if the form was refused; its
+     *                          root cause is an {@link UploadRefusedException} then
      */
     @Override
     public Collection<Part> getParts() throws IOException, ServletException {
-        if (cachedParts != null) {
-            return cachedParts;
-        }
-
-        if (!isForm()) {
-            throw new ServletException("Only a form with files has parts");
-        }
-        Optional<UploadRefusal> refusal = texts().refusal();
-        if (refusal.isPresent()) {
-            throw new ServletException("The form was refused",
-                    new UploadRefusedException(List.of(refusal.get())));
-        }
-
-        // The body has arrived whole, or it would have been refused.
-        try {
-            DiskFileItemFactory factory = new DiskFileItemFactory();
-            factory.setSizeThreshold(1024 * 1024); // 1 MB — matches web.xml file-size-threshold
-
-            FileUpload upload = new FileUpload();
-            upload.setFileItemFactory(factory);
-            // Enforce the same 50 MB ceiling used by servlet multipart-config and by the
-            // pages so multipart uploads fail consistently.
-            upload.setFileSizeMax(MAX_BODY_SIZE);
-            upload.setSizeMax(MAX_BODY_SIZE);
-            upload.setFileCountMax(MAX_PARTS);
-
-            // Use the internal buffer directly (no copy). The buffer contents are stable
-            // after cacheInputStream() completes — freeze() blocks all further writes.
-            final byte[] buf = cachedBytes.getBuffer();
-            final int count = cachedBytes.getCount();
-
-            UploadContext ctx = new UploadContext() {
-                @Override
-                public String getCharacterEncoding() {
-                    return MultiReadHttpServletRequest.this.getCharacterEncoding();
-                }
-
-                @Override
-                public String getContentType() {
-                    return MultiReadHttpServletRequest.this.getContentType();
-                }
-
-                @Override
-                public InputStream getInputStream() {
-                    return new ByteArrayInputStream(buf, 0, count);
-                }
-
-                @Override
-                public long contentLength() {
-                    return count;
-                }
-            };
-
-            List<FileItem> fileItems = upload.parseRequest(ctx);
-            List<Part> parts = new ArrayList<>(fileItems.size());
-            for (FileItem item : fileItems) {
-                parts.add(new FileItemPart(item));
+        if (cachedParts == null) {
+            if (!isForm()) {
+                throw new ServletException("Only a form with files has parts");
             }
-            cachedParts = Collections.unmodifiableList(parts);
-        } catch (FileUploadException e) {
-            int bodySize;
-            try {
-                bodySize = cachedBytes.getCount();
-            } catch (RuntimeException ex) {
-                bodySize = -1;
-                e.addSuppressed(ex);
+            Optional<UploadRefusal> refusal = texts().refusal();
+            if (refusal.isPresent()) {
+                throw new ServletException("The form was refused",
+                        new UploadRefusedException(List.of(refusal.get())));
             }
-            LOGGER.error("Failed to parse multipart parts from cached bytes (URI: {}, bodySize: {} bytes)",
-                    getRequestURI(), bodySize, e);
-            throw new ServletException("Failed to parse multipart request from cached bytes", e);
+            cachedParts = PostedParts.of(this);
         }
-
         return cachedParts;
     }
 
@@ -344,7 +269,7 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      *
      * @param name the part name (form field name)
      * @return the part, or {@code null} if not found
-     * @throws IOException never; the servlet API declares it
+     * @throws IOException as {@link #getParts()}
      * @throws ServletException as {@link #getParts()}
      */
     @Override
@@ -358,8 +283,8 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
     }
 
     /**
-     * Deletes the temporary files behind every part {@link #getParts()} parsed, so an upload
-     * spooled to disk does not outlive its request. Does nothing when parts were never parsed and
+     * Deletes the temporary files behind every part {@link #getParts()} returned, so an upload
+     * spooled to disk does not outlive its request. Does nothing when nobody asked for parts and
      * may be called twice. A part that cannot be deleted is counted, not named: only the count is
      * logged.
      */
@@ -596,109 +521,6 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         @Override
         public void setReadListener(ReadListener readListener) {
 
-        }
-    }
-
-    /**
-     * Adapts a Tomcat {@link FileItem} to the {@link Part} interface.
-     *
-     * <p>Used by {@link #getParts()} to wrap multipart parts parsed from the cached
-     * request body. Methods delegate to the underlying {@code FileItem}, with minor
-     * adaptations for API signature differences and null safety.</p>
-     *
-     * <p><strong>Naming inversion warning:</strong> {@code FileItem.getName()} returns
-     * the submitted filename, while {@code Part.getName()} returns the form field name.
-     * This adapter maps them correctly but the crossed naming is a maintenance hazard.</p>
-     */
-    private static class FileItemPart implements Part {
-
-        private final FileItem fileItem;
-
-        FileItemPart(FileItem fileItem) {
-            this.fileItem = Objects.requireNonNull(fileItem, "fileItem must not be null");
-        }
-
-        @Override
-        public InputStream getInputStream() throws IOException {
-            return fileItem.getInputStream();
-        }
-
-        @Override
-        public String getContentType() {
-            return fileItem.getContentType();
-        }
-
-        /** Returns the form field name ({@code FileItem} calls this {@code getFieldName()}). */
-        @Override
-        public String getName() {
-            return fileItem.getFieldName();
-        }
-
-        /** Returns the original client filename ({@code FileItem} calls this {@code getName()}). */
-        @Override
-        public String getSubmittedFileName() {
-            return fileItem.getName();
-        }
-
-        @Override
-        public long getSize() {
-            return fileItem.getSize();
-        }
-
-        /**
-         * Not supported. Callers should use {@link #getInputStream()} with
-         * {@code PathValidationUtils.validatePath()} instead.
-         *
-         * @throws UnsupportedOperationException always
-         */
-        @Override
-        public void write(String fileName) throws IOException {
-            throw new UnsupportedOperationException(
-                    "FileItemPart.write() is not supported. "
-                    + "Use Part.getInputStream() with PathValidationUtils.validatePath() instead.");
-        }
-
-        @Override
-        public void delete() throws IOException {
-            try {
-                fileItem.delete();
-            } catch (UncheckedIOException e) {
-                throw e.getCause();
-            }
-        }
-
-        @Override
-        public String getHeader(String name) {
-            if (fileItem.getHeaders() == null) {
-                return null;
-            }
-            return fileItem.getHeaders().getHeader(name);
-        }
-
-        @Override
-        public Collection<String> getHeaders(String name) {
-            if (fileItem.getHeaders() == null) {
-                return Collections.emptyList();
-            }
-            List<String> result = new ArrayList<>();
-            Iterator<String> it = fileItem.getHeaders().getHeaders(name);
-            while (it.hasNext()) {
-                result.add(it.next());
-            }
-            return result;
-        }
-
-        @Override
-        public Collection<String> getHeaderNames() {
-            if (fileItem.getHeaders() == null) {
-                return Collections.emptyList();
-            }
-            List<String> result = new ArrayList<>();
-            Iterator<String> it = fileItem.getHeaders().getHeaderNames();
-            while (it.hasNext()) {
-                result.add(it.next());
-            }
-            return result;
         }
     }
 }
