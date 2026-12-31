@@ -555,7 +555,7 @@ class ExportScalingEvidenceTest(unittest.TestCase):
         self.assertIn("if: always()", workflow)
         self.assertIn("path: target/cds-performance-*/public/*", workflow)
         self.assertIn("persist-credentials: false", workflow)
-        self.assertIn('uses: ./.github/workflows/cds-change-detection.yml', workflow)
+        self.assertIn('if-no-files-found: error', workflow)
         spec = importlib.util.spec_from_file_location(
             'cds_scaling_selection', Path(__file__).with_name('select-cds-tests.py'))
         selection = importlib.util.module_from_spec(spec)
