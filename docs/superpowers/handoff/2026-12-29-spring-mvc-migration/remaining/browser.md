@@ -2,7 +2,7 @@
 SPDX-FileCopyrightText: 2026 CARLOS Contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
-# Browser checks (Playwright): state of 31 December 2026, 21:00 UTC
+# Browser checks (Playwright): state of 31 December 2026, 22:00 UTC
 Commits of this work: `a163a58912f` on cf12827e3ff (#7678) and `446487a3a08` on 03db43009da (#7945).
 Only checks, their helpers and Node cases changed.
 
@@ -27,18 +27,22 @@ eform-deployed-page-exclusion, double-submit-eform (with 446487a3a08); by hand-m
 Passed, British Columbia: billing-bc-correction-pages, -payment-boundaries, -receive-payment. **The list is complete.**
 
 ## #7678 (Spring MVC)
-**Nothing has run on the pushed head with Ontario billing and MCEDT joined.** The results below come from the state before
-(a3adaed2a34 with the five pages of c5bb0baa7c1, some from earlier ones). So all Ontario billing and MCEDT results have to be repeated.
+**No complete run exists for any state.** The two lines below come from a3adaed2a34 with the five pages of c5bb0baa7c1, some from earlier ones, so before Ontario billing, MCEDT and all later joins. They have to be repeated.
 - Ontario: 118 checks passed there; no failure was traced to the migration. British Columbia: 15 passed.
 - Proven and corrected in the checks: chart-context-request-guards, lookup-list-isolation, inbox-file-forward, inbox-pdf-preview,
   rx-fax-pharmacy-phone (the correction came with #7945, not run again), double-submit-eform (passed on #7945 only so far).
-- A selection of 42 checks for the pages joined on the evening of 31 December runs on `6c8d4599427`. Of the first 30 for Ontario, 24 passed, among them
-  login, registration, messenger, fax administration, e-mail, prescriptions and drug search. The six others:
-  - `demographic-edit-update`: between 1150 and 1166 pixels "Close" and "Back" of the Master Record were cut off. The stylesheet is the same as on the release. Repaired.
-  - `appointment-lifecycle`, `admin-role-management` and, in British Columbia, `billing-bc-quick-billing`: the check read before the new page was there. The checks wait properly now; not run again yet.
-  - `rx-fax-reprint-represcribe`: everything up to the printing passed; the build number on the About page is empty in a build made by hand.
-  - `echart-print`: all 13 prints were right, but at the end the browser asked whether to leave the chart. Open: compare with Struts.
-  - `waiting-list`: the load of `logoutBroadcast.js` is cut off when the window closes, for the second time. Open: compare with Struts.
+- **The evening of 31 December, 42 checks on `6c8d4599427`** (built by hand from the pushed code `e8ea1d6a0a9`, one step earlier): Ontario 27 of 33 passed, British Columbia 6 of 9. Among them login, registration, messenger, fax administration, e-mail, prescriptions and drug search.
+  The four Ontario checks `demographic-edit-update`, `appointment-lifecycle`, `echart-print` and `waiting-list` failed **in the same way on the Struts version** (34d7cf4b228), so the migration did not cause it. All but one are repaired and **passed on `33ac321193d`**:
+  - `demographic-edit-update`: between 1150 and 1166 pixels "Close" and "Back" of the Master Record were cut off. The stylesheet is repaired.
+  - `appointment-lifecycle`, `admin-role-management`, `billing-bc-quick-billing`, `billing-bc-account-report-types`: the check read before the new page was there. It waits now.
+  - `waiting-list` (both provinces): the load of `logoutBroadcast.js` is cut off when the small window closes. The check excuses this one script.
+  - `echart-print`: all 13 prints were right. The check deleted its draft in the database and left the editor open, so the browser asked whether to leave the chart. It clears the state of the page as well now.
+  - `rx-fax-reprint-represcribe`: everything up to the printing passed; the build number on the About page is empty in a build made by hand. Not a fault; repeat it with the packages from GitHub.
+**The last version of 31 December** (all finished work joined, with the packaged firewall in front):
+- Ontario, 10 of 11 pass: `login`, `echart-note-lifecycle`, `echart-note-signed-edit`, `audit-log-chart-note`, `echart-print`, `eform-print-save`, `eform-render`, `inbox-preview-acknowledge`, `document-viewer-review-actions`, `report-by-template`.
+- `echart-lock-lifecycle` fails **in the same way on the Struts version**: after a note is taken over from another window, the chart asks whether to leave the page, and the check does not expect the question. The code asks on purpose (`chartNotes.js`: "force save when exiting chart in case we loaded edited note in other chart"). So the check needs the repair, not the page.
+- British Columbia, 4 of 4 pass: `billing-bc-reprocess-bill`, `billing-bc-adjust-bill-code-search`, `billing-bc-invoice-list-bulk-settle`, `billing-bc-wcb-form`.
+
 Failed, cause open:
 - `billing-on-7154-claims`: steps A6 and A18, once each, never both. Save was clicked, but no POST reached the server within 60 s,
   with no message on the page. Passed on Struts. Decide first whether the click was lost or the page stopped the form.

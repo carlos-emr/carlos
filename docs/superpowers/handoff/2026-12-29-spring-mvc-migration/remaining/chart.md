@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Chart (notes, encounter, measurements, flowsheets, consultations, form pages): state of the move to Spring MVC
 
-Final head: `a16a365fda2` (built on `858c09c435c`), joined. "Dnew-chart-n" and "DEF-n" are entries of `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/` (`differences.md`); the plan for the rest is `plans/chart.md`, the old and new addresses are `tables/chart-operations.tsv` there.
+Final head: `a16a365fda2` (built on `858c09c435c`), joined; then the note entry, `561b5cf5fb8`, joined as `6ac0ecd8b80`. **Nobody has read this last commit a second time: do that first** (184 files; the places to look at stand at the end of this note). "Dnew-chart-n" and "DEF-n" are entries of `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/` (`differences.md`); the plan for the rest is `plans/chart.md`, the old and new addresses are `tables/chart-operations.tsv` there.
 
 ## Converted
 - Measurements (readings, history, graphs, groups, types, style sheets, mappings), flowsheet editor, consultation requests, lists and directory, fax cover page, Ocean, eConsult, ChartSpace, guidelines, patient photo, immunization schedule, group notes, note browser, boxes and lists of the chart page (`CaseManagementView`), chart print.
@@ -17,26 +17,23 @@ Final head: `a16a365fda2` (built on `858c09c435c`), joined. "Dnew-chart-n" and "
   - `FlowsheetItemControllerUnitTest`, `FlowsheetRuleControllerUnitTest`, `FlowsheetControllerUnitTest`, `FlowsheetItemPagesJspIntegrationTest`, `FlowsheetDefinitionServiceIntegrationTest`, `FlowSheetEditorJspRegressionTest`; these were never seen red without the repair either.
   - `NativeForm*Test`, `NativeHistory*Test`, `MeasurementType*Test`, `MeasurementStyleSheet*Test`, the consultation tests in `encounter/oscarConsultationRequest`, `form/**`, `dashboard/**`, `workflow/**`, `HttpMethodGuardFilterUnitTest`, `NestedForwardIntegrationTest`, `UploadAction*Test`, `MutatorActionGetRejectionContractUnitTest`, `SonarPathTraversalExclusionPolicyUnitTest`.
   - Doubtful: `NativeFormRoutesUnitTest` expects 405 for the methods "post" and "PoSt".
-- **Generated lists are out of date**: write them again and read the difference: `PageRouteTableUnitTest`, `PageDataUnitTest`, `JspOutputEncodingPolicyUnitTest`, `MovedOperationsUnitTest`. Expected: the addresses of the form pages, `viewMeasurementMap.jsp` with no raw output, no `name` for the departments page.
+- The generated lists were written again in the joins of 31 December.
+- Note entry (`561b5cf5fb8`): 98 classes, 2,733 tests, 5 failed (lists and old texts); repaired, and green in the join of the evening. Node: 230 files green. The repaired browser check `echart-print` passed on the state just before this commit, not after it.
 - The rollback test for deleting several readings (`MeasurementHistoryPersisterIntegrationTest`) was not seen red without the transaction.
 - Nothing was run on MariaDB with two sessions. Needed for `ImmunizationSchedulePersister` (its test is in the patch; start the server with `innodb_snapshot_isolation=ON`), `ConsultationRequestPersister`, `ConsultationDirectoryPersister.assign`, `FlowsheetDefinitionService`, `ClientHistoryPersister`, `GroupNotePersister`, `MeasurementTypePersister`, `RhImmuneGlobulinPersister`, `EncounterFormMenuPersister`.
 
 ## Open, most important first
-1. **`CaseManagementEntryController` (5,582 lines) is still in the old form.** Everything that stores a chart note has to change in ONE commit: addresses, pages, `newCaseManagementView.js`, `chartNotes.js`, ChartSpace editor, firewall rules 1010, 1099, 1144 and 1071, browser checks. The form save and its autosave are one operation. Classes, addresses and rule texts are in `plans/chart.md` sections 1, 2 and 8. Traps:
-   - The answer to "Save" is a forward to `/CaseManagementView` that keeps the fields of the POST. A forgotten hidden field `method` would answer 400 after the note is stored, so the saving addresses refuse it before they store.
+1. **`CaseManagementEntryController` (4,544 lines) is still one class, made for each request (`@PageController`).** All its operations have addresses of their own since `561b5cf5fb8`: 24 addresses, the pages, `newCaseManagementView.js`, `chartNotes.js`, the ChartSpace editor, the firewall rules and the browser checks. Left: divide the class (`plans/chart.md` section 1, decision 8) and move the writes that `unfinished-writes.txt` still names (the note of a tickler, the locks) into services. Traps:
+   - The answer to "Save" is a forward to `/CaseManagementView` that keeps the fields of the POST. The saving addresses refuse `method` before they store, and `/CaseManagementView` refuses it too, so no page may send it.
    - The script takes a note for saved only when the answer comes from the address that it asked.
    - The locks stay as `docs/chart-note-locks.md` says; `autoRefresh=true` stays in the renewal, otherwise an open chart never times out.
-   - History, print and the tickler's read can go first, each in a commit of its own.
-2. **Faults to repair in that commit**
-   - Both note saves read the issues of the patient without a lock: two editors at once can overwrite each other. A locking read in both, and a test with two transactions.
-   - `replaceDeletedIssue`: the same diagnosis twice in the list; take only entries without an id. `issueChange` reads the row again, so an issue that was assigned again goes back to resolved. `setChecked_oldCme` ticks by code instead of catalogue id.
-   - DEF-298 an item of the summary is stored although the lock was handed on (use `saveWithOwnedNoteLock`); DEF-294 a replaced diagnosis keeps type and text of the old one; DEF-295 an unknown diagnosis number is a 500; DEF-113, 114, 120, 137.
-   - DEF-296 `CaseManagementViewController#addToDx` never closes the file of the coding system.
-   - 37 SonarCloud rows marked "fault" in this class and in the chart script; those first.
+   - `CLAUDE.md` line 190 still says `method=renewNoteLock`; it is `/CaseManagementEntryRenewNoteLock` now. The file is the owner's.
+2. **Faults repaired in that commit**: Dnew-chart-52 to 63 (DEF-113, 114, 120, 137, 294, 295; DEF-296 and 298 before it). Each has a test that failed first. **Needs MariaDB with two connections**: `CaseManagementIssueDAOImpl.saveAndUpdateCaseIssues`, which locks the issue rows in the order of their ids and reads them again (Dnew-chart-55).
+   - The 37 SonarCloud rows marked "fault" were not compared one by one. A new scan has to show what is left; many stood in code that is gone.
 3. **The last commit of the chart, a16a365fda2, needs its register entries.** It is reviewed, and its Java tests pass. It holds: Audit entries for readings from the form window, health tracker and follow-up, and one transaction for the readings of a form; group name with `&` in the "+" menu; consultation directory: 409 for a second Add with other values, 400 when the field `specialists` is missing (today an empty list is stored), the form keeps the clinic for the next specialist, too long texts are refused; right asked before the immunization schedule is stored; whole addresses in the Ocean scripts; classic chart offers "show resolved issues" again; printing by dates. Register entries for these (Dnew-chart-9, 31 and new ones from 49 on) and a sentence in `docs/form-submission-guard.md` are still to be written.
-4. **Classes in the old form**: `FrmBCAR2020`, `FrmController`, `FormForwardNamed`, `FrmForm`, `BpmhFormRetrieve` (forms); `AssignTickler`, `BulkPatientDashboard`, `DashboardManager`, `DisplayDashboard`, `DisplayDrilldown`, `DisplayIndicator` (dashboard); all `*Controller`.
-5. `ViewMeasurementGroupDSadd` and `ViewMeasurementGroupDSremove` always end in a 500; nothing links to them, let them go. `data-erefer-endpoint` names `/encounter/eRefer`, which is 404 now (Dnew-chart-13).
-6. Not started: checks declared on the form classes, one model for each page, writes in handlers (`FlowsheetController`), `ScatterPlotChartServlet` and the patient photo of the content servlet, helper classes that fetch their own services (`MeasurementTemplateFlowSheetConfig`, `EctFindMeasurementTypeUtil`, which writes missing types while a GET shows a form, `EctFormData`, `EctViewConsultationRequestsUtil`, `OscarChartPrinter`, others).
+4. **Classes in the old form**: `FrmBCAR2020`, `FrmController`, `FormForwardNamed`, `FrmForm`, `BpmhFormRetrieve` (forms). How to divide them: point 4 of `eform.md`. The dashboard classes are done.
+5. Done: `ViewMeasurementGroupDSadd` and `ViewMeasurementGroupDSremove` are gone, and so is `data-erefer-endpoint` (Dnew-chart-64). A referral with a real Ocean site is still to be tried.
+6. Not started: checks declared on the form classes, one model for each page, writes in handlers (`FlowsheetController`), helper classes that fetch their own services (`MeasurementTemplateFlowSheetConfig`, `EctFindMeasurementTypeUtil`, which writes missing types while a GET shows a form, `EctFormData`, `EctViewConsultationRequestsUtil`, `OscarChartPrinter`, others).
 7. `scripts/lib/server-log-baseline.tsv` line 31 (Rh form) was changed without a browser run. Coverage floors of the deleted classes, and old class names in `.github/spotbugs/spotbugs-exclude.xml` (lines 699 and 1010), are for the owner.
 
 ## Browser checks (none was run on this line)
@@ -47,3 +44,9 @@ DEF-029 (upper limit of the immunization grid), DEF-138 (sorting arrows of the f
 
 ## Issues to file against release/2026.08 (same fault there)
 Group names of measurements with special characters; sorting the notes by program or role; student consent box; doubled Minimize picture; date of the consultation list that cannot be read is ignored; deleting an instruction empties groups; a new instruction works only after a restart; Select Forms hides a second form; the flowsheet editor removes measurement and prevention of one name; reload of the page after adding a directory entry adds it again; too long directory texts are cut without a word; missing list of specialists empties the service; "show resolved issues" missing in the classic chart.
+
+## Where to look when reading the note entry
+
+`CaseManagementEntryController` (lines of 31 December): save 1863, marks that were chosen 2173, a deleted diagnosis replaced 2303, a checked diagnosis prepared 2366, issue save 1328, issue change 3734, open 525 and 629, cancel 3098, new diagnosis 3144, the editor after a refusal 2455, the draft from the session 4345. `CaseManagementManagerImpl.changeDiagnosis` 751. `newCaseManagementView.js`: `NOTE_ADDRESSES` 463, the comparison of the answer's address 4176 and 4905.
+
+Two rules of the tests were loosened for it: `PageDeclaration` allows `params="!method"` on a class in the old form, and `MovedOperationsUnitTest` accepts a refusal at the new address. Both go when the class is divided. The operation `issueNoteSaveJson` had no caller and is gone with its tests.

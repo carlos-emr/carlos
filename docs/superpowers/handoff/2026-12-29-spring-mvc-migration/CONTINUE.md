@@ -2,11 +2,9 @@
 SPDX-FileCopyrightText: 2026 CARLOS Contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
-# Continue PR #7678 from 31 December 2026
+# The checkpoint of 31 December 2026, 19:48 UTC (history)
 
-**Scope: the whole web layer, all of it in this pull request. Read [SCOPE.md](SCOPE.md) first.**
-
-**Keep this PR in draft.** The Struts runtime has been removed. The comparison and application redesign are unfinished. The 29 December [README](README.md) is the original plan. This checkpoint supersedes its old counts, release position and prompt. Read the PR body, README, [rules](rules.md), [decisions](answers.md), [recorded access findings](security-findings.md), then [Web pages](../../../web-pages.md). Use this file with [validation](VALIDATION.md), [design acceptance](DESIGN.md), [the architecture guide](../../../architecture/mvc.md) and [the differences register](differences.md).
+**Read [HANDOVER.md](HANDOVER.md) instead.** This page is the checkpoint before it: its counts, commits and order are older. What is still useful here: "Restore the work in a new environment" (how to unpack the two archives of the first part, with their checksums) and "What changed".
 
 ## Where the work stands, 31 December 2026, 19:48 UTC
 

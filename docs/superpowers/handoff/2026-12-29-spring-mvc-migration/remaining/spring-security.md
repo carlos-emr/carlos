@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Spring Security's web part in CARLOS EMR
 
-**Not begun in code.** First record how sign-in, lockouts, sessions, forged requests and headers behave today, on the release and on this branch; then the five steps.
+**Not begun in code. The design is finished: [spring-security-design.md](spring-security-design.md) (each step on one page at its beginning), and what has to be recorded before: [spring-security-recording.md](spring-security-recording.md).** First record how sign-in, lockouts, sessions, forged requests and headers behave today, on the release and on this branch; then the five steps.
 
 The owner, 31 December 2026: "we should integrate it and validate it now: sign-in, second factor and ONE ID; lockouts and sessions; protection against forged requests (OWASP CSRFGuard); security headers". The risks: a mistake in sign-in locks out a clinic or lets the wrong person in; the current protection works and was tightened today (#7908); saves of installed eForms go through the present protection against forged requests. So: do it, in this pull request, and PROVE it.
 

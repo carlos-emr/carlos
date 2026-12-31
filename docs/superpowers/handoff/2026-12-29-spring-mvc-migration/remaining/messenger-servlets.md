@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Messenger writing, chart attachments, and the servlets that are not about eForms: state of the move to Spring MVC
 
-Worktree `wt/next-msg`, base `5d85f15cabb`. Commits: `c49684a51dc` (messenger), `@@COMMIT@@` (servlets).
+Worktree `wt/next-msg`, base `5d85f15cabb`. Commits: `c49684a51dc` (messenger), `7aa2dc893fd` (servlets).
 
 ## Converted
 
@@ -16,8 +16,12 @@ Worktree `wt/next-msg`, base `5d85f15cabb`. Commits: `c49684a51dc` (messenger), 
 ## Evidence
 
 - Old and new class got the same requests in one test before the old one was deleted. Pictures, QR code, `/form/createpdf`: 0 differences in status, headers and bytes, except the 403 page. Prescriptions, 146 requests: 134 equal, 8 not comparable (a drawn signature is used up by the first of the two), 4 different on purpose (refusals, now the standard 403 page). The random six letters before a font name in a PDF were left out of the comparison.
-- @@TESTS@@
-- `MessageApostropheUnitTest` (2 tests) and `EFormJspMigrationRegressionTest.shouldShowOnlyInternalPages_forEveryFormRoute` fail. They name texts of the CDM report and of the consultation list, and the page `form*.jsp`; neither commit touches those files. Not run on the base to confirm it.
+- Java: 54 classes, 1,633 tests in the first run (8 failures: 5 repaired, 3 of the base, see below); then 21 classes, 796 tests with all list tests, 0 failures; then 91 classes, 1,425 tests that read the source or the web.xml, 22 failures, all of the base.
+- **23 failures that were there before this line** (these test methods and the code they read are unchanged since the base `5d85f15cabb`; the base itself was not run):
+  - `FrmXmlUploadControllerSecurityUnitTest`, 19: its requests (`MockMultipartHttpServletRequest`) have no body, and `MultipartParts` reads the body itself, so each upload is "could not be received". The test needs a real multipart body.
+  - `MessageApostropheUnitTest`, 2: it does not understand keys that are put together (`"oscarReport.CDMReport.msgFrequencyOfRelevantTests" + kind`, `LIST_TEXTS + "msgDateNotRead"`), and `msgNbOfPatientsIs` is in a constant now.
+  - `EFormJspMigrationRegressionTest.shouldShowOnlyInternalPages_forEveryFormRoute`: it takes the declared page `form/form*.jsp` for a file.
+  - `FullPathReWriteJspRegressionTest.shouldEncodeRuntimeQueryValues_inRewritePopupUrls`: it looks for a line that `adjustBill.jsp` does not have any more.
 - Node: 637 tests, 1 failed under load (`playwright-surfaces.test.js`, a time limit); alone it passes.
 
 ## Not checked
@@ -27,7 +31,7 @@ Worktree `wt/next-msg`, base `5d85f15cabb`. Commits: `c49684a51dc` (messenger), 
 
 ## Open, most important first
 
-1. **Joining with the other two lines.** The eForm line may add `createpdf` to `READ_ONLY_ACTION_NAMES` too: a name that stands there twice stops the class from loading (`Set.of`). `web.xml` and `OTHER_SERVLETS` change in both lines.
+1. **Joined on 31 December** with the eForms and the prescriptions. For whoever meets an old name: the eForm line could add `createpdf` to `READ_ONLY_ACTION_NAMES` too: a name that stands there twice stops the class from loading (`Set.of`). `web.xml` and `OTHER_SERVLETS` change in both lines.
    The line of the printed prescription has these old names in comments: `RxViewScriptController:322`, `rx/ViewScript2.jsp:126, 252, 419, 1019`, `carlosrx/ViewScript2.jsp:124, 252, 388, 1029`, `rx/Preview2.jsp:782`, `carlosrx/Preview2.jsp:828`. `FrmCustomedPDFServlet` is now `RxPrescriptionPdfController`; `parsePositiveInt` is `RxPrescriptionPdfForm.positive`, `bindFaxContentToRecord` is `RxFaxContentLoader.load`, the clinic address is read by `PrintedPrescription.Clinic`.
    In the four pages `rx/Preview2.jsp`, `carlosrx/Preview2.jsp`, `ConsultationFormRequest.jsp` and in `EForm.java` only the `source` of the picture address changed (a literal instead of `ImageRenderingServlet.Source`).
 2. `EFormPDFServlet` is the last user of `form/pdfservlet` (`FrmPDFPostValueProcessor`, `PostProcessorRegistry`); it belongs to the eForm line.

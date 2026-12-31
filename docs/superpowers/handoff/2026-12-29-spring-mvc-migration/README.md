@@ -6,19 +6,11 @@ SPDX-License-Identifier: CC-BY-4.0
 
 Pull request [#7678](https://github.com/carlos-emr/carlos/pull/7678), branch `claude/fervent-wozniak-c3t9dk`, target `release/xray`. This folder goes before the pull request leaves draft.
 
-## Start here on 31 December
+## Start with the handover
 
-**What is still to be done, part by part, with the unfinished patches: [remaining/README.md](remaining/README.md).** It is newer than everything else in this folder but [SCOPE.md](SCOPE.md).
+**[HANDOVER.md](HANDOVER.md) comes first.** It has the state, the owner's rules, all work that is left in its order, the unfinished patches, the way of working and the prompt for the next session. Then [remaining/README.md](remaining/README.md) with a note for each part, [SCOPE.md](SCOPE.md) (binding: the whole web layer, all of it in this pull request), [rules](rules.md), [answers](answers.md) and [Web pages](../../../web-pages.md).
 
-**The scope is the whole web layer, all of it in this pull request: [SCOPE.md](SCOPE.md).** It is binding and goes before every older text here.
-
-**Keep #7678 in draft.** Read the live PR first, then [SCOPE.md](SCOPE.md), this README, [rules](rules.md), [answers](answers.md), [access findings](security-findings.md) and [Web pages](../../../web-pages.md), in that order. Continue with these three files.
-
-1. [Restart, history and ordered plan](CONTINUE.md) identifies the code through `a6ef7ce9ce5` and gives the checksums and extraction commands for **both** [work.tar.xz](work.tar.xz) and [resume.tar.xz](resume.tar.xz).
-2. [Validation and open comparisons](VALIDATION.md) distinguishes old results from current gates. Five of the 30 HTTP groups have reconciled historical Ontario evidence. The other 25 and D164’s model checks remain. All final proofs are still due.
-3. [Design and independent review criteria](DESIGN.md) covers per-operation handlers, stateless controllers, private views and narrow compatibility adapters. The document trial has overlapping routing and must stay isolated until the old owner retires.
-
-The following sections preserve the 29 December plan and open owner decisions. The newer files above supersede historical counts, CI, release position and evidence. The prompt at the end is current.
+**Everything below this line is the record of 29 December**, with old counts, an old release position and patches that are used up. It stays for the owner's decisions and for the reasons behind the plan, until this folder goes. [VALIDATION.md](VALIDATION.md) tells old results from what still has to be proven; [DESIGN.md](DESIGN.md) has the criteria for a review.
 
 ## Where it stood on 29 December
 
@@ -115,10 +107,4 @@ Push only to `claude/fervent-wozniak-c3t9dk`; `release/xray` only moves forward 
 
 ## Prompt for the next agent
 
-```text
-Continue CARLOS EMR’s Struts-to-Spring MVC migration to verified completion on carlos-emr/carlos draft PR #7678. Use only the existing claude/fervent-wozniak-c3t9dk branch targeting release/xray. Read the live PR body first, then docs/superpowers/handoff/2026-12-29-spring-mvc-migration/SCOPE.md, README.md, rules.md, answers.md and security-findings.md, then docs/web-pages.md. Read CONTINUE.md, VALIDATION.md and DESIGN.md in the handover folder. Verify and extract BOTH archives outside the checkout. Confirm the handoff and a6ef7ce9ce5 are in your history. Use the supplied Git bundle if necessary. Check the actual refs, open reviews and current CI before acting.
-
-Follow the checkpoint in order. Finish CI, track and integrate the latest release/2026.08 via a fast-forward-only release/xray, complete the Struts comparisons, integrate and finish the operation patches, convert whole features to stateless Spring controllers with services and declared validation, rewrite every page without Java and inline scripts, add request tracing, remove the transitional framework and guessed-write filter, and prove the final design. Preserve the clinical UI and published eForm and API contracts. One canonical handler per verb and path. SCOPE.md is the complete scope and all of it belongs to this PR; nothing is left for a follow-up. External contracts stay whole: put the right implementation beside and keep each proven contract with a thin compatibility adapter. No business endpoints in JSPs. Validate both provinces, the complete browser suite, package lifecycles, concurrency, rights, failures, load and all differences. Get independent non-author reviews, repair and rerun, update the PR and enduring docs, then remove the handover folder. Leave draft only when all gates are verified. Do not merge the PR.
-
-Use multiple agents and detached worktrees. FAKE data only. Never skip or weaken tests. Fix every proven defect you find, also unrelated ones, with tests and registered differences. Run the Playwright checks of each changed page against a server; a syntax check proves nothing. Leave database/, CLAUDE.md, GEMINI.md and .claude/ untouched. No develop, new branches or PRs, force push or history rewriting. Sign off commits. Push only to the specified PR branch after checks. Keep going without routine questions. Report exact revisions, actual results, blockers and anything unchecked.
-```
+It is at the end of [HANDOVER.md](HANDOVER.md).

@@ -14,6 +14,7 @@ Final commit: `52d1dba0c2e` (on top of `fee9d651630`, which is joined already). 
 2. The bill that "=B" replaces is always a claim (`ReplacedBillRemovalService`); the older table is searched by appointment only.
 3. "-B" opens the appointment again also when its older bills were all deleted before.
 4. Simulation, rejected claims and corrections are shown without an inactive provider. A payment for a service that was taken off the bill is refused.
+5. In a later commit (`d7a135121a2`, 31 December 2026), labels and headings of ten pages: batch billing, code searches, third-party payments, places, forms and the correction page. A screen reader can name every field; `FieldNames` lets a page test ask for the fields that have no name. Page tests: 18 classes with 184 tests (2 red, repaired), then 8 classes with 93, none red. Not run: the browser checks `billing-on-admin-config` and `billing-on-invoice-third-party`.
 
 ## The release has this fault
 

@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # SonarCloud: what is repaired, what is wrong, what is left
 
-The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong". The first verdict on this pull request (commit cd744848d34) failed on one point, reliability C on new code. Security, maintainability, duplication and hotspots passed. It listed 7,763 findings, 9,232 before the first joins.
+The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong". The first verdict on this pull request (commit cd744848d34) failed on one point, reliability C on new code. Security, maintainability, duplication and hotspots passed. It listed 7,763 findings, 9,232 before the first joins. **There is no newer analysis**: SonarCloud runs only after a green Java suite, and the head has not had one since.
 
 ## Repaired: the 15 that held the gate
 
@@ -15,6 +15,7 @@ The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong"
 ## Wrong: for the owner to mark as false positives, if SonarCloud still names them
 
 - **`S2259` in `AutomaticDownloadController` and `AutomaticUploadController`** (three places). Each caller asks for a current file under the same lock before the step starts, so the value cannot be null. The checked file is handed to the step now, which reads more clearly; no user could meet the fault.
+- **Labels without text** (`Web:S6853`) at `billingCodeNewSearch.jsp:68`, `billingDigNewSearch.jsp:68`, `billingReferCodeSearch.jsp:67` and `IssueSearch.jsp:146`: the text of each label comes from `<carlos:encode>`, which SonarCloud does not read.
 
 ## Left, in this order
 
@@ -24,6 +25,17 @@ The owner, 31 December: "we need to keep clearing sonarcloud unless it is wrong"
 4. `UpdateController.java:88` keeps a similar value in the session under a `NOSONAR` that is older than this work.
 5. Most findings in pages go with the rewriting of the pages ([pages.md](pages.md)); repairing them twice is a waste.
 
+## Small repairs that are ready to make (line numbers of 31 December, looked up, none made)
+
+- `S3516`: `EctDisplayAllergyController`, `-Msg-`, `-PatientDoctor-`, `-Pregnancy-` and `-TicklerController`: `getInfo` always returns `true`. Decide in the base class `EctDisplayController` whether the result has a meaning.
+- `S6853`/`S6844`: `EditFlowsheet.jsp:645`, a link used as a button. `sent.jsp:208`.
+- `S5841`: `StandardControllerUnitTest:487`, an assertion that is true for an empty list: add `isNotEmpty()`.
+- `S6813` (`@Autowired` on a field): four in `managers/PharmacyManager`; `@Autowired` on `AntenatalRiskConfigService` and `DrugRefUpdateService`.
+- `S8688` (time without a zone): `ProgramReportController:93`, `LocalDate.now()`.
+- `S5852`/`S5998` (slow regular expressions, tests only): `FormProseWafExclusionRegressionTest:104`, `PageServletTomcatIntegrationTest`, about line 328.
+- Names and small forms: `PartNames`, `AddEditHtmlForm.setFunctionid`.
+- By rule, mechanical: `S1186`, `S5361`, `S2629`, `S1117`, `S125`, `S3457`, `S1854`, `S1068`, `S1161`, `S1172`. Leave `S1192` and `S3776` to the conversion of the class or page they are in.
+
 ## SpotBugs
 
-At 7db33645ea6 it was red with four alerts about paths (`BackupFileLoader`, `ServerLogLoader`). All four are wrong: the directory comes from the settings of the clinic, and a name from a request goes through `PathValidationUtils`. The methods say so now with `@SuppressFBWarnings` and a comment, as the project wants it, and so do two notices about upper and lower case. What is left are `STRUTS2_ENDPOINT` notices for classes in the old form (a method `execute` that gives back a `String`); they go away with step 5 of the [README](README.md).
+At 7db33645ea6 it was red with four alerts about paths (`BackupFileLoader`, `ServerLogLoader`). All four are wrong: the directory comes from the settings of the clinic, and a name from a request goes through `PathValidationUtils`. The methods say so now with `@SuppressFBWarnings` and a comment, as the project wants it, and so do two notices about upper and lower case. What is left are `STRUTS2_ENDPOINT` notices for classes in the old form (a method `execute` that gives back a `String`); they go away with the last classes in the old form ([README](README.md)).
