@@ -480,7 +480,8 @@ PASSWORD_FORMS = (
     ("oneid", "/carlos/admin/oneId/settingsSaveDraft", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
     ("ereferral", "/carlos/admin/ereferral/saveSettings", ("partnerCredential",), "otnhubLaunchUrl"),
     ("smart", "/carlos/admin/smart/saveClient", ("clientSecret",), "displayName"),
-    ("fax", "/carlos/admin/ManageFax", ("faxPassword",), "senderEmail"),
+    ("fax", "/carlos/admin/ConfigureFax", ("faxPassword",), "senderEmail"),
+    ("fax-test", "/carlos/admin/TestFaxConnection", ("faxPassword",), "senderEmail"),
     ("login", "/carlos/login", ("password",), "username"),
     ("forced-reset", "/carlos/forcepasswordresetSubmit", ("oldPassword", "newPassword", "confirmPassword"), "username"),
     ("change-password", "/carlos/provider/ViewProviderUpdatePassword", ("oldpassword", "mypassword", "confirmpassword"), "comment"),
@@ -495,7 +496,7 @@ PASSWORD_FORMS = (
     ("teleplan-change-password", "/carlos/billing/CA/BC/ManageTeleplanChangePassword", ("newpass", "confpass"), "pass"),
     ("mcedt", "/carlos/mcedt/kaichpassChangePassword", ("password", "conPassword"), "comment"),
     ("ontariomd", "/carlos/saveOntarioMDId", ("dateProperty2.value",), "dateProperty.value"),
-    ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
+    ("email", "/carlos/email/SendEmail", ("emailPDFPassword",), "senderAccountId"),
 )
 # No text of a password may refuse it or reach the audit log, so these fields are exempt from every family.
 PASSWORD_TEXTS = CREDENTIAL_PASSWORDS + (("FAKE/../../etc/passwd", "930100"), ("http://127.0.0.1/FAKE?", "931100"))
@@ -1343,7 +1344,7 @@ def build_cases(phrases, corpus, repo=ROOT):
                                    ("writeScriptSuggestInstructions", "term"))],
         *[(f"/carlos/{route}", ("pharmacyName", "pharmacyAddress"), ())
           for route in ("rx/addPharmacy", "rx/savePharmacy", "carlosrx/addPharmacy", "carlosrx/savePharmacy")],
-        ("/carlos/email/emailSendAction", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
+        ("/carlos/email/SendEmail", ("subjectEmail", "encryptedMessage", "emailPDFPasswordClue"), ()),
         *[(f"/carlos/appointment/{route}", ("location", "resources"), ())
           for route in ("AddRecord", "UpdateRecord", "CutRecord", "appointmentcopyrecord", "DeleteRecord",
                         "appointmentgrouprecords", "appointmentgrouprecordsAdd", "appointmentgrouprecordsUpdate",

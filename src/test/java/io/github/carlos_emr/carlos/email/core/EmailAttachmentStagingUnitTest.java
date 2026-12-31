@@ -57,8 +57,8 @@ class EmailAttachmentStagingUnitTest {
     @DisplayName("should give each window its own patient's attachments, whichever window composed last")
     void shouldTakeEachWindowsOwnAttachments_whenAnotherWindowComposedLater() {
         MockHttpSession session = new MockHttpSession();
-        String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501))).key();
-        String windowY = EmailAttachmentStaging.stage(session, 10002, List.of(eForm(502))).key();
+        String windowX = EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501)), null, false).key();
+        String windowY = EmailAttachmentStaging.stage(session, 10002, List.of(eForm(502)), null, false).key();
 
         assertThat(windowX).isNotEqualTo(windowY);
         EmailAttachmentStaging.Prepared x = EmailAttachmentStaging.take(session, windowX);
@@ -74,7 +74,7 @@ class EmailAttachmentStagingUnitTest {
     @DisplayName("should yield nothing for a reused, unknown or malformed key")
     void shouldReturnNull_forReusedUnknownOrMalformedKey() {
         MockHttpSession session = new MockHttpSession();
-        String key = EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501))).key();
+        String key = EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501)), null, false).key();
 
         assertThat(EmailAttachmentStaging.take(session, key)).isNotNull();
         assertThat(EmailAttachmentStaging.take(session, key)).as("a reused key").isNull();
@@ -88,7 +88,7 @@ class EmailAttachmentStagingUnitTest {
     @DisplayName("should stage an empty entry when the email has no attachments")
     void shouldStageEmptyEntry_withNoAttachments() {
         MockHttpSession session = new MockHttpSession();
-        String key = EmailAttachmentStaging.stage(session, 10001, null).key();
+        String key = EmailAttachmentStaging.stage(session, 10001, List.of(), null, false).key();
 
         EmailAttachmentStaging.Prepared prepared = EmailAttachmentStaging.take(session, key);
         assertThat(prepared.demographicNo()).isEqualTo(10001);
@@ -103,7 +103,7 @@ class EmailAttachmentStagingUnitTest {
         source.setFileSize(2048L);
         source.setPreviewToken("preview");
         List<EmailAttachment> prepared = new ArrayList<>(List.of(source));
-        EmailAttachmentStaging.Staged staged = EmailAttachmentStaging.stage(session, 10001, prepared);
+        EmailAttachmentStaging.Staged staged = EmailAttachmentStaging.stage(session, 10001, prepared, null, false);
 
         prepared.add(eForm(999));
         source.setFilePath("/tmp/other.pdf");
@@ -129,7 +129,7 @@ class EmailAttachmentStagingUnitTest {
         MockHttpSession session = new MockHttpSession();
         List<String> keys = new ArrayList<>();
         for (int i = 0; i <= EmailAttachmentStaging.MAX_ENTRIES; i++) {
-            keys.add(EmailAttachmentStaging.stage(session, 10000 + i, List.of(eForm(500 + i))).key());
+            keys.add(EmailAttachmentStaging.stage(session, 10000 + i, List.of(eForm(500 + i)), null, false).key());
         }
 
         assertThat(EmailAttachmentStaging.take(session, keys.get(0))).as("the oldest window").isNull();
@@ -142,9 +142,9 @@ class EmailAttachmentStagingUnitTest {
     @DisplayName("should replace the session value rather than change it in place")
     void shouldPublishUnmodifiableMap_forSessionReplication() {
         MockHttpSession session = new MockHttpSession();
-        EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501)));
+        EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501)), null, false);
         Object first = session.getAttribute(ATTRIBUTE);
-        EmailAttachmentStaging.stage(session, 10002, List.of(eForm(502)));
+        EmailAttachmentStaging.stage(session, 10002, List.of(eForm(502)), null, false);
 
         assertThat(session.getAttribute(ATTRIBUTE)).isNotSameAs(first);
         assertThat(first).isInstanceOf(Map.class);
@@ -157,7 +157,7 @@ class EmailAttachmentStagingUnitTest {
     @DisplayName("should survive session serialization and redact its string form")
     void shouldSerializeAndRedact_forPersistedSessions() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        String key = EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501))).key();
+        String key = EmailAttachmentStaging.stage(session, 10001, List.of(eForm(501)), null, false).key();
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {

@@ -4,7 +4,7 @@
  * Outgoing email, from the administrator's panel to the patient's eForm and back.
  * User path: Schedule ▸ Administration ▸ Emails ▸ Configure Email (#myFrame); E-Chart ▸ eForms "+"
  * ▸ owned eForm ▸ toolbar Email (consent prompt) ▸ email/emailComposeAction ▸ Send
- * (email/emailSendAction); Administration ▸ Emails ▸ Manage Emails ▸ Fetch Emails / Resolve.
+ * (email/SendEmail); Administration ▸ Emails ▸ Manage Emails ▸ Fetch Emails / Resolve.
  * Nothing leaves the host: the check starts a minimal SMTP sink (node net, 127.0.0.1, ephemeral
  * port) and the only sender account it offers is an owned LOCAL-provider emailConfig pointing at
  * that sink. Asserts the delivered message (envelope, subject, body, PDF attachment), the
@@ -232,7 +232,7 @@ async function workflow(s) {
     const contract = await fillComposeMessage(compose, body);
     const protection = await prepareComposePassword(compose, `PW${hex}`, `${marker} clue`);
     await compose.locator('#doNotAddAsNoteOption').check();
-    await Promise.all([compose.waitForURL(/\/email\/emailSendAction/, {timeout: TIMEOUT}), compose.locator('#btnSend').click()]);
+    await Promise.all([compose.waitForURL(/\/email\/SendEmail/, {timeout: TIMEOUT}), compose.locator('#btnSend').click()]);
     return {...contract, ...protection, message: body};
   }
 
@@ -250,7 +250,7 @@ async function workflow(s) {
     await manager.locator('#emailStatus').selectOption(status);
     await manager.locator('#results').evaluate(results => { results.innerHTML = ''; });
     const [response] = await Promise.all([
-      admin.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/admin/ManageEmails'), {timeout: TIMEOUT}),
+      admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/admin/ManageEmailsSearch'), {timeout: TIMEOUT}),
       manager.locator('#btnFetch').click(),
     ]);
     h.assert(response.status() === 200, `Fetch Emails answered HTTP ${response.status()}`);
@@ -274,15 +274,15 @@ async function workflow(s) {
     const csrf = (await search.allHeaders())['csrf-token'] || new URLSearchParams(search.postData()).get('CSRF-TOKEN');
     h.assert(csrf, 'The authenticated Manage Emails search did not carry a CSRF token');
     const where = `id=${id} AND demographicNo=${patient} AND configId=${configId} AND status='UNCONFIRMED'`;
-    for (const method of ['setResolved', 'resendEmail']) {
-      const response = await context.request.post(search.url(), {
-        form: {method, logId: id}, headers: {'CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest'},
+    for (const [label, address] of [['Resolve', '/admin/ManageEmailsResolve'], ['Copy', '/admin/ManageEmailsResend']]) {
+      const response = await context.request.post(h.appUrl(s.config.baseUrl, address), {
+        form: {logId: id}, headers: {'CSRF-TOKEN': csrf, 'X-Requested-With': 'XMLHttpRequest'},
         maxRedirects: 0, failOnStatusCode: false, timeout: TIMEOUT,
       });
-      await h.assertRefused(s, {response, table: 'emailLog', where, before: '1', alsoRefusedBy: [409], label: method});
-      const body = await response.json();
-      h.assert(response.status() === 409 && /may still be sending/i.test(body.errorMessage)
-        && !body.resolvedLogId, `${method} accepted an unconfirmed row or returned a stale acknowledgement`);
+      await h.assertRefused(s, {response, table: 'emailLog', where, before: '1', alsoRefusedBy: [409], label});
+      const answer = await response.text();
+      h.assert(response.status() === 409 && /may still be sending/i.test(answer) && !answer.includes('resolvedLogId'),
+        `${label} accepted an unconfirmed row or returned a stale acknowledgement`);
     }
     h.assert(sql.value('SELECT status FROM emailLog WHERE id=?', [id]) === 'UNCONFIRMED',
       'A refused action changed the stored unconfirmed outcome');
@@ -375,7 +375,7 @@ async function workflow(s) {
 
   await s.step('Manage Emails lists exactly the owned sent and failed rows for the owned sender', async () => {
     h.assert(await manager.locator(`#senderEmailAddress option[value="${sender}"]`).count() === 1, 'Manage Emails does not offer the owned sender');
-    await fetchEmails('-1');
+    await fetchEmails('');
     h.assert(await cards().count() === 2, `Expected the 2 owned log rows, Manage Emails listed ${await cards().count()}`);
     h.assert((await manager.locator(`#emailStatus${sentLog}`).innerText()).trim() === 'ACCEPTED BY THE MAIL SERVER'
       && (await manager.locator(`#emailStatus${failedLog}`).innerText()).trim() === 'FAILED', 'Card statuses differ from the log rows');
@@ -398,13 +398,9 @@ async function workflow(s) {
     } finally { await anonymous.close(); }
     // Replay the real timeout-page body at this one response boundary. The separate
     // LoginFilter inactivity probe verifies why an authenticated AJAX call can receive it.
-    const routePattern = '**/admin/ManageEmails';
-    const timeoutResponse = async route => {
-      const request = route.request();
-      if (request.method() === 'POST' && new URLSearchParams(request.postData() || '').get('method') === 'setResolved') {
-        await route.fulfill({status: 200, contentType: 'text/html;charset=UTF-8', body: loginHtml});
-      } else await route.continue();
-    };
+    const routePattern = '**/admin/ManageEmailsResolve';
+    const timeoutResponse = route =>
+      route.fulfill({status: 200, contentType: 'text/html;charset=UTF-8', body: loginHtml});
     await context.route(routePattern, timeoutResponse);
     try {
       const dialogs = await h.withExpectedDialogs(manager.page(), async () => {
@@ -424,7 +420,7 @@ async function workflow(s) {
   await s.step('Resolve on the failed row stores RESOLVED', async () => {
     const dialogs = await h.withExpectedDialogs(manager.page(), async () => {
       const [response] = await Promise.all([
-        admin.waitForResponse(r => r.request().method() === 'POST' && (r.request().postData() || '').includes('method=setResolved'), {timeout: TIMEOUT}),
+        admin.waitForResponse(r => new URL(r.url()).pathname.endsWith('/admin/ManageEmailsResolve'), {timeout: TIMEOUT}),
         manager.locator(`#btnResolve${failedLog}`).click(),
       ]);
       h.assert(response.status() === 200, `Resolve answered HTTP ${response.status()}`);
@@ -455,7 +451,7 @@ async function workflow(s) {
     h.assert(/^[1-9]\d*$/.test(id || ''), 'The owned interrupted-attempt fixture was not created');
     await manager.goto(manager.url(), {waitUntil: 'domcontentloaded'});
     await assertUnconfirmed(id);
-    await fetchEmails('-1');
+    await fetchEmails('');
     h.assert(await cards().filter({hasText: interruptedSubject}).count() === 1,
       'The all-status view hid the interrupted attempt');
 

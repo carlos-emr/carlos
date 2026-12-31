@@ -817,7 +817,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
 					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewConfigureEmail"><fmt:message key="admin.admin.configureEmail"/></a></li>
 				</security:oscarSec>
-				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ManageEmails?method=showEmailManager"><fmt:message key="admin.admin.manageEmails"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ManageEmails"><fmt:message key="admin.admin.manageEmails"/></a></li>
 			</ul>
 			</div>
 			</div>

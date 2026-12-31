@@ -36,7 +36,7 @@ import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.FaxConfigDao;
 import io.github.carlos_emr.carlos.commn.model.FaxConfig;
 import io.github.carlos_emr.carlos.fax.core.FaxImporter;
@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import javax.crypto.spec.SecretKeySpec;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -60,57 +61,33 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 /**
- * Unit tests for {@link ConfigureFaxController}: the GET/HEAD 405 gate on the mutator
- * dispatch targets (configure/restartFaxScheduler), the {@code _admin.fax}
- * privilege gate, fax-number normalization, sentinel-preserving password handling,
- * and non-exposure of submitted credentials in the JSON response.
- *
- * <p>This is the focused conditional-mutator test required by
- * {@code MutatorActionGetRejectionContractUnitTest} for this action.</p>
+ * The operations of "Configure Fax", each sent to its address: which method and right it needs, what is refused, that the
+ * stars keep the stored password, and that no password and no text of a failure gets into an answer or the log.
  */
 @DisplayName("ConfigureFaxController unit tests")
 @Tag("unit")
 @Tag("fax")
 class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
 
-    @Test
-    @DisplayName("should keep response-write failures private while refusing a GET scheduler restart")
-    void shouldKeepResponseFailurePrivate_whenErrorCannotBeWritten() {
-        setUpCommonMocks();
-        request.setMethod("GET");
-        request.setParameter("method", "restartFaxScheduler");
-        response = new MockHttpServletResponse() {
-            @Override
-            public void sendError(int status, String message) throws java.io.IOException {
-                throw new java.io.IOException("PRIVATE_RESPONSE_MESSAGE", new IllegalStateException("PRIVATE_RESPONSE_CAUSE"));
-            }
-        };
-        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            assertThat(newController(ConfigureFaxController.class).execute(request, response)).isEqualTo(ConfigureFaxController.NONE);
-            verify(faxManager, never()).restartFaxScheduler(any());
-            assertThat(logs.messages()).anyMatch(message -> message.contains("Error sending error response"));
-            assertThat(logs.messages().toString()).doesNotContain("PRIVATE_RESPONSE");
-            assertThat(logs.events()).isNotEmpty().allMatch(event -> event.getThrown() == null);
-        }
-    }
-
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
-            "restartFaxScheduler,false", "restartFaxScheduler,true",
-            "getPendingIncomingFaxes,false", "getPendingIncomingFaxes,true",
-            "getFaxSchedularStatus,false", "getFaxSchedularStatus,true"
+            "/admin/RestartFaxScheduler,false", "/admin/RestartFaxScheduler,true",
+            "/admin/PendingIncomingFaxes,false", "/admin/PendingIncomingFaxes,true",
+            "/admin/FaxSchedulerStatus,false", "/admin/FaxSchedulerStatus,true"
     })
     @DisplayName("should bound scheduler and pending-import diagnostics for runtime and security failures")
-    void shouldKeepSchedulerDiagnosticsPrivate_whenBackendFails(String method, boolean securityFailure) throws Exception {
+    void shouldKeepSchedulerDiagnosticsPrivate_whenBackendFails(String operation, boolean securityFailure) throws Exception {
         setUpCommonMocks();
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), any(String.class), any(String.class), isNull()))
                 .thenReturn(true);
@@ -119,16 +96,16 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
                 : new IllegalStateException("PRIVATE_SCHEDULER_MESSAGE", new IllegalStateException("PRIVATE_SCHEDULER_CAUSE"));
         var importer = mock(io.github.carlos_emr.carlos.fax.core.FaxImporter.class);
         registerMock(io.github.carlos_emr.carlos.fax.core.FaxImporter.class, importer);
-        switch (method) {
-            case "restartFaxScheduler" -> org.mockito.Mockito.doThrow(failure).when(faxManager).restartFaxScheduler(any());
-            case "getPendingIncomingFaxes" -> when(importer.listPendingIncomingFaxes()).thenThrow(failure);
-            case "getFaxSchedularStatus" -> when(faxManager.getFaxSchedularStatus(any())).thenThrow(failure);
+        switch (operation) {
+            case "/admin/RestartFaxScheduler" -> doThrow(failure).when(faxManager).restartFaxScheduler(any());
+            case "/admin/PendingIncomingFaxes" -> when(importer.listPendingIncomingFaxes()).thenThrow(failure);
+            case "/admin/FaxSchedulerStatus" -> when(faxManager.getFaxSchedularStatus(any())).thenThrow(failure);
             default -> throw new AssertionError("Unexpected test method");
         }
-        request.setMethod("POST");
-        request.setParameter("method", method);
+        request.setMethod(operation.equals("/admin/RestartFaxScheduler") ? "POST" : "GET");
+        address = operation;
         try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            newController(ConfigureFaxController.class).execute(request, response);
+            send();
             assertThat(response.getContentAsString()).contains("\"success\":false").doesNotContain("PRIVATE_SCHEDULER");
             assertThat(logs.messages()).anyMatch(message -> message.contains(failure.getClass().getSimpleName()));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_SCHEDULER");
@@ -148,9 +125,9 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         var inbox = new FaxImporter.PendingInbox(
                 size == 0 ? List.of() : List.of(java.util.Map.of("fileName", "pending.pdf")), complete);
         when(importer.listPendingIncomingFaxes()).thenReturn(inbox);
-        request.setMethod("POST");
-        request.setParameter("method", "getPendingIncomingFaxes");
-        newController(ConfigureFaxController.class).execute(request, response);
+        request.setMethod("GET");
+        address = "/admin/PendingIncomingFaxes";
+        send();
         var result = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(result.get("success").asBoolean()).isEqualTo(complete);
         assertThat(result.has("count")).isEqualTo(complete);
@@ -166,11 +143,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>());
         request.setMethod("POST");
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
-        org.mockito.Mockito.doThrow(new IllegalArgumentException("PRIVATE_BACKEND_MESSAGE",
+        doThrow(new IllegalArgumentException("PRIVATE_BACKEND_MESSAGE",
                         new IllegalStateException("PRIVATE_BACKEND_CAUSE")))
                 .when(faxConfigDao).saveEntity(any(FaxConfig.class));
-        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            newController(ConfigureFaxController.class).execute(request, response);
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxAccountSettingsService.class)) {
+            send();
             verify(faxConfigDao).saveEntity(any(FaxConfig.class));
             assertThat(response.getContentAsString()).contains("\"success\":false")
                     .contains("There was a problem saving your configuration")
@@ -189,6 +166,17 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     private FaxProviderClient providerClient;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private String address;
+
+    /** Sends the prepared request to the address of its operation, through the page servlet. */
+    private void send() throws Exception {
+        try (PageServletFixture pages = PageServletFixture.withRegisteredMocks(ConfigureFaxController.class)) {
+            MockHttpServletRequest sent = pages.signedIn(request.getMethod(), address);
+            sent.setPreferredLocales(Collections.list(request.getLocales()));
+            request.getParameterMap().forEach(sent::setParameter);
+            response = pages.send(sent);
+        }
+    }
 
     private Field secretKeySpecField;
     private Object originalSecretKeySpec;
@@ -220,8 +208,6 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // Messages resolve from oscarResources for the request locale; pin English so the
         // substring assertions below are deterministic on any JVM default locale.
         request.setPreferredLocales(java.util.List.of(java.util.Locale.ENGLISH));
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
-        response = new MockHttpServletResponse();
 
         // Register mocks BEFORE construction: the action resolves SecurityInfoManager and
         // FaxManager via SpringUtils.getBean in field initializers, FaxConfigDao at call time.
@@ -244,7 +230,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
 
     /** Sets the form fields testConnection() reads (same names the Configure Fax form posts). */
     private void setTestConnectionParams(String id, String faxUser, String faxPassword) {
-        request.setParameter("method", "testConnection");
+        address = "/admin/TestFaxConnection";
         request.setParameter("id", id);
         request.setParameter("faxUser", faxUser);
         request.setParameter("faxPassword", faxPassword);
@@ -258,7 +244,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
 
     /** Sets the full SRFax account-row parameter arrays configure() reads via getParameterValues. */
     private void setSrfaxAccountRowParams(String id, String faxNumber, String faxPassword) {
-        request.setParameter("method", "configure");
+        address = "/admin/ConfigureFax";
         request.setParameter("id", id);
         request.setParameter("faxUser", "123456");
         request.setParameter("faxPassword", faxPassword);
@@ -273,35 +259,34 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should send 405 on GET with method configure before any side effect")
-    void shouldSend405_onGetConfigure() {
+    void shouldSend405_onGetConfigure() throws Exception {
         setUpCommonMocks();
         request.setMethod("GET");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getErrorMessage()).isEqualTo("Method not allowed");
         // The verb gate must fire before the config rows are touched.
         verifyNoInteractions(faxConfigDao);
     }
 
     @Test
     @DisplayName("should send 405 on GET with method restartFaxScheduler before any side effect")
-    void shouldSend405_onGetRestartFaxScheduler() {
+    void shouldSend405_onGetRestartFaxScheduler() throws Exception {
         setUpCommonMocks();
         request.setMethod("GET");
-        request.setParameter("method", "restartFaxScheduler");
+        address = "/admin/RestartFaxScheduler";
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         verify(faxManager, never()).restartFaxScheduler(any());
     }
 
     @Test
-    @DisplayName("should return scheduler status on POST with method getFaxSchedularStatus")
-    void shouldReturnSchedulerStatus_onPostStatusPoll() throws Exception {
+    @DisplayName("should answer with the state of the scheduler")
+    void shouldReturnSchedulerStatus_onStatusPoll() throws Exception {
         setUpCommonMocks();
         when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fax.restart"), eq("r"), isNull()))
                 .thenReturn(true);
@@ -309,74 +294,52 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         status.put("schedulerRunning", true);
         when(faxManager.getFaxSchedularStatus(any(LoggedInInfo.class))).thenReturn(status);
 
-        request.setMethod("POST");
-        request.setParameter("method", "getFaxSchedularStatus");
-
-        newController(ConfigureFaxController.class).execute(request, response);
-
-        verify(faxManager).getFaxSchedularStatus(any(LoggedInInfo.class));
-        assertThat(response.getContentAsString()).contains("schedulerRunning");
-    }
-
-    @Test
-    @DisplayName("should return scheduler status on GET because the status poll stays verb-open")
-    void shouldReturnSchedulerStatus_onGetStatusPoll() throws Exception {
-        setUpCommonMocks();
-        when(securityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.fax.restart"), eq("r"), isNull()))
-                .thenReturn(true);
-        ObjectNode status = OBJECT_MAPPER.createObjectNode();
-        status.put("schedulerRunning", false);
-        when(faxManager.getFaxSchedularStatus(any(LoggedInInfo.class))).thenReturn(status);
-
         request.setMethod("GET");
-        request.setParameter("method", "getFaxSchedularStatus");
+        address = "/admin/FaxSchedulerStatus";
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         verify(faxManager).getFaxSchedularStatus(any(LoggedInInfo.class));
-        assertThat(response.getStatus()).isNotEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getContentAsString()).contains("schedulerRunning");
     }
 
     @Test
-    @DisplayName("should throw SecurityException when the admin fax write privilege is missing on configure")
-    void shouldThrowSecurityException_whenConfigureWritePrivilegeMissing() {
+    @DisplayName("should refuse when the admin fax write privilege is missing on configure")
+    void shouldRefuse_whenConfigureWritePrivilegeMissing() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(false);
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        ConfigureFaxController action = newController(ConfigureFaxController.class);
+        send();
 
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_admin.fax)");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(faxConfigDao);
     }
 
     @Test
     @DisplayName("should return the digits unchanged for a plain ten digit number")
     void shouldReturnDigitsUnchanged_forPlainTenDigitNumber() {
-        assertThat(ConfigureFaxController.normalizeFaxNumber("4165550100")).isEqualTo("4165550100");
+        assertThat(FaxAccountValidator.normalizeFaxNumber("4165550100")).isEqualTo("4165550100");
     }
 
     @Test
     @DisplayName("should strip punctuation and a leading country code from an eleven digit number")
     void shouldStripCountryCodeAndPunctuation_fromElevenDigitNumber() {
-        assertThat(ConfigureFaxController.normalizeFaxNumber("1 (416) 555-0100")).isEqualTo("4165550100");
+        assertThat(FaxAccountValidator.normalizeFaxNumber("1 (416) 555-0100")).isEqualTo("4165550100");
     }
 
     @Test
     @DisplayName("should strip dashes from a formatted ten digit number")
     void shouldStripDashes_fromFormattedTenDigitNumber() {
-        assertThat(ConfigureFaxController.normalizeFaxNumber("416-555-0100")).isEqualTo("4165550100");
+        assertThat(FaxAccountValidator.normalizeFaxNumber("416-555-0100")).isEqualTo("4165550100");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"+6045550123", "604-555-0123 x22", "555-0123 x456", "604-555-0123 office", "310-0123"})
     void shouldRejectNonDomesticOrAnnotatedAccounts_whenSettingANewLine(String number) {
-        assertThatThrownBy(() -> ConfigureFaxController.normalizeFaxNumber(number))
-                .isInstanceOf(IllegalArgumentException.class)
+        assertThatThrownBy(() -> FaxAccountValidator.normalizeFaxNumber(number))
+                .isInstanceOf(FaxAccountRefusedException.class)
                 .hasMessageContaining("10-digit North American number");
     }
 
@@ -391,7 +354,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "0116834000", "test-secret-pw");
         if (changeBinding) request.setParameter("faxUser", "654321");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         if (changeBinding) {
             assertThat(response.getContentAsString()).contains("10-digit North American number");
             verify(faxConfigDao, never()).saveEntity(any());
@@ -402,26 +365,26 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should throw IllegalArgumentException for a nine digit number")
-    void shouldThrowIllegalArgumentException_forNineDigitNumber() {
-        assertThatThrownBy(() -> ConfigureFaxController.normalizeFaxNumber("416555010"))
-                .isInstanceOf(IllegalArgumentException.class)
+    @DisplayName("should refuse a nine digit number")
+    void shouldRefuse_forNineDigitNumber() {
+        assertThatThrownBy(() -> FaxAccountValidator.normalizeFaxNumber("416555010"))
+                .isInstanceOf(FaxAccountRefusedException.class)
                 .hasMessageContaining("10-digit North American number");
     }
 
     @Test
-    @DisplayName("should throw IllegalArgumentException for a twelve digit number")
-    void shouldThrowIllegalArgumentException_forTwelveDigitNumber() {
-        assertThatThrownBy(() -> ConfigureFaxController.normalizeFaxNumber("124165550100"))
-                .isInstanceOf(IllegalArgumentException.class)
+    @DisplayName("should refuse a twelve digit number")
+    void shouldRefuse_forTwelveDigitNumber() {
+        assertThatThrownBy(() -> FaxAccountValidator.normalizeFaxNumber("124165550100"))
+                .isInstanceOf(FaxAccountRefusedException.class)
                 .hasMessageContaining("10-digit North American number");
     }
 
     @Test
-    @DisplayName("should throw IllegalArgumentException for a null fax number")
-    void shouldThrowIllegalArgumentException_forNullFaxNumber() {
-        assertThatThrownBy(() -> ConfigureFaxController.normalizeFaxNumber(null))
-                .isInstanceOf(IllegalArgumentException.class)
+    @DisplayName("should refuse a null fax number")
+    void shouldRefuse_forNullFaxNumber() {
+        assertThatThrownBy(() -> FaxAccountValidator.normalizeFaxNumber(null))
+                .isInstanceOf(FaxAccountRefusedException.class)
                 .hasMessageContaining("10-digit North American number");
     }
 
@@ -436,7 +399,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // New SRFax row ("0" id) whose fax number cannot normalize to 10 digits.
         setSrfaxAccountRowParams("0", "12345", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         String body = response.getContentAsString();
         assertThat(body)
@@ -467,7 +430,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
         verify(faxConfigDao).saveEntity(savedCaptor.capture());
@@ -490,7 +453,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(2);
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
         assertThat(response.getContentAsString()).contains("inbox already assigned");
     }
@@ -512,7 +475,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
         verify(faxConfigDao).saveEntity(savedCaptor.capture());
@@ -532,9 +495,9 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.getCountAll()).thenReturn(2);
 
         request.setMethod("POST");
-        request.setParameter("method", "configure");
+        address = "/admin/ConfigureFax";
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         verify(faxConfigDao, never()).remove(any(Object.class));
         verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
@@ -555,7 +518,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams(" ", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         verify(faxConfigDao, never()).saveEntity(any(FaxConfig.class));
         verify(faxConfigDao, never()).remove(any(Object.class));
@@ -565,7 +528,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should start fax polling for a kept active account when the shown account is saved inactive")
-    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() {
+    void shouldStartPollingForTheKeptActiveAccount_whenTheShownAccountIsSavedInactive() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
 
@@ -578,7 +541,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(shown.isActive()).isFalse();
         verify(faxManager).startFaxSchedulerIfNotRunning(any());
@@ -598,7 +561,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "416-555-0100", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
         request.setParameter("activeState", "false");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getContentAsString()).contains("\"success\":true");
         verify(faxManager, never()).startFaxSchedulerIfNotRunning(any());
@@ -639,7 +602,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
             case "plaintext" -> "http://203.0.113.10/relay";
             default -> stored.getUrl();
         });
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
         verify(faxConfigDao, never()).saveEntity(any());
         assertThat(stored.getUrl()).isEqualTo("https://203.0.113.10/relay");
@@ -662,16 +625,15 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("faxUser", "123456");
         request.setParameter("faxUrl", "http://203.0.113.10/relay");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(httpJson.get("success").asBoolean()).isFalse();
         assertThat(httpJson.get("message").asText()).contains("Only SRFax");
         verify(faxConfigDao, never()).saveEntity(any());
 
-        response = new org.springframework.mock.web.MockHttpServletResponse();
         request.setParameter("faxUrl", "https://203.0.113.10/relay");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(httpsJson.get("success").asBoolean()).isFalse();
@@ -698,7 +660,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
         verify(faxConfigDao).saveEntity(savedCaptor.capture());
@@ -731,7 +693,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "4165550100", "test-secret-pw");
         request.removeParameter("providerType");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         verify(faxConfigDao, never()).saveEntity(any());
         assertThat(stored.getProviderType()).isEqualTo(FaxConfig.ProviderType.MIDDLEWARE);
@@ -747,7 +709,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("GET");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         // Submitted credentials must never travel to the provider on a GET.
@@ -755,19 +717,17 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should throw SecurityException when the admin fax write privilege is missing on testConnection")
-    void shouldThrowSecurityException_whenTestConnectionWritePrivilegeMissing() throws Exception {
+    @DisplayName("should refuse when the admin fax write privilege is missing on testConnection")
+    void shouldRefuse_whenTestConnectionWritePrivilegeMissing() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(false);
         stubProviderClient();
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        ConfigureFaxController action = newController(ConfigureFaxController.class);
+        send();
 
-        assertThatThrownBy(() -> action.execute(request, response))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("(_admin.fax)");
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
         verifyNoInteractions(providerClientFactory, providerClient);
     }
 
@@ -781,7 +741,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // -1 is the form's "no stored row yet" id: a brand-new account being tested before save.
         setTestConnectionParams("-1", "123456", "test-secret-pw");
 
-        String result = newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         ArgumentCaptor<FaxConfig> probeCaptor = ArgumentCaptor.forClass(FaxConfig.class);
         verify(providerClient).verifyConnection(probeCaptor.capture());
@@ -794,7 +754,6 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString())
                 .contains("\"success\":true")
                 .contains("Connection successful");
-        assertThat(result).isEqualTo(PageSupport.NONE);
     }
 
     @Test
@@ -803,14 +762,14 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         grantConfigureWrite(true);
         stubProviderClient();
-        org.mockito.Mockito.doThrow(new FaxProviderException(
+        doThrow(new FaxProviderException(
                 "PRIVATE_CONNECTION_MESSAGE", new IllegalStateException("PRIVATE_CONNECTION_CAUSE"), 401))
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams("-1", "123456", "test-secret-pw");
 
-        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(ConfigureFaxController.class)) {
-            newController(ConfigureFaxController.class).execute(request, response);
+        try (var logs = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(FaxConnectionTestService.class)) {
+            send();
             assertThat(logs.messages()).anyMatch(message -> message.contains("HTTP 401"));
             assertThat(logs.messages().toString()).doesNotContain("PRIVATE_CONNECTION");
             assertThat(logs.events()).allMatch(event -> event.getThrown() == null);
@@ -841,7 +800,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         ArgumentCaptor<FaxConfig> probeCaptor = ArgumentCaptor.forClass(FaxConfig.class);
         verify(providerClient).verifyConnection(probeCaptor.capture());
@@ -860,7 +819,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         verifyNoInteractions(providerClient);
         assertThat(response.getContentAsString())
@@ -874,12 +833,12 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setUpCommonMocks();
         grantConfigureWrite(true);
         stubProviderClient();
-        org.mockito.Mockito.doThrow(new FaxProviderException("SRFax API communication failure"))
+        doThrow(new FaxProviderException("SRFax API communication failure"))
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams("-1", "987654", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         String body = response.getContentAsString();
         assertThat(body).contains("\"success\":false");
@@ -896,7 +855,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("PUT");
         setTestConnectionParams("1", "123456", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         // The gate is POST-only, not merely "not GET": a PUT/PATCH/DELETE body must not
         // carry credentials to the provider either.
@@ -915,7 +874,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         // The classic mistake: the SRFax login email typed into the account-number field.
         setTestConnectionParams("-1", "someone@example.com", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         // The digits check runs before the client is resolved, so neither the factory nor
         // the client may be touched.
@@ -939,7 +898,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
         request.setParameter("faxUser", "someone@example.com");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getContentAsString())
                 .contains("\"success\":false")
@@ -959,7 +918,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("0", "4165550100", "test-secret-pw");
         request.setParameter("faxUser", "  123456 ");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         ArgumentCaptor<FaxConfig> savedCaptor = ArgumentCaptor.forClass(FaxConfig.class);
         verify(faxConfigDao).saveEntity(savedCaptor.capture());
@@ -970,31 +929,31 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should accept a numeric account number for the digits-only rule")
     void shouldAcceptDigits_forSrfaxAccountNumberRule() {
-        assertThat(ConfigureFaxController.isSrfaxAccountNumber(" 440000 ")).isTrue();
-        assertThat(ConfigureFaxController.isSrfaxAccountNumber("someone@example.com")).isFalse();
-        assertThat(ConfigureFaxController.isSrfaxAccountNumber("")).isFalse();
-        assertThat(ConfigureFaxController.isSrfaxAccountNumber(null)).isFalse();
+        assertThat(FaxAccountValidator.isSrfaxAccountNumber(" 440000 ")).isTrue();
+        assertThat(FaxAccountValidator.isSrfaxAccountNumber("someone@example.com")).isFalse();
+        assertThat(FaxAccountValidator.isSrfaxAccountNumber("")).isFalse();
+        assertThat(FaxAccountValidator.isSrfaxAccountNumber(null)).isFalse();
     }
 
     private static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> rejectedMutationMethods() {
-        return java.util.stream.Stream.of("configure", "restartFaxScheduler", "testConnection")
-                .flatMap(mutator -> java.util.stream.Stream.of("GET", "HEAD", "PUT", "PATCH", "DELETE",
-                        "OPTIONS", "TRACE", "post", "PoSt", "POſT")
-                        .map(verb -> org.junit.jupiter.params.provider.Arguments.of(mutator, verb)));
+        return java.util.stream.Stream.of("/admin/ConfigureFax", "/admin/RestartFaxScheduler", "/admin/TestFaxConnection")
+                .flatMap(operation -> java.util.stream.Stream.of("GET", "HEAD", "PUT", "PATCH", "DELETE", "TRACE",
+                        "post", "PoSt", "PO\u017fT")
+                        .map(verb -> org.junit.jupiter.params.provider.Arguments.of(operation, verb)));
     }
 
-    @ParameterizedTest(name = "{1} with method {0} is refused with 405")
+    @ParameterizedTest(name = "{1} {0} is refused with 405")
     @org.junit.jupiter.params.provider.MethodSource("rejectedMutationMethods")
-    @DisplayName("should send 405 with Allow: POST on every non-POST mutator verb")
-    void shouldSend405_onNonPostMutatorVerbs(String mutator, String verb) throws Exception {
+    @DisplayName("should send 405 with Allow: POST on every other method of an operation that changes or sends something")
+    void shouldSend405_onNonPostMutatorVerbs(String operation, String verb) throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
         stubProviderClient();
         request.setMethod(verb);
         setTestConnectionParams("1", "123456", "test-secret-pw");
-        request.setParameter("method", mutator);
+        address = operation;
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
@@ -1013,7 +972,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("1", "relay-user", "test-secret-pw");
         request.setParameter("providerType", "MIDDLEWARE");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         String body = response.getContentAsString();
         assertThat(body)
@@ -1035,17 +994,16 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setParameter("providerType", "MIDDLEWARE");
         request.setParameter("faxUrl", "http://203.0.113.10/relay");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         var httpJson = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(httpJson.get("success").asBoolean()).isFalse();
         assertThat(httpJson.get("message").asText()).contains("Only SRFax");
         verifyNoInteractions(providerClientFactory, providerClient);
 
-        response = new org.springframework.mock.web.MockHttpServletResponse();
         request.setParameter("faxUrl", "https://203.0.113.10/relay");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         var httpsJson = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(httpsJson.get("success").asBoolean()).isFalse();
@@ -1066,7 +1024,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setTestConnectionParams("-1", "123456", "test-secret-pw");
         request.setParameter("providerType", "BOGUS<script>");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         // resolveProviderType throws IllegalArgumentException: it must be caught and
         // rendered as a JSON failure (not escape as an HTML error page), with the raw
@@ -1100,7 +1058,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         setSrfaxAccountRowParams("1", "4165550100", "**********");
         request.setParameter("faxUser", "someone@example.com");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         // The rule applies to legacy rows too: the admin is told to fix the value rather
         // than silently re-persisting an access_id SRFax will keep rejecting.
@@ -1122,7 +1080,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getContentAsString())
                 .contains("\"success\":false")
@@ -1140,7 +1098,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("-1", "", "test-secret-pw");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getContentAsString())
                 .contains("\"success\":false")
@@ -1178,11 +1136,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         stored.setActive(true);
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(new ArrayList<>(List.of(stored)));
         when(faxConfigDao.getCountAll()).thenReturn(1);
-        if (failSave) org.mockito.Mockito.doThrow(new IllegalStateException("FAKE save refusal"))
+        if (failSave) doThrow(new IllegalStateException("FAKE save refusal"))
                 .when(faxConfigDao).saveEntity(any(FaxConfig.class));
         request.setMethod("POST");
         setSrfaxAccountRowParams("1", "4165550100", "FAKE-updated-password");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean())
                 .isEqualTo(!failSave);
         if (failSave) assertThat(importer.getPollingFailures()).isEqualTo(original);
@@ -1216,11 +1174,11 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
             stored.setFaxPasswd(storedPassword);
             when(faxConfigDao.find(1)).thenReturn(stored);
         }
-        if (!success && storedProvider != FaxConfig.ProviderType.MIDDLEWARE) org.mockito.Mockito.doThrow(new IllegalStateException("FAKE provider refusal"))
+        if (!success && storedProvider != FaxConfig.ProviderType.MIDDLEWARE) doThrow(new IllegalStateException("FAKE provider refusal"))
                 .when(providerClient).verifyConnection(any(FaxConfig.class));
         request.setMethod("POST");
         setTestConnectionParams(account, "123456", "FAKE-probed-password");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isEqualTo(success);
         if (storedProvider == FaxConfig.ProviderType.MIDDLEWARE) verifyNoInteractions(providerClient);
         if (clearsBackoff) assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
@@ -1242,7 +1200,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         stored.setFaxUser("123456");
         stored.setFaxPasswd("FAKE-probed-password");
         when(faxConfigDao.find(1)).thenReturn(stored);
-        org.mockito.Mockito.doAnswer(call -> {
+        doAnswer(call -> {
             importer.resetPollingBackoff(1);
             org.springframework.test.util.ReflectionTestUtils.invokeMethod(backoff, "failed", 1);
             return null;
@@ -1250,7 +1208,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(importer.getPollingFailures()).containsKeys(1, 2);
@@ -1269,7 +1227,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
 
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
 
         assertThat(response.getContentAsString()).contains("\"success\":true");
         verify(providerClient).verifyConnection(any(FaxConfig.class));
@@ -1287,7 +1245,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored).thenThrow(new IllegalStateException("FAKE lookup failure"));
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", "FAKE-probed-password");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(importer.getPollingFailures()).isEqualTo(original);
     }
@@ -1295,7 +1253,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.NullSource
     @org.junit.jupiter.params.provider.ValueSource(ints = {0, -1, 99, 1})
-    void shouldResetOnlyTheNamedPersistedAccount_withoutTouchingOtherBackoff(Integer accountId) {
+    void shouldResetOnlyTheNamedPersistedAccount_withoutTouchingOtherBackoff(Integer accountId) throws Exception {
         setUpCommonMocks();
         var importer = importerWithCappedBackoff();
         var original = importer.getPollingFailures();
@@ -1331,22 +1289,22 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldResetAnAccountWhoseSaveCommitted_evenWhenALaterAccountSaveFails() throws Exception {
+    void shouldKeepTheWaitingTimeOfEveryAccount_whenOneOfThemCannotBeStored() throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
         var importer = importerWithCappedBackoff();
-        var secondFailure = importer.getPollingFailures().get(2);
+        var failures = importer.getPollingFailures();
         submitTwoSrfaxAccounts();
-        org.mockito.Mockito.doAnswer(call -> {
+        doAnswer(call -> {
             if (((FaxConfig) call.getArgument(0)).getId().equals(2)) {
                 throw new IllegalStateException("FAKE second account save refusal");
             }
             return null;
         }).when(faxConfigDao).saveEntity(any(FaxConfig.class));
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(OBJECT_MAPPER.readTree(response.getContentAsString()).get("success").asBoolean()).isFalse();
-        assertThat(importer.getPollingFailures()).containsOnlyKeys(2);
-        assertThat(importer.getPollingFailures().get(2)).isEqualTo(secondFailure);
+        assertThat(importer.getPollingFailures()).containsOnlyKeys(1, 2).isEqualTo(failures);
+        verify(faxManager, never()).startFaxSchedulerIfNotRunning(any(LoggedInInfo.class));
     }
 
     @ParameterizedTest
@@ -1354,23 +1312,23 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
     void shouldCompleteConfiguration_whenPollingBackoffResetFails(boolean schedulerFails) throws Exception {
         setUpCommonMocks();
         grantConfigureWrite(true);
-        var importer = org.mockito.Mockito.spy(importerWithCappedBackoff());
+        var importer = spy(importerWithCappedBackoff());
         registerMock(io.github.carlos_emr.carlos.fax.core.FaxImporter.class, importer);
-        org.mockito.Mockito.doThrow(new IllegalStateException("FAKE private reset failure"))
+        doThrow(new IllegalStateException("FAKE private reset failure"))
                 .when(importer).resetPollingBackoff(1);
         if (schedulerFails) {
-            org.mockito.Mockito.doThrow(new IllegalStateException("FAKE private scheduler failure"))
+            doThrow(new IllegalStateException("FAKE private scheduler failure"))
                     .when(faxManager).startFaxSchedulerIfNotRunning(any(LoggedInInfo.class));
         }
         submitTwoSrfaxAccounts();
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         var result = OBJECT_MAPPER.readTree(response.getContentAsString());
         assertThat(result.get("success").asBoolean()).isTrue();
         String message = result.get("message").asText();
         assertThat(message).contains("Configuration saved", "Fax polling retry reset failed for account IDs [1]")
                 .doesNotContain("FAKE private");
         assertThat(message.contains("fax scheduler failed to start")).isEqualTo(schedulerFails);
-        verify(faxConfigDao, org.mockito.Mockito.times(2)).saveEntity(any(FaxConfig.class));
+        verify(faxConfigDao, times(2)).saveEntity(any(FaxConfig.class));
         verify(importer).resetPollingBackoff(2);
         assertThat(importer.getPollingFailures()).containsOnlyKeys(1);
     }
@@ -1386,7 +1344,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.findAll(isNull(), isNull())).thenReturn(List.of(retired));
         request.setMethod("POST");
         setSrfaxAccountRowParams("-1", "1-416-555-0100", "test-only");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":false", "Reconcile");
         verify(faxConfigDao, never()).saveEntity(any());
     }
@@ -1397,7 +1355,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         grantConfigureWrite(true);
         submitTwoSrfaxAccounts();
         request.setParameter("faxNumber", new String[]{"4165550100", "1-416-555-0100"});
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":false", "already assigned");
         verify(faxConfigDao, never()).saveEntity(any());
     }
@@ -1424,7 +1382,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams(id, "4165550100",
                 "masked".equals(credential) ? FaxPasswordMask.PASSWORD_MASK_SENTINEL : credential);
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":false", expected);
         verify(faxConfigDao, never()).saveEntity(any());
         assertThat(stored.getFaxUser()).isEqualTo("654321");
@@ -1438,7 +1396,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         request.setMethod("POST");
         setSrfaxAccountRowParams("-1", "4165550100", "FAKE-new");
         request.setParameter(field, "FAKE-unused");
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":false", "Relay settings").doesNotContain("FAKE");
         verify(faxConfigDao, never()).saveEntity(any());
         verifyNoInteractions(providerClientFactory);
@@ -1459,7 +1417,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
             case "short" -> request.setParameter("faxPassword", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
             default -> request.setParameter("faxPassword", new String[]{"", ""});
         }
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":true");
         for (FaxConfig account : List.of(first, second)) {
             verify(faxConfigDao).saveEntity(account);
@@ -1478,7 +1436,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(stored);
         request.setMethod("POST");
         setTestConnectionParams("1", differentUser ? "654321" : "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":false", "Enter the SRFax password");
         verifyNoInteractions(providerClientFactory);
     }
@@ -1496,7 +1454,7 @@ class ConfigureFaxControllerUnitTest extends CarlosUnitTestBase {
         when(faxConfigDao.find(1)).thenReturn(current, retired);
         request.setMethod("POST");
         setTestConnectionParams("1", "123456", FaxPasswordMask.PASSWORD_MASK_SENTINEL);
-        newController(ConfigureFaxController.class).execute(request, response);
+        send();
         assertThat(response.getContentAsString()).contains("\"success\":true");
         assertThat(importer.getPollingFailures()).isEqualTo(original);
     }

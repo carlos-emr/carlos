@@ -107,9 +107,9 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(dxReg, /<carlos:encode\s+value='<%=\s*g\.getId\(\)\.getMyGroupNo\(\)\s*%>'\s+context="html"\s*\/>/);
 
   const manageFaxes = read('src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp');
-  assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*providerData\.getId\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"/);
-  assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*faxConfig\.getFaxUser\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*faxConfig\.getFaxUser\(\)\s*%>'\s+context="html"\s*\/>/);
-  assert.match(manageFaxes, /<option\s+value="<carlos:encode\s+value='<%=\s*status\.name\(\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*statusLabel\s*%>'\s+context="html"\s*\/>/);
+  assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(provider\.number\)\}"><carlos:encode value="\$\{provider\.name\}"\/>/);
+  assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(account\)\}"><carlos:encode value="\$\{account\}"\/>/);
+  assert.match(manageFaxes, /<option value="\$\{carlos:forHtmlAttribute\(status\)\}"><carlos:encode value="\$\{statusLabel\}"\/>/);
 
   const demoExport = read('src/main/webapp/WEB-INF/jsp/demographic/demographicCdsExport.jsp');
   assert.match(demoExport, /<option value="\${carlos:forHtmlAttribute\(patientGroup\)}"><carlos:encode value="\${patientGroup}"\/>/);

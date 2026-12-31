@@ -22,6 +22,22 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   Recordings: none.
 - documents-8 The button "File" of the list of a patient's reports (`/lab/ViewDemographicLab` without a patient) files the ticked reports and documents, and says so when it is refused. Before, every try ended with 400 (DEF-084).
   Test: `scripts/lab-list-file.test.js`. Recordings: the script of the page.
+- documents-9 E-mail. Each operation has its own address: `/email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `/admin/ManageEmailsResend`, `/admin/ManageEmailsResolve`. `/email/emailSendAction` is gone, and
+  `/admin/ManageEmails` with `method` answers 400. `/email/emailComposeAction` answers GET only. Which of the two kinds of e-mail is sent no longer comes from the browser: the server kept it when the page was opened.
+  An e-mail that cannot be opened again (not found, may still be sending) is answered with a page that says so and can be closed, no longer with JSON in the window. A status or a patient of the search that cannot be read answers 400,
+  before it was an empty list. The page after "Cancel" and the page of an expired draft are pages of their own.
+  Test: `EmailComposeControllerUnitTest`, `ManageEmailsControllerUnitTest`. Recordings: the addresses in the forms, the answer of a refused "Copy", POST on `/email/emailComposeAction` (405).
+- documents-10 Chart note of a sent e-mail. The note and its link to the e-mail are stored together or not at all; before, a failure between them left a note that did not lead to its e-mail, and the page said that there was no note.
+  Test: `EmailNoteTransactionIntegrationTest`. Recordings: none.
+- documents-11 Configure Fax, saving. All accounts of a form are stored, or none; before, the ones in front of a failure stayed stored and only they were polled again at once. The page sends one account, so users see no difference.
+  An account number of the page (`faxAccountId`) that cannot be read or belongs to no usable account is a 400. Tests: `FaxAccountPersisterIntegrationTest`, `ConfigureFaxJspIntegrationTest`. Recordings: none.
+- documents-12 Configure Fax, "Restart Scheduler". When the server answers that the restart failed, the page says so (DEF-093); before, it waited three seconds and showed the old state. Test: `configure-fax-scheduler.test.js`. Recordings: none.
+- documents-13 Configure Fax, addresses. Five instead of `/admin/ManageFax`; the state of the scheduler and the list of the received faxes are asked with GET. The page has only script files and declares it. The firewall leaves the
+  password alone at the two addresses that get it. Recordings: the addresses in the page, the header `Content-Security-Policy`.
+- documents-14 Manage Faxes, addresses. Eight instead of `/admin/ManageFaxes` with `method`; the local cancellation has its own (`ManageFaxesCancelLocally`), so that no value of a field decides whether the provider is asked. The table and the page only
+  draw and have no program text in them; `faxStatusResults.jspf` is `faxStatusResults.jsp`, so the build compiles it. Verifying a delivery sends `outcome=DELIVERED` or `NOT_DELIVERED`; anything else is a 400, as before. Recordings: every request to `/admin/ManageFaxes`.
+- documents-15 Manage Faxes, "cancel" and "resolve". Only the status and the words of the provider are written, on the row as it is then, under a lock. Before, the whole row as it was read before the provider was asked was written back, over anything
+  the scheduler had stored meanwhile. Test: `FaxJobPersisterIntegrationTest`. Recordings: none.
 
 ## Found, not changed
 
@@ -108,14 +124,14 @@ cannot be seen from here; most of them answered nothing sensible without their p
 | `/documentManager/SplitDocument` | always 400 | each operation has its own address | `SplitDocumentPages`, `RotateDocument`, `RemoveFirstDocumentPage` |
 | `/previewDocs` | the choice for a consultation | each operation has its own address | three `/choose…Attachments`, six `/preview…` |
 | `/fax/faxAction` | POST cancels a fax, GET 405 | each operation has its own address | six `/fax/…` |
-| `/admin/ManageFaxes` | the same code: cancels | each operation has its own address | seven `/admin/ManageFaxes…` |
+| `/admin/ManageFaxes` | the same code: cancels | each operation has its own address | eight `/admin/ManageFaxes…` |
 | `/admin/ManageFax` | empty page | each operation has its own address | `ConfigureFax`, `TestFaxConnection`, `RestartFaxScheduler`, `FaxSchedulerStatus`, `PendingIncomingFaxes` |
 | `/admin/ForwardingRules` | copy of the page `/admin/labForwardingRules` | copy; the menu leads to the other one | that page and three `/admin/ForwardingRules…` |
 | `/form/formname` | stores the form, then shows an error | each button has its own address | `SaveForm`, `SaveFormAndClose`, `SaveFormAndPrint` |
 | `/form/BCAR2020` | page 1 | the same page as `/form/formBCAR2020pg1` | `BCAR2020Save`, `BCAR2020SaveAndExit`, `BCAR2020Print` |
 | `/form/select` | the panel `/form/setupSelect` again | each operation has its own address | `ShowForms`, `HideForms`, `MoveFormsUp`, `MoveFormsDown` |
 | `/oscarMDS/SubmitLab` | empty page of `/oscarMDS/ViewCreateLab` | page of another address without its data | `SaveManualLab` |
-| `/email/emailSendAction` | sends the e-mail | each operation has its own address | `SendEFormEmail`, `SendDirectEmail`, `CancelEmail` |
+| `/email/emailSendAction` | sends the e-mail | each operation has its own address | `SendEmail`, `CancelEmail` |
 | `/eform/manageEForm` | exports | each operation has its own address | `exportEForm`, `importEForm` |
 | `/lab/CA/ALL/Forward` | the same as `/oscarMDS/ReportReassign` | alias; named only by a form that nobody sends (`labDisplay.jsp:1624-1641`, goes with it) | the other four names |
 | `/documentManager/ViewAddDocument` | part of a page, without its frame | part of a page (`addDocument.jsp`) | `documentReport.jsp:492` includes it; `/documentManager/ViewDocumentReport?mode=add` opens it |

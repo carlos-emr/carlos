@@ -44,7 +44,6 @@ class ReturnedOutcomesUnitTest {
     private static final String WITHOUT_OUTCOME = """
             # Only a request made by hand asks this address for something that belongs to another one.
             documentManager.actions.DmsInboxManageController#execute doclabPreview
-            fax.admin.ManageFaxesController#execute eFormError, eFormMissingContent, error, faxUncertain, preview, renderBusy
             """;
 
     /** Names that the code of a controller does not show, by where they come from. */

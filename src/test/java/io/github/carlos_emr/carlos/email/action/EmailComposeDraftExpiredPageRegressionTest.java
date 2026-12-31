@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -40,9 +39,9 @@ import org.junit.jupiter.api.Test;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Pins the page an eForm email window shows when its draft is gone (expired, reused or unknown key):
- * mapped to its own result, worded from the bundle in every shipped language, and showing nothing
- * from the request, so no patient, eForm or key can reach it.
+ * The page that an eForm email window shows when its draft is gone (expired, reused or unknown key): worded from
+ * the bundle in every shipped language, and showing nothing from the request, so no patient, eForm or key can
+ * reach it.
  *
  * @since 2026-10-08
  */
@@ -55,13 +54,6 @@ class EmailComposeDraftExpiredPageRegressionTest {
     private static final List<String> KEYS =
             List.of("email.compose.draftExpired.title", "email.compose.draftExpired.message");
     private static final List<String> LOCALES = List.of("en", "fr", "es", "pl", "pt_BR");
-
-    @Test
-    @DisplayName("compose action should map the draft-expired result to its own page, not the eForm error page")
-    void shouldMapDraftExpiredResult_toItsOwnPage() {
-        assertThat(PageRoutes.of("/email/emailComposeAction").page(EmailComposeController.DRAFT_EXPIRED_RESULT))
-                .isEqualTo("/WEB-INF/jsp/email/emailComposeDraftExpired.jsp");
-    }
 
     @Test
     @DisplayName("page should show only bundle text and nothing taken from the request")

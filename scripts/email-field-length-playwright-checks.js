@@ -28,8 +28,8 @@
  *
  * CARLOS connects with jdbcCompliantTruncation=false, so an emailLog value longer than its
  * column used to be cut short with no error: the audit record no longer matched what was sent.
- * The compose page now refuses such a field before sending, and EmailSendController refuses it
- * again server-side before anything is persisted or sent.
+ * The compose page now refuses such a field before sending, and the server refuses it again
+ * before anything is persisted or sent.
  *
  * Operator path: Administration > Manage Emails > "Copy and Open as New Email to Patient"
  * opens the compose page by posting the logged email ID. The check uses the same form.
@@ -118,7 +118,7 @@ async function workflow(session) {
     await compose.locator('#subjectEmail').fill(OVERSIZE_SUBJECT);
     let submitted = false;
     compose.on('request', (request) => {
-      if (request.method() === 'POST' && /emailSendAction/.test(request.url())) submitted = true;
+      if (request.method() === 'POST' && /\/email\/SendEmail/.test(request.url())) submitted = true;
     });
     await compose.locator('#btnSend').click();
     const message = compose.locator('#subjectError');
@@ -181,12 +181,11 @@ async function workflow(session) {
         sender: byId('senderEmailAddress').value,
         recipients: hidden('receiverEmailAddress'),
         demographicId: hidden('demographicId'),
-        transactionType: hidden('transactionType'),
         resultPanelShown: Boolean(document.getElementById('successMessage')),
       };
     });
     h.assert(!form.subjectDisabled, 'the refused email reopened with its fields disabled');
-    h.assert(/method=sendDirectEmail/.test(form.action), 'the refused email reopened without a send action');
+    h.assert(/\/email\/SendEmail$/.test(form.action), 'the refused email reopened without a send action');
     h.assert(!form.resultPanelShown, 'the refused email was reported as sent');
     h.assert(form.subjectLength === OVERSIZE_SUBJECT.length, 'the refused subject was not handed back in full');
     h.assert(/1,100/.test(form.subjectError), 'the retry form does not mark the over-length subject');
@@ -202,8 +201,6 @@ async function workflow(session) {
       'the recipient was not handed back');
     h.assert(form.demographicId.length === 1 && form.demographicId[0] === patient,
       'the patient was not handed back');
-    h.assert(form.transactionType.length === 1 && form.transactionType[0] === 'DIRECT',
-      'the transaction type was not handed back');
     h.assert(logCount() === '1', 'reopening the refused email logged it');
   });
   await compose.close();

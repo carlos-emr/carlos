@@ -5,11 +5,10 @@
 
 --%>
 <%--
-    Purpose: Display eForm email-preparation failures (#4477).
-    Features: Confirm saved-form recovery and retry this window's restored draft.
-        Keep the page independent of the eForm viewer to avoid empty templates and broken relative links.
-    Parameters: errorMessage (String) request attribute containing the localized failure message.
-    Access control: Reached only through EmailComposeController's _email write privilege check.
+    The files of an eForm email could not be prepared (#4477). The eForm is saved and the draft is back,
+    so loading this window again tries once more. Stays independent of the eForm viewer.
+
+    Model: errorMessage, the localized message.
     @since 2026-11-04
 --%>
 <%@ page contentType="text/html; charset=UTF-8" %>

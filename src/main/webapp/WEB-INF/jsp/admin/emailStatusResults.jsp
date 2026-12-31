@@ -27,9 +27,6 @@
 <%@ taglib prefix="fn" uri="jakarta.tags.functions" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<c:if test="${not empty emailValidationError}">
-<div class="alert alert-danger mt-1" role="alert">${carlos:forHtml(emailValidationError)}</div>
-</c:if>
 <c:forEach items="${ emailStatusResults }" var="emailStatusResult" varStatus="loop">
 <!-- Email Card -->
 <div class="card email-status-card mt-1">

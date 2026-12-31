@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.eform.service.EFormFollowUpTicklerService.Fol
 import io.github.carlos_emr.carlos.eform.service.EFormFollowUpTicklerService.Outcome;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
+import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
+import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
@@ -361,6 +363,21 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    @DisplayName("should open the email window with the draft of the saved form")
+    void shouldOpenTheEmailWindow_withTheDraftOfTheSavedForm() {
+        request.setParameter("emailEForm", "true");
+
+        action().execute(request, response, PageRequests.messages());
+
+        String window = "/carlos/email/emailComposeAction?draft=";
+        assertThat(response.getRedirectedUrl()).startsWith(window);
+        EmailAttachmentSettings draft =
+                EmailComposeStaging.take(request.getSession(), response.getRedirectedUrl().substring(window.length()));
+        assertThat(draft.fdid()).isEqualTo("42");
+        assertThat(draft.demographicNo()).isEqualTo("123");
+    }
+
+    @Test
     @DisplayName("should hold the email step so that the warning can be read")
     void shouldHoldTheEmail_whenThereIsAWarning() {
         when(ticklers.ensureTickler(any(), any())).thenReturn(Outcome.NO_PROVIDER);
@@ -371,7 +388,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         assertThat(warning()).contains(NO_PROVIDER);
         assertThat(response.getRedirectedUrl()).isNull();
         assertThat((String) request.getAttribute("preparedEmailTarget"))
-                .startsWith("/carlos/email/emailComposeAction?method=prepareComposeEFormMailer&fid=1&draft=");
+                .startsWith("/carlos/email/emailComposeAction?draft=");
     }
 
     @Test

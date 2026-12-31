@@ -49,12 +49,18 @@ in place. There is no relay setting or opt-in.
 - Pages (internal, reached only through their controllers): `src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp`,
   `src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp`
 - Addresses of the pages: `/admin/ViewConfigureFax`, `/admin/ViewManageFaxes`
-- AJAX endpoints: `/admin/ManageFax?method=configure|testConnection|getFaxSchedularStatus|restartFaxScheduler|getPendingIncomingFaxes`
-  and `/admin/ManageFaxes?method=fetchFaxStatus|viewFax|CancelFax|ResendFax|SetCompleted`
-- All mutating methods (`configure`, `restartFaxScheduler`, `CancelFax`, `ResendFax`,
-  `SetCompleted`) reject GET/HEAD with 405 and are registered in the mutator GET-rejection
-  contract test. `testConnection` persists nothing but forwards submitted credentials to the
-  provider, so it is held to the same POST-only rule.
+- AJAX endpoints of Configure Fax: `POST /admin/ConfigureFax`, `POST /admin/TestFaxConnection`,
+  `POST /admin/RestartFaxScheduler`, `GET /admin/FaxSchedulerStatus` and `GET /admin/PendingIncomingFaxes`;
+  of Manage Faxes: `POST /admin/ManageFaxesSearch`, `GET /admin/ManageFaxesView` and
+  `GET /admin/ManageFaxesPageCount` (one page as a picture, and how many there are), and `POST` to
+  `/admin/ManageFaxesCancel`, `…CancelLocally`, `…Resend`, `…Resolve` and `…VerifyDelivery`
+- `ConfigureFax` stores all accounts of its form or none. Only then does it reset the waiting time after failed
+  polls and start the scheduler; if that fails, the accounts stay saved and the answer says so.
+- `TestFaxConnection` persists nothing but forwards submitted credentials to the provider, so it takes only POST like
+  the operations that change something.
+- `ManageFaxesCancel` asks the provider without an open transaction and stores its answer afterwards, also if that is
+  "already sent". `ManageFaxesCancelLocally` takes back a fax that waits on the line of a retired account, and never
+  asks a provider.
 
 ## Admin Setup Walkthrough (SRFax)
 
@@ -75,7 +81,7 @@ Steps:
    in the account-number field is the classic mistake: SRFax rejects it and, before the
    connection test existed, the failure only surfaced minutes later as a scheduler error.
 2. Click **Test SRFax connection**. It POSTs the form values as entered (nothing is saved) to
-   `/admin/ManageFax?method=testConnection`, which runs a read-only `Get_Fax_Inbox` probe
+   `/admin/TestFaxConnection`, which runs a read-only `Get_Fax_Inbox` probe
    through `FaxProviderClient.verifyConnection`. A wrong account number/password comes back
    as `Connection failed: SRFax rejected the account number or password (SRFax API returned
    HTTP 403: Forbidden). Check both values in your SRFax portal; a proxy or firewall blocking
@@ -103,7 +109,7 @@ browser check for this page is `scripts/fax-configure-playwright-checks.js`
 ## Required Permissions
 - Fax configuration view/edit requires `_admin.fax` with write rights (`w`).
 - Manage Faxes queue operations (cancel/resend/resolve) require `_admin.fax` write; the status
-  search (`fetchFaxStatus`) requires `_admin.fax` read.
+  search (`ManageFaxesSearch`) requires `_admin.fax` read.
   When the answer to a resend or a resolve does not arrive, the page says that the result is not
   known and lists the faxes again before another attempt: the first one may have gone out.
 - Scheduler controls (status display + restart) are separately gated by `_admin.fax.restart`.
@@ -195,7 +201,7 @@ shows the number of the last attempt. When the fax arrives, the same row becomes
 - Core pipeline: `src/main/java/io/github/carlos_emr/carlos/fax/core/{FaxSchedulerJob,FaxImporter,FaxSender,FaxStatusUpdater}.java`
 - Admin controllers: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFaxController,ManageFaxesController}.java`
 - Clinician controller: `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java`
-- Admin UI: `src/main/webapp/WEB-INF/jsp/admin/{configureFax.jsp,manageFaxes.jsp,faxStatusResults.jspf}`
+- Admin UI: `src/main/webapp/WEB-INF/jsp/admin/{configureFax.jsp,manageFaxes.jsp,faxStatusResults.jsp}`
 - Send dialog: `src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp`
 
 ## Document streaming and limits

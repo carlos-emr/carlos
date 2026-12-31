@@ -94,7 +94,7 @@ async function workflow(s) {
     const { page: admin } = await ui.clickOpensPopupOrNavigates(s.schedule, s.schedule.locator('#admin-panel, #admin2').first(),
       { context: s.context, recorder: s.recorder, label: 'mail-admin' });
     await admin.waitForLoadState('networkidle', {timeout: 20000});
-    const link = admin.locator('a[rel*="/admin/ManageEmails?"]');
+    const link = admin.locator('a[rel$="/admin/ManageEmails"]');
     const panel = link.locator('xpath=ancestor::div[contains(@class,"accordion-collapse")][1]');
     if (!await panel.isVisible()) await admin.locator(`[data-bs-target="#${await panel.getAttribute('id')}"]`).click();
     await link.click();

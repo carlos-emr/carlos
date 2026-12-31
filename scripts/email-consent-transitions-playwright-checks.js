@@ -110,7 +110,7 @@ async function workflow(s) {
   /** A window opened before the patient refused: the server sends nothing and hands the email back. */
   async function sendIsRefused(page,label,body) {
     const subject=marker+' '+label,before=logs();await page.locator('#subjectEmail').fill(subject);
-    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/email/emailSendAction')),
+    const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/email/SendEmail')),
       page.locator('#btnSend').click()]);
     h.assert(response.status()===200,'A refused email must show the form again');
     const refusal=await page.locator('#emailConsentRefusedMessage').innerText();
@@ -143,7 +143,7 @@ async function workflow(s) {
     await page.locator('#subjectEmail').fill(subject);
     if(pendingBody===undefined)await page.locator('#bodyEmail').fill(body);
     h.assert(await page.locator('#bodyEmail').inputValue()===body,'Pending draft changed before actual send');
-    const [response]=await Promise.all([page.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/email/emailSendAction')),
+    const [response]=await Promise.all([page.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/email/SendEmail')),
       page.locator('#btnSend').click()]);
     h.assert(response.status()===200,'Native consent mail send failed');await page.locator('#successMessage').waitFor();deliveries++;
     await expectValue(sql,`SELECT COUNT(*) FROM emailLog WHERE configId=${configId} AND DemographicNo=${patient} AND status='SUCCESS'`,String(deliveries),'Send did not persist exactly one owned success log');

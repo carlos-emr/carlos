@@ -264,6 +264,8 @@ refer to the 1,284 of the old version.
 | Dnew-admin-44 | A second click on "Create Key Pair" could make the browser drop the key file of a lab program and say that the pair exists. The name could not be used again | The same file comes again. After the download the button is off, and "Create another key pair" opens the next form |
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 | Dnew-admin-48 | When a part of the Preferences page could not be stored, the parts before it were stored all the same | All of it is stored or nothing, and a second window that saves at the same moment waits |
+| Dnew-documents-1 | "Copy" in "Manage Emails", for an email that may still be sending or that is no longer there, filled the new window with program text | The window says so in the language of the user and can be closed |
+| Dnew-documents-3 | "Restart Scheduler" in "Configure Fax" said nothing when the server could not restart it | The page says that the restart failed |
 
 ### Administrators and packagers
 
@@ -411,6 +413,9 @@ normal clinic.
 | Dnew-bc-commn-74 | Requests that no page sends: `/admin/ManageClinic?expectedClinicId=` with something else than a number, `/printReferralLabelAction?billingreferralNo=0` or negative, a negative link number in `ContactSaveList` | 404, 400 and 400, nothing stored |
 | Dnew-bc-commn-75 | Windows of the ticklers: missing or unreadable `tickler_no`; `POST` on a window or on the list, which only show something; a day of the list that cannot be read | 400 (was 403); 405; 400. The names of the states in the list are in the language of the page |
 | Dnew-bc-commn-76 | `POST /tickler/AddTickler` and the other ways to make a tickler | A tickler for several patients is stored for all of them or for none. An unreadable day or patient is 400. If the save fails, the general page with an incident number appears |
+| Dnew-documents-2 | `/email/emailSendAction` with three values of `method` and `/admin/ManageEmails` with `fetchEmails`, `resendEmail` and `setResolved`. The browser said which kind of email it was | `POST /email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `…Resend` and `…Resolve`. The server knows the kind from the window it opened. A status or a patient of the search that cannot be read is a 400, before it was an empty list |
+| Dnew-documents-4 | `/admin/ManageFax` with `configure`, `testConnection`, `restartFaxScheduler`, `getFaxSchedularStatus` and `getPendingIncomingFaxes`. A failure while several accounts were saved left the first ones changed | `POST /admin/ConfigureFax`, `/admin/TestFaxConnection`, `/admin/RestartFaxScheduler`, `GET /admin/FaxSchedulerStatus`, `/admin/PendingIncomingFaxes`. All accounts of a form are saved or none |
+| Dnew-documents-5 | `/admin/ManageFaxes` with `fetchFaxStatus`, `viewFax`, `getPageCount`, `CancelFax`, `ResendFax`, `SetCompleted` and `VerifyDelivery` | `POST /admin/ManageFaxesSearch`, `GET /admin/ManageFaxesView`, `GET /admin/ManageFaxesPageCount`, `POST /admin/ManageFaxesCancel`, `…CancelLocally` (a fax on the line of a retired account), `…Resend`, `…Resolve` and `…VerifyDelivery` |
 
 ## Where things are now
 

@@ -120,7 +120,7 @@ class XssSinkEncodingJspRegressionTest {
                         "name=\"roleId\" value=\"<carlos:encode value=\"${entry.roleId}\" context=\"htmlAttribute\"/>"),
                 Arguments.of("admin/manageFaxes.jsp",
                         "<%=providerData.getLastName() + \", \" + providerData.getFirstName()%>",
-                        "<carlos:encode value='<%= providerData.getLastName() + \", \" + providerData.getFirstName() %>'/>"),
+                        "<carlos:encode value=\"${provider.name}\"/>"),
                 Arguments.of("admin/groupnoacl.jsp",
                         "<%=group%>",
                         "<carlos:encode value='${group}' context=\"htmlAttribute\"/>"),

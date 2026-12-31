@@ -22,32 +22,40 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
+import io.github.carlos_emr.carlos.commn.dao.EmailLogDao.RecipientsChangedException;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
-import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
+import io.github.carlos_emr.carlos.commn.model.EmailLog;
+import io.github.carlos_emr.carlos.commn.model.EmailLog.EmailStatus;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
-import io.github.carlos_emr.carlos.commn.model.EmailConfig;
-import io.github.carlos_emr.carlos.commn.model.EmailLog.TransactionType;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentStaging;
 import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
+import io.github.carlos_emr.carlos.email.core.EmailConsentRefusedException;
 import io.github.carlos_emr.carlos.email.core.EmailFailureMessage;
+import io.github.carlos_emr.carlos.email.core.EmailFieldLengthException;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailComposeManager;
+import io.github.carlos_emr.carlos.managers.EmailManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -55,420 +63,354 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
 /**
- * Struts2 action for composing and preparing email messages with patient-related attachments.
+ * The window in which staff write an email to a patient, for an eForm that was just saved or as a copy of an
+ * earlier email. It sends the email or gives it up.
  *
- * This action handles the preparation of email composition screens for sending electronic forms (eForms),
- * documents, laboratory results, and other patient health information via email. It manages session-based
- * email composition data, prepares attachments with optional PDF encryption, retrieves patient email consent
- * status, and validates recipient information before presenting the compose interface.
- *
- * Key Features:
- * <ul>
- *   <li>Prepares email composition interface for eForms and patient documents</li>
- *   <li>Manages session-based email composition state (survives redirects)</li>
- *   <li>Handles multiple attachment types: eForms, eDocuments, lab results, forms, HRM documents</li>
- *   <li>Generates and manages PDF password encryption for patient privacy</li>
- *   <li>Validates patient email consent status before sending</li>
- *   <li>Retrieves and validates recipient email addresses</li>
- *   <li>Sanitizes attachment filenames for security</li>
- *   <li>Validates the numeric form ID (fid) from the staged draft to prevent injection attacks</li>
- * </ul>
- *
- * Healthcare Context:
- * This action is part of OpenO EMR's secure patient communication system, ensuring that Protected Health
- * Information (PHI) is transmitted with appropriate encryption, consent verification, and audit logging.
- * It supports PIPEDA/HIPAA compliance by enforcing patient consent for email communications and providing
- * password-protected PDF attachments.
- *
- * Session Management:
- * The eForm save stages one immutable draft in the HTTP session under a one-time key and redirects
- * here with that key (#4101). This action takes exactly that draft, once, and transfers it to request
- * attributes for JSP rendering, so two windows that save close together each open their own email.
- * The attachments it prepares are staged the same way, under a new one-time key bound to the draft's
- * patient that the page posts back to the send (#4425), so one window's compose cannot change what
- * another window sends.
- *
- * Security Considerations:
- * <ul>
- *   <li>Validates the staged draft's fid to ensure numeric format (prevents injection)</li>
- *   <li>Uses log-safe sanitization for invalid staged fid values in logs</li>
- *   <li>Proposes a random PDF password, which staff give to the patient outside the email</li>
- *   <li>Sanitizes attachment filenames through EmailComposeManager</li>
- *   <li>Session cleanup prevents information leakage across requests</li>
- * </ul>
- *
- * @see io.github.carlos_emr.carlos.managers.EmailComposeManager
- * @see io.github.carlos_emr.carlos.managers.DemographicManager
- * @see io.github.carlos_emr.carlos.commn.model.EmailAttachment
- * @see io.github.carlos_emr.carlos.commn.model.EmailConfig
- * @see io.github.carlos_emr.carlos.commn.model.EmailLog.TransactionType
- * @since 2026-01-24
+ * <p>Several of these windows can be open in one session. The files of each stay on the server under a key of
+ * their own, which sends them once; no window can send what another one shows.</p>
  */
-@PageController
-public class EmailComposeController extends PageSupport {
+@Controller
+public class EmailComposeController {
+
     private static final Logger logger = MiscUtils.getLogger();
-    private final DemographicManager demographicManager;
+    private static final String WINDOW = "email/emailCompose";
+    private static final String REFUSED = "This email was not sent: this window has expired,"
+            + " or its attachments do not belong to this patient. Close it and start the email again.";
+
     private final EmailComposeManager emailComposeManager;
-    private final PdfPreviewCapabilityService pdfPreviewCapabilityService;
+    private final EmailManager emailManager;
+    private final DemographicManager demographicManager;
+    private final EformDataManager eformDataManager;
+    private final SecurityInfoManager rights;
 
-    private static final String[] EMAIL_SESSION_KEYS = {
-        "attachEFormItSelf", "fdid", "demographicId",
-        "emailPDFPassword", "emailPDFPasswordClue",
-        "attachedDocuments", "attachedLabs", "attachedForms",
-        "attachedEForms", "attachedHRMDocuments",
-        "deleteEFormAfterEmail", "isEmailEncrypted",
-        "isEmailAttachmentEncrypted", "isEmailAutoSend",
-        "openEFormAfterEmail", "senderEmail", "subjectEmail",
-        "bodyEmail", "encryptedMessageEmail",
-        "emailPatientChartOption",
-        // The session-wide attachment list that versions before #4425 kept.
-        "emailAttachmentList"
-    };
-
-    /**
-     * Result for a request whose key finds no usable draft: missing, unknown, already used, or dropped
-     * for a newer save (#4101). The eForm error page needs an eForm to show anything, and there is none
-     * here, so this has its own page, worded from the bundle, naming no patient, eForm or key.
-     */
-    static final String DRAFT_EXPIRED_RESULT = "draftExpired";
-
-    public EmailComposeController(DemographicManager demographicManager,
-            EmailComposeManager emailComposeManager, PdfPreviewCapabilityService pdfPreviewCapabilityService) {
-        this.demographicManager = demographicManager;
+    public EmailComposeController(EmailComposeManager emailComposeManager, EmailManager emailManager,
+            DemographicManager demographicManager, EformDataManager eformDataManager, SecurityInfoManager rights) {
         this.emailComposeManager = emailComposeManager;
-        this.pdfPreviewCapabilityService = pdfPreviewCapabilityService;
+        this.emailManager = emailManager;
+        this.demographicManager = demographicManager;
+        this.eformDataManager = eformDataManager;
+        this.rights = rights;
     }
 
-
-    /**
-     * Executes the default action for email composition.
-     *
-     * This method serves as the main entry point for the Struts2 action and delegates to
-     * prepareComposeEFormMailer() to handle the email composition preparation logic.
-     *
-     * @return String the Struts2 result name: "compose" for successful preparation,
-     *         {@link #DRAFT_EXPIRED_RESULT} if there is no usable draft for the window's key, or
-     *         "eFormError" if PDF generation fails
-     * @see #prepareComposeEFormMailer
-     */
-    @GetOrPostMapping("/email/emailComposeAction")
+    /** Opens the window for the eForm that was just saved; the saving left a draft under this key. */
+    @GetMapping("/email/emailComposeAction")
     @RequiresPrivilege(value = "_email", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "compose", view = "/WEB-INF/jsp/email/emailCompose.jsp")
-    @Outcome(name = "eFormError", view = "/WEB-INF/jsp/email/emailComposeError.jsp")
-    @Outcome(name = "draftExpired", view = "/WEB-INF/jsp/email/emailComposeDraftExpired.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        return prepareComposeEFormMailer(request, response);
-    }
-
-    /**
-     * Prepares the email composition interface with patient information, attachments, and email settings.
-     *
-     * This method orchestrates the complete email composition preparation workflow:
-     * <ol>
-     *   <li>Takes the draft the eForm save staged under the request's one-time key (#4101)</li>
-     *   <li>Validates the draft's form ID (fid) for numeric format to prevent injection</li>
-     *   <li>Retrieves patient email consent status and validates consent settings</li>
-     *   <li>Fetches patient demographic information for recipient name display</li>
-     *   <li>Retrieves and validates recipient email addresses (separates valid/invalid)</li>
-     *   <li>Loads available sender email account configurations</li>
-     *   <li>Proposes a random PDF password if the eForm set none; an email that uses it waits for staff</li>
-     *   <li>Prepares all attachment types: eForms, eDocuments, labs, forms, HRM documents</li>
-     *   <li>Sanitizes attachment filenames for security</li>
-     *   <li>Transfers the draft's values to request attributes for JSP rendering</li>
-     *   <li>Stages the prepared attachments under this window's own key for the send (#4425)</li>
-     * </ol>
-     *
-     * Session State Consumed:
-     * The eForm save stages an {@link EmailComposeStaging.Draft} (template id, patient, message,
-     * options and attachment selections) under a one-time key passed as the {@code draft}
-     * parameter. This takes exactly that draft, once, and reads nothing else from the session, so
-     * another window's save cannot change it. A missing, unknown, reused or dropped key shows the
-     * "draft expired" page ({@link #DRAFT_EXPIRED_RESULT}), never another window's draft. If any later step of
-     * preparing the compose fails (the patient, consent, recipient or sender lookups, the PDF
-     * password, or the attachments), the draft goes back under its key, so refreshing retries.
-     *
-     * Request Parameters:
-     * <ul>
-     *   <li>draft (String) - the one-time key of the draft the eForm save staged</li>
-     *   <li>The template id and saved eForm id come from the staged draft, not URL parameters.</li>
-     * </ul>
-     *
-     * Request Attributes Set:
-     * <ul>
-     *   <li>transactionType (TransactionType) - set to EFORM for transaction logging</li>
-     *   <li>emailConsentName (String) - patient consent form name</li>
-     *   <li>emailConsentStatus (String) - patient email consent status (Yes/No)</li>
-     *   <li>receiverName (String) - formatted patient name for display</li>
-     *   <li>receiverEmailList (List) - list of valid recipient email addresses</li>
-     *   <li>invalidReceiverEmailList (List) - list of invalid email addresses</li>
-     *   <li>senderAccounts (List&lt;EmailConfig&gt;) - available sender account configurations</li>
-     *   <li>emailPDFPassword (String) - generated or existing PDF password</li>
-     *   <li>emailPDFPasswordClue (String) - password hint for recipient</li>
-     *   <li>emailPasswordProposed (Boolean) - whether CARLOS chose the password, so staff must pass it on</li>
-     *   <li>demographicId (String) - patient demographic identifier</li>
-     *   <li>fdid (String) - form data ID</li>
-     *   <li>fid (String) - validated form ID or null if invalid</li>
-     *   <li>emailAttachmentList (List&lt;EmailAttachment&gt;) - prepared and sanitized attachments, for display</li>
-     *   <li>emailAttachmentKey (String) - the one-time key the send uses to take this window's attachments</li>
-     * </ul>
-     *
-     * Session State Written:
-     * The prepared attachments are staged in {@link EmailAttachmentStaging} under a new one-time key,
-     * bound to this draft's patient (#4425). Nothing session-wide is overwritten, so composing for
-     * another patient in another window cannot change what this window sends.
-     *
-     * Security Features:
-     * <ul>
-     *   <li>Validates the staged draft's fid with a regex to ensure numeric format only</li>
-     *   <li>Logs warnings for invalid staged fid values using log-safe sanitization</li>
-     *   <li>Proposes random PDF passwords, never made from patient details</li>
-     *   <li>Sanitizes all attachment filenames to prevent path traversal attacks</li>
-     *   <li>Verifies patient email consent before allowing composition</li>
-     *   <li>Reads one immutable draft per window, so overlapping saves cannot mix two patients</li>
-     * </ul>
-     *
-     * Error Handling:
-     * If PDF generation fails for any attachment (eForm, document, lab, form, HRM), the method
-     * returns the "eFormError" result to a dedicated email error page with a descriptive message.
-     * It does not forward to the eForm viewer, which would render a blank template under /email/.
-     * The restored draft lets the page retry the same compose URL. This prevents incomplete
-     * emails from being composed when required attachments cannot be generated. Without a usable
-     * draft for the request's key, it returns {@link #DRAFT_EXPIRED_RESULT} with HTTP 410.
-     *
-     * @return String the Struts2 result name: "compose" for successful preparation,
-     *         {@link #DRAFT_EXPIRED_RESULT} if there is no usable draft for the key, or "eFormError" if
-     *         PDF generation fails for any attachment
-     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#getEmailConsentStatus(LoggedInInfo, Integer)
-     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#getRecipients(LoggedInInfo, Integer)
-     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#createEmailPDFPassword()
-     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#prepareEFormAttachments(LoggedInInfo, String, String[], Integer)
-     * @see io.github.carlos_emr.carlos.managers.EmailComposeManager#sanitizeAttachments(List)
-     * @see #cleanupEmailSessionAttributes(HttpServletRequest)
-     * @see #emailComposeError(HttpServletRequest, String)
-     */
-    public String prepareComposeEFormMailer(HttpServletRequest request, HttpServletResponse response) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Take exactly the draft the eForm save staged for this window (#4101). Everything below
-        // reads this one immutable snapshot and never the session again, so another window's save
-        // cannot change what this window shows or sends, even while its attachments are rendered.
+    public String composeForEForm(
+            @RequestParam(name = EmailComposeStaging.DRAFT_PARAMETER, required = false) String key,
+            LoggedInInfo user, Locale locale, HttpServletRequest request, HttpServletResponse response, Model model) {
         HttpSession session = request.getSession();
-        String draftKey = request.getParameter(EmailComposeStaging.DRAFT_PARAMETER);
-        EmailComposeStaging.Draft draft = EmailComposeStaging.take(session, draftKey);
+        EmailAttachmentSettings draft = EmailComposeStaging.take(session, key);
         if (draft == null) {
-            return draftExpired(response);
+            response.setStatus(HttpServletResponse.SC_GONE);
+            return "email/emailComposeDraftExpired";
         }
-        // Fields that versions before #4101 staged one by one; nothing reads them now.
-        cleanupEmailSessionAttributes(request);
-        // After a failed preparation, the same window gets its draft back under its own key, so a
-        // refresh retries.
-        Runnable restoreDraft = () -> EmailComposeStaging.restore(session, draftKey, draft);
-
-        EmailAttachmentSettings staged = draft.settings();
-        boolean attachEFormItSelf = staged.attachEFormItSelf();
-        String fdid = attachEFormItSelf ? staged.fdid() : "";
-        String demographicId = staged.demographicNo();
-        String fid = draft.fid();
-        String emailPDFPassword = staged.emailPDFPassword();
-        String emailPDFPasswordClue = staged.emailPDFPasswordClue();
-        boolean passwordProposed = emailPDFPassword == null;
-        String[] attachedDocuments = staged.attachedDocuments();
-        String[] attachedLabs = staged.attachedLabs();
-        String[] attachedForms = staged.attachedForms();
-        String[] attachedEForms = staged.attachedEForms();
-        String[] attachedHRMDocuments = staged.attachedHRMDocuments();
-
-        Integer demographicNo = parseDemographicNo(demographicId);
-        if (demographicNo == null) {
-            // The eForm save only stages a draft for a patient, so this should not happen; staff see
-            // the expired page, and the log says why (no ids: the value itself is not trusted).
-            logger.warn("eForm email draft had no usable patient number; showing the draft-expired page");
-            return draftExpired(response);
-        }
-
-        // Validate the draft's fid is numeric if provided
-        if (fid != null && !fid.matches("\\d+")) {
-            logger.warn("Invalid (non-numeric) draft fid received; ignoring it");
-            fid = null;
-        }
-
-        // Every lookup from here on runs after take() has consumed the draft, so all of them sit
-        // inside the restoring try: a transient failure (a database error, for one) must leave the
-        // window retryable rather than reporting it as expired on refresh.
-        String[] emailConsent;
-        String receiverName;
-        List<?>[] receiverEmailList;
-        List<EmailConfig> senderAccounts;
-        List<EmailAttachment> emailAttachmentList = new ArrayList<>();
         try {
-            emailConsent = emailComposeManager.getEmailConsentStatus(loggedInInfo, demographicNo);
-
-            receiverName = demographicManager.getDemographicFormattedName(loggedInInfo, demographicNo);
-            receiverEmailList = emailComposeManager.getRecipients(loggedInInfo, demographicNo);
-
-            senderAccounts = emailComposeManager.getAllSenderAccounts();
-
-            if (passwordProposed) {
-                emailPDFPassword = emailComposeManager.createEmailPDFPassword();
-                emailPDFPasswordClue = LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request),
-                        "email.compose.text.passwordClue");
-            }
-
-            // Email attachments must belong to the email's patient: each prepare call refuses a record
-            // of another patient the way it refuses one it cannot find.
-            emailAttachmentList.addAll(emailComposeManager.prepareEFormAttachments(loggedInInfo, fdid, attachedEForms, demographicNo));
-            emailAttachmentList.addAll(emailComposeManager.prepareEDocAttachments(loggedInInfo, attachedDocuments, demographicNo));
-            emailAttachmentList.addAll(emailComposeManager.prepareLabAttachments(loggedInInfo, attachedLabs, demographicNo));
-            emailAttachmentList.addAll(emailComposeManager.prepareHRMAttachments(loggedInInfo, attachedHRMDocuments, demographicNo));
-            emailAttachmentList.addAll(emailComposeManager.prepareFormAttachments(request, response, attachedForms, demographicNo));
-            emailComposeManager.sanitizeAttachments(emailAttachmentList);
-            for (EmailAttachment attachment : emailAttachmentList) {
-                attachment.setPreviewToken(pdfPreviewCapabilityService.issue(
-                        request, loggedInInfo, java.nio.file.Path.of(attachment.getFilePath())));
-            }
+            showDraft(draft, session, user, locale, request, response, model);
+            return WINDOW;
         } catch (SecurityException e) {
-            // A missing privilege is a refusal, not a preparation failure: it goes to the access-denied
-            // page rather than the generic "try again" message. The draft still goes back, like any
-            // failure after take(). The attachment types already prepared are deleted: a retry
-            // renders them again.
-            emailComposeManager.discardPreparedAttachments(emailAttachmentList);
-            restoreDraft.run();
+            EmailComposeStaging.restore(session, key, draft);
             throw e;
         } catch (PDFGenerationException | RuntimeException e) {
-            // The exception's text can name a file or repeat document content, so neither the log nor
-            // the page gets it: the log has its class and a reference, the page a fixed message with
-            // the same reference for staff to quote.
-            String reference = RequestNumber.current();
-            // exceptionTrace gives the types and code locations, never a message.
-            logger.error("Unable to prepare the eForm email; causeType={}, reference={}{}",
-                    e.getClass().getName(), reference, LogSafe.exceptionTrace(e));
-            // A later attachment type was refused (another patient's record) or failed after the
-            // earlier ones were rendered: delete those, as a retry renders them again.
-            emailComposeManager.discardPreparedAttachments(emailAttachmentList);
-            restoreDraft.run();
-            return emailComposeError(request, EFormRenderMessage.withOverflowAdvice(request,
-                    EmailFailureMessage.format(LocaleUtils.resolveBundleLocale(request),
-                            EmailFailureMessage.EFORM_ATTACHMENTS_KEY, reference), e));
+            // With its draft back, the window can be loaded again to try once more.
+            EmailComposeStaging.restore(session, key, draft);
+            model.addAttribute("errorMessage",
+                    reportFailure(request, "the eForm email", e, EmailFailureMessage.EFORM_ATTACHMENTS_KEY, locale));
+            return "email/emailComposeError";
         }
-
-        // Set request attributes for JSP (from the draft and computed values)
-        request.setAttribute("transactionType", TransactionType.EFORM);
-        request.setAttribute("emailConsentName", emailConsent[0]);
-        request.setAttribute("emailConsentStatus", emailConsent[1]);
-        request.setAttribute("receiverName", receiverName);
-        request.setAttribute("receiverEmailList", receiverEmailList[0]);
-        request.setAttribute("invalidReceiverEmailList", receiverEmailList[1]);
-        request.setAttribute("senderAccounts", senderAccounts);
-        request.setAttribute("emailPDFPassword", emailPDFPassword);
-        request.setAttribute("emailPDFPasswordClue", emailPDFPasswordClue);
-        request.setAttribute("emailPasswordProposed", passwordProposed);
-        request.setAttribute("senderEmail", staged.senderEmail());
-        request.setAttribute("subjectEmail", staged.subjectEmail());
-        request.setAttribute("bodyEmail", staged.bodyEmail());
-        request.setAttribute("encryptedMessageEmail", staged.encryptedMessageEmail());
-        request.setAttribute("emailPatientChartOption", staged.emailPatientChartOption());
-        request.setAttribute("demographicId", demographicId);
-        request.setAttribute("fdid", staged.fdid());
-        request.setAttribute("fid", fid);
-        request.setAttribute("openEFormAfterEmail", staged.openAfterEmail());
-        request.setAttribute("deleteEFormAfterEmail", staged.deleteEFormAfterEmail());
-        request.setAttribute("isEmailEncrypted", staged.isEmailEncrypted());
-        request.setAttribute("isEmailAttachmentEncrypted", staged.isEmailAttachmentEncrypted());
-        // Sent by itself, the email would reach the patient before anyone has seen the password to pass on.
-        // As in EmailManager, only a protected message or encrypted attachments use the password.
-        boolean usesPassword = staged.isEmailEncrypted()
-                && (!StringUtils.isNullOrEmpty(staged.encryptedMessageEmail())
-                        || (staged.isEmailAttachmentEncrypted() && !emailAttachmentList.isEmpty()));
-        request.setAttribute("isEmailAutoSend",
-                staged.isEmailAutoSend() && !(passwordProposed && usesPassword));
-        // Stage this window's attachments under its own key, bound to this patient (#4425). The send
-        // takes exactly this entry, so another window's compose or resend cannot change what this
-        // window sends.
-        EmailAttachmentStaging.Staged stagedAttachments;
-        try {
-            Integer savedForm = parseDemographicNo(staged.fdid());
-            stagedAttachments = EmailAttachmentStaging.stage(session, demographicNo, emailAttachmentList,
-                    savedForm, staged.deleteEFormAfterEmail());
-        } catch (RuntimeException e) {
-            // Nothing was staged (for example, the session ended meanwhile), so no window can send
-            // these files. Discard them and let a live compose window retry from its original draft.
-            emailComposeManager.discardPreparedAttachments(emailAttachmentList);
-            restoreDraft.run();
-            throw e;
-        }
-        request.setAttribute("emailAttachmentList", stagedAttachments.prepared().attachments());
-        request.setAttribute(EmailAttachmentStaging.KEY_ATTRIBUTE, stagedAttachments.key());
-
-        return "compose";
     }
 
-    /** @return the patient number, or null when the draft has none that parses */
-    private static Integer parseDemographicNo(String demographicId) {
-        if (demographicId == null) {
-            return null;
+    /** The files are kept in the session that began this request: if it ended meanwhile, nobody could send them. */
+    private void showDraft(EmailAttachmentSettings draft, HttpSession session, LoggedInInfo user, Locale locale,
+            HttpServletRequest request, HttpServletResponse response, Model model) throws PDFGenerationException {
+        Integer demographicNo = Integer.valueOf(draft.demographicNo());
+        Integer eForm = Integer.valueOf(draft.fdid());
+        showPatient(demographicNo, user, model);
+        showAddressesInChart(demographicNo, user, model);
+        model.addAttribute("senderEmail", draft.senderEmail());
+        model.addAttribute("subjectEmail", draft.subjectEmail());
+        model.addAttribute("bodyEmail", draft.bodyEmail());
+        model.addAttribute("encryptedMessageEmail", draft.encryptedMessageEmail());
+        model.addAttribute("isEmailEncrypted", draft.isEmailEncrypted());
+        model.addAttribute("isEmailAttachmentEncrypted", draft.isEmailAttachmentEncrypted());
+        model.addAttribute("emailPatientChartOption", draft.emailPatientChartOption());
+        model.addAttribute("openEFormAfterEmail", draft.openAfterEmail());
+        boolean passwordProposed = draft.emailPDFPassword() == null;
+        if (passwordProposed) {
+            proposePassword(locale, model);
+        } else {
+            showPassword(draft.emailPDFPassword(), draft.emailPDFPasswordClue(), false, model);
         }
-        try {
-            return Integer.valueOf(demographicId);
-        } catch (NumberFormatException e) {
-            return null;
+
+        List<EmailAttachment> attachments =
+                emailComposeManager.prepareAttachments(request, response, draft, demographicNo);
+        // Sent by itself, the email would reach the patient before anyone has seen the password to pass on.
+        boolean passwordNeeded = draft.isEmailEncrypted()
+                && (!StringUtils.isNullOrEmpty(draft.encryptedMessageEmail())
+                        || (draft.isEmailAttachmentEncrypted() && !attachments.isEmpty()));
+        model.addAttribute("isEmailAutoSend", draft.isEmailAutoSend() && !(passwordProposed && passwordNeeded));
+        keepFiles(session, demographicNo, attachments, eForm, draft.deleteEFormAfterEmail(), model);
+    }
+
+    /** Opens the window with the text of an earlier email, for a copy of it. */
+    @PostMapping("/admin/ManageEmailsResend")
+    @RequiresPrivilege(value = "_admin.email", level = SecurityInfoManager.WRITE)
+    public String composeCopy(@RequestParam Integer logId, LoggedInInfo user, Locale locale,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        if (!mayWriteEmail(user)) {
+            throw new SecurityException("missing required sec object (_email)");
         }
+        return openEarlier(logId, false, user, locale, request, response, model);
     }
 
     /**
-     * Removes the compose fields that versions before #4101 staged as separate session attributes.
-     * Nothing writes them any more, so clearing them cannot affect another window's keyed draft.
-     *
-     * @param request the HTTP servlet request containing the session to clean up
-     * @since 2025-01-18
+     * Opens an email from its note in the chart. Who may write email can send it again from here. For anyone else
+     * the window only shows it, without the encrypted message and the password, and has no files to send.
      */
-    protected static void cleanupEmailSessionAttributes(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
+    @GetMapping("/email/ViewSentEmail")
+    @RequiresPrivilege("_email")
+    public String showSent(@RequestParam Integer logId, LoggedInInfo user, Locale locale,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        return openEarlier(logId, !mayWriteEmail(user), user, locale, request, response, model);
+    }
+
+    private boolean mayWriteEmail(LoggedInInfo user) {
+        return rights.hasPrivilege(user, "_email", SecurityInfoManager.WRITE, null);
+    }
+
+    private String openEarlier(Integer logId, boolean viewOnly, LoggedInInfo user, Locale locale,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        EmailLog earlier = emailComposeManager.prepareEmailForResend(user, logId);
+        if (earlier == null) {
+            response.setStatus(HttpServletResponse.SC_NOT_FOUND);
+            return closeWith(LocaleUtils.getMessage(locale, "admin.manageEmails.notFound"), model);
+        }
+        if (earlier.isStillSending()) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return closeWith(LocaleUtils.getMessage(locale, "admin.manageEmails.stillSending"), model);
+        }
+        List<EmailAttachment> stillInChart = emailComposeManager.currentAttachments(earlier);
+        model.addAttribute("emailAttachmentsLeftOut", earlier.getEmailAttachments() != null
+                && stillInChart.size() < earlier.getEmailAttachments().size());
+        Integer demographicNo = earlier.getDemographic().getDemographicNo();
+        showPatient(demographicNo, user, model);
+        showAddressesInChart(demographicNo, user, model);
+        showEarlier(earlier, viewOnly, locale, model);
+        HttpSession session = request.getSession();
+        try {
+            List<EmailAttachment> files =
+                    emailComposeManager.prepareAttachmentsAgain(request, response, earlier, stillInChart);
+            if (viewOnly) {
+                model.addAttribute("emailAttachmentList", files);
+            } else {
+                keepFiles(session, demographicNo, files, null, false, model);
+            }
+        } catch (SecurityException e) {
+            throw e;
+        } catch (PDFGenerationException | RuntimeException e) {
+            return closeWith(reportFailure(request, "attachments to resend an email", e,
+                    EmailFailureMessage.RESEND_ATTACHMENTS_KEY, locale), model);
+        }
+        return WINDOW;
+    }
+
+    private void showEarlier(EmailLog earlier, boolean viewOnly, Locale locale, Model model) {
+        model.addAttribute("emailViewOnly", viewOnly);
+        // The patient may have the first one: the page says so and asks before it sends the copy.
+        model.addAttribute("isUnconfirmedEmailCopy", !viewOnly && earlier.getStatus() == EmailStatus.UNCONFIRMED);
+        model.addAttribute("senderConfigId",
+                earlier.getEmailConfig() == null ? null : earlier.getEmailConfig().getId());
+        model.addAttribute("senderEmail", earlier.getFromEmail());
+        model.addAttribute("subjectEmail", earlier.getSubject());
+        model.addAttribute("bodyEmail", earlier.getBody());
+        model.addAttribute("isEmailEncrypted", earlier.getIsEncrypted());
+        model.addAttribute("isEmailAttachmentEncrypted", earlier.getIsAttachmentEncrypted());
+        model.addAttribute("emailPatientChartOption", earlier.getChartDisplayOption().getValue());
+        model.addAttribute("emailAdditionalParams", earlier.getAdditionalParams());
+        boolean clueGivesPasswordAway = EmailComposeManager.clueGivesPasswordAway(earlier.getPasswordClue());
+        if (viewOnly) {
+            // What was encrypted is for those who may write email: the message, the password, and a clue that says
+            // how to work the password out. The page tells the user so.
+            showPassword(null, clueGivesPasswordAway ? null : earlier.getPasswordClue(), false, model);
             return;
         }
-
-        for (String key : EMAIL_SESSION_KEYS) {
-            session.removeAttribute(key);
+        model.addAttribute("encryptedMessageEmail", earlier.getEncryptedMessage());
+        if (clueGivesPasswordAway) {
+            proposePassword(locale, model);
+        } else {
+            showPassword(earlier.getPassword(), earlier.getPasswordClue(), false, model);
         }
     }
 
     /**
-     * Shows the "draft expired" page: this window's one-time draft is gone, so 410 Gone. The page
-     * tells staff to close the window and email the eForm again.
-     *
-     * @return {@link #DRAFT_EXPIRED_RESULT}
+     * Sends the email of a window. An email that could not be sent comes back filled in, with a new key for the
+     * next attempt.
      */
-    private String draftExpired(HttpServletResponse response) {
-        response.setStatus(HttpServletResponse.SC_GONE);
-        return DRAFT_EXPIRED_RESULT;
+    @PostMapping("/email/SendEmail")
+    @RequiresPrivilege(value = "_email", level = SecurityInfoManager.WRITE)
+    public String send(@ModelAttribute EmailForm form, LoggedInInfo user, HttpServletRequest request, Model model) {
+        HttpSession session = request.getSession();
+        EmailAttachmentStaging.Prepared prepared = EmailAttachmentStaging.take(session, form.emailAttachmentKey());
+        if (prepared == null) {
+            logger.warn("Email send refused: no attachments are staged for this compose window");
+            return closeWith(REFUSED, model);
+        }
+        if (!emailComposeManager.mayBeSentTo(user, prepared, form.demographicId())) {
+            return refuse(prepared, model);
+        }
+        try {
+            if (!emailComposeManager.areAddressesOf(user, form.demographicId(), form.receiverEmailAddress())) {
+                return refuse(prepared, model);
+            }
+        } catch (RuntimeException e) {
+            logger.warn("Email recipient lookup unavailable ({})", e.getClass().getSimpleName());
+            model.addAttribute("recipientCheckUnavailable", true);
+            return showAgain(form, prepared, user, session, model);
+        }
+        EmailLog email;
+        try {
+            email = emailManager.sendEmail(user, form.toEmail(prepared, user.getLoggedInProviderNo()));
+        } catch (RecipientsChangedException _) {
+            return refuse(prepared, model);
+        } catch (EmailFieldLengthException e) {
+            // The message has sizes and names of fields, nothing that was written.
+            logger.warn("Email rejected before sending: {}", e.getMessage());
+            model.addAttribute("emailLengthViolations", e.getViolations());
+            return showAgain(form, prepared, user, session, model);
+        } catch (EmailConsentRefusedException _) {
+            model.addAttribute("emailConsentRefused", true);
+            return showAgain(form, prepared, user, session, model);
+        }
+        if (email.getStatus() == EmailStatus.FAILED) {
+            model.addAttribute("failedEmailLog", email);
+            return showAgain(form, prepared, user, session, model);
+        }
+        emailComposeManager.discardPreparedAttachments(prepared.attachments());
+        showOutcome(email, form, prepared, user, model);
+        return WINDOW;
+    }
+
+    private void showOutcome(EmailLog email, EmailForm form, EmailAttachmentStaging.Prepared prepared,
+            LoggedInInfo user, Model model) {
+        boolean sent = email.getStatus() == EmailStatus.SUCCESS;
+        model.addAttribute("isEmailSuccessful", sent);
+        model.addAttribute("emailLog", email);
+        model.addAttribute("isOpenEForm", form.openEFormAfterEmail());
+        model.addAttribute("fdid", prepared.formDataId());
+        if (sent && prepared.deleteAfterSend()) {
+            try {
+                eformDataManager.removeEFormData(user, prepared.formDataId(), prepared.demographicNo());
+            } catch (RuntimeException e) {
+                logger.warn("Email delivered but eForm retirement failed ({})", e.getClass().getSimpleName());
+                model.addAttribute("isEmailError", true);
+                model.addAttribute("emailErrorMessage", "Email sent. The eForm could not be retired. "
+                        + "Check the chart before removing the form. Do not resend the email.");
+            }
+        }
+    }
+
+    /** Gives up the email of a window. The window of an eForm goes back to its eForm, any other one closes. */
+    @PostMapping("/email/CancelEmail")
+    @RequiresPrivilege(value = "_email", level = SecurityInfoManager.WRITE)
+    public String cancel(@RequestParam(required = false) String emailAttachmentKey,
+            @RequestParam(required = false) Integer fdid, HttpServletRequest request) {
+        EmailAttachmentStaging.Prepared prepared =
+                EmailAttachmentStaging.take(request.getSession(), emailAttachmentKey);
+        if (prepared != null) {
+            emailComposeManager.discardPreparedAttachments(prepared.attachments());
+        }
+        if (fdid == null) {
+            return "email/emailCancelled";
+        }
+        return "redirect:"
+                + LocalAddress.of("/eform/efmshowform_data").with("fdid", fdid).with("parentAjaxId", "eforms");
+    }
+
+    private void showPatient(Integer demographicNo, LoggedInInfo user, Model model) {
+        String[] consent = emailComposeManager.getEmailConsentStatus(user, demographicNo);
+        model.addAttribute("emailConsentName", consent[0]);
+        model.addAttribute("emailConsentStatus", consent[1]);
+        model.addAttribute("demographicId", demographicNo);
+        model.addAttribute("receiverName", demographicManager.getDemographicFormattedName(user, demographicNo));
+        model.addAttribute("senderAccounts", emailComposeManager.getAllSenderAccounts());
+    }
+
+    private void showAddressesInChart(Integer demographicNo, LoggedInInfo user, Model model) {
+        List<?>[] addresses = emailComposeManager.getRecipients(user, demographicNo);
+        model.addAttribute("receiverEmailList", addresses[0]);
+        model.addAttribute("invalidReceiverEmailList", addresses[1]);
+    }
+
+    private void proposePassword(Locale locale, Model model) {
+        showPassword(emailComposeManager.createEmailPDFPassword(),
+                LocaleUtils.getMessage(locale, "email.compose.text.passwordClue"), true, model);
+    }
+
+    private static void showPassword(String password, String clue, boolean proposed, Model model) {
+        model.addAttribute("emailPDFPassword", password);
+        model.addAttribute("emailPDFPasswordClue", clue);
+        model.addAttribute("emailPasswordProposed", proposed);
+    }
+
+    /** Keeps the files of a window for its next attempt to send them. */
+    private void keepFiles(HttpSession session, int demographicNo, List<EmailAttachment> attachments, Integer eForm,
+            boolean deleteEFormAfterSend, Model model) {
+        EmailAttachmentStaging.Staged kept;
+        try {
+            kept = EmailAttachmentStaging.stage(session, demographicNo, attachments, eForm, deleteEFormAfterSend);
+        } catch (RuntimeException e) {
+            // The session may have ended. Without a key nobody can send these files.
+            emailComposeManager.discardPreparedAttachments(attachments);
+            throw e;
+        }
+        model.addAttribute("fdid", eForm);
+        model.addAttribute("emailAttachmentKey", kept.key());
+        model.addAttribute("emailAttachmentList", kept.prepared().attachments());
+    }
+
+    private String showAgain(EmailForm form, EmailAttachmentStaging.Prepared prepared, LoggedInInfo user,
+            HttpSession session, Model model) {
+        showPatient(prepared.demographicNo(), user, model);
+        model.addAttribute("receiverEmailList", form.receiverEmailAddress());
+        model.addAttribute("senderConfigId", form.senderConfigId());
+        model.addAttribute("subjectEmail", form.subjectEmail());
+        model.addAttribute("bodyEmail", form.bodyEmail());
+        model.addAttribute("encryptedMessageEmail", form.encryptedMessage());
+        model.addAttribute("isEmailEncrypted", form.isEmailEncrypted());
+        model.addAttribute("isEmailAttachmentEncrypted", form.isEmailAttachmentEncrypted());
+        showPassword(form.emailPDFPassword(), form.emailPDFPasswordClue(), form.emailPasswordProposed(), model);
+        model.addAttribute("emailPatientChartOption", form.chartDisplayOption().getValue());
+        model.addAttribute("internalComment", form.internalComment());
+        model.addAttribute("emailAdditionalParams", form.additionalURLParams());
+        model.addAttribute("openEFormAfterEmail", form.openEFormAfterEmail());
+        model.addAttribute("isUnconfirmedEmailCopy", form.unconfirmedEmailCopy());
+        keepFiles(session, prepared.demographicNo(), prepared.attachments(), prepared.formDataId(),
+                prepared.deleteAfterSend(), model);
+        return WINDOW;
+    }
+
+    private String refuse(EmailAttachmentStaging.Prepared prepared, Model model) {
+        emailComposeManager.discardPreparedAttachments(prepared.attachments());
+        return closeWith(REFUSED, model);
+    }
+
+    /** The page shows this message and closes its window. */
+    private static String closeWith(String message, Model model) {
+        model.addAttribute("isEmailError", true);
+        model.addAttribute("emailErrorMessage", message);
+        return WINDOW;
     }
 
     /**
-     * Handles email composition errors by setting error message and returning error result.
-     *
-     * This method is called when email composition preparation fails, typically due to PDF generation
-     * errors for attachments. It sets the error message as a request attribute for display on the
-     * error page.
-     *
-     * Common Error Scenarios:
-     * <ul>
-     *   <li>PDF generation failure for eForms, documents, or forms</li>
-     *   <li>Missing or inaccessible attachment files</li>
-     *   <li>File I/O errors during attachment preparation</li>
-     *   <li>Encryption errors for PDF password protection</li>
-     * </ul>
-     *
-     * @param request HttpServletRequest the HTTP servlet request to store the error message
-     * @param errorMessage String the error message to display to the user: fixed or bundle text,
-     *                     never an exception's own message
-     * @return String the Struts2 result name "eFormError" which maps to the error display page
-     * @see io.github.carlos_emr.carlos.utility.PDFGenerationException
+     * Logs why files could not be prepared, and gives the message for staff. The text of the exception can name a
+     * file or quote a document, so neither of them has it; both have the same reference.
      */
-    private String emailComposeError(HttpServletRequest request, String errorMessage) {
-        request.setAttribute("errorMessage", errorMessage);
-        return "eFormError";
+    private static String reportFailure(HttpServletRequest request, String what, Exception e, String messageKey,
+            Locale locale) {
+        String reference = RequestNumber.current();
+        logger.error("Unable to prepare {}; causeType={}, reference={}{}",
+                what, e.getClass().getName(), reference, LogSafe.exceptionTrace(e));
+        return EFormRenderMessage.withOverflowAdvice(request,
+                EmailFailureMessage.format(locale, messageKey, reference), e);
     }
 }

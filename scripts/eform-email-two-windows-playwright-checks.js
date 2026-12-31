@@ -201,7 +201,7 @@ async function workflow(s) {
     await fillComposeMessage(composer, `${marker} body ${label}`);
     await prepareComposePassword(composer, `PW${hex}${label}`, `${marker} clue`);
     await composer.locator('#doNotAddAsNoteOption').check();
-    await Promise.all([composer.waitForURL(/\/email\/emailSendAction/, { timeout: TIMEOUT }), composer.locator('#btnSend').click()]);
+    await Promise.all([composer.waitForURL(/\/email\/SendEmail/, { timeout: TIMEOUT }), composer.locator('#btnSend').click()]);
     await composer.locator('#successMessage').waitFor({ timeout: TIMEOUT });
     h.assert((await composer.locator('#successMessage').innerText()).includes(entry.address),
       `The ${label} confirmation does not name its patient's address`);

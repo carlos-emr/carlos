@@ -12,7 +12,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 6	4	0	0	0	0	3	1	WEB-INF/jsp/admin/clinicAdmin.jsp
 0	3	0	2	0	0	2	1	WEB-INF/jsp/admin/clinicNbrManage.jsp
 6	1	0	0	0	0	1	1	WEB-INF/jsp/admin/configureEmail.jsp
-71	3	0	0	0	0	2	1	WEB-INF/jsp/admin/configureFax.jsp
 2	0	0	0	0	0	0	0	WEB-INF/jsp/admin/dbconnection.jsp
 60	1	5	5	1	0	2	1	WEB-INF/jsp/admin/demographicmergerecord.jsp
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/dhdr/consentReport.jsp
@@ -21,8 +20,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	1	7	0	0	1	1	WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/admin/echartDisplaySettings.jsp
 21	1	2	0	3	0	11	1	WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
-0	0	0	2	0	0	0	0	WEB-INF/jsp/admin/emailStatusResults.jspf
-44	2	0	0	0	0	0	0	WEB-INF/jsp/admin/faxStatusResults.jspf
+0	0	0	2	0	0	0	0	WEB-INF/jsp/admin/emailStatusResults.jsp
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/fixRolesOnNotes.jsp
 6	1	0	1	0	0	3	1	WEB-INF/jsp/admin/groupPreferences.jsp
 0	0	0	2	0	0	1	1	WEB-INF/jsp/admin/groupnoacl.jsp
@@ -48,7 +46,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 43	1	1	3	0	0	2	1	WEB-INF/jsp/admin/lotnrsearchresults.jsp
 11	1	1	15	0	0	3	1	WEB-INF/jsp/admin/manageCSSStyles.jsp
 6	1	2	2	0	0	9	1	WEB-INF/jsp/admin/manageEmails.jsp
-33	1	0	0	0	0	4	1	WEB-INF/jsp/admin/manageFaxes.jsp
 0	0	0	0	1	0	8	1	WEB-INF/jsp/admin/manageFlowsheets.jsp
 0	4	0	0	0	0	1	1	WEB-INF/jsp/admin/messages/clinicMessageForm.jsp
 0	6	0	1	0	0	1	1	WEB-INF/jsp/admin/messages/clinicMessageList.jsp
@@ -461,7 +458,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 7	0	3	0	0	0	8	1	WEB-INF/jsp/eform/partials/upload_image.jsp
 17	0	30	32	0	5	10	1	WEB-INF/jsp/eform/visualEformEditor.jsp
 0	0	1	1	0	0	0	1	WEB-INF/jsp/email/emailCancelled.jsp
-5	0	2	14	0	0	8	1	WEB-INF/jsp/email/emailCompose.jsp
+5	0	2	13	0	0	8	1	WEB-INF/jsp/email/emailCompose.jsp
 0	0	0	1	0	0	1	1	WEB-INF/jsp/email/emailComposeDraftExpired.jsp
 2	0	0	2	0	0	1	1	WEB-INF/jsp/email/emailComposeError.jsp
 4	0	0	0	2	0	0	1	WEB-INF/jsp/encounter/About.jsp
@@ -689,7 +686,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	2	21	0	0	11	1	WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 0	0	0	2	0	0	0	1	WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
 0	0	0	0	0	0	6	0	WEB-INF/jsp/includes/global-head.jspf
-1	0	0	0	0	0	0	0	WEB-INF/jsp/includes/spinner.jspf
 0	0	0	0	0	0	3	1	WEB-INF/jsp/integration/ereferral/adminSettings.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/integration/ereferral/auditLog.jsp
 0	0	0	0	0	0	3	1	WEB-INF/jsp/integration/ereferral/detail.jsp

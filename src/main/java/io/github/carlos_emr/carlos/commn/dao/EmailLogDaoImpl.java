@@ -32,6 +32,7 @@ import com.google.common.collect.Lists;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.Query;
+import org.apache.commons.lang3.StringUtils;
 import org.hibernate.engine.spi.EntityKey;
 import org.hibernate.engine.spi.PersistenceContext;
 import org.hibernate.engine.spi.SessionImplementor;
@@ -165,7 +166,8 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
      */
     @Override
     @SuppressWarnings("unchecked")
-    public List<EmailLog> getEmailStatusByDateDemographicSenderStatus(Date dateBegin, Date dateEnd, String demographicNo, String senderEmailAddress, String emailStatus) {
+    public List<EmailLog> getEmailStatusByDateDemographicSenderStatus(Date dateBegin, Date dateEnd,
+            Integer demographicNo, String senderEmailAddress, EmailLog.EmailStatus emailStatus) {
         String hql = "SELECT el FROM EmailLog el LEFT JOIN el.emailConfig ec LEFT JOIN el.demographic d LEFT JOIN el.provider p " +
                 "WHERE 1=1 " +
                 "AND (?1 IS NULL OR d.demographicNo = ?1) " +
@@ -177,39 +179,15 @@ public class EmailLogDaoImpl extends AbstractDaoImpl<EmailLog> implements EmailL
         Date startDate = org.apache.commons.lang3.time.DateUtils.truncate(dateBegin, Calendar.DAY_OF_MONTH);
         Date exclusiveEndDate = org.apache.commons.lang3.time.DateUtils.addDays(
                 org.apache.commons.lang3.time.DateUtils.truncate(dateEnd, Calendar.DAY_OF_MONTH), 1);
-        Integer demographicId = parseDemographicNo(demographicNo);
-        EmailLog.EmailStatus status = parseEmailStatus(emailStatus);
 
         Query query = entityManager.createQuery(hql);
-        query.setParameter(1, demographicId);
-        query.setParameter(2, status);
-        query.setParameter(3, senderEmailAddress);
+        query.setParameter(1, demographicNo);
+        query.setParameter(2, emailStatus);
+        query.setParameter(3, StringUtils.trimToNull(senderEmailAddress));
         query.setParameter(4, startDate);
         query.setParameter(5, exclusiveEndDate);
 
         return query.getResultList();
-    }
-
-    private Integer parseDemographicNo(String demographicNo) {
-        if (demographicNo == null || demographicNo.isBlank()) {
-            return null;
-        }
-        try {
-            return Integer.valueOf(demographicNo.trim());
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private EmailLog.EmailStatus parseEmailStatus(String emailStatus) {
-        if (emailStatus == null || emailStatus.isBlank()) {
-            return null;
-        }
-        try {
-            return EmailLog.EmailStatus.valueOf(emailStatus.trim());
-        } catch (IllegalArgumentException e) {
-            return null;
-        }
     }
 
     /**

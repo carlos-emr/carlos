@@ -6,7 +6,6 @@
  */
 package io.github.carlos_emr.carlos.email.action;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -28,9 +27,6 @@ class EmailComposeErrorPageRegressionTest {
 
     @Test
     void shouldDisplayPreparationFailure_withoutDispatchingToEFormViewer() throws IOException {
-        assertThat(PageRoutes.of("/email/emailComposeAction").page("eFormError"))
-                .isEqualTo("/WEB-INF/jsp/email/emailComposeError.jsp");
-
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/email/emailComposeError.jsp"));
         assertThat(page).contains("${carlos:forHtmlContent(requestScope.errorMessage)}",
                         "onclick=\"window.location.reload()\"",

@@ -60,7 +60,7 @@ class PageViewResolverUnitTest {
     @ValueSource(strings = {"/page", "/page?a=1", "/close.html", "/billing/CA/BC/billingSetup", "/tickler/",
             "/CaseManagementView?method=view", "/eform/efmshowform_data?name=A%20B&x=%2F..%2F&y=a/../b",
             "/WEB-INF/jsp/close.jsp", "/WEB-INF/jsp/encounter/Index2.jsp?saved=true&splitchart=true",
-            "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error", "/WEB-INF/jsp/admin/faxStatusResults.jspf"})
+            "/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error", "/WEB-INF/jsp/casemgmt/notePrintControl.jspf"})
     @DisplayName("should go on to an address or a page of this application")
     void shouldForward_toOwnAddress(String target) throws Exception {
         assertThat(pages.resolveViewName("forward:" + target, Locale.ENGLISH))
