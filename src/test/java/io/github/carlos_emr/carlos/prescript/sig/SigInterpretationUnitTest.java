@@ -69,6 +69,22 @@ class SigInterpretationUnitTest {
     }
 
     @Test
+    void shouldKeepAMeasuredDurationOrVolume_whenOnlyAnUnqualifiedMultiplierCanBeARefill() {
+        ProductForm form = ProductForm.of("TABLET");
+        for (String suffix : List.of(" days", " mL", "")) {
+            SigTokens tokens = SigLexer.tokenize("#60 x 3" + suffix);
+            var fill = new SigPhraseScan(tokens, form).supplies.dispensed(0);
+            assertThat(fill.phrase().amount()).isEqualTo(ExactAmount.of(60));
+            if (suffix.isEmpty()) {
+                assertThat(tokens.isEnd(fill.next())).isTrue();
+            } else {
+                assertThat(tokens.at(fill.next()).word()).as(suffix).isEqualTo("x");
+            }
+        }
+        assertThat(SigParser.parse("#60 x 3 days", ProductContext.EMPTY).duration()).isEqualTo("3");
+    }
+
+    @Test
     void shouldMatchTheWindowBeforeAndAfterWordJoining_whenTheSitePrecedesIt() {
         ProductForm form = ProductForm.of("OPHTHALMIC SOLUTION");
         for (String ending : List.of("per calendar day", "at once")) {
