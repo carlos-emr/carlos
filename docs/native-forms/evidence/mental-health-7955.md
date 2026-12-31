@@ -14,7 +14,8 @@ package reviewers and the clinic. Mental Health Act Forms 1, 14 and 42 are indep
 The external input was [mental-health 3.0.1](https://github.com/carlos-emr/carlos-forms/tree/c9ded8d1cd87e517c494130d3d02c31d00889353/authoring/mental-health)
 with manifest SHA-256 `b05440349e200c2a3a1a849739374ec3beeedb33df3e19cf20bfa40e3c566f50`.
 The Ubuntu 26.04 run used Java 25 and MariaDB 11.8 with the common and provincial migrations through
-1.0.59.134. Each cell below gives the saved row or revision reopened from chart history and printed.
+1.0.59.134. A second run with the writer protection from #7963 and migrations through 1.0.59.135 (ON)
+and 1.0.59.136 (BC) gave the same results. Each cell below gives the saved row or revision reopened from chart history and printed.
 The test reads each rendered PDF with PDFBox and repeats the print after restoring the generation.
 
 | Province | Storage | Referral | Assessment | Outcome |
