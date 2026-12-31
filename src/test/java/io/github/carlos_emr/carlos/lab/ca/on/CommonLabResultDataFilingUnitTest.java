@@ -351,6 +351,7 @@ class CommonLabResultDataFilingUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
     void shouldReviewADocument_whoseOtherQueueIsInactive(boolean comment) {
+        createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class);
         when(security.hasPrivilege(info, "_queue.9", "r", (String) null)).thenReturn(false);
         reviewDocument(comment);
         verify(routingDao).persist(argThat((io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel routing) ->

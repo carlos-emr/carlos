@@ -44,10 +44,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import org.springframework.web.bind.annotation.PostMapping;
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.model.CtlDocument;
-import io.github.carlos_emr.carlos.lab.service.LabPatientAccess;
 import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
@@ -83,17 +79,12 @@ public class ReportMacroController extends PageSupport {
     
     private static final ObjectMapper objectMapper = new ObjectMapper();
     private final UserPropertyDAO userPropertyDAO;
-    private final CtlDocumentDao ctlDocumentDao;
-    private final PatientLabRoutingDao patientLabRoutingDao;
 
     public ReportMacroController(TicklerDao ticklerDao,
-            TicklerAttachmentService ticklerAttachmentService, UserPropertyDAO userPropertyDAO,
-            CtlDocumentDao ctlDocumentDao, PatientLabRoutingDao patientLabRoutingDao) {
+            TicklerAttachmentService ticklerAttachmentService, UserPropertyDAO userPropertyDAO) {
         this.ticklerDao = ticklerDao;
         this.ticklerAttachmentService = ticklerAttachmentService;
         this.userPropertyDAO = userPropertyDAO;
-        this.ctlDocumentDao = ctlDocumentDao;
-        this.patientLabRoutingDao = patientLabRoutingDao;
     }
 
     // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
@@ -304,7 +295,7 @@ public class ReportMacroController extends PageSupport {
             // The routing transaction has already completed. A separate audit failure
             // must not hide the committed outcome or invite a duplicate macro retry.
             try {
-                logAcknowledgement(loggedInInfo, segmentInt, labType);
+                logAcknowledgement(loggedInInfo, segmentInt, labType, chainUpdate.patient());
             } catch (RuntimeException auditFailure) {
                 logger.error("Lab macro acknowledgement completed but audit logging failed ({})",
                         auditFailure.getClass().getSimpleName());
@@ -336,17 +327,8 @@ public class ReportMacroController extends PageSupport {
      * Files the audit row under the patient the acknowledged item belongs to, not the one the request
      * names, so that it appears in that patient's audit trail. An unmatched item has no patient.
      */
-    private void logAcknowledgement(LoggedInInfo loggedInInfo, int itemNo, String labType) {
+    private static void logAcknowledgement(LoggedInInfo loggedInInfo, int itemNo, String labType, String patient) {
         boolean document = LabResultData.DOCUMENT.equals(StringUtils.trimToEmpty(labType));
-        String patient = null;
-        if (document) {
-            CtlDocument link = ctlDocumentDao.getCtrlDocument(itemNo);
-            if (link != null && link.isDemographicDocument() && link.getId().getModuleId() > 0) {
-                patient = link.getId().getModuleId().toString();
-            }
-        } else {
-            patient = LabPatientAccess.auditPatient(patientLabRoutingDao, itemNo, labType);
-        }
         LogAction.addLogSynchronous(loggedInInfo, LogConst.ACK, document ? LogConst.CON_DOCUMENT : LogConst.CON_MDS_LAB,
                 Integer.toString(itemNo), patient, "labType=" + labType);
     }

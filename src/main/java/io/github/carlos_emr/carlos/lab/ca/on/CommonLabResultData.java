@@ -542,8 +542,12 @@ public class CommonLabResultData {
      * What one acknowledgement did, as the transaction saw it: the routing rows it cleared from
      * NEW and the ids of the versions it touched, so the inbox can update exactly those rows.
      * Every older version is filed with the acknowledged one.
+     *
+     * @param patient the patient whose chart had the reviewed report, or {@code null} for a report without one. A caller
+     *                that logs the review takes it from here: as soon as the transaction has ended, somebody else can
+     *                move the report to another chart.
      */
-    public record ReportChainUpdate(int clearedCount, List<Integer> affectedVersionIds) {
+    public record ReportChainUpdate(int clearedCount, List<Integer> affectedVersionIds, String patient) {
         public ReportChainUpdate {
             affectedVersionIds = List.copyOf(affectedVersionIds);
         }
@@ -633,7 +637,17 @@ public class CommonLabResultData {
                 updateReportStatusInTransaction(version, providerNo, 'F', "", labType, false, true);
             }
         }
-        return new ReportChainUpdate(clearedFromNew, new java.util.ArrayList<>(versions));
+        return new ReportChainUpdate(clearedFromNew, new java.util.ArrayList<>(versions), patientOf(labNo, labType));
+    }
+
+    /** The patient whose chart has the report. It stays the right one only while the caller holds the lock of the report. */
+    private static String patientOf(int reportNo, String type) {
+        if (!LabResultData.DOCUMENT.equals(type)) {
+            return LabPatientAccess.auditPatient(patientLabRoutingDao, reportNo, type);
+        }
+        CtlDocument link = SpringUtils.getBean(CtlDocumentDao.class).getCtrlDocument(reportNo);
+        return link != null && link.isDemographicDocument() && link.getId().getModuleId() > 0
+                ? link.getId().getModuleId().toString() : null;
     }
 
     /**

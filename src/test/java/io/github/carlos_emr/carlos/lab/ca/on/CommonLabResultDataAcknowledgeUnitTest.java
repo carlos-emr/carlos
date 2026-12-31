@@ -403,6 +403,9 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
                             new io.github.carlos_emr.carlos.commn.model.Document(call.<Integer>getArgument(0)));
                     spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             io.github.carlos_emr.carlos.commn.dao.DocumentDao.class)).thenReturn(documents);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class))
+                            .thenReturn(Mockito.mock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class));
                     return CommonLabResultData.acknowledgeReport(170, "999998", "", "DOC", false, null);
                 }
             };
@@ -476,6 +479,9 @@ class CommonLabResultDataAcknowledgeUnitTest extends CarlosUnitTestBase {
                             new io.github.carlos_emr.carlos.commn.model.Document(call.<Integer>getArgument(0)));
                     spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
                             io.github.carlos_emr.carlos.commn.dao.DocumentDao.class)).thenReturn(documents);
+                    spring.when(() -> io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                            io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class))
+                            .thenReturn(Mockito.mock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class));
                     if (wholeChain) {
                         // Exercise materialization of an older routing row too, independently
                         // of the already separately tested server-side version-chain lookup.

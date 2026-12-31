@@ -327,7 +327,8 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
             return new int[] {first, second};
         });
 
-        assertThat(review(pair[1])).isEqualTo(new CommonLabResultData.ReportChainUpdate(1, List.of(pair[1])));
+        assertThat(review(pair[1])).isEqualTo(new CommonLabResultData.ReportChainUpdate(1, List.of(pair[1]),
+                Integer.toString(differentChart ? secondPatient : patient)));
         assertThat(reviewStatus(pair[0])).isEqualTo("N");
         assertThat(reviewStatus(pair[1])).isEqualTo("A");
     }
@@ -341,7 +342,7 @@ class GenericLabVersionFilingIntegrationTest extends CarlosTestBase {
                 routeForReview(body("7010=9.7:F").replace("9999999999", secondHin), PatientLabRoutingDao.UNMATCHED)
         });
 
-        review(pair[1]);
+        assertThat(review(pair[1]).patient()).isNull();
         assertThat(reviewStatus(pair[0])).isEqualTo(expectedStatus);
         assertThat(reviewStatus(pair[1])).isEqualTo("A");
     }

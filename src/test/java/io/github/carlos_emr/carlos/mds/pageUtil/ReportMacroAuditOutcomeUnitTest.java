@@ -3,7 +3,6 @@
 package io.github.carlos_emr.carlos.mds.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
@@ -11,9 +10,6 @@ import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.CtlDocument;
-import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
-import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
@@ -135,7 +131,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
              var logs = LogCapture.forLogger(ReportMacroController.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(123, info, 'A', expectedComment, "HL7", false, null))
-                    .thenReturn(new CommonLabResultData.ReportChainUpdate(3, java.util.List.of(121,122,123)));
+                    .thenReturn(new CommonLabResultData.ReportChainUpdate(3, java.util.List.of(121,122,123), null));
             logActionMock.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), anyString(), anyString(), anyString(), any(), any()))
                     .thenThrow(new IllegalStateException("PRIVATE_AUDIT_MESSAGE", new IllegalArgumentException("PRIVATE_AUDIT_CAUSE")));
             assertThat(newController(ReportMacroController.class).execute(request, response)).isEqualTo(ReportMacroController.NONE);
@@ -238,7 +234,6 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
-        createAndRegisterMock(CtlDocumentDao.class);
         var ticklers = createAndRegisterMock(TicklerDao.class);
         var links = createAndRegisterMock(TicklerAttachmentService.class);
         createAndRegisterMock(UserPropertyDAO.class);
@@ -257,7 +252,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
              var routing = mockStatic(CommonLabResultData.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(456, info, 'A', "reviewed", "DOC", false, null))
-                    .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(456)));
+                    .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(456), "1"));
             var outcome = newController(ReportMacroController.class).runMacroOutcome(macro, request);
             assertThat(outcome.success()).isTrue();
             assertThat(outcome.acknowledged()).isTrue();
@@ -330,37 +325,19 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
 
     /**
      * The patient's Audit Information page selects log rows by patient number. The acknowledged
-     * lab's patient is the one it is filed under; the request only repeats what the page was
-     * opened with. An unmatched lab has no patient.
+     * report's patient is the one whose chart has it, as the review found it; the request only
+     * repeats what the page was opened with. An unmatched report has no patient.
      */
     @ParameterizedTest
-    @CsvSource(value = {"42, 42", "0, NULL", "NULL, NULL"}, nullValues = "NULL")
-    @DisplayName("should log a macro acknowledgement with the lab's own patient")
-    void shouldLogTheRoutedPatient_whenAMacroAcknowledgesALab(Integer routed, String logged) throws Exception {
+    @CsvSource(value = {"HL7, mds lab, 42", "HL7, mds lab, NULL", "DOC, document, 42", "DOC, document, NULL"}, nullValues = "NULL")
+    @DisplayName("should log a macro acknowledgement with the report's own patient")
+    void shouldLogThePatientOfTheReport_whenAMacroAcknowledges(String labType, String content, String patient) throws Exception {
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("acknowledge").put("comment", "");
 
-        var info = runLoggedMacro(macro, "HL7", routed == null ? java.util.List.of()
-                : java.util.List.of(new PatientLabRouting(123, "HL7", routed)));
+        var info = runLoggedMacro(macro, labType, patient);
 
-        logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.ACK, LogConst.CON_MDS_LAB, "123", logged, "labType=HL7"));
-        logActionMock.verifyNoMoreInteractions();
-    }
-
-    /** The document viewer runs macros too; a document is filed through its own link table. */
-    @ParameterizedTest
-    @CsvSource(value = {"42, 42", "-1, NULL"}, nullValues = "NULL")
-    @DisplayName("should log a macro acknowledgement with the document's own patient")
-    void shouldLogTheLinkedPatient_whenAMacroAcknowledgesADocument(Integer linked, String logged) throws Exception {
-        var link = new CtlDocument();
-        link.setId(new CtlDocumentPK("demographic", linked, 123));
-        when(createAndRegisterMock(CtlDocumentDao.class).getCtrlDocument(123)).thenReturn(link);
-        var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
-        macro.putObject("acknowledge").put("comment", "");
-
-        var info = runLoggedMacro(macro, "DOC", java.util.List.of());
-
-        logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.ACK, LogConst.CON_DOCUMENT, "123", logged, "labType=DOC"));
+        logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.ACK, content, "123", patient, "labType=" + labType));
         logActionMock.verifyNoMoreInteractions();
     }
 
@@ -370,15 +347,14 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         var macro = new ObjectMapper().createObjectNode().put("name", "fixture");
         macro.putObject("tickler").put("taskAssignedTo", "999998").put("message", "fixture tickler");
 
-        var info = runLoggedMacro(macro, "HL7", java.util.List.of(new PatientLabRouting(123, "HL7", 1)));
+        var info = runLoggedMacro(macro, "HL7", "1");
 
         logActionMock.verify(() -> LogAction.addLogSynchronous(info, LogConst.ADD, LogConst.CON_TICKLER, "77", "1", null));
         logActionMock.verifyNoMoreInteractions();
     }
 
-    /** Runs one macro on lab or document 123 for a request that names patient 1; a filed tickler gets id 77. */
-    private LoggedInInfo runLoggedMacro(com.fasterxml.jackson.databind.node.ObjectNode macro, String labType,
-            java.util.List<PatientLabRouting> routings) {
+    /** Runs one macro on report 123, which {@code patient} has, for a request that names patient 1; a filed tickler gets id 77. */
+    private LoggedInInfo runLoggedMacro(com.fasterxml.jackson.databind.node.ObjectNode macro, String labType, String patient) {
         var request = new MockHttpServletRequest("POST", "/oscarMDS/RunMacro");
         request.setParameter("segmentID", "123");
         request.setParameter("labType", labType);
@@ -386,7 +362,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(SecurityInfoManager.class);
         createAndRegisterMock(TicklerAttachmentService.class);
         createAndRegisterMock(UserPropertyDAO.class);
-        when(createAndRegisterMock(PatientLabRoutingDao.class).findByLabNoAndLabType(123, "HL7")).thenReturn(routings);
+        createAndRegisterMock(PatientLabRoutingDao.class);
         doAnswer(invocation -> {
             invocation.<Tickler>getArgument(0).setId(77);
             return null;
@@ -398,7 +374,7 @@ class ReportMacroAuditOutcomeUnitTest extends CarlosUnitTestBase {
              var routing = mockStatic(CommonLabResultData.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(info);
             routing.when(() -> CommonLabResultData.updateReviewedReportStatus(eq(123), eq(info), eq('A'), any(), eq(labType), anyBoolean(), any()))
-                    .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(123)));
+                    .thenReturn(new CommonLabResultData.ReportChainUpdate(1, java.util.List.of(123), patient));
             assertThat(newController(ReportMacroController.class).runMacroOutcome(macro, request).success()).isTrue();
         }
         return info;
