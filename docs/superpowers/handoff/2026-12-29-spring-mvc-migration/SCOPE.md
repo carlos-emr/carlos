@@ -76,7 +76,7 @@ big changes now.
 The owner on 31 December 2026: "are you looking at the browser for those tests? playwright etc?" Until then the Playwright checks of the repository had only been adapted and checked for their syntax. That proves nothing about a page. From now on:
 
 1. **Both versions, every check.** The owner on 31 December 2026: "and you check both this and the old version with playwright?" Until then only what failed on Spring was to be repeated on Struts. Now every check runs on both, against CARLOS servers with FAKE data: the Struts version of the newest `release/2026.08`, and the Spring version. First sign-in, one check for each module and every check that the first push touches; then the complete suite in both provinces, before the pages are rewritten (step 5 below). The result on Struts, with pictures of the screens, is what a rewritten page is measured by. A difference is not a fault by itself: it is broken by the migration, broken before, a repair made on purpose, or a matter of the test set-up, and each one gets its verdict.
-2. **First push.** The same checks run on the joined changes before they are pushed. A failure that the changes caused is repaired first.
+2. **First push.** The same checks run on the joined changes. The push does not wait for the last of them, because the jobs on GitHub and SonarCloud can only look at what is pushed. The text of the pull request says how many have run. A failure that the changes caused is repaired before anything else is added.
 3. **Each portion** that changes a page, a form or a script is finished only when its checks have run on a server: clicks, keyboard, saving, windows, printing, no script error, nothing refused by the script policy.
 4. **At the end** the complete suite in both provinces.
 
@@ -92,7 +92,7 @@ The owner on 31 December 2026: "if you find real defects unrelated to the conver
 
 ## Order
 
-1. CI, `release/2026.08`, the open review threads and the finished patches, with their browser checks: the first push.
+1. CI, `release/2026.08`, the open review threads and the finished patches: the first push. Their browser checks run on until all are through.
 2. The common parts, before many people need them: validation, tracing, the test for writes, and for pages a standard, tools and three finished examples.
 3. Controllers and services, module by module, with rows 1 to 5 and 11 done in one go for each feature. The servlets of row 10 go with the module that they belong to.
 4. The complete comparison with the Struts version, **before the pages are rewritten**, so that each difference comes from a controller. It runs in parts as modules are finished, then complete. It runs no script and does not see REST and SOAP; the browser checks and their own tests do.

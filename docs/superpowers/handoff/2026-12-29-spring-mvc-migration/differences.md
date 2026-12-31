@@ -253,7 +253,7 @@ Dnew-td-5. Assigning an issue that the open note listed already set it to chroni
 
 ## Opening a BC bill for adjustment
 
-Dnew-bc-1. Adjust Bill showed a server error for every bill, wherever it was opened from: Bill Status, a remittance report, the receipt or the Teleplan simulation report. The page looked up the invoice of the bill before it asked for the right to the patient, and the lookup refused to run without a transaction, which only a save has at that point. The lookup now starts a transaction of its own if there is none. During a save it still reads inside the transaction of the save. `BcBillingDaoTransactionIntegrationTest` opens a bill through the controller and the real DAO, and looks up invoices inside and outside a transaction.
+Dnew-bc-1. Adjust Bill showed a server error for every bill, wherever it was opened from: Bill Status, a remittance report, the receipt, the Teleplan simulation report or the WorkSafeBC correction page. The page looked up the invoice of the bill before it asked for the right to the patient, and the lookup refused to run without a transaction, which only a save has at that point. The lookup now starts a transaction of its own if there is none. During a save it still reads inside the transaction of the save. `BcBillingDaoTransactionIntegrationTest` opens a bill through the controller and the real DAO, and looks up invoices inside and outside a transaction.
 
 ## Test fixtures
 
