@@ -394,7 +394,7 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
         Document page = open(PAGE);
 
         assertThat(page.select("tbody tr td:eq(4)").stream().map(Element::text)).containsExactly("", "Yes");
-        assertThat(page.select("tbody [name=roleNew]").stream().map(Element::val)).containsExactly("doctor", "nurse");
+        assertThat(page.select("tbody [name=roleNew] option[selected]").eachAttr("value")).containsExactly("doctor", "nurse");
         assertThat(page.select("tbody [name=roleNew]").eachAttr("data-org")).containsExactly("doctor", "nurse");
         assertThat(page.select("#primaryRoleProvider option").eachText()).hasSize(2).contains("FAKE-Last,FAKE-First");
     }
