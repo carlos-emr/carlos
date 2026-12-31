@@ -60,6 +60,7 @@ import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmReportListLoader;
 import io.github.carlos_emr.carlos.lab.service.MrpRoutingService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -229,7 +230,8 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
         req.setParameter("length", "10");
         MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        new HrmInboxListAndCategoryController(sec, docDao, catDao, toDemoDao, toProvDao, registered(HrmReportMutationService.class)).execute(req, resp);
+        new HrmInboxListAndCategoryController(sec, new HrmReportListLoader(sec, docDao, catDao, toDemoDao, toProvDao),
+                catDao, registered(HrmReportMutationService.class)).execute(req, resp);
         assertThat(resp.getStatus()).isEqualTo(200);
         JsonNode listJson = JSON.readTree(resp.getContentAsString());
         assertThat(listJson.path("data")).hasSize(1);

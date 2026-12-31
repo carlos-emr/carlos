@@ -121,8 +121,8 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
 
     private HrmInboxListAndCategoryController newAction() {
         return new HrmInboxListAndCategoryController(
-                securityInfoManager, hrmDocumentDao, hrmCategoryDao,
-                hrmDocumentToDemographicDao, hrmDocumentToProviderDao, registered(HrmReportMutationService.class));
+                securityInfoManager, registered(HrmReportListLoader.class), hrmCategoryDao,
+                registered(HrmReportMutationService.class));
     }
 
     @Test

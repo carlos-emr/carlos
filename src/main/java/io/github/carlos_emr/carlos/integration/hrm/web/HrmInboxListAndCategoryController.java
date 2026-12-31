@@ -31,21 +31,10 @@ import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
-import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
-import io.github.carlos_emr.carlos.hospitalReportManager.HrmReportDate;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToProviderDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
-import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToProvider;
-import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmProviderRoutingService;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
-import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier;
-import io.github.carlos_emr.carlos.integration.hrm.service.HrmENotificationClassifier.HrmENotificationMetadata;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -54,15 +43,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.text.SimpleDateFormat;
-import java.util.Collection;
-import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
-import java.util.function.Predicate;
 
 /**
  * Clean-room Struts 7 action replacing {@code /hospitalReportManager/hrm} for HRM inbox
@@ -81,11 +64,8 @@ public class HrmInboxListAndCategoryController extends PageSupport {
     private static final long serialVersionUID = 1L;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String JSON_CONTENT_TYPE = "application/json;charset=UTF-8";
-    private static final String DATE_TIME_PATTERN = "yyyy-MM-dd HH:mm";
     private static final int DEFAULT_PAGE_LENGTH = 25;
-    private static final int MAX_PAGE_LENGTH = 500;
-    private static final int MAX_COUNT_SCAN_ROWS = 500;
-    private static final int MAX_FILTERED_SCAN_ROWS = 5000;
+    private static final int MAX_PAGE_LENGTH = HrmReportListLoader.MAX_PAGE_LENGTH;
 
     private static final Map<String, String> DATATABLES_SORT_COLUMNS = Map.of(
             "patient_dob", "dob",
@@ -100,24 +80,18 @@ public class HrmInboxListAndCategoryController extends PageSupport {
             "timeReceived", "timeReceived");
 
     private final transient SecurityInfoManager securityInfoManager;
-    private final transient HRMDocumentDao hrmDocumentDao;
+    private final HrmReportListLoader listLoader;
     private final transient HRMCategoryDao hrmCategoryDao;
-    private final transient HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
-    private final transient HRMDocumentToProviderDao hrmDocumentToProviderDao;
     private final HrmReportMutationService mutationService;
 
     public HrmInboxListAndCategoryController(
             SecurityInfoManager securityInfoManager,
-            HRMDocumentDao hrmDocumentDao,
+            HrmReportListLoader listLoader,
             HRMCategoryDao hrmCategoryDao,
-            HRMDocumentToDemographicDao hrmDocumentToDemographicDao,
-            HRMDocumentToProviderDao hrmDocumentToProviderDao,
             HrmReportMutationService mutationService) {
         this.securityInfoManager = securityInfoManager;
-        this.hrmDocumentDao = hrmDocumentDao;
+        this.listLoader = listLoader;
         this.hrmCategoryDao = hrmCategoryDao;
-        this.hrmDocumentToDemographicDao = hrmDocumentToDemographicDao;
-        this.hrmDocumentToProviderDao = hrmDocumentToProviderDao;
         this.mutationService = mutationService;
     }
 
@@ -305,379 +279,22 @@ public class HrmInboxListAndCategoryController extends PageSupport {
         boolean demographicUnmatched = "true".equalsIgnoreCase(safe(request.getParameter("demographicUnmatched")));
         String reportClassFilter = trimToNull(request.getParameter("reportClass"));
         boolean eNotificationOnly = "true".equalsIgnoreCase(safe(request.getParameter("eNotificationOnly")));
-        boolean hasExtraFilter = reportClassFilter != null || eNotificationOnly;
 
-        Predicate<Collection<HRMDocumentToDemographic>> accessFilter =
-                HRMReportAccess.listFilter(securityInfoManager, loggedInInfo, true);
+        HrmReportListLoader.Page page = listLoader.load(loggedInInfo, new HrmReportListLoader.Filter(
+                effectiveProviderNo, providerUnmatched, noSignOff, demographicUnmatched, reportClassFilter,
+                eNotificationOnly, start.intValue(), effectiveLength, orderColumn, orderDirection));
 
-        Map<Integer, String> categoryLabelCache = new HashMap<>();
-        SimpleDateFormat dateFormat = new SimpleDateFormat(DATE_TIME_PATTERN, Locale.ROOT);
-        ArrayNode dataArray = JSON.createArrayNode();
-        long visibleCount;
-
-        if (hasExtraFilter) {
-            // Scan ordered DAO pages sequentially so matching reportClass/eNotificationOnly rows
-            // beyond DB page 1 remain reachable at their true filtered DataTables offsets.
-            long rawCount = hrmDocumentDao.queryForCount(
-                    effectiveProviderNo,
-                    providerUnmatched,
-                    noSignOff,
-                    demographicUnmatched,
-                    0,
-                    effectiveLength,
-                    orderColumn,
-                    orderDirection);
-            long scanCap = Math.min(Math.max(0L, rawCount), MAX_FILTERED_SCAN_ROWS);
-            int batchChunk = Math.min(MAX_PAGE_LENGTH, Math.max(effectiveLength, 100));
-            long matchedIndex = 0L;
-            int dbOffset = 0;
-            while (dbOffset < scanCap) {
-                int fetchSize = (int) Math.min(batchChunk, scanCap - dbOffset);
-                List<HRMDocument> batch = hrmDocumentDao.query(
-                        effectiveProviderNo,
-                        providerUnmatched,
-                        noSignOff,
-                        demographicUnmatched,
-                        dbOffset,
-                        fetchSize,
-                        orderColumn,
-                        orderDirection);
-                if (batch == null || batch.isEmpty()) {
-                    break;
-                }
-                for (HRMDocument doc : batch) {
-                    if (doc == null) {
-                        continue;
-                    }
-                    Collection<HRMDocumentToDemographic> links = resolveDemographicLinks(doc);
-                    if (!accessFilter.test(links)) {
-                        continue;
-                    }
-                    boolean patientLinked = hasLinkedDemographic(links);
-                    HrmENotificationMetadata eNotif = HrmENotificationClassifier.classify(doc, patientLinked);
-                    if (reportClassFilter != null && !matchesReportClass(doc, reportClassFilter)) {
-                        continue;
-                    }
-                    if (eNotificationOnly && !eNotif.eNotification()) {
-                        continue;
-                    }
-                    if (matchedIndex >= start.intValue() && dataArray.size() < effectiveLength) {
-                        dataArray.add(buildRowJson(doc, links, patientLinked, eNotif, categoryLabelCache, dateFormat));
-                    }
-                    matchedIndex++;
-                }
-                dbOffset += batch.size();
-                if (batch.size() < fetchSize) {
-                    break;
-                }
-            }
-            visibleCount = matchedIndex;
-        } else {
-            List<HRMDocument> pageRows = hrmDocumentDao.query(
-                    effectiveProviderNo,
-                    providerUnmatched,
-                    noSignOff,
-                    demographicUnmatched,
-                    start.intValue(),
-                    effectiveLength,
-                    orderColumn,
-                    orderDirection);
-            if (pageRows == null) {
-                pageRows = List.of();
-            }
-            long rawCount = hrmDocumentDao.queryForCount(
-                    effectiveProviderNo,
-                    providerUnmatched,
-                    noSignOff,
-                    demographicUnmatched,
-                    start.intValue(),
-                    effectiveLength,
-                    orderColumn,
-                    orderDirection);
-
-            int hiddenLockedCount = 0;
-            for (HRMDocument doc : pageRows) {
-                if (doc == null) {
-                    continue;
-                }
-                Collection<HRMDocumentToDemographic> links = resolveDemographicLinks(doc);
-                if (!accessFilter.test(links)) {
-                    hiddenLockedCount++;
-                    continue;
-                }
-                boolean patientLinked = hasLinkedDemographic(links);
-                HrmENotificationMetadata eNotif = HrmENotificationClassifier.classify(doc, patientLinked);
-                dataArray.add(buildRowJson(doc, links, patientLinked, eNotif, categoryLabelCache, dateFormat));
-            }
-
-            visibleCount = computeNonLeakingCount(
-                    rawCount,
-                    pageRows.size(),
-                    dataArray.size(),
-                    hiddenLockedCount,
-                    0,
-                    effectiveProviderNo,
-                    providerUnmatched,
-                    noSignOff,
-                    demographicUnmatched,
-                    null,
-                    false,
-                    orderColumn,
-                    orderDirection,
-                    accessFilter);
-        }
-
-        if (!dataArray.isEmpty()) {
+        if (!page.rows().isEmpty()) {
             LogAction.addLogSynchronous(loggedInInfo, LogConst.READ, LogConst.CON_HRM);
         }
 
         ObjectNode payload = JSON.createObjectNode();
         payload.put("draw", draw.intValue());
-        payload.put("recordsTotal", visibleCount);
-        payload.put("recordsFiltered", visibleCount);
-        payload.set("data", dataArray);
+        payload.put("recordsTotal", page.count());
+        payload.put("recordsFiltered", page.count());
+        payload.set("data", page.rows());
         writeJson(response, HttpServletResponse.SC_OK, payload);
         return NONE;
-    }
-
-    private long computeNonLeakingCount(
-            long rawCount,
-            int fetchedPageSize,
-            int visibleOnPage,
-            int hiddenLockedOnPage,
-            int excludedExtraOnPage,
-            String effectiveProviderNo,
-            boolean providerUnmatched,
-            boolean noSignOff,
-            boolean demographicUnmatched,
-            String reportClassFilter,
-            boolean eNotificationOnly,
-            String orderColumn,
-            String orderDirection,
-            Predicate<Collection<HRMDocumentToDemographic>> accessFilter) {
-        if (rawCount <= 0L) {
-            return 0L;
-        }
-        boolean hasExtraFilter = reportClassFilter != null || eNotificationOnly;
-        // When the single page already holds the entire query result, use the exact filtered count.
-        if (fetchedPageSize >= rawCount) {
-            return visibleOnPage;
-        }
-        // When locked-patient rows or v4.3 filters were encountered on a bounded multi-page set,
-        // compute exact accessible totals without leaking locked rows from later pages.
-        if ((hiddenLockedOnPage > 0 || hasExtraFilter) && rawCount <= MAX_COUNT_SCAN_ROWS) {
-            List<HRMDocument> allCandidates = hrmDocumentDao.query(
-                    effectiveProviderNo,
-                    providerUnmatched,
-                    noSignOff,
-                    demographicUnmatched,
-                    0,
-                    (int) rawCount,
-                    orderColumn,
-                    orderDirection);
-            if (allCandidates != null) {
-                long exact = 0L;
-                for (HRMDocument candidate : allCandidates) {
-                    if (candidate == null) {
-                        continue;
-                    }
-                    Collection<HRMDocumentToDemographic> links = resolveDemographicLinks(candidate);
-                    if (!accessFilter.test(links)) {
-                        continue;
-                    }
-                    if (reportClassFilter != null && !matchesReportClass(candidate, reportClassFilter)) {
-                        continue;
-                    }
-                    if (eNotificationOnly
-                            && !HrmENotificationClassifier.classify(candidate, hasLinkedDemographic(links))
-                                    .eNotification()) {
-                        continue;
-                    }
-                    exact++;
-                }
-                return exact;
-            }
-        }
-        long adjusted = rawCount - hiddenLockedOnPage - excludedExtraOnPage;
-        return Math.max(visibleOnPage, Math.max(0L, adjusted));
-    }
-
-    private ObjectNode buildRowJson(
-            HRMDocument doc,
-            Collection<HRMDocumentToDemographic> links,
-            boolean patientLinked,
-            HrmENotificationMetadata eNotif,
-            Map<Integer, String> categoryCache,
-            SimpleDateFormat dateFormat) {
-        ObjectNode row = JSON.createObjectNode();
-        Integer docId = doc.getId();
-        row.put("id", docId == null ? 0 : docId.intValue());
-
-        String providerNo = resolveProviderNo(doc);
-        String demographicNo = resolveFirstDemographicNo(links);
-        boolean providerIsUnmatched = isProviderUnmatched(doc, providerNo);
-
-        row.put("provider_no", providerNo);
-        row.put("demographic_no", demographicNo);
-        row.put("recipient_name", safe(doc.getRecipientName()));
-        row.put("patient_name", safe(doc.getFormattedName()));
-        row.put("patient_dob", safe(doc.getDob()));
-        row.put("patient_hcn", safe(doc.getHcn()));
-        row.put("patient_gender", safe(doc.getGender()));
-        row.put("report_date", HrmReportDate.text(
-                doc, HRMReportParser.parseReport(null, doc.getReportFile()), dateFormat));
-        row.put("sending_facility", safe(doc.getSourceFacility()));
-        row.put("class_subclass", formatClassSubClass(doc));
-        row.put("received_date", formatDate(doc.getTimeReceived(), dateFormat));
-        row.put("category", resolveCategoryLabel(doc.getHrmCategoryId(), categoryCache));
-        row.put("description", safe(doc.getDescription()));
-
-        // Additive HRM v4.3 metadata fields preserving existing frontend contract.
-        row.put("report_status", safe(doc.getReportStatus()));
-        row.put("is_enotification", eNotif.eNotification());
-        row.put("enotification_event_type", eNotif.eventTypeLabel());
-        row.put("unmatched_reason", resolveUnmatchedReason(patientLinked, providerIsUnmatched));
-        return row;
-    }
-
-    private Collection<HRMDocumentToDemographic> resolveDemographicLinks(HRMDocument doc) {
-        Set<HRMDocumentToDemographic> pageLinks = doc.getMatchedDemographics();
-        if (pageLinks != null && !pageLinks.isEmpty()) {
-            return pageLinks;
-        }
-        if (doc.getId() == null) {
-            return List.of();
-        }
-        List<HRMDocumentToDemographic> queried = hrmDocumentToDemographicDao.findByHrmDocumentId(doc.getId());
-        return queried == null ? List.of() : queried;
-    }
-
-    private String resolveProviderNo(HRMDocument doc) {
-        if (doc.getRecipientProviderNo() != null && !doc.getRecipientProviderNo().isBlank()) {
-            return doc.getRecipientProviderNo().trim();
-        }
-        Set<HRMDocumentToProvider> matched = doc.getMatchedProviders();
-        if (matched != null) {
-            for (HRMDocumentToProvider route : matched) {
-                if (route != null && route.getProviderNo() != null
-                        && !route.getProviderNo().isBlank()
-                        && !HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(route.getProviderNo())) {
-                    return route.getProviderNo().trim();
-                }
-            }
-        }
-        if (doc.getId() != null) {
-            List<HRMDocumentToProvider> rows = hrmDocumentToProviderDao.findByHrmDocumentId(doc.getId());
-            if (rows != null) {
-                for (HRMDocumentToProvider route : rows) {
-                    if (route != null && route.getProviderNo() != null
-                            && !route.getProviderNo().isBlank()
-                            && !HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(route.getProviderNo())) {
-                        return route.getProviderNo().trim();
-                    }
-                }
-            }
-        }
-        return "";
-    }
-
-    private boolean isProviderUnmatched(HRMDocument doc, String resolvedProviderNo) {
-        if (doc.getUnmatchedProviders() != null && !doc.getUnmatchedProviders().isBlank()) {
-            return true;
-        }
-        if (!resolvedProviderNo.isEmpty()) {
-            return false;
-        }
-        Set<HRMDocumentToProvider> matched = doc.getMatchedProviders();
-        if (matched != null) {
-            for (HRMDocumentToProvider route : matched) {
-                if (route != null
-                        && HrmProviderRoutingService.UNCLAIMED_PROVIDER_NO.equals(route.getProviderNo())) {
-                    return true;
-                }
-            }
-        }
-        return true;
-    }
-
-    private String resolveCategoryLabel(Integer categoryId, Map<Integer, String> cache) {
-        if (categoryId == null) {
-            return "";
-        }
-        return cache.computeIfAbsent(categoryId, id -> {
-            HRMCategory category = hrmCategoryDao.find(id.intValue());
-            if (category == null) {
-                return "";
-            }
-            String mnemonic = safe(category.getSubClassNameMnemonic());
-            String name = safe(category.getCategoryName());
-            if (mnemonic.isEmpty()) {
-                return name;
-            }
-            if (name.isEmpty()) {
-                return mnemonic;
-            }
-            return mnemonic + ":" + name;
-        });
-    }
-
-    private static boolean hasLinkedDemographic(Collection<HRMDocumentToDemographic> links) {
-        if (links == null) {
-            return false;
-        }
-        for (HRMDocumentToDemographic link : links) {
-            if (link != null && link.getDemographicNo() != null && link.getDemographicNo().intValue() > 0) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private static String resolveFirstDemographicNo(Collection<HRMDocumentToDemographic> links) {
-        if (links == null) {
-            return "";
-        }
-        for (HRMDocumentToDemographic link : links) {
-            if (link != null && link.getDemographicNo() != null && link.getDemographicNo().intValue() > 0) {
-                return String.valueOf(link.getDemographicNo());
-            }
-        }
-        return "";
-    }
-
-    private static String resolveUnmatchedReason(boolean patientLinked, boolean providerUnmatched) {
-        if (!patientLinked && providerUnmatched) {
-            return "DEMOGRAPHIC_AND_PROVIDER";
-        }
-        if (!patientLinked) {
-            return "DEMOGRAPHIC";
-        }
-        if (providerUnmatched) {
-            return "PROVIDER";
-        }
-        return "";
-    }
-
-    private static boolean matchesReportClass(HRMDocument doc, String expectedClass) {
-        String className = safe(doc.getClassName());
-        String reportType = safe(doc.getReportType());
-        return expectedClass.equalsIgnoreCase(className) || expectedClass.equalsIgnoreCase(reportType);
-    }
-
-    private static String formatClassSubClass(HRMDocument doc) {
-        String cls = !safe(doc.getClassName()).isEmpty() ? safe(doc.getClassName()) : safe(doc.getReportType());
-        String sub = safe(doc.getSubClassName());
-        if (cls.isEmpty()) {
-            return sub;
-        }
-        if (sub.isEmpty()) {
-            return cls;
-        }
-        return cls + " : " + sub;
-    }
-
-    private static String formatDate(Date date, SimpleDateFormat format) {
-        return date == null ? "" : format.format(date);
     }
 
     private static boolean isPost(HttpServletRequest request) {
