@@ -112,6 +112,10 @@ public abstract class CarlosUnitTestBase {
      */
     @BeforeEach
     void setUpSpringUtilsMocking() {
+        // A check that another test broke off would fail mockStatic below after it has replaced the class,
+        // and every later test of this thread with it. Asked for here, it fails this one test only.
+        Mockito.validateMockitoUsage();
+
         // Create MockedStatic for SpringUtils
         springUtilsMock = mockStatic(SpringUtils.class);
 
@@ -152,6 +156,8 @@ public abstract class CarlosUnitTestBase {
             springUtilsMock.close();
         }
         mockedBeans.clear();
+        // Names the test that broke off a check or a stubbing instead of the next one
+        Mockito.validateMockitoUsage();
     }
 
     /**

@@ -39,7 +39,6 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRetryInFlightCreationAndReadLegacyValues_whenAccountChanges() throws Exception {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
-        var original = DelegateFactory.getUserPropertyDAO();
         Object previousKey = ReflectionTestUtils.getField(EncryptionUtils.class, "SECRET_KEY_SPEC");
         var props = mock(CarlosProperties.class);
         when(props.getProperty("mcedt.service.id")).thenReturn("default");
@@ -82,7 +81,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             assertThatThrownBy(DelegateFactory::getEDTDelegateInstance)
                     .isInstanceOf(McedtNoticeException.class).hasMessage("MCEDT service ID is missing");
         } finally {
-            DelegateFactory.setUserPropertyDAO(original);
+            DelegateFactory.setUserPropertyDAO(null);
             ReflectionTestUtils.setField(EncryptionUtils.class, "SECRET_KEY_SPEC", previousKey);
         }
     }
@@ -104,7 +103,6 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
     void shouldForwardConfiguredKeystorePathEvenWhenMissing_whenCreatingDelegate(
             @org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) {
         var dao = createAndRegisterMock(UserPropertyDAO.class);
-        var original = DelegateFactory.getUserPropertyDAO();
         var missingPath = tempDir.resolve("missing-mcedt.properties");
         var props = mock(CarlosProperties.class);
         when(props.getProperty("mcedt.service.id")).thenReturn("svc-blank");
@@ -122,7 +120,7 @@ class DelegateFactoryUnitTest extends CarlosUnitTestBase {
             verify(clients.constructed().get(0), never()).setClientKeystoreFilename(any());
             verify(clients.constructed().get(1)).setClientKeystoreFilename(missingPath.toFile().toURI().toString());
         } finally {
-            DelegateFactory.setUserPropertyDAO(original);
+            DelegateFactory.setUserPropertyDAO(null);
         }
     }
 }

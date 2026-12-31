@@ -51,8 +51,9 @@ import io.github.carlos_emr.carlos.utility.EncryptionUtils;
 public class DelegateFactory {
 
     private static Logger logger = MiscUtils.getLogger();
-    private static final AtomicReference<UserPropertyDAO> USER_PROPERTIES =
-            new AtomicReference<>(SpringUtils.getBean(UserPropertyDAO.class));
+    // Empty until a caller sets another one. Fetched on use, not while the class loads: a failure there would
+    // make this class unusable until the next start.
+    private static final AtomicReference<UserPropertyDAO> USER_PROPERTIES = new AtomicReference<>();
     private static final AtomicReference<ConcurrentMap<String, EDTDelegate>> DELEGATES =
             new AtomicReference<>(new ConcurrentHashMap<>());
 
@@ -120,9 +121,11 @@ public class DelegateFactory {
     }
 
     public static UserPropertyDAO getUserPropertyDAO() {
-        return USER_PROPERTIES.get();
+        UserPropertyDAO chosen = USER_PROPERTIES.get();
+        return chosen != null ? chosen : SpringUtils.getBean(UserPropertyDAO.class);
     }
 
+    /** Sets where the password of the account is read, or takes the one of CARLOS again with {@code null}. */
     public static void setUserPropertyDAO(UserPropertyDAO userPropertyDAO) {
         USER_PROPERTIES.set(userPropertyDAO);
         refreshDelegates();
