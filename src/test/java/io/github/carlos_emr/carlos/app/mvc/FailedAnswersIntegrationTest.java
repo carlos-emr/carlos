@@ -162,9 +162,11 @@ class FailedAnswersIntegrationTest {
 
         /** A part of the file has left, which the filter in front does not say. */
         @GetMapping("/refusedHalfWay")
-        public void halfWay(@RequestParam String why, @RequestParam String type, HttpServletRequest request,
+        public void halfWay(@RequestParam String why, @RequestParam String type,
+                            @RequestParam(defaultValue = "200") int status, HttpServletRequest request,
                             HttpServletResponse response) throws IOException {
             HttpSession session = request.getSession();
+            response.setStatus(status);
             response.setContentType(type);
             PrintWriter out = response.getWriter();
             for (int line = 0; line < LINES; line++) {
@@ -174,9 +176,10 @@ class FailedAnswersIntegrationTest {
         }
 
         @GetMapping("/refusedStreamHalfWay")
-        public void streamHalfWay(@RequestParam String why, HttpServletRequest request, HttpServletResponse response)
-                throws IOException {
+        public void streamHalfWay(@RequestParam String why, @RequestParam(defaultValue = "200") int status,
+                                  HttpServletRequest request, HttpServletResponse response) throws IOException {
             HttpSession session = request.getSession();
+            response.setStatus(status);
             announceFile(response);
             response.getOutputStream().write(37);
             response.flushBuffer();
@@ -186,7 +189,15 @@ class FailedAnswersIntegrationTest {
         @GetMapping("/sentOnAndSignedOut")
         public void sentOn(HttpServletRequest request, HttpServletResponse response) throws IOException {
             HttpSession session = request.getSession();
+            response.setContentType("text/html;charset=UTF-8");
             response.sendRedirect("/carlos/reads?text=1");
+            fail("signedOut", session);
+        }
+
+        @GetMapping("/answeredAndSignedOut")
+        public void answered(HttpServletRequest request, HttpServletResponse response) throws IOException {
+            HttpSession session = request.getSession();
+            response.sendError(HttpServletResponse.SC_CONFLICT);
             fail("signedOut", session);
         }
 
@@ -293,6 +304,23 @@ class FailedAnswersIntegrationTest {
         }
     }
 
+    /** No part of such an answer leaves: the browser gets the login page, or for a long one the page of the filter. */
+    @ParameterizedTest
+    @CsvSource({
+            "/refusedHalfWay?type=text/csv&why=signedOut&status=409,  409",
+            "/refusedHalfWay?type=text/html&why=signedOut&status=409, 409",
+            "/refusedStreamHalfWay?why=signedOut&status=409,          302"})
+    @DisplayName("should send a whole answer when the one that was begun had the status of an error")
+    void shouldAnswerWhole_whenBegunAnswerIsError(String address, int status) throws Exception {
+        HttpResponse<String> answer = server.send(signedOut("/carlos" + address, "text/html"));
+
+        assertThat(answer.statusCode()).isEqualTo(status);
+        assertThat(answer.body()).doesNotContain("%", LINE.strip());
+        assertThat(answer.body().strip()).satisfiesAnyOf(
+                body -> assertThat(body).isEmpty(), body -> assertThat(body).endsWith("</html>"));
+        assertNothingAnnounced(answer);
+    }
+
     @Test
     @DisplayName("should keep a redirect that was sent before the session ended")
     void shouldKeepRedirect_whenSessionEndsAfterIt() throws Exception {
@@ -300,6 +328,14 @@ class FailedAnswersIntegrationTest {
 
         assertThat(answer.statusCode()).isEqualTo(302);
         assertThat(answer.headers().firstValue("Location").orElse("")).endsWith("/carlos/reads?text=1");
+    }
+
+    @Test
+    @DisplayName("should keep an error that was sent before the session ended")
+    void shouldKeepError_whenSessionEndsAfterIt() throws Exception {
+        HttpResponse<String> answer = server.send(signedOut("/carlos/answeredAndSignedOut", "text/html"));
+
+        assertThat(answer.statusCode()).isEqualTo(409);
     }
 
     @ParameterizedTest

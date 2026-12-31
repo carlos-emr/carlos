@@ -274,7 +274,12 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         return true;
     }
 
-    /** Whether what has left is a redirect or an error, to which nothing is missing. */
+    /**
+     * Whether what has left is a redirect or an error, to which nothing is missing. The status is enough to tell: an
+     * answer that begins with the status of an error does not leave in part. {@code ResponseSanitizationFilter} holds
+     * it back, and sends a short page of its own instead if it becomes too long. A handler must therefore set such a
+     * status before it opens the stream. If it does so afterwards and fails later, its cut answer looks complete.
+     */
     private static boolean isWhole(HttpServletResponse response) {
         return response.getStatus() >= HttpServletResponse.SC_MULTIPLE_CHOICES;
     }
