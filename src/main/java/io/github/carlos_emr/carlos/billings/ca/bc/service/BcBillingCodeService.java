@@ -35,6 +35,8 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Service;
@@ -61,6 +63,8 @@ public class BcBillingCodeService {
 
     /** The pattern for an empty field. No code, description or name is a single blank. */
     private static final String NOTHING = " ";
+    /** A code with a letter (V01, 01A, E906), alone or with the description that the correction page puts behind it. */
+    private static final Pattern CODE_WITH_LETTER = Pattern.compile("(\\d*[A-Za-z]\\d+|\\d+[A-Za-z])(\\|.*)?");
 
     private final DiagnosticCodeDao diagnoses;
     private final BillingServiceDao serviceCodes;
@@ -75,9 +79,17 @@ public class BcBillingCodeService {
         this.referralDoctors = referralDoctors;
     }
 
-    /** Looks for the digits of a text among the codes and for the rest among the descriptions. */
+    /**
+     * Looks for the digits of a text among the codes and for the rest among the descriptions. A code with a letter is not
+     * divided; a description can name such a word as well, for example B12.
+     */
     @Transactional(readOnly = true)
     public List<DiagnosticCode> findDiagnoses(String text) {
+        Matcher code = CODE_WITH_LETTER.matcher(text.strip());
+        if (code.matches()) {
+            List<DiagnosticCode> found = diagnoses.searchCode(code.group(1) + "%");
+            return found.isEmpty() ? diagnoses.searchText(code.group(1)) : found;
+        }
         String digits = text.replaceAll("\\D", "");
         String words = text.replaceAll("\\d", "");
         List<DiagnosticCode> found = new ArrayList<>();

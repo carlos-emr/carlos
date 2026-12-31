@@ -16,6 +16,8 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.CtlServiceCodesDxCodesDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -46,6 +48,23 @@ class BcBillingCodeServiceUnitTest {
 
         assertThat(codes.findDiagnoses("250|DIABETES")).extracting(DiagnosticCode::getDescription)
                 .containsExactly("DIABETES", "DIABETES MELLITUS");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"V01, V01%", "v01, v01%", "01A, 01A%", "E906, E906%", "V01|FAKE CONTACT 2, V01%"})
+    @DisplayName("should keep the letter of a code")
+    void shouldLookForTheWholeCode_whenItHasALetter(String text, String pattern) {
+        when(diagnoses.searchCode(pattern)).thenReturn(List.of(diagnosis("FAKE found")));
+
+        assertThat(codes.findDiagnoses(text)).extracting(DiagnosticCode::getDescription).containsExactly("FAKE found");
+    }
+
+    @Test
+    @DisplayName("should look among the descriptions when no code begins with the text")
+    void shouldLookAmongDescriptions_whenThereIsNoSuchCode() {
+        when(diagnoses.searchText("B12")).thenReturn(List.of(diagnosis("FAKE LACK OF B12")));
+
+        assertThat(codes.findDiagnoses("B12")).extracting(DiagnosticCode::getDescription).containsExactly("FAKE LACK OF B12");
     }
 
     @Test
