@@ -45,7 +45,7 @@
         appNo       - String appointment number (optional, for multisite)
 
     Actions:
-        EctViewRequestController    - opens the form
+        ConsultationController      - opens the form
         ConsultationFormValuesLoader - prepares form data (fillFormValues)
         ConsultationRequestController - saves the request, then confirms, prints or faxes it
         ConsultationPrintPreviewController - prints the form without saving it

@@ -31,21 +31,13 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 /**
- * The fields of a request to {@link EctViewRequestController}.
+ * What limits and sorts the list of consultation requests. The page reads the numbers for its pages itself.
  *
- * @since 2026-12-29
+ * @param sendTo           the team, {@code -1} for requests without one
+ * @param searchDate       {@code 1} when the dates limit the appointment, else they limit the referral
+ * @param consultantId     text, so that a value that names no consultant is ignored instead of refused
+ * @param filterProviderNo the provider who is responsible for the patient
  */
-public class EctViewRequestForm {
-
-    private String requestId;
-
-    public String getRequestId() {
-        if (requestId == null)
-            requestId = new String();
-        return requestId;
-    }
-
-    public void setRequestId(String str) {
-        requestId = str;
-    }
+public record ConsultationListForm(String sendTo, String startDate, String endDate, String orderby, String desc,
+                                   String searchDate, String consultantId, String filterProviderNo) {
 }

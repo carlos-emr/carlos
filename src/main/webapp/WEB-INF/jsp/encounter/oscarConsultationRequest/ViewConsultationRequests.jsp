@@ -44,7 +44,7 @@
     - Filter by team, date range (referral or appointment date), and completion status
     - Filter by Consultant (type-ahead over specialists referenced by consult requests, served by
       encounter/consultation/searchConsultants) and by Provider (the patient's MRP). Both values
-      come from request attributes resolved by EctViewConsultationRequestsController, never from raw
+      come from request attributes set by ConsultationController, never from raw
       parameters: an unknown consultant or an out-of-scope provider is dropped on the server.
       Text typed in the Consultant box but not picked from the list is cleared before every
       submit, so it can never become a filter (issue #3976).

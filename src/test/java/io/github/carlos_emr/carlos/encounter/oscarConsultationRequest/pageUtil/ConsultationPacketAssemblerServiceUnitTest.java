@@ -37,7 +37,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
@@ -81,20 +80,20 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 /**
- * Unit tests for {@link ConsultationPrintPacketController} and {@link ConsultationPacketAssemblerService}.
+ * Unit tests for {@link ConsultationPacketAssemblerService}.
  *
  * @since 2026-12-19
  */
 @Tag("unit")
-@DisplayName("ConsultationPrintPacketController clean-room unit tests")
-class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
+@DisplayName("ConsultationPacketAssemblerService clean-room unit tests")
+class ConsultationPacketAssemblerServiceUnitTest extends CarlosUnitTestBase {
 
     private SecurityInfoManager securityInfoManager;
     private ConsultationRequestDao consultationRequestDao;
     private ConsultationManager consultationManager;
     private AttachmentOwnershipService attachmentOwnershipService;
     private FaxManager faxManager;
-    private ConsultationPrintPacketController action;
+    private ConsultationPacketAssemblerService service;
 
     @BeforeEach
     void setUpDependencies() {
@@ -108,13 +107,12 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ProviderLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
 
-        ConsultationPacketAssemblerService service = new ConsultationPacketAssemblerService(
+        service = new ConsultationPacketAssemblerService(
                 securityInfoManager,
                 consultationRequestDao,
                 consultationManager,
                 attachmentOwnershipService,
                 faxManager);
-        action = new ConsultationPrintPacketController(securityInfoManager, service);
     }
 
     @Test
@@ -159,7 +157,7 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(800)))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(req, resp)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> service.assembleAndStream(user(req), req, resp)).isInstanceOf(SecurityException.class);
         verify(consultationRequestDao, times(1)).find(Integer.valueOf(55));
     }
 
@@ -173,7 +171,7 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         when(consultationRequestDao.find(Integer.valueOf(404))).thenReturn(null);
 
-        assertThat(action.execute(req, resp)).isEqualTo(PageSupport.ERROR);
+        assertThat(service.assembleAndStream(user(req), req, resp)).isFalse();
         assertThat(req.getAttribute("printError")).isEqualTo(Boolean.TRUE);
     }
 
@@ -187,7 +185,7 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
         when(scan.isImage()).thenReturn(true);
         MockHttpServletRequest req = authenticatedRequest();
 
-        assertThat(printWithDocuments(req, new MockHttpServletResponse(), docDir, List.of(scan))).isEqualTo(PageSupport.ERROR);
+        assertThat(printWithDocuments(req, new MockHttpServletResponse(), docDir, List.of(scan))).isFalse();
         assertThat(req.getAttribute("errorMessage")).asString().contains("\"FAKE old scan\"", "JPEG 2000");
     }
 
@@ -204,7 +202,7 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         assertThat(printWithDocuments(authenticatedRequest(), response, docDir, unprintable ? List.of(recording) : List.of()))
-                .isEqualTo(PageSupport.NONE);
+                .isTrue();
 
         try (PDDocument packet = Loader.loadPDF(response.getContentAsByteArray())) {
             assertThat(packet.getNumberOfPages()).isEqualTo(2);
@@ -215,7 +213,7 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
     }
 
     /** Prints consultation 55 of patient 800 with a one-page letter and these attached documents. */
-    private String printWithDocuments(MockHttpServletRequest req, MockHttpServletResponse resp, Path docDir, List<EDoc> documents)
+    private boolean printWithDocuments(MockHttpServletRequest req, MockHttpServletResponse resp, Path docDir, List<EDoc> documents)
             throws Exception {
         req.setParameter("reqId", "55");
         ConsultationRequest cr = new ConsultationRequest();
@@ -237,11 +235,15 @@ class ConsultationPrintPacketControllerUnitTest extends CarlosUnitTestBase {
                          return null;
                      }).when(creator).printPdf(any(LoggedInInfo.class)))) {
             stored.when(() -> EDocUtil.listDocs(any(), eq("800"), eq("55"), eq(EDocUtil.ATTACHED))).thenReturn(new ArrayList<>(documents));
-            return action.execute(req, resp);
+            return service.assembleAndStream(user(req), req, resp);
         } finally {
             if (previous == null) CarlosProperties.getInstance().remove("DOCUMENT_DIR");
             else CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previous);
         }
+    }
+
+    private static LoggedInInfo user(MockHttpServletRequest request) {
+        return LoggedInInfo.getLoggedInInfoFromSession(request);
     }
 
     private static MockHttpServletRequest authenticatedRequest() {
