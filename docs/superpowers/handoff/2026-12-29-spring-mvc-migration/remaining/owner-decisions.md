@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # Decisions that belong to the owner
 
-None of them stops the work. Each has a proposal; until there is an answer, the code stays as it is. The numbers DEF-… come from the list of defects of this work. Questions about access are not here: the owner has them in a private file.
+None of them stops the work. Each has a proposal; until there is an answer, the code stays as it is. The numbers DEF-… come from the list of defects of this work. Questions about access are in [access-findings.md](access-findings.md), section 1, each with a proposal as well.
 
 ## Asked in the pull request
 
@@ -41,7 +41,7 @@ None of them stops the work. Each has a proposal; until there is an answer, the 
 ## Also open
 
 - Is `isNewONbilling=false` still wanted?
-- Eight points of the release's own access checks that may be too tight, and what is left as it is: private file.
+- Eight points of the release's own access checks that may be too tight, and what is left as it is: [access-findings.md](access-findings.md), section 2.
 - The names of waiting lists have no unique key, and `demographicPharmacy.demographic_no` has no index. Both need `database/`.
 - REST `removePharmacy` leaves the links of patients to the pharmacy.
 - Clinics in British Columbia with private billing should compare amounts that were stored with the wrong fee (#7952) with their invoices. Release notes should say so, and mention #7908.

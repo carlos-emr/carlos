@@ -2,7 +2,7 @@
 SPDX-FileCopyrightText: 2026 CARLOS Contributors
 SPDX-License-Identifier: CC-BY-4.0
 -->
-# Handover of pull request #7678, 31 December 2026, 21:55 UTC
+# Handover of pull request #7678, 31 December 2026, 22:00 UTC
 
 You take over the move of CARLOS EMR from Struts to modern Spring MVC. **Start with this page.** It is the newest text in this folder; where another page says something else, this one is right, then [remaining/README.md](remaining/README.md), then [SCOPE.md](SCOPE.md).
 
@@ -61,7 +61,7 @@ The owner's words, the newest last. They decide when a text here leaves somethin
 
 And from the work itself:
 
-- **Access findings are not published.** Repair them with a plain commit text that does not explain how to use them, tell the owner in the chat, write no issue and no note in this repository. The owner has a private file with the open ones; ask for it when you come to rights or to Spring Security. ([security-findings.md](security-findings.md) is here on the owner's word.)
+- **Access and security findings are public** since the evening of 31 December: "post the notes on branch this is all development I am the maintainer make it public". The open ones are in [remaining/access-findings.md](remaining/access-findings.md), all findings by number in [remaining/register.md](remaining/register.md), the older ones in [security-findings.md](security-findings.md). Treat them like every other defect: a test that fails first, the repair, a line in the notes, and an issue when `release/2026.08` has the defect as well. Where an older text says "tell the owner only" or "not in the repository", this line replaces it.
 - A defect that `release/2026.08` has as well is repaired here and gets an issue, after a search for an existing one. Write defects as defects of CARLOS, with FAKE examples.
 - `.github/` stays closed too: prepare a patch for the owner.
 - No model name in commits, code or the pull request beyond the trailer that your harness gives you. Nothing about local paths.
@@ -159,7 +159,7 @@ The packages for a browser server are the artifact `pr-debs` of the head. The ow
 
 - Issues filed on the release for defects that are repaired here: #7950 to #7954, earlier #7900, #7914, #7915, #7941, #7947, #7948. #7940 is done. Merged by the owner into the release: #7945, #7946, #7949.
 - Another repository: `carlos-ctl` names `Login2Action`, the last old name; it can go when `debian/carlos-ctl.pin` points at a version with carlos-ctl#64. A question to the owner.
-- Agents of the earlier session have ended. No scheduled task or running job is left behind.
+- What the earlier session did and decided, step by step: [remaining/work-log.md](remaining/work-log.md). Its agents have ended. No scheduled task or running job is left behind.
 
 ## 9. Waiting for the owner
 
@@ -167,4 +167,4 @@ The packages for a browser server are the artifact `pr-debs` of the head. The ow
 
 ## 10. A prompt for the next session
 
-> Continue pull request #7678 in carlos-emr/carlos to the end. Check out the branch `claude/fervent-wozniak-c3t9dk` and read `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/HANDOVER.md` first, then what it names. Work through its section 3 in order, on this branch only, target `release/xray`. Finished parts go up as soon as they compile, pass their tests and the local gates; reviews and browser checks go on beside. Keep the pull request in draft, keep its text and `remaining/` true, post the DCO confirmation after each push, drive GitHub green and SonarCloud down unless a finding is wrong. Never use develop, never force push, never skip or weaken a test, leave `database/`, `.github/`, `CLAUDE.md`, `GEMINI.md` and `.claude/` alone, FAKE data only. Tell me what is not checked. I merge.
+> Continue pull request #7678 in carlos-emr/carlos to the end. Check out the branch `claude/fervent-wozniak-c3t9dk` and read `docs/superpowers/handoff/2026-12-29-spring-mvc-migration/HANDOVER.md` first, then what it names. Work through its section 3 in order, on this branch only, target `release/xray`. Finished parts go up as soon as they compile, pass their tests and the local gates; reviews and browser checks go on beside. Keep the pull request in draft, keep its text and `remaining/` true, post the DCO confirmation after each push, drive GitHub green and SonarCloud down unless a finding is wrong. Never use develop, never force push, never skip or weaken a test, leave `database/`, `.github/`, `CLAUDE.md`, `GEMINI.md` and `.claude/` alone, FAKE data only. The open access and security findings are public, in `remaining/access-findings.md` and `remaining/register.md`: repair them as you come to each part, and keep access by role as it is. Tell me what is not checked. I merge.

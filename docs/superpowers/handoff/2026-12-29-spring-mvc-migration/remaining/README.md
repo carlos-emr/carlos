@@ -4,7 +4,7 @@ SPDX-License-Identifier: CC-BY-4.0
 -->
 # What is still to be done on #7678
 
-State of 31 December 2026, 21:55 UTC, code at 87a57ca7f29. Written for somebody who was not here. **[HANDOVER.md](../HANDOVER.md) comes first**: it has the owner's rules, the way of working and the state of GitHub. This page says more about each step. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
+State of 31 December 2026, 22:00 UTC, code at 432b1b74b98. Written for somebody who was not here. **[HANDOVER.md](../HANDOVER.md) comes first**: it has the owner's rules, the way of working and the state of GitHub. This page says more about each step. The scope is [SCOPE.md](../SCOPE.md), the rules are in [rules.md](../rules.md), and [web-pages.md](../../../../web-pages.md) and [mvc.md](../../../../architecture/mvc.md) say how the code must look.
 
 **What you need to know first:** on the owner's word finished work is pushed first and checked afterwards. So the last parts were compiled and tested with their own classes and the tests over all pages, and not every part has been read a second time. [review.md](review.md) names what the readers found and what nobody has read. The complete Java suite runs on GitHub: read its result before you build on this.
 
@@ -26,6 +26,7 @@ State of 31 December 2026, 21:55 UTC, code at 87a57ca7f29. Written for somebody 
 | Standard for pages without Java, tools, three pages | the standard, the checking tools and the first pages | 89 classes, 1,683 tests | once, repairs not | [pages.md](pages.md) |
 | SonarCloud | the 15 findings that held the gate | 120 tests | no | [sonar.md](sonar.md) |
 | Spring Security's web part | designed, nothing built | - | the design twice | [spring-security.md](spring-security.md), [spring-security-design.md](spring-security-design.md), [spring-security-recording.md](spring-security-recording.md) |
+| Access and security | many repaired, the open ones listed | - | - | [access-findings.md](access-findings.md), [register.md](register.md) with all findings by number, [work-log.md](work-log.md) |
 
 Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory outside the clone>`): `patches/` and, in `tools/`, the scripts used here for joining, testing and the checks before a push. Each note says to which commit its patch applies. A patch need not compile.
 
@@ -35,7 +36,7 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
 2. **SonarCloud.** The owner: "we need to keep clearing sonarcloud unless it is wrong". The gate first (reliability B or better on new code), then what is left by severity. Findings that are wrong stay as they are in the code and are listed with the reason in [sonar.md](sonar.md), so that the owner can mark them there.
 3. **Follow the release.** `34d7cf4b228` of `release/2026.08` is in, with #7932, #7945, #7946 and #7949. When it moves: first move `release/xray` forward to its exact commit, never forced, then merge it here. A repair in a class that this branch has replaced has to be carried over by hand, with its test.
 4. **Finish the open points of the modules**, faults first. The notes name them, the most important first.
-5. **Convert the rest of the old form.** `git grep -l "^@PageController" -- src/main/java` lists 24 classes; 507 have the finished form:
+5. **Convert the rest of the old form.** `git grep -l "^@PageController" -- src/main/java` lists 24 classes; 503 have the finished form:
    - documents, 13: `AddEditDocument`, `AddEditHtml`, `AnnotateDocument`, `CombinePDF`, `DmsInboxManage` (a draft is in the patches), `DocumentDelete`, `DocumentRefile`, `DocumentTextBoxes`, `DocumentUndelete`, `RemoveUnavailableHrm`, `SaveAnnotatedDocument`, `StoredDocumentPageMutation`, `SaveSignatureUpload` ([documents.md](documents.md));
    - forms, 5: `FrmController`, `FrmFormController`, `FrmBCAR2020Controller`, `FormForwardNamedController`, `BpmhFormRetrieveController` ([eform.md](eform.md), point 4);
    - the bill of British Columbia, 3: `BillingBCSetup`, `BillingCreateBilling`, `BillingSaveBilling` ([bc-common.md](bc-common.md), "The bill: what to keep");
@@ -72,5 +73,5 @@ Filed on 31 December for faults that `release/2026.08` has as well and that are 
 
 - The DCO comment on the final head.
 - Patches for `.github/`, which stays closed to Claude: `patches/owner-*.patch` in `patches.tar.xz` (CodeQL model, SpotBugs exclusions of classes that got new names).
-- The questions in the text of the pull request, and the findings about access that were told to the owner directly and are not written down here.
+- The questions in the text of the pull request, and the questions about access in [access-findings.md](access-findings.md).
 - Findings of SonarCloud that are wrong: [sonar.md](sonar.md).

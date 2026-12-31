@@ -103,7 +103,7 @@ Each applies alone to e9dbbbf60b, numbered ones in their order. After each: writ
 
 ## Working rules
 
-Push only to `claude/fervent-wozniak-c3t9dk`; `release/xray` only moves forward to newer `release/2026.08` commits. No force push, no rewriting of history, no merge of the pull request. Never skip or weaken a test. Conventional Commits with sign-off. What you find about access is repaired and told to the owner; what is known so far is in [security-findings.md](security-findings.md). FAKE data only.
+Push only to `claude/fervent-wozniak-c3t9dk`; `release/xray` only moves forward to newer `release/2026.08` commits. No force push, no rewriting of history, no merge of the pull request. Never skip or weaken a test. Conventional Commits with sign-off. What you find about access is repaired and written down in [remaining/access-findings.md](remaining/access-findings.md); older findings are in [security-findings.md](security-findings.md). FAKE data only.
 
 ## Prompt for the next agent
 

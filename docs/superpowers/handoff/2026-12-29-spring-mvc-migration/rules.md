@@ -87,7 +87,7 @@ touched: only links and other GET callers, and no POST handler that forwards to 
 `@PostMapping`; both, or unclear → it stays and must not write. `/provider/CppPreferences` (save) and `/CaseManagementEntry` (cancel) get a
 POST-only address first. `HttpMethodGuardFilter` and `MutatorActionGetRejectionContractUnitTest` go after the last module (`notes/filter-out.md`).
 
-**Rights** stay exactly as they are; only the place changes. A change of a right is a decision of the owner, and what you find about access is told to the owner (known so far: [security-findings.md](security-findings.md)). In the handler the check of a right comes before
+**Rights** stay exactly as they are; only the place changes. A change of a right is a decision of the owner, and what you find about access is written down in [remaining/access-findings.md](remaining/access-findings.md) (older ones: [security-findings.md](security-findings.md)). In the handler the check of a right comes before
 `problems.hasErrors()`. A check that writes an audit row or refuses in a form of its own stays in the handler:
 `@RequiresSignIn("asks for _x itself and records the refusal")`.
 

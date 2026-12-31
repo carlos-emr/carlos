@@ -17,8 +17,8 @@ Struts version. If it fails there in the same way, the migration did not cause i
 - **Do not push to `claude/fervent-wozniak-c3t9dk`.** Another session works on it, and each push there stops the checks that GitHub is
   running. Never push to `develop`, `main` or `release/*`. No new pull request, no comment on GitHub.
 - **Find, do not repair.** No change to the application or to a check. A check that is wrong itself is a finding as well.
-- **Access and security:** the repository is public. If a failure shows that somebody can see or do something without the right, write only
-  "told to the owner" beside it, and tell the owner in the conversation.
+- **Access and security:** if a failure shows that somebody can see or do something without the right, write it down like every other result, and
+  name it first in the conversation. What is known already is in [access-findings.md](access-findings.md).
 - A result counts for the commit it ran on. Keep one version for a whole province, and name it.
 
 ## Set up

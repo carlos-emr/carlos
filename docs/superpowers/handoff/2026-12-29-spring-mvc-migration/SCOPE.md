@@ -86,7 +86,7 @@ No check is changed to make it pass. A check that cannot run in an environment (
 
 The owner on 31 December 2026: "if you find real defects unrelated to the conversation, fix them anyways". A proven defect is repaired in this pull request, also when it is older than the migration or has nothing to do with it: a failing test first, a commit of its own, an entry in [the register](differences.md). "Found, not changed" is no longer a place where a defect may stay. The lists of that name in `notes/`, `plans/`, `differences/` and [security-findings.md](security-findings.md) are checked entry by entry against the code: repaired, a question for the owner, or no defect with the reason.
 
-- A defect that `release/2026.08` has as well also gets an issue there. Weaknesses of access are told to the owner instead.
+- A defect that `release/2026.08` has as well also gets an issue there. That holds for weaknesses of access too: they are public since 31 December, on the owner's word.
 - The limits stay: closed directories, published contracts, and no right becomes broader. A repair that needs one of these is a question for the owner, with a proposal.
 - What a clinic may want as it is, is a question and not a defect.
 

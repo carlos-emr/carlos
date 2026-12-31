@@ -41,7 +41,7 @@ Final commit: `52d1dba0c2e` (on top of `fee9d651630`, which is joined already). 
 ## Decisions of the owner
 
 - DEF-173 / #7019: what does the summary of a remittance advice show when it has no bills any more? Proposal: zero.
-- DEF-174 and DEF-175: two questions about rights, told to the owner directly.
+- DEF-174 and DEF-175: two questions about rights: [access-findings.md](access-findings.md).
 - An INR row without a provider makes a bill with the provider "null", as on the release. Shall it be refused?
 - `.github/spotbugs/spotbugs-exclude.xml` has three entries for classes that are gone (closed folder; nothing fails).
 - Is `isNewONbilling=false` still wanted at all?
