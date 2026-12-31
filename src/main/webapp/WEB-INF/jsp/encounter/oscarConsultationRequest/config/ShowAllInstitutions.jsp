@@ -52,7 +52,6 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Institution" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
 
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%
     InstitutionDao institutionDao = SpringUtils.getBean(InstitutionDao.class);
 %>
@@ -91,8 +90,7 @@
                     <%
                         String contextPath = request.getContextPath();
                         for (Institution i : institutionDao.findAll()) {
-                            String url = contextPath + "/encounter/ShowAllInstitutions?id=" + i.getId()
-                                + "&name=" + SafeEncode.forUriComponent(i.getName());
+                            String url = contextPath + "/encounter/ShowAllInstitutions?id=" + i.getId();
                     %>
                     <a href="<%= url %>" class="list-group-item list-group-item-action"><carlos:encode value='<%= i.getName() %>' context="html"/></a>
                     <% } %>

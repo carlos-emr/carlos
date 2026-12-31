@@ -196,7 +196,8 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
     @CsvSource({"GET,/encounter/EditInstitutions,8,404", "POST,/encounter/UpdateInstitution,8,404",
             "GET,/encounter/EditDepartments,8,404", "POST,/encounter/UpdateDepartment,8,404",
             "GET,/encounter/EditInstitutions,FAKE,400", "GET,/encounter/EditDepartments,'',400",
-            "GET,/encounter/ShowAllInstitutions,FAKE,400", "POST,/encounter/UpdateInstitutionDepartment,8,404"})
+            "GET,/encounter/ShowAllInstitutions,FAKE,400", "GET,/encounter/ShowAllInstitutions,-1,404",
+            "GET,/encounter/ShowAllInstitutions,1234567890,404", "POST,/encounter/UpdateInstitutionDepartment,8,404"})
     void shouldAnswerAnError_forAnEntryThatDoesNotExist(String method, String address, String id, int status)
             throws Exception {
         assertThat(pages.send(request(method, address, "id", id, "name", "FAKE After")).getStatus()).isEqualTo(status);

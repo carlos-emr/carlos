@@ -77,12 +77,11 @@ public class ConsultationInstitutionController {
         this.institutionDepartments = institutionDepartments;
     }
 
-    /** @param name the name of the institution, as the link has it */
     @GetMapping("/encounter/ShowAllInstitutions")
     @RequiresPrivilege({"_admin", "_admin.consult"})
-    public String showDepartments(Model model, @RequestParam int id, @RequestParam(required = false) String name) {
+    public String showDepartments(Model model, @RequestParam int id) {
         model.addAttribute("id", id);
-        model.addAttribute("name", name);
+        model.addAttribute("name", found(institutionDao.find(id)).getName());
         return "encounter/oscarConsultationRequest/config/DisplayInstitution";
     }
 

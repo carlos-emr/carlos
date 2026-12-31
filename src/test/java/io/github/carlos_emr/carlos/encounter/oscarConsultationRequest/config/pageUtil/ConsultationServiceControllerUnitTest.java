@@ -66,6 +66,7 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
         stored.setServiceDesc("FAKE Cardiology");
         stored.setActive(ConsultationServiceDao.ACTIVE);
         when(services.find((Object) 53)).thenReturn(stored);
+        when(services.find(53)).thenReturn(stored);
         when(services.findForUpdate(53)).thenReturn(stored);
         ServiceSpecialists assignment = new ServiceSpecialists();
         assignment.setId(new ServiceSpecialistsPK(53, 9000));

@@ -150,9 +150,9 @@ class InstitutionPagesJspIntegrationTest {
 
     @Test
     void shouldTickTheDepartments_ofTheInstitution() throws Exception {
-        Document page = render(server.open("/encounter/ShowAllInstitutions").parameter("id", "12")
-                .parameter("name", "FAKE \"Institution\""));
+        Document page = render(server.open("/encounter/ShowAllInstitutions").parameter("id", "12"));
 
+        assertThat(page.select("form").first().previousElementSibling().text()).contains("FAKE \"Institution\"");
         assertThat(page.select("form[method=post]").attr("action")).endsWith("/encounter/UpdateInstitutionDepartment");
         assertThat(page.select("form [name=id]").val()).isEqualTo("12");
         assertThat(page.select("form [name=specialists]").eachAttr("value")).containsExactly("4", "5");
