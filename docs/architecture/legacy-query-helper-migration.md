@@ -95,7 +95,7 @@ the clinical EntityManager. Coordinate its SQL validation, timeout, row/output
 budgets and cancellation work with [#5311](https://github.com/carlos-emr/carlos/issues/5311).
 
 `DemographicLabelPdf`, `ReferralLabelPdfService`,
-`PatientEndYearStatementService` and `CreateBillingReportController` pass managed
+`PatientEndYearStatementService` and `AccountReportComposer` pass managed
 connections to Jasper templates. Converting them requires checking query fields,
 subreports, clinic overrides, no-row behavior and PDF output before introducing
 bean data sources. SQLReporter, clinical configurable reports and
@@ -153,7 +153,7 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [AppointmentMainBean.java](../../src/main/java/io/github/carlos_emr/AppointmentMainBean.java) | `queryResults`, `queryResults_paged`, `queryResultsCaisi` | #5547 |
 | [ExtractBean.java](../../src/main/java/io/github/carlos_emr/carlos/billings/MSP/ExtractBean.java) | `dbQuery` | #5546 |
 | [dbExtract.java (historical)](https://github.com/carlos-emr/carlos/blob/be931c3fcb0ff9161c6a9a0b317fa5ac52fc81bb/src/main/java/io/github/carlos_emr/carlos/billings/MSP/dbExtract.java) | `openConnection` | #5546 |
-| [CreateBillingReportController.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReportController.java) | `execute` | #5546 |
+| [AccountReportComposer.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/AccountReportComposer.java) | `writePdf`, `writeCsv` | #5546 |
 | [MSPReconcile.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/MSPReconcile.java) | `getBillsByType`, `getPayments`, `getPrivatePayments`, `getMSPRemittanceQuery`, `getAdjustmentsMSPRemittanceQuery`, `hasMatchingBillingRecord` | #5546 |
 | [ViewWCBController.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewWCBController.java) | `execute` | #5546 |
 | [PatientEndYearStatementService.java](../../src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/PatientEndYearStatementService.java) | `writePdfTo` | #5549 |

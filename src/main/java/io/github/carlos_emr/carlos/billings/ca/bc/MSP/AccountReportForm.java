@@ -21,15 +21,26 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
+ * Modifications by CARLOS Contributors, 2026: rewritten from CreateBillingReport2Action.java and CreateBillingReportForm.java.
  */
+
 package io.github.carlos_emr.carlos.billings.ca.bc.MSP;
 
 /**
- * The fields of a request to {@link CreateBillingReportController}.
+ * The report that somebody asks for on the pages Accounting Reports and Reconciliation Reports. The page sends the name
+ * of a box only if it is ticked.
  *
- * @since 2026-12-29
+ * @param docFormat {@code pdf} or {@code csv}
+ * @param repType one of the {@code REP_} names of {@link io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingConstants}
+ * @param selAccount provider whose account the bills are in, or {@code ALL}
+ * @param selPayee billing number that was paid, or {@code ALL}
+ * @param selProv provider who gave the service, or {@code ALL}
+ * @param xml_vdate first day, may be empty
+ * @param xml_appointment_date last day, may be empty
+ * @param rano number of the remittance; only for the two reports of one remittance
+ * @since 2005-03-01
  */
-public record CreateBillingReportForm(String docFormat, String selAccount, String selPayee, String selProv,
-        String showICBC, String showMSP, String showPRIV, String showWCB, String verCode, String xml_appointment_date,
-        String xml_vdate, String repType) {
+public record AccountReportForm(String docFormat, String repType, String selAccount, String selPayee, String selProv,
+        String xml_vdate, String xml_appointment_date, boolean showICBC, boolean showMSP, boolean showPRIV,
+        boolean showWCB, String rano) {
 }

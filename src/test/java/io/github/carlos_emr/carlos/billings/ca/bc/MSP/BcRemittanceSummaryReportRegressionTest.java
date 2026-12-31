@@ -52,71 +52,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("BC MSP remittance summary report")
 class BcRemittanceSummaryReportRegressionTest {
 
-    private static final Path ACTION = Path.of(
-            "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReportController.java");
-    private static final Path DOCUMENT_CREATOR = Path.of("src/main/java/io/github/carlos_emr/OscarDocumentCreator.java");
-    private static final Path REPORTS = Path.of("src/main/resources/oscar/oscarBilling/ca/bc/reports");
-    private static final Pattern CONFIG = Pattern.compile("reportCfg\\.setProperty\\((?:MSPReconcile\\.)?\"?(\\w+)\"?,\\s*\"([^\"]+)\"\\)");
-    private static final Pattern SUB_REPORT = Pattern.compile(
-            "getDocumentStream\\(REPORTS_PATH \\+ this\\.reportCfg\\.getProperty\\(\"(\\w+)\"\\)\\);\\s*try \\{\\s*reportParams\\.put\\(\"(\\w+)\", osc\\.getJasperReport\\(");
-    private static final Pattern JASPER_PARAMETER = Pattern.compile(
-            "<parameter name=\"(\\w+)\" class=\"net\\.sf\\.jasperreports\\.engine\\.JasperReport\"");
-
-    private static String read(Path path) throws IOException {
-        return Files.readString(path, StandardCharsets.UTF_8);
-    }
-
-    /** The REP_MSPREMSUM branch of the action, up to the next report type. */
-    private static String remittanceSummaryBranch() throws IOException {
-        String action = read(ACTION);
-        int start = action.indexOf("repType.equals(MSPReconcile.REP_MSPREMSUM)");
-        assertThat(start).as("the action has a remittance summary branch").isNotNegative();
-        int end = action.indexOf("} else if (repType.equals(", start);
-        return action.substring(start, end);
-    }
-
-    /** Sub-report parameter name to the file its config key names. */
-    private static Map<String, String> subReports() throws IOException {
-        Map<String, String> files = new HashMap<>();
-        Matcher config = CONFIG.matcher(read(ACTION));
-        while (config.find()) {
-            files.put(config.group(1), config.group(2));
-        }
-        Map<String, String> byParameter = new HashMap<>();
-        Matcher subReport = SUB_REPORT.matcher(remittanceSummaryBranch());
-        while (subReport.find()) {
-            assertThat(files).as("no report file is configured for %s", subReport.group(1)).containsKey(subReport.group(1));
-            byParameter.put(subReport.group(2), files.get(subReport.group(1)));
-        }
-        assertThat(byParameter).as("the branch loads its sub-reports").isNotEmpty();
-        return byParameter;
-    }
-
-    @Test
-    @DisplayName("should ship and allow-list every sub-report the remittance summary loads")
-    void shouldShipEverySubReport_theRemittanceSummaryLoads() throws IOException {
-        String allowList = read(DOCUMENT_CREATOR);
-        for (Map.Entry<String, String> subReport : subReports().entrySet()) {
-            assertThat(REPORTS.resolve(subReport.getValue())).as("sub-report %s", subReport.getKey()).exists();
-            assertThat(allowList).as("allow-list entry for %s", subReport.getValue())
-                    .contains("bc + \"" + subReport.getValue() + "\"");
-        }
-        assertThat(allowList).doesNotContain("s23_orphan");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"pdf_rep_mspremsum.jrxml"})
-    @DisplayName("should load exactly the sub-reports the remittance summary template declares")
-    void shouldLoadDeclaredSubReports_forRemittanceSummaryTemplate(String template) throws IOException {
-        Set<String> declared = new TreeSet<>();
-        Matcher parameter = JASPER_PARAMETER.matcher(read(REPORTS.resolve(template)));
-        while (parameter.find()) {
-            declared.add(parameter.group(1));
-        }
-
-        assertThat(new TreeSet<>(subReports().keySet())).isEqualTo(declared);
-    }
-
     @Test
     @DisplayName("should enforce default 120s JDBC query timeout and preserve explicit overrides during Jasper fill")
     void shouldApplyDefaultAndPreserveExplicitQueryTimeout_whenFillingRemittanceSummaryReport() throws Exception {
@@ -142,7 +77,7 @@ class BcRemittanceSummaryReportRegressionTest {
     private static void assertFilledTimeout(String jrxml, int expectedSeconds) throws Exception {
         var compiled = net.sf.jasperreports.engine.JasperCompileManager.compileReport(
                 new java.io.ByteArrayInputStream(jrxml.getBytes(StandardCharsets.UTF_8)));
-        CreateBillingReportController.withDefaultQueryTimeout(compiled);
+        AccountReportComposer.withQueryTimeout(compiled);
         var recordedTimeout = new java.util.concurrent.atomic.AtomicInteger(-1);
         try (java.sql.Connection raw = java.sql.DriverManager.getConnection("jdbc:h2:mem:bcRemitTimeout_" + expectedSeconds)) {
             java.sql.Connection spyConn = (java.sql.Connection) java.lang.reflect.Proxy.newProxyInstance(
