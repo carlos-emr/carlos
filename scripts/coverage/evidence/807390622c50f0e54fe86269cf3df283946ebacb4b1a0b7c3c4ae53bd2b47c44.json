@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ead282d38676a02a5b2772431a01c0375e0d8234",
+  "comparisonSha256": "bf0b10e6731f01420c8c310701715fdfb381c10a187947b13815db13868717ac",
+  "baselineCommit": "809f2706a5dd1336671741fb806ee772977e220f",
+  "baselineSourceTree": "ead282d38676a02a5b2772431a01c0375e0d8234",
+  "baselineReportSha256": "be69fd46419d64849a009331b391c0bbee7866a1f869ec1b5bf60a8fbda2beba",
+  "baselineLane": "PR #7917 focused chart and consultation unit tests on Java 25 (969 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "executableLines": 3272,
+      "lines": 76.25305623471883,
+      "instructions": 77.41573774816965,
+      "branches": 66.72871102838529,
+      "sourceBlob": "ddee30257238d04e5547e78d7e3e8362f907c4fc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/consultation/ReferralSpecialistService.java": {
+      "executableLines": 33,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 95.0,
+      "sourceBlob": "e41868eb9d4e805681e8d75e6eae287a37f9a240"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/contactRegistry/ReferralSpecialistAction.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5d657979d34071f877aec3dec327bde20fe28916"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/config/pageUtil/EctConAddSpecialist2Action.java": {
+      "executableLines": 226,
+      "lines": 83.6283185840708,
+      "instructions": 83.08308308308308,
+      "branches": 71.0,
+      "sourceBlob": "d7f556fca5a81ad586a290a3e9a32107aed12d17"
+    }
+  }
+}

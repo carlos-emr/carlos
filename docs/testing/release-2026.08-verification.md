@@ -14,6 +14,45 @@ required. Checks marked `external` produce `BLOCKED`; there is no manual `PASS`
 switch. Their dedicated acceptance adapters or reviewed contract dispositions
 must be committed before they can become passing evidence.
 
+## Stable release decision for 2026.08.0
+
+Keep [#7897](https://github.com/carlos-emr/carlos/issues/7897) open until the release
+manager links evidence for each item below. After Tracks 1–5 merge, freeze the
+candidate and record its commit, ON and BC package versions and SHA-256 digests,
+the CLI version and the workflow runs. Repeat affected checks if the candidate
+changes. Follow the [release process](../release-process.md#preparing-and-publishing-a-release)
+for the separate promotion and tag.
+
+- [ ] **Promotion parity (#7556 P1-93).** Run `python3 scripts/ci/check_main_changes.py`
+  with full history. Check the [record](release-2026.08-main-changes.json) against
+  the chart retry, CPP lock, issue refusal and fax tests.
+- [ ] **Master Record (#6544).** Run `xss-poison-master-record` alone on the isolated
+  installed FAKE fixture under `--strict-release`. Require PASS and verified cleanup
+  on both provinces. Keep finding 118 out of the active expectations.
+- [ ] **Licensing (#7449, #7556 L-2).** Review the specialist rewrite and provenance.
+  The maintainer must reconcile the AGPL notices in About, License, README,
+  CONTRIBUTING, COPYING.md, pom.xml and debian/copyright, preserve third-party
+  notices and open the linked texts in the installed application.
+- [ ] **CLI (#6998, #7521 P3-108).** Verify carlos-ctl#11 against a populated encrypted
+  database before signing and publishing the CLI. Check the tag, commit, asset
+  and attestation against `debian/carlos-ctl.pin`, the package dependency and
+  lifecycle baseline on each participating branch. A source fallback cannot
+  qualify publication. Attach a packaged OSCAR 19 import with exact medication
+  comparisons (#6420, carlos-ctl#32) to #6998.
+- [ ] **Lab filing (#6121).** Record the clinical decision and its evidence. If
+  keeping the current filter, verify the #6122 disclosure and locale documentation.
+  If changing it, rebase and review #7215, test whole-value and labelled results,
+  verify the stock-only upgrade migration and include the release note.
+- [ ] **Installed qualification (#5700).** Refresh the published predecessor pins
+  and provenance (#5839, #4492 task 17) and run the [upgrade matrix](release-2026.08-package-lifecycle.md).
+  Verify all five fresh-install workflows and the existing `caisi=on` upgrade
+  (#7238) with one warning, unchanged configuration and CAISI disabled.
+  Attach all seven ON and BC groups (#7275, #7276), the 80 fracture cases
+  (#7277), and a disposition for `login-mfa` (#7322).
+- [ ] **Rollout (#5700).** Attach the installed response-filter lifecycle (#5487)
+  and imported medication rehearsal (#6408). Record the single-host decision
+  (#5720). Keep EBS and SRFax explicitly **BLOCKED**.
+
 ## Comparison boundaries
 
 | Scope | Pinned commit |
