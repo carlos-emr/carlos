@@ -113,8 +113,11 @@ public class BillingClaimsErrorReportImportService {
                     persistCompletedItem(erObj, filename);
                     pendingTransaction = false;
                 }
-                if (headerCount.compareTo("1") == 0) {
+                if (pendingClaim != null && BillingClaimsErrorReportParser.closesClaim(headerCount)) {
+                    persistHeaderOnly(erObj, filename, claimError, records, pendingClaim);
                     pendingClaim = null;
+                }
+                if (headerCount.compareTo("1") == 0) {
                     erObj = new BillingErrorReportDto();
                     record = new BillingClaimsErrorReportRecordDto();
                     record.setTechSpec(nextline.substring(3, 6));
@@ -160,6 +163,14 @@ public class BillingClaimsErrorReportImportService {
                     record.setHeCode5(nextline.substring(76, 79));
                     pendingClaim = record;
 
+                    // Only the provider header carries over. A rejection without an HXT
+                    // must never inherit the preceding claim's fee, service or explanations.
+                    BillingErrorReportDto provider = erObj;
+                    erObj = new BillingErrorReportDto();
+                    erObj.setProviderohip_no(provider.getProviderohip_no());
+                    erObj.setGroup_no(provider.getGroup_no());
+                    erObj.setSpecialty(provider.getSpecialty());
+                    erObj.setProcess_date(provider.getProcess_date());
                     erObj.setHin(nextline.substring(3, 13));
                     erObj.setVer(nextline.substring(13, 15));
                     erObj.setDob(nextline.substring(15, 23));
@@ -174,7 +185,6 @@ public class BillingClaimsErrorReportImportService {
                     claimError = nextline.substring(64, 67).trim() + " " + nextline.substring(67, 70).trim() + " "
                             + nextline.substring(70, 73).trim() + " " + nextline.substring(73, 76).trim() + " "
                             + nextline.substring(76, 79);
-                    // erObj.setClaim_error()
                     erRepObj.deleteErrorReport(erObj);
 
                 }
@@ -256,7 +266,11 @@ public class BillingClaimsErrorReportImportService {
                 }
 
             }
-            if (pendingTransaction) persistCompletedItem(erObj, filename);
+            if (pendingTransaction) {
+                persistCompletedItem(erObj, filename);
+            } else if (pendingClaim != null) {
+                persistHeaderOnly(erObj, filename, claimError, records, pendingClaim);
+            }
         } catch (IOException ioe) {
             // Throw so the surrounding @Transactional rolls back every per-line
             // delete/insert performed before this point — leaving partial
@@ -271,6 +285,14 @@ public class BillingClaimsErrorReportImportService {
             throw new BillingFileImportException(
                     IMPORT_FAILURE_MSG_PREFIX + filename + " (invalid amount)", validationFailure);
         }
+    }
+
+    private void persistHeaderOnly(BillingErrorReportDto row, String filename, String claimError,
+                                   List<BillingClaimsErrorReportRecordDto> records,
+                                   BillingClaimsErrorReportRecordDto header) {
+        row.setClaim_error(claimError);
+        persistCompletedItem(row, filename);
+        records.add(header);
     }
 
     private void persistCompletedItem(BillingErrorReportDto record, String filename) {

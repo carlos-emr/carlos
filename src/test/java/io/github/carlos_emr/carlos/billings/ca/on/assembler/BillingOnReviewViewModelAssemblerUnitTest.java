@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -331,4 +333,11 @@ class BillingOnReviewViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(model.getServiceCodeRows().getFirst().warning()).contains("Invalid service percent");
     }
 
+
+    @ParameterizedTest
+    @CsvSource({"' OFF ',OFF", "HED,HED", "OTN,OTN", "1234,1234", "OFF|Office,Office"})
+    void shouldShowServiceLocation_whenSelectionIsBareOrLabelled(String posted, String expected) {
+        request.setParameter("xml_slicode", posted);
+        assertThat(assembler.assemble(request, null).getSliCodeLabel()).isEqualTo(expected);
+    }
 }

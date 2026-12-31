@@ -94,7 +94,6 @@
     String DemoPostal = "";
     String DemoDOB = "";
     String DemoSex = "";
-    String hin = "";
     String location = "";
     String BillLocation = "";
     String BillLocationNo = "";
@@ -550,7 +549,6 @@
         DemoPostal = d.getPostal();
         // A patient with no date of birth on record shows none; this failed with HTTP 500 before, as in OSCAR 19.
         DemoDOB = MyDateFormat.getStandardDateOrEmpty(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
-        hin = Objects.toString(d.getHin(), "") + Objects.toString(d.getVer(), "");
         if (d.getFamilyDoctor() == null) {
             r_doctor = "N/A";
             r_doctor_ohip = "000000";

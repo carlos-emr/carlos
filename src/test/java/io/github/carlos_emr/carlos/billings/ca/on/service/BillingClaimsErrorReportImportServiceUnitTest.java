@@ -410,4 +410,41 @@ class BillingClaimsErrorReportImportServiceUnitTest extends CarlosUnitTestBase {
         }
         return new FileInputStream(f);
     }
+
+    @Test
+    void shouldPersistAndDisplayHeaderOnlyRejection_whenFileEndsWithoutTransaction() throws IOException {
+        var parsed = svc.importStream(writeAndOpen(headerLine("1") + "\n" + claimLine()), "header.err");
+        var saved = ArgumentCaptor.forClass(BillingErrorReportDto.class);
+        verify(erRepObj).addErrorReportRecord(saved.capture());
+        assertThat(saved.getValue().getBilling_no()).isEqualTo("00012345");
+        assertThat(saved.getValue().getClaim_error()).isEqualTo("E01 E02 E03 E04 E05");
+        assertThat(parsed.getClaimsErrorReportRecords()).hasSize(2);
+        assertThat(parsed.getClaimsErrorReportRecords().getLast().getHeCode1()).isEqualTo("E01");
+    }
+
+    @Test
+    void shouldKeepHeaderOnlyClaimsSeparate_whenTheyFollowMultipleItemsAndPrecedeTrailer() throws IOException {
+        String content = String.join("\n", headerLine("1"), claimLine(), transactionLine(),
+                transactionLine().replace("A001A", "A007A"), explanationLine(),
+                claimLine("00012346"), claimLine("00012347"), footerLine());
+        List<String> accounts = new ArrayList<>();
+        doAnswer(call -> {
+            BillingErrorReportDto row = call.getArgument(0);
+            accounts.add(row.getBilling_no() + "|" + row.getCode());
+            if (row.getCode() == null) {
+                assertThat(row.getFeeMoney()).isNull();
+                assertThat(row.getExp()).isNull();
+                assertThat(row.getDx()).isNull();
+                assertThat(row.getClaim_error()).contains("E01");
+            }
+            return 1;
+        }).when(erRepObj).addErrorReportRecord(org.mockito.ArgumentMatchers.any(BillingErrorReportDto.class));
+
+        var records = svc.importStream(writeAndOpen(content), "claims.err").getClaimsErrorReportRecords();
+        assertThat(accounts).containsExactly("00012345|A001A", "00012345|A007A", "00012346|null", "00012347|null");
+        assertThat(records).hasSize(7);
+        assertThat(records.get(4).getAccount()).isEqualTo("00012346");
+        assertThat(records.get(5).getAccount()).isEqualTo("00012347");
+        assertThat(records.get(5).getServicecode()).isNull();
+    }
 }

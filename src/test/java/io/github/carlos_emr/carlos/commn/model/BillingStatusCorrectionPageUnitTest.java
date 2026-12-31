@@ -85,4 +85,14 @@ class BillingStatusCorrectionPageUnitTest {
         }
         return values;
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"NL", "NF"})
+    void shouldSelectStoredProvince_whenCorrectingNewfoundlandInvoice(String province) throws IOException {
+        String page = Files.readString(CORRECTION_PAGE);
+        int start = page.indexOf("<select name=\"hc_type\"");
+        assertThat(start).isNotNegative();
+        assertThat(page.substring(start, page.indexOf("</select>", start)))
+                .contains("<option value=\"" + province + "\" ${__hc eq '" + province + "' ? 'selected' : ''}>");
+    }
 }

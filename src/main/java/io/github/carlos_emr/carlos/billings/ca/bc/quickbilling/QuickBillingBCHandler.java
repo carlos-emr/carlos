@@ -97,7 +97,6 @@ public class QuickBillingBCHandler {
     public static final String CORRESPONDENCE_CODE = "0";
     public static final String BILLING_PROV = "BC";
     public static final String MVA_CLAIM_CODE = "N";
-    public static final String DEPENDENT_CODE = "00";
     public static final String INTERNAL_COMMENT = "MSP Billing done by quick billing method.";
     public static final String AFTERHOUR_CODE = "0";
     public static final String ADMISSION_DATE = "0000-00-00";
@@ -304,7 +303,7 @@ public class QuickBillingBCHandler {
         bean.setPatientAddress2(demographic.getCity());
         bean.setPatientPostal(demographic.getPostal());
         bean.setPatientSex(demographic.getSex());
-        bean.setPatientPHN(demographic.getHin());
+        bean.setPatientPHN(TeleplanClaimFields.patientNumber(demographic, BILL_REGION));
         bean.setPatientHCType(demographic.getHcType());
         bean.setPatientAge(demographic.getAge());
 
@@ -343,7 +342,7 @@ public class QuickBillingBCHandler {
 
         // notes which are sent to msp and seen by recipient.
         //bean.setNotes(null);
-        bean.setDependent(DEPENDENT_CODE);
+        bean.setDependent(TeleplanClaimFields.defaultDependent(demographic, BILL_REGION));
         //bean.setAfterHours(null);
         //bean.setTimeCall(null);
         //bean.setShortClaimNote(null);

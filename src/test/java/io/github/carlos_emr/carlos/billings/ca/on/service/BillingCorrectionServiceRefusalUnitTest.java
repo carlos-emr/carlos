@@ -462,4 +462,45 @@ class BillingCorrectionServiceRefusalUnitTest extends CarlosUnitTestBase {
         provider.setRmaNo(rmaNo);
         return provider;
     }
+
+    @Test
+    void shouldKeepReciprocalProvinceAndLineDiagnoses_whenOnlyFeeChanges() {
+        bill.setProvince("NL");
+        bill.setPayProgram("RMB");
+        request.setParameter("hc_type", "NL");
+        request.setParameter("payProgram", "RMB");
+        BillingONItem second = new BillingONItem();
+        ReflectionTestUtils.setField(second, "id", 8);
+        second.setCh1Id(42);
+        second.setServiceCode("A001A");
+        second.setServiceCount("1");
+        second.setFee("25.00");
+        second.setDx("4019");
+        second.setStatus("O");
+        second.setServiceDate(bill.getBillingDate());
+        bill.addBillingItem(second);
+        request.setParameter("correctionVersion", BillingOnCorrectionVersion.of(bill, null, null, null));
+        request.setParameter("xml_service_code2", "A001A");
+        request.setParameter("xml_billing_unit2", "1");
+        request.setParameter("xml_billing_amount2", "25.00");
+        request.setParameter("servicecode1", "A001A");
+        request.setParameter("billingunit1", "1");
+        request.setParameter("billingamount1", "25.00");
+        request.setParameter("xml_diagnostic_detail", "4019");
+        request.setParameter("billingamount0", "51.00");
+
+        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+
+        assertThat(bill.getProvince()).isEqualTo("NL");
+        assertThat(bill.correctionItems()).extracting(BillingONItem::getDx).containsExactly("250", "4019");
+        assertThat(bill.correctionItems().getFirst().getFee()).isEqualTo("51.00");
+    }
+
+    @Test
+    void shouldKeepFourthCharacter_whenDiagnosisIsEdited() {
+        request.setParameter("xml_diagnostic_detail", "2501");
+        assertThat(service.updateInvoice(operator, request)).isEqualTo("submitClose");
+        assertThat(bill.correctionItems().getFirst().getDx()).isEqualTo("2501");
+        verify(audit).createBillingONItemEntry(any(), any());
+    }
 }

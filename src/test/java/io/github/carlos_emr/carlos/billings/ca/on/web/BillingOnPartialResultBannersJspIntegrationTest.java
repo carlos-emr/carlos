@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimsErrorReportRecordDto;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistorySpecialistViewModel;
@@ -334,5 +335,26 @@ class BillingOnPartialResultBannersJspIntegrationTest {
         public String toString() {
             return jsp.substring(jsp.lastIndexOf('/') + 1);
         }
+    }
+
+    @Test
+    void shouldShowStandaloneRejectionAndRepeatNextHeader_whenClaimHasMultipleServices() throws Exception {
+        var rejected = new BillingClaimsErrorReportRecordDto();
+        rejected.setHin("          ");
+        rejected.setAccount("00011111");
+        rejected.setHeCode1("E01");
+        var first = new BillingClaimsErrorReportRecordDto();
+        first.setHin("9999999990");
+        first.setAccount("00022222");
+        first.setServicecode("A001A");
+        var next = new BillingClaimsErrorReportRecordDto();
+        next.setServicecode("A007A");
+
+        Document html = server.render(PAGES + "billingEAreport.jsp", request ->
+                request.setAttribute("claimsErrors", java.util.Map.of("claimsErrorReportRecords",
+                        List.of(rejected, first, next)))).assertOk().document();
+
+        assertThat(html.body().text()).containsSubsequence("00011111", "E01",
+                "00022222", "A001A", "00022222", "A007A");
     }
 }

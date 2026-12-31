@@ -740,7 +740,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             verify(letters.constructed().getFirst()).addNote("41", "BC54", "Test correspondence");
             verify(messages.constructed().getFirst()).addNote("41", "BC54", "Test message");
         }
-        assertThat(claim.getPhn()).isEqualTo("000000000");
+        assertThat(claim.getPhn()).isEqualTo("0000000000");
         assertThat(claim.getNameVerify()).isEqualTo("0000");
         assertThat(claim.getOinInsurerCode()).isEqualTo("AB");
         assertThat(claim.getOinRegistrationNo()).isEqualTo("12345XY");
@@ -986,13 +986,13 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         }
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(registration);
-        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() ? chartNumber : "000000000");
+        assertThat(claim.getPhn()).isEqualTo(registration.isEmpty() ? chartNumber : "0000000000");
     }
 
     /** The check digit tells a BC health number from another province's, so the claim was billed to the wrong plan. */
     @ParameterizedTest(name = "billed as [{0}] with [{1}], card type [{2}], posted insurer [{3}]")
     @CsvSource(nullValues = "NULL", value = {"AB,9411800006,'','','',9411800006", "AB,9411800006,NULL,AB,'',9411800006",
-            "AB,9411800006,'',PP,PP,9411800006", "ON,9411800007,'','',ON,000000000"})
+            "AB,9411800006,'',PP,PP,9411800006", "ON,9411800007,'','',ON,0000000000"})
     void shouldBillTheBcNumber_whenItWasSentToAnotherProvinceByMistake(
             String billed, String number, String cardType, String posted, String insurer, String phn) throws Exception {
         var action = edit("O");
@@ -1095,7 +1095,7 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
             verify(messages.constructed().getFirst(), times(existing ? 1 : 0))
                     .addNote(eq("41"), any(), eq(" "));
         }
-        assertThat(claim.getPhn()).isEqualTo("1234567890Z");
+        assertThat(claim.getPhn()).isEqualTo("1234567890");
         assertThat(claim.getNameVerify()).isEqualTo("F TE");
         assertThat(claim.getWcbId()).isEqualTo(71);
     }

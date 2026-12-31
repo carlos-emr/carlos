@@ -348,7 +348,7 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         var phone = WcbContactPhone.read(d.getPhone2());
         w.setArea(phone.area());
         w.setPhone(phone.number());
-        w.setPhn(java.util.Objects.toString(d.getHin(), "") + java.util.Objects.toString(d.getVer(), ""));
+        w.setPhn(java.util.Objects.toString(d.getHin(), "").trim());
         w.setEmpName(this.getW_empname());
         w.setEmpArea(this.getW_emparea());
         w.setEmpPhone(this.getW_empphone());
