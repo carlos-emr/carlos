@@ -76,6 +76,18 @@ class RestSurfaceDispatchUnitTest {
     }
 
     @Test
+    void shouldHandleInvalidParametersBeforeSpringCatchAllMapper() throws Exception {
+        start(new JsonErrorMapper());
+        try (var log = org.mockito.Mockito.mockStatic(io.github.carlos_emr.carlos.log.LogAction.class)) {
+            var response = dispatch("GET", "/bad-query", null, null);
+            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(response.getContentAsString()).contains("invalid_request").doesNotContain("FAKE");
+            log.verify(() -> io.github.carlos_emr.carlos.log.LogAction.addLogSynchronous(
+                    org.mockito.ArgumentMatchers.any(io.github.carlos_emr.carlos.commn.model.OscarLog.class)));
+        }
+    }
+
+    @Test
     void shouldRejectAnEmptyResourceRegistryAtStartup() {
         assertThatThrownBy(() -> new RestApplication(List.of(), List.of(), List.of()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Missing REST resources");
@@ -321,6 +333,9 @@ class RestSurfaceDispatchUnitTest {
     }
 
     public static class Resource {
+        @GetMapping("/bad-query")
+        public void badQuery() { throw new org.apache.tomcat.util.http.InvalidParameterException("FAKE%FF"); }
+
         @GetMapping("/metadata")
         public HttpHeaders metadata() {
             HttpHeaders headers = new HttpHeaders();

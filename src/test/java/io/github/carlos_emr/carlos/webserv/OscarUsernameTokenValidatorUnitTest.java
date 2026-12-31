@@ -40,7 +40,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void closeLockout() {
         lockouts.close();
-        OscarUsernameTokenValidator.PASSWORD_FAILURES.invalidateAll();
+        OscarUsernameTokenValidator.clearPasswordFailures();
     }
 
     /** Runs the validator for {@code securityId} and {@code credential} against {@code accounts}. */
@@ -130,7 +130,7 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         for (int i = 0; i < 31; i++) {
             validate(accounts, "99", "FAKE-wrong-password");
         }
-        verify(accounts, org.mockito.Mockito.times(30)).find(99);
+        verify(accounts, org.mockito.Mockito.times(30)).find(Integer.valueOf(99));
         org.mockito.Mockito.clearInvocations(passwords);
         String value = "ct1." + "A".repeat(43);
         when(tokens.validate(account, value)).thenReturn(true);
@@ -146,6 +146,14 @@ class OscarUsernameTokenValidatorUnitTest extends CarlosUnitTestBase {
         assertThat(LoggedInInfo.getLoggedInInfoFromRequest(request).getLoggedInSecurity()).isSameAs(account);
         verifyNoInteractions(passwords);
         verify(tokens, never()).issue(any());
+    }
+
+    @Test
+    void shouldRejectValidIdWithoutRequestContext() {
+        var token = mock(UsernameToken.class);
+        when(token.getName()).thenReturn("41");
+        assertThatThrownBy(() -> new OscarUsernameTokenValidator().verifyPlaintextPassword(token, new RequestData()))
+                .isInstanceOf(WSSecurityException.class);
     }
 
     @Test

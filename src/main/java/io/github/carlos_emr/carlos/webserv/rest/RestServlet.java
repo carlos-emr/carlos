@@ -64,12 +64,7 @@ public final class RestServlet extends HttpServlet {
             dispatch(request, response);
         } catch (ServletException | IOException | RuntimeException failure) {
             if (io.github.carlos_emr.carlos.app.MalformedRequestParameters.in(failure) == null) throw failure;
-            io.github.carlos_emr.carlos.webserv.oauth.util.OAuthInterceptor.auditMalformedRequest(request);
-            if (!response.isCommitted()) {
-                response.resetBuffer();
-                surface.exceptionResolver().writeResponseEntity(response,
-                        new OAuth1ExceptionMapper().toResponse(new OAuth1Exception(400, "invalid_request")));
-            }
+            surface.exceptionResolver().refuseMalformedParameters(request, response);
         }
     }
 

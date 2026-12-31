@@ -74,7 +74,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>PIN required for WAN (remote) access when bRemotelockset == 1</li>
  *   <li>PIN required for LAN (local) access when bLocallockset == 1</li>
  *   <li>Legacy PINs are upgraded after both factors match</li>
- *   <li>PIN check disabled for users with MFA enabled</li>
+ *   <li>PIN check skipped only when MFA is active for the system and the account</li>
  *   <li>PIN check disabled if global legacy PIN setting is off</li>
  * </ul>
  *
@@ -217,7 +217,7 @@ public final class LoginCheckLoginBean {
      *
      * <p>PIN validation rules:
      * <ul>
-     *   <li>PIN required if legacy PIN enabled AND user not using MFA</li>
+     *   <li>PIN required for locked networks unless the system will challenge the account for MFA</li>
      *   <li>Remote (WAN) access: PIN required if bRemotelockset == 1</li>
      *   <li>Local (LAN) access: PIN required if bLocallockset == 1</li>
      *   <li>PIN must be at least 3 characters</li>
@@ -496,8 +496,8 @@ public final class LoginCheckLoginBean {
      * Reports whether the web login would demand the legacy PIN from this account at this
      * address.
      *
-     * <p>The rule: the legacy PIN is enabled ({@code mfa.legacy.pin.enable}), the account does not
-     * use MFA, and the account's lock flag for the caller's network is set
+     * <p>The rule: the legacy PIN is enabled ({@code mfa.legacy.pin.enable}), MFA is not active
+     * for this login, and the account's lock flag for the caller's network is set
      * ({@code b_RemoteLockSet} from a WAN address, {@code b_LocalLockSet} from an address in
      * {@code login_local_ip}).</p>
      *

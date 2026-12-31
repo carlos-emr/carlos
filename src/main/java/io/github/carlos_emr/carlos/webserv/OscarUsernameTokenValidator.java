@@ -67,11 +67,15 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
     
     // Shared by every authenticated SOAP endpoint. Reserve before the lookup so
     // simultaneous guesses cannot all pass a check against the same failure count.
-    static final Cache<String, AtomicInteger> PASSWORD_FAILURES = Caffeine.newBuilder()
+    private static final Cache<String, AtomicInteger> PASSWORD_FAILURES = Caffeine.newBuilder()
             .maximumSize(10_000).expireAfterWrite(Duration.ofMinutes(1)).build();
     private static final int PASSWORD_LIMIT = 30;
 
     static final int MAX_NONCE_LENGTH = 256;
+
+    static void clearPasswordFailures() {
+        PASSWORD_FAILURES.invalidateAll();
+    }
 
     @Autowired
     private SecurityDao securityDao;
@@ -84,7 +88,17 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
             throw new WSSecurityException(WSSecurityException.ErrorCode.INVALID_SECURITY_TOKEN);
         }
 
-        HttpServletRequest request = ((SoapRequestContext) data.getMsgContext()).request();
+        Integer securityUserId;
+        try {
+            securityUserId = Integer.valueOf(usernameToken.getName());
+        } catch (NumberFormatException e) {
+            logger.warn("SOAP username-token account identifier is invalid");
+            throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
+        }
+        if (!(data.getMsgContext() instanceof SoapRequestContext context)) {
+            throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
+        }
+        HttpServletRequest request = context.request();
         String credential = usernameToken.getPassword();
         AtomicInteger failures = null;
         if (!SoapTokenService.looksLikeToken(credential)) {
@@ -95,18 +109,11 @@ public class OscarUsernameTokenValidator extends UsernameTokenValidator {
                 throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
             }
         }
-        try {
-            Integer securityUserId = Integer.parseInt(usernameToken.getName());
-            Security security = securityDao.find(securityUserId);
-
-            if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security, credential)) {
-                if (failures != null) failures.decrementAndGet();
-                return;
-            }
-        } catch (NumberFormatException e) {
-            logger.warn("SOAP username-token account identifier is invalid");
+        Security security = securityDao.find(securityUserId);
+        if (WsUtils.checkAuthenticationAndSetLoggedInInfo(request, "securityId:" + securityUserId, security, credential)) {
+            if (failures != null) failures.decrementAndGet();
+            return;
         }
-
         throw new WSSecurityException(WSSecurityException.ErrorCode.FAILED_AUTHENTICATION);
     }
 }

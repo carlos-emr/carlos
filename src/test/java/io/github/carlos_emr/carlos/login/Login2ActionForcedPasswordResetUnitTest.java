@@ -245,7 +245,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         security.setUsingMfa(true);
         security.setMfaSecret("FAKE-encrypted-secret");
         when(securityDao.findByUserName(USERNAME)).thenReturn(Collections.singletonList(security));
-        when(securityDao.find(12345)).thenReturn(security);
+        when(securityDao.find(security.getId())).thenReturn(security);
         when(mfaManager.getMfaSecret(security)).thenReturn("JBSWY3DPEHPK3PXP");
         when(securityDao.recordMfaAttemptBeforeForcedReset(eq(security), org.mockito.ArgumentMatchers.nullable(Long.class)))
                 .thenAnswer(call -> call.getArgument(1) == null ? SecurityDao.MfaAttempt.INVALID : SecurityDao.MfaAttempt.ACCEPTED);
@@ -261,11 +261,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
                  when(mock.auth(eq(USERNAME), anyString(), eq("2026"), anyString())).thenReturn(STR_AUTH);
                  when(mock.getSecurity()).thenReturn(security);
              });
-             var generator = mockConstruction(TotpGenerator.class, (mock, context) -> {
-                 when(mock.getAlgorithm()).thenReturn("HmacSHA1");
-                 when(mock.getTimeStep()).thenReturn(java.time.Duration.ofSeconds(30));
-                 when(mock.generateOneTimePasswordString(any(), any())).thenReturn("123456");
-             })) {
+             var generator = mockTotpReturning("123456")) {
             mfa.when(MfaManager::isOscarMfaEnabled).thenReturn(true);
             Login2Action login = newAction(null, null, null);
             login.setUsername(USERNAME);
@@ -275,7 +271,7 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
             assertThat(request.getSession().getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             Login2Action wrong = newAction(null, null, null);
             submitMfaCode(wrong, "999999");
-            wrong.execute();
+            assertThat(wrong.execute()).isEqualTo("mfaHandler");
             assertThat(request.getSession().getAttribute(Login2Action.LOGIN_CREDENTIALS_TOKEN_ATTR)).isNull();
             verify(accountAccessRevocationService, never()).resetPasswordAndRevoke(any(), any(), any());
 
