@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.List;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
@@ -38,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -191,24 +194,60 @@ class BillingOnFormBillFormResolverUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "01, MFP, '', MFP",
+            "02| Hospital, MFP, '', MIP",
+            "04| Nursing home, MFP, '', MIP",
+            "02, MFP, FS, PRI",
+            "04, MFP, QU - Quebec, PRI",
+            "02, RN, '', RN",
+            "04, RN, FS, RN"
+    })
+    void shouldRespectPrivateAndNursingOverrides_whenInpatientFormIsActive(
+            String visit, String preference, String roster, String expected) {
+        ProviderPreference pref = new ProviderPreference();
+        pref.setDefaultServiceType(preference);
+        when(providerPreferenceDao.find("999998")).thenReturn(pref);
+        when(ctlBillingServiceDao.findServiceTypesByStatus("A")).thenReturn(List.of(
+                new ServiceTypeRow("MFP", "General Practice"), new ServiceTypeRow("MIP", "Clinic ward")));
+
+        var result = resolver.resolve(builder, emptyRequest(), visit, roster, "999998", "999998", "999998");
+
+        assertThat(result.ctlBillForm()).isEqualTo(expected);
+        assertThat(builder.build().getRequestContext().ctlBillForm()).isEqualTo(expected);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "01, GP, MFP",
+            "02, GP, MFP",
+            "04, MIP, MFP",
+            "02, CLINIC, CLINIC",
+            "04, CLINIC, CLINIC"
+    })
+    void shouldPreferInstalledDefaultOrGeneralPractice_whenInpatientFormIsMissing(
+            String visit, String selected, String expected) {
+        MockHttpServletRequest request = emptyRequest();
+        request.setParameter("billForm", selected);
+        when(ctlBillingServiceDao.findServiceTypesByStatus("A")).thenReturn(List.of(
+                new ServiceTypeRow("MFP", "General Practice"), new ServiceTypeRow("CLINIC", "Clinic")));
+
+        var result = resolver.resolve(builder, request, visit, "", "999998", "999998", "999998");
+
+        assertThat(result.ctlBillForm()).isEqualTo(expected);
+    }
+
     @Test
-    void shouldOverrideToMip_whenVisitTypeStartsWith02() {
-        // MIP override fires for visit types 02xx and 04xx (short-stay /
-        // emergency variants) regardless of upstream resolution. The
-        // override is gated on defaultServiceType != "RN".
-        try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
-            CarlosProperties props = mock(CarlosProperties.class);
-            when(props.getProperty("default_view")).thenReturn("CONFIG-DEFAULT");
-            propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+    void shouldPreserveClinicGeneralPractice_whenGpFormExists() {
+        MockHttpServletRequest request = emptyRequest();
+        request.setParameter("billForm", "GP");
+        when(ctlBillingServiceDao.findServiceTypesByStatus("A")).thenReturn(List.of(
+                new ServiceTypeRow("MFP", "General Practice"), new ServiceTypeRow("GP", "Clinic Practice")));
 
-            MockHttpServletRequest request = emptyRequest();
+        var result = resolver.resolve(builder, request, "01", "", "999998", "999998", "999998");
 
-            BillingOnFormBillFormResolver.ResolvedBillForm result =
-                    resolver.resolve(builder, request, /*visitType=*/"02", /*rosterStatus=*/"",
-                            "999998", "999998", "999998");
-
-            assertThat(result.ctlBillForm()).isEqualTo("MIP");
-        }
+        assertThat(result.ctlBillForm()).isEqualTo("GP");
     }
 
     @Test

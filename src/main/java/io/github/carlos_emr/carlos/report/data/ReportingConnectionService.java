@@ -285,6 +285,7 @@ public class ReportingConnectionService {
 
     private Connection connect(Settings settings, int timeoutMillis) throws SQLException {
         Properties credentials = new Properties();
+        credentials.setProperty("allowMultiQueries", "false");
         credentials.setProperty("user", settings.username());
         credentials.setProperty("password", settings.password());
         Connection connection;

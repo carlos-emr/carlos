@@ -231,6 +231,17 @@ public final class FormViewRoutes {
     }
 
     /**
+     * The container handles the old JSP paths itself. Send retired pages to the extensionless action so
+     * even a site without a package gets the chart access check and the explanation in ViewForm2Action.
+     * This is only for following a bookmark. It does not make the action a built-in reader.
+     */
+    public static String retiredActionPath(String path) {
+        if (!path.startsWith(PUBLIC_FORM_PREFIX) || !path.endsWith(".jsp")) return null;
+        String view = path.substring(PUBLIC_FORM_PREFIX.length(), path.length() - ".jsp".length());
+        return RETIRED_VIEWS.contains(view) ? PUBLIC_FORM_PREFIX + view : null;
+    }
+
+    /**
      * Converts a legacy public form JSP/HTML path into the new action route.
      */
     public static String resolveActionPath(String legacyPath) {

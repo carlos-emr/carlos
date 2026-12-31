@@ -510,6 +510,10 @@ public class OscarChartPrinter implements java.io.Closeable {
         return name;
     }
 
+    private static String formatOrBlank(Date value, SimpleDateFormat format) {
+        return value == null ? "" : format.format(value);
+    }
+
     /** A record value as printed: empty when the field is empty, never the word "null". */
     private static String orBlank(Object value) {
         return Objects.toString(value, "");
@@ -539,10 +543,14 @@ public class OscarChartPrinter implements java.io.Closeable {
             return "";
         }
         Provider p = providerDao.getProvider(providerNo);
-        if (p != null) {
-            return p.getFormattedName();
+        if (p == null) {
+            return "";
         }
-        return "";
+        // Provider.getFormattedName() interpolates a missing name component as "null".
+        if (StringUtils.isBlank(p.getFirstName())) {
+            return orBlank(p.getLastName());
+        }
+        return StringUtils.isBlank(p.getLastName()) ? p.getFirstName() : p.getFormattedName();
     }
 
 
@@ -571,9 +579,9 @@ public class OscarChartPrinter implements java.io.Closeable {
         table.setHeaderRows(1);
 
         for (Appointment appt : appts) {
-            table.addCell(generalCellForApptHistory(formatter.format(appt.getAppointmentDate())));
-            table.addCell(generalCellForApptHistory(timeFormatter.format(appt.getStartTime())));
-            table.addCell(generalCellForApptHistory(timeFormatter.format(appt.getEndTime())));
+            table.addCell(generalCellForApptHistory(formatOrBlank(appt.getAppointmentDate(), formatter)));
+            table.addCell(generalCellForApptHistory(formatOrBlank(appt.getStartTime(), timeFormatter)));
+            table.addCell(generalCellForApptHistory(formatOrBlank(appt.getEndTime(), timeFormatter)));
             table.addCell(generalCellForApptHistory(appt.getReason()));
             table.addCell(generalCellForApptHistory(getProviderName(appt.getProviderNo())));
             table.addCell(generalCellForApptHistory(appt.getNotes()));
@@ -637,11 +645,7 @@ public class OscarChartPrinter implements java.io.Closeable {
             } else {
                 PdfFonts.addText(phrase, "Impression/Plan: (" + dateLabel + ")\n", obsfont);
             }
-            if (compact) {
-                PdfFonts.addText(phrase, note.getNote() + "\n", phrase.getFont());
-            } else {
-                PdfFonts.addText(phrase, note.getNote() + "\n\n", phrase.getFont());
-            }
+            PdfFonts.addText(phrase, orBlank(note.getNote()) + (compact ? "\n" : "\n\n"), phrase.getFont());
             p.add(phrase);
             document.add(p);
         }
@@ -666,7 +670,7 @@ public class OscarChartPrinter implements java.io.Closeable {
      * @return PdfPCell a configured borderless cell
      */
     private PdfPCell generalCellForApptHistory(String text) {
-        Paragraph p = PdfFonts.paragraph(text, getFont());
+        Paragraph p = PdfFonts.paragraph(orBlank(text), getFont());
         p.setAlignment(Paragraph.ALIGN_LEFT);
         PdfPCell cell1 = new PdfPCell(p);
         cell1.setBorder(PdfPCell.NO_BORDER);
@@ -774,7 +778,7 @@ public class OscarChartPrinter implements java.io.Closeable {
             String serviceDate = tickler.getServiceDateWeb();
             String priority = tickler.getPriority() == null ? "Unknown" : tickler.getPriority().toString();
             String status = tickler.getStatus() == null ? "Unknown" : tickler.getStatusDesc(Locale.ENGLISH);
-            String message = tickler.getMessage();
+            String message = orBlank(tickler.getMessage());
 
 
             Paragraph p = new Paragraph();
@@ -827,7 +831,7 @@ public class OscarChartPrinter implements java.io.Closeable {
 
             Paragraph p = new Paragraph();
             Phrase phrase = PdfFonts.phrase(LEADING, "", getFont());
-            PdfFonts.addText(phrase, "Start Date: " + formatter.format(startDate) + "\n", phrase.getFont());
+            PdfFonts.addText(phrase, "Start Date: " + formatOrBlank(startDate, formatter) + "\n", phrase.getFont());
             if (issue != null) {
                 PdfFonts.addText(phrase, "Issue: " + issue.getDescription() + "\n", phrase.getFont());
             } else {

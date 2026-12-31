@@ -27,10 +27,10 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 import io.github.carlos_emr.carlos.billing.CA.filters.CodeFilterManager;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CSSStylesDAO;
-import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServicePremiumDao;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
@@ -62,9 +62,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>Dx codes grouped by service type for the Layer2 search panels</li>
  * </ul>
  *
- * <p>The composer reuses {@code serviceTypeRows} captured once from
- * {@link CtlBillingServiceDao#findServiceTypesByStatus} for both the grid
- * and the menu, instead of issuing two identical roundtrips.</p>
+ * <p>The grid and menu reuse the active forms returned by the resolver.</p>
  *
  * @since 2026-04-25
  */
@@ -137,7 +135,6 @@ public class BillingOnFormServiceGridComposer {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
     }
 
-    private final CtlBillingServiceDao ctlBillingServiceDao;
     private final BillingServiceDao billingServiceDao;
     private final CtlBillingServicePremiumDao ctlBillingServicePremiumDao;
     private final CSSStylesDAO cssStylesDAO;
@@ -145,14 +142,12 @@ public class BillingOnFormServiceGridComposer {
     private final CtlBillingTypeDao ctlBillingTypeDao;
     private final DiagnosticCodeDao diagnosticCodeDao;
 
-    public BillingOnFormServiceGridComposer(CtlBillingServiceDao ctlBillingServiceDao,
-                                     BillingServiceDao billingServiceDao,
+    public BillingOnFormServiceGridComposer(BillingServiceDao billingServiceDao,
                                      CtlBillingServicePremiumDao ctlBillingServicePremiumDao,
                                      CSSStylesDAO cssStylesDAO,
                                      CodeFilterManager codeFilterManager,
                                      CtlBillingTypeDao ctlBillingTypeDao,
                                      DiagnosticCodeDao diagnosticCodeDao) {
-        this.ctlBillingServiceDao = ctlBillingServiceDao;
         this.billingServiceDao = billingServiceDao;
         this.ctlBillingServicePremiumDao = ctlBillingServicePremiumDao;
         this.cssStylesDAO = cssStylesDAO;
@@ -164,7 +159,7 @@ public class BillingOnFormServiceGridComposer {
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     void compose(BillingOnFormViewModel.Builder b,
-                 String ctlBillForm,
+                 BillingOnFormBillFormResolver.ResolvedBillForm resolved,
                  java.util.Date filterDate,
                  java.util.Date billRefDate,
                  Demographic demo) {
@@ -175,21 +170,9 @@ public class BillingOnFormServiceGridComposer {
         LinkedHashSet<String> premiumCodes = new LinkedHashSet<>();
         String resolvedBillFormName = "";
 
-        // One DAO roundtrip for the service-type rows; reused below for the
-        // billing-form menu so we don't issue an identical findServiceTypesByStatus
-        // a second time during the same render.
-        List<io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow> serviceTypeRows =
-                ctlBillingServiceDao.findServiceTypesByStatus("A");
-        // The shared default_view=GP belongs to the BC catalogue. Ontario's
-        // shipped General Practice form is MFP. Preserve a clinic's actual GP
-        // form when present; never choose an unrelated form or billing type.
-        if ("GP".equals(ctlBillForm)
-                && serviceTypeRows.stream().noneMatch(row -> "GP".equals(row.serviceType()))
-                && serviceTypeRows.stream().anyMatch(row -> "MFP".equals(row.serviceType()))) {
-            ctlBillForm = "MFP";
-            b.ctlBillForm(ctlBillForm);
-        }
-        for (io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow typeRow : serviceTypeRows) {
+        String ctlBillForm = resolved.ctlBillForm();
+        List<ServiceTypeRow> serviceTypeRows = resolved.activeForms();
+        for (ServiceTypeRow typeRow : serviceTypeRows) {
             // Skip rows where the code column is empty — would render id="" in
             // the DOM and billForm= in click-through URLs.
             if (typeRow.serviceType().isEmpty()) {
@@ -281,7 +264,7 @@ public class BillingOnFormServiceGridComposer {
         // serviceTypeRows captured above instead of re-querying the DAO.
         // TODO(perf): the inner ctlBillingTypeDao.findByServiceType call is N+1.
         List<BillingOnFormViewModel.BillingFormMenuEntry> billingForms = new ArrayList<>();
-        for (io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow typeRow : serviceTypeRows) {
+        for (ServiceTypeRow typeRow : serviceTypeRows) {
             if (typeRow.serviceType().isEmpty()) {
                 continue; // already logged in the grid loop above
             }

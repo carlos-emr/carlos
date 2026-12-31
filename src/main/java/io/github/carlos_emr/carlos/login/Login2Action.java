@@ -1845,7 +1845,7 @@ public final class Login2Action extends ActionSupport {
      *   <li>Old password matches the password from the staged successful login</li>
      *   <li>New password and confirmation password match each other</li>
      *   <li>New password UTF-8 encoding fits within the 72-byte BCrypt limit</li>
-     *   <li>New password is different from old password (unless IGNORE_PASSWORD_REQUIREMENTS is true)</li>
+     *   <li>New password is different from the old password even when complexity checks are disabled</li>
      *   <li>New password satisfies the configured password complexity policy</li>
      *   <li>New password is none of the earlier ones the clinic forbids (password.pastPasswordsToNotUse)</li>
      * </ol>
@@ -1881,9 +1881,8 @@ public final class Login2Action extends ActionSupport {
             return rejectForcedPasswordReset(login, "new_password_too_long",
                     "provider.providerchangepassword.errorPasswordTooLong");
         }
-        // Verify new password is different from old password (unless requirement is disabled)
-        else if (!Boolean.parseBoolean(CarlosProperties.getInstance().getProperty("IGNORE_PASSWORD_REQUIREMENTS"))
-                && Objects.equals(newPassword, oldPassword)) {
+        // A forced reset must replace the temporary password even when complexity checks are disabled.
+        else if (Objects.equals(newPassword, oldPassword)) {
             return rejectForcedPasswordReset(login, "new_password_same_as_old",
                     "provider.providerchangepassword.errorNewPasswordSameAsOld");
         }

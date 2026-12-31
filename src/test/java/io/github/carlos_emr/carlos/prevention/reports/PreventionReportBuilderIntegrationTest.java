@@ -181,6 +181,25 @@ class PreventionReportBuilderIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldMatchClinicalAge_whenSelectingCompletedMonthsAndYearsOnEitherSideOfAnniversaries() {
+        int january = born("2026", "01", "31");
+        int may = born("2026", "05", "01");
+        int leap = born("2020", "02", "29");
+        int december = born("2023", "12", "31");
+        entityManager.flush();
+        Set<Integer> seeded = Set.of(january, may, leap, december);
+
+        // Month ranges include the lower bound and exclude the upper bound.
+        assertThat(candidates("2026-03-28", "4", "1m", "2m", seeded)).containsExactly(january);
+        assertThat(candidates("2026-03-31", "4", "1m", "2m", seeded)).isEmpty();
+        assertThat(candidates("2026-07-30", "4", "2m", "3m", seeded)).containsExactly(may);
+        assertThat(candidates("2026-03-01", "4", "2", "2", seeded)).containsExactly(december);
+        assertThat(candidates("2024-02-28", "4", "3", "3", seeded)).containsExactly(leap);
+        assertThat(candidates("2024-02-29", "4", "4", "4", seeded)).containsExactly(leap);
+        assertThat(candidates("2024-03-01", "4", "4", "4", seeded)).containsExactly(leap);
+    }
+
+    @Test
     void shouldUseStrictCalendarYearBounds_forYoungerAndUnspecifiedRangeModes() {
         int older = born("1999", "12", "31");
         int middle = born("2000", "02", "30");

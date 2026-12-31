@@ -1774,11 +1774,11 @@ public class OhipClaimFileService {
     }
 
     void writeNewFile(String contents, BillingOutputFiles.NewFiles files) {
-        newClaim = files.write(ohipFilename, contents, java.nio.charset.StandardCharsets.US_ASCII);
+        newClaim = files.write(ohipFilename, contents, BillingOutputFiles.Format.CLAIM);
     }
 
     void writeNewHtml(String contents, BillingOutputFiles.NewFiles files) {
-        newHtml = files.write(htmlFilename, contents, java.nio.charset.StandardCharsets.UTF_8);
+        newHtml = files.write(htmlFilename, contents, BillingOutputFiles.Format.HTML);
     }
 
     /**
@@ -1788,7 +1788,7 @@ public class OhipClaimFileService {
      * @throws BillingFileWriteException when path validation or disk I/O fails.
      */
     public void writeFile(String value1) {
-        BillingOutputFiles.write(ohipFilename, value1, java.nio.charset.StandardCharsets.US_ASCII, "OHIP claim file");
+        BillingOutputFiles.write(ohipFilename, value1, BillingOutputFiles.Format.CLAIM);
     }
 
     /**
@@ -1798,7 +1798,7 @@ public class OhipClaimFileService {
      * @throws BillingFileWriteException if validation, writing or atomic publication fails
      */
     public void writeHtml(String htmlvalue1) {
-        BillingOutputFiles.write(htmlFilename, htmlvalue1, java.nio.charset.StandardCharsets.UTF_8, "OHIP HTML companion file");
+        BillingOutputFiles.write(htmlFilename, htmlvalue1, BillingOutputFiles.Format.HTML);
     }
 
     // return x zero str, e.g. 000000

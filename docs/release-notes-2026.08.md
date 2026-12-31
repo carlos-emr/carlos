@@ -1,6 +1,15 @@
 # CARLOS 2026.08 release notes
 
-## Including records in an eChart print
+## Changes since Beta 12
+
+- A forced reset requires a different password even when the clinic has disabled complexity checks.
+- The unpaged lab list now shows the provider's acknowledgement separately from the result flag.
+  Feeds using the shared HL7 flag rules now flag significant increases (`U`), significant decreases
+  (`D`), worsening (`W`) and resistance (`R`) for review. Missing OBX-8 values remain unknown.
+- Historical HSFO visit imports can store A1C percentages of 1 or more. If an older import stored
+  0.999, compare it with the source record. The upgrade cannot recover a value that was clipped.
+
+### Including records in an eChart print
 
 In the open chart, choose **Print** and select **All** or a date range. Check
 **Documents (PDF)**, **Hospital Report Manager (HRM)** in Ontario, or both.
@@ -110,6 +119,25 @@ packages even when unused. Remove obsolete imports such as
 `net.sf.jasperreports.engine.images.*`, correct other errors and rerun the
 check before switching over. Verify flowsheet colours and recommendations
 and print a label, Rourke page and billing report with test data in staging.
+
+## Age at a clinical event
+
+The chart and prevention report now show the same age for a given birth date
+and local event day (#7308). A vaccination on the day of birth shows **0 days**,
+even if recorded at midnight. Ages display in days through day 13, weeks through
+day 69, months until the second birthday and years thereafter.
+
+For these displays and child immunization intervals, count from the original
+date. If the anniversary is missing, use the last day of that month. From
+January 31, one month ends on February 28 in 2026 and two months end on March 31.
+A February 29 birth reaches its anniversary on February 28 in a common year
+and February 29 in a leap year. Timed intervals such as lab matching also
+require the original time of day.
+
+The Rourke forms, measurement dialog and completed-age search filters use the
+first day of the following month for a missing anniversary. For example, a
+February 29 birthday advances on March 1 in a common year for these purposes.
+Calendar-year searches compare birth years alone.
 
 ## Annual review lists and prevention reminders
 

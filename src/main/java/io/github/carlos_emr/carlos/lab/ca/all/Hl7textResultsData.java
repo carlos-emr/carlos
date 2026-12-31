@@ -77,6 +77,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementMap;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisOrderEvidence;
 import io.github.carlos_emr.carlos.integration.olis.ingest.OlisPatientIdentity;
@@ -1618,7 +1619,6 @@ public class Hl7textResultsData {
 
         for (Object[] o : routings) {
             Hl7TextInfo hl7 = (Hl7TextInfo) o[0];
-            //PatientLabRouting p = (PatientLabRouting) o[1];
 
             LabResultData lbData = new LabResultData(LabResultData.HL7TEXT);
             lbData.labType = LabResultData.HL7TEXT;
@@ -1634,15 +1634,8 @@ public class Hl7textResultsData {
                 lbData.setLabPatientId(demographicNo);
             }
 
-            if (o.length == 1) {
-                lbData.acknowledgedStatus = "U";
-            } else {
-                if (demographicNo == null && !providerNo.equals("0")) {
-                    lbData.acknowledgedStatus = hl7.getResultStatus();
-                } else {
-                    lbData.acknowledgedStatus = "U";
-                }
-            }
+            lbData.acknowledgedStatus = o.length > 1 && o[1] instanceof ProviderLabRoutingModel route
+                    && !providerNo.equals("0") ? route.getStatus() : "U";
 
             lbData.accessionNumber = hl7.getAccessionNumber();
             lbData.healthNumber = hl7.getHealthNumber();

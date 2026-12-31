@@ -227,10 +227,7 @@ class OhipOutgoingSyntheticIntegrationTest extends CarlosTestBase {
         writer.writeFile(writer.getValue());
         Path file = temp.resolve(name);
         List<String> actual = Files.readAllLines(file);
-        // CI checks the raw bytes separately. Permit either §4.2 marker if added by the writer.
-        if (!actual.isEmpty() && ("\032".equals(actual.getLast()) || "\004".equals(actual.getLast()))) {
-            actual.removeLast();
-        }
+        assertThat(actual.removeLast()).as("Ministry §4.2 end-of-file marker").isEqualTo("\032");
         if (!actual.isEmpty() && actual.getFirst().length() == 79
                 && "000000".equals(actual.getFirst().substring(19, 25))) {
             expected.set(0, pad("HEBV03P" + stamp + "0001000000000099999700"));

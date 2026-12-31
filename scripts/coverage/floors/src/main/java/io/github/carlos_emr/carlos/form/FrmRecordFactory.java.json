@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/FrmRecordFactory.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 92,
+    "executableLines": 90,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "675f693b6b924ab5b9a09818af285b613327469b"
+    "sourceBlob": "21e50cc529169e88e63583c142470e34692d3e17"
   },
-  "evidenceSha256": "31f0c336b27ef349c21661ed708f4207d8f88766b9e31f9ac895929b72ed8dc0"
+  "evidenceSha256": "09590ac72c4a9a96b5a98fe80945f7f197041664072a232a11ee440a6d7e4a6c"
 }

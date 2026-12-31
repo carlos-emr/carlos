@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.pageUtil;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmTokenFilter;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.DateFullOrPartial;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PatientRecord;
@@ -516,7 +517,7 @@ public class ReadHRMFile {
                 activeReader = hardenedReader;
             }
 
-            SAXSource saxSource = new SAXSource(activeReader, new InputSource(input));
+            SAXSource saxSource = new SAXSource(new HrmTokenFilter(activeReader), new InputSource(input));
             Unmarshaller unmarshaller = getOrInitContext().createUnmarshaller();
             Object result = unmarshaller.unmarshal(saxSource);
             if (!(result instanceof OmdCds omdCds)) {

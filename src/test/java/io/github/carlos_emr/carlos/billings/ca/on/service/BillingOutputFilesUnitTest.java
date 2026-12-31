@@ -2,7 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.on.service;
 
 import io.github.carlos_emr.CarlosProperties;
-import java.nio.charset.StandardCharsets;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOutputFiles.Format;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -32,10 +32,10 @@ class BillingOutputFilesUnitTest {
     @Test
     void shouldKeepBothCompleteOutputsWithoutPrivateLinks_whenTheTransactionCommits() throws Exception {
         try (var files = new BillingOutputFiles.NewFiles()) {
-            files.write("claim.001", "claim", StandardCharsets.US_ASCII);
-            files.write("preview.html", "évidence", StandardCharsets.UTF_8);
+            files.write("claim.001", "claim", Format.CLAIM);
+            files.write("preview.html", "évidence", Format.HTML);
         }
-        assertThat(Files.readString(directory.resolve("claim.001"))).isEqualTo("claim" + System.lineSeparator());
+        assertThat(Files.readString(directory.resolve("claim.001"))).isEqualTo("claim\032");
         assertThat(Files.readString(directory.resolve("preview.html"))).isEqualTo("évidence" + System.lineSeparator());
         try (var paths = Files.list(directory)) {
             assertThat(paths.map(Path::getFileName).map(Path::toString)).containsExactlyInAnyOrder("claim.001", "preview.html");
@@ -47,8 +47,8 @@ class BillingOutputFilesUnitTest {
         Path claim = directory.resolve("claim.002");
         Path preview = directory.resolve("preview.html");
         try (var files = new BillingOutputFiles.NewFiles()) {
-            files.write("claim.002", "ours", StandardCharsets.US_ASCII);
-            files.write("preview.html", "ours", StandardCharsets.UTF_8);
+            files.write("claim.002", "ours", Format.CLAIM);
+            files.write("preview.html", "ours", Format.HTML);
             Path independent = Files.writeString(directory.resolve("independent"), "preserved");
             Files.move(independent, claim, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             var result = files.rollback(new IllegalStateException("confirmed rollback"));
@@ -66,7 +66,7 @@ class BillingOutputFilesUnitTest {
         Path independent = Files.writeString(directory.resolve("incoming"), "independent bytes");
         var cause = new IllegalStateException("confirmed rollback");
         try (var files = new BillingOutputFiles.NewFiles()) {
-            files.write("claim.004", "generated", StandardCharsets.US_ASCII);
+            files.write("claim.004", "generated", Format.CLAIM);
             try (var io = org.mockito.Mockito.mockStatic(Files.class, call -> {
                 if (call.getMethod().getName().equals("move") && target.equals(call.getArgument(0))) {
                     Files.move(independent, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
@@ -93,7 +93,7 @@ class BillingOutputFilesUnitTest {
     @Test
     void shouldKeepOrdinaryRecoveryAvailable_whenAnOwnedOutputAlreadyDisappeared() throws Exception {
         try (var files = new BillingOutputFiles.NewFiles()) {
-            files.write("missing.001", "ours", StandardCharsets.US_ASCII);
+            files.write("missing.001", "ours", Format.CLAIM);
             Files.delete(directory.resolve("missing.001"));
             var result = files.rollback(new IllegalStateException("confirmed rollback"));
             assertThat(result.independentReplacement()).isFalse();
@@ -106,7 +106,7 @@ class BillingOutputFilesUnitTest {
         Path prior = Files.writeString(directory.resolve("prior"), "archive");
         Path target = Files.createSymbolicLink(directory.resolve("claim.003"), prior);
         try (var files = new BillingOutputFiles.NewFiles()) {
-            assertThatThrownBy(() -> files.write("claim.003", "new", StandardCharsets.US_ASCII))
+            assertThatThrownBy(() -> files.write("claim.003", "new", Format.CLAIM))
                     .isInstanceOf(BillingFileWriteException.class).hasCauseInstanceOf(java.nio.file.FileAlreadyExistsException.class);
             files.rollback(new IllegalStateException("confirmed rollback"));
         }
@@ -120,11 +120,11 @@ class BillingOutputFilesUnitTest {
         var previous = Files.writeString(directory.resolve("prior.001"), "prior claim");
         var independent = Files.writeString(directory.resolve("incoming"), "independent replacement");
         try (var filesystem = withoutHardLinks(); var files = new BillingOutputFiles.NewFiles()) {
-            assertThatThrownBy(() -> files.write("prior.001", "new", StandardCharsets.US_ASCII))
+            assertThatThrownBy(() -> files.write("prior.001", "new", Format.CLAIM))
                     .isInstanceOf(BillingFileWriteException.class).hasCauseInstanceOf(java.nio.file.FileAlreadyExistsException.class);
-            files.write("new.001", "complete", StandardCharsets.US_ASCII);
-            files.write("new.html", "preview", StandardCharsets.UTF_8);
-            assertThat(directory.resolve("new.001")).hasContent("complete");
+            files.write("new.001", "complete", Format.CLAIM);
+            files.write("new.html", "preview", Format.HTML);
+            assertThat(directory.resolve("new.001")).hasContent("complete\032");
             Files.move(independent, directory.resolve("new.html"), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             files.rollback(new IllegalStateException("confirmed rollback"));
         }
@@ -140,7 +140,7 @@ class BillingOutputFilesUnitTest {
                  throw new java.nio.file.AtomicMoveNotSupportedException("private", "private", "unavailable");
              });
              var files = new BillingOutputFiles.NewFiles()) {
-            assertThatThrownBy(() -> files.write("new.001", "fixture", StandardCharsets.US_ASCII))
+            assertThatThrownBy(() -> files.write("new.001", "fixture", Format.CLAIM))
                     .isInstanceOfSatisfying(BillingFileWriteException.class, error ->
                             assertThat(error.reason()).isEqualTo(BillingFileWriteException.Reason.NEW_OUTPUT_UNSUPPORTED));
         }

@@ -475,9 +475,25 @@ class Login2ActionForcedPasswordResetUnitTest extends CarlosUnitTestBase {
         LoginCredentialCache.getInstance().invalidate(token);
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"true", "false"})
     @DisplayName("should keep credential token when new password matches old password")
-    void shouldKeepCredentialToken_whenNewPasswordMatchesOldPassword() throws Exception {
+    void shouldKeepCredentialToken_whenNewPasswordMatchesOldPassword(String ignoreRequirements) throws Exception {
+        CarlosProperties properties = CarlosProperties.getInstance();
+        String key = "IGNORE_PASSWORD_REQUIREMENTS";
+        Object previous = properties.setProperty(key, ignoreRequirements);
+        try {
+            assertCurrentPasswordRejected();
+        } finally {
+            if (previous == null) {
+                properties.remove(key);
+            } else {
+                properties.put(key, previous);
+            }
+        }
+    }
+
+    private void assertCurrentPasswordRejected() throws Exception {
         String token = cacheCredentials();
         when(securityManager.matchesPassword(OLD_PASSWORD, ENCODED_OLD_PASSWORD)).thenReturn(true);
         Login2Action action = newAction(OLD_PASSWORD, OLD_PASSWORD, OLD_PASSWORD);

@@ -1100,10 +1100,8 @@ public record OlisNormalizedReport(
                 return true;
             }
             switch (normalized) {
-                case "AB", "CR", "*", "HI", "LO", "HIGH", "LOW", "POS", "POSITIVE", "U", "D", "R", "S" -> {
-                    if (!"S".equals(normalized)) {
-                        return true;
-                    }
+                case "AB", "CR", "*", "HI", "LO", "POS", "POSITIVE" -> {
+                    return true;
                 }
                 default -> {
                     // Other flags (e.g., S = susceptible, I = intermediate) are not abnormal alerts

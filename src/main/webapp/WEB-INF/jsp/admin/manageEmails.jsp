@@ -335,7 +335,7 @@
                         <select class="form-select" name="senderEmailAddress" id="senderEmailAddress">
                             <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ senderAccountList }" var="senderAccount">
-                                <option value="${ senderAccount.senderEmail }">
+                                <option value="${carlos:forHtmlAttribute(senderAccount.senderEmail)}">
                                     ${carlos:forHtml(senderAccount.senderFirstName)} ${carlos:forHtml(senderAccount.senderLastName)} (${carlos:forHtml(senderAccount.senderEmail)})
                                 </option>
                             </c:forEach>

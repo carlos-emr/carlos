@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
 import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextInfo;
 import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
+import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -83,11 +84,10 @@ public class SpireResultsData {
         try {
             for (Object[] o : routings) {
                 Hl7TextInfo hl7 = (Hl7TextInfo) o[0];
-                PatientLabRouting p = (PatientLabRouting) o[1];
 
                 LabResultData lbData = new LabResultData(LabResultData.Spire);
                 lbData.labType = LabResultData.HL7TEXT;
-                lbData.segmentID = "" + p.getLabNo();
+                lbData.segmentID = Integer.toString(hl7.getLabNumber());
                 //check if any demographic is linked to this lab
                 if (lbData.isMatchedToPatient()) {
                     //get matched demographic no
@@ -103,11 +103,8 @@ public class SpireResultsData {
                     lbData.setLabPatientId("-1");
                 }
 
-                if (demographicNo == null && !providerNo.equals("0")) {
-                    lbData.acknowledgedStatus = hl7.getResultStatus();
-                } else {
-                    lbData.acknowledgedStatus = "U";
-                }
+                lbData.acknowledgedStatus = o[1] instanceof ProviderLabRoutingModel route
+                        && !providerNo.equals("0") ? route.getStatus() : "U";
 
                 lbData.accessionNumber = hl7.getAccessionNumber();
                 lbData.healthNumber = hl7.getHealthNumber();
