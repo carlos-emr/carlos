@@ -37,13 +37,9 @@ import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import java.net.URLDecoder;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Date;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
@@ -177,10 +173,10 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         Element button = view(SHOW, documentNo, language).expectFirst("#mainEchart_" + documentNo);
 
         assertThat(button.hasAttr("disabled")).isFalse();
-        String handler = button.attr("onclick");
-        assertThat(handler).contains("/encounter/IncomingEncounter?", "&appointmentNo=&appointmentDate=",
-                "&demographicNo='");
-        assertThat(encounterReason(handler)).isEqualTo(expected);
+        assertThat(button.attr("data-encounter-reason")).isEqualTo(expected);
+        assertThat(button.attr("onclick")).contains(
+                "/encounter/IncomingEncounter?reason=' + encodeURIComponent(this.dataset.encounterReason) + '&curDate=",
+                "&appointmentNo=&appointmentDate=", "&demographicNo='");
     }
 
     @Test
@@ -188,14 +184,8 @@ class DocumentViewerStoredValuesJspIntegrationTest {
         org.jsoup.nodes.Document page = server.request(LAB_CHART).parameter("demographicNo", String.valueOf(PATIENT))
                 .render(DocumentViewerStoredValuesJspIntegrationTest::signIn).assertOk().document();
 
-        assertThat(encounterReason(page.expectFirst("script:not([src])").data())).isEqualTo("Lab Results-Notes");
-    }
-
-    private static String encounterReason(String script) {
-        // The reason must stay inside one URL component in the single-quoted popup URL.
-        Matcher match = Pattern.compile("[?&]reason=([A-Za-z0-9._~%+-]+)&").matcher(script);
-        assertThat(match.find()).as("encoded encounter reason").isTrue();
-        return URLDecoder.decode(match.group(1), StandardCharsets.UTF_8);
+        assertThat(page.expectFirst("script:not([src])").data())
+                .contains("/encounter/IncomingEncounter?", "&reason=Lab+Results-Notes&");
     }
 
     private static org.jsoup.nodes.Document view(String jsp, String documentNo) throws Exception {

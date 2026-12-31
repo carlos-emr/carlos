@@ -34,6 +34,8 @@ function fixture(host = 'inbox') {
             form.elements.push(input); form.elements[name] = input; form.appendChild(input); return input;
         };
         add('documentId', id); add('method', host === 'multipage' ? 'documentUpdate' : 'documentUpdateAjax');
+        add('docType', 'consult', 'select-one');
+        node('INPUT', 'mainEchart_' + id).dataset = {encounterReason: 'consult'};
         add('demog', '77', 'hidden', 'demofind' + id);
         add('demofindName', 'FAKE-Patient, Pat', 'hidden', 'demofindName' + id);
         add('observationDate', '2026-01-20', 'text'); add('documentDescription', 'Original draft', 'text');
@@ -153,6 +155,24 @@ for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
         await flush(); assert.equal(f.requests.length, 1); f.save(); assert.equal(f.requests.length, 2);
     });
 }
+test('the open chart button follows confirmed type changes and keeps the stored type on blank saves', async () => {
+    const f = fixture('queue');
+    const chart = f.nodes.get('mainEchart_42');
+    const type = "Avis d'été & suivi + 50% #1";
+    f.form.elements.docType.value = type;
+    f.save();
+    assert.equal(chart.dataset.encounterReason, 'consult');
+    await f.answer(0, {status: 403, body: refused});
+    assert.equal(chart.dataset.encounterReason, 'consult');
+    f.save();
+    await f.answer(1);
+    assert.equal(chart.dataset.encounterReason, type);
+    f.form.elements.docType.value = '';
+    f.save();
+    await f.answer(2);
+    assert.equal(chart.dataset.encounterReason, type);
+});
+
 // document.docdesc holds 255 characters, counted in code points (utf8mb4): an emoji is one.
 const EMOJI = '\u{1F600}';
 for (const host of ['inbox', 'queue', 'multipage', 'popup']) {
