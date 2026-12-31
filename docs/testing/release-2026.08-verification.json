@@ -22528,8 +22528,8 @@
         "T40"
       ]
     },
-    "src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jspf": {
-      "reason": "Pins Manage Emails cards for an UNCONFIRMED delivery showing the reconcile explanation and offering neither Resolve nor Copy, via the fragment the status search renders (#6313).",
+    "src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jsp": {
+      "reason": "Pins Manage Emails cards for an UNCONFIRMED delivery showing the reconcile explanation and offering neither Resolve nor Copy, via the page the status search renders (#6313).",
       "tests": [
         "scripts/admin-email-config-playwright-checks.js",
         "src/test/java/io/github/carlos_emr/carlos/email/admin/ManageEmailsControllerUnitTest.java"

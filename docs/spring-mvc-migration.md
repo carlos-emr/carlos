@@ -254,6 +254,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-27 | When the primary role of a provider was deleted, the same role could become the primary role again | The next stored role becomes the primary one |
 | Dnew-admin-28 | Pressing "Add" twice for the role of a provider stored it twice. After one deletion the provider still had its rights | It is stored once |
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
+| Dnew-documents-1 | "Copy" in "Manage Emails", for an email that may still be sending or that is no longer there, filled the new window with program text | The window says so in the language of the user and can be closed |
 
 ### Administrators and packagers
 
@@ -397,6 +398,7 @@ normal clinic.
 | Dnew-bc-commn-74 | Requests that no page sends: `/admin/ManageClinic?expectedClinicId=` with something else than a number, `/printReferralLabelAction?billingreferralNo=0` or negative, a negative link number in `ContactSaveList` | 404, 400 and 400, nothing stored |
 | Dnew-bc-commn-75 | Windows of the ticklers: missing or unreadable `tickler_no`; `POST` on a window or on the list, which only show something; a day of the list that cannot be read | 400 (was 403); 405; 400. The names of the states in the list are in the language of the page |
 | Dnew-bc-commn-76 | `POST /tickler/AddTickler` and the other ways to make a tickler | A tickler for several patients is stored for all of them or for none. An unreadable day or patient is 400. If the save fails, the general page with an incident number appears |
+| Dnew-documents-2 | `/email/emailSendAction` with three values of `method` and `/admin/ManageEmails` with `fetchEmails`, `resendEmail` and `setResolved`. The browser said which kind of email it was | `POST /email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `…Resend` and `…Resolve`. The server knows the kind from the window it opened. A status or a patient of the search that cannot be read is a 400, before it was an empty list |
 
 ## Where things are now
 

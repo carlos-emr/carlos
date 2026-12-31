@@ -87,12 +87,13 @@ public interface EmailLogDao extends AbstractDao<EmailLog> {
      *
      * @param dateBegin Date the start of the date range filter (inclusive); null to ignore start date
      * @param dateEnd Date the end of the date range filter (inclusive); null to ignore end date
-     * @param demographicNo String the patient demographic number to filter by; null to include all patients
-     * @param senderEmailAddress String the sender's email address to filter by; null to include all senders
-     * @param emailStatus String the delivery status to filter by (SUCCESS, FAILED, RESOLVED); null to include all statuses
+     * @param demographicNo Integer the patient demographic number to filter by; null to include all patients
+     * @param senderEmailAddress String the sender's email address to filter by; blank to include all senders
+     * @param emailStatus EmailStatus the delivery status to filter by; null to include all statuses
      * @return List&lt;EmailLog&gt; list of email log records matching the specified criteria, ordered by timestamp
      */
-    public List<EmailLog> getEmailStatusByDateDemographicSenderStatus(Date dateBegin, Date dateEnd, String demographicNo, String senderEmailAddress, String emailStatus);
+    public List<EmailLog> getEmailStatusByDateDemographicSenderStatus(Date dateBegin, Date dateEnd,
+            Integer demographicNo, String senderEmailAddress, EmailLog.EmailStatus emailStatus);
 
     /**
      * Updates the delivery status and error information for an email log record.

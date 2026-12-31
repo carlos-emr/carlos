@@ -24,15 +24,11 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.Date;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -44,28 +40,6 @@ import static org.mockito.Mockito.when;
 class EmailLogDaoImplUnitTest extends CarlosUnitTestBase {
 
     private final EmailLogDaoImpl dao = new EmailLogDaoImpl();
-
-    @Test
-    @DisplayName("should ignore non-numeric demographicNo when querying")
-    void shouldIgnore_whenDemographicNoIsNonNumeric() {
-        Date now = new Date();
-        Query query = wireQueryMock();
-
-        dao.getEmailStatusByDateDemographicSenderStatus(now, now, "not-a-number", null, null);
-
-        verify(query).setParameter(1, (Object) null);
-    }
-
-    @Test
-    @DisplayName("should ignore invalid emailStatus when querying")
-    void shouldIgnore_whenEmailStatusIsInvalid() {
-        Date now = new Date();
-        Query query = wireQueryMock();
-
-        dao.getEmailStatusByDateDemographicSenderStatus(now, now, null, null, "BOUNCED");
-
-        verify(query).setParameter(2, (Object) null);
-    }
 
     @Test
     @DisplayName("should reject outbox persistence when log or demographic identifier is missing")
@@ -166,15 +140,5 @@ class EmailLogDaoImplUnitTest extends CarlosUnitTestBase {
         log.setTimestamp(null);
 
         assertThat(log.isStillSending()).isFalse();
-    }
-
-    private Query wireQueryMock() {
-        EntityManager entityManager = mock(EntityManager.class);
-        Query query = mock(Query.class);
-        when(entityManager.createQuery(anyString())).thenReturn(query);
-        when(query.setParameter(anyInt(), nullable(Object.class))).thenReturn(query);
-        when(query.getResultList()).thenReturn(List.of());
-        ReflectionTestUtils.setField(dao, "entityManager", entityManager);
-        return query;
     }
 }

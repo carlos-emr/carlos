@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.email.core.EmailAttachmentStaging;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -30,13 +31,17 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 /**
@@ -62,15 +67,17 @@ class EmailComposeManagerAttachmentPatientUnitTest extends CarlosUnitTestBase {
     private final HRMDocumentToDemographicDao hrmLinks = mock(HRMDocumentToDemographicDao.class);
     private final DocumentAttachmentManager renderer = mock(DocumentAttachmentManager.class);
     private final LoggedInInfo login = new LoggedInInfo();
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final DemographicManager patients = mock(DemographicManager.class);
     private EmailComposeManager manager;
     private MockedStatic<CarlosProperties> config;
 
     @BeforeEach
     void setUp() throws Exception {
-        SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         manager = new EmailComposeManager(security);
         injectDependency(manager, "documentAttachmentManager", renderer);
+        injectDependency(manager, "demographicManager", patients);
         injectDependency(manager, "attachmentOwnershipService", new AttachmentOwnershipService(
                 documents, labs, eForms, hrmLinks, mock(ConsultationRequestDao.class)));
         // A PDF document is copied into the application temp tree; here the copy is the file itself.
@@ -211,5 +218,71 @@ class EmailComposeManagerAttachmentPatientUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(PDFGenerationException.class)
                 .hasMessage(REFUSED);
         verify(renderer, never()).renderDocument(any(), any(DocumentType.class), anyInt());
+    }
+
+    /** The files that were made for a window of eForm 42, with the numbers of their records. */
+    private static EmailAttachmentStaging.Prepared madeFor(boolean deleteEForm, DocumentType type, int... ids) {
+        List<EmailAttachment> files = IntStream.of(ids)
+                .mapToObj(id -> new EmailAttachment("FAKE.pdf", "/tmp/FAKE.pdf", type, id)).toList();
+        return new EmailAttachmentStaging.Prepared(EMAIL_PATIENT, files, 42, deleteEForm);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DocumentType.class, names = {"EFORM", "DOC", "LAB", "HRM"})
+    void shouldNotSendAFile_whoseRecordMeanwhileBelongsToAnotherPatient(DocumentType type) {
+        recordsOf(DocumentType.EFORM, EMAIL_PATIENT, 42);
+        recordsOf(type, EMAIL_PATIENT, 42);
+
+        assertThat(manager.mayBeSentTo(login, madeFor(false, type, 42), EMAIL_PATIENT)).isTrue();
+        assertThat(manager.mayBeSentTo(login, madeFor(false, type, 42, 43), EMAIL_PATIENT)).isFalse();
+    }
+
+    @Test
+    void shouldSendAnEncounterForm_thatHasNoOwnerToAskFor() {
+        recordsOf(DocumentType.EFORM, EMAIL_PATIENT, 42);
+
+        assertThat(manager.mayBeSentTo(login, madeFor(false, DocumentType.FORM, 901), EMAIL_PATIENT)).isTrue();
+    }
+
+    @Test
+    void shouldNotSend_whenTheEFormOfTheWindowBelongsToAnotherPatient() {
+        recordsOf(DocumentType.EFORM, OTHER_PATIENT, 42);
+
+        assertThat(manager.mayBeSentTo(login, madeFor(false, DocumentType.FORM), EMAIL_PATIENT)).isFalse();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(ints = OTHER_PATIENT)
+    void shouldNotSend_toAPatientForWhomTheFilesWereNotMade(Integer patient) {
+        recordsOf(DocumentType.EFORM, OTHER_PATIENT, 42);
+
+        assertThat(manager.mayBeSentTo(login, madeFor(false, DocumentType.FORM), patient)).isFalse();
+    }
+
+    @ParameterizedTest(name = "right: {0}, right for this patient: {1}, access to the chart: {2}")
+    @CsvSource({"true, true, true, true", "false, true, true, false", "true, false, true, false",
+            "true, true, false, false"})
+    void shouldNotSend_whenTheUserMayNotDeleteTheEFormAfterwards(boolean right, boolean rightForPatient, boolean access,
+            boolean sent) {
+        recordsOf(DocumentType.EFORM, EMAIL_PATIENT, 42);
+        when(security.hasPrivilege(login, "_eform", "d", null)).thenReturn(right);
+        when(security.hasPrivilege(login, "_eform", "d", "10001")).thenReturn(rightForPatient);
+        when(security.isAllowedAccessToPatientRecord(login, EMAIL_PATIENT)).thenReturn(access);
+
+        assertThat(manager.mayBeSentTo(login, madeFor(true, DocumentType.EFORM, 42), EMAIL_PATIENT)).isEqualTo(sent);
+    }
+
+    /** The window shows the addresses as they were when it opened; the chart can have changed since. */
+    @ParameterizedTest(name = "chosen: [{0}], in the chart: [{1}]")
+    @CsvSource({"fake@example.com, 'fake@example.com, other@example.com', true",
+            "fake@example.com other@example.com, 'fake@example.com, other@example.com', true",
+            "fake@example.com, other@example.com, false", "fake@example.com other@example.com, fake@example.com, false",
+            "fake@invalid, fake@invalid, false", "fake@example.com, , false", "'', fake@example.com, false"})
+    void shouldSend_onlyToAddressesThatTheChartHasNow(String chosen, String inTheChart, boolean sent) {
+        when(patients.getDemographicEmail(login, EMAIL_PATIENT)).thenReturn(inTheChart);
+        List<String> addresses = chosen.isEmpty() ? List.of() : List.of(chosen.split(" "));
+
+        assertThat(manager.areAddressesOf(login, EMAIL_PATIENT, addresses)).isEqualTo(sent);
     }
 }

@@ -773,13 +773,13 @@ public class AddEFormController extends PageSupport {
                 attachedHRMDocuments,
                 attachedForms
             );
-            String draftKey = addEmailAttachmentsToSession(request, fid, settings);
+            String draftKey = EmailComposeStaging.stage(request.getSession(), settings);
             if (request.getAttribute(WARNING_MESSAGE_ATTRIBUTE) != null) {
-                request.setAttribute("preparedEmailTarget", emailComposePath(request, fid, draftKey));
+                request.setAttribute("preparedEmailTarget", emailComposePath(request, draftKey));
                 response.setHeader("Cache-Control", "no-store");
                 return FOLLOW_UP_NOTICE;
             }
-            redirectToEmailCompose(request, response, fid, draftKey);
+            redirectToEmailCompose(request, response, draftKey);
             return NONE;
         }
         // No trailing `else`: the template write it used to hold now runs above, before the
@@ -914,20 +914,18 @@ public class AddEFormController extends PageSupport {
         response.setHeader("Cache-Control", "no-store");
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin email compose path built from the current context path with an encoded eForm id.
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin email compose path built from the current context path with an encoded eForm id")
-    private void redirectToEmailCompose(HttpServletRequest request, HttpServletResponse response,
-            String fid, String draftKey) {
+    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin email compose path built from the current context path with an encoded draft key.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin email compose path built from the current context path with an encoded draft key")
+    private void redirectToEmailCompose(HttpServletRequest request, HttpServletResponse response, String draftKey) {
         try {
-            response.sendRedirect(emailComposePath(request, fid, draftKey));
+            response.sendRedirect(emailComposePath(request, draftKey));
         } catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
-    private String emailComposePath(HttpServletRequest request, String fid, String draftKey) {
-        return request.getContextPath() + "/email/emailComposeAction?method=prepareComposeEFormMailer&fid="
-                + SafeEncode.forUriComponent(fid) + "&" + EmailComposeStaging.DRAFT_PARAMETER + "="
+    private String emailComposePath(HttpServletRequest request, String draftKey) {
+        return request.getContextPath() + "/email/emailComposeAction?" + EmailComposeStaging.DRAFT_PARAMETER + "="
                 + SafeEncode.forUriComponent(draftKey);
     }
 
@@ -1103,56 +1101,6 @@ public class AddEFormController extends PageSupport {
         } catch (MissingResourceException e) {
             return "Invalid filename";
         }
-    }
-
-    /**
-     * Stages one immutable email draft in the session, under its own one-time key, for use after
-     * the redirect (#4101). Session attributes survive redirects, unlike request attributes; the key
-     * ties the redirect to this draft, so two windows saving close together each open their own.
-     *
-     * <p>All boolean values are pre-validated via {@code "true".equals()} in
-     * {@link EmailAttachmentSettings#of}. String values (email fields) are sanitized
-     * via {@link EmailAttachmentSettings#of} before storage.</p>
-     *
-     * @param request HTTP request
-     * @param fid saved eForm template identifier, kept with the draft
-     * @param settings EmailAttachmentSettings containing all attachment configuration
-     * @return the draft's one-time key, for the redirect
-     */
-    private String addEmailAttachmentsToSession(HttpServletRequest request, String fid, EmailAttachmentSettings settings) {
-        // Publish the template, patient, message and selections together; separate session writes
-        // can mix two patients when saves overlap. The settings own their attachment ID arrays.
-        return EmailComposeStaging.stage(request.getSession(), fid, settings);
-    }
-
-    /**
-     * Stores email attachment data in request attributes.
-     * Used for non-redirect scenarios where request scope is sufficient.
-     *
-     * @param request HTTP request
-     * @param settings EmailAttachmentSettings containing all attachment configuration
-     */
-    private void addEmailAttachments(HttpServletRequest request, EmailAttachmentSettings settings) {
-        request.setAttribute("deleteEFormAfterEmail", settings.deleteEFormAfterEmail());
-        request.setAttribute("isEmailEncrypted", settings.isEmailEncrypted());
-        request.setAttribute("isEmailAttachmentEncrypted", settings.isEmailAttachmentEncrypted());
-        request.setAttribute("isEmailAutoSend", settings.isEmailAutoSend());
-        request.setAttribute("openEFormAfterEmail", settings.openAfterEmail());
-        request.setAttribute("attachEFormItSelf", settings.attachEFormItSelf());
-        request.setAttribute("fdid", settings.fdid());
-        request.setAttribute("demographicId", settings.demographicNo());
-        request.setAttribute("attachedEForms", settings.attachedEForms());
-        request.setAttribute("attachedDocuments", settings.attachedDocuments());
-        request.setAttribute("attachedLabs", settings.attachedLabs());
-        request.setAttribute("attachedHRMDocuments", settings.attachedHRMDocuments());
-        request.setAttribute("attachedForms", settings.attachedForms());
-        request.setAttribute("emailPDFPassword", settings.emailPDFPassword());
-        request.setAttribute("emailPDFPasswordClue", settings.emailPDFPasswordClue());
-        request.setAttribute("senderEmail", settings.senderEmail());
-        request.setAttribute("subjectEmail", settings.subjectEmail());
-        request.setAttribute("bodyEmail", settings.bodyEmail());
-        request.setAttribute("encryptedMessageEmail", settings.encryptedMessageEmail());
-        request.setAttribute("emailPatientChartOption", settings.emailPatientChartOption());
     }
 
     private void attachToEForm(LoggedInInfo loggedInInfo, String[] attachedEForms, String[] attachedDocuments, String[] attachedLabs, String[] attachedHRMDocuments, String[] attachedForms, int fdid, int patientId, String providerNo) {

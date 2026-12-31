@@ -22,7 +22,6 @@ function openResolve(status = 'FAILED') {
   }};
   let request;
   const $ = selector => ({
-    attr(name) { assert.equal(selector, '#emailSearchForm'); assert.equal(name, 'action'); return '/carlos/admin/ManageEmails'; },
     removeClass(value) {
       const names = value.split(' ');
       state.classes[selector] = state.classes[selector].filter(name => !names.includes(name)); return this;
@@ -77,7 +76,8 @@ test('Resolve updates the card only after the requested row is acknowledged', ()
   const page = openResolve();
   page.click();
   assert.equal(page.request().method, 'POST');
-  assert.equal(page.request().data, 'method=setResolved&logId=7003');
+  assert.match(page.request().url, /\/admin\/ManageEmailsResolve$/);
+  assert.equal(page.request().data.logId, 7003);
   page.receive({resolvedLogId: '7003'});
   assert.equal(page.state.status, 'RESOLVED');
   assert.equal(page.state.removed, true);
@@ -158,11 +158,13 @@ test('Resend posts the selected log and CSRF token to the composer in another ta
     const url = 'https://example.invalid/carlos/admin/ManageEmails';
     await page.context().route(url, route => route.fulfill({contentType: 'text/html',
       body: form[0].replace('${ctx}', '/carlos')}));
+    const composer = 'https://example.invalid/carlos/admin/ManageEmailsResend';
+    await page.context().route(composer, route => route.fulfill({contentType: 'text/html', body: '<title>FAKE</title>'}));
     await page.goto(url);
     await page.addScriptTag({content: source.slice(start, end)});
     const [popup, request] = await Promise.all([
       page.context().waitForEvent('page', {timeout: 15000}),
-      page.context().waitForEvent('request', {predicate: req => req.url() === url, timeout: 10000}),
+      page.context().waitForEvent('request', {predicate: req => req.url() === composer, timeout: 10000}),
       page.evaluate(() => {
         // Simulate the token injected by CSRFGuard into the page's forms.
         document.getElementById('resendEmailForm').insertAdjacentHTML('beforeend',
@@ -172,7 +174,7 @@ test('Resend posts the selected log and CSRF token to the composer in another ta
     ]);
     assert.equal(request.method(), 'POST');
     assert.deepEqual(Object.fromEntries(new URLSearchParams(request.postData())), {
-      method: 'resendEmail', logId: '7003', 'CSRF-TOKEN': 'synthetic',
+      logId: '7003', 'CSRF-TOKEN': 'synthetic',
     });
     assert.notEqual(popup, page);
   } finally {

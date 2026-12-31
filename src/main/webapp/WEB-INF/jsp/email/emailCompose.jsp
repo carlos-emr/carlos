@@ -262,15 +262,6 @@
 
         <div id="page-body">
 
-            <c:choose>
-                <c:when test="${transactionType eq 'EFORM'}">
-                    <c:set var="emailSendAction" value="${ctx}/email/emailSendAction?method=sendEFormEmail"/>
-                </c:when>
-                <c:when test="${transactionType eq 'DIRECT'}">
-                    <c:set var="emailSendAction" value="${ctx}/email/emailSendAction?method=sendDirectEmail"/>
-                </c:when>
-            </c:choose>
-
             <c:if test="${requestScope.recipientCheckUnavailable}">
                 <div class="alert alert-warning" role="alert">
                     Email was not sent. Patient addresses are temporarily unavailable. Please retry.
@@ -304,11 +295,9 @@
                 </div>
             </c:if>
             <c:if test="${ not empty emailLengthViolations }">
-                <%-- EmailSendController rejected the submission before persisting or sending it
-                     because a field would not fit the emailLog table (issue #3905). It re-renders
-                     this form with everything the provider entered, so the fields can be
-                     shortened and sent again from here. Only bundle text and integer sizes are
-                     rendered in this panel, never field content. --%>
+                <%-- A field does not fit the emailLog table (#3905), so nothing was stored or sent. The form
+                     below still holds everything that was entered. This panel has only texts and sizes,
+                     never what a field contains. --%>
                 <div class="alert alert-danger" role="alert" id="emailLengthErrorMessage">
                     <p><fmt:message key="email.compose.msg.fieldsTooLong"/></p>
                     <ul class="mb-0">
@@ -325,21 +314,17 @@
             <input type="hidden" name="emailErrorMessage" id="emailErrorMessage" value="${carlos:forHtmlAttribute(emailErrorMessage)}"/>
             <input type="hidden" name="isEmailSuccessful" id="isEmailSuccessful" value="${isEmailSuccessful}"/>
             <input type="hidden" name="emailPatientChartOption" id="emailPatientChartOption"
-                   value="${carlos:forHtmlAttribute(empty param.emailPatientChartOption ? emailPatientChartOption : param.emailPatientChartOption)}"/>
+                   value="${carlos:forHtmlAttribute(emailPatientChartOption)}"/>
             <input type="hidden" name="totalSenderEmails" id="totalSenderEmails" value="${fn:length(senderAccounts)}"/>
             <input type="hidden" name="totalRecipintEmails" id="totalRecipintEmails"
                    value="${fn:length(receiverEmailList)}"/>
             <input type="hidden" name="totalInvalidRecipintEmails" id="totalInvalidRecipintEmails"
                    value="${fn:length(invalidReceiverEmailList)}"/>
 
-            <form id="emailComposeForm" class="email-compose-form" action='${ emailSendAction }' method="post"
+            <form id="emailComposeForm" class="email-compose-form" action="${ctx}/email/SendEmail" method="post"
                   onsubmit="return validateEmailForm()" novalidate>
                 <input type="hidden" name="demographicId" value="${demographicId}"/>
-                <input type="hidden" name="fdid" value="${carlos:forHtmlAttribute(fdid)}"/>
-                <input type="hidden" name="fid" id="fid" value="${carlos:forHtmlAttribute(fid)}"/>
                 <input type="hidden" name="openEFormAfterEmail" value="${openEFormAfterEmail}"/>
-                <input type="hidden" name="deleteEFormAfterEmail" value="${deleteEFormAfterEmail}"/>
-                <input type="hidden" name="transactionType" id="transactionType" value="${transactionType}"/>
                 <input type="hidden" name="unconfirmedEmailCopy" id="unconfirmedEmailCopy" value="${ isUnconfirmedEmailCopy eq true }"/>
                 <%-- This window's own attachments: the send takes exactly the entry staged under this key,
                      bound to this patient, so another window's compose cannot change them (#4425). --%>
@@ -482,8 +467,6 @@
                         <div class="container">
                             <div class="row">
                                 <div class="col-sm-12">
-                                    <c:set var="subjectEmail"
-                                           value="${ empty param.subjectEmail ? subjectEmail : param.subjectEmail }"/>
                                     <input class="form-control" type="text" name="subjectEmail" id="subjectEmail"
                                            placeholder="<fmt:message key='messenger.ViewMessage.msgSubject'/>" value="${carlos:forHtmlAttribute(subjectEmail)}"
                                            autocomplete="off"/>
@@ -507,7 +490,7 @@
                                 <div class="col-sm-12">
                                     <label class="visually-hidden" for="bodyEmail">${emailComposeBodyLabel}</label>
                                     <textarea class="form-control" name="bodyEmail" id="bodyEmail" rows="7"
-                                              placeholder="${emailComposeBodyPlaceholder}">${carlos:forHtml(empty param.bodyEmail ? bodyEmail : param.bodyEmail)}</textarea>
+                                              placeholder="${emailComposeBodyPlaceholder}">${carlos:forHtml(bodyEmail)}</textarea>
                                     <div class="error-message" id="bodyError"></div>
                                 </div>
                             </div>
@@ -552,7 +535,7 @@
                                                                    data-bs-toggle="tooltip" data-bs-placement="right"
                                                                    title="${emailComposeEncryptedMessageTooltip}"></span></label>
                                     <textarea class="form-control" name="encryptedMessage" id="encryptedMessage"
-                                              rows="5" placeholder="${emailComposeEncryptedMessagePlaceholder}">${carlos:forHtml(empty param.encryptedMessageEmail ? encryptedMessageEmail : param.encryptedMessageEmail)}</textarea>
+                                              rows="5" placeholder="${emailComposeEncryptedMessagePlaceholder}">${carlos:forHtml(encryptedMessageEmail)}</textarea>
                                     <div class="error-message" id="encryptedMessageError"></div>
                                 </div>
                             </div>
@@ -563,7 +546,7 @@
                                 <div class="col-sm-9">
                                     <input class="form-control" type="text" name="emailPDFPassword"
                                            id="emailPDFPassword" placeholder="${emailComposePasswordPlaceholder}"
-                                           value="${carlos:forHtmlAttribute(not empty param.passwordEmail ? param.passwordEmail : emailPDFPassword)}"
+                                           value="${carlos:forHtmlAttribute(emailPDFPassword)}"
                                            autocomplete="off"/>
                                     <div class="error-message" id="emailPDFPasswordError"></div>
                                     <c:if test="${emailPasswordProposed}">
@@ -582,7 +565,7 @@
                                 </div>
                                 <div class="col-sm-9">
                                     <textarea class="form-control" name="emailPDFPasswordClue" id="emailPDFPasswordClue"
-                                              rows="2" placeholder="${emailComposeCluePlaceholder}">${carlos:forHtml(not empty param.passwordClueEmail ? param.passwordClueEmail : emailPDFPasswordClue)}</textarea>
+                                              rows="2" placeholder="${emailComposeCluePlaceholder}">${carlos:forHtml(emailPDFPasswordClue)}</textarea>
                                     <div class="error-message" id="emailPDFPasswordClueError"></div>
                                 </div>
                             </div>
@@ -630,7 +613,7 @@
                                                 <fmt:message key="email.compose.chart.addNote"/>
                                             </label>
 										<div id="internalCommentContainer" class="d-none">
-											<textarea class="form-control" id="internalComment" name="internalComment" placeholder="<fmt:message key='email.compose.chart.internalComment'/>" rows="3">${carlos:forHtml(not empty param.internalComment ? param.internalComment : internalComment)}</textarea>
+											<textarea class="form-control" id="internalComment" name="internalComment" placeholder="<fmt:message key='email.compose.chart.internalComment'/>" rows="3">${carlos:forHtml(internalComment)}</textarea>
                                             <div class="error-message" id="internalCommentError"></div>
                                         </div>
                                     </div>
@@ -703,8 +686,6 @@
                         </button>
                     </div>
                     <div class="col-sm-9">
-                        <c:set var="emailAdditionalParams"
-                               value="${not empty emailAdditionalParams ? emailAdditionalParams : ''}"/>
                         <input type="text" class="form-control ${ not empty emailAdditionalParams ? '' : 'd-none' }"
                                name="additionalURLParams" id="additionalURLParams"
                                placeholder="<fmt:message key='email.compose.additionalParams.placeholder'/>"
@@ -725,9 +706,8 @@
                                         <span class="btn-label"><i class="fa-solid fa-location-arrow"></i></span>
                                         ${emailComposeSend}
                                     </button>
-                                    <button type="button" id="btnCancel"
-                                            class="btn btn-danger btn-md float-end" value="${emailComposeCancel}" name="close"
-                                            onclick="cancelEmail()">
+                                    <button type="submit" id="btnCancel" form="cancelEmailForm"
+                                            class="btn btn-danger btn-md float-end" value="${emailComposeCancel}" name="close">
                                         <span class="btn-label"><i class="fa-solid fa-xmark"></i></span>
                                         ${emailComposeCancel}
                                     </button>
@@ -736,6 +716,10 @@
                         </div>
                     </div>
                 </div>
+            </form>
+            <form id="cancelEmailForm" action="${ctx}/email/CancelEmail" method="post">
+                <input type="hidden" name="emailAttachmentKey" value="${carlos:forHtmlAttribute(emailAttachmentKey)}"/>
+                <input type="hidden" name="fdid" value="${carlos:forHtmlAttribute(fdid)}"/>
             </form>
         </div>
 
@@ -1033,7 +1017,6 @@
 
     // Open EForm again on sent
     function openEFormAfterSend() {
-        // fdid and isOpenEForm are echoed from the send request on the result page, so encode them.
         const isOpenEForm = "${carlos:forJavaScript(isOpenEForm)}" === "true";
         if (isOpenEForm) {
             window.open("${ctx}/eform/efmshowform_data?fdid=${carlos:forJavaScript(carlos:forUriComponent(fdid))}", "_blank", "width=800,height=600");
@@ -1103,7 +1086,6 @@
     }
 
     function disableForm() {
-        // Cancel still posts this window's attachment key, eForm details and form token.
         for (const control of document.getElementById("emailComposeForm").elements) {
             if (control.type !== "hidden" && control.name !== "close") {
                 control.disabled = true;
@@ -1122,13 +1104,6 @@
     function openDemographicPage(event) {
         event.preventDefault();
         window.open("${ctx}/demographic/DemographicEdit?demographic_no=${demographicId}", "_blank", "width=1027,height=700");
-    }
-
-    function cancelEmail() {
-        // Let the reply close the window after the server discards its staged attachments.
-        const emailComposeForm = document.getElementById("emailComposeForm");
-        emailComposeForm.action = "${ctx}/email/emailSendAction?method=cancel";
-        emailComposeForm.submit();
     }
 
     function showAdditionalParamOption() {

@@ -21,26 +21,22 @@
  */
 package io.github.carlos_emr.carlos.email.core;
 
-import java.io.Serializable;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 import java.util.regex.Pattern;
 import jakarta.servlet.http.HttpSession;
 import org.springframework.web.util.WebUtils;
 
 /**
- * Stages each eForm email draft in the HTTP session under its own one-time key (#4101).
+ * Keeps the draft of each eForm email in the HTTP session under a one-time key of its own (#4101).
  *
- * <p>The eForm save stages a complete, immutable {@link Draft} and puts the key in its redirect to
- * the compose action, which takes exactly that draft. Two windows that save close together therefore
- * each open their own compose: a later save can no longer replace an earlier one, and a stale or
- * repeated redirect finds nothing rather than another window's draft. A draft is published whole, so
- * it cannot combine fields from overlapping saves either.</p>
+ * <p>The eForm save stages the draft and puts the key in its redirect to the window in which the email is
+ * written, which takes exactly that draft. Two windows that save close together therefore each open their own
+ * email, and a stale or repeated redirect finds nothing rather than another window's draft.</p>
  *
  * <p>The session holds at most {@value #MAX_DRAFTS} pending drafts; staging another drops the oldest.
  * The map in the session is replaced, never changed in place, and every change happens under the
@@ -49,7 +45,7 @@ import org.springframework.web.util.WebUtils;
  * @since 2026-10-01
  */
 public final class EmailComposeStaging {
-    /** Request parameter carrying a draft's key from the eForm save's redirect to the compose action. */
+    /** Request parameter carrying a draft's key in the redirect of the eForm save. */
     public static final String DRAFT_PARAMETER = "draft";
     /** Pending drafts per session; staging another drops the oldest (its window then shows expired). */
     public static final int MAX_DRAFTS = 8;
@@ -61,26 +57,12 @@ public final class EmailComposeStaging {
 
     private EmailComposeStaging() { }
 
-    /** Immutable, serializable session value; settings defensively copy all attachment ID arrays. */
-    public record Draft(String fid, EmailAttachmentSettings settings) implements Serializable {
-        public Draft {
-            Objects.requireNonNull(settings, "settings");
-        }
-
-        /** Redacted: the draft carries a patient's message and identifiers. */
-        @Override
-        public String toString() {
-            return "EmailComposeStaging.Draft";
-        }
-    }
-
     /**
      * Stages a draft under a new one-time key.
      *
-     * @return the key, for the redirect to the compose action
+     * @return the key, for the redirect to the window
      */
-    public static String stage(HttpSession session, String fid, EmailAttachmentSettings settings) {
-        Draft draft = new Draft(fid, settings);
+    public static String stage(HttpSession session, EmailAttachmentSettings draft) {
         String key = newKey();
         put(session, key, draft);
         return key;
@@ -91,17 +73,17 @@ public final class EmailComposeStaging {
      *
      * @return the draft, or {@code null} when the key is missing, malformed, already used or dropped
      */
-    public static Draft take(HttpSession session, String key) {
+    public static EmailAttachmentSettings take(HttpSession session, String key) {
         if (!isKey(key)) {
             return null;
         }
         synchronized (WebUtils.getSessionMutex(session)) {
-            Map<String, Draft> drafts = drafts(session);
+            Map<String, EmailAttachmentSettings> drafts = drafts(session);
             if (!drafts.containsKey(key)) {
                 return null;
             }
-            LinkedHashMap<String, Draft> next = new LinkedHashMap<>(drafts);
-            Draft draft = next.remove(key);
+            LinkedHashMap<String, EmailAttachmentSettings> next = new LinkedHashMap<>(drafts);
+            EmailAttachmentSettings draft = next.remove(key);
             publish(session, next);
             return draft;
         }
@@ -113,7 +95,7 @@ public final class EmailComposeStaging {
      * oldest pending draft is dropped when {@value #MAX_DRAFTS} are already waiting. Nothing happens
      * when the session has meanwhile been invalidated.
      */
-    public static void restore(HttpSession session, String key, Draft draft) {
+    public static void restore(HttpSession session, String key, EmailAttachmentSettings draft) {
         if (isKey(key) && draft != null) {
             try {
                 put(session, key, draft);
@@ -128,9 +110,9 @@ public final class EmailComposeStaging {
         return key != null && KEY.matcher(key).matches();
     }
 
-    private static void put(HttpSession session, String key, Draft draft) {
+    private static void put(HttpSession session, String key, EmailAttachmentSettings draft) {
         synchronized (WebUtils.getSessionMutex(session)) {
-            LinkedHashMap<String, Draft> next = new LinkedHashMap<>(drafts(session));
+            LinkedHashMap<String, EmailAttachmentSettings> next = new LinkedHashMap<>(drafts(session));
             next.remove(key);
             next.put(key, draft);
             Iterator<String> oldest = next.keySet().iterator();
@@ -143,13 +125,13 @@ public final class EmailComposeStaging {
     }
 
     @SuppressWarnings("unchecked")
-    private static Map<String, Draft> drafts(HttpSession session) {
+    private static Map<String, EmailAttachmentSettings> drafts(HttpSession session) {
         Object value = session.getAttribute(ATTRIBUTE);
-        return value instanceof Map<?, ?> map ? (Map<String, Draft>) map : Map.of();
+        return value instanceof Map<?, ?> map ? (Map<String, EmailAttachmentSettings>) map : Map.of();
     }
 
     /** Replaces the session value, so a container that persists or replicates sessions sees the change. */
-    private static void publish(HttpSession session, LinkedHashMap<String, Draft> next) {
+    private static void publish(HttpSession session, LinkedHashMap<String, EmailAttachmentSettings> next) {
         if (next.isEmpty()) {
             session.removeAttribute(ATTRIBUTE);
         } else {

@@ -29,9 +29,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.EmailLog;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -68,5 +72,22 @@ class EmailComposeManagerResendUnitTest {
         assertThatThrownBy(() -> emailComposeManager.prepareEmailForResend(null, 5))
                 .isInstanceOf(SecurityException.class);
         verifyNoInteractions(emailLogDao);
+    }
+
+    @Test
+    @DisplayName("should refuse the email of a patient whose record is locked for the user")
+    void shouldRefuse_whenThePatientIsLocked() {
+        when(securityInfoManager.hasPrivilege(null, "_email", SecurityInfoManager.READ, null)).thenReturn(true);
+        EmailLog email = new EmailLog();
+        email.setDemographic(new Demographic(10001));
+        when(emailLogDao.find(Integer.valueOf(5))).thenReturn(email);
+        // Mockito used the constructor, so it leaves the fields alone.
+        ReflectionTestUtils.setField(emailComposeManager, "emailLogDao", emailLogDao);
+
+        assertThatThrownBy(() -> emailComposeManager.prepareEmailForResend(null, 5))
+                .isInstanceOf(SecurityException.class);
+
+        when(securityInfoManager.isAllowedAccessToPatientRecord(null, 10001)).thenReturn(true);
+        assertThat(emailComposeManager.prepareEmailForResend(null, 5)).isSameAs(email);
     }
 }

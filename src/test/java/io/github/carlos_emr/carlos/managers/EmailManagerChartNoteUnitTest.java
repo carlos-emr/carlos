@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.managers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
@@ -22,7 +24,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAOImpl;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManagerImpl;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
-import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.EmailConfigDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.EmailLogDaoImpl;
@@ -108,7 +109,6 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
         SecRole doctor = new SecRole();
         injectDependency(doctor, "id", 3);
         when(caseManagementManager.getSecRoleByRoleName("doctor")).thenReturn(doctor);
-        when(caseManagementManager.saveNoteSimpleReturnID(any())).thenReturn(81L);
         previousProgram = CarlosProperties.getInstance().getProperty("program");
         CarlosProperties.getInstance().setProperty("program", "off");
     }
@@ -170,7 +170,7 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
 
     private CaseManagementNote savedNote() {
         ArgumentCaptor<CaseManagementNote> note = ArgumentCaptor.forClass(CaseManagementNote.class);
-        verify(caseManagementManager).saveNoteSimpleReturnID(note.capture());
+        verify(caseManagementManager).saveEmailNote(note.capture(), eq(77L));
         return note.getValue();
     }
 
@@ -187,10 +187,6 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
         assertThat(note.isSigned()).isTrue();
         assertThat(note.getProgram_no()).isEqualTo("0");
         assertThat(note.getReporter_caisi_role()).isEqualTo("3");
-        ArgumentCaptor<CaseManagementNoteLink> link = ArgumentCaptor.forClass(CaseManagementNoteLink.class);
-        verify(caseManagementManager).saveNoteLink(link.capture());
-        assertThat(link.getValue().getTableId()).isEqualTo(77L);
-        assertThat(link.getValue().getNoteId()).isEqualTo(81L);
     }
 
     @Test
@@ -215,7 +211,7 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
     @DisplayName("should report a delivered email as sent but not charted when the note cannot be saved")
     void shouldReportTheMissingNote_whenItFailsAfterDelivery() {
         doThrow(new IllegalStateException("FAKE database failure"))
-                .when(caseManagementManager).saveNoteSimpleReturnID(any());
+                .when(caseManagementManager).saveEmailNote(any(), anyLong());
 
         EmailLog log = send();
 
@@ -235,7 +231,7 @@ class EmailManagerChartNoteUnitTest extends CarlosUnitTestBase {
 
         assertThat(log.getStatus()).isEqualTo(EmailLog.EmailStatus.FAILED);
         assertThat(log.isChartNoteMissing()).isFalse();
-        verify(caseManagementManager, never()).saveNoteSimpleReturnID(any());
+        verify(caseManagementManager, never()).saveEmailNote(any(), anyLong());
     }
 
     @Test

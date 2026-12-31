@@ -21,7 +21,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	1	7	0	0	1	1	WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/admin/echartDisplaySettings.jsp
 21	1	2	0	3	0	11	1	WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
-0	0	0	2	0	0	0	0	WEB-INF/jsp/admin/emailStatusResults.jspf
+0	0	0	2	0	0	0	0	WEB-INF/jsp/admin/emailStatusResults.jsp
 44	2	0	0	0	0	0	0	WEB-INF/jsp/admin/faxStatusResults.jspf
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/fixRolesOnNotes.jsp
 6	1	0	1	0	0	3	1	WEB-INF/jsp/admin/groupPreferences.jsp
@@ -462,7 +462,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 7	0	3	0	0	0	8	1	WEB-INF/jsp/eform/partials/upload_image.jsp
 17	0	30	32	0	5	10	1	WEB-INF/jsp/eform/visualEformEditor.jsp
 0	0	1	1	0	0	0	1	WEB-INF/jsp/email/emailCancelled.jsp
-5	0	2	14	0	0	8	1	WEB-INF/jsp/email/emailCompose.jsp
+5	0	2	13	0	0	8	1	WEB-INF/jsp/email/emailCompose.jsp
 0	0	0	1	0	0	1	1	WEB-INF/jsp/email/emailComposeDraftExpired.jsp
 2	0	0	2	0	0	1	1	WEB-INF/jsp/email/emailComposeError.jsp
 4	0	0	0	2	0	0	1	WEB-INF/jsp/encounter/About.jsp

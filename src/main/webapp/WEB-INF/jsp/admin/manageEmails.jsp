@@ -244,13 +244,10 @@
 
             ShowSpin(true);
 
-            const url = $("#emailSearchForm").attr("action");
-            const data = "method=setResolved&logId=" + emailLogId;
-
             $.ajax({
-                url: url,
+                url: "${ctx}/admin/ManageEmailsResolve",
                 method: 'POST',
-                data: data,
+                data: {logId: emailLogId},
                 dataType: 'json',
                 success: function (data) {
                     if (!data || data.resolvedLogId !== String(emailLogId)) {
@@ -297,13 +294,10 @@
 <div id="bodyrow" class="container-fluid">
     <div id="bodycolumn" class="col-sm-12">
 
-        <form id="resendEmailForm" action="${ctx}/admin/ManageEmails" method="post" target="_blank">
-            <input type="hidden" name="method" value="resendEmail">
+        <form id="resendEmailForm" action="${ctx}/admin/ManageEmailsResend" method="post" target="_blank">
             <input type="hidden" name="logId">
         </form>
-        <form id="emailSearchForm" action="${ctx}/admin/ManageEmails" onsubmit="ShowSpin(true);">
-
-            <input type="hidden" name="method" value="fetchEmails"/>
+        <form id="emailSearchForm" action="${ctx}/admin/ManageEmailsSearch" method="post" onsubmit="ShowSpin(true);">
             <fieldset class="search-email-menu border px-3 pb-3">
                 <legend class="float-none w-auto p-2"><fmt:message key="admin.manageEmails.searchLegend"/></legend>
                 <div class="row">
@@ -333,7 +327,7 @@
                     <div class="col-sm-8 mb-3">
                         <label for="senderEmailAddress"><fmt:message key="admin.manageEmails.sender"/></label>
                         <select class="form-select" name="senderEmailAddress" id="senderEmailAddress">
-                            <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
+                            <option value=""><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ senderAccountList }" var="senderAccount">
                                 <option value="${ senderAccount.senderEmail }">
                                     ${carlos:forHtml(senderAccount.senderFirstName)} ${carlos:forHtml(senderAccount.senderLastName)} (${carlos:forHtml(senderAccount.senderEmail)})
@@ -344,7 +338,7 @@
                     <div class="col-sm-4 mb-3">
                         <label for="emailStatus"><fmt:message key="admin.manageEmails.status"/></label>
                         <select class="form-select" name="emailStatus" id="emailStatus">
-                            <option value="-1"><fmt:message key="admin.manageEmails.all"/></option>
+                            <option value=""><fmt:message key="admin.manageEmails.all"/></option>
                             <c:forEach items="${ emailStatusList }" var="status">
                                 <option value="${ status }">
                                     <fmt:message key="admin.manageEmails.status.${status}"/>

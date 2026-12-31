@@ -161,8 +161,6 @@ no transaction: managers.BillingONManager.addBillingComment BillingONCHeader1Dao
 no transaction: managers.DocumentManagerImpl.addDocument DocumentDao.persist
 no transaction: managers.DocumentManagerImpl.saveDocument CtlDocumentDao.persist
 no transaction: managers.DocumentManagerImpl.updateDocument DocumentDao.merge
-no transaction: managers.EmailManager.prepareEmailForOutbox EmailLogDaoImpl.persistForCurrentRecipients
-no transaction: managers.EmailManager.updateEmailStatus EmailLogDaoImpl.updateEmailStatus
 no transaction: managers.MessagingManagerImpl.sendSystemMessage MsgMessageData.sendMessageReview
 no transaction: managers.MessagingManagerImpl.setMessageStatus MessageListDao.merge
 no transaction: managers.MessagingManagerImpl.setStatusOfMessage MessageListDao.merge
@@ -240,7 +238,6 @@ several transactions: lab.service.ManualLabEntryService.submit
 several transactions: lab.service.PathNetLabImportService.receive
 several transactions: lab.service.SignedLabImportService.receive
 several transactions: managers.DocumentManagerImpl.saveDocument
-several transactions: managers.EmailManager.sendEmail
 several transactions: managers.MessagingManagerImpl.deleteMessage
 several transactions: managers.MessagingManagerImpl.sendSystemMessage
 several transactions: managers.MessagingManagerImpl.sendSystemMessageToEveryRecipient

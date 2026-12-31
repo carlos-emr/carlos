@@ -22,6 +22,13 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   Recordings: none.
 - documents-8 The button "File" of the list of a patient's reports (`/lab/ViewDemographicLab` without a patient) files the ticked reports and documents, and says so when it is refused. Before, every try ended with 400 (DEF-084).
   Test: `scripts/lab-list-file.test.js`. Recordings: the script of the page.
+- documents-9 E-mail. Each operation has its own address: `/email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `/admin/ManageEmailsResend`, `/admin/ManageEmailsResolve`. `/email/emailSendAction` is gone, and
+  `/admin/ManageEmails` with `method` answers 400. `/email/emailComposeAction` answers GET only. Which of the two kinds of e-mail is sent no longer comes from the browser: the server kept it when the page was opened.
+  An e-mail that cannot be opened again (not found, may still be sending) is answered with a page that says so and can be closed, no longer with JSON in the window. A status or a patient of the search that cannot be read answers 400,
+  before it was an empty list. The page after "Cancel" and the page of an expired draft are pages of their own.
+  Test: `EmailComposeControllerUnitTest`, `ManageEmailsControllerUnitTest`. Recordings: the addresses in the forms, the answer of a refused "Copy", POST on `/email/emailComposeAction` (405).
+- documents-10 Chart note of a sent e-mail. The note and its link to the e-mail are stored together or not at all; before, a failure between them left a note that did not lead to its e-mail, and the page said that there was no note.
+  Test: `EmailNoteTransactionIntegrationTest`. Recordings: none.
 
 ## Found, not changed
 
@@ -115,7 +122,7 @@ cannot be seen from here; most of them answered nothing sensible without their p
 | `/form/BCAR2020` | page 1 | the same page as `/form/formBCAR2020pg1` | `BCAR2020Save`, `BCAR2020SaveAndExit`, `BCAR2020Print` |
 | `/form/select` | the panel `/form/setupSelect` again | each operation has its own address | `ShowForms`, `HideForms`, `MoveFormsUp`, `MoveFormsDown` |
 | `/oscarMDS/SubmitLab` | empty page of `/oscarMDS/ViewCreateLab` | page of another address without its data | `SaveManualLab` |
-| `/email/emailSendAction` | sends the e-mail | each operation has its own address | `SendEFormEmail`, `SendDirectEmail`, `CancelEmail` |
+| `/email/emailSendAction` | sends the e-mail | each operation has its own address | `SendEmail`, `CancelEmail` |
 | `/eform/manageEForm` | exports | each operation has its own address | `exportEForm`, `importEForm` |
 | `/lab/CA/ALL/Forward` | the same as `/oscarMDS/ReportReassign` | alias; named only by a form that nobody sends (`labDisplay.jsp:1624-1641`, goes with it) | the other four names |
 | `/documentManager/ViewAddDocument` | part of a page, without its frame | part of a page (`addDocument.jsp`) | `documentReport.jsp:492` includes it; `/documentManager/ViewDocumentReport?mode=add` opens it |

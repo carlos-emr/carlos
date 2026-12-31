@@ -87,7 +87,7 @@ ERROR utility.ResponseSanitizationFilter (ResponseSanitizationFilter.java:349) u
 ERROR utility.DbConnectionFilter (DbConnectionFilter.java:87) @carlostest5794.ErrorSanitizationFaultServlet.doGet :: jakarta.servlet.ServletException
 # Added from the cc63e310 Ubuntu 26.04 Ontario packaged run (full ON Playwright suite), audited with the
 # LogSafe frame matcher; each is provoked by the check its baseline entry names.
-ERROR action.EmailComposeController (EmailComposeController.java:314) @EmailComposeManager.patientAttachmentIds :: io.github.carlos_emr.carlos.utility.PDFGenerationException
+ERROR action.EmailComposeController (EmailComposeController.java:411) @EmailComposeManager.patientAttachmentIds :: io.github.carlos_emr.carlos.utility.PDFGenerationException
 ERROR service.FormArchiveImportService (FormArchiveImportService.java:121) @JDBCUtil.validateImportFormTable :: io.github.carlos_emr.carlos.util.JDBCUtil$XmlImportException
 ERROR managers.EmailManager (EmailManager.java:157) @SMTPEmailSender.send :: io.github.carlos_emr.carlos.utility.EmailSendingException org.springframework.mail.MailSendException
 ERROR upload.PhsStarHandler (PhsStarHandler.java:103) @Hl7XmlMessageValidator.requireNoDocumentType :: ca.uhn.hl7v2.HL7Exception org.xml.sax.SAXParseException

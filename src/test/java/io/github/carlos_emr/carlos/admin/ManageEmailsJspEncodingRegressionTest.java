@@ -44,7 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ManageEmailsJspEncodingRegressionTest {
     private static final String BASEDIR_PROPERTY = "basedir";
     private static final Path EMAIL_STATUS_RESULTS_JSP_PATH =
-            Path.of("src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jspf");
+            Path.of("src/main/webapp/WEB-INF/jsp/admin/emailStatusResults.jsp");
 
     @Test
     void shouldEncodeEmailStatusErrorPopoverContent_inHtmlAttributeContext() throws Exception {

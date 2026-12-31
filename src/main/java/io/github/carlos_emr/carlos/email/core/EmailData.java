@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.commn.model.EmailLog.ChartDisplayOption;
 import io.github.carlos_emr.carlos.commn.model.EmailLog.TransactionType;
 
 import io.github.carlos_emr.carlos.util.StringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 /**
  * Data Transfer Object (DTO) for email composition and transmission in the OpenO EMR system.
@@ -112,25 +111,6 @@ public class EmailData {
      */
     public void setSenderConfigId(Integer senderConfigId) {
         this.senderConfigId = senderConfigId;
-    }
-
-    /**
-     * Sets the ID of the email configuration from a string value.
-     * Convenience method for parsing request parameters.
-     *
-     * @param senderConfigId String the email config ID; null, empty, or non-numeric values are stored as null
-     * @since 2026-02-25
-     */
-    public void setSenderConfigId(String senderConfigId) {
-        if (StringUtils.isNullOrEmpty(senderConfigId)) {
-            this.senderConfigId = null;
-            return;
-        }
-        try {
-            this.senderConfigId = Integer.parseInt(senderConfigId);
-        } catch (NumberFormatException e) {
-            this.senderConfigId = null;
-        }
     }
 
     /**
@@ -283,19 +263,6 @@ public class EmailData {
     }
 
     /**
-     * Sets whether the email content should be encrypted from a string value.
-     * Convenience method for parsing request parameters.
-     * 
-     * @param isEncrypted String "true" to encrypt the email, any other value (including null) for false
-     */
-    public void setIsEncrypted(String isEncrypted) {
-        if (isEncrypted == null) {
-            isEncrypted = "false";
-        }
-        this.isEncrypted = "true".equals(isEncrypted);
-    }
-
-    /**
      * Checks whether the email attachments are encrypted.
      * 
      * @return boolean true if attachments are encrypted, false otherwise
@@ -314,19 +281,6 @@ public class EmailData {
     }
 
     /**
-     * Sets whether the email attachments should be encrypted from a string value.
-     * Convenience method for parsing request parameters.
-     * 
-     * @param isAttachmentEncrypted String "true" to encrypt attachments, any other value (including null) for false
-     */
-    public void setIsAttachmentEncrypted(String isAttachmentEncrypted) {
-        if (isAttachmentEncrypted == null) {
-            isAttachmentEncrypted = "false";
-        }
-        this.isAttachmentEncrypted = "true".equals(isAttachmentEncrypted);
-    }
-
-    /**
      * Gets the chart display option that determines how the email is recorded in the patient chart.
      * 
      * @return ChartDisplayOption the chart display setting (WITH_FULL_NOTE or WITHOUT_NOTE)
@@ -342,22 +296,6 @@ public class EmailData {
      */
     public void setChartDisplayOption(ChartDisplayOption chartDisplayOption) {
         this.chartDisplayOption = chartDisplayOption;
-    }
-
-    /**
-     * Sets the chart display option from a string value.
-     * Convenience method for parsing request parameters.
-     * 
-     * @param chartDisplayOption String "doNotAddAsNote" to exclude from chart, 
-     *                          any other value (including null) defaults to WITH_FULL_NOTE
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public void setChartDisplayOption(String chartDisplayOption) {
-        if (chartDisplayOption == null) {
-            chartDisplayOption = "addFullNote";
-        }
-        this.chartDisplayOption = "doNotAddAsNote".equalsIgnoreCase(chartDisplayOption) ? ChartDisplayOption.WITHOUT_NOTE : ChartDisplayOption.WITH_FULL_NOTE;
     }
 
     /**
@@ -399,35 +337,6 @@ public class EmailData {
     }
 
     /**
-     * Sets the transaction type from a string value.
-     * Convenience method for parsing request parameters.
-     * 
-     * @param transactionType String one of "EFORM", "CONSULTATION", "TICKLER", or any other value
-     *                       (including null) which defaults to DIRECT
-     */
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    public void setTransactionType(String transactionType) {
-        if (transactionType == null) {
-            transactionType = "DIRECT";
-        }
-        switch (transactionType.toUpperCase()) {
-            case "EFORM":
-                this.transactionType = TransactionType.EFORM;
-                break;
-            case "CONSULTATION":
-                this.transactionType = TransactionType.CONSULTATION;
-                break;
-            case "TICKLER":
-                this.transactionType = TransactionType.TICKLER;
-                break;
-            default:
-                this.transactionType = TransactionType.DIRECT;
-                break;
-        }
-    }
-
-    /**
      * Gets the demographic number (patient ID) associated with this email.
      * 
      * @return Integer the demographic number, or null if not associated with a patient
@@ -443,16 +352,6 @@ public class EmailData {
      */
     public void setDemographicNo(Integer demographicNo) {
         this.demographicNo = demographicNo;
-    }
-
-    /**
-     * Sets the demographic number (patient ID) from a string value.
-     * Convenience method for parsing request parameters.
-     * 
-     * @param demographicNo String the demographic number; null or empty string defaults to -1
-     */
-    public void setDemographicNo(String demographicNo) {
-        this.demographicNo = (StringUtils.isNullOrEmpty(demographicNo)) ? -1 : Integer.parseInt(demographicNo);
     }
 
     /**

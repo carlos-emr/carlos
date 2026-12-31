@@ -65,6 +65,8 @@ class ControllerWritesUnitTest {
             List.of("integration.oneid.service.OneIdTokenCleanupService.attemptRowRevocation",
                     "integration.oneid.service.OneIdTokenCleanupService.recordFailureOutcome",
                     "integration.oneid.service.OneIdTokenCleanupService.revokeGrantTokensNow"),
+            "Stores one row in a transaction of its DAO, before or after the mail service is asked; no transaction may be open meanwhile",
+            List.of("managers.EmailManager.prepareEmailForOutbox", "managers.EmailManager.updateEmailStatus"),
             "Holds the row of the maintenance on a connection of its own around all transactions of an import",
             List.of("demographic.cdsimport.service.CdsImportMaintenanceService.acquire",
                     "demographic.cdsimport.service.CdsImportMaintenanceService$Owner.finishMaintenance"));
@@ -79,9 +81,10 @@ class ControllerWritesUnitTest {
             List.of("demographic.cdsexport.", "demographic.cdsimport."),
             "The note that a save has begun stays when the save fails. The prescriptions themselves are saved in one transaction",
             List.of("prescript.pageUtil.RxStashSaveService.persistStash"),
-            "A provincial service is asked between two steps. No transaction may wait for it, and the record of what was asked"
+            "Another system is asked between two steps. No transaction may wait for it, and the record of what was asked"
                     + " stays, whatever the answer is",
-            List.of("integration.cms.service.ContextManagementService.closeOpenPatient",
+            List.of("managers.EmailManager.sendEmail",
+                    "integration.cms.service.ContextManagementService.closeOpenPatient",
                     "integration.cms.service.ContextManagementService.closePatientOfAnotherModule",
                     "integration.cms.service.ContextManagementService.consentTargetChange",
                     "integration.cms.service.ContextManagementService.establishUserContext",

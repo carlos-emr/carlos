@@ -3062,7 +3062,6 @@
                                     <mergeFragment>false</mergeFragment>
                                     <!-- These fragments are independent runtime translation units. -->
                                     <includes>
-                                        <include>WEB-INF/jsp/admin/emailStatusResults.jspf</include>
                                         <include>WEB-INF/jsp/admin/faxStatusResults.jspf</include>
                                         <include>WEB-INF/jsp/provider/appointmentFormsLinks.jspf</include>
                                         <include>WEB-INF/jsp/provider/appointmentPregnancy.jspf</include>

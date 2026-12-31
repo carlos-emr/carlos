@@ -472,6 +472,9 @@ public interface CaseManagementManager {
     /** Save the new note revision and its Tickler link in the same transaction. */
     void saveTicklerNote(CaseManagementNote note, long ticklerId);
 
+    /** Saves the new note about an email that was sent, and its link to the email, in one transaction. */
+    void saveEmailNote(CaseManagementNote note, long emailLogId);
+
     public Long saveNoteSimpleReturnID(CaseManagementNote note);
 
     public boolean isClientInProgramDomain(String providerNo, String demographicNo);

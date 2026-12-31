@@ -26,15 +26,20 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.util.WebUtils;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
+import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -56,15 +61,15 @@ class EmailComposeStagingUnitTest {
     @DisplayName("should give every draft its own one-time key, taken once")
     void shouldTakeEachDraftOnce_byItsOwnKey() {
         MockHttpSession session = new MockHttpSession();
-        String first = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
-        String second = EmailComposeStaging.stage(session, "40002", settings("10002", "B"));
+        String first = EmailComposeStaging.stage(session, settings("10001", "A"));
+        String second = EmailComposeStaging.stage(session, settings("10002", "B"));
 
         assertThat(first).isNotEqualTo(second);
         assertThat(EmailComposeStaging.isKey(first)).isTrue();
         assertThat(EmailComposeStaging.isKey(second)).isTrue();
         // Second window first here; the next test takes them the other way round.
-        assertThat(EmailComposeStaging.take(session, second).settings().subjectEmail()).isEqualTo("FAKE subject B");
-        assertThat(EmailComposeStaging.take(session, first).fid()).isEqualTo("40001");
+        assertThat(EmailComposeStaging.take(session, second).subjectEmail()).isEqualTo("FAKE subject B");
+        assertThat(EmailComposeStaging.take(session, first).demographicNo()).isEqualTo("10001");
         assertThat(EmailComposeStaging.take(session, first)).as("a reused key").isNull();
         assertThat(EmailComposeStaging.take(session, second)).as("a reused key").isNull();
         assertThat(session.getAttribute(ATTRIBUTE)).as("nothing left behind").isNull();
@@ -74,11 +79,11 @@ class EmailComposeStagingUnitTest {
     @DisplayName("should give each window its own draft when the first window takes first")
     void shouldTakeEachDraftOnce_inSavingOrder() {
         MockHttpSession session = new MockHttpSession();
-        String first = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
-        String second = EmailComposeStaging.stage(session, "40002", settings("10002", "B"));
+        String first = EmailComposeStaging.stage(session, settings("10001", "A"));
+        String second = EmailComposeStaging.stage(session, settings("10002", "B"));
 
-        assertThat(EmailComposeStaging.take(session, first).settings().subjectEmail()).isEqualTo("FAKE subject A");
-        assertThat(EmailComposeStaging.take(session, second).fid()).isEqualTo("40002");
+        assertThat(EmailComposeStaging.take(session, first).subjectEmail()).isEqualTo("FAKE subject A");
+        assertThat(EmailComposeStaging.take(session, second).demographicNo()).isEqualTo("10002");
         assertThat(EmailComposeStaging.take(session, first)).isNull();
         assertThat(EmailComposeStaging.take(session, second)).isNull();
         assertThat(session.getAttribute(ATTRIBUTE)).isNull();
@@ -88,7 +93,7 @@ class EmailComposeStagingUnitTest {
     @DisplayName("should find nothing for a missing, malformed or unknown key")
     void shouldFindNothing_forMissingMalformedOrUnknownKey() {
         MockHttpSession session = new MockHttpSession();
-        String key = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
+        String key = EmailComposeStaging.stage(session, settings("10001", "A"));
 
         assertThat(EmailComposeStaging.take(session, null)).isNull();
         assertThat(EmailComposeStaging.take(session, "")).isNull();
@@ -103,12 +108,12 @@ class EmailComposeStagingUnitTest {
         MockHttpSession session = new MockHttpSession();
         List<String> keys = new ArrayList<>();
         for (int i = 0; i <= EmailComposeStaging.MAX_DRAFTS; i++) {
-            keys.add(EmailComposeStaging.stage(session, "4000" + i, settings("1000" + i, "N" + i)));
+            keys.add(EmailComposeStaging.stage(session, settings("1000" + i, "N" + i)));
         }
 
         assertThat(EmailComposeStaging.take(session, keys.get(0))).as("the oldest was dropped").isNull();
         for (int i = 1; i <= EmailComposeStaging.MAX_DRAFTS; i++) {
-            assertThat(EmailComposeStaging.take(session, keys.get(i)).fid()).isEqualTo("4000" + i);
+            assertThat(EmailComposeStaging.take(session, keys.get(i)).demographicNo()).isEqualTo("1000" + i);
         }
     }
 
@@ -117,10 +122,10 @@ class EmailComposeStagingUnitTest {
     @SuppressWarnings("unchecked")
     void shouldReplacePublishedMap_neverChangeIt() {
         MockHttpSession session = new MockHttpSession();
-        String first = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
+        String first = EmailComposeStaging.stage(session, settings("10001", "A"));
         Map<String, Object> published = (Map<String, Object>) session.getAttribute(ATTRIBUTE);
 
-        EmailComposeStaging.stage(session, "40002", settings("10002", "B"));
+        EmailComposeStaging.stage(session, settings("10002", "B"));
         EmailComposeStaging.take(session, first);
 
         assertThat(published).hasSize(1).containsKey(first);
@@ -133,16 +138,16 @@ class EmailComposeStagingUnitTest {
     @DisplayName("should put a taken draft back under its own key without touching another window's")
     void shouldRestoreDraft_underItsOwnKey() {
         MockHttpSession session = new MockHttpSession();
-        String first = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
-        String second = EmailComposeStaging.stage(session, "40002", settings("10002", "B"));
-        EmailComposeStaging.Draft taken = EmailComposeStaging.take(session, first);
+        String first = EmailComposeStaging.stage(session, settings("10001", "A"));
+        String second = EmailComposeStaging.stage(session, settings("10002", "B"));
+        EmailAttachmentSettings taken = EmailComposeStaging.take(session, first);
 
         EmailComposeStaging.restore(session, first, taken);
         EmailComposeStaging.restore(session, "not-a-key", taken);
         EmailComposeStaging.restore(session, second, null);
 
         assertThat(EmailComposeStaging.take(session, first)).isSameAs(taken);
-        assertThat(EmailComposeStaging.take(session, second).fid()).isEqualTo("40002");
+        assertThat(EmailComposeStaging.take(session, second).demographicNo()).isEqualTo("10002");
         assertThat(session.getAttribute(ATTRIBUTE)).isNull();
     }
 
@@ -152,11 +157,11 @@ class EmailComposeStagingUnitTest {
         MockHttpSession session = new MockHttpSession();
         List<String> keys = new ArrayList<>();
         for (int i = 0; i < EmailComposeStaging.MAX_DRAFTS; i++) {
-            keys.add(EmailComposeStaging.stage(session, "4000" + i, settings("1000" + i, "N" + i)));
+            keys.add(EmailComposeStaging.stage(session, settings("1000" + i, "N" + i)));
         }
         String failing = keys.get(EmailComposeStaging.MAX_DRAFTS - 1);
-        EmailComposeStaging.Draft taken = EmailComposeStaging.take(session, failing);
-        String newest = EmailComposeStaging.stage(session, "40099", settings("10099", "late"));
+        EmailAttachmentSettings taken = EmailComposeStaging.take(session, failing);
+        String newest = EmailComposeStaging.stage(session, settings("10099", "late"));
 
         EmailComposeStaging.restore(session, failing, taken);
 
@@ -169,8 +174,8 @@ class EmailComposeStagingUnitTest {
     @DisplayName("should do nothing when restoring into a session that has ended")
     void shouldIgnoreRestore_whenSessionWasInvalidated() {
         MockHttpSession session = new MockHttpSession();
-        String key = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
-        EmailComposeStaging.Draft taken = EmailComposeStaging.take(session, key);
+        String key = EmailComposeStaging.stage(session, settings("10001", "A"));
+        EmailAttachmentSettings taken = EmailComposeStaging.take(session, key);
         session.invalidate();
 
         EmailComposeStaging.restore(session, key, taken);  // must not throw
@@ -181,7 +186,7 @@ class EmailComposeStagingUnitTest {
     @DisplayName("should keep drafts serializable for a persisted or replicated session, and redacted")
     void shouldSerializeAndRedactDrafts_forSessionStorage() throws Exception {
         MockHttpSession session = new MockHttpSession();
-        String key = EmailComposeStaging.stage(session, "40001", settings("10001", "A"));
+        String key = EmailComposeStaging.stage(session, settings("10001", "A"));
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
             out.writeObject(session.getAttribute(ATTRIBUTE));
@@ -190,12 +195,103 @@ class EmailComposeStagingUnitTest {
         try (ObjectInputStream in = new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
             restored.setAttribute(ATTRIBUTE, in.readObject());
         }
-        EmailComposeStaging.Draft back = EmailComposeStaging.take(restored, key);
-        assertThat(back.fid()).isEqualTo("40001");
-        assertThat(back.settings().attachedDocuments()).containsExactly("3010001");
-        EmailComposeStaging.Draft draft = new EmailComposeStaging.Draft("40001", settings("10001", "A"));
-        assertThat(draft.toString()).doesNotContain("FAKE").doesNotContain("10001");
-        assertThat(draft.settings().toString()).doesNotContain("FAKE").doesNotContain("10001");
-        assertThat(Collections.singletonList(draft).toString()).doesNotContain("FAKE message");
+        EmailAttachmentSettings back = EmailComposeStaging.take(restored, key);
+        assertThat(back.demographicNo()).isEqualTo("10001");
+        assertThat(back.attachedDocuments()).containsExactly("3010001");
+        assertThat(back.toString()).doesNotContain("FAKE").doesNotContain("10001");
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            assertThat(latch.await(5, TimeUnit.SECONDS)).isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError(e);
+        }
+    }
+
+    /** Waits until {@code thread} is blocked on the session's own mutex, not on some other lock. */
+    private static void awaitBlocked(Thread thread, MockHttpSession session) {
+        Object mutex = WebUtils.getSessionMutex(session);
+        String lockName = mutex.getClass().getName() + '@' + Integer.toHexString(System.identityHashCode(mutex));
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (thread.getState() != Thread.State.BLOCKED && thread.isAlive() && System.nanoTime() < deadline) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+        }
+        assertThat(thread.getState()).isEqualTo(Thread.State.BLOCKED);
+        assertThat(ManagementFactory.getThreadMXBean().getThreadInfo(thread.threadId()).getLockName()).isEqualTo(lockName);
+    }
+
+    @Test
+    @DisplayName("should keep both whole drafts when two patients' saves overlap")
+    void shouldKeepBothDrafts_whenTwoSavesOverlap() throws Exception {
+        CountDownLatch publishedA = new CountDownLatch(1);
+        CountDownLatch resumeA = new CountDownLatch(1);
+        MockHttpSession session = new MockHttpSession() {
+            @Override public void setAttribute(String name, Object value) {
+                super.setAttribute(name, value);
+                if (Thread.currentThread().getName().equals("FAKE-save-A")) {
+                    publishedA.countDown();
+                    await(resumeA);
+                }
+            }
+        };
+        EmailAttachmentSettings a = settings("10001", "A");
+        EmailAttachmentSettings b = settings("10002", "B");
+        FutureTask<String> first = new FutureTask<>(() -> EmailComposeStaging.stage(session, a));
+        FutureTask<String> second = new FutureTask<>(() -> EmailComposeStaging.stage(session, b));
+        Thread threadA = new Thread(first, "FAKE-save-A");
+        Thread threadB = new Thread(second, "FAKE-save-B");
+        threadA.start();
+        try {
+            await(publishedA);
+            threadB.start();
+            awaitBlocked(threadB, session);
+        } finally {
+            resumeA.countDown();
+            threadA.join(5000);
+            threadB.join(5000);
+        }
+
+        assertThat(EmailComposeStaging.take(session, second.get(5, TimeUnit.SECONDS))).isSameAs(b);
+        assertThat(EmailComposeStaging.take(session, first.get(5, TimeUnit.SECONDS))).isSameAs(a);
+    }
+
+    @Test
+    @DisplayName("should keep the next patient's save while another draft is being taken")
+    void shouldKeepTheNextDraft_whileAnotherIsTaken() throws Exception {
+        CountDownLatch readA = new CountDownLatch(1);
+        CountDownLatch resumeTake = new CountDownLatch(1);
+        MockHttpSession session = new MockHttpSession() {
+            @Override public Object getAttribute(String name) {
+                Object value = super.getAttribute(name);
+                if (name.equals(ATTRIBUTE) && Thread.currentThread().getName().equals("FAKE-take-A")) {
+                    readA.countDown();
+                    await(resumeTake);
+                }
+                return value;
+            }
+        };
+        EmailAttachmentSettings a = settings("10001", "A");
+        EmailAttachmentSettings b = settings("10002", "B");
+        String keyA = EmailComposeStaging.stage(session, a);
+        FutureTask<EmailAttachmentSettings> take = new FutureTask<>(() -> EmailComposeStaging.take(session, keyA));
+        FutureTask<String> save = new FutureTask<>(() -> EmailComposeStaging.stage(session, b));
+        Thread reader = new Thread(take, "FAKE-take-A");
+        Thread nextWriter = new Thread(save, "FAKE-save-B");
+        reader.start();
+        try {
+            await(readA);
+            nextWriter.start();
+            awaitBlocked(nextWriter, session);
+        } finally {
+            resumeTake.countDown();
+            reader.join(5000);
+            nextWriter.join(5000);
+        }
+
+        assertThat(take.get(5, TimeUnit.SECONDS)).isSameAs(a);
+        assertThat(EmailComposeStaging.take(session, keyA)).isNull();
+        assertThat(EmailComposeStaging.take(session, save.get(5, TimeUnit.SECONDS))).isSameAs(b);
     }
 }

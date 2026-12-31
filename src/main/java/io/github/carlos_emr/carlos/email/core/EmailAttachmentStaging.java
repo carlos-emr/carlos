@@ -36,30 +36,22 @@ import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import org.springframework.web.util.WebUtils;
 
 /**
- * Holds the attachments each open email composer will send, under that composer's own one-time
- * key (#4425).
+ * Keeps the files that each open email window will send, in the HTTP session under a one-time key of that window
+ * (#4425).
  *
- * <p>The attachments used to live in one session-wide attribute that every compose (and every
- * resend from Manage Emails) overwrote. With two patients' composers open, sending from the first
- * window emailed the patient a PDF prepared for the second. Each compose now stages its prepared
- * attachments here together with the patient they were prepared for, renders the key into its own
- * form, and the send takes exactly that entry, once. A missing, reused or dropped key yields
- * nothing, never another window's attachments.</p>
+ * <p>Two windows can be open for two patients. The files are kept with the patient they were made for, the window
+ * has the key in its form, and a send takes exactly that entry, once. A key that is missing, used or dropped gives
+ * nothing, never the files of another window.</p>
  *
- * <p>Staged attachments are detached copies holding only what the send needs (name, server-side
- * path, type, record id, size and preview token), so a staged entry never references a persistent
- * {@code EmailLog}. The session holds at most {@value #MAX_ENTRIES} entries; staging another drops
- * the oldest, whose window then refuses to send rather than send something else. As in
- * {@link EmailComposeStaging}, the map in the session is replaced, never changed in place, and every
- * change happens under the session mutex.</p>
+ * <p>The entries hold copies with only what the send needs (name, path on the server, type, record number, size and
+ * preview token), so none of them refers to a stored {@code EmailLog}. The session holds at most
+ * {@value #MAX_ENTRIES} entries; one more drops the oldest, whose window then refuses to send. As in
+ * {@link EmailComposeStaging}, the map in the session is replaced, never changed in place, and every change happens
+ * under the session mutex.</p>
  *
  * @since 2026-10-08
  */
 public final class EmailAttachmentStaging {
-    /** Form parameter carrying a composer's key from the compose page to the send action. */
-    public static final String KEY_PARAMETER = "emailAttachmentKey";
-    /** Request attribute the compose page reads the key from. */
-    public static final String KEY_ATTRIBUTE = "emailAttachmentKey";
     /** Open composers per session; staging another drops the oldest (that window can no longer send). */
     public static final int MAX_ENTRIES = 16;
 
@@ -92,23 +84,18 @@ public final class EmailAttachmentStaging {
     /**
      * Stages a composer's prepared attachments under a new one-time key.
      *
-     * @param session       the provider's session
-     * @param demographicNo the patient the attachments were prepared for
-     * @param attachments   the prepared attachments; copied, so later changes to them are not seen
+     * @param demographicNo   the patient the attachments were prepared for
+     * @param attachments     the prepared attachments; copied, so later changes to them are not seen
+     * @param formDataId      the saved eForm the email is for, {@code null} if it is for none
+     * @param deleteAfterSend whether that eForm is deleted once the email was sent
      * @return the staged entry, whose copies the compose page should display
      */
-    public static Staged stage(HttpSession session, int demographicNo, List<EmailAttachment> attachments) {
-        return stage(session, demographicNo, attachments, null, false);
-    }
-
-    /** Keep the eForm cleanup decision with this window's one-use attachment key. */
     public static Staged stage(HttpSession session, int demographicNo, List<EmailAttachment> attachments,
                                Integer formDataId, boolean deleteAfterSend) {
         if ((formDataId != null && formDataId <= 0) || (deleteAfterSend && formDataId == null)) {
             throw new IllegalArgumentException("Missing or invalid saved eForm");
         }
-        Prepared prepared = new Prepared(demographicNo,
-                attachments == null ? List.of() : copiesOf(attachments), formDataId, deleteAfterSend);
+        Prepared prepared = new Prepared(demographicNo, copiesOf(attachments), formDataId, deleteAfterSend);
         String key = newKey();
         synchronized (WebUtils.getSessionMutex(session)) {
             LinkedHashMap<String, Prepared> next = new LinkedHashMap<>(entries(session));

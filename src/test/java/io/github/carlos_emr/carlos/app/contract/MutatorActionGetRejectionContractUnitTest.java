@@ -444,12 +444,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController",
                         "_con",
                         "w"),
-                // --- email ---
-                // EmailSendController delivers mail and persists an EmailLog on its send dispatches
-                // (sendDirectEmail and the default sendEFormEmail); cancel only arrives by form
-                // POST.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.email.action.EmailSendController", "_email", "w"),
                 // --- messenger ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController",
@@ -712,9 +706,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // getFaxSchedularStatus/getPendingIncomingFaxes
                     // stay verb-open (see ConfigureFaxControllerUnitTest).
                     "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
-                    // Email: only method=setResolved mutates; covered by
-                    // ManageEmailsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -855,11 +846,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.fax.action.FaxController",
                     "io.github.carlos_emr.carlos.fax.admin.ManageFaxesController",
                     "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
-                    "io.github.carlos_emr.carlos.email.admin.ManageEmailsController",
-                    // email slice: EmailSendController is the only gated mutator so far; the email
-                    // package is
-                    // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
-                    "io.github.carlos_emr.carlos.email.action.EmailSendController",
                     "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
                     // prescript slice (#3908): re-prescribe staging is POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",

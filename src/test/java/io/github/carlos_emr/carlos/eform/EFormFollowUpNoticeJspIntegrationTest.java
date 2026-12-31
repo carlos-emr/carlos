@@ -66,7 +66,7 @@ class EFormFollowUpNoticeJspIntegrationTest {
 
     @Test
     void shouldWaitForTheReader_beforeTheEmail() throws Exception {
-        String address = "/carlos/email/emailComposeAction?method=prepareComposeEFormMailer&fid=1&draft=FAKE";
+        String address = "/carlos/email/emailComposeAction?draft=FAKE";
 
         Document page = notice("preparedEmailTarget", address);
 

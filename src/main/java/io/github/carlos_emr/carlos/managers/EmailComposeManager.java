@@ -30,7 +30,9 @@ import java.security.SecureRandom;
 import java.text.DecimalFormat;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -52,7 +54,10 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.PdfPreviewCapabilityService;
 import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
+import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
+import io.github.carlos_emr.carlos.email.core.EmailAttachmentStaging;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -104,6 +109,8 @@ public class EmailComposeManager {
     private NioFileManager nioFileManager;
     @Autowired
     private AttachmentOwnershipService attachmentOwnershipService;
+    @Autowired
+    private PdfPreviewCapabilityService pdfPreviewCapabilityService;
     private final SecurityInfoManager securityInfoManager;
 
     /** Without vowels and characters that look alike. */
@@ -150,8 +157,8 @@ public class EmailComposeManager {
      * or filed under another patient, since the email went out is left out, so that it is neither shown nor sent
      * again. The log itself keeps the full record of what was sent.
      *
-     * @param emailLog EmailLog the logged email
-     * @return List&lt;EmailAttachment&gt; a new list of the attachments to prepare again
+     * @param emailLog the logged email
+     * @return a new list of the attachments to prepare again
      */
     public List<EmailAttachment> currentAttachments(EmailLog emailLog) {
         List<EmailAttachment> current = new ArrayList<>();
@@ -168,6 +175,103 @@ public class EmailComposeManager {
             }
         }
         return current;
+    }
+
+    /**
+     * Makes the files of an email that is about to be written, ready to be shown in its window.
+     *
+     * <p>They get neutral names, because a file name can say something about the patient. If one of them
+     * cannot be made, those before it are deleted: every attempt makes its own.</p>
+     *
+     * @param email what the eForm chose to attach
+     * @param demographicNo the email's patient, whom every attachment must belong to
+     * @throws PDFGenerationException if a file cannot be made, or a record cannot be found or belongs to
+     *         another patient
+     * @throws SecurityException if the user may not read one of the chosen kinds of records
+     */
+    public List<EmailAttachment> prepareAttachments(HttpServletRequest request, HttpServletResponse response,
+            EmailAttachmentSettings email, Integer demographicNo) throws PDFGenerationException {
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        List<EmailAttachment> attachments = new ArrayList<>();
+        renderOrDiscard(attachments, () -> {
+            attachments.addAll(prepareEFormAttachments(user, email.attachEFormItSelf() ? email.fdid() : "",
+                    email.attachedEForms(), demographicNo));
+            attachments.addAll(prepareEDocAttachments(user, email.attachedDocuments(), demographicNo));
+            attachments.addAll(prepareLabAttachments(user, email.attachedLabs(), demographicNo));
+            attachments.addAll(prepareHRMAttachments(user, email.attachedHRMDocuments(), demographicNo));
+            attachments.addAll(prepareFormAttachments(request, response, email.attachedForms(), demographicNo));
+            sanitizeAttachments(attachments);
+            allowPreview(request, user, attachments);
+        });
+        return attachments;
+    }
+
+    /**
+     * Makes files of an earlier email once more. The files that went out with it are deleted after sending.
+     *
+     * @param chosen the attachments of {@code earlier} to make, see {@link #currentAttachments}
+     * @throws PDFGenerationException if one of the files cannot be made
+     */
+    public List<EmailAttachment> prepareAttachmentsAgain(HttpServletRequest request, HttpServletResponse response,
+            EmailLog earlier, List<EmailAttachment> chosen) throws PDFGenerationException {
+        LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
+        List<EmailAttachment> attachments = new ArrayList<>();
+        renderOrDiscard(attachments, () -> {
+            for (EmailAttachment sent : chosen) {
+                DocumentType type = sent.getDocumentType();
+                int id = sent.getDocumentId();
+                Path file = type == DocumentType.FORM
+                        ? formsManager.renderForm(request, response, id, earlier.getDemographic().getDemographicNo())
+                        : applicationTempFile(documentAttachmentManager.renderDocument(user, type, id));
+                attachments.add(new EmailAttachment(sent.getFileName(), file.toString(), type, id, getFileSize(file)));
+            }
+            allowPreview(request, user, attachments);
+        });
+        return attachments;
+    }
+
+    private void allowPreview(HttpServletRequest request, LoggedInInfo user, List<EmailAttachment> attachments)
+            throws PDFGenerationException {
+        for (EmailAttachment attachment : attachments) {
+            attachment.setPreviewToken(
+                    pdfPreviewCapabilityService.issue(request, user, Path.of(attachment.getFilePath())));
+        }
+    }
+
+    /**
+     * Whether what was prepared for a window may go to this patient now: it was made for this patient, every
+     * record still belongs to this patient, and a user who wants the eForm deleted afterwards may do that.
+     *
+     * <p>An encounter form has no common owner that could be asked. It was made for the window's patient.</p>
+     *
+     * @param demographicNo the patient whom the window names, {@code null} if it names none
+     */
+    public boolean mayBeSentTo(LoggedInInfo user, EmailAttachmentStaging.Prepared prepared, Integer demographicNo) {
+        if (demographicNo == null || demographicNo != prepared.demographicNo()) {
+            logger.warn("Email send refused: the email's patient is not the patient its attachments were prepared for");
+            return false;
+        }
+        Map<DocumentType, List<Integer>> records = new EnumMap<>(DocumentType.class);
+        for (EmailAttachment attachment : prepared.attachments()) {
+            if (attachment.getDocumentType() != DocumentType.FORM) {
+                records.computeIfAbsent(attachment.getDocumentType(), _ -> new ArrayList<>())
+                        .add(attachment.getDocumentId());
+            }
+        }
+        if (prepared.formDataId() != null) {
+            records.computeIfAbsent(DocumentType.EFORM, _ -> new ArrayList<>()).add(prepared.formDataId());
+        }
+        if (!attachmentOwnershipService.allBelongToDemographic(records, demographicNo)) {
+            logger.warn("Email send refused: an attachment does not belong to the email's patient");
+            return false;
+        }
+        return !prepared.deleteAfterSend() || mayDeleteEForms(user, demographicNo);
+    }
+
+    private boolean mayDeleteEForms(LoggedInInfo user, Integer demographicNo) {
+        return securityInfoManager.hasPrivilege(user, "_eform", SecurityInfoManager.DELETE, null)
+                && securityInfoManager.hasPrivilege(user, "_eform", SecurityInfoManager.DELETE, demographicNo.toString())
+                && securityInfoManager.isAllowedAccessToPatientRecord(user, demographicNo);
     }
 
     /**
@@ -659,6 +763,11 @@ public class EmailComposeManager {
         }
 
         return new List<?>[]{validRecipients, invalidRecipients};
+    }
+
+    /** Whether there is a recipient, and the chart of the patient has each of these addresses now. */
+    public boolean areAddressesOf(LoggedInInfo user, Integer demographicNo, List<String> addresses) {
+        return !addresses.isEmpty() && getRecipients(user, demographicNo)[0].containsAll(addresses);
     }
 
     /**
