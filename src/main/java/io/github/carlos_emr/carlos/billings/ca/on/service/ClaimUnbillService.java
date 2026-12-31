@@ -96,7 +96,13 @@ public class ClaimUnbillService {
         if (older.stream().anyMatch(bill -> BillingStatus.isSubmittedOrSettled(bill.getStatus()))) {
             return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
         }
-        UnbillOutcome outcome = usesClaims() ? claims.unbillAppointmentClaims(appointmentNo, providerNo) : deleteAll(older);
+        // Whatever isNewONbilling says: "B" always saves a claim. An appointment that is opened while its claim is still
+        // there can be billed again, and the visit is claimed twice.
+        UnbillOutcome claimed = claims.unbillAppointmentClaims(appointmentNo, providerNo);
+        if (claimed == UnbillOutcome.REFUSED_BILLED_OR_SETTLED) {
+            return claimed;
+        }
+        UnbillOutcome outcome = usesClaims() || older.isEmpty() ? claimed : deleteAll(older);
         if (outcome == UnbillOutcome.DELETED && appointment != null) {
             reopen(appointment, shownStatus, providerNo);
         }
@@ -108,9 +114,6 @@ public class ClaimUnbillService {
     }
 
     private UnbillOutcome deleteAll(List<Billing> bills) {
-        if (bills.isEmpty()) {
-            return UnbillOutcome.NOT_FOUND;
-        }
         bills.stream().filter(bill -> !DELETED.equals(bill.getStatus())).forEach(this::delete);
         // Also when all of them were deleted before: an appointment can be billed again after that, and the page tells the
         // user that its bill is removed, so it must not stay billed.

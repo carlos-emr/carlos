@@ -121,6 +121,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   "Unbill" also sends the patient of the page (`demographic_no`), and a claim of another patient is refused with "Unable to delete billing record."; a history page that was open during the update has no such field and gets 400.
   `billStatus_old` is no longer read: the stored status decides. Test: `ClaimUnbillServiceUnitTest`, `ClaimUnbillTransactionIntegrationTest`, `BillingCorrectionRecordServiceUnbillIntegrationTest`, `ReplacedBillRemovalServiceUnitTest`,
   `ClaimUnbillControllerUnitTest`, `ClaimUnbillPagesJspIntegrationTest`. Recordings: the script of the billing history (the new field).
+- on-billing-27 “-B” on the schedule, clinics with `isNewONbilling` off (the default is on). The claims of the appointment are taken back as well, and a claim that was sent or settled stops everything. Before, only the older table was looked at, while “B”
+  always saves a claim: if an older bill had been deleted, the appointment was opened again and its claim stayed, so the visit could be claimed twice; without an older bill the page said "Unable to delete billing record.".
+  Test: `ClaimUnbillServiceUnitTest`. Recordings: not seen (the recorded clinics have the setting on).
 
 ## Nothing reaches it
 

@@ -248,6 +248,7 @@ class ClaimUnbillServiceUnitTest {
             useClaims(false);
             Billing bill = olderBill("A");
             when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(bill));
+            when(claims.unbillAppointmentClaims(APPOINTMENT, PROVIDER)).thenReturn(UnbillOutcome.NOT_FOUND);
 
             assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
 
@@ -255,7 +256,43 @@ class ClaimUnbillServiceUnitTest {
             verify(olderBills).merge(bill);
             verify(archive).archiveAppointment(appointment);
             verify(appointments).merge(appointment);
-            verifyNoInteractions(claims);
+        }
+
+        @Test
+        @DisplayName("should take the claim back with the older bill: \"B\" saves a claim whatever the clinic bills with")
+        void shouldTakeTheClaimBack_whenTheOlderBillWasDeletedAndTheVisitBilledAgain() {
+            useClaims(false);
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(olderBill("D")));
+            when(claims.unbillAppointmentClaims(APPOINTMENT, PROVIDER)).thenReturn(UnbillOutcome.DELETED);
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+
+            verify(claims).unbillAppointmentClaims(APPOINTMENT, PROVIDER);
+            verify(appointments).merge(appointment);
+        }
+
+        @Test
+        void shouldLeaveTheOlderBillAndTheAppointment_whenTheClaimWasSent() {
+            useClaims(false);
+            Billing bill = olderBill("O");
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(bill));
+            when(claims.unbillAppointmentClaims(APPOINTMENT, PROVIDER)).thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
+
+            assertThat(bill.getStatus()).isEqualTo("O");
+            assertAppointmentLeftAsItWas();
+        }
+
+        @Test
+        void shouldTakeTheClaimBack_whenThereIsNoOlderBill() {
+            useClaims(false);
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of());
+            when(claims.unbillAppointmentClaims(APPOINTMENT, PROVIDER)).thenReturn(UnbillOutcome.DELETED);
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+
+            verify(appointments).merge(appointment);
         }
 
         @Test
@@ -293,6 +330,7 @@ class ClaimUnbillServiceUnitTest {
         void shouldLeaveTheAppointmentAsItIs_whenItHasNoOlderBill() {
             useClaims(false);
             when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of());
+            when(claims.unbillAppointmentClaims(APPOINTMENT, PROVIDER)).thenReturn(UnbillOutcome.NOT_FOUND);
 
             assertThat(service.unbillAppointment(APPOINTMENT, "t", PROVIDER)).isEqualTo(UnbillOutcome.NOT_FOUND);
 
