@@ -31,7 +31,7 @@ import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchReques
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
 import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
-import io.github.carlos_emr.carlos.integration.launch.web.EConsultResumeController;
+import io.github.carlos_emr.carlos.integration.launch.web.EConsultLaunchController;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
 import io.github.carlos_emr.carlos.integration.oneid.gateway.OneAccessGatewayRequest;
@@ -49,6 +49,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -59,6 +60,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
@@ -249,13 +251,11 @@ class ContextualLaunchPatientContextUnitTest {
         when(enforcementService.resolveGatewayGrant(request)).thenReturn(connected);
 
         // The server cannot tell which of them has come back; only the window knows its patient.
-        request.setMethod("GET");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), clinician());
-        var resume = new EConsultResumeController(new SmartFeatureAvailability(() -> "ON"),
-                providerOf(launchService));
-        assertThat(resume.execute(request, new MockHttpServletResponse())).isEqualTo("success");
+        var page = new ExtendedModelMap();
+        assertThat(new EConsultLaunchController(providerOf(launchService))
+                .resume(new MockHttpServletResponse(), Locale.ENGLISH, page)).isEqualTo("launch/econsultResume");
 
-        assertThat(request.getAttribute("econsultResumeStatus")).isEqualTo("CONNECTED");
+        assertThat(page).containsEntry("econsultResumeStatus", "CONNECTED");
         assertThat(contextService.events()).isEmpty();
         org.mockito.Mockito.verify(ehrLaunchService, org.mockito.Mockito.never())
                 .createEhrLaunch(any(), anyInt(), any(), any(), any(), any());

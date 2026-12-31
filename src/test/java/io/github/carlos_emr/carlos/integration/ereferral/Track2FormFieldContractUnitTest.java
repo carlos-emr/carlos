@@ -29,16 +29,11 @@ import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
 import io.github.carlos_emr.carlos.app.mvc.form.FormShape;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAuditLogController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.lang.reflect.Array;
 import java.lang.reflect.Field;
@@ -54,8 +49,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.FieldSource;
+import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 
@@ -70,16 +67,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
 
     private static final List<Class<?>> TRACK2_ACTIONS = List.of(
-            SaveEReferralSettingsController.class,
-            ViewEReferralWorkqueueController.class,
-            ViewEReferralDetailController.class,
-            PrintEReferralPacketController.class,
-            EReferralPdfDownloadController.class,
-            SendEReferralMessageController.class,
-            RevokeEReferralRequestController.class,
-            ReconcileEReferralCorrectionController.class,
-            ConvertEConsultToReferralController.class,
-            RequeueEReferralMessageController.class,
+            EReferralAdministrationController.class,
+            EReferralAuditLogController.class,
+            EReferralWorkqueueController.class,
+            EReferralController.class,
+            EReferralWorkflowController.class,
             EConsultController.class);
 
     /** What a posted value is read as, with an example. */
@@ -108,17 +100,27 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
         });
 
         Map<String, Object> received = new TreeMap<>();
-        Method handler = PageRequests.handler(actionClass, "execute");
-        for (int i = 0; i < handler.getParameterCount(); i++) {
-            Parameter taken = handler.getParameters()[i];
-            if (taken.isAnnotationPresent(RequestParam.class)) {
-                received.put(taken.getName(), PageRequests.value(request, handler, i));
-            } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
-                received.putAll(contents(FormFields.read(taken.getType(), request, Locale.CANADA)));
+        for (Method handler : actionClass.getMethods()) {
+            if (AnnotatedElementUtils.hasAnnotation(handler, RequestMapping.class)) {
+                received.putAll(taken(handler, request));
             }
         }
 
         assertThat(received).isEqualTo(expected);
+    }
+
+    /** What a handler gets from the request, by name. */
+    private static Map<String, Object> taken(Method handler, MockHttpServletRequest request) throws Exception {
+        Map<String, Object> values = new TreeMap<>();
+        for (int i = 0; i < handler.getParameterCount(); i++) {
+            Parameter taken = handler.getParameters()[i];
+            if (taken.isAnnotationPresent(RequestParam.class)) {
+                values.put(taken.getName(), PageRequests.value(request, handler, i));
+            } else if (taken.isAnnotationPresent(ModelAttribute.class)) {
+                values.putAll(contents(FormFields.read(taken.getType(), request, Locale.CANADA)));
+            }
+        }
+        return values;
     }
 
     /** The fields of a form that hold something. */

@@ -194,13 +194,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPollController", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlertController", "_admin.olis", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclatureController", "_admin.olis", "w"),
-                // Ontario eReferral-eConsult & SMART-on-FHIR v2.0 clinician & admin POST-only mutators (Track 2 Batch 11c).
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController", "_con", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController", "_admin.ereferral", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController", "_admin.ereferral", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController", "_con", "w"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoiceController's gate.
@@ -1330,10 +1323,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // OLIS consent override report: reads only; accepts POST so last name never enters URLs.
                     "io.github.carlos_emr.carlos.integration.olis.web.ViewOlisConsentReportController",
                     // OLIS report PDF stream: reads only; accepts GET (by labNo) or POST (payload).
-                    "io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReportController",
-                    // Ontario eReferral/eConsult consolidated PDF packet streams: read-only GET downloads.
-                    "io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController",
-                    "io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController");
+                    "io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReportController");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this

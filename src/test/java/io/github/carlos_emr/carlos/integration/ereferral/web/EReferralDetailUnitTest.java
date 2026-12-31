@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -34,16 +33,16 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,10 +50,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Whose referral the details page says it is.
@@ -64,7 +60,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("eReferral details action")
 @Tag("unit")
 @Tag("ereferral")
-class ViewEReferralDetailControllerUnitTest {
+class EReferralDetailUnitTest {
 
     private static final int PATIENT = 1001;
 
@@ -73,9 +69,7 @@ class ViewEReferralDetailControllerUnitTest {
     private final DemographicDao demographicDao = mock(DemographicDao.class);
     private final EReferralConfigDao configDao = mock(EReferralConfigDao.class);
     private final EReferralRequest referral = new EReferralRequest();
-    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/ereferral/viewDetail");
-    /** The form of the controller that was made last. */
-    private String serviceRequestId;
+    private IntegrationPages pages;
 
     @BeforeEach
     void openDetails() {
@@ -84,12 +78,11 @@ class ViewEReferralDetailControllerUnitTest {
         referral.setDemographicNo(PATIENT);
         when(requestDao.findByFhirServiceRequestId("FAKE-sr-1")).thenReturn(Optional.of(referral));
         when(security.hasPrivilege(any(), eq("_con"), any(), eq((String) null))).thenReturn(true);
-
-        LoggedInInfo clinician = new LoggedInInfo();
-        Provider provider = new Provider();
-        provider.setProviderNo("999998");
-        clinician.setLoggedInProvider(provider);
-        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
+        CaseManagementManager programs = mock(CaseManagementManager.class);
+        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
+        pages = IntegrationPages.of(EReferralController.class, security, requestDao,
+                mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                mock(EReferralMessageLogDao.class), demographicDao, configDao, new SdcQuestionnaireService(), programs);
     }
 
     @Test
@@ -106,9 +99,11 @@ class ViewEReferralDetailControllerUnitTest {
         patient.setChartNo("FAKE-77");
         when(demographicDao.getDemographicById(PATIENT)).thenReturn(patient);
 
-        assertThat(details().execute(request, new MockHttpServletResponse(), serviceRequestId)).isEqualTo("success");
+        open();
 
-        assertThat(request.getAttribute("ereferralPatient"))
+        assertThat(pages.page()).isEqualTo("integration/ereferral/detail");
+
+        assertThat(pages.attribute("ereferralPatient"))
                 .isEqualTo(new EReferralPatientDto("FAKE-DOE, JANE", "1980-02-03", "FAKE-77"));
     }
 
@@ -117,19 +112,21 @@ class ViewEReferralDetailControllerUnitTest {
     void shouldOpenWithoutName_whenPatientRecordIsMissing() throws Exception {
         allowChart(true);
 
-        assertThat(details().execute(request, new MockHttpServletResponse(), serviceRequestId)).isEqualTo("success");
+        open();
 
-        assertThat(request.getAttribute("ereferralPatient")).isNull();
+        assertThat(pages.page()).isEqualTo("integration/ereferral/detail");
+
+        assertThat(pages.attribute("ereferralPatient")).isNull();
     }
 
     @Test
     @DisplayName("should read no name when the clinician may not open the chart")
-    void shouldReadNoName_whenChartIsRefused() {
+    void shouldReadNoName_whenChartIsRefused() throws Exception {
         allowChart(false);
 
-        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse(), serviceRequestId))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
+        open();
+
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_demographic)");
         verifyNoInteractions(demographicDao);
     }
 
@@ -146,20 +143,22 @@ class ViewEReferralDetailControllerUnitTest {
         settings.setPccgEndpointUrl(address);
         when(configDao.findSingleton()).thenReturn(Optional.of(settings));
 
-        assertThat(details().execute(request, new MockHttpServletResponse(), serviceRequestId)).isEqualTo("success");
+        open();
 
-        assertThat(request.getAttribute("ereferralMessagesDelivered")).isEqualTo(delivered);
+        assertThat(pages.page()).isEqualTo("integration/ereferral/detail");
+
+        assertThat(pages.attribute("ereferralMessagesDelivered")).isEqualTo(delivered);
     }
 
     @Test
     @DisplayName("should refuse details when patient-scoped _con privilege is denied")
-    void shouldRefuseDetail_whenPatientScopedConsultationPrivilegeDenied() {
+    void shouldRefuseDetail_whenPatientScopedConsultationPrivilegeDenied() throws Exception {
         allowChart(true);
         when(security.hasPrivilege(any(), eq("_con"), eq("r"), eq(String.valueOf(PATIENT)))).thenReturn(false);
 
-        assertThatThrownBy(() -> details().execute(request, new MockHttpServletResponse(), serviceRequestId))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_con/_ereferral)");
+        open();
+
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_con/_ereferral)");
         verifyNoInteractions(demographicDao);
     }
 
@@ -171,15 +170,7 @@ class ViewEReferralDetailControllerUnitTest {
         when(security.isAllowedAccessToPatientRecord(any(), eq(PATIENT))).thenReturn(allowed);
     }
 
-    private ViewEReferralDetailController details() {
-        CaseManagementManager programs = mock(CaseManagementManager.class);
-        when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
-        ViewEReferralDetailController action = newController(ViewEReferralDetailController.class, security,
-                new SmartFeatureAvailability(() -> "ON"), requestDao, mock(EReferralCommunicationDao.class),
-                mock(EReferralQuestionnaireResponseDao.class),
-                mock(io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao.class), demographicDao,
-                configDao, new io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService(), programs);
-        serviceRequestId = "FAKE-sr-1";
-        return action;
+    private void open() throws Exception {
+        pages.get("/ereferral/viewDetail", "serviceRequestId", "FAKE-sr-1");
     }
 }

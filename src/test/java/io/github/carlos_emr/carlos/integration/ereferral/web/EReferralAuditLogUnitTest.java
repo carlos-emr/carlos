@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -35,10 +34,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartAuditLog;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -57,10 +54,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Who may read the audit of eReferral and SMART applications, and what the page is given.
@@ -71,14 +65,16 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
 @Tag("unit")
 @Tag("ereferral")
 @Tag("security")
-class ViewEReferralAuditLogControllerUnitTest {
+class EReferralAuditLogUnitTest {
+
+    private static final String ADDRESS = "/admin/ereferral/viewAuditLog";
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final SmartAuditLogDao dao = mock(SmartAuditLogDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final LoggedInInfo administrator = new LoggedInInfo();
-    private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/admin/ereferral/viewAuditLog");
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final IntegrationPages pages = IntegrationPages.of(EReferralAuditLogController.class, security, dao, providers)
+            .as(administrator);
     private MockedStatic<LogAction> log;
 
     @BeforeEach
@@ -87,7 +83,6 @@ class ViewEReferralAuditLogControllerUnitTest {
         Provider provider = new Provider("999998", "FAKE-Admin", "provider", "", "", "Ada");
         administrator.setLoggedInProvider(provider);
         when(providers.getProviders(any())).thenReturn(List.of(provider));
-        request.getSession(true).setAttribute(administrator.LOGGED_IN_INFO_KEY, administrator);
         log = mockStatic(LogAction.class);
     }
 
@@ -102,30 +97,30 @@ class ViewEReferralAuditLogControllerUnitTest {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
         when(security.hasPrivilege(administrator, right, "r", null)).thenReturn(true);
 
-        assertThat(action("ON").execute(request, response, null, null)).isEqualTo("success");
+        pages.get(ADDRESS);
+
+        assertThat(pages.page()).isEqualTo("integration/ereferral/auditLog");
     }
 
     @Test
-    void shouldRefuse_withoutEitherRight() {
+    void shouldRefuse_withoutEitherRight() throws Exception {
         when(security.hasPrivilege(administrator, "_admin.ereferral", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action("ON"), "execute", security, request)).isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_admin.ereferral)");
+        pages.get(ADDRESS);
+
+        assertThat(pages.refusal()).startsWith("missing required sec object (_admin.ereferral");
         verifyNoInteractions(dao);
     }
 
     @Test
     void shouldNotExist_outsideOntario() throws Exception {
-        assertThat(action("BC").execute(request, response, null, null)).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(pages.in("BC").get(ADDRESS).getStatus()).isEqualTo(404);
         verifyNoInteractions(dao);
     }
 
     @Test
     void shouldAnswerGetOnly_forTheList() throws Exception {
-        request.setMethod("POST");
-        DeclaredMethods.refuse(action("ON"), "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
+        assertThat(pages.post(ADDRESS).getStatus()).isEqualTo(405);
         verifyNoInteractions(dao);
     }
 
@@ -135,19 +130,18 @@ class ViewEReferralAuditLogControllerUnitTest {
         known.setClientId("FAKE-client");
         known.setErrorCategory("ACCESS_DENIED");
         when(dao.findNewestFirst(eq(7), isNull(), anyInt())).thenReturn(List.of(known, row(11, "FAKE-gone", 7), row(10, null, 7)));
-        ViewEReferralAuditLogController action = action("ON");
 
-        assertThat(action.execute(request, response, " 7 ", null)).isEqualTo("success");
+        pages.get(ADDRESS, "demographicNo", " 7 ");
 
-        assertThat(request.getAttribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).containsExactly(
+        assertThat(pages.attribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).containsExactly(
                 new EReferralAuditEntryDto("2026-12-24 07:05:09", "FAKE-Admin, Ada (999998)", 7, "FAKE-client",
                         "FHIR_READ:Patient", "DENIED", "ACCESS_DENIED", "corr"),
                 new EReferralAuditEntryDto("2026-12-24 07:05:09", "FAKE-gone", 7, null,
                         "FHIR_READ:Patient", "DENIED", null, "corr"),
                 new EReferralAuditEntryDto("2026-12-24 07:05:09", null, 7, null,
                         "FHIR_READ:Patient", "DENIED", null, "corr"));
-        assertThat(request.getAttribute("auditNextAfter")).isNull();
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(pages.attribute("auditNextAfter")).isNull();
+        assertThat(pages.response().getHeader("Cache-Control")).isEqualTo("no-store");
         log.verify(() -> LogAction.addLog(administrator, LogConst.READ, "ereferral", "auditLog", "7", null));
     }
 
@@ -155,37 +149,30 @@ class ViewEReferralAuditLogControllerUnitTest {
     void shouldLeadToTheNextPage_whenThereIsMore() throws Exception {
         when(dao.findNewestFirst(isNull(), eq(200L), anyInt())).thenAnswer(call -> LongStream.range(0, call.getArgument(2, Integer.class))
                 .mapToObj(place -> row(199 - place, "999998", 7)).toList());
-        ViewEReferralAuditLogController action = action("ON");
 
-        assertThat(action.execute(request, response, null, "200")).isEqualTo("success");
+        pages.get(ADDRESS, "after", "200");
 
-        assertThat(request.getAttribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).hasSize(50);
-        assertThat(request.getAttribute("auditNextAfter")).as("the last row on this page").isEqualTo(150L);
-        assertThat(request.getAttribute("auditContinued")).isEqualTo(true);
+        assertThat(pages.attribute("auditEntries")).asInstanceOf(list(EReferralAuditEntryDto.class)).hasSize(50);
+        assertThat(pages.attribute("auditNextAfter")).as("the last row on this page").isEqualTo(150L);
+        assertThat(pages.attribute("auditContinued")).isEqualTo(true);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"FAKE-DOE", "0", "-7", "7 8", "99999999999", "2147483648"})
     void shouldAskForANumber_insteadOfListingEverybody(String entered) throws Exception {
-        ViewEReferralAuditLogController action = action("ON");
+        pages.get(ADDRESS, "demographicNo", entered);
 
-        assertThat(action.execute(request, response, entered, null)).isEqualTo("success");
-
-        assertThat(request.getAttribute("auditFilterInvalid")).isEqualTo(true);
-        assertThat(request.getAttribute("auditDemographicNo")).isEqualTo(entered);
+        assertThat(pages.page()).isEqualTo("integration/ereferral/auditLog");
+        assertThat(pages.attribute("auditFilterInvalid")).isEqualTo(true);
+        assertThat(pages.attribute("auditDemographicNo")).isEqualTo(entered);
         verifyNoInteractions(dao);
     }
 
-    @Test
-    void shouldRefuseThePage_whenItsPlaceIsNoNumber() throws Exception {
-        ViewEReferralAuditLogController action = action("ON");
-
-        assertThat(action.execute(request, response, null, "first")).isEqualTo("none");
-        assertThat(response.getStatus()).isEqualTo(400);
-    }
-
-    private ViewEReferralAuditLogController action(String region) {
-        return new ViewEReferralAuditLogController(security, new SmartFeatureAvailability(() -> region), providerOf(dao), providers);
+    @ParameterizedTest
+    @ValueSource(strings = {"first", "0", "-3"})
+    void shouldRefuseThePage_whenItsPlaceIsNoNumber(String place) throws Exception {
+        assertThat(pages.get(ADDRESS, "after", place).getStatus()).isEqualTo(400);
+        verifyNoInteractions(dao);
     }
 
     private static SmartAuditLog row(long id, String providerNo, Integer demographicNo) {

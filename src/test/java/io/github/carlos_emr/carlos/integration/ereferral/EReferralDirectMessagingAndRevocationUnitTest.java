@@ -22,9 +22,11 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController;
+import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -38,7 +40,9 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -51,7 +55,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
-import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralConfigDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
@@ -73,12 +76,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralAppoin
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport;
 import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
-import io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
-import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
@@ -86,7 +84,6 @@ import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -151,8 +148,6 @@ import org.openpdf.text.pdf.parser.PdfTextExtractor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * Clean-room unit tests for Ontario eReferral–eConsult FHIR R4 Direct Messaging
@@ -309,13 +304,13 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         }).when(qrDao).merge(any(EReferralQuestionnaireResponse.class));
 
         securityInfoManager = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
-        when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_demographic"),
-                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("1001")))
+        when(securityInfoManager.hasPrivilege(any(), eq("_demographic"),
+                eq("r"), eq("1001")))
                 .thenReturn(true);
-        when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_ereferral"),
-                org.mockito.ArgumentMatchers.eq("w"), org.mockito.ArgumentMatchers.eq("1001")))
+        when(securityInfoManager.hasPrivilege(any(), eq("_ereferral"),
+                eq("w"), eq("1001")))
                 .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(1001)))
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001)))
                 .thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
@@ -497,8 +492,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
                 buildFakeServiceRequest("fake-sr", "eReferral"), buildFakePatient("2002"), List.of());
         revoke.getEntry().removeIf(entry -> entry.getResource() instanceof ServiceRequest);
+        String message = EReferralMessageBundleBuilder.encode(revoke);
         assertThatThrownBy(() -> messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(revoke), "fake-client", "999998", 1001, "corr-revoke"))
+                message, "fake-client", "999998", 1001, "corr-revoke"))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex ->
                         assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH"));
         assertThat(requestStore.get("fake-sr").isRevoked()).isFalse();
@@ -532,8 +528,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
     private void assertChildRejected(Bundle bundle, String category) {
         addReferralForPatient("1001");
+        String message = EReferralMessageBundleBuilder.encode(bundle);
         assertThatThrownBy(() -> messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(bundle), "fake-client", "999998", 1001, "corr-child"))
+                message, "fake-client", "999998", 1001, "corr-child"))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
                     assertThat(ex.getHttpStatus()).isEqualTo(422);
                     assertThat(ex.getErrorCategory()).isEqualTo(category);
@@ -837,7 +834,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 "grant", "client", "999998", 1, 1001, null, null, "user/Task.u", null, "NATIVE_MFA");
         var initial = messagingService.processInboundMessage(completion, clinician, "corr-initial");
         assertThat(initial.idempotentReplay()).isFalse();
-        org.mockito.Mockito.clearInvocations(requestDao, messageLogDao);
+        clearInvocations(requestDao, messageLogDao);
         var retry = messagingService.processInboundMessage(completion, clinician, "corr-retry");
         assertThat(retry.idempotentReplay()).isTrue();
         for (var result : List.of(initial, retry)) {
@@ -985,8 +982,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         EReferralRequest request = acceptCorrectionWithCard();
         EReferralMessageLog notification = stageReconciliation(request);
         chart.setHin("2223334444");
+        var settings = configDao.findSingleton().orElseThrow();
+        String messageId = notification.getMessageHeaderId();
         assertThatThrownBy(() -> messagingService.verifiedReconciliationSubject(
-                request, configDao.findSingleton().orElseThrow(), notification.getMessageHeaderId()))
+                request, settings, messageId))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class,
                         ex -> assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_HCN_MISMATCH"));
     }
@@ -1001,8 +1000,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(request.getReconciliationHcn()).isNull();
         approvePending(request);
         EReferralMessageLog notification = stageReconciliation(request);
+        var settings = configDao.findSingleton().orElseThrow();
+        String messageId = notification.getMessageHeaderId();
         assertThatThrownBy(() -> messagingService.verifiedReconciliationSubject(
-                request, configDao.findSingleton().orElseThrow(), notification.getMessageHeaderId()))
+                request, settings, messageId))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class,
                         ex -> assertThat(ex.getErrorCategory()).isEqualTo("MISSING_ONTARIO_HCN"));
     }
@@ -1024,8 +1025,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         EReferralMessageLog older = new EReferralMessageLog();
         older.setOutcome(EReferralMessageLog.OUTCOME_CANCELLED);
         msgLogStore.put("mh-rec-older", older);
+        var settings = configDao.findSingleton().orElseThrow();
         assertThatThrownBy(() -> messagingService.verifiedReconciliationSubject(
-                request, configDao.findSingleton().orElseThrow(), "mh-rec-older"))
+                request, settings, "mh-rec-older"))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class,
                         ex -> assertThat(ex.getErrorCategory()).isEqualTo("RECONCILIATION_SUPERSEDED"));
     }
@@ -1214,7 +1216,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     void shouldRetireQueuedReconciliation_whenReferralCloses(String event) {
         EReferralRequest request = acceptCorrectionWithCard();
         stageReconciliation(request);
-        org.mockito.Mockito.clearInvocations(messageLogDao);
+        clearInvocations(messageLogDao);
         if ("Order".equals(event)) {
             updateServiceRequest(ServiceRequest.ServiceRequestStatus.COMPLETED);
         } else {
@@ -1499,9 +1501,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         other.setDemographicNo(2002);
         other.setHcType(issuer);
         other.setHin(legacyHin);
-        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), org.mockito.ArgumentMatchers.eq("2002")))
+        when(securityInfoManager.hasPrivilege(any(), anyString(), anyString(), eq("2002")))
                 .thenReturn(true);
-        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), org.mockito.ArgumentMatchers.eq(2002)))
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(2002)))
                 .thenReturn(true);
         when(demographics.findOntarioHealthCardCandidates(CANARY_HIN)).thenReturn(List.of(chart, other));
         // A card version can change on renewal. It must never select one of two charts.
@@ -1755,8 +1757,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 event, "mh-update", "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
                 sr, includePatient ? buildFakePatient("1001") : null, List.of());
 
+        String message = EReferralMessageBundleBuilder.encode(update);
         assertThatThrownBy(() -> messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(update), "fake-client", "999998", 1001, "corr-update"))
+                message, "fake-client", "999998", 1001, "corr-update"))
                 .isInstanceOfSatisfying(EReferralMessageValidationException.class, ex -> {
                     assertThat(ex.getHttpStatus()).isEqualTo(422);
                     assertThat(ex.getErrorCategory()).isEqualTo("PATIENT_SUBJECT_MISMATCH");
@@ -2118,8 +2121,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         mh.setId("mh-bad-appt");
         mh.setEvent(new Coding(EReferralEventCode.EVENT_CODE_SYSTEM, "notify-add-appointment", "Appt"));
         badAppt.addEntry().setResource(mh);
+        String message = EReferralMessageBundleBuilder.encode(badAppt);
         assertThatThrownBy(() -> messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(badAppt), "fake-client", "999998", 1001, "corr-appt"))
+                message, "fake-client", "999998", 1001, "corr-appt"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .hasMessageContaining("Appointment");
 
@@ -2177,8 +2181,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
                 buildFakeServiceRequest("fake-sr-2002", "eReferral"),
                 buildFakePatient("2002", OTHER_PATIENT_HIN), List.of());
+        String otherPatient = EReferralMessageBundleBuilder.encode(addPat2002);
         assertThatThrownBy(() -> messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(addPat2002), pat1001Principal, "corr-b3-cross"))
+                otherPatient, pat1001Principal, "corr-b3-cross"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
@@ -2186,8 +2191,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
                 "g-user-1", "client-1", "999998", 1, null, null, null,
                 "user/Bundle.c user/ServiceRequest.crus", null, "NATIVE_MFA");
+        String otherPatientAgain = EReferralMessageBundleBuilder.encode(addPat2002);
         assertThatThrownBy(() -> messagingService.processInboundMessage(
-                EReferralMessageBundleBuilder.encode(addPat2002), userPrincipal, "corr-b3-3903"))
+                otherPatientAgain, userPrincipal, "corr-b3-3903"))
                 .isInstanceOf(EReferralMessageValidationException.class)
                 .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
 
@@ -2240,8 +2246,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 srId, appt);
 
         for (Bundle forbidden : List.of(reAdd, dataCorr, routing, taskUpd, addAppt)) {
+            String message = EReferralMessageBundleBuilder.encode(forbidden);
             assertThatThrownBy(() -> messagingService.processInboundMessage(
-                    EReferralMessageBundleBuilder.encode(forbidden), pat1001Principal, "corr-immut-409"))
+                    message, pat1001Principal, "corr-immut-409"))
                     .isInstanceOf(EReferralMessageValidationException.class)
                     .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus())
                             .isEqualTo(409));
@@ -2419,11 +2426,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     }
 
     private MockHttpServletRequest showDetail(String srId) throws Exception {
-        var action = newController(ViewEReferralDetailController.class,
-                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
-                new SdcQuestionnaireService(), programsWithEveryPatient());
-        return show(action, "/ereferral/viewDetail", srId);
+        return show(IntegrationPages.of(EReferralController.class, securityInfoManager, requestDao, communicationDao, qrDao,
+                messageLogDao, mock(DemographicDao.class), configDao, new SdcQuestionnaireService(),
+                programsWithEveryPatient()), "/ereferral/viewDetail", srId);
     }
 
     private MockHttpServletRequest showWorkqueue() throws Exception {
@@ -2433,42 +2438,27 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(access.hasPrivilegeOrThrow(any(), any(), any())).thenReturn(true);
         when(access.isAllowedAccessToPatientRecord(any())).thenReturn(true);
         when(securityInfoManager.readOnlySnapshot(any(), any())).thenReturn(access);
-        return show(new ViewEReferralWorkqueueController(
-                securityInfoManager, onAvailability, providerOf(requestDao), providerOf(communicationDao),
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), programsWithEveryPatient()),
-                "/ereferral/viewWorkqueue", null);
+        return show(IntegrationPages.of(EReferralWorkqueueController.class, securityInfoManager, requestDao, communicationDao,
+                mock(DemographicDao.class), programsWithEveryPatient()), "/ereferral/viewWorkqueue", null);
     }
 
     private void convert(String srId) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("w"), eq("1001"))).thenReturn(true);
-        var action = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
-                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock)), programsWithEveryPatient());
-        assertThat(run(action, request("POST", "/ereferral/convertToReferral", srId))).isEqualTo("none");
+        assertThat(conversions(new EReferralWorkflowService(requestDao, configDao, messageLogDao, mock(SmartAuditService.class), fixedClock))
+                .post("/ereferral/convertToReferral", "serviceRequestId", srId).getStatus()).isEqualTo(302);
     }
 
-    private MockHttpServletRequest show(PageSupport action, String path, String srId) throws Exception {
+    private MockHttpServletRequest show(IntegrationPages pages, String path, String srId) throws Exception {
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), isNull())).thenReturn(true);
         when(securityInfoManager.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
-        MockHttpServletRequest request = request("GET", path, srId);
-        assertThat(run(action, request)).isEqualTo("success");
-        return request;
+        assertThat(pages.get(path, "serviceRequestId", srId).getStatus()).isEqualTo(200);
+        return pages.request();
     }
 
-    /** A request that names a referral, or none. */
-    private static MockHttpServletRequest request(String method, String path, String srId) {
-        MockHttpServletRequest request = new MockHttpServletRequest(method, path);
-        if (srId != null) {
-            request.setParameter("serviceRequestId", srId);
-        }
-        return request;
-    }
-
-    private static String run(PageSupport action, MockHttpServletRequest request) throws Exception {
-        LoggedInInfo clinician = new LoggedInInfo();
-        clinician.setLoggedInProvider(new Provider("999998"));
-        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        return PageRequests.call(action, "execute", request, new MockHttpServletResponse());
+    private IntegrationPages conversions(EReferralWorkflowService workflow) {
+        return IntegrationPages.of(EReferralWorkflowController.class, securityInfoManager, requestDao, workflow,
+                programsWithEveryPatient());
     }
 
     private static String jsp(String name) throws Exception {
@@ -2611,7 +2601,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
 
         MockHttpServletResponse response = convert("fake-sr-consult", 1);
 
-        assertThat(response.getStatus()).isEqualTo(303);
+        assertThat(response.getStatus()).isEqualTo(302);
         assertThat(msgLogStore).hasSize(1);
         Task sent = (Task) deliver(msgLogStore.values().iterator().next()).getEntry().get(1).getResource();
         assertThat(sent.getExtension()).singleElement().satisfies(mark -> {
@@ -2777,11 +2767,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private MockHttpServletResponse convert(String srId, int convertedRows) throws Exception {
         when(requestDao.convertToReferralIfActive(anyString(), any(), any())).thenReturn(convertedRows);
         configDao.findSingleton().orElseThrow().setPccgEndpointUrl(PARTNER_ADDRESS);
-        var action = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
-                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock)), programsWithEveryPatient());
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, request("POST", "/ereferral/convertToReferral", srId), response);
-        return response;
+        allowEverything();
+        return conversions(new EReferralWorkflowService(requestDao, configDao, messageLogDao, mock(SmartAuditService.class), fixedClock))
+                .post("/ereferral/convertToReferral", "serviceRequestId", srId);
     }
 
     /** Hands a queued message to the delivery handler and returns what would go to the partner. */
@@ -2796,25 +2784,18 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenReturn(
                 new EReferralOutboundTransport.DeliveryResult(true, 200, "mh", "corr", null, null, false));
         new EReferralOutboundRetryDeliveryHandler(transport, configDao, requestDao, communicationDao,
-                org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class))
+                mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService.class))
                 .attemptRedelivery(queued);
         ArgumentCaptor<Bundle> sent = ArgumentCaptor.forClass(Bundle.class);
         verify(transport).redeliverViaDirectPartnerWithoutLogging(any(), any(), sent.capture(), any());
         return sent.getValue();
     }
 
-    private String run(PageSupport action, MockHttpServletRequest request, MockHttpServletResponse response)
-            throws Exception {
+    private void allowEverything() {
         for (String privilege : List.of("r", "w")) {
-            when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
-                    org.mockito.ArgumentMatchers.isNull())).thenReturn(true);
-            when(securityInfoManager.hasPrivilege(any(), anyString(), org.mockito.ArgumentMatchers.eq(privilege),
-                    org.mockito.ArgumentMatchers.eq("1001"))).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(any(), anyString(), eq(privilege), isNull())).thenReturn(true);
+            when(securityInfoManager.hasPrivilege(any(), anyString(), eq(privilege), eq("1001"))).thenReturn(true);
         }
-        LoggedInInfo clinician = new LoggedInInfo();
-        clinician.setLoggedInProvider(new Provider("999998"));
-        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
-        return PageRequests.call(action, "execute", request, response);
     }
 
     private static String readPage(String name) throws Exception {
@@ -3056,25 +3037,20 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         return programs;
     }
 
-    /** The text a clinician reads on the details page and in each of the two PDFs. */
+    /** The text a clinician reads on the details page and in the PDF. */
     private List<String> readCopies(String srId, ConsultationRequestDao consultations, Path directory)
             throws Exception {
-        var packet = newController(PrintEReferralPacketController.class, securityInfoManager, onAvailability, requestDao, qrDao,
-                new SdcQuestionnaireService(), new EReferralPdfComposer(), consultations, communicationDao, mock(DemographicDao.class), programsWithEveryPatient());
-        var summary = newController(EReferralPdfDownloadController.class, onAvailability, requestDao, qrDao,
-                new SdcQuestionnaireService(), new EReferralPdfComposer(), securityInfoManager, consultations, communicationDao, mock(DemographicDao.class), programsWithEveryPatient());
-        return List.of(readDetailPage(srId, consultations, directory), readPdf(packet, srId),
-                readPdf(summary, srId));
+        return List.of(readDetailPage(srId, consultations, directory), readPdf(srId, consultations));
     }
 
     private String readDetailPage(String srId, ConsultationRequestDao consultations, Path directory)
             throws Exception {
-        var action = newController(ViewEReferralDetailController.class,
-                securityInfoManager, onAvailability, requestDao, communicationDao, qrDao, messageLogDao,
-                mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class), configDao,
+        allowEverything();
+        IntegrationPages details = IntegrationPages.of(EReferralController.class, securityInfoManager, requestDao,
+                communicationDao, qrDao, messageLogDao, mock(DemographicDao.class), configDao,
                 new SdcQuestionnaireService(), consultations, programsWithEveryPatient());
-        MockHttpServletRequest shown = request("GET", "/ereferral/viewDetail", srId);
-        assertThat(run(action, shown, new MockHttpServletResponse())).isEqualTo("success");
+        assertThat(details.get("/ereferral/viewDetail", "serviceRequestId", srId).getStatus()).isEqualTo(200);
+        MockHttpServletRequest shown = details.request();
         String page = "/WEB-INF/jsp/integration/ereferral/detail.jsp";
         try (var server = JspRenderServer.builder(directory).jsp(page).start()) {
             return server.render(page, request -> shown.getAttributeNames().asIterator()
@@ -3083,9 +3059,12 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         }
     }
 
-    private String readPdf(PageSupport action, String srId) throws Exception {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        run(action, request("GET", "/ereferral/printPacket", srId), response);
+    private String readPdf(String srId, ConsultationRequestDao consultations) throws Exception {
+        allowEverything();
+        MockHttpServletResponse response = IntegrationPages.of(EReferralController.class, securityInfoManager, requestDao,
+                        qrDao, new SdcQuestionnaireService(), new EReferralPdfComposer(), consultations, communicationDao,
+                        mock(DemographicDao.class), programsWithEveryPatient())
+                .get("/ereferral/printPacket", "serviceRequestId", srId);
         StringBuilder text = new StringBuilder();
         try (PdfReader pdf = new PdfReader(response.getContentAsByteArray())) {
             for (int page = 1; page <= pdf.getNumberOfPages(); page++) {
@@ -3157,8 +3136,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         Appointment withoutId = appointment(null, Appointment.AppointmentStatus.BOOKED, MORNING);
 
         for (Appointment refused : List.of(withoutStatus, ofOtherReferral, withoutId)) {
+            var good = appointment("fake-appt-good", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK);
             assertThatThrownBy(() -> receiveAppointments(eventCode, "mh-refused",
-                    appointment("fake-appt-good", Appointment.AppointmentStatus.BOOKED, NEXT_WEEK), refused))
+                    good, refused))
                     .isInstanceOfSatisfying(EReferralMessageValidationException.class,
                             ex -> assertThat(ex.getHttpStatus()).isEqualTo(422));
         }
@@ -3490,14 +3470,12 @@ class EReferralDirectMessagingAndRevocationUnitTest {
                 buildFakeServiceRequest(srId, "eConsult"));
         requestStore.get(srId).setRevoked(true);
 
-        // Closed chart on a revoked referral must throw SecurityException (403) before 409 revoked check.
+        // Closed chart on a revoked referral must be refused (403) before the 409 revoked check.
+        allowEverything();
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
-        var closedAction = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
-                providerOf(new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralWorkflowService(requestDao, configDao, messageLogDao, org.mockito.Mockito.mock(io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService.class), fixedClock)), programsWithEveryPatient());
-        org.assertj.core.api.Assertions.assertThatThrownBy(
-                        () -> run(closedAction, request("POST", "/ereferral/convertToReferral", srId)))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic/_con)");
+        IntegrationPages closed = conversions(new EReferralWorkflowService(requestDao, configDao, messageLogDao, mock(SmartAuditService.class), fixedClock));
+        closed.post("/ereferral/convertToReferral", "serviceRequestId", srId);
+        assertThat(closed.refusal()).isEqualTo("missing required sec object (_demographic)");
 
         // Active referral conversion runs convertToReferralIfActive + messageLog persist inside one TX.
         when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
@@ -3516,11 +3494,9 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         transaction.setTransactionManager(txManager);
         transaction.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
         factory.addAdvice(transaction);
-        var okAction = new ConvertEConsultToReferralController(securityInfoManager, onAvailability, providerOf(requestDao),
-                providerOf((EReferralWorkflowService) factory.getProxy()), programsWithEveryPatient());
-        assertThat(run(okAction, request("POST", "/ereferral/convertToReferral", srId)))
-                .isEqualTo("none");
-        var order = org.mockito.Mockito.inOrder(txManager, requestDao, messageLogDao);
+        assertThat(conversions((EReferralWorkflowService) factory.getProxy())
+                .post("/ereferral/convertToReferral", "serviceRequestId", srId).getStatus()).isEqualTo(302);
+        var order = inOrder(txManager, requestDao, messageLogDao);
         order.verify(txManager).getTransaction(any());
         order.verify(requestDao).convertToReferralIfActive(eq(srId), any(), any());
         order.verify(messageLogDao).persist(any(EReferralMessageLog.class));

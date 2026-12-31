@@ -500,6 +500,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/ereferral/sendmessage",
             "/ereferral/revokerequest",
             "/ereferral/reconcilecorrection",
+            "/ereferral/decideoncorrection",
             "/ereferral/converttoreferral",
             "/admin/ereferral/savesettings",
             "/admin/ereferral/requeuemessage",

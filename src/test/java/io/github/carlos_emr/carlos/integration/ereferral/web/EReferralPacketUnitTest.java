@@ -35,31 +35,27 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
-import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPacketComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
 import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
-import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.api.Test;
 import org.openpdf.text.pdf.PdfReader;
 import org.openpdf.text.pdf.parser.PdfTextExtractor;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The two addresses that give an eReferral as a PDF: what the PDF holds.
@@ -68,19 +64,14 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  */
 @DisplayName("eReferral PDF actions")
 @Tag("ereferral")
-class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
+class EReferralPacketUnitTest extends CarlosUnitTestBase {
 
     private static final String REFERRAL = "FAKE-sr-1";
     private static final int PATIENT = 1001;
 
-    enum Pdf {
-        PACKET, SUMMARY
-    }
-
     private SecurityInfoManager security;
     private final EReferralRequest referral = new EReferralRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
 
     @BeforeEach
     void setUpReferral() {
@@ -90,8 +81,6 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         CaseManagementManager programs = createAndRegisterMock(CaseManagementManager.class);
         when(programs.isClientInProgramDomain(anyString(), anyString())).thenReturn(true);
-        SmartFeatureAvailability availability = createAndRegisterMock(SmartFeatureAvailability.class);
-        when(availability.isOntarioBillingRegion()).thenReturn(true);
         referral.setId(1L);
         referral.setFhirServiceRequestId(REFERRAL);
         referral.setDemographicNo(PATIENT);
@@ -106,32 +95,25 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         createAndRegisterMock(ConsultationRequestDao.class);
         registerMock(SdcQuestionnaireService.class, new SdcQuestionnaireService());
         registerMock(EReferralPdfComposer.class, new EReferralPdfComposer());
-
-        LoggedInInfo clinician = new LoggedInInfo();
-        clinician.setLoggedInProvider(new Provider("999998"));
-        request = new MockHttpServletRequest("GET", "/carlos/ereferral/printPacket");
-        request.getSession(true).setAttribute(clinician.LOGGED_IN_INFO_KEY, clinician);
     }
 
-    @ParameterizedTest
-    @EnumSource
+    @Test
     @DisplayName("should list no documents that wait for Ocean, which can belong to another referral")
-    void shouldListNoOceanDocuments_whenPatientHasSomeWaiting(Pdf pdf) throws Exception {
+    void shouldListNoOceanDocuments_whenPatientHasSomeWaiting() throws Exception {
         EReferAttachment ofAnotherReferral = new EReferAttachment(PATIENT);
         ofAnotherReferral.setAttachments(List.of(new EReferAttachmentData(ofAnotherReferral, 54321, "D")));
         EReferAttachmentDao batchDao = mock(EReferAttachmentDao.class);
         when(batchDao.getRecentByDemographic(any(), any())).thenReturn(ofAnotherReferral);
         registerMock(EReferAttachmentDao.class, batchDao);
 
-        open(pdf, REFERRAL);
+        open();
 
         assertThat(text()).contains(REFERRAL).doesNotContain("54321", "Attachment");
     }
 
-    @ParameterizedTest
-    @EnumSource
+    @Test
     @DisplayName("should catch malformed QuestionnaireResponse parser exceptions without leaking form PHI into logs")
-    void shouldHandleMalformedQuestionnaireResponseSafely_withoutLeakingPhiToLogs(Pdf pdf) throws Exception {
+    void shouldHandleMalformedQuestionnaireResponseSafely_withoutLeakingPhiToLogs() throws Exception {
         io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse badForm =
                 new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
         badForm.setId(99L);
@@ -140,11 +122,9 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         when(qrDao.findByEReferralRequestId(1L)).thenReturn(List.of(badForm));
         registerMock(EReferralQuestionnaireResponseDao.class, qrDao);
 
-        Class<?> loggerClass = pdf == Pdf.PACKET
-                ? PrintEReferralPacketController.class : EReferralPdfDownloadController.class;
         try (io.github.carlos_emr.carlos.test.logging.LogCapture log =
-                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(loggerClass)) {
-            open(pdf, REFERRAL);
+                     io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(EReferralPacketComposer.class)) {
+            open();
 
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getContentAsByteArray()).as("no incomplete PDF").isEmpty();
@@ -153,14 +133,9 @@ class EReferralPdfActionsUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    private void open(Pdf pdf, String serviceRequestId) throws Exception {
-        if (pdf == Pdf.PACKET) {
-            var action = newController(PrintEReferralPacketController.class);
-            assertThat(action.execute(request, response, serviceRequestId)).isEqualTo("none");
-        } else {
-            var action = newController(EReferralPdfDownloadController.class);
-            assertThat(action.execute(request, response, serviceRequestId)).isEqualTo("none");
-        }
+    private void open() throws Exception {
+        response = IntegrationPages.of(EReferralController.class, security)
+                .get("/ereferral/printPacket", "serviceRequestId", REFERRAL);
     }
 
     private String text() throws Exception {

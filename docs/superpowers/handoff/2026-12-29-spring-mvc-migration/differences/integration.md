@@ -94,6 +94,16 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   key is 404. A key that was withdrawn before still gets the confirmation, so a double click does no harm. Tests: `SmartAdminControllerUnitTest`, `SmartAdminServiceIntegrationTest`.
 - integration-23 Settings (`/admin/smart/saveConfig`). Before: nothing on the page said that they were saved. Now: "Your change was saved." Test: `SmartAdminControllerUnitTest`.
 
+## eReferral and eConsult
+
+- integration-31 Decision about a correction that waits beside the referral. Before: "use the correction" and "keep the values" were `/ereferral/reconcileCorrection` with `decision`. Now: they post to `/ereferral/decideOnCorrection`; the old
+  address only ends the review of a correction that has replaced the values already, and answers 400 with `decision`. The decision and its audit entry are stored together (before: the entry in a transaction of its own, afterwards). Tests:
+  `EReferralWorkflowActionUnitTest`, `EReferralMessageExchangeIntegrationTest`.
+- integration-32 Refusals in the access log. Before: only the pages, the PDF and a message wrote an entry when the chart of the patient is closed to the user. Now: revoking, converting and the decision about a correction do so as well. Who
+  may do what is as before. Tests: `EReferralAccessAuditUnitTest`, `EReferralDirectMessagingAndRevocationUnitTest`.
+- integration-33 Outside Ontario. Before: 403 without the right, with an entry in the access log, else 404. Now: 404 for everybody and no entry. Tests: `EReferralSettingsUnitTest`, `EReferralAuditLogUnitTest`, `EReferralWorkflowActionUnitTest`.
+- integration-34 Settings (`/admin/ereferral/viewSettings`). Before: a number of retries that cannot be read became 5. Now: 400, and nothing is saved. Test: `EReferralSettingsUnitTest`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.
@@ -117,3 +127,4 @@ For good (rule 13). #7034 with its comments, the comments of #2250 and the list 
 | `/admin/smart/revokeGrants` without `scope` | answered 400 | each choice has an address of its own | `/admin/smart/revokeGrantsAll` and three more |
 | `/admin/smart/rotateKey` with `actionMode=deactivate` | ended a signing key, and left the server without one when it was in use | no page sends it | `/admin/smart/withdrawKey`, which makes a new key then |
 | `/admin/smart/saveClient` with `actionMode=toggle` or `enabled` | switched an application on or off | no page sends it | `/admin/smart/setClientEnabled` |
+| `/ereferral/downloadPdf` | a PDF of the referral with fewer parts than the packet | no page links to it | `/ereferral/printPacket` |

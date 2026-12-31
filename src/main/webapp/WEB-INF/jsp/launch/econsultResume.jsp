@@ -28,7 +28,7 @@
   clinician signed in without MFA (econsultErrorCategory says why, econsultMissingItems names what the
   chart, the user's own record or the server's settings lack). It names the patient. Its script notes
   the launch in the window before the window leaves for ONE ID.
-  EConsultResumeController (/econsult/resume, where ONE ID returns the window) shows it with the status
+  EConsultLaunchController (/econsult/resume, where ONE ID returns the window) shows it with the status
   CONNECTED and no patient: the script then sends the window back to its own patient's launch.
   @since 2026-12-21
 --%>

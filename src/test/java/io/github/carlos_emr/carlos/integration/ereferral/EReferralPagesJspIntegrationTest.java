@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral;
 
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import static org.assertj.core.api.Assertions.assertThat;
 

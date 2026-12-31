@@ -43,8 +43,10 @@ final class EReferralAccessAudit {
     static final String WORKQUEUE = "workqueue";
     static final String DETAILS = "details";
     static final String PDF_PACKET = "pdf packet";
-    static final String PDF_SUMMARY = "pdf summary";
     static final String MESSAGE = "message";
+    static final String REVOCATION = "revocation";
+    static final String CONVERSION = "conversion to a referral";
+    static final String CORRECTION = "correction";
 
     /** The size of the column; a longer value would lose the entry. */
     private static final int MAX_CONTENT_ID = 80;
