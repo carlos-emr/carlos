@@ -58,6 +58,7 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutati
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmDigestCalculator;
 import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmReportDigests;
+import io.github.carlos_emr.carlos.integration.hrm.web.HrmAttachmentService;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController;
 import io.github.carlos_emr.carlos.integration.hrm.web.HrmReportListForm;
@@ -237,13 +238,10 @@ class HrmOscar19HistoricalCompatibilityUnitTest extends CarlosUnitTestBase {
         assertThat(listJson.path("data").get(0).path("category").asText()).isEqualTo("CTCHEST:FAKE-Imaging");
 
         // 2. Duplicate-hash binary download succeeds deterministically with nosniff + inline PDF
-        MockHttpServletRequest dlReq = new MockHttpServletRequest("GET", "/hospitalReportManager/HRMDownloadFile");
-        dlReq.getSession(true).setAttribute(LoggedInInfo.class.getName() + ".LOGGED_IN_INFO_KEY", loggedInInfo);
-        dlReq.setParameter("hash", pdfDigest.fullReportMd5());
-        dlReq.setParameter("disposition", "inline");
         MockHttpServletResponse dlResp = new MockHttpServletResponse();
 
-        new HrmBinaryDownloadController(sec, docDao, toDemoDao).execute(dlReq, dlResp);
+        new HrmBinaryDownloadController(new HrmAttachmentService(docDao, toDemoDao, sec))
+                .send(null, pdfDigest.fullReportMd5(), "inline", loggedInInfo, dlResp);
         assertThat(dlResp.getStatus()).isEqualTo(200);
         assertThat(dlResp.getContentType()).isEqualTo("application/pdf");
         assertThat(dlResp.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
