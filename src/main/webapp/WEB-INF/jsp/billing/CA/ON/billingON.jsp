@@ -377,7 +377,7 @@
             var d = elementName;
             t0 = escape("document.forms[0].elements[\'" + d + "\'].value");
             t1 = escape("document.forms[0].elements[\'" + name2 + "\'].value");
-            awnd = rs('att', (billingContextPath + '/billing/CA/ON/ViewSearchRefDoc?param=' + t0 + '&param2=' + t1 + '&keyword=' + document.forms[0].elements[name2].value), 1000, 800, 1);
+            awnd = rs('att', (billingContextPath + '/billing/CA/ON/ViewSearchRefDoc?param=' + t0 + '&param2=' + t1 + '&keyword=' + encodeURIComponent(document.forms[0].elements[name2].value)), 1000, 800, 1);
             //awnd.focus();
         }
 
