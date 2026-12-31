@@ -109,7 +109,7 @@ public class MeasurementTypeController {
                     messages.addNote("encounter.oscarMeasurements.AddMeasuringInstruction.successful", "!");
                 }
                 case EXISTS -> messages.addError("error.encounter.Measurements.duplicateTypeName");
-                case NO_SUCH_TYPE -> messages.addError("errors.invalid",
+                default -> messages.addError("errors.invalid",
                         "The display name " + form.typeDisplayName() + " (no matching measurement type found)");
             }
         }
