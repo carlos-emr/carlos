@@ -230,7 +230,6 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/admin/ForwardingRules", Set.of("operation")),
             // The colour window: a bare GET opens it, the value saves it (#7110).
             Map.entry("/setProviderColour", Set.of("colour")),
-            Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
             Map.entry("/encounter/EditSpecialists", Set.of("delete")),
             Map.entry("/encounter/EditInstitutions", Set.of("delete")),
             Map.entry("/encounter/EditDepartments", Set.of("delete")),

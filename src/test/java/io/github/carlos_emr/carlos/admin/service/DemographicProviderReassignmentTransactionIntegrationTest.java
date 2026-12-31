@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.admin.service;
 
+import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.Position;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DemographicExt;
@@ -69,8 +70,8 @@ class DemographicProviderReassignmentTransactionIntegrationTest extends CarlosTe
         var replacement=new Provider();replacement.setProviderNo("999997");when(providers.getProvider(user,"999997")).thenReturn(replacement);
         var targetValidator=mock(UserAdminTargetValidator.class);
         var service=new DemographicProviderReassignmentService(manager,providers,security,targetValidator);
-        assertThat(service.reassign(user,"UpdateMrp","999998","999997","A","Z")).isEqualTo(1);
-        assertThat(service.reassign(user,"UpdateResident","999998","999997","A","Z")).isEqualTo(1);
+        assertThat(service.reassign(user,Position.MRP,"999998","999997","A","Z")).isEqualTo(1);
+        assertThat(service.reassign(user,Position.RESIDENT,"999998","999997","A","Z")).isEqualTo(1);
         entityManager.flush();
         entityManager.clear();
         Demographic saved = patients.getDemographicById(id);

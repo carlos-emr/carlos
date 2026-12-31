@@ -1254,8 +1254,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
                     // MsgHandleMessagesControllerDeleteGuardUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
-                    // Update Demographic Provider: GET opens the form; ?update=... mutates and needs POST (#2863).
-                    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     // Manage eForm: GET serves exportEForm(); method=importEForm must be POST (#4531).
                     "io.github.carlos_emr.carlos.eform.actions.ManageEFormController",
                     // Clinical program editors (#4531): save/delete/remove require POST.
@@ -1556,7 +1554,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                     "io.github.carlos_emr.carlos.admin.web.RoleController",
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                    "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
                     "io.github.carlos_emr.carlos.casemgmt.web.ClientImageController",
@@ -1770,8 +1767,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.provider.web.PreferenceWindowsController",
                             new String[] {"_pref", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
-                            new String[] {"_admin.misc", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialistsController",
                             new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",

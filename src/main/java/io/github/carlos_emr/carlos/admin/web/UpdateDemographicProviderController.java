@@ -21,76 +21,92 @@
  */
 package io.github.carlos_emr.carlos.admin.web;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService;
+import io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService.Position;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Security gate for the Update Demographic Provider admin page.
- *
- * <p>Requires {@code _admin.misc} read privilege before forwarding to the JSP.
- * POST mutations additionally require write privilege and run in a scoped transaction.</p>
+ * Administration &gt; Update Patient Provider: gives the patients of one provider to another one, for a range of last
+ * names. The service also checks the right to change each of these patients.
  *
  * @since 2026-04-05
  */
-@PageController
-public class UpdateDemographicProviderController extends PageSupport {
+@Controller
+public class UpdateDemographicProviderController {
 
-    private final transient SecurityInfoManager securityInfoManager;
+    private static final String ADDRESS = "/admin/UpdateDemographicProvider";
 
-    private final transient io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments;
+    private final DemographicProviderReassignmentService reassignments;
+    private final ProviderManager2 providers;
 
-    public UpdateDemographicProviderController(SecurityInfoManager securityInfoManager,
-            io.github.carlos_emr.carlos.admin.service.DemographicProviderReassignmentService reassignments) {
-        this.securityInfoManager = securityInfoManager;
+    public UpdateDemographicProviderController(DemographicProviderReassignmentService reassignments,
+                                               ProviderManager2 providers) {
         this.reassignments = reassignments;
+        this.providers = providers;
     }
 
-    @GetOrPostMapping("/admin/UpdateDemographicProvider")
-    @RequiresPrivilege("_admin.misc")
-    @Outcome(view = "/WEB-INF/jsp/admin/updatedemographicprovider.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    /**
+     * One of the four forms of the page. An empty provider means "no provider".
+     *
+     * @param last_name_from the first letter of the range, {@code A} to {@code Z}
+     * @param last_name_to   its last letter
+     */
+    public record ReassignmentForm(String oldcust, String newcust, String last_name_from, String last_name_to) {
+    }
 
-        String operation = request.getParameter("update");
-        if (operation != null) {
-            if (!"POST".equals(request.getMethod())) {
-                response.setHeader("Allow", "POST");
-                response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED, "POST required");
-                return NONE;
-            }
-            // The blocking CSRFGuard filter validates all POSTs to this route.
-            if (!securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)) {
-                throw new SecurityException("missing required sec object (_admin.misc w)");
-            }
-            String suffix = switch (operation) {
-                case "UpdateResident" -> "2";
-                case "UpdateNurse" -> "1";
-                case "UpdateMidwife" -> "4";
-                case "UpdateMrp" -> "5";
-                default -> null;
-            };
-            if (suffix == null) {
-                response.sendError(400, "Unknown reassignment operation");
-                return NONE;
-            }
-            try {
-                int count = reassignments.reassign(loggedInInfo, operation,
-                        request.getParameter("oldcust" + suffix), request.getParameter("newcust" + suffix),
-                        request.getParameter("last_name_from"), request.getParameter("last_name_to"));
-                request.setAttribute("reassignedProviderCount", count);
-            } catch (IllegalArgumentException invalid) {
-                response.sendError(400, "Invalid provider or name range");
-                return NONE;
-            }
+    /** @param changed how many records the last change concerned */
+    @GetMapping(value = ADDRESS, params = "!update")
+    @RequiresPrivilege("_admin.misc")
+    public String show(@RequestParam(required = false) Integer changed, LoggedInInfo user, Model model) {
+        model.addAttribute("changed", changed);
+        model.addAttribute("providers", providers.getProviders(user, true));
+        return "admin/updatedemographicprovider";
+    }
+
+    @PostMapping("/admin/UpdateDemographicProviderMrp")
+    @RequiresPrivilege(value = "_admin.misc", level = SecurityInfoManager.WRITE)
+    public String reassignMrp(@ModelAttribute ReassignmentForm form, LoggedInInfo user) {
+        return reassign(Position.MRP, form, user);
+    }
+
+    @PostMapping("/admin/UpdateDemographicProviderNurse")
+    @RequiresPrivilege(value = "_admin.misc", level = SecurityInfoManager.WRITE)
+    public String reassignNurse(@ModelAttribute ReassignmentForm form, LoggedInInfo user) {
+        return reassign(Position.NURSE, form, user);
+    }
+
+    @PostMapping("/admin/UpdateDemographicProviderMidwife")
+    @RequiresPrivilege(value = "_admin.misc", level = SecurityInfoManager.WRITE)
+    public String reassignMidwife(@ModelAttribute ReassignmentForm form, LoggedInInfo user) {
+        return reassign(Position.MIDWIFE, form, user);
+    }
+
+    @PostMapping("/admin/UpdateDemographicProviderResident")
+    @RequiresPrivilege(value = "_admin.misc", level = SecurityInfoManager.WRITE)
+    public String reassignResident(@ModelAttribute ReassignmentForm form, LoggedInInfo user) {
+        return reassign(Position.RESIDENT, form, user);
+    }
+
+    private String reassign(Position position, ReassignmentForm form, LoggedInInfo user) {
+        try {
+            int changed = reassignments.reassign(user, position, form.oldcust(), form.newcust(), form.last_name_from(),
+                    form.last_name_to());
+            return "redirect:" + LocalAddress.of(ADDRESS).with("changed", changed);
+        } catch (IllegalArgumentException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid provider or name range");
         }
-        return SUCCESS;
     }
 }
