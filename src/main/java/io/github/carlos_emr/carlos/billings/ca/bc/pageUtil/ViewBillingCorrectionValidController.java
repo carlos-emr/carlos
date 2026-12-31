@@ -44,9 +44,6 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
 
     private static final Pattern ROW_STATE = Pattern.compile("[0-9a-f]{64}");
 
-    /** At most the ten digits of {@link Integer#MAX_VALUE}, the largest invoice number. */
-    private static final Pattern INVOICE_NUMBER = Pattern.compile("[0-9]{1,10}");
-
     private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
 
@@ -66,15 +63,14 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
      * class-level Javadoc for the exact privilege requirement.
      *
      * @return the Struts result string
-     * @throws Exception if the underlying Struts framework signals an error
      * @since 2026-04-13
      */
     @PostMapping("/billing/CA/BC/ViewBillingCorrectionValid")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/billing/CA/BC/billingCorrectionValid.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
+    public String execute(HttpServletRequest request, HttpServletResponse response) {
         String rowState = request.getParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE);
-        Integer invoice = invoiceNumber(request.getParameter("xml_billing_no"));
+        Integer invoice = BcCorrectionStaging.invoiceNumber(request.getParameter("xml_billing_no"));
         if (invoice == null || rowState == null || !ROW_STATE.matcher(rowState).matches()) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return NONE;
@@ -83,21 +79,5 @@ public final class ViewBillingCorrectionValidController extends PageSupport {
                 submitService, invoice);
         request.setAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
         return SUCCESS;
-    }
-
-    /**
-     * Reads an invoice number as the correction pages send it.
-     *
-     * @param text the posted number
-     * @return the number, or null when the text is not one (blank, not digits, or past
-     *         {@link Integer#MAX_VALUE})
-     */
-    static Integer invoiceNumber(String text) {
-        String trimmed = text == null ? "" : text.trim();
-        if (!INVOICE_NUMBER.matcher(trimmed).matches()) {
-            return null;
-        }
-        long number = Long.parseLong(trimmed);
-        return number > Integer.MAX_VALUE ? null : (int) number;
     }
 }

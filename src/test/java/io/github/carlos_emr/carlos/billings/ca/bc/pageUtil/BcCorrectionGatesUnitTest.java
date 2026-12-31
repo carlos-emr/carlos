@@ -187,7 +187,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheStateTheEntryPageRead_whenTheValidationIsPosted() throws Exception {
+    void shouldKeepTheStateTheEntryPageRead_whenTheValidationIsPosted() {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
         request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, STATE);
@@ -200,7 +200,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "<not a state>"})
-    void shouldRejectValidation_whenRowStateIsMissingOrMalformed(String state) throws Exception {
+    void shouldRejectValidation_whenRowStateIsMissingOrMalformed(String state) {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "4242");
         if (state != null) request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, state);
@@ -211,7 +211,7 @@ class BcCorrectionGatesUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRejectValidation_whenThePostedInvoiceNumberIsNotANumber() throws Exception {
+    void shouldRejectValidation_whenThePostedInvoiceNumberIsNotANumber() {
         request.setMethod("POST");
         request.setParameter("xml_billing_no", "FAKE-NUMBER");
         request.setParameter(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, STATE);

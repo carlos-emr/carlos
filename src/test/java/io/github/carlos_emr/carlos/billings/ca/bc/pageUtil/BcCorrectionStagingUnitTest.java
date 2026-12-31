@@ -34,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
@@ -131,6 +132,20 @@ class BcCorrectionStagingUnitTest {
         assertThat(find(keys.get(0))).isNull();
         assertThat(find(keys.get(keys.size() - 1)).data().getBilling_no())
                 .isEqualTo(Integer.toString(100 + BcCorrectionStaging.MAX_ENTRIES));
+    }
+
+    @Test
+    void shouldReadTheInvoiceNumber_whenTheTextIsOne() {
+        assertThat(BcCorrectionStaging.invoiceNumber(" 4242 ")).isEqualTo(4242);
+        assertThat(BcCorrectionStaging.invoiceNumber("2147483647")).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    /** The seventh is 42 in Arabic digits, which {@code Long.parseLong} would read. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", " ", "-5", "+7", "1.5", "12a", "\u0664\u0662", "2147483648", "10000000000"})
+    void shouldReadNoInvoiceNumber_whenTheTextIsNone(String text) {
+        assertThat(BcCorrectionStaging.invoiceNumber(text)).isNull();
     }
 
     private String stage(String billingNo) {

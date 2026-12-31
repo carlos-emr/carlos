@@ -86,6 +86,9 @@ public final class BcCorrectionStaging {
     /** 16 random bytes, URL-safe Base64 without padding. */
     private static final Pattern KEY = Pattern.compile("[A-Za-z0-9_-]{22}");
 
+    /** At most the ten digits of {@link Integer#MAX_VALUE}, the largest invoice number. */
+    private static final Pattern INVOICE_NUMBER = Pattern.compile("\\d{1,10}");
+
     private static final SecureRandom RANDOM = new SecureRandom();
 
     /**
@@ -169,6 +172,22 @@ public final class BcCorrectionStaging {
     /** @return whether {@code key} has the shape of a correction key; says nothing about what is staged */
     public static boolean isKey(String key) {
         return key != null && KEY.matcher(key).matches();
+    }
+
+    /**
+     * Reads an invoice number as the correction pages send it.
+     *
+     * @param text the posted number
+     * @return the number, or null when the text is not one (blank, not digits, or past
+     *         {@link Integer#MAX_VALUE})
+     */
+    static Integer invoiceNumber(String text) {
+        String trimmed = text == null ? "" : text.trim();
+        if (!INVOICE_NUMBER.matcher(trimmed).matches()) {
+            return null;
+        }
+        long number = Long.parseLong(trimmed);
+        return number > Integer.MAX_VALUE ? null : (int) number;
     }
 
     @SuppressWarnings("unchecked")

@@ -65,7 +65,7 @@ public final class ViewBillingCorrectionController extends PageSupport {
     public String execute(HttpServletRequest request) throws Exception {
         // Every invoice number, however many digits it has: an invoice whose state the entry page
         // did not record would be checked only from the validation step on.
-        Integer billingNo = ViewBillingCorrectionValidController.invoiceNumber(request.getParameter("billing_no"));
+        Integer billingNo = BcCorrectionStaging.invoiceNumber(request.getParameter("billing_no"));
         if (billingNo != null) {
             BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager,
                     LoggedInInfo.getLoggedInInfoFromSession(request), submitService, billingNo);

@@ -69,7 +69,7 @@ public final class ViewBillingCorrectionReviewController extends PageSupport {
             return ERROR;
         }
         BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, LoggedInInfo.getLoggedInInfoFromSession(request),
-                submitService, ViewBillingCorrectionValidController.invoiceNumber(correction.data().getBilling_no()));
+                submitService, BcCorrectionStaging.invoiceNumber(correction.data().getBilling_no()));
         // The names the review page's jsp:useBean declarations look up, in request scope.
         request.setAttribute("billing", correction.billing());
         request.setAttribute("billingDataBean", correction.data());
