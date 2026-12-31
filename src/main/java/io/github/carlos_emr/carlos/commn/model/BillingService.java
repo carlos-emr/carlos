@@ -311,4 +311,18 @@ public class BillingService extends AbstractModel<Integer> implements Serializab
         return copy;
     }
 
+    /**
+     * The next fee of the same code: a row of its own, which is not stored yet.
+     *
+     * @param price what the code costs from then on
+     * @param from  the first day of the new fee
+     */
+    public BillingService nextFee(String price, Date from) {
+        BillingService next = copyOf(this);
+        next.billingserviceNo = null;
+        next.value = price;
+        next.billingserviceDate = new Date(from.getTime());
+        return next;
+    }
+
 }

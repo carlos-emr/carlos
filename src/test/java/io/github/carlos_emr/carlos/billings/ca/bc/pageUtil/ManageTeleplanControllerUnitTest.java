@@ -35,9 +35,9 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService.PublishedFee;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
-import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -80,8 +80,9 @@ class ManageTeleplanControllerUnitTest {
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final DiagnosticCodeDao diagnosticCodes = mock(DiagnosticCodeDao.class);
     private final DemographicManager patients = mock(DemographicManager.class);
+    private final BcFeeScheduleService schedule = mock(BcFeeScheduleService.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, ManageTeleplanController.class,
-            () -> new ManageTeleplanController(diagnosticCodes, patients));
+            () -> new ManageTeleplanController(diagnosticCodes, patients, schedule));
 
     /** What Teleplan answers, whichever client asks it. */
     private final TeleplanAPI teleplan = mock(TeleplanAPI.class);
@@ -555,36 +556,24 @@ class ManageTeleplanControllerUnitTest {
 
         @Test
         void shouldAddNewCodesAndChangeThePriceOfKnownOnes_whenTheUserHasChosenThem() throws Exception {
-            try (var stored = mockConstruction(BillingCodeData.class, (codes, _) ->
-                    when(codes.getBillingCodeByCode("00100")).thenReturn(new BillingService()))) {
-                post("CommitBillingCodes", "codes", "00100   31.50FAKE KNOWN, WITH A COMMA",
-                        "codes", "99999   12.00FAKE NEW, WITH A COMMA                            ");
+            when(schedule.takeOver(List.of(new PublishedFee("00100", "FAKE KNOWN, WITH A COMMA", "31.50"),
+                    new PublishedFee("99999", "FAKE NEW, WITH A COMMA", "12.00")))).thenReturn(1);
 
-                assertPage("teleplan/ManageTeleplan");
-                assertThat(message())
-                        .isEqualTo("The chosen billing codes were saved. New codes: 1. New prices: 1.");
-                assertThat(stored.constructed()).singleElement().satisfies(codes -> {
-                    verify(codes).updateBillingCodePrice("00100", "31.50");
-                    verify(codes).updateBillingCodePrice(anyString(), anyString());
-                    verify(codes).addBillingCode("99999", "FAKE NEW, WITH A COMMA", "12.00");
-                    verify(codes).addBillingCode(anyString(), anyString(), anyString());
-                });
-            }
+            post("CommitBillingCodes", "codes", "00100   31.50FAKE KNOWN, WITH A COMMA",
+                    "codes", "99999   12.00FAKE NEW, WITH A COMMA                            ");
+
+            assertPage("teleplan/ManageTeleplan");
+            assertThat(message()).isEqualTo("The chosen billing codes were saved. New codes: 1. New prices: 1.");
         }
 
         /** A line that cannot be read is found before the first code is stored, not after half of them. */
         @ParameterizedTest
         @ValueSource(strings = {"", "99999", "99999   12.0", "99999   12.xxFAKE", "99999        FAKE"})
         void shouldStoreNothing_whenOneOfTheLinesCannotBeRead(String broken) throws Exception {
-            try (var stored = mockConstruction(BillingCodeData.class)) {
-                post("CommitBillingCodes", "codes", "00100   31.50FAKE KNOWN", "codes", broken);
+            post("CommitBillingCodes", "codes", "00100   31.50FAKE KNOWN", "codes", broken);
 
-                assertThat(response.getStatus()).isEqualTo(400);
-                assertThat(stored.constructed()).allSatisfy(codes -> {
-                    verify(codes, never()).addBillingCode(anyString(), anyString(), anyString());
-                    verify(codes, never()).updateBillingCodePrice(anyString(), anyString());
-                });
-            }
+            assertThat(response.getStatus()).isEqualTo(400);
+            verifyNoInteractions(schedule);
         }
 
         @Test

@@ -5,7 +5,9 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.sql.Connection;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -29,7 +31,9 @@ import org.springframework.test.context.junit.jupiter.SpringExtension;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService.PublishedFee;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDaoImpl;
+import io.github.carlos_emr.carlos.commn.model.AbstractModel;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.test.base.IsolatedJpaTestDatabase;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
@@ -50,15 +54,19 @@ class BcFeeScheduleServiceIntegrationTest {
     private static final LocalDate TODAY = LocalDate.now();
 
     @Autowired private BcFeeScheduleService schedule;
+    @Autowired private RefusingFees fees;
     @Autowired private JdbcTemplate jdbc;
 
     @BeforeEach
     void startWithoutCodes() {
+        fees.refuse(null);
         jdbc.update("DELETE FROM billingservice");
     }
 
     private int store(String code, String price, LocalDate from, String region) {
-        jdbc.update("INSERT INTO billingservice (service_code, description, value, billingservice_date, termination_date,"
+        String quote = jdbc.execute((Connection connection) -> connection.getMetaData().getIdentifierQuoteString());
+        jdbc.update("INSERT INTO billingservice (service_code, description, " + quote + "value" + quote
+                + ", billingservice_date, termination_date,"
                 + " region, gstFlag, sliFlag) VALUES (?, 'FAKE service', ?, ?, '9999-12-31', ?, false, false)",
                 code, price, from, region);
         return jdbc.queryForObject("SELECT MAX(billingservice_no) FROM billingservice", Integer.class);
@@ -125,6 +133,44 @@ class BcFeeScheduleServiceIntegrationTest {
         assertThat(stored()).hasSize(1);
     }
 
+    private static PublishedFee published(String code, String price) {
+        return new PublishedFee(code, "FAKE text of MSP", price);
+    }
+
+    @Test
+    void shouldAddNewCodesAndAFurtherFeeForKnownOnes_whenMspHasPublishedThem() {
+        store("00100", "10.00", LocalDate.of(2024, 1, 1), "BC");
+        store("00100", "20.00", LocalDate.of(2025, 1, 1), "BC");
+
+        assertThat(schedule.takeOver(List.of(published("00100", "31.50"), published("99999", "12.00")))).isOne();
+
+        assertThat(stored()).containsExactly("00100 10.00 2024-01-01 9999-12-31 FAKE service",
+                "00100 20.00 2025-01-01 9999-12-31 FAKE service",
+                "00100 31.50 " + TODAY + " 9999-12-31 FAKE service",
+                "99999 12.00 " + TODAY + " 9999-12-31 FAKE text of MSP");
+        assertThat(codes(schedule.codesBeginningWith("001", false))).containsExactly("00100 31.50");
+    }
+
+    @Test
+    void shouldAddAFeeFromToday_whenTheOnlyFeeOfTheCodeBeginsLater() {
+        store("00100", "40.00", TODAY.plusDays(1), "BC");
+
+        assertThat(schedule.takeOver(List.of(published("00100", "31.50")))).isZero();
+
+        assertThat(stored()).hasSize(2).contains("00100 31.50 " + TODAY + " 9999-12-31 FAKE service");
+    }
+
+    @Test
+    void shouldTakeOverNothing_whenOneOfTheFeesCannotBeStored() {
+        store("00100", "10.00", LocalDate.of(2024, 1, 1), "BC");
+        fees.refuse("99999");
+
+        var list = List.of(published("00100", "31.50"), published("00200", "1.00"), published("99999", "12.00"));
+        assertThatThrownBy(() -> schedule.takeOver(list)).hasMessage("FAKE failure");
+
+        assertThat(stored()).containsExactly("00100 10.00 2024-01-01 9999-12-31 FAKE service");
+    }
+
     @Test
     void shouldChangeOneFeeOnly_whenTheCodeHasSeveral() {
         store("00100", "10.00", LocalDate.of(2024, 1, 1), "BC");
@@ -148,6 +194,23 @@ class BcFeeScheduleServiceIntegrationTest {
         assertThat(stored()).isEmpty();
         assertThat(schedule.find(id)).isEmpty();
         assertThat(schedule.change(id, "1.00", null, null)).isEmpty();
+    }
+
+    /** Fails when it has to store one code. */
+    static class RefusingFees extends BillingServiceDaoImpl {
+        private volatile String refused;
+
+        public void refuse(String code) {
+            refused = code;
+        }
+
+        @Override
+        public void persist(AbstractModel<?> fee) {
+            if (((BillingService) fee).getServiceCode().equals(refused)) {
+                throw new IllegalStateException("FAKE failure");
+            }
+            super.persist(fee);
+        }
     }
 
     @Configuration
@@ -184,12 +247,12 @@ class BcFeeScheduleServiceIntegrationTest {
         }
 
         @Bean
-        BillingServiceDaoImpl fees() {
-            return new BillingServiceDaoImpl();
+        RefusingFees fees() {
+            return new RefusingFees();
         }
 
         @Bean
-        BcFeeScheduleService schedule(BillingServiceDaoImpl fees) {
+        BcFeeScheduleService schedule(RefusingFees fees) {
             return new BcFeeScheduleService(fees);
         }
     }

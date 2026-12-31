@@ -37,15 +37,11 @@ import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
-import io.github.carlos_emr.carlos.util.ConversionUtils;
 
 /**
  * @author root
  */
 public final class BillingCodeData {
-    /** The end date of a code that has no planned end. */
-    static final String OPEN_ENDED_TERMINATION_DATE = "9999-12-31";
-
     /**
      * DAO used for billing service persistence operations.
      */
@@ -71,37 +67,6 @@ public final class BillingCodeData {
         return billingServiceDao.search(str, "BC", date);
     }
 
-    public boolean addBillingCode(String code, String desc, String val) {
-        boolean retval = true;
-        BillingService billingService = new BillingService();
-
-        billingService.setServiceCompositecode("");
-        billingService.setServiceCode(code);
-        billingService.setDescription(desc);
-        billingService.setValue(val);
-        billingService.setPercentage("");
-        billingService.setBillingserviceDate(new Date());
-        // Open-ended, as Ontario's add stores it; a NULL end date breaks the code's Edit page.
-        billingService.setTerminationDate(ConversionUtils.fromDateString(OPEN_ENDED_TERMINATION_DATE));
-        billingService.setRegion("BC");
-        billingService.setAnaesthesia("00");
-        billingService.setGstFlag(false);
-        billingService.setSliFlag(false);
-        billingServiceDao.persist(billingService);
-        return retval;
-    }
-
-    public boolean updateBillingCodePrice(String code, String val) {
-        boolean retval = true;
-        BillingService billingservice = billingServiceDao.searchBillingCode(code, "BC");
-        billingservice.setBillingserviceNo(0);
-        billingservice.setBillingserviceDate(new Date());
-        billingservice.setValue(val);
-        billingServiceDao.merge(billingservice);
-        return retval;
-    }
-
-
     public BillingService getBillingCodeByCode(String code, Date date) {
         List list = billingServiceDao.findBillingCodesByCode(code, BillingServiceDao.BC, date, 1);
 
@@ -111,15 +76,5 @@ public final class BillingCodeData {
         }
         return (BillingService) list.get(0);
 
-    }
-
-
-    public BillingService getBillingCodeByCode(String code) {
-        List list = billingServiceDao.findBillingCodesByCode(code, "BC");
-        //List list = codeSearch("select * from billingservice where service_code like '" +code + "'" );
-        if (list == null || list.size() == 0) {
-            return null;
-        }
-        return (BillingService) list.get(0);
     }
 }

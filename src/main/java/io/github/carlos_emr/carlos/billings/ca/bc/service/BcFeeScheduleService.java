@@ -25,9 +25,12 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from BillingCodeData.java, BillingAddCode2Action.java and
+ * BillingEditCode2Action.java.
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
@@ -53,6 +56,10 @@ public class BcFeeScheduleService {
     private static final String NO_END = "9999-12-31";
     private static final int DESCENDING = 1;
     private static final int ASCENDING = 0;
+
+    /** A code as MSP publishes it. */
+    public record PublishedFee(String code, String description, String price) {
+    }
 
     private final BillingServiceDao fees;
 
@@ -97,20 +104,46 @@ public class BcFeeScheduleService {
         if (!feesOf(code).isEmpty()) {
             return false;
         }
+        store(code, description, price);
+        return true;
+    }
+
+    /**
+     * Takes over fees that MSP has published, all of them or none. A code that the clinic does not have is added, and any
+     * other code gets one more fee, which counts from today on. Its text stays as the clinic has it.
+     *
+     * @return how many of the codes are new
+     */
+    public int takeOver(List<PublishedFee> published) {
+        Date today = Date.from(Instant.now());
+        int added = 0;
+        for (PublishedFee fee : published) {
+            List<BillingService> known = feesOf(fee.code());
+            if (known.isEmpty()) {
+                store(fee.code(), fee.description(), fee.price());
+                added++;
+            } else {
+                BillingService current = fees.findLatestFee(fee.code(), BillingServiceDao.BC, today);
+                fees.persist((current == null ? known.getFirst() : current).nextFee(fee.price(), today));
+            }
+        }
+        return added;
+    }
+
+    private void store(String code, String description, String price) {
         BillingService fee = new BillingService();
         fee.setServiceCompositecode("");
         fee.setServiceCode(code);
         fee.setDescription(description);
         fee.setValue(price);
         fee.setPercentage("");
-        fee.setBillingserviceDate(new Date());
+        fee.setBillingserviceDate(Date.from(Instant.now()));
         fee.setTerminationDate(ConversionUtils.fromDateString(NO_END));
         fee.setRegion(BillingServiceDao.BC);
         fee.setAnaesthesia("00");
         fee.setGstFlag(false);
         fee.setSliFlag(false);
         fees.persist(fee);
-        return true;
     }
 
     /**

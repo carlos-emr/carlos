@@ -65,8 +65,8 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService.PublishedFee;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
@@ -118,10 +118,13 @@ public class ManageTeleplanController {
 
     private final DiagnosticCodeDao diagnosticCodeDao;
     private final DemographicManager demographicManager;
+    private final BcFeeScheduleService schedule;
 
-    public ManageTeleplanController(DiagnosticCodeDao diagnosticCodeDao, DemographicManager demographicManager) {
+    public ManageTeleplanController(DiagnosticCodeDao diagnosticCodeDao, DemographicManager demographicManager,
+            BcFeeScheduleService schedule) {
         this.diagnosticCodeDao = diagnosticCodeDao;
         this.demographicManager = demographicManager;
+        this.schedule = schedule;
     }
 
     @GetMapping(value = "/billing/CA/BC/ManageTeleplan", params = "!method")
@@ -249,27 +252,16 @@ public class ManageTeleplanController {
         if (codes == null) {
             return failed(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.noBillingCodesChosen"), model);
         }
-        if (!Arrays.stream(codes).allMatch(ManageTeleplanController::namesCodeAndFee)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        BillingCodeData billingCodes = new BillingCodeData();
-        int added = 0;
-        for (String line : codes) {
-            String code = line.substring(0, 5);
-            String fee = line.substring(5, 13).trim();
-            if (billingCodes.getBillingCodeByCode(code) == null) {
-                billingCodes.addBillingCode(code, line.substring(13).trim(), fee);
-                added++;
-            } else {
-                billingCodes.updateBillingCodePrice(code, fee);
-            }
-        }
+        int added = schedule.takeOver(Arrays.stream(codes).map(ManageTeleplanController::publishedFee).toList());
         return done(MessageFormat.format(LocaleUtils.getMessage(locale, "billing.bc.manageTeleplan.billingCodesUpdated"),
                 added, codes.length - added), model);
     }
 
-    private static boolean namesCodeAndFee(String line) {
-        return line.length() >= 13 && BcFeeScheduleService.isPrice(line.substring(5, 13).trim());
+    private static PublishedFee publishedFee(String line) {
+        if (line.length() < 13 || !BcFeeScheduleService.isPrice(line.substring(5, 13).trim())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return new PublishedFee(line.substring(0, 5), line.substring(13).trim(), line.substring(5, 13).trim());
     }
 
     /** Adds the diagnostic codes that CARLOS does not know. The text of a known code stays as the clinic has it. */
