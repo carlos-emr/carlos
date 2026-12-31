@@ -41,8 +41,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -79,10 +81,13 @@ public class RxRetiredEditorController {
      * When it wanted to save, the answer says whether an earlier save of the same prescription was stored: its reply
      * may have been lost.
      */
-    @PostMapping(path = "/rx/writeScript", params = {"action", "!parameterValue"})
+    @PostMapping(path = "/rx/writeScript", params = "!parameterValue")
     public void answerForm(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user)
             throws IOException {
         String[] actions = request.getParameterValues("action");
+        if (actions == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         if (actions.length != 1 || !"updateAndPrint".equals(actions[0])) {
             RxSaveRefusals.reportLegacyRecovery(request, response, "SearchDrug.js.saveRefused");
             return;

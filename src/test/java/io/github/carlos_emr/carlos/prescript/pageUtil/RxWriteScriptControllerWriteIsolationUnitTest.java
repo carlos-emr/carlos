@@ -584,6 +584,13 @@ class RxWriteScriptControllerWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRefuseTheRetiredForm_whenItNamesNoAction() throws Exception {
+        assertThat(page.answerForm(request, response)).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(stagedCard, mockRxManager);
+    }
+
+    @Test
     void shouldRefuseTheRetiredForm_whenItNamesTwoActions() throws Exception {
         request.setParameter("action", "updateQty", "updateAndPrint");
         assertThat(page.answerForm(request, response)).isNull();

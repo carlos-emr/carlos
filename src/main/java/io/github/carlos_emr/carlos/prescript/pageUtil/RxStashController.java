@@ -45,7 +45,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -307,13 +306,13 @@ public class RxStashController {
      * not the ones of the patient any more: the reset must not discard a card that the user has not seen.
      */
     @PostMapping({"/rx/clearStash", "/carlosrx/clearStash"})
-    @ResponseStatus(HttpStatus.NO_CONTENT)
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
-    public void clearShownCards(HttpServletRequest request) {
+    public void clearShownCards(HttpServletRequest request, HttpServletResponse response) {
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "u");
         if (bean == null || !bean.clearStashIf(() -> !CarlosRxFilter.isWorkspace(request) || showsAllCards(request, bean))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
     private static boolean showsAllCards(HttpServletRequest request, RxSessionBean bean) {
