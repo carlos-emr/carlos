@@ -460,7 +460,8 @@ Every code change must follow these security practices:
 - **Spring Integration**: Use constructor injection. Do not add new
   `SpringUtils.getBean()` calls
 - **Package namespace**: All new code uses `io.github.carlos_emr.carlos.*`
-- **File headers**: New files use the CARLOS project header
+- **File headers**: Truly new files are under AGPL-3.0-or-later (pages in `docs/` under
+  CC BY 4.0), files derived from GPL files under GPL-3.0-or-later with the original notice
   (see `docs/copyright-header-carlos.md`). Never remove existing copyright notices from
   modified files - this is required by the GPL.
 
