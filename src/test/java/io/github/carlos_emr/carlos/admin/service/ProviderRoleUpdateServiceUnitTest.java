@@ -246,6 +246,19 @@ class ProviderRoleUpdateServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldStoreNoSecondRow_forARoleThatTheProviderHolds() {
+        Secuserrole held = lockedRole("doctor");
+        when(scope.mayAssignRole(actor, "doctor")).thenReturn(true);
+        when(roles.findActiveByProviderNo("74")).thenReturn(List.of(held));
+
+        service.add(actor, "74", "doctor", 10016L, IP);
+
+        verify(roles, never()).save(any());
+        verifyNoInteractions(memberships);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
     void shouldKeepACopyOfTheOldRole_whenItIsReplacedOrDeleted() {
         lockedRole("nurse");
         when(scope.mayManageExistingRole(actor, "nurse")).thenReturn(true);

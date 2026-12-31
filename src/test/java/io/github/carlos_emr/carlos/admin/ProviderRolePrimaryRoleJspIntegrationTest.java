@@ -372,6 +372,20 @@ class ProviderRolePrimaryRoleJspIntegrationTest {
     }
 
     @Test
+    void shouldGiveTheRoleOnce_whenAddIsSentTwice() throws Exception {
+        hold(1, "nurse", 1);
+        Document page = open(PAGE);
+        page.selectFirst("tbody [name=roleNew] option[selected]").removeAttr("selected");
+        page.selectFirst("tbody [name=roleNew] option[value=doctor]").attr("selected", true);
+
+        for (int press = 1; press <= 2; press++) {
+            assertThat(messageAfterPressing(page, button(page, 0, ".add-role"))).contains("Role doctor is added.");
+        }
+
+        assertThat(assignments).extracting(Secuserrole::getRoleName).containsExactly("nurse", "doctor");
+    }
+
+    @Test
     void shouldMarkThePrimaryRole_inTheList() throws Exception {
         hold(1, "doctor", 1);
         hold(2, "nurse", 1);

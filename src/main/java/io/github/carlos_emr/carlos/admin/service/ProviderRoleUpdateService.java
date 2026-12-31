@@ -110,11 +110,17 @@ public class ProviderRoleUpdateService {
         return true;
     }
 
-    /** Gives a provider a role. It becomes the primary role only of a provider who has none. */
+    /**
+     * Gives a provider a role that is not active for this provider yet; the same form sent twice stores one row. It becomes
+     * the primary role only of a provider who has none.
+     */
     @Transactional
     public void add(LoggedInInfo actor, String providerNo, String roleName, Long programId, String ip) {
         lockProviderAndCheckScope(actor, providerNo);
         requireAssignable(actor, roleName);
+        if (holds(providerNo, roleName)) {
+            return;
+        }
         Secuserrole row = new Secuserrole();
         row.setProviderNo(providerNo);
         row.setRoleName(roleName);
@@ -135,8 +141,7 @@ public class ProviderRoleUpdateService {
     public boolean setPrimary(LoggedInInfo actor, String providerNo, String roleName, long programId, String ip) {
         lockProviderAndCheckScope(actor, providerNo);
         requireAssignable(actor, roleName);
-        boolean held = activeRoles(providerNo).stream().anyMatch(role -> roleName.equals(role.getRoleName()));
-        SecRole role = held ? configuredRoles.findByName(roleName) : null;
+        SecRole role = holds(providerNo, roleName) ? configuredRoles.findByName(roleName) : null;
         if (role == null) {
             return false;
         }
@@ -162,6 +167,10 @@ public class ProviderRoleUpdateService {
     private void makePrimary(ProgramProvider membership, SecRole role) {
         membership.setRoleId(role.getId().longValue());
         memberships.saveProgramProvider(membership);
+    }
+
+    private boolean holds(String providerNo, String roleName) {
+        return activeRoles(providerNo).stream().anyMatch(role -> roleName.equals(role.getRoleName()));
     }
 
     /** What is stored now: until this transaction is committed, the cache still holds the roles as they were before it. */
