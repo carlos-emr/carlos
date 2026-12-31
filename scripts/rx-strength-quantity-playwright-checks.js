@@ -577,6 +577,7 @@ async function workflow(s) {
       ['1 drop per eye BID x 1 day. Maximum 2 drops per eye per day', 'OU', '4'],
       ['Maximum 2 gouttes par œil par jour. 1 goutte par œil BID pendant 1 jour', 'OU', '4'],
       ['1 drop per eye BID x 1 day. Maximum 2 drops per administration', 'OU', '4'],
+      ['1 drop per eye BID x 1 day. Maximum 2 drops at once', 'OU', '4'],
       ['OU 1 goutte BID x 7 jours', 'OU', '28'],
       ['Tobramycin in each eye 1 drop BID x 7 days', 'OU', '28'],
       ["tobramycine dans l'œil gauche 1 goutte matin et soir pendant 1 semaine", 'OS', '14'],

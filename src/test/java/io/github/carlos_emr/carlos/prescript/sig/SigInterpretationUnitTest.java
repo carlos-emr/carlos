@@ -36,6 +36,79 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SigInterpretationUnitTest {
 
     @Test
+    void shouldKeepTheSameCourse_whenAtOnceNamesAnAdministrationLimit() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        for (String cap : List.of("Maximum 2 drops at once", "Max 2 drops all at once",
+                "Max 1 drop per eye AT\tONCE", "Max 2 drops per eye per day, 2 at once")) {
+            assertCompatible(course, cap, drops);
+        }
+        assertExcess(course, "Max 1 drop at once", drops, SigClarification.COURSE);
+        String tablets = "2 tablets BID x 1 day. Max 4 tablets per day, 1 at once";
+        assertThat(SigParser.parse(tablets, ProductContext.EMPTY).noQuantityReason())
+                .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
+        assertThat(SigParser.parse("2 tablets at once BID x 1 day", ProductContext.EMPTY)
+                .suggestedQuantity()).isEqualTo(4);
+    }
+
+    @Test
+    void shouldMatchTheWindowBeforeAndAfterWordJoining_whenTheSitePrecedesIt() {
+        ProductForm form = ProductForm.of("OPHTHALMIC SOLUTION");
+        for (String ending : List.of("per calendar day", "at once")) {
+            String text = "Max 2 drops per eye " + ending;
+            SigTokens tokens = SigLexer.tokenize(text);
+            var joined = new SigPhraseScan(tokens, form).supplies.maximum(0);
+            var separate = new ArrayList<>(tokens.asList());
+            SigToken pair = separate.removeLast();
+            int split = text.lastIndexOf(' ');
+            String first = text.substring(pair.start(), split);
+            String last = text.substring(split + 1);
+            separate.add(new SigToken(SigToken.Kind.WORD, first, first, null, pair.start(), split, false));
+            separate.add(new SigToken(SigToken.Kind.WORD, last, last, null, split + 1, text.length(), false));
+            var unjoined = new SigPhraseScan(tokens.with(separate), form).supplies.maximum(0);
+            assertThat(unjoined.next()).isEqualTo(separate.size());
+            assertThat(unjoined.phrase()).isEqualTo(joined.phrase());
+            assertThat(joined.phrase().scope().source().words()).isEqualTo(text);
+        }
+    }
+
+    @Test
+    void shouldQuestionOtherPhaseLabels_whenOnlyOneBelongsToTheMaximum() {
+        String dose = "1 comprimé par jour pendant 2 jours. ";
+        for (String limits : List.of("phase prévue. Max 2 comprimés par phase",
+                "Max 2 comprimés par phase. phase inconnue", "Max 2 comprimés par jour. phase suivante")) {
+            ParsedSig answer = SigParser.parse(dose + limits, ProductContext.EMPTY);
+            assertThat(answer.unreadText()).as(limits).isEqualTo("phase");
+            assertThat(answer.suggestedQuantityText()).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldCompareCountedDropsPerEye_whenTheTimelineHasHalfDayBoundaries() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        var resolver = new ProductDoseResolver(drops, ProductForm.of(drops), ProductStrength.NONE,
+                SigReading.EMPTY, doubt -> {});
+        var validator = new MaximumDoseValidator(resolver);
+        var site = new Site(Site.Organ.EYE, 2, Site.Side.EACH);
+        Dose drop = Dose.of(ExactAmount.ONE, ExactAmount.ONE, DoseUnit.DROP, false);
+        var dose = new SigReading.TimedDose(drop, Schedule.once(), site, false);
+        var step = new SigReading.Step(List.of(dose), null, 1, null, false, null);
+        var units = List.of(new UnitCount(ExactAmount.ONE, ExactAmount.ONE));
+        ExactAmount noon = ExactAmount.fraction(1, 2);
+        ExactAmount end = ExactAmount.fraction(5, 2);
+        var spans = List.of(new MaximumDoseValidator.StepSpan(step, ExactAmount.ZERO, ExactAmount.ZERO, units),
+                new MaximumDoseValidator.StepSpan(step, noon, noon, units),
+                new MaximumDoseValidator.StepSpan(step, end, end, units));
+        // The first two events share a window. The third follows two days later.
+        for (int count : List.of(1, 2)) {
+            String cap = "Max " + count + " drops per eye per day";
+            var limit = new SigPhraseScan(SigLexer.tokenize(cap), ProductForm.of(drops)).supplies.maximum(0);
+            assertThat(validator.checkCourse(spans, end, limit.phrase(), null))
+                    .isEqualTo(count == 1 ? SigDoubt.OVER_MAXIMUM : null);
+        }
+    }
+
+    @Test
     void shouldRefuseAnUnallocatedSiteLimit_whenValidatingAnIncompleteTimeline() {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         var resolver = new ProductDoseResolver(drops, ProductForm.of(drops), ProductStrength.NONE,
