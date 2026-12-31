@@ -602,8 +602,8 @@
 /carlosrx/copyFavorite	GET,POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#showInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/CopyFavorites2.jsp
 /carlosrx/copySelectedFavorites	POST	io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController#copyInCarlosRx	right:_rx:w	redirect:/carlosrx/copyFavorite
 /carlosrx/countPharmacyPatients	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#countPharmacyPatients	right:_rx:r	-
-/carlosrx/createcustomedpdf	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController#createReviewed	right:_rx:r	-
 /carlosrx/createFavoriteGroup	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#createInCarlosRx	right:_rx:u	redirect:/carlosrx/favoriteGroups view:/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
+/carlosrx/createcustomedpdf	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController#createReviewed	right:_rx:r	-
 /carlosrx/deleteDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#deleteDrug	right:_rx:u	-
 /carlosrx/deleteFavorite	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxEditFavoritesController#deleteInCarlosRx	right:_rx:u	redirect:/carlosrx/ViewEditFavorites2
 /carlosrx/deleteFavoriteGroup	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#deleteInCarlosRx	right:_rx:u	redirect:/carlosrx/favoriteGroups view:/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
@@ -777,8 +777,6 @@
 /documentManager/DocumentTextBoxes	GET	io.github.carlos_emr.carlos.documentManager.actions.DocumentTextBoxesController#execute	right:_edoc:r	-
 /documentManager/DocumentUndelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentUndeleteController#execute	right:_admin.edocdelete,_edoc:w	-
 /documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#prepare	right:_edoc:r	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
-/documentManager/ManageDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController#execute	sign-in on-failure:error	displaySingleDoc=view:/WEB-INF/jsp/documentManager/MultiPageDocDisplay.jsp error=view:/WEB-INF/jsp/error/failure.jsp nextIncomingDoc=view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
-/documentManager/FaxDocument	GET	io.github.carlos_emr.carlos.documentManager.actions.FaxDocumentController#execute	right:_edoc:r	noFax=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp prepareFax=view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp
 /documentManager/IncomingDocsDeletePage	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePage	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/IncomingDocsDeletePdf	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#deletePdf	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
 /documentManager/IncomingDocsExtractPages	POST	io.github.carlos_emr.carlos.documentManager.actions.IncomingDocumentsController#extractPages	right:_edoc:w	view:/WEB-INF/jsp/documentManager/incomingDocs.jsp
@@ -879,21 +877,14 @@
 /eform/saveEFormAsEDoc	POST	io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController#execute	sign-in	close=view:/WEB-INF/jsp/eform/efmshowform_data.jsp error=view:/WEB-INF/jsp/eform/efmshowform_data.jsp missingContent=view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
 /eform/searchLetterAddressee	GET,POST	io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearchController#execute	right:_con:r	-
 /eform/unRemoveEForm	POST	io.github.carlos_emr.carlos.eform.actions.UnRemEFormController#execute	right:_eform:w	-
-/eform/uploadHtml	POST	io.github.carlos_emr.carlos.eform.upload.HtmlUploadController#execute	right:_admin.eform,_admin:w uploads	fail=view:/WEB-INF/jsp/eform/partials/upload.jsp input=view:/WEB-INF/jsp/eform/partials/upload.jsp success=view:/WEB-INF/jsp/eform/partials/upload.jsp
-/eform/visualEformEditor	GET	io.github.carlos_emr.carlos.eform.gate.ViewVisualEFormEditorController#visualEformEditor	sign-in	-
-/eforms/delGroup	POST	io.github.carlos_emr.carlos.eform.actions.DeleteGroupController#execute	right:_admin.eform,_admin:w	-
-/eforms/removeFromGroup	POST	io.github.carlos_emr.carlos.eform.actions.RemoveFromGroupController#execute	right:_admin.eform,_admin:w	-
-/email/CancelEmail	POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#cancel	right:_email:w	redirect:/eform/efmshowform_data view:/WEB-INF/jsp/email/emailCancelled.jsp
-/email/SendEmail	POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#send	right:_email:w	view:/WEB-INF/jsp/email/emailCompose.jsp
-/email/ViewSentEmail	GET	io.github.carlos_emr.carlos.email.action.EmailComposeController#showSent	right:_email:r	view:/WEB-INF/jsp/email/emailCompose.jsp
-/email/emailComposeAction	GET	io.github.carlos_emr.carlos.email.action.EmailComposeController#composeForEForm	right:_email:w	view:/WEB-INF/jsp/email/emailCompose.jsp view:/WEB-INF/jsp/email/emailComposeDraftExpired.jsp view:/WEB-INF/jsp/email/emailComposeError.jsp
 /eform/uploadHtml	POST	io.github.carlos_emr.carlos.eform.web.EFormLibraryController#upload	right:_admin.eform,_admin:w uploads	view:/WEB-INF/jsp/eform/partials/upload.jsp
 /eform/visualEformEditor	GET	io.github.carlos_emr.carlos.eform.web.VisualEFormEditorController#show	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/visualEformEditor.jsp
 /eforms/delGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#delete	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups
 /eforms/removeFromGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#removeForm	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups
-/email/ViewSentEmail	GET	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#viewEmail	right:_email:r	compose=view:/WEB-INF/jsp/email/emailCompose.jsp
-/email/emailComposeAction	GET,POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#execute	right:_email:w	compose=view:/WEB-INF/jsp/email/emailCompose.jsp draftExpired=view:/WEB-INF/jsp/email/emailComposeDraftExpired.jsp eFormError=view:/WEB-INF/jsp/email/emailComposeError.jsp
-/email/emailSendAction	POST	io.github.carlos_emr.carlos.email.action.EmailSendController#execute	right:_email:w	cancelled=view:/WEB-INF/jsp/email/emailCancelled.jsp success=view:/WEB-INF/jsp/email/emailCompose.jsp
+/email/CancelEmail	POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#cancel	right:_email:w	redirect:/eform/efmshowform_data view:/WEB-INF/jsp/email/emailCancelled.jsp
+/email/SendEmail	POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#send	right:_email:w	view:/WEB-INF/jsp/email/emailCompose.jsp
+/email/ViewSentEmail	GET	io.github.carlos_emr.carlos.email.action.EmailComposeController#showSent	right:_email:r	view:/WEB-INF/jsp/email/emailCompose.jsp
+/email/emailComposeAction	GET	io.github.carlos_emr.carlos.email.action.EmailComposeController#composeForEForm	right:_email:w	view:/WEB-INF/jsp/email/emailCompose.jsp view:/WEB-INF/jsp/email/emailComposeDraftExpired.jsp view:/WEB-INF/jsp/email/emailComposeError.jsp
 /encounter/AddDepartment	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController#addDepartment	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddDepartment.jsp
 /encounter/AddInstitution	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationInstitutionController#add	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/common/phoneFormError.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddInstitution.jsp
 /encounter/AddService	POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.ConsultationServiceController#add	right:_admin,_admin.consult:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddService.jsp
@@ -1101,7 +1092,7 @@
 /ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
 /errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
 /failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
-/fax/CancelFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#cancel	right:_fax:r	redirect:/documentManager/ManageDocument redirect:/eform/efmshowform_data view:/WEB-INF/jsp/fax/CoverPage.jsp
+/fax/CancelFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#cancel	right:_fax:r	redirect:/documentManager/ManageDocumentDisplay redirect:/eform/efmshowform_data view:/WEB-INF/jsp/fax/CoverPage.jsp
 /fax/CancelStagedEFormFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#cancelStagedEForm	right:_fax:r	redirect:/eform/efmshowform_data
 /fax/FaxPageCount	GET	io.github.carlos_emr.carlos.fax.action.FaxController#pageCount	right:_fax:r	-
 /fax/PrepareFax	POST	io.github.carlos_emr.carlos.fax.action.FaxController#prepare	right:_fax:r	view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp view:/WEB-INF/jsp/fax/CoverPage.jsp view:/WEB-INF/jsp/fax/EFormFaxError.jsp view:/WEB-INF/jsp/fax/EFormMissingContent.jsp
@@ -1283,11 +1274,8 @@
 /messenger	GET	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#show	right:_admin:r	view:/WEB-INF/jsp/messenger/config/MessengerAdmin.jsp
 /messenger/AddMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#addMember	right:_admin:w	-
 /messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#saveChartItems	right:_msg:w	redirect:/demographic/DemographicLinkMsg
-/messenger/ArchiveMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#archive	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
-/messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#clear	right:_msg:w	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
-/messenger/AdjustAttachments	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController#execute	right:_msg:w	-
 /messenger/ArchiveMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#archive	right:_msg:w	redirect:/messenger/DisplayMessages
-/messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgClearMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
+/messenger/ClearMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#clear	right:_msg:w	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/CreateGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#createGroup	right:_admin:w	-
 /messenger/CreateMessage	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#send	right:_msg:w	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/messenger/CreateMessage.jsp view:/WEB-INF/jsp/messenger/SentMessage.jsp
 /messenger/DeleteGroup	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#deleteGroup	right:_admin:w	-
@@ -1301,8 +1289,6 @@
 /messenger/MarkMessagesUnread	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#markUnread	right:_msg:w	redirect:/messenger/DisplayMessages
 /messenger/PreviewChartItem	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController#preview	right:_msg:w	-
 /messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChoices	right:_msg:r	view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
-/messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#restore	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayMessages.jsp
-/messenger/PreviewPDF	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgPreviewPDFController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/generatePreviewPDF.jsp
 /messenger/ReDisplayMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#restore	right:_msg:w	redirect:/messenger/DisplayMessages
 /messenger/RemoveGroupMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeGroupMember	right:_admin:w	-
 /messenger/RemoveMember	POST	io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController#removeMember	right:_admin:w	-
@@ -1312,10 +1298,6 @@
 /messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#showForPatient	right:_msg:w	view:/WEB-INF/jsp/messenger/CreateMessage.jsp
 /messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#sendItems	right:_msg:w	redirect:/messenger/ViewCreateMessage
 /messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.DocumentTransferController#chooseItems	right:_msg:r	view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
-/messenger/UnlinkDemographicMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#unlinkFromPatient	right:_msg:w	view:/WEB-INF/jsp/messenger/DisplayDemographicMessages.jsp
-/messenger/SendDemoMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgSendDemographicMessageController#execute	right:_msg:w	success=view:/WEB-INF/jsp/messenger/CreateMessage.jsp
-/messenger/Transfer/PostItems	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferPostItemsController#execute	right:_msg:w	-
-/messenger/Transfer/SelectItems	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MsgTransferSelectItemsController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/Transfer/SelectItems.jsp
 /messenger/UnlinkDemographicMessages	POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController#unlinkFromPatient	right:_msg:w	redirect:/messenger/DisplayDemographicMessages
 /messenger/ViewAttach	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController#showChartItems	right:_msg:r	view:/WEB-INF/jsp/messenger/ViewAttachment.jsp
 /messenger/ViewCreateMessage	GET,POST	io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController#show	right:_msg:r	view:/WEB-INF/jsp/messenger/CreateMessage.jsp

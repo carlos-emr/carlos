@@ -178,8 +178,6 @@ io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchLoadQuickListItemsCont
 io.github.carlos_emr.carlos.eform.EFormAttachDocsController	attachedDocs:String[] demoNo:String providerNo:String requestId:String	-
 io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController	demographic_no:String	-
 io.github.carlos_emr.carlos.eform.upload.UploadEFormAttachmentController	uploadFileName:String	-
-io.github.carlos_emr.carlos.email.action.EmailComposeController	additionalURLParams:String bodyEmail:String demographicId:Integer draft:String emailAttachmentKey:String emailPDFPassword:String emailPDFPasswordClue:String emailPasswordProposed:boolean encryptedMessage:String fdid:Integer internalComment:String isEmailAttachmentEncrypted:boolean isEmailEncrypted:boolean logId:Integer openEFormAfterEmail:boolean patientChartOption:String receiverEmailAddress:List senderConfigId:Integer subjectEmail:String unconfirmedEmailCopy:boolean	-
-io.github.carlos_emr.carlos.email.admin.ManageEmailsController	dateBegin:String dateEnd:String demographic_no:Integer emailStatus:EmailStatus logId:Integer senderEmailAddress:String	-
 io.github.carlos_emr.carlos.eform.web.EFormArchiveController	fid:Integer zippedForm:MultipartFile	-
 io.github.carlos_emr.carlos.eform.web.EFormEditorController	fid:Integer formFileName:String formHtml:String formName:String formSubject:String patientIndependent:boolean roleType:String showLatestFormOnly:boolean	-
 io.github.carlos_emr.carlos.eform.web.EFormErrorController	formId:String	-
@@ -187,6 +185,8 @@ io.github.carlos_emr.carlos.eform.web.EFormGroupController	fid:Integer groupName
 io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController	filename:String image:MultipartFile	-
 io.github.carlos_emr.carlos.eform.web.EFormLibraryController	fid:Integer formHtml:MultipartFile formName:String formSubject:String patientIndependent:boolean roleType:String showLatestFormOnly:boolean	-
 io.github.carlos_emr.carlos.eform.web.VisualEFormEditorController	fid:String	-
+io.github.carlos_emr.carlos.email.action.EmailComposeController	additionalURLParams:String bodyEmail:String demographicId:Integer draft:String emailAttachmentKey:String emailPDFPassword:String emailPDFPasswordClue:String emailPasswordProposed:boolean encryptedMessage:String fdid:Integer internalComment:String isEmailAttachmentEncrypted:boolean isEmailEncrypted:boolean logId:Integer openEFormAfterEmail:boolean patientChartOption:String receiverEmailAddress:List senderConfigId:Integer subjectEmail:String unconfirmedEmailCopy:boolean	-
+io.github.carlos_emr.carlos.email.admin.ManageEmailsController	dateBegin:String dateEnd:String demographic_no:Integer emailStatus:EmailStatus logId:Integer senderEmailAddress:String	-
 io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil.ImmunizationSetController	chkSetId:List name:String numCols:String numRows:String setId:int setName:String stat:int	-
 io.github.carlos_emr.carlos.encounter.immunization.pageUtil.ImmunizationScheduleController	chkSet:List scheduleVersion:int tblSet:int	-
 io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController	demographicNo:String documents:String requestId:String waitingBatches:String	-
@@ -299,8 +299,6 @@ io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	g
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageAttachmentController	attId:int attachId:int attachmentKey:String chartPatientNo:String fileId:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageComposeController	archiveAfterSend:String archiveMessageId:List attachmentKey:String carlosFormSubmission:String demographic_no:String forwardMessage:String message:String provider:List subject:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:String boxType:String chartPatientNo:String demographicNo:int demographic_no:String encType:String from:String messageID:Integer messageNo:Integer messagePosition:int msgId:String orderBy:String	-
-io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController	demographic_no:String messageNo:List	-
-io.github.carlos_emr.carlos.messenger.pageUtil.MessageController	attachmentKey:String boxType:String chartPatientNo:String demographicNo:int demographic_no:String from:String messageID:Integer messageNo:Integer messagePosition:int orderBy:String	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MessageListController	demographic_no:String messageNo:List unchanged:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographicNo:int demographic_no:Integer item:List previewItem:String	-
 io.github.carlos_emr.carlos.phone.review.PhoneReviewController	group:String history:String includeDeleted:String list:ListName page:Integer record:String seenToken:String table:String	-
@@ -310,10 +308,9 @@ io.github.carlos_emr.carlos.prescript.pageUtil.RxEditFavoritesController	customI
 io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController	favoriteId:int groupId:int groupIds:List name:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxInstructionController	query:String randomId:String term:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController	pharmacyAddress:String pharmacyCity:String pharmacyEmail:String pharmacyId:int pharmacyName:String pharmacyNotes:String pharmacyPostalCode:String pharmacyProvince:String pharmacyServiceLocationId:String preferredOrder:int	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	demoNo:int drugId:int drugIds:String showall:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionPdfController	additNotes:String birthDate:String clinicFax:String clinicName:String clinicPhone:String faxPharmacyId:String healthNumber:String imgFile:String method:String numPrints:String origPrintDate:String patientAddress:String patientChartNo:String patientCityPostal:String patientName:String patientNo:String patientPhone:String pdfId:String pharmaFax:String pharmaName:String pharmacyInfo:String pracNo:String previewCommentHash:String previewMedication:List previewReview:String previewSignatureId:String rx:String rxDate:String rxPageSize:String rxReprint:String scAddress:String scriptId:String showBirthDate:boolean sigDoctorName:String title:String useSC:boolean	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxPrescriptionQrController	download:String prescriptionId:String source:String	-
-io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	drugList:String	-
+io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController	demoNo:int drugId:int drugIds:String showall:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxRenewalListController	reRxDrugId:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController	comment:String deleteRxId:String demographicNo:String drugId:String isLongTerm:String ltDrugId:String originalVersion:String prescriptId:String reason:String swapDrugId:String value:String	-
 io.github.carlos_emr.carlos.prescript.pageUtil.RxSearchDrugController	din:String genericSearch:String query:String searchRoute:String searchString:String wildcard:boolean	-
@@ -394,9 +391,8 @@ io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	ac
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerListController	assignee:String client:String demographicNo:String draw:Integer endDate:String length:Integer mrp:String priority:String programId:String provider:String start:Integer startDate:String status:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerStatusController	checkbox:List demoview:String parentAjaxId:String scheduleNav:String sort_column:String sort_order:String ticklerRendered:String updateParent:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.TicklerWindowController	demographic_no:String demoview:List docId:String docType:String number:int	-
+io.github.carlos_emr.carlos.ui.ImageController	source:String	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListController	demographicNo:Integer listId:Integer onListSince:String waitingListId:Integer waitingListNote:String	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WaitingListNameController	done:Done name:String waitingListId:Integer	-
-io.github.carlos_emr.carlos.ui.ImageController	source:String	-
-io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-
 io.github.carlos_emr.carlos.www.ClinicMessageController	carlosFormSubmission:String done:String expiryDate:String expiryTime:String id:Integer message:String siteId:Integer	-
 io.github.carlos_emr.carlos.www.IssueAdminController	carlosFormSubmission:String code:String description:String id:Long role:String saved:boolean	-
