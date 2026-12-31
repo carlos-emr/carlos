@@ -131,3 +131,6 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `DxRegistryAdditionIntegrationTest`, `ExcludeDemographicHandlerIntegrationTest`.
 - demographic-32 `/demographic/ViewContactSearch`, `/demographic/ViewProContactSearch` and the search of the health care team. A search for a comma without a name finds nobody; before, the error page with 500.
   Test: `ContactDaoIntegrationTest`.
+- demographic-33 `/programs/ProgramAdminSave` (a clinical program). A form that was opened before somebody else changed the program or took its lead out of the staff is not saved: the page says so and keeps what was typed. Before, it
+  wrote the whole program over the other change and brought the removed lead back. A form without the field `version` is saved as before. Without several sites the stored site of a program stays; before, a save emptied it.
+  Test: `ClinicalProgramsAndWaitlistUnitTest`, `ProgramPagesUnitTest`.

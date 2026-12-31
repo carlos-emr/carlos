@@ -127,7 +127,7 @@ class ProgramPagesUnitTest {
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(FORM);
 
         assertThat(request.getAttribute("programForm"))
-                .isEqualTo(new ProgramAdminForm(null, null, null, null, null, true, false, true, null));
+                .isEqualTo(new ProgramAdminForm(null, null, null, null, null, true, false, true, null, null));
         assertThat(request.getAttribute("programStaff")).isNull();
     }
 
@@ -150,7 +150,7 @@ class ProgramPagesUnitTest {
         when(programs.saveProgram(any(), any())).thenReturn(program(10, false));
         MockHttpServletRequest request = request("POST", "/programs/ProgramAdminSave", "id", "10", "name", "FAKE program",
                 "description", "FAKE text", "siteId", "2", "capacity", "30", "waitlistEnabled", "true", "confidential",
-                "true", "active", "true", "defaultLeadProviderNo", "101");
+                "true", "active", "true", "defaultLeadProviderNo", "101", "version", "1798000000");
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(FORM);
 
@@ -166,9 +166,11 @@ class ProgramPagesUnitTest {
         expected.setConfidential(true);
         expected.setActive(true);
         expected.setDefaultLeadProviderNo("101");
+        expected.setVersion(1_798_000_000L);
         assertThat(stored.getValue()).usingRecursiveComparison().isEqualTo(expected);
         assertThat(request.getAttribute("actionMessages")).isEqualTo(List.of("Clinical program saved."));
         assertThat(request.getAttribute("programForm")).isEqualTo(ProgramAdminForm.of(program(10, false)));
+        assertThat(ProgramAdminForm.of(program(10, false)).version()).isEqualTo(1_798_000_000L);
     }
 
     @Test
@@ -181,7 +183,7 @@ class ProgramPagesUnitTest {
 
         assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Program name is required."));
         assertThat(request.getAttribute("programForm"))
-                .isEqualTo(new ProgramAdminForm(null, " ", "FAKE text", null, null, false, false, false, null));
+                .isEqualTo(new ProgramAdminForm(null, " ", "FAKE text", null, null, false, false, false, null, null));
     }
 
     @ParameterizedTest
@@ -414,6 +416,7 @@ class ProgramPagesUnitTest {
         program.setCapacity(2);
         program.setActive(true);
         program.setConfidential(confidential);
+        program.setUpdatedAt(new Date(1_798_000_000_000L));
         return program;
     }
 

@@ -40,6 +40,8 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -142,15 +144,21 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
             throw new IllegalArgumentException("Default lead provider number is invalid.");
         }
 
-        Date now = new Date();
+        // The column keeps whole seconds, and the form that follows is compared with it.
+        Date now = Date.from(Instant.now().truncatedTo(ChronoUnit.SECONDS));
         boolean isUpdate = form.getId() != null && form.getId() > 0;
         ClinicalProgram entity = null;
         if (isUpdate) {
-            entity = programDao.find(form.getId());
+            // Locked first: the whole row is written back, and removeStaff clears its default lead.
+            entity = programDao.findForUpdate(form.getId());
             if (entity == null) {
                 throw new SecurityException("Clinical program is not accessible.");
             }
             verifyAdminProgramAccessible(loggedInInfo, entity.getSiteId());
+            if (form.getVersion() != null && !form.getVersion().equals(ClinicalProgramFormDto.versionOf(entity))) {
+                throw new IllegalStateException("Somebody else has changed this program since you opened it. "
+                        + "Nothing was saved. Open the program again and repeat your change.");
+            }
         }
 
         Integer effectiveSiteId = IsPropertiesOn.isMultisitesEnable() ? form.getSiteId() : null;
@@ -174,7 +182,10 @@ public class ClinicalProgramManagerImpl implements ClinicalProgramManager {
         if (isUpdate) {
             entity.setName(name);
             entity.setDescription(description);
-            entity.setSiteId(effectiveSiteId);
+            if (IsPropertiesOn.isMultisitesEnable()) {
+                // The form asks for the site only then.
+                entity.setSiteId(effectiveSiteId);
+            }
             entity.setCapacity(capacity);
             entity.setWaitlistEnabled(form.isWaitlistEnabled());
             entity.setConfidential(form.isConfidential());

@@ -31,16 +31,16 @@ import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
  * @since 2026-12-31
  */
 public record ProgramAdminForm(Integer id, String name, String description, Integer siteId, Integer capacity,
-        boolean waitlistEnabled, boolean confidential, boolean active, String defaultLeadProviderNo) {
+        boolean waitlistEnabled, boolean confidential, boolean active, String defaultLeadProviderNo, Long version) {
 
     static ProgramAdminForm ofNewProgram() {
-        return new ProgramAdminForm(null, null, null, null, null, true, false, true, null);
+        return new ProgramAdminForm(null, null, null, null, null, true, false, true, null, null);
     }
 
     static ProgramAdminForm of(ClinicalProgram program) {
         return new ProgramAdminForm(program.getId(), program.getName(), program.getDescription(), program.getSiteId(),
                 program.getCapacity(), program.isWaitlistEnabled(), program.isConfidential(), program.isActive(),
-                program.getDefaultLeadProviderNo());
+                program.getDefaultLeadProviderNo(), ClinicalProgramFormDto.versionOf(program));
     }
 
     ClinicalProgramFormDto toDto() {
@@ -54,6 +54,7 @@ public record ProgramAdminForm(Integer id, String name, String description, Inte
         dto.setConfidential(confidential);
         dto.setActive(active);
         dto.setDefaultLeadProviderNo(defaultLeadProviderNo);
+        dto.setVersion(version);
         return dto;
     }
 }

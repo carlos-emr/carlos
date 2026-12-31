@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.programs.dto.PatientProgramSummary;
+import io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto;
 import io.github.carlos_emr.carlos.programs.dto.ProgramReportRowDto;
 import io.github.carlos_emr.carlos.programs.web.ProgramReferralController;
@@ -57,6 +58,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
@@ -1034,6 +1036,45 @@ class ClinicalProgramsAndWaitlistUnitTest extends CarlosUnitTestBase {
 
             assertThat(program.isActive()).isFalse();
             verify(programDao).merge(program);
+            verify(programDao, never()).find(Integer.valueOf(10));
+        }
+
+        /** A second window has taken out the lead since the form was opened, or nobody has changed the program. */
+        @ParameterizedTest
+        @CsvSource({"1798000000, 1798000000, true", "1798000000, 1798000005, false", ", 1798000005, true"})
+        @DisplayName("should save a program only over the state that the form shows")
+        void shouldSaveTheProgram_onlyOverTheStateOfTheForm(Long shown, long storedSecond, boolean saved) {
+            ClinicalProgram program = activeProgram(10, "Foot Care", true, false);
+            program.setSiteId(3);
+            program.setUpdatedAt(new Date(storedSecond * 1000 + 400));
+            when(programDao.findForUpdate(10)).thenReturn(program);
+            Provider lead = new Provider("101");
+            lead.setStatus("1");
+            when(providerDao.getProvider("101")).thenReturn(lead);
+            ClinicalProgramManagerImpl realProgramManager = new ClinicalProgramManagerImpl(
+                    programDao, staffDao, referralDao, siteDao, accessService);
+            ClinicalProgramFormDto form = new ClinicalProgramFormDto();
+            form.setId(10);
+            form.setName("FAKE new name");
+            form.setActive(true);
+            form.setDefaultLeadProviderNo("101");
+            form.setVersion(shown);
+
+            try (MockedStatic<IsPropertiesOn> props = mockStatic(IsPropertiesOn.class)) {
+                props.when(IsPropertiesOn::isMultisitesEnable).thenReturn(false);
+                if (saved) {
+                    assertThat(realProgramManager.saveProgram(loggedInInfo, form)).isSameAs(program);
+                } else {
+                    assertThatThrownBy(() -> realProgramManager.saveProgram(loggedInInfo, form))
+                            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Nothing was saved");
+                }
+            }
+
+            assertThat(program.getName()).isEqualTo(saved ? "FAKE new name" : "Foot Care");
+            assertThat(program.getDefaultLeadProviderNo()).isEqualTo(saved ? "101" : null);
+            // Without several sites the form does not ask for one, and the stored one stays.
+            assertThat(program.getSiteId()).isEqualTo(3);
+            verify(programDao, times(saved ? 1 : 0)).merge(program);
             verify(programDao, never()).find(Integer.valueOf(10));
         }
 

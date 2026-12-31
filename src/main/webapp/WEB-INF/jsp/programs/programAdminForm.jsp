@@ -81,6 +81,7 @@
         <div class="card-body">
             <form action="${pageContext.request.contextPath}/programs/ProgramAdminSave" method="post">
                 <input type="hidden" name="id" value="${carlos:forHtmlAttribute(programForm.id)}"/>
+                <input type="hidden" name="version" value="${carlos:forHtmlAttribute(programForm.version)}"/>
 
                 <div class="row g-3">
                     <div class="col-md-8">
