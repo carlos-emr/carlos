@@ -30,7 +30,7 @@ package io.github.carlos_emr.carlos.prescript.web;
 
 import java.util.Hashtable;
 
-import jakarta.servlet.http.HttpSession;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
@@ -64,25 +64,26 @@ public class PrescriberSettingController {
     /** The prescribing page asks for it when it opens: the size of the paper on which the prescriber prints. */
     @PostMapping({"/rx/GetRxPageSizeInfo", "/carlosrx/GetRxPageSizeInfo"})
     @RequiresPrivilege("_rx")
-    public void loadPageSize(LoggedInInfo user, HttpSession session) {
+    public void loadPageSize(LoggedInInfo user, HttpServletRequest request) {
         UserProperty size = userPropertyDao.getProp(user.getLoggedInProviderNo(), UserProperty.RX_PAGE_SIZE);
-        session.setAttribute("rxPageSize", size == null ? null : size.getValue());
+        request.getSession().setAttribute("rxPageSize", size == null ? null : size.getValue());
     }
 
     /** The address of the clinic that the prescriber chose by hand for a print is offered for the next ones. */
     @PostMapping({"/rx/ViewSetDefaultAddr", "/carlosrx/ViewSetDefaultAddr"})
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    public void rememberAddress(@RequestParam(name = "addr", required = false) String address, HttpSession session) {
+    public void rememberAddress(@RequestParam(name = "addr", required = false) String address,
+            HttpServletRequest request) {
         // nosemgrep: tainted-session-from-http-request -- an index into the list of addresses, compared and encoded by the page
-        session.setAttribute("RX_ADDR", address);
+        request.getSession().setAttribute("RX_ADDR", address);
     }
 
     /** Without a list nothing is hidden any more. */
     @PostMapping({"/rx/ViewUpdateHiddenResources", "/carlosrx/ViewUpdateHiddenResources"})
     @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-    public void showAllResources(@RequestParam(required = false) String hiddenResources, HttpSession session) {
+    public void showAllResources(@RequestParam(required = false) String hiddenResources, HttpServletRequest request) {
         if (StringUtils.isEmpty(hiddenResources)) {
-            session.setAttribute("hideResources", new Hashtable<>());
+            request.getSession().setAttribute("hideResources", new Hashtable<>());
         }
     }
 }
