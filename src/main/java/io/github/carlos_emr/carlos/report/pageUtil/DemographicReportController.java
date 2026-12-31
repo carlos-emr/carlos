@@ -90,6 +90,7 @@ public class DemographicReportController {
     }
 
     @PostMapping("/report/DemographicReportSavePatientSet")
+    @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
     public String savePatientSet(@ModelAttribute RptDemographicReport2Form form, LoggedInInfo user, Model model) {
         requireReadable(form);
         int number = ArrayUtils.indexOf(form.getSelect(), PATIENT_NUMBER);
@@ -102,6 +103,7 @@ public class DemographicReportController {
     }
 
     @PostMapping("/report/DemographicReportSaveQuery")
+    @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
     public String saveQuery(@ModelAttribute RptDemographicReport2Form form, Model model) {
         requireReadable(form);
         savedQueries.save(form);

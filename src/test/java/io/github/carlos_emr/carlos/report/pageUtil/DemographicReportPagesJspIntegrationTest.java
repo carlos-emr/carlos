@@ -54,13 +54,17 @@ class DemographicReportPagesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
+        server = start(directory, "x");
+    }
+
+    private static JspRenderServer start(Path where, String level) throws Exception {
         SecurityInfoManager security = mock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
-        server = JspRenderServer.builder(directory)
+        return JspRenderServer.builder(where)
                 .jsp("/WEB-INF/jsp/oscarReport/ReportDemographicReport.jsp",
                         "/WEB-INF/jsp/oscarReport/ManageDemographicQueryFavourites.jsp")
                 .controller(DemographicReportController.class, () -> new DemographicReportController(REPORTS, SAVED, SETS))
-                .grantRole("doctor", "x", security)
+                .grantRole("doctor", level, security)
                 .start();
     }
 
@@ -193,6 +197,24 @@ class DemographicReportPagesJspIntegrationTest {
         request(button.closest("form"), button).render(DemographicReportPagesJspIntegrationTest::signIn);
 
         verify(SAVED).delete(List.of(7));
+    }
+
+    /** A user who may only read reports runs them and loads queries, and sees no button that would be refused. */
+    @Test
+    void shouldOfferNoChange_toAReaderOfReports(@TempDir Path elsewhere) throws Exception {
+        assertThat(page(OPEN).select("input[type=submit]").eachAttr("value")).containsExactly("Load Query", "Run Query",
+                "Save Query", "Run Query And Save to Patient Set");
+
+        try (JspRenderServer reader = start(elsewhere, "r")) {
+            Document report = reader.open(OPEN).render(DemographicReportPagesJspIntegrationTest::signIn).assertOk().document();
+            assertThat(report.select("input[type=submit]").eachAttr("value")).containsExactly("Load Query", "Run Query");
+            assertThat(report.select("input[name=queryName], input[name=setName]")).isEmpty();
+
+            Document saved = reader.open("/oscarReport/ViewManageDemographicQueryFavourites")
+                    .render(DemographicReportPagesJspIntegrationTest::signIn).assertOk().document();
+            assertThat(saved.select("tr td:last-child").eachText()).containsExactly(NAME, "FAKE other");
+            assertThat(saved.select("input")).isEmpty();
+        }
     }
 
     private static void tick(Document page, String... columns) {

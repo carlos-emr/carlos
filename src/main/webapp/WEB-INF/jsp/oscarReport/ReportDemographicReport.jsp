@@ -134,10 +134,9 @@
             });
 
             function updateSetBox() {
-                if (document.getElementById('select_demographic_no').checked) {
-                    document.getElementById('submitPatientSet').style.display = '';
-                } else {
-                    document.getElementById('submitPatientSet').style.display = 'none';
+                var setBox = document.getElementById('submitPatientSet');
+                if (setBox) {
+                    setBox.style.display = document.getElementById('select_demographic_no').checked ? '' : 'none';
                 }
             }
 
@@ -354,17 +353,23 @@
                     </table>
 
                     <div style="padding:5px 0;">
+                        <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
                         <input type="text" name="queryName" id="queryName" class="form-control form-control-sm" style="margin-bottom:5px;" placeholder="Query Name" value="<%= safeValue(formBean.getQueryName()) %>"/>
+                        </security:oscarSec>
                         <%-- The first button of the form is also the one for the Enter key. --%>
                         <input type="submit" value="Run Query" class="btn btn-sm btn-primary"/>
+                        <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
                         <input type="submit" value="Save Query" class="btn btn-sm btn-secondary"
                                formaction="${pageContext.request.contextPath}/report/DemographicReportSaveQuery"/>
+                        </security:oscarSec>
                     </div>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_report" rights="w">
                     <span id="submitPatientSet" style="display:block; margin-top:5px;">
                         <input type="submit" value="Run Query And Save to Patient Set" class="btn btn-sm btn-secondary"
                                formaction="${pageContext.request.contextPath}/report/DemographicReportSavePatientSet"/>
                         <input type="text" name="setName" class="form-control form-control-sm" style="width:auto;display:inline-block;margin-top:3px;" placeholder="Set Name" value="<%= safeValue(formBean.getSetName()) %>"/>
                     </span>
+                    </security:oscarSec>
                 </div>
 
                 <div class="col-md-8">
