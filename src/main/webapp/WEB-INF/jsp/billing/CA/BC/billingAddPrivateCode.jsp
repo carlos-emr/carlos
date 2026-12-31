@@ -85,15 +85,15 @@
             <carlos:encode value="${returnMessage}"/>
 
             Service Code: <br>
-            A-<input type="text" name="code" maxlength="9" style="width:100px"/>
+            A-<input type="text" name="code" maxlength="9" style="width:100px" value="${carlos:forHtmlAttribute(serviceCodeForm.code)}"/>
             <div style="margin-top:-10px;margin-bottom:10px;"><small>Private Codes will be prefixed with 'A' by
                 default</small></div>
 
             Description:<br>
-            <input type="text" name="desc" id="desc" /><br>
+            <input type="text" name="desc" id="desc" value="${carlos:forHtmlAttribute(serviceCodeForm.desc)}" /><br>
 
             Price:<br>
-            <input type="text" name="value" id="value" /><br>
+            <input type="text" name="value" id="value" value="${carlos:forHtmlAttribute(serviceCodeForm.value)}" /><br>
 
             <input type="submit" name="submit" class="btn btn-primary" value="Add"/> <a href="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingPrivateCodeAdjust" class="btn btn-secondary">Cancel</a>
         </form>

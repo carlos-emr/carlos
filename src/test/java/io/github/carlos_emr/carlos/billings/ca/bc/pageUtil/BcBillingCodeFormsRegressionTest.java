@@ -81,7 +81,7 @@ class BcBillingCodeFormsRegressionTest {
 
         // As a checkbox the field could only ever send "on", never the code typed for it.
         assertThat(jsp)
-                .contains("<input type=\"text\" name=\"code\" maxlength=\"5\" />")
+                .contains("<input type=\"text\" name=\"code\" maxlength=\"5\" ")
                 .doesNotContain("<input type=\"checkbox\" name=\"code\"");
     }
 

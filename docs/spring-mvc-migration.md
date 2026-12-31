@@ -271,6 +271,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-53 | `/BillingONReview?method=getClinic` gave the record of the clinic as JSON; no page asked for it | 400. The address gives the record of a patient, as before |
 | Dnew-bc-commn-54 | "Apply premium" on a remittance advice stored the premiums one by one; an unknown provider beside the second one stopped it after the first was stored | All are stored or none |
 | Dnew-bc-commn-55 | `/DemographicExtService` without a readable patient number was a 500 | 400 |
+| Dnew-bc-commn-41 | Add pages of the service codes of British Columbia after a refused code or price | The typed values stay in the fields |
 
 ## Where things are now
 

@@ -122,15 +122,15 @@
 
                     <tr>
                         <td width="23%"><strong>Service Code:</strong></td>
-                        <td width="77%"><input type="text" name="code" maxlength="5" /></td>
+                        <td width="77%"><input type="text" name="code" maxlength="5" value="${carlos:forHtmlAttribute(serviceCodeForm.code)}" /></td>
                     </tr>
                     <tr>
                         <td><strong>Description:</strong></td>
-                        <td><input type="text" name="desc" id="desc" /></td>
+                        <td><input type="text" name="desc" id="desc" value="${carlos:forHtmlAttribute(serviceCodeForm.desc)}" /></td>
                     </tr>
                     <tr>
                         <td><strong>Price:</strong></td>
-                        <td><input type="text" name="value" id="value" /></td>
+                        <td><input type="text" name="value" id="value" value="${carlos:forHtmlAttribute(serviceCodeForm.value)}" /></td>
                     </tr>
                     <tr>
                         <td>&nbsp;</td>

@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -41,7 +42,8 @@ class FeeSchedulePagesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(EDIT, LIST, PRIVATE_LIST).grantRole("doctor", "w").start();
+        server = JspRenderServer.builder(directory).jsp(EDIT, LIST, PRIVATE_LIST,
+                PAGES + "billingAddCode.jsp", PAGES + "billingAddPrivateCode.jsp").grantRole("doctor", "w").start();
     }
 
     @AfterAll
@@ -85,6 +87,21 @@ class FeeSchedulePagesJspIntegrationTest {
             assertThat(form.attr("method")).isEqualTo("get");
             assertThat(form.attr("action")).endsWith("/billing/CA/BC/" + list);
         });
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"billingAddCode", "billingAddPrivateCode"})
+    void shouldKeepWhatWasTyped_whenTheCodeWasRefused(String page) throws Exception {
+        Document refused = render(PAGES + page + ".jsp", "other", "", Map.of("returnMessage", "Code Already in use",
+                "serviceCodeForm", new ServiceCodeForm("FAKE1", "FAKE \"service\" <b>", "12,50")));
+
+        assertThat(refused.text()).contains("Code Already in use");
+        assertThat(refused.select("input[name=code]").val()).isEqualTo("FAKE1");
+        assertThat(refused.select("input[name=desc]").val()).isEqualTo("FAKE \"service\" <b>");
+        assertThat(refused.select("input[name=value]").val()).isEqualTo("12,50");
+
+        assertThat(render(PAGES + page + ".jsp", "other", "", Map.of()).select("input[type=text]"))
+                .hasSize(3).allSatisfy(field -> assertThat(field.val()).isEmpty());
     }
 
     @Test
