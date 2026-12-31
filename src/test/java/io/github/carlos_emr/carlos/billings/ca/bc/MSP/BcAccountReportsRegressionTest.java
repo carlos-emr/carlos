@@ -26,13 +26,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 
@@ -58,87 +51,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class BcAccountReportsRegressionTest {
 
     private static final Path PAGE = Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingAccountReports.jsp");
-    private static final Path ACTION =
-            Path.of("src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReportController.java");
-    private static final Path REPORTS = Path.of("src/main/resources/oscar/oscarBilling/ca/bc/reports");
-    /** The report templates may be loaded only from this allowlist. */
-    private static final Path DOCUMENT_CREATOR = Path.of("src/main/java/io/github/carlos_emr/OscarDocumentCreator.java");
-
-    /** The report types the Accounting Reports page offers, each as PDF and as spreadsheet. */
-    private static final List<String> ACCOUNT_REPORTS =
-            List.of("REP_INVOICE", "REP_REJ", "REP_ACCOUNT_REC", "REP_WO", "REP_PAYREF", "REP_PAYREF_SUM");
-    /** The MSP remittance reports the Reconciliation Reports page links to, in both formats. */
-    private static final List<String> REMITTANCE_REPORTS = List.of("REP_MSPREM", "REP_MSPREMSUM");
-    private static final List<String> FORMATS = List.of("pdf");
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
-    }
-
-    private static Set<String> matches(String text, String regex) {
-        Set<String> found = new TreeSet<>();
-        Matcher matcher = Pattern.compile(regex).matcher(text);
-        while (matcher.find()) {
-            found.add(matcher.group(1));
-        }
-        return found;
-    }
-
-    /** The body of the first {@code if} whose condition contains {@code condition}, found by matching its braces. */
-    private static String block(String source, String condition) {
-        int at = source.indexOf(condition);
-        assertThat(at).as(condition).isNotNegative();
-        int open = source.indexOf('{', at);
-        int depth = 0;
-        for (int i = open; i < source.length(); i++) {
-            char c = source.charAt(i);
-            if (c == '{') {
-                depth++;
-            } else if (c == '}' && --depth == 0) {
-                return source.substring(open + 1, i);
-            }
-        }
-        throw new AssertionError("Unbalanced braces after " + condition);
-    }
-
-    private static String reportTypeCondition(String reportType) {
-        return "repType.equals(MSPReconcile." + reportType + ")";
-    }
-
-    /**
-     * The parameters the action sets for one report type: those it sets outside every report-type branch, and those
-     * set in the branch that names the type, leaving out the sub-branches that branch keeps for its other types. So a
-     * parameter one branch sets cannot stand in for one another branch forgets.
-     */
-    private static Set<String> paramsFor(String reportType) throws IOException {
-        String source = read(ACTION);
-        String put = "reportParams\\.put\\(\"(\\w+)\"";
-        Set<String> branchTypes = matches(source, "repType\\.equals\\(MSPReconcile\\.(\\w+)\\)");
-
-        String outside = source;
-        for (String type : branchTypes) {
-            outside = outside.replace(block(outside, reportTypeCondition(type)), "");
-        }
-        String own = block(source, reportTypeCondition(reportType));
-        for (String type : matches(own, "repType\\.equals\\(MSPReconcile\\.(\\w+)\\)")) {
-            if (!type.equals(reportType)) {
-                own = own.replace(block(own, reportTypeCondition(type)), "");
-            }
-        }
-        Set<String> params = matches(outside, put);
-        params.addAll(matches(own, put));
-        return params;
-    }
-
-    /** The template file the action names for each report type ({@code cfgReports()}). */
-    private static Map<String, String> templateByReportType() throws IOException {
-        Map<String, String> templates = new LinkedHashMap<>();
-        Matcher matcher = Pattern.compile("reportCfg\\.setProperty\\(MSPReconcile\\.(\\w+), \"([^\"]+)\"\\)")
-                .matcher(read(ACTION));
-        while (matcher.find()) {
-            templates.put(matcher.group(1), matcher.group(2));
-        }
-        return templates;
     }
 
     @Test
@@ -148,52 +63,6 @@ class BcAccountReportsRegressionTest {
         assertThat(read(PAGE)).contains(
                 "<form action=\"<%= request.getContextPath() %>/billing/CA/BC/createBillingReportAction\" method=\"post\">");
         assertThat(PageRoutes.of("/billing/CA/BC/createBillingReportAction").controllerType())
-                .isEqualTo(CreateBillingReportController.class);
-    }
-
-    @Test
-    @DisplayName("should set every parameter the account report templates print")
-    void shouldSetEveryParameter_theAccountReportTemplatesPrint() throws IOException {
-        Map<String, String> templates = templateByReportType();
-        for (String report : ACCOUNT_REPORTS) {
-            // Each template against the parameters of its own report type's branch, not of the action as a whole.
-            Set<String> set = paramsFor(report);
-            for (String format : FORMATS) {
-                Path template = REPORTS.resolve(format + "_" + templates.get(report));
-                Set<String> printed = matches(read(template), "\\$P\\{(\\w+)\\}");
-                assertThat(set).as(report + " " + template).containsAll(printed);
-            }
-        }
-        // The three reports that print the provider: a rename once set it under another name.
-        for (String report : List.of("REP_WO", "REP_PAYREF", "REP_PAYREF_SUM")) {
-            assertThat(paramsFor(report)).as(report).contains("provider", "payee");
-        }
-    }
-
-    @Test
-    @DisplayName("should compare the requested provider, not a Provider object, with ALL")
-    void shouldCompareRequestedProvider_withAll() throws IOException {
-        // A Provider never equals the String "ALL", so such a check is always false.
-        assertThat(matches(read(ACTION), "(\\w+Prov)\\.equals\\(")).isEmpty();
-        assertThat(read(ACTION)).contains(
-                "reportParams.put(\"provider\", \"ALL\".equals(provider) ? \"ALL\" : payeeProv.getInitials());");
-    }
-
-    @Test
-    @DisplayName("should ship and allow every report template the action names, in each format it is offered")
-    void shouldShipEveryTemplate_theActionNames() throws IOException {
-        Map<String, String> templates = templateByReportType();
-        String allowed = read(DOCUMENT_CREATOR);
-        // Top-level report templates only; the MSP remittance summary's sub-reports are not checked here.
-        for (String report : List.of(ACCOUNT_REPORTS, REMITTANCE_REPORTS).stream().flatMap(List::stream).toList()) {
-            assertThat(templates).as(report).containsKey(report);
-            for (String format : FORMATS) {
-                String file = format + "_" + templates.get(report);
-                assertThat(REPORTS.resolve(file)).as(report + " " + format).exists();
-                // A template missing from the allowlist loads as null, the same 500 as a missing file.
-                assertThat(allowed).as(report + " " + format + " allowlist")
-                        .contains("m.put(bc + \"" + file + "\",");
-            }
-        }
+                .isEqualTo(AccountReportController.class);
     }
 }

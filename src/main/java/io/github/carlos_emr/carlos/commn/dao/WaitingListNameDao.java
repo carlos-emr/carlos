@@ -31,7 +31,6 @@
  */
 package io.github.carlos_emr.carlos.commn.dao;
 
-import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.WaitingListName;
 import org.springframework.stereotype.Component;
 
@@ -45,8 +44,6 @@ public interface WaitingListNameDao extends AbstractDao<WaitingListName> {
     long countActiveWatingListNames();
 
     List<WaitingListName> findCurrentByNameAndGroup(String name, String group);
-
-    List<WaitingListName> findByMyGroups(String providerNo, List<MyGroup> myGroups);
 
     List<WaitingListName> findCurrentByGroup(String group);
 }

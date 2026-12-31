@@ -25,7 +25,7 @@ function part(pattern) {
 function fill(source, values = {}) {
   return source
     .replace(/<c:if test="\$\{noteRefusedHere\}">([\s\S]*?)<\/c:if>/g, (_, body) => (values.refused ? body : ''))
-    .replace(/<c:if test="\$\{noteRefusedHere and waitingListDateRefused\}">[\s\S]*?<\/c:if>/g, '')
+    .replace(/<c:if test="\$\{noteRefusedHere and page\.refused\.dateRefused\}">[\s\S]*?<\/c:if>/g, '')
     .replace(/<fmt:message key=(["'])(.*?)\1\/>/g, (_, quote, key) => key)
     .replace(/<%=[^%]*NOTE_MAX_LENGTH\s*%>/g, String(LIMIT))
     .replace(/<%=\s*request\.getContextPath\(\)\s*%>/g, '/carlos')
@@ -33,9 +33,10 @@ function fill(source, values = {}) {
     .replace(/\$\{carlos:forJavaScript\((\w+)Message\)\}/g, (_, name) => `${name}: {0}`)
     .replace(/\$\{([^}]*)\}/g, (_, expression) => {
       if (/waitingListBean\.note\b/.test(expression)) return values.note;
-      if (/waitingListBean\.onListSince\b/.test(expression)) return values.date;
-      if (/waitingListBean\.demographicNo\b/.test(expression)) return values.patient;
-      return /waitingListBean\.waitingListID\b/.test(expression) ? '7' : '';
+      if (/waitingListBean\.since\b/.test(expression)) return values.date;
+      if (/waitingListBean\.patient\b/.test(expression)) return values.patient;
+      if (expression === 'page.rows.size()') return String(TWO_ROWS.length);
+      return expression === 'page.listId' ? '7' : '';
     });
 }
 
@@ -43,11 +44,12 @@ const row = [
   /<input type="hidden" name="waitingListBean\[[^\n]*\/>/, /<input type="button"[^\n]*name="update_[\s\S]*?\);"\/>/,
   /<textarea cols="45"[\s\S]*?<\/textarea>/, /<input type="text" name="waitingListBean\[[^\n]*\/>/,
 ].map(part);
-const selectors = part(/<input type="hidden" name="demographicNumSelected"[\s\S]*?<input type="hidden" name="update" value=""\/>/);
+const selectors = part(/<input type="hidden" name="demographicNumSelected"[\s\S]*?<input type="hidden" name="waitingListId"[^\n]*\/>/);
+const formTag = part(/<form action="[^\n]*\/waitinglist\/WaitingListEntryUpdate" method="post">/);
 const script = /<script type="text\/javascript">\s*function goToPage[\s\S]*?<\/script>/;
 
-const page = (rows) => `<!DOCTYPE html><html><body><form action="/carlos/waitinglist/SetupDisplayWaitingList?update=Y" method="post">
-  ${selectors}${rows.map((values, index) => `<p>${row.map((source) => fill(source, { ...values, index })).join('')}</p>`).join('')}
+const page = (rows) => `<!DOCTYPE html><html><body>${fill(formTag)}
+  ${fill(selectors)}${rows.map((values, index) => `<p>${row.map((source) => fill(source, { ...values, index })).join('')}</p>`).join('')}
   </form>${fill(part(script))}</body></html>`;
 
 const TWO_ROWS = [

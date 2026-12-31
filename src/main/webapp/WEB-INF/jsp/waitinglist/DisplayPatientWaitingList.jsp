@@ -28,13 +28,15 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
+<%--
+    Purpose:
+        The waiting lists on which a patient stands. "Remove" posts to
+        waitinglist/RemoveFromWaitingList and opens a small window for the answer.
 
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-%>
-
+    Parameters:
+        Request attribute page (PatientWaitingListsViewModel).
+--%>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -97,9 +99,7 @@
                 <table class="TopStatusBar">
                     <tr>
                         <td>
-                            <c:if test="${not empty demoInfo}">
-                                ${carlos:forHtml(demoInfo)} <fmt:message key='global.years'/>
-                            </c:if>
+                            <carlos:encode value="${page.patientLine}"/> <fmt:message key='global.years'/>
                         </td>
                     </tr>
                 </table>
@@ -107,7 +107,7 @@
         </tr>
         <tr>
             <td class="MainTableLeftColumn"><a
-                    href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=${carlos:forHtmlAttribute(demographicNo)}"><fmt:message key='global.btnBack'/>&nbsp;</a></td>
+                    href="<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=${page.patient}"><fmt:message key='global.btnBack'/>&nbsp;</a></td>
             <td class="MainTableRightColumn">
                 <table border=0 cellspacing=4 width=700>
                     <tr>
@@ -123,15 +123,14 @@
                                     </td>
                                     <td align="left" class="Header" width="100"></td>
                                 </tr>
-                                <c:forEach var="waitingListBean" items="${patientWaitingList.patientWaitingList}">
+                                <c:forEach var="waitingListBean" items="${page.entries}">
                                 <tr class="data">
-                                    <td width="100">${carlos:forHtml(waitingListBean.waitingList)}</td>
-                                    <td width="50">${carlos:forHtml(waitingListBean.position)}</td>
+                                    <td width="100">${carlos:forHtml(waitingListBean.listName)}</td>
+                                    <td width="50">${waitingListBean.position}</td>
                                     <td width="100">${carlos:forHtml(waitingListBean.note)}</td>
-                                    <td width="100">${carlos:forHtml(waitingListBean.onListSince)}</td>
+                                    <td width="100">${carlos:forHtml(waitingListBean.since)}</td>
                                     <td><a href="#"
-                                           onClick="removePatient('${carlos:forJavaScript(waitingListBean.demographicNo)}',
-                                           '${carlos:forJavaScript(waitingListBean.waitingListID)}');"><fmt:message key='oscarwaitinglist.displayPatientWaitingList.remove'/></a>
+                                           onClick="removePatient('${page.patient}', '${waitingListBean.listId}');"><fmt:message key='oscarwaitinglist.displayPatientWaitingList.remove'/></a>
                                     </td>
                                 </tr>
                                 </c:forEach>

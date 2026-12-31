@@ -36,7 +36,6 @@ import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
-import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.WaitingList;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
@@ -89,29 +88,11 @@ public class WaitingListDaoImpl extends AbstractDaoImpl<WaitingList> implements 
     }
 
     @SuppressWarnings("unchecked")
-    public List<Appointment> findAppointmentFor(WaitingList waitingList) {
-        Query query = entityManager.createQuery("From Appointment a where a.appointmentDate >= ?1 AND a.demographicNo = ?2");
-        query.setParameter(1, waitingList.getOnListSince());
-        query.setParameter(2, waitingList.getDemographicNo());
-        return query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
     public List<WaitingList> findByWaitingListIdAndDemographicId(Integer waitingListId, Integer demographicId) {
         Query query = createQuery("wl", "wl.demographicNo = ?1 AND wl.listId = ?2");
         query.setParameter(1, demographicId);
         query.setParameter(2, waitingListId);
         return query.getResultList();
-    }
-
-    public Integer getMaxPosition(Integer listId) {
-        Query query = entityManager.createQuery("select max(w.position) from WaitingList w where w.listId = ?1 AND w.isHistory = 'N'");
-        query.setParameter(1, listId);
-        Long result = (Long) query.getSingleResult();
-        if (result == null) {
-            return 0;
-        }
-        return result.intValue();
     }
 
     @SuppressWarnings("unchecked")

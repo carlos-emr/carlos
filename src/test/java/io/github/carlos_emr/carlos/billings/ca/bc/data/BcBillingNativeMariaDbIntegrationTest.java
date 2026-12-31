@@ -2,14 +2,14 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.data;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanC12Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS00Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS21Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS22Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS23Dao;
 import io.github.carlos_emr.carlos.billing.CA.BC.dao.TeleplanS25Dao;
-import io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.AccountReportComposer;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.AccountReportForm;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.RemittanceImportController;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanRemittanceImportService;
 import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanFileWriter;
@@ -20,8 +20,6 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
-import java.util.Map;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -47,7 +45,6 @@ import org.springframework.test.context.transaction.TestTransaction;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Native date/decimal/report behavior against a fresh physical BC Flyway schema. */
 @Tag("integration")
@@ -276,24 +273,10 @@ class BcBillingNativeMariaDbIntegrationTest extends CarlosTestBase {
 
     /** The text of a PDF as the Accounting Reports page downloads it without dates, without its white space. */
     private String accountingPdf(String report) throws Exception {
-        var request = new MockHttpServletRequest("POST", "/billing/CA/BC/createBillingReportAction");
-        request.setParameter("rano", "95546");
-        var response = new MockHttpServletResponse();
-        var action = newController(io.github.carlos_emr.carlos.billings.ca.bc.MSP.CreateBillingReportController.class);
-        Map<String, Object> form = new HashMap<>();
-        form.put("docFormat", "pdf");
-        form.put("repType", report);
-        form.put("selAccount", "ALL");
-        form.put("selProv", "ALL");
-        form.put("selPayee", "81234");
-        form.put("xml_vdate", "");
-        form.put("xml_appointment_date", "");
-        for (String show : java.util.List.of("showMSP", "showPRIV", "showWCB", "showICBC")) {
-            form.put(show, "true");
-        }
-        action.execute(request, response, Forms.of(CreateBillingReportForm.class, form));
-        assertThat(response.getStatus()).as(report).isEqualTo(200);
-        try (var pdf = org.apache.pdfbox.Loader.loadPDF(response.getContentAsByteArray())) {
+        var written = new java.io.ByteArrayOutputStream();
+        new AccountReportComposer().writePdf(new AccountReportForm("pdf", report, "ALL", "81234", "ALL", "", "",
+                true, true, true, true, "95546"), written);
+        try (var pdf = org.apache.pdfbox.Loader.loadPDF(written.toByteArray())) {
             return new org.apache.pdfbox.text.PDFTextStripper().getText(pdf).replaceAll("\\s+", "");
         }
     }

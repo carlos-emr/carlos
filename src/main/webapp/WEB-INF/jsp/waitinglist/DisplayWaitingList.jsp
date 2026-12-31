@@ -36,51 +36,31 @@
     Features:
         List picker over the group's current lists; choosing one reloads the page.
         A row's note and "on list since" date are saved by posting to
-        waitinglist/SetupDisplayWaitingList?update=Y with the selectors
+        waitinglist/WaitingListEntryUpdate with the selectors
         demographicNumSelected / wlNoteSelected / onListSinceSelected naming that row.
         Remove posts to waitinglist/RemoveFromWaitingList in a popup. Both writes
         require POST and _demographic write; this page itself needs _demographic read.
         Opens the patient's Master Record and an appointment-booking popup per row.
-        "Create List" opens waitinglist/WLEditWaitingListNameAction, for roles
-        containing "admin". Reached from Report > Waiting List when
+        "Create List" opens waitinglist/WLEditWaitingListNameAction, for the role
+        "admin". Reached from Report > Waiting List when
         DEMOGRAPHIC_WAITING_LIST is true.
         List, patient and provider names and notes go through the CARLOS encoder.
 
     Parameters:
-        Rendered by waitinglist/SetupDisplayWaitingList (waitingListId selects the list),
-        which sets request attribute WLId and session attributes waitingList,
-        waitingListName, waitingListNames, allProviders, nbPatients and today.
+        Rendered by waitinglist/SetupDisplayWaitingList (waitingListId selects the list) and,
+        when a row could not be saved, by waitinglist/WaitingListEntryUpdate. Both set the
+        request attribute page (WaitingListViewModel).
 
     @since 2026-04-15 at this WEB-INF path (#1674); the page predates CARLOS
         (its header is dated 2001-2002).
 --%>
 
-<%@page import="io.github.carlos_emr.carlos.utility.SessionConstants" %>
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
-<%@page import="io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege" %>
-<%@page import="io.github.carlos_emr.carlos.commn.model.ProviderPreference" %>
-<%
-    if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
-
-    String styleClass = "data2";
-%>
-<%@ page
-        import="java.util.*, io.github.carlos_emr.carlos.waitinglist.bean.*" %>
-<%@ page import="io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler" %>
-<%@ page import="io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBean" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="admin.securityupdate.msgMaximumCharacters" var="waitingListNoteLimitMessage"/>
 <fmt:message key="oscarwaitinglist.displayWaitingList.confirmOtherRows" var="waitingListOtherRowsMessage"/>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-<%
-    String wlid = (String) request.getAttribute("WLId");
-    if (wlid == null) {
-        request.setAttribute("WLId", "0");
-    }
-%>
 <link rel="stylesheet" type="text/css"
       href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
 <html>
@@ -121,12 +101,12 @@
     <body class="BodyStyle" vlink="#0000FF"
           onload='window.resizeTo(900,400)'>
     <!--  -->
-    <form action="${pageContext.request.contextPath}/waitinglist/SetupDisplayWaitingList?update=Y" method="post">
+    <form action="${pageContext.request.contextPath}/waitinglist/WaitingListEntryUpdate" method="post">
         <%-- #6141: a note longer than the column holds is refused, and so is a date that cannot be read;
              nothing on the list changes. --%>
-        <c:if test="${not empty waitingListNoteErrors}">
+        <c:if test="${not empty page.refused.problems}">
             <div role="alert" data-carlos-waiting-list-note-error="true" style="color: #b00020; font-weight: bold; margin: 4px;">
-                <c:forEach var="noteError" items="${waitingListNoteErrors}">
+                <c:forEach var="noteError" items="${page.refused.problems}">
                     <carlos:encode value="${noteError}"/><br/>
                 </c:forEach>
             </div>
@@ -134,12 +114,12 @@
 
         <%-- The posted row's patient was taken off the list since the page was drawn. Nothing was saved, and no
              row is left to hold the typed note, so the message shows it. --%>
-        <c:if test="${waitingListEntryGone}">
+        <c:if test="${page.refused.entryGone}">
             <div role="alert" data-carlos-waiting-list-entry-gone="true" style="color: #b00020; font-weight: bold; margin: 4px;">
                 <fmt:message key="oscarwaitinglist.displayWaitingList.entryGone"/>
-                <c:if test="${not empty waitingListSubmittedNote}">
+                <c:if test="${not empty page.refused.note}">
                     <fmt:message key="oscarwaitinglist.displayWaitingList.typedNote"/>
-                    <div style="color: #000000; font-weight: normal; white-space: pre-wrap;"><carlos:encode value="${waitingListSubmittedNote}"/></div>
+                    <div style="color: #000000; font-weight: normal; white-space: pre-wrap;"><carlos:encode value="${page.refused.note}"/></div>
                 </c:if>
             </div>
         </c:if>
@@ -149,8 +129,7 @@
         <input type="hidden" name="onListSinceSelected" value=""/>
 
 
-        <input type="hidden" name="waitingListId" value=""/>
-        <input type="hidden" name="update" value=""/>
+        <input type="hidden" name="waitingListId" value="${page.listId}"/>
 
 
         <table class="MainTable" id="scrollNumber1" name="encounterTable">
@@ -158,43 +137,23 @@
                 <td class="MainTableTopRowRightColumn" colspan="2" width="85%">
                     <table class="TopStatusBar">
                         <tr>
-                            <td><fmt:message key='oscarwaitinglist.displayWaitingList.currentList'/> <c:if test="${not empty waitingListName}">
-                                ${carlos:forHtml(waitingListName)}
-                            </c:if></td>
+                            <td><fmt:message key='oscarwaitinglist.displayWaitingList.currentList'/> <carlos:encode value="${page.listName}"/></td>
                             <td align="right"></td>
 
                             <td align="left"><fmt:message key='oscarwaitinglist.displayWaitingList.selectWaitingList'/></td>
                             <td>
                                 <select name="selectedWL" id="selectedWL">
                                 <option value=""></option>
-                                        <%
-                                	String providerNo = (String)session.getAttribute("user");
-                                	String groupNo = "";
-                                	ProviderPreference providerPreference=(ProviderPreference)session.getAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE);
-                                    if(providerPreference.getMyGroupNo() != null){
-                                    	groupNo = providerPreference.getMyGroupNo();
-                                    }
-                                    WLWaitingListNameBeanHandler wlNameHd = new WLWaitingListNameBeanHandler(groupNo, providerNo);
-                                    List allWaitingListName = wlNameHd.getWaitingListNameList();
-                                    for(int i=0; i<allWaitingListName.size(); i++){
-                                        WLWaitingListNameBean wLBean = (WLWaitingListNameBean) allWaitingListName.get(i);
-                                        String id = wLBean.getId();
-                                        String name = wLBean.getWaitingListName();                                       
-                                        String selected = id.compareTo((String) request.getAttribute("WLId")==null?"0":(String) request.getAttribute("WLId"))==0?"SELECTED":"";                                        
-                                %>
-                                <option value="<carlos:encode value='<%= id %>' context="htmlAttribute"/>" <%=selected%>><carlos:encode value='<%= name %>'/>
+                                <c:forEach var="list" items="${page.lists}">
+                                <option value="${list.id}"<c:if test="${list.id == page.listId}"> selected="selected"</c:if>><carlos:encode value="${list.name}"/>
                                 </option>
-                                        <%}%>
+                                </c:forEach>
                                 </select> <INPUT type="button" onClick="goToPage()" value="<fmt:message key='oscarwaitinglist.displayWaitingList.generateReport'/>">
-                                        <%
-        SecurityInfoManager wlSecurityInfoManager = OscarRoleObjectPrivilege.findSecurityInfoManager();
-        LoggedInInfo wlLoggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (OscarRoleObjectPrivilege.hasExactActiveRole(wlSecurityInfoManager, wlLoggedInInfo, "admin")) {
-%> <a href="#" onclick="popupEditWlNamePage();"
-      style="color: #000000; text-decoration: none;"><fmt:message key='oscarwaitinglist.displayWaitingList.createList'/></a> <%
-        }
-%>
-
+                                <c:if test="${page.mayEditNames}">
+                                <a href="#" onclick="popupEditWlNamePage();"
+      style="color: #000000; text-decoration: none;"><fmt:message key='oscarwaitinglist.displayWaitingList.createList'/></a>
+                                </c:if>
+                            </td>
                         </tr>
                     </table>
                 </td>
@@ -219,11 +178,11 @@
                                         <td align="center" class="Header" width="300"><fmt:message key='oscarwaitinglist.displayWaitingList.provider'/></td>
                                         <td align="left" class="Header" width="50"></td>
                                     </tr>
-                                    <c:forEach var="waitingListBean" items="${waitingList.waitingList}" varStatus="ctr">
+                                    <c:forEach var="waitingListBean" items="${page.rows}" varStatus="ctr">
                                         <%-- The row's fields are named waitingListBean[i].x: setParameters() reads the
                                              index out of the name and the update posts them under those names, which
-                                             is the shape SetupDisplayWaitingList requires. --%>
-                                        <input type="hidden" name="waitingListBean[${ctr.index}].demographicNo" value="${carlos:forHtmlAttribute(waitingListBean.demographicNo)}"/>
+                                             is the shape WaitingListEntryUpdate requires. --%>
+                                        <input type="hidden" name="waitingListBean[${ctr.index}].demographicNo" value="${waitingListBean.patient}"/>
 
                                         <c:set var="styleClass" value="${(ctr.index % 2 == 0) ? 'data5' : 'data2'}"/>
 
@@ -232,32 +191,29 @@
                                     </tr>
                                     <tr>
                                         <td class="${styleClass}">
-                                            ${carlos:forHtml(waitingListBean.position)}
+                                            ${waitingListBean.position}
                                         </td>
                                         <td class="${styleClass}">
-                                            <button type="button" class="master-record-button" onclick="popupDemographicPage('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=${carlos:forJavaScript(carlos:forUriComponent(waitingListBean.demographicNo))}'); return false;">
+                                            <button type="button" class="master-record-button" onclick="popupDemographicPage('<%= request.getContextPath() %>/demographic/DemographicEdit?demographic_no=${waitingListBean.patient}'); return false;">
                                                 ${carlos:forHtml(waitingListBean.patientName)}
                                             </button>
                                             <input type="button" value="<fmt:message key='oscarwaitinglist.displayWaitingList.update'/>" name="update_${ctr.index}" style="font-size: 7pt;"
-                                                   onClick="updateWaitingList('${carlos:forJavaScript(waitingListBean.waitingListID)}', ${ctr.index});"/>
+                                                   onClick="updateWaitingList('${page.listId}', ${ctr.index});"/>
                                         </td>
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.note" var="waitingListNoteLabel"/>
                                             <%-- #6141: a refused note's message also sits by the note box of the row it came
-                                                 from. That is the row the server checked in wlNoteSelected, with the
-                                                 patient number posted for it (a list re-ordered since the page was drawn
-                                                 shows the message above the list only). --%>
-                                            <c:set var="noteRowSelector" value="waitingListBean[${ctr.index}].note"/>
-                                            <c:set var="noteRefusedHere" value="${not empty waitingListNoteErrors and param.wlNoteSelected eq noteRowSelector and param[param.demographicNumSelected] eq waitingListBean.demographicNo}"/>
-                                            <%-- #6139: on that refused row the box shows the note the user posted (the request
-                                                 attribute waitingListSubmittedNote, encoded for the text-area body), not
-                                                 the saved note, so a refusal does not cost them what they typed. Any other row,
-                                                 or a row whose patient no longer matches, shows its saved note as before. --%>
+                                                 from, if that row still shows the same patient (a list re-ordered since the
+                                                 page was drawn shows the message above the list only). --%>
+                                            <c:set var="noteRefusedHere" value="${not empty page.refused.problems and page.refused.index == ctr.index and page.refused.patient == waitingListBean.patient}"/>
+                                            <%-- #6139: on that refused row the box shows the note the user posted, not the
+                                                 saved note, so a refusal does not cost them what they typed. Any other row, or a
+                                                 row whose patient no longer matches, shows its saved note. --%>
                                             <textarea cols="45" name="waitingListBean[${ctr.index}].note" id="waitingListNote_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListNoteLabel)}"<c:if test="${noteRefusedHere}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3">
-${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:forHtmlContent(waitingListBean.note)}</textarea>
+${noteRefusedHere ? carlos:forHtmlContent(page.refused.note) : carlos:forHtmlContent(waitingListBean.note)}</textarea>
                                             <c:if test="${noteRefusedHere}">
                                                 <div role="alert" id="waitingListNoteError_${ctr.index}" data-carlos-waiting-list-note-row-error="true" style="color: #b00020; font-weight: bold;">
-                                                    <c:forEach var="noteError" items="${waitingListNoteErrors}">
+                                                    <c:forEach var="noteError" items="${page.refused.problems}">
                                                         <carlos:encode value="${noteError}"/><br/>
                                                     </c:forEach>
                                                 </div>
@@ -265,7 +221,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
                                         </td>
                                         <td class="${styleClass}">
                                             <fmt:message key="oscarwaitinglist.displayWaitingList.dateOfRequest" var="waitingListDateLabel"/>
-                                            <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? waitingListSubmittedDate : waitingListBean.onListSince)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}"<c:if test="${noteRefusedHere and waitingListDateRefused}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3"/>
+                                            <input type="text" name="waitingListBean[${ctr.index}].onListSince" value="${carlos:forHtmlAttribute(noteRefusedHere ? page.refused.since : waitingListBean.since)}" id="waitingListOnListSince_${ctr.index}" aria-label="${carlos:forHtmlAttribute(waitingListDateLabel)}"<c:if test="${noteRefusedHere and page.refused.dateRefused}"> aria-invalid="true" aria-describedby="waitingListNoteError_${ctr.index}"</c:if> class="data3"/>
                                             <img src="<%= request.getContextPath() %>/images/cal.gif" id="referral_date_cal_${ctr.index}">
                                             <script type="text/javascript">
                                                 Calendar.setup({
@@ -280,18 +236,18 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
                                         </td>
                                         <td class="${styleClass}">
                                             <select name="selectedProvider" class="data3">
-                                                <c:forEach var="allProvider" items="${allProviders}">
-                                                    <option value="${carlos:forHtmlAttribute(allProvider.providerID)}">
-                                                            ${carlos:forHtml(allProvider.providerName)}
+                                                <c:forEach var="provider" items="${page.providers}">
+                                                    <option value="${carlos:forHtmlAttribute(provider.number)}">
+                                                            ${carlos:forHtml(provider.name)}
                                                     </option>
                                                 </c:forEach>
                                             </select>
-                                            <a href="#" onClick="popupPage(${ctr.index}, '${carlos:forJavaScript(waitingListBean.demographicNo)}', '${carlos:forJavaScript(today)}', 400, 780, '<%= request.getContextPath() %>/schedule/FlipView?originalpage=<%= request.getContextPath() %>/waitinglist/SetupDisplayWaitingList'); return false;">
+                                            <a href="#" onClick="popupPage(${ctr.index}, '${waitingListBean.patient}', '${page.today}', 400, 780, '<%= request.getContextPath() %>/schedule/FlipView?originalpage=<%= request.getContextPath() %>/waitinglist/SetupDisplayWaitingList'); return false;">
                                                 <fmt:message key='oscarwaitinglist.displayWaitingList.makeAppointment'/>
                                             </a>
                                         </td>
                                         <td class="${styleClass}">
-                                            <a href="#" onClick="removePatient('${carlos:forJavaScript(waitingListBean.demographicNo)}', '${carlos:forJavaScript(WLId)}');"><fmt:message key='oscarwaitinglist.displayWaitingList.remove'/></a>
+                                            <a href="#" onClick="removePatient('${waitingListBean.patient}', '${page.listId}');"><fmt:message key='oscarwaitinglist.displayWaitingList.remove'/></a>
                                         </td>
                                     </tr>
                                     </c:forEach>
@@ -366,7 +322,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
         }
 
         function popupPage(ctr, demographicNo, startDate, vheight, vwidth, varpage) {
-            var nbPatients = parseInt('${carlos:forJavaScript(nbPatients)}');
+            var nbPatients = ${page.rows.size()};
             if (nbPatients > 1) {
                 var selected = document.forms[0].selectedProvider[ctr].options[document.forms[0].selectedProvider[ctr].selectedIndex].value;
             } else {
@@ -442,8 +398,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
                 setParameters(selectedNote);
             }
             document.forms[0].waitingListId.value = waitingListId;
-            document.forms[0].update.value = "Y";
-            document.forms[0].action = "<%=request.getContextPath()%>/waitinglist/SetupDisplayWaitingList#anchor_" + ctr;
+            document.forms[0].action = "<%=request.getContextPath()%>/waitinglist/WaitingListEntryUpdate#anchor_" + ctr;
             document.forms[0].submit();
         }
 
@@ -467,7 +422,7 @@ ${noteRefusedHere ? carlos:forHtmlContent(waitingListSubmittedNote) : carlos:for
                 form.method = 'post';
                 form.action = '<%= request.getContextPath() %>/waitinglist/RemoveFromWaitingList';
                 form.target = 'removeWaitingList';
-                var fields = {listId: waitingList, demographicNo: demographicNo, remove: 'Y'};
+                var fields = {listId: waitingList, demographicNo: demographicNo};
                 for (var key in fields) {
                     var input = document.createElement('input');
                     input.type = 'hidden';

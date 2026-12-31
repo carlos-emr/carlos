@@ -14,13 +14,13 @@ for (const patients of [1, 2]) {
     const functionEnd = jsp.indexOf('\n        }', functionStart);
     assert.notEqual(functionEnd, -1);
     const source = jsp.slice(functionStart, functionEnd + '\n        }'.length)
-      .replaceAll('${carlos:forJavaScript(nbPatients)}', String(patients));
+      .replaceAll('${page.rows.size()}', String(patients));
     const call = /onClick="(popupPage\([^\n]*?\)); return false;"/.exec(jsp)?.[1];
     assert.ok(call, 'the actual appointment link must invoke the tested function');
     assert.ok(!call.includes('patientName'), 'the appointment handler must omit the unused patient name');
     const renderedCall = call.replaceAll('${ctr.index}', '0')
-      .replaceAll('${carlos:forJavaScript(waitingListBean.demographicNo)}', '17')
-      .replaceAll('${carlos:forJavaScript(today)}', '2026-11-09')
+      .replaceAll('${waitingListBean.patient}', '17')
+      .replaceAll('${page.today}', '2026-11-09')
       .replaceAll('<%= request.getContextPath() %>', '/carlos');
     const provider = { selectedIndex: 0, options: [{ value: 'provider&42' }] };
     let opened;

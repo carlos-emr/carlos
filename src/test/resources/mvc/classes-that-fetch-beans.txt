@@ -288,7 +288,6 @@ io.github.carlos_emr.carlos.provider.web.CppPreferencesUIBean
 io.github.carlos_emr.carlos.provider.web.ProviderPhoneProperties
 io.github.carlos_emr.carlos.provider.web.ProviderPropertyAction
 io.github.carlos_emr.carlos.providers.ProviderNameResolver
-io.github.carlos_emr.carlos.providers.bean.ProviderNameBeanHandler
 io.github.carlos_emr.carlos.providers.data.ProSignatureData
 io.github.carlos_emr.carlos.providers.data.ProviderBillCenter
 io.github.carlos_emr.carlos.providers.data.ProviderData
@@ -324,11 +323,6 @@ io.github.carlos_emr.carlos.utility.DemographicContactCreator
 io.github.carlos_emr.carlos.utility.DigitalSignatureUtils
 io.github.carlos_emr.carlos.utility.OscarAuditLogger
 io.github.carlos_emr.carlos.waitinglist.WaitingList
-io.github.carlos_emr.carlos.waitinglist.bean.WLPatientWaitingListBeanHandler
-io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListBeanHandler
-io.github.carlos_emr.carlos.waitinglist.bean.WLWaitingListNameBeanHandler
-io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListNameUtil
-io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil
 io.github.carlos_emr.carlos.web.AppointmentProviderAdminDayUIBean
 io.github.carlos_emr.carlos.web.PrescriptionQrCodeUIBean
 io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean

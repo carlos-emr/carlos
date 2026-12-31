@@ -111,7 +111,7 @@
 			</box>
 			<expression><![CDATA["Insurer:"+$P{insurers}]]></expression>
 		</element>
-		<element kind="textField" mode="Opaque" x="246" y="27" width="118" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-2" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="">
+		<element kind="textField" mode="Opaque" x="246" y="27" width="118" height="12" forecolor="#000000" backcolor="#FFFFFF" key="textField-2" hTextAlign="Left" vTextAlign="Top" rotation="None" blankWhenNull="false" pattern="" textAdjust="StretchHeight">
 			<paragraph lineSpacing="Single" />
 			<box>
 				<topPen lineWidth="0.0" lineStyle="Solid" lineColor="#000000" />

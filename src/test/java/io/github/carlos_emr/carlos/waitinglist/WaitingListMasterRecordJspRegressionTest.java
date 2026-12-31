@@ -135,7 +135,7 @@ class WaitingListMasterRecordJspRegressionTest {
         String jsp = read(path);
 
         assertThat(jsp).contains("<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>")
-                .contains("<carlos:encode value='<%= name %>'/>")
-                .doesNotContain("<%=name%>");
+                .contains("<carlos:encode value=\"${list.name}\"/>")
+                .doesNotContain(">${list.name}", "name %>", "<%=name");
     }
 }

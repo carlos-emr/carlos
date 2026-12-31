@@ -76,10 +76,8 @@ public class WaitingList extends AbstractModel<Integer> {
     /**
      * Checks a waiting-list note against its VARCHAR(255) column before it is written (issue #5869).
      *
-     * <p>Static because the edit and REST saves hand the note to
-     * {@code WLWaitingListUtil.updateWaitingListRecord} as a string, without building an entity
-     * first. Under an empty {@code sql_mode} a longer note was cut to 255 characters with only a
-     * warning; callers now refuse the save instead.</p>
+     * <p>Static, because the pages and the REST service check the note as it was sent, before there is an entity. Under an
+     * empty {@code sql_mode} the database would cut a longer note to 255 characters with only a warning.</p>
      *
      * @param note the note as submitted, or {@code null}
      * @return one message naming the field and the limit (never the note) when it is too long;
