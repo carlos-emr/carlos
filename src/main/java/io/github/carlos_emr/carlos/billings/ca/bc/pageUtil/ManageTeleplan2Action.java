@@ -79,7 +79,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendServi
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingCodeData;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeImportService;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 
 /**
@@ -454,17 +454,7 @@ public class ManageTeleplan2Action extends ActionSupport {
     public String commitUpdateBillingCodes() {
         String[] codes = request.getParameterValues("codes");
         if (codes != null) {
-            for (String code : codes) {
-                String nCode = code.substring(0, 5);
-                String fee = code.substring(5, 13).trim();
-                String desc = code.substring(13).trim();
-                BillingCodeData bcd = new BillingCodeData();
-                if (bcd.getBillingCodeByCode(nCode) == null) { //NEW CODE
-                    bcd.addBillingCode(nCode, desc, fee);
-                } else { //UPDATE PRICE
-                    bcd.updateBillingCodePrice(nCode, fee);
-                }
-            }
+            SpringUtils.getBean(BcFeeImportService.class).importFees(codes);
         }
         return SUCCESS;
     }

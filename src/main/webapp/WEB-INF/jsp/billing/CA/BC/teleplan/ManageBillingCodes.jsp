@@ -48,12 +48,14 @@
 
 <%@page import="io.github.carlos_emr.*, java.util.*, java.math.BigDecimal, io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
 
 <%@ page import="io.github.carlos_emr.carlos.commn.dao.BillingServiceDao,io.github.carlos_emr.carlos.utility.SpringUtils,io.github.carlos_emr.carlos.commn.model.*" %>
-<%BillingServiceDao billingServiceDao = (BillingServiceDao) SpringUtils.getBean(BillingServiceDao.class); %>
+<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver" %>
+<% BcFeeResolver fees = new BcFeeResolver(SpringUtils.getBean(BillingServiceDao.class)); %>
 
 <%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.BillingService" %>
@@ -373,7 +375,7 @@
                         <%
                             List<HashMap> list = (List) request.getAttribute("codes");
                             for (HashMap h : list) {
-                                BillingService thisCode = billingServiceDao.searchBillingCode((String) h.get("code"), "BC");
+                                BillingService thisCode = fees.feeOn((String) h.get("code"), java.time.LocalDate.now()).orElse(null);
                                 String oldFee = "---";
                                 String classStyle = "newCode";
                                 String selected = "checked";
@@ -402,14 +404,14 @@
                         %>
 
                         <tr class="<%=classStyle%>">
-                            <td><input type="checkbox" name="codes" value="<%=lin%>" <%=selected%>/></td>
-                            <td><%=h.get("code")%>
+                            <td><input type="checkbox" name="codes" value="<carlos:encode value='<%= String.valueOf(lin) %>' context="htmlAttribute"/>" <%=selected%>/></td>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("code")) %>' context="html"/>
                             </td>
-                            <td><%=oldFee%>
+                            <td><carlos:encode value='<%= String.valueOf(oldFee) %>' context="html"/>
                             </td>
-                            <td><%=h.get("fee")%>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("fee")) %>' context="html"/>
                             </td>
-                            <td><%=h.get("desc")%>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("desc")) %>' context="html"/>
                             </td>
                             <td><%=classStyle%>
                             </td>

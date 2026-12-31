@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 import java.util.List;
@@ -106,6 +107,12 @@ public class BillingCorrectionSubmitService {
     public Integer invoicePatient(int billingNo) {
         Billing bill = billingDao.find(billingNo);
         return bill == null ? null : bill.getDemographicNo();
+    }
+
+    /** Read the payment type from the authorized invoice, independent of posted fields. */
+    public boolean isPrivateBill(int billingNo) {
+        Billing bill = billingDao.find(billingNo);
+        return bill != null && MSPReconcile.BILLTYPE_PRI.equals(bill.getBillingtype());
     }
 
     /**

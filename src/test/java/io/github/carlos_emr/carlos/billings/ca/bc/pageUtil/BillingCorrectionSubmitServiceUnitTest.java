@@ -87,6 +87,15 @@ class BillingCorrectionSubmitServiceUnitTest {
     }
 
     @Test
+    void shouldUsePrivateFees_onlyForAStoredPrivateInvoice() {
+        assertThat(service.isPrivateBill(9999)).isFalse();
+        invoice.setBillingtype("MSP");
+        assertThat(service.isPrivateBill(BILLING_NO)).isFalse();
+        invoice.setBillingtype("Pri");
+        assertThat(service.isPrivateBill(BILLING_NO)).isTrue();
+    }
+
+    @Test
     void shouldRefuseAndWriteNothing_whenAnotherCorrectionReplacedTheDetailRows() {
         String startedFrom = BillingCorrectionSubmitService.rowState(invoice, List.of(detail(1, "O")));
         // A correction from another window was submitted first: same header, new detail rows.

@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import java.io.IOException;
 import java.math.BigDecimal;
@@ -71,7 +72,8 @@ import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingNote;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.util.LegacyReadResult;
+import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
+import io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService;
 import io.github.carlos_emr.carlos.util.StringUtils;
 
 import org.apache.struts2.ActionSupport;
@@ -550,10 +552,14 @@ public class BillingReProcessBill2Action extends ActionSupport {
         BigDecimal gst = null;
         if (MSPReconcile.BILLPATIENT.equals(status) && !status.equals(previous)
                 && !MSPReconcile.PAIDPRIVATE.equals(previous)) {
-            privateFee = getPrivateCodePrice(code);
-            if (privateFee != null) {
-                code = "A" + code;
-                gst = gstPercentFor(code, form.getServiceDate());
+            var fee = new BcFeeResolver(SpringUtils.getBean(BillingServiceDao.class))
+                    .privateFeeOn(code, BcFeeResolver.dayOf(form.getServiceDate()));
+            if (fee.isPresent()) {
+                code = fee.get().getServiceCode();
+                privateFee = fee.get().getValue();
+                if (Boolean.TRUE.equals(fee.get().getGstFlag())) {
+                    gst = SpringUtils.getBean(GstSettingsService.class).getCurrentPercent();
+                }
             }
         }
         claim.setBillingCode(code);
@@ -740,25 +746,6 @@ public class BillingReProcessBill2Action extends ActionSupport {
             throw new NumberFormatException("Expected a decimal billing amount");
         }
         return new BigDecimal(amount.trim());
-    }
-
-    /**
-     * GST for a private code, as the bill editor applies it: the clinic's current rate when the
-     * code's fee schedule entry in force on the service date is GST-flagged.
-     */
-    private BigDecimal gstPercentFor(String privateCode, String serviceDate) {
-        java.util.Date date = MyDateFormat.getSysDate(serviceDate);
-        if (date == null) return null;
-        var dao = SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class);
-        boolean flagged = dao.findGst(privateCode, date).stream()
-                .anyMatch(service -> Boolean.TRUE.equals(service.getGstFlag()));
-        return flagged ? SpringUtils.getBean(io.github.carlos_emr.carlos.billings.ca.service.GstSettingsService.class)
-                .getCurrentPercent() : null;
-    }
-
-    private String getPrivateCodePrice(String billingServiceCode) {
-        return LegacyReadResult.orNull(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class)
-                .findFirstPrice("A" + billingServiceCode));
     }
 
     public String constructOriginalMSPNumber(String dataCenterNum, String seqNum,

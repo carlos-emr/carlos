@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.Billing;
@@ -42,7 +43,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Arrays;
+import java.time.LocalDate;
 import java.util.List;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
@@ -64,30 +65,8 @@ public class BillingBillingManager implements Serializable {
     }
 
     public BillingItem[] getBillingItem(String[] service, String service1, String service2, String service3, String service1unit, String service2unit, String service3unit) {
-        BillingItem[] arr = {};
-
-        String service_code;
-        double units;
-        ArrayList<BillingItem> lst = new ArrayList<BillingItem>();
-        BillingItem billingitem;
-
-        lst = getDups2(service, service1, service2, service3, service1unit, service2unit, service3unit);
-
-        BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
-        for (int i = 0; i < lst.size(); i++) {
-            BillingItem bi = lst.get(i);
-            service_code = bi.service_code;
-            units = bi.units;
-
-            for (BillingService bs : dao.findByServiceCode(service_code)) {
-                billingitem = new BillingItem(bs.getServiceCode(), bs.getDescription(), bs.getValue(), bs.getPercentage(), units);
-                lst.add(billingitem);
-            }
-        }
-
-        arr = lst.toArray(arr);
-
-        return arr;
+        return getDups2(service, service1, service2, service3, service1unit, service2unit, service3unit)
+                .toArray(BillingItem[]::new);
     }
 
     public ArrayList<BillingItem> getBillView(String billing_no) {
@@ -125,7 +104,7 @@ public class BillingBillingManager implements Serializable {
             billingItem.units = NumberUtils.toDouble(billingUnit, 0);
             double gst = 0.0;
             // Not the list price: a saved bill is shown with its own amount, whatever the fee list holds by now.
-            billingItem.describe(this.billTtype, gst / (m.getBillAmountAsDouble() - gst) * 100);
+            billingItem.describe(billingType, BcFeeResolver.dayOf(m.getServiceDate()), gst / (m.getBillAmountAsDouble() - gst) * 100);
             billingItem.savedAmount = m.getBillAmountAsDouble();
             billingItem.lineTotal = billingItem.savedAmount;
             billingItem.gstFlag = false;
@@ -200,16 +179,22 @@ public class BillingBillingManager implements Serializable {
     }
 
     public ArrayList<BillingItem> getDups2(String[] service, String service1, String service2, String service3, String service1unit, String service2unit, String service3unit) {
+        return getDups2(LocalDate.now(), service, service1, service2, service3, service1unit, service2unit, service3unit);
+    }
+
+    /** Price both checked and manually entered codes on the same service day. */
+    public ArrayList<BillingItem> getDups2(LocalDate day, String[] service, String service1, String service2,
+                                           String service3, String service1unit, String service2unit, String service3unit) {
         ArrayList<BillingItem> billingItemsArray = new ArrayList<BillingItem>();
         for (int i = 0; i < service.length; i++) {
-            addBillItem(billingItemsArray, service[i], "1");
+            addBillItem(day, billingItemsArray, service[i], "1");
         }
         if (service1.compareTo("") != 0) {
             if (service1unit.compareTo("") == 0) {
                 service1unit = "1";
             }
             //int numUnit = Integer.parseInt(service1unit);
-            addBillItem(billingItemsArray, service1, service1unit);
+            addBillItem(day, billingItemsArray, service1, service1unit);
 
         }
         if (service2.compareTo("") != 0) {
@@ -217,7 +202,7 @@ public class BillingBillingManager implements Serializable {
                 service2unit = "1";
             }
             //int numUnit = Integer.parseInt(service2unit);
-            addBillItem(billingItemsArray, service2, service2unit);
+            addBillItem(day, billingItemsArray, service2, service2unit);
 
         }
         if (service3.compareTo("") != 0) {
@@ -225,14 +210,14 @@ public class BillingBillingManager implements Serializable {
                 service3unit = "1";
             }
             //int numUnit = Integer.parseInt(service3unit);
-            addBillItem(billingItemsArray, service3, service3unit);
+            addBillItem(day, billingItemsArray, service3, service3unit);
         }
 
         return billingItemsArray;
 
     }
 
-    private BillingItem addBillItem(ArrayList<BillingItem> ar, String code, String serviceUnits) {
+    private BillingItem addBillItem(LocalDate day, ArrayList<BillingItem> ar, String code, String serviceUnits) {
         boolean newCode = true;
         BillingItem bi = null;
         for (int i = 0; i < ar.size(); i++) {
@@ -245,7 +230,7 @@ public class BillingBillingManager implements Serializable {
         }
         if (newCode) {
             bi = new BillingItem(code, serviceUnits);
-            bi.fill(this.billTtype);
+            bi.fill(this.billTtype, day);
             ar.add(bi);
         }
         return bi;
@@ -384,7 +369,11 @@ public class BillingBillingManager implements Serializable {
          * @throws UnreadablePriceException if the fee list holds no amount as its price
          */
         public void fill(String billType) {
-            BillingService service = describe(billType, null);
+            fill(billType, LocalDate.now());
+        }
+
+        private void fill(String billType, LocalDate day) {
+            BillingService service = describe(billType, day, null);
             if (service != null) {
                 try {
                     this.price = new BigDecimal(StringUtils.noNull(service.getValue()).trim()).doubleValue();
@@ -396,18 +385,10 @@ public class BillingBillingManager implements Serializable {
 
         // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
         @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-        private BillingService describe(String billType, Double percentage) {
-            BillingServiceDao dao = SpringUtils.getBean(BillingServiceDao.class);
-            List<BillingService> bss = null;
-            //make sure to load private fee if required,but default to MSP fee if Private fee unavailable
-            if ("pri".equalsIgnoreCase(billType)) {
-                bss = dao.findByServiceCodes(Arrays.asList(new String[]{service_code, "A" + service_code}));
-            } else {
-                bss = dao.findByServiceCode(service_code);
-            }
-
-            if (bss.size() > 0) {
-                BillingService bs = bss.get(0);
+        private BillingService describe(String billType, LocalDate day, Double percentage) {
+            BillingService bs = new BcFeeResolver(SpringUtils.getBean(BillingServiceDao.class))
+                    .feeOfBill(service_code, "pri".equalsIgnoreCase(billType), day).orElse(null);
+            if (bs != null) {
                 this.description = bs.getDescription();
 
                 try {
