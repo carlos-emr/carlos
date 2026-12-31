@@ -1100,7 +1100,7 @@
 /issueAdminSave	POST	io.github.carlos_emr.carlos.www.IssueAdminController#save	right:_admin,_admin.issueEditor:w	redirect:/issueAdmin?saved=true view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /lab/CA/ALL/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
 /issueAdmin	GET,POST	io.github.carlos_emr.carlos.www.IssueAdminController#execute	right:_admin,_admin.issueEditor:r	edit=view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
-/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#execute	right:_lab:r on-failure:error	error=view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
+/lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#print	right:_lab:r	view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 /lab/CA/ALL/RemoveLabLabel	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabLabelController#removeLabel	right:_lab:w	-
 /lab/CA/ALL/UnlinkDemographic	POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.UnlinkDemographicController#execute	right:_lab:u	-
 /lab/CA/ALL/ViewInsideLabUpload	GET	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController#show	right:_lab:w	view:/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
