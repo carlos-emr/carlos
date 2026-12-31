@@ -74,6 +74,12 @@ public class FaxPollResultWriter {
             return;
         }
 
+        // Also guard against an independent writer (e.g. a late cancellation response)
+        // returning a previously confirmed job to the polling set. Resends have new IDs.
+        long formId = log.getRequestId().longValue();
+        String delivery = "fax:" + job.getId();
+        if (chart.getLatestLinkByTableId(CaseManagementNoteLink.EFORMDATA, formId, delivery) != null) return;
+
         // Follow the eForm chart convention. This is a new automated record, never
         // an edit to the clinician's note (which may already have been signed).
         Date now = new Date();
@@ -92,7 +98,8 @@ public class FaxPollResultWriter {
         note.setNote(text);
         note.setHistory(text);
         Long noteId = Objects.requireNonNull(chart.saveNoteSimpleReturnID(note));
-        chart.saveNoteLink(new CaseManagementNoteLink(CaseManagementNoteLink.EFORMDATA,
-                log.getRequestId().longValue(), noteId));
+        var link = new CaseManagementNoteLink(CaseManagementNoteLink.EFORMDATA, formId, noteId);
+        link.setOtherId(delivery);
+        chart.saveNoteLink(link);
     }
 }

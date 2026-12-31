@@ -499,7 +499,7 @@ public class Fax2Action extends ActionSupport {
                     "The fax was not queued. Reopen the document or eForm and prepare a new fax preview before trying again.");
             return NONE;
         }
-        if (faxJobList.stream().anyMatch(job -> job.getStatus() != STATUS.WAITING || job.getId() == null)) {
+        if (faxJobList.stream().anyMatch(job -> job.getStatus() != STATUS.WAITING || job.getId() == null || job.getId() < 1)) {
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
             return "faxUncertain";
         }
@@ -553,7 +553,7 @@ public class Fax2Action extends ActionSupport {
      *
      * @throws SecurityException if the eForm no longer belongs to the submitted demographic; the
      *         claimed staged PDF is deleted and a user-facing action error is recorded first
-     * @return the non-null trusted staged path whose cleanup ownership transfers to this queue attempt
+     * @return the trusted staged path and the saved form name for an eForm receipt
      */
     private Promotion revalidateEformBindingBeforePromotion(TransactionType transactionType) {
         rejectUnstagedDocumentStorePath();

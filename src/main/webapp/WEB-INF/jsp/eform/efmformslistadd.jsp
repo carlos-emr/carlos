@@ -117,7 +117,7 @@
 				var page = "" + varpage;
 				windowprops = "height=700,width=800,location=no,"
 					+ "scrollbars=yes,menubars=no,status=yes,toolbars=no,resizable=yes,top=10,left=200";
-				var popup = window.open(page, windowname, windowprops);
+				var popup = window.open(page, '_blank', windowprops);
 				if (popup != null) {
 					if (popup.opener == null) {
 						popup.opener = self;

@@ -584,19 +584,12 @@ public class SRFaxProviderClient implements FaxProviderClient {
     /**
      * Maps SRFax provider status strings to internal {@link FaxJob.STATUS} enumeration values.
      *
-     * <p><strong>Status Mapping Tolerance:</strong> This method uses fuzzy matching (contains checks)
-     * because SRFax status text varies across API versions and account configurations. Status strings
-     * are normalized to lowercase for case-insensitive matching. This defensive approach prevents
-     * status mapping failures when the SRFax API returns status strings in different formats.</p>
-     *
-     * <p><strong>SRFax SentStatus values</strong> (per API spec):
-     * "In Progress", "Sent", "Failed", "Sending Email".</p>
-     *
-     * <p>Mapping rules (fuzzy matching for forward-compatibility). Order matters -- in-progress
-     * statuses are checked first because "Sending Email" contains "sent":</p>
+     * <p>SRFax documents "In Progress", "Sent", "Failed" and "Sending Email".
+     * Accept variations of intermediate and failure messages, but only explicit whole
+     * success values can create a delivery record in the chart.</p>
      * <ul>
      *   <li>QUEUE/PROCESSING/PROGRESS/RETRY/SENDING → {@code SENT} (in-progress, checked first)</li>
-     *   <li>SUCCESS/COMPLETE/SENT → {@code COMPLETE} (delivery confirmed)</li>
+     *   <li>SUCCESS/COMPLETE/COMPLETED/SENT/SUCCESSFULLY SENT → {@code COMPLETE} (delivery confirmed)</li>
      *   <li>CANCEL → {@code CANCELLED}</li>
      *   <li>ERROR/FAIL/BUSY/NO ANSWER → {@code ERROR}</li>
      *   <li>null or unrecognized → {@code UNKNOWN}</li>
@@ -612,8 +605,6 @@ public class SRFaxProviderClient implements FaxProviderClient {
 
         String normalized = providerStatus.trim().toLowerCase(java.util.Locale.ROOT);
 
-        // Queue/in-progress statuses MUST be checked before terminal statuses because
-        // "Sending Email" contains "sent" which would otherwise match COMPLETE.
         if (normalized.contains("queue") || normalized.contains("processing") || normalized.contains("progress")
                 || normalized.contains("retry") || normalized.contains("sending")) {
             return FaxJob.STATUS.SENT;

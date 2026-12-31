@@ -523,7 +523,7 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         assertThat(note.getValue().getNote()).contains("delivery confirmed", "Referral", "Clinic (16045550101)", "fax #51");
         verify(chart).saveNoteLink(org.mockito.ArgumentMatchers.argThat(link ->
                 CaseManagementNoteLink.EFORMDATA.equals(link.getTableName())
-                        && link.getTableId() == 7L && link.getNoteId() == 73L));
+                        && link.getTableId() == 7L && link.getNoteId() == 73L && "fax:51".equals(link.getOtherId())));
 
         // A late status from an overlapping poll cannot undo completion or file another note.
         pending.setStatus(FaxJob.STATUS.SENT);
@@ -531,6 +531,10 @@ class FaxStatusUpdaterTest extends CarlosUnitTestBase {
         pending.setStatus(FaxJob.STATUS.COMPLETE);
         writer.persist(pending);
         assertThat(job.getStatus()).isEqualTo(FaxJob.STATUS.COMPLETE);
+        when(chart.getLatestLinkByTableId(CaseManagementNoteLink.EFORMDATA, 7L, "fax:51"))
+                .thenReturn(new CaseManagementNoteLink());
+        job.setStatus(FaxJob.STATUS.SENT);
+        writer.persist(pending);
         verify(chart, times(1)).saveNoteSimpleReturnID(any());
     }
 
