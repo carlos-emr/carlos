@@ -1141,9 +1141,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // only POST, as the page sends them. Covered by
                     // QuickBillingBCSessionFormUnitTest.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
-                    // Provider document descriptions: read methods permit GET; write methods are
-                    // POST-only.
-                    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
                     // Document manager: read methods permit GET; addIncomingDocument is POST-only.
                     "io.github.carlos_emr.carlos.documentManager.actions.ManageDocumentController",
                     // Waitinglist: reject GET on Save/Delete submit values.
@@ -1475,7 +1472,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // the encounter.oscarMeasurements. entry in IN_SCOPE_PACKAGE_PREFIXES.)
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                     "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
-                    "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
                     "io.github.carlos_emr.carlos.eform.actions.HtmlEditController",

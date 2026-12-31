@@ -609,7 +609,7 @@ Properties oscarVariables = CarlosProperties.getInstance();
 					<fmt:message key="admin.admin.addRole"/></a></li>
 				</security:oscarSec>
 
-				<%-- Same rule as DisplayDocumentDescriptionTemplateController for the clinic-wide list: read on
+				<%-- Same rule as DocumentDescriptionTemplateController for the clinic-wide list: read on
 				     either object, each checked alone so one object's row cannot mask the other (#5057). --%>
 				<c:set var="canOpenDocumentDescriptionTemplates" value="${false}" />
 				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">

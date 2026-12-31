@@ -263,8 +263,9 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1171", "/carlos/appointment/appointmentTypeSave", "POST", List.of("reason", "notes")),
                 Arguments.of("1172", "/carlos/admin/BillingSettingsSave", "POST", List.of("invoice_custom_clinic_info")),
                 Arguments.of("1173", "/carlos/admin/ManageClinic", "POST", List.of("clinic.clinicAddress")),
-                // The template page saves through the template endpoint, not its own route.
-                Arguments.of("1174", "/carlos/DocumentDescriptionTemplate", "POST", List.of("description")),
+                // The template page saves through the addresses of Add and Update, not its own route.
+                Arguments.of("1174", "/carlos/(?:DocumentDescriptionTemplateAdd|DocumentDescriptionTemplateUpdate)", "POST",
+                        List.of("description")),
                 Arguments.of("1175", "/carlos/eform/uploadHtml", "POST", List.of("formSubject")),
                 Arguments.of("1176", "/carlos/admin/AdminSaveMyGroup", "POST", List.of("mygroup_no")),
                 Arguments.of("1177", "/carlos/schedule/(?:HolidaySettingSave|HolidaySettingDelete)", "POST",
