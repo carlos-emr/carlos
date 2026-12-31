@@ -250,7 +250,7 @@
     "scripts/double-submit-billing-on-native-context.test.js": "f5d25e8842c56c5c5de542efb9670bb33eb5b0809b1bc89df3faad520994b623",
     "scripts/double-submit-chart-note.test.js": "afd43415d0dffe46fc127c70231cdb822490731ba67062f16e32ccc656926f09",
     "scripts/double-submit-helpers.test.js": "513caf11c7e2067d09fdf2d26b1e12c06889c4dea103cd89388136eb92e51c1f",
-    "scripts/double-submit-slow-drain.test.js": "7f0ee4e0144b42b17123675d77f8c7979e70d74a8794bd36fdc60138884d2acd",
+    "scripts/double-submit-slow-drain.test.js": "b51c12f89dd0150bb5d6731a3dd9937d828e024a0fc111b0f9b6b55403bf44c7",
     "scripts/download-contract.test.js": "4f34be4daa29fb40fd25afa0e5e36ea00a667f1486213da1979d1689062f6edc",
     "scripts/download-framing.test.js": "caf9d53301abfc2854194ae57bcd1a6165430fb26da87c7127313d8803aa7fde",
     "scripts/drugref-ui-state.test.js": "40c31a120e02a55a76e9410d8147037162a6a8f14752e3c45dea515d197a10f1",

@@ -161,8 +161,9 @@ async function workflow(s) {
         // Finish the result page's spinner before deliberately unloading it (#5217).
         // Waiting for decoding also covers a late image request after the page's load event;
         // a missing or broken image still fails instead of being ignored by the recorder.
+        // The page loads it only when the spinner shows (#7702), and after a save it does not: ask for it now.
         await form.waitForURL(url => route.test(url.pathname), { waitUntil: 'load' });
-        await form.locator('#img-oscar-spinner').evaluate(image => image.decode());
+        await form.locator('#img-oscar-spinner').evaluate(image => { image.loading = 'eager'; return image.decode(); });
         await form.reload({ waitUntil: 'domcontentloaded', timeout: 20000 });
       };
       if (mode.key === 'slowResubmit') {
