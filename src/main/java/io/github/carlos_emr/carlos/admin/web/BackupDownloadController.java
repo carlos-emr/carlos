@@ -53,6 +53,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
@@ -65,7 +66,9 @@ import io.github.carlos_emr.carlos.admin.service.BackupFileLoader;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.FileValidationException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.StoredFileDownload;
 import io.github.carlos_emr.carlos.utility.StoredFileDownload.OpenFile;
 
@@ -92,7 +95,8 @@ public class BackupDownloadController {
 
     /** Sends one of the files that the page lists. The audit log names whoever asks, also for a file that is gone. */
     @GetMapping("/servlet/BackupDownload")
-    public void send(@RequestParam String filename, LoggedInInfo user, HttpServletResponse response) throws IOException {
+    public void send(@RequestParam String filename, LoggedInInfo user, HttpServletRequest request,
+                     HttpServletResponse response) throws IOException {
         if (!backups.isConfigured()) {
             response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, "Backup storage is not configured.");
             return;
@@ -102,6 +106,8 @@ public class BackupDownloadController {
             file = backups.locate(filename);
         } catch (FileValidationException _) {
             // A name that no backup can have is a mistake in the request, not a refused right.
+            MiscUtils.getLogger().warn("Refused the name of a backup, asked for from {}",
+                    LogSafe.sanitize(request.getRemoteAddr()));
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid filename parameter.");
             return;
         }

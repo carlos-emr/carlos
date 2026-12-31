@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.admin.service.BackupFileLoader.Backups;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -179,6 +180,22 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         verifyAuditedDownloads(0);
+    }
+
+    @Test
+    void shouldKeepRejectedDownloadLogsOnOneLine_whenPeerAddressContainsControlCharacters() throws Exception {
+        grant("_admin");
+        MockHttpServletRequest request = servlet.signedIn("GET", DOWNLOAD);
+        request.setParameter("filename", "../FAKE-rejected.txt");
+        request.setRemoteAddr("192.0.2.1\r\nforged-entry\u0085\u2028\u2029");
+
+        try (LogCapture log = LogCapture.forLogger(BackupDownloadController.class)) {
+            assertThat(servlet.send(request).getStatus()).isEqualTo(400);
+
+            assertThat(log.messages()).singleElement().asString()
+                    .startsWith("Refused the name of a backup, asked for from 192.0.2.1")
+                    .doesNotContain("\r", "\n", "\u0085", "\u2028", "\u2029", "FAKE-rejected");
+        }
     }
 
     @Test
