@@ -18426,7 +18426,8 @@
     "src/main/java/io/github/carlos_emr/carlos/admin/web/LogReportController.java": {
       "reason": "Administrative audit report access remains privilege-gated. Its provider query applies the site restriction only with multisite enabled.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReportControllerTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LogReportControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/service/LogReportLoaderUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -19561,10 +19562,10 @@
         "T40"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/admin/gate/ViewKeygenCreateKeyController.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/LabKeyController.java": {
       "reason": "Pins Create Key refusing a GET/HEAD/PUT/DELETE that names a service (405, Allow: POST, nothing forwarded to the key-creating JSP) while a bare GET still opens the form and the admin write check still comes first (#6321).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/KeygenCreateKeyMethodUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LabKeyControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/HttpMethodGuardFilterUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
         "scripts/admin-api-keygen-playwright-checks.js"
@@ -21318,11 +21319,11 @@
         "T39"
       ]
     },
-    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/KeyPairGen.java": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/service/LabKeyPairService.java": {
       "reason": "Pins createClientKeys storing nothing when the CARLOS key is missing or unreadable, returning both keys once it exists, refusing the 'oscar' name, and never printing the private key (#6235, #6009).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/KeyPairGenCreateClientKeysUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/lab/ca/all/util/KeyPairGenCreateClientKeysIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/service/LabKeyPairServiceUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/admin/service/LabKeyPairServiceIntegrationTest.java",
         "scripts/admin-keygen-create-key-retry.test.js",
         "scripts/admin-keygen-create-key-retry-playwright-checks.js"
       ],
@@ -22600,7 +22601,7 @@
       "reason": "Pins Key Pair Creation refusing a client key until the CARLOS key pair exists without storing it, creating the CARLOS pair, then succeeding for the same name with a downloadable key file and refusing a duplicate (#6009).",
       "tests": [
         "scripts/admin-keygen-create-key-retry-playwright-checks.js",
-        "src/test/java/io/github/carlos_emr/carlos/admin/gate/KeygenCreateKeyMethodUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/admin/web/LabKeyControllerUnitTest.java"
       ],
       "checks": [
         "packaged-full",
@@ -24972,7 +24973,7 @@
     "src/main/java/io/github/carlos_emr/carlos/commn/web/ClinicManageController.java": {
       "reason": "Check the clinic editor through the registered phone writer and its form action. Exercise stale and matching clinic IDs through the full managed update.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageManagerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/writers/ClinicManageControllerPhoneUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/phone/PhoneWriterInventoryUnitTest.java"
       ],
@@ -27632,7 +27633,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27646,7 +27648,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution. Verify registration of the current chart and form actions and the absence of the retired routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/web/CdsExportCutoverUnitTest.java"
       ],
       "checks": [
@@ -27664,7 +27667,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27678,7 +27682,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -27692,7 +27697,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution. The prescription route test checks the page size action returns an empty success response.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java",
         "scripts/carlosrx-module.test.js"
       ],
       "checks": [
@@ -27708,7 +27714,8 @@
       "reason": "The action contract suite checks registered request handling and administration binding boundaries. It does not attest to live browser execution.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/app/contract/MutatorActionGetRejectionContractUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/managers/ClinicMessageAndIssueAdminUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/www/ClinicMessageControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/www/IssueAdminControllerUnitTest.java"
       ],
       "checks": [
         "java-all",

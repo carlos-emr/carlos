@@ -1413,7 +1413,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should match the route and the parameter name case-insensitively")
         void shouldBlock_forDifferentlyCasedRouteAndParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/form/SELECT", "FORWARD", "add");
+            MockHttpServletResponse res = doFilter("GET", "/oneId/LINKConfirm", "DECISION", "link");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1421,7 +1421,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter even when its value is empty")
         void shouldBlock_forEmptyWriteParameter() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/form/select", "forward", "");
+            MockHttpServletResponse res = doFilter("GET", "/oneId/linkConfirm", "decision", "");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
@@ -1429,14 +1429,14 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should block the write parameter on a path that needs normalizing")
         void shouldBlock_forWriteParameterOnUnnormalizedPath() throws Exception {
-            MockHttpServletResponse res = doFilter("GET", "/x/../form//select;jsessionid=1",
-                    "forward", "add");
+            MockHttpServletResponse res = doFilter("GET", "/x/../oneId//linkConfirm;jsessionid=1",
+                    "decision", "link");
 
             assertThat(res.getStatus()).isEqualTo(405);
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"/form/select", "/billing/CA/BC/GenerateTeleplanFile"})
+        @ValueSource(strings = {"/oneId/linkConfirm", "/billing/CA/BC/GenerateTeleplanFile"})
         @DisplayName("should pass a bare GET that only opens the page")
         void shouldPassThrough_forBareGet(String route) throws Exception {
             MockHttpServletResponse res = doFilter("GET", route);
@@ -1458,7 +1458,7 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         @DisplayName("should pass a POST that carries a write parameter")
         void shouldPassThrough_forPostedWrite() throws Exception {
-            MockHttpServletResponse res = doFilter("POST", "/form/select", "forward", "add");
+            MockHttpServletResponse res = doFilter("POST", "/oneId/linkConfirm", "decision", "link");
 
             assertThat(res.getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
@@ -1479,12 +1479,12 @@ class HttpMethodGuardFilterUnitTest {
         @DisplayName("should label the refusal with the parameter's name and never its value")
         void shouldLabelRefusal_withWriteParameterNameOnly() throws Exception {
             try (LogCapture logs = LogCapture.forLogger(HttpMethodGuardFilter.class)) {
-                doFilter("GET", "/form/select", "forward", "FAKE-VALUE-NOT-LOGGED");
+                doFilter("GET", "/oneId/linkConfirm", "decision", "FAKE-VALUE-NOT-LOGGED");
 
                 assertThat(logs.messages()).hasSize(1);
                 assertThat(logs.messages().get(0))
-                        .contains("/form/select")
-                        .contains("(write parameter delete)")
+                        .contains("/oneId/linkConfirm")
+                        .contains("(write parameter decision)")
                         .doesNotContain("FAKE-VALUE-NOT-LOGGED");
             }
         }
