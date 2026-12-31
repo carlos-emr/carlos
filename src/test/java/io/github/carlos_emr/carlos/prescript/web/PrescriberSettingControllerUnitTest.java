@@ -2,9 +2,8 @@
  * SPDX-FileCopyrightText: 2026 CARLOS Contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
-package io.github.carlos_emr.carlos.prescript.pageUtil;
+package io.github.carlos_emr.carlos.prescript.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
@@ -29,20 +28,13 @@ import static org.mockito.Mockito.when;
 @DisplayName("Loading the print preference in both prescription workspaces")
 @Tag("unit")
 @Tag("rx")
-class RxRxPageSizeInfoControllerUnitTest {
+class PrescriberSettingControllerUnitTest {
     private final UserPropertyDAO properties = mock(UserPropertyDAO.class);
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
 
     @ParameterizedTest
-    @ValueSource(strings = {"getRxPageSizeInfo", "rxGetRxPageSizeInfo"})
-    void shouldRequirePrescriptionRead_forBothWorkspaces(String handler) {
-        DeclaredRights.assertNeeds(new RxRxPageSizeInfoController(properties), handler, SecurityInfoManager.READ, "_rx");
-    }
-
-    @ParameterizedTest
-    @CsvSource({"POST, /rx/GetRxPageSizeInfo", "POST, /carlosrx/GetRxPageSizeInfo",
-            "GET, /rx/GetRxPageSizeInfo", "GET, /carlosrx/GetRxPageSizeInfo"})
-    void shouldSetTheSignedInProvidersPageSize_withoutRenderingAPreview(String method, String path) throws Exception {
+    @ValueSource(strings = {"/rx/GetRxPageSizeInfo", "/carlosrx/GetRxPageSizeInfo"})
+    void shouldSetTheSignedInProvidersPageSize_withoutRenderingAPreview(String path) throws Exception {
         UserProperty size = new UserProperty();
         size.setName(UserProperty.RX_PAGE_SIZE);
         size.setValue("PageSize.A6");
@@ -50,7 +42,7 @@ class RxRxPageSizeInfoControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
 
         try (PageServletFixture pages = pages()) {
-            MockHttpServletRequest request = load(pages, method, path);
+            MockHttpServletRequest request = load(pages, path);
 
             assertNoPreview(pages.send(request));
 
@@ -65,7 +57,7 @@ class RxRxPageSizeInfoControllerUnitTest {
         when(rights.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
 
         try (PageServletFixture pages = pages()) {
-            MockHttpServletRequest request = load(pages, "POST", path);
+            MockHttpServletRequest request = load(pages, path);
 
             assertNoPreview(pages.send(request));
 
@@ -78,7 +70,7 @@ class RxRxPageSizeInfoControllerUnitTest {
     @ValueSource(strings = {"/rx/GetRxPageSizeInfo", "/carlosrx/GetRxPageSizeInfo"})
     void shouldKeepThePreviousSize_whenPrescriptionReadIsDenied(String path) throws Exception {
         try (PageServletFixture pages = pages()) {
-            MockHttpServletRequest request = load(pages, "POST", path);
+            MockHttpServletRequest request = load(pages, path);
 
             assertThat(pages.send(request).getStatus()).isEqualTo(403);
 
@@ -87,14 +79,36 @@ class RxRxPageSizeInfoControllerUnitTest {
         }
     }
 
-    private PageServletFixture pages() {
-        return PageServletFixture.with(rights, RxRxPageSizeInfoController.class,
-                () -> new RxRxPageSizeInfoController(properties));
+    @ParameterizedTest
+    @CsvSource({"/rx/ViewSetDefaultAddr, addr, 3, RX_ADDR, 3", "/carlosrx/ViewSetDefaultAddr, addr, 3, RX_ADDR, 3",
+            "/rx/ViewUpdateHiddenResources, hiddenResources, '', hideResources, {}",
+            "/carlosrx/ViewUpdateHiddenResources, hiddenResources, '', hideResources, {}",
+            "/rx/ViewUpdateHiddenResources, hiddenResources, one, hideResources, before"})
+    void shouldKeepTheChoiceInTheSession_forTheUserWhoMayPrescribe(String path, String parameter, String value,
+            String attribute, String expected) throws Exception {
+        try (PageServletFixture pages = pages()) {
+            MockHttpServletRequest request = pages.signedIn("POST", path);
+            request.setParameter(parameter, value);
+            request.getSession().setAttribute(attribute, "before");
+            when(rights.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.READ), isNull())).thenReturn(true);
+
+            assertThat(pages.send(request).getStatus()).isEqualTo(403);
+            assertThat(request.getSession().getAttribute(attribute)).isEqualTo("before");
+
+            when(rights.hasPrivilege(any(), eq("_rx"), eq(SecurityInfoManager.WRITE), isNull())).thenReturn(true);
+            assertNoPreview(pages.send(request));
+            assertThat(request.getSession().getAttribute(attribute)).hasToString(expected);
+        }
     }
 
-    private static MockHttpServletRequest load(PageServletFixture pages, String method, String path) {
-        MockHttpServletRequest request = pages.signedIn(method, path);
-        if ("POST".equals(method)) request.setParameter("method", "view");
+    private PageServletFixture pages() {
+        return PageServletFixture.with(rights, PrescriberSettingController.class,
+                () -> new PrescriberSettingController(properties));
+    }
+
+    private static MockHttpServletRequest load(PageServletFixture pages, String path) {
+        MockHttpServletRequest request = pages.signedIn("POST", path);
+        request.setParameter("method", "view");
         request.getSession().setAttribute("rxPageSize", "PageSize.LETTER");
         return request;
     }

@@ -60,8 +60,8 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
 test('both workspaces initialise the print page size without rendering the preview', () => {
     for (const workspace of ['rx', 'carlosrx']) {
         const route = pageRoute('/' + workspace + '/GetRxPageSizeInfo', mappings);
-        assert.match(route.controller, /\.RxRxPageSizeInfoController$/, workspace);
-        assert.deepEqual(route.methods, ['GET', 'POST'], workspace);
+        assert.match(route.controller, /\.PrescriberSettingController$/, workspace);
+        assert.deepEqual(route.methods, ['POST'], workspace);
         assert.deepEqual(route.flags, ['right:_rx:r'], workspace);
         assert.equal(route.outcomes.success, 'status:204', workspace);
         assert.deepEqual(route.pages, [], workspace);

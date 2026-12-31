@@ -10,72 +10,60 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.prescript.pageUtil;
+package io.github.carlos_emr.carlos.prescript.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedConstruction;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedConstruction;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 /** On-host reference information must not redirect medication names to a third party. */
 @Tag("unit")
 @Tag("rx")
 @DisplayName("Local prescription drug information")
-class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
+class DrugInformationControllerUnitTest extends CarlosUnitTestBase {
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
     private SecurityInfoManager security;
-    private LoggedInInfo loggedInInfo;
     private RxDrugData.DrugSearch search;
     private RxDrugData.DrugMonograph monograph;
-    private MockedStatic<LoggedInInfo> loginContext;
     private MockedConstruction<RxDrugData> drugData;
-    private RxDrugInfoController action;
     private RuntimeException lookupFailure;
     /** Search answers by exact term; any other term gets {@link #search}. */
     private final Map<String, RxDrugData.DrugSearch> searchesByTerm = new HashMap<>();
 
     @BeforeEach
     void setUp() {
-        request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        security = mock(SecurityInfoManager.class);
-        loggedInInfo = mock(LoggedInInfo.class);
-        registerMock(SecurityInfoManager.class, security);
-        when(security.hasPrivilege(loggedInInfo, "_rx", "r", null)).thenReturn(true);
-        loginContext = mockStatic(LoggedInInfo.class);
-        loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedInInfo);
+        security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         search = mock(RxDrugData.DrugSearch.class);
         when(search.getBrand()).thenReturn(new ArrayList<>());
         when(search.getGen()).thenReturn(new ArrayList<>());
@@ -92,23 +80,34 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
                 when(data.getDrugByDIN(anyString())).thenThrow(lookupFailure);
             }
         });
-        action = newController(RxDrugInfoController.class);
+        pages = PageServletFixture.withRegisteredMocks(DrugInformationController.class);
+        request = pages.signedIn("GET", "/rx/drugInfo");
     }
 
     @AfterEach
     void tearDown() {
         drugData.close();
-        loginContext.close();
+        pages.close();
     }
 
-    private void assertLocalView() {
-        assertThat(assertDoesNotThrow(() -> PageRequests.answer(action, security, request, response))).isEqualTo(PageSupport.SUCCESS);
-        assertThat(response.getRedirectedUrl()).isNull();
+    private void assertLocalView() throws Exception {
+        MockHttpServletResponse response = pages.send(request);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/DrugInfo.jsp");
         assertThat(response.getHeader("Location")).isNull();
     }
 
+    @ParameterizedTest
+    @CsvSource({"/carlosrx/drugInfo, carlosrx/DrugInfo", "/rx/ViewDrugPrice, rx/DrugPrice",
+            "/carlosrx/ViewDrugPrice, carlosrx/DrugPrice", "/rx/ViewLimitedUseCode, rx/LimitedUseCode",
+            "/carlosrx/ViewLimitedUseCode, carlosrx/LimitedUseCode"})
+    void shouldShowThePageOfTheDirectory_forReadersOfPrescriptionsOnly(String address, String page) throws Exception {
+        assertThat(pages.send(pages.signedIn("GET", address)).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + page + ".jsp");
+        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
+        assertThat(pages.send(pages.signedIn("GET", address)).getStatus()).isEqualTo(403);
+    }
+
     @Test
-    void shouldShowLocalReferenceMatches_whenGivenAGenericName() {
+    void shouldShowLocalReferenceMatches_whenGivenAGenericName() throws Exception {
         RxDrugData.MinDrug match = mock(RxDrugData.MinDrug.class);
         when(match.getpKey()).thenReturn("1234");
         when(match.getName()).thenReturn("Synthetic ingredient 20 mg");
@@ -118,7 +117,6 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("drugInfoSearchTerm")).isEqualTo("Synthetic ingredient");
         assertThat(request.getAttribute("drugInfoMatches")).isEqualTo(List.of(match));
         verify(drugData.constructed().getFirst()).listDrug2("Synthetic ingredient");
-        verify(security).hasPrivilege(loggedInInfo, "_rx", "r", null);
     }
 
     @Test
@@ -140,7 +138,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "null", " null "})
-    void shouldUseTheProductSelector_whenTheGenericNameIsUnavailable(String missingName) {
+    void shouldUseTheProductSelector_whenTheGenericNameIsUnavailable(String missingName) throws Exception {
         request.setParameter("GN", missingName);
         request.setParameter("BN", "1234");
         assertLocalView();
@@ -149,7 +147,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "null", " null "})
-    void shouldShowAnEmptyLocalView_withoutLookingUpMissingSelectors(String missingName) {
+    void shouldShowAnEmptyLocalView_withoutLookingUpMissingSelectors(String missingName) throws Exception {
         request.setParameter("GN", missingName);
         request.setParameter("BN", missingName);
         assertLocalView();
@@ -157,13 +155,13 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowAnEmptyLocalView_whenNoSelectorIsProvided() {
+    void shouldShowAnEmptyLocalView_whenNoSelectorIsProvided() throws Exception {
         assertLocalView();
         assertThat(drugData.constructed()).isEmpty();
     }
 
     @Test
-    void shouldShowNoMatchesLocally_whenTheReferenceSearchIsEmpty() {
+    void shouldShowNoMatchesLocally_whenTheReferenceSearchIsEmpty() throws Exception {
         request.setParameter("GN", "Unknown synthetic ingredient");
         assertLocalView();
         assertThat(request.getAttribute("drugInfoMatches")).isEqualTo(List.of());
@@ -171,7 +169,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReportUnavailableLocally_whenTheReferenceSearchFails() {
+    void shouldReportUnavailableLocally_whenTheReferenceSearchFails() throws Exception {
         search.failed = true;
         request.setParameter("GN", "Synthetic ingredient");
         assertLocalView();
@@ -180,7 +178,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GN", "BN", "DIN"})
-    void shouldReportUnavailableLocally_whenTheReferenceServiceThrows(String selector) {
+    void shouldReportUnavailableLocally_whenTheReferenceServiceThrows(String selector) throws Exception {
         lookupFailure = new IllegalStateException("Synthetic reference outage");
         request.setParameter(selector, "1234");
         assertLocalView();
@@ -188,7 +186,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReportUnavailableLocally_whenTheReferenceSearchReturnsNull() {
+    void shouldReportUnavailableLocally_whenTheReferenceSearchReturnsNull() throws Exception {
         search = null;
         request.setParameter("GN", "Synthetic ingredient");
         assertLocalView();
@@ -196,7 +194,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNotPresentAnEmptyMonograph_asReferenceInformation() {
+    void shouldNotPresentAnEmptyMonograph_asReferenceInformation() throws Exception {
         when(monograph.getName()).thenReturn(null);
         when(monograph.getProduct()).thenReturn(null);
         request.setParameter("BN", "1234");
@@ -206,7 +204,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldHandleAMissingProduct_withoutLeavingTheLocalApplication() {
+    void shouldHandleAMissingProduct_withoutLeavingTheLocalApplication() throws Exception {
         monograph = null;
         request.setParameter("BN", "1234");
         assertLocalView();
@@ -228,7 +226,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSearchByName_whenTheExactDinIsUnknown() {
+    void shouldSearchByName_whenTheExactDinIsUnknown() throws Exception {
         monograph = null;
         request.setParameter("GN", "Synthetic ingredient");
         request.setParameter("DIN", "00123456");
@@ -238,7 +236,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSearchByName_whenTheExactProductHasAnEmptyMonograph() {
+    void shouldSearchByName_whenTheExactProductHasAnEmptyMonograph() throws Exception {
         when(monograph.getName()).thenReturn(" ");
         when(monograph.getProduct()).thenReturn("");
         request.setParameter("GN", "Synthetic ingredient");
@@ -250,7 +248,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " ", "null", " null "})
-    void shouldUseTheAvailableName_whenTheDinIsMissing(String missingDin) {
+    void shouldUseTheAvailableName_whenTheDinIsMissing(String missingDin) throws Exception {
         request.setParameter("GN", "Synthetic ingredient");
         request.setParameter("DIN", missingDin);
         assertLocalView();
@@ -258,7 +256,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldSearchTheNamePart_whenTheSavedDescriptionWithItsStrengthFindsNothing() {
+    void shouldSearchTheNamePart_whenTheSavedDescriptionWithItsStrengthFindsNothing() throws Exception {
         // #4554, as the Info link sends it: the saved description carries strength and form, which the
         // catalogue search does not match, so an unknown DIN must still lead to the product list.
         monograph = null;
@@ -273,7 +271,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldKeepTheWholeDescription_whenItAlreadyFindsMatches() {
+    void shouldKeepTheWholeDescription_whenItAlreadyFindsMatches() throws Exception {
         RxDrugData.MinDrug match = match("SYNTHETIC INGREDIENT 20MG");
         searchesByTerm.put("SYNTHETIC INGREDIENT 20MG", searchFinding(match));
         request.setParameter("GN", "SYNTHETIC INGREDIENT 20MG");
@@ -284,7 +282,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldShowNoMatches_whenNeitherTheDescriptionNorItsNamePartIsKnown() {
+    void shouldShowNoMatches_whenNeitherTheDescriptionNorItsNamePartIsKnown() throws Exception {
         request.setParameter("GN", "Unknown synthetic ingredient 20mg tablet");
         assertLocalView();
         assertThat(request.getAttribute("drugInfoMatches")).isEqualTo(List.of());
@@ -294,7 +292,7 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldReportUnavailable_whenTheNamePartSearchFails() {
+    void shouldReportUnavailable_whenTheNamePartSearchFails() throws Exception {
         RxDrugData.DrugSearch failed = mock(RxDrugData.DrugSearch.class);
         failed.failed = true;
         searchesByTerm.put("Synthetic ingredient", failed);
@@ -318,13 +316,12 @@ class RxDrugInfoControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldDenyAccessBeforeAnyLookup_whenReadPrivilegeIsMissing() {
-        when(security.hasPrivilege(loggedInInfo, "_rx", "r", null)).thenReturn(false);
+    void shouldDenyAccessBeforeAnyLookup_whenReadPrivilegeIsMissing() throws Exception {
+        when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
         request.setParameter("GN", "Synthetic ingredient");
         request.setParameter("BN", "1234");
         request.setParameter("DIN", "00123456");
-        assertThatThrownBy(() -> PageRequests.answer(action, security, request, response)).isInstanceOf(SecurityException.class);
+        assertThat(pages.send(request).getStatus()).isEqualTo(403);
         assertThat(drugData.constructed()).isEmpty();
-        assertThat(response.getRedirectedUrl()).isNull();
     }
 }

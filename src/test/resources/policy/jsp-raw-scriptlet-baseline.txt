@@ -164,7 +164,6 @@
 1	0	src/main/webapp/WEB-INF/jsp/carlosrx/activeAllergies.jspf
 17	0	src/main/webapp/WEB-INF/jsp/carlosrx/allergyRecords.jspf
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/chartDrugProfile.jsp
-2	0	src/main/webapp/WEB-INF/jsp/carlosrx/completeMedRec.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/displayMedHistory.jsp
 26	0	src/main/webapp/WEB-INF/jsp/carlosrx/prescribe.jsp
 2	0	src/main/webapp/WEB-INF/jsp/carlosrx/updateForm.jsp
@@ -624,7 +623,6 @@
 55	0	src/main/webapp/WEB-INF/jsp/rx/ViewScript2.jsp
 39	0	src/main/webapp/WEB-INF/jsp/rx/WriteScript.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/chartDrugProfile.jsp
-2	0	src/main/webapp/WEB-INF/jsp/rx/completeMedRec.jsp
 7	0	src/main/webapp/WEB-INF/jsp/rx/displayMedHistory.jsp
 154	0	src/main/webapp/WEB-INF/jsp/rx/prescribe.jsp
 2	0	src/main/webapp/WEB-INF/jsp/rx/updateForm.jsp
