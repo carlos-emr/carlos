@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "6987afbe5cf3b8498bf97bdc939a890286bc1329",
+  "comparisonSha256": "798deaeabb5508819e0b96bcd0b8d3a27c45efe37faa8db37ce6370487998ab2",
+  "baselineCommit": "ace7c22fdb1d37fe412ced9a5f9021d18eea90d7",
+  "baselineSourceTree": "6987afbe5cf3b8498bf97bdc939a890286bc1329",
+  "baselineReportSha256": "2f69876636ff81f7b632cb05b5c5b2198aa331c83d192b5409fe8838ebc309fd",
+  "baselineLane": "JDK 25 Maven Ontario billing package (io.github.carlos_emr.carlos.billings.ca.on.**.*Test), focused JaCoCo changed-line audit for #7950",
+  "baselineTests": {
+    "tests": 3467,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 11
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingCorrectionRecordService.java": {
+      "executableLines": 25,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4bfe0ecae72291b1dda007805e01cc791d483330"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteNoAppt2Action.java": {
+      "executableLines": 14,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "f4b1c0ca46af1baa561623426985d1442779e21a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDeleteWithBillNo2Action.java": {
+      "executableLines": 32,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "c5d4555aea1e6c28ab45b095b723396113e76615"
+    }
+  }
+}
