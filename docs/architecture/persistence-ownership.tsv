@@ -399,7 +399,7 @@ measurementcsslocation	MeasurementCSSLocation	1		-
 measurementgroup	MeasurementGroup	4		-
 measurementgroupstyle	MeasurementGroupStyle	2		-
 measurementmap	MeasurementMap	12		-
-measurements	Measurement	47		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
+measurements	Measurement	45		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
 measurementsdeleted	MeasurementsDeleted	4		-
 measurementsext	MeasurementsExt	11		-
 measurementtype	MeasurementType	12		-
@@ -518,7 +518,7 @@ report_letters	ReportLetters	1		-
 reportagesex	ReportAgeSex	2		bulk:delete:commn/dao/ReportAgeSexDaoImpl#rebuild sql:delete:commn/dao/ReportAgeSexDaoImpl#deleteAllByDate sql:insert:commn/dao/ReportAgeSexDaoImpl#rebuild
 reportbyexamples	ReportByExamples	1		-
 reportbyexamplesfavorite	ReportByExamplesFavorite	0		-
-reportconfig	ReportConfig	8		-
+reportconfig	ReportConfig	7		-
 reportfilter	ReportFilter	1		-
 reportitem	ReportItem	1		bulk:update:commn/dao/ReportItemDaoImpl#updateStatus
 reportprovider	ReportProvider	3		-
