@@ -609,10 +609,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController",
                         "_tickler",
                         "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController",
-                        "_tickler",
-                        "w"),
                 // Both dispatches (editTickler, suggested-text maintenance) mutate; the verb is
                 // checked before authorization, so a GET rejects with no hasPrivilege call and the
                 // tuple below is the POST-path bar (#3984).

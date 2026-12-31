@@ -23,10 +23,10 @@
     dbTicklerAdd.jsp (WEB-INF view)
 
     Purpose:
-    View fragment for DbTicklerAddController. Renders hidden sentinel elements
+    View fragment for AddTicklerController. Renders hidden sentinel elements
     read by ticklerAdd.jsp iframe.onload to confirm save status.
 
-    Request Attributes (set by DbTicklerAddController):
+    Request Attributes (set by AddTicklerController):
     - rowsAffected (Boolean): true if the tickler was saved successfully
     - ticklerLinkFailed (Boolean): true if the document link save failed
     - writeToEncounterFailed (Boolean): true if the encounter note write failed

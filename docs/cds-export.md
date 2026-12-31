@@ -849,7 +849,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
   (`RxDeleteRxController` discontinuation reason, `addNewNoteLink`); 5 `document`
   (`ManageDocumentController`, `AddEditDocumentController`, `addNewNoteLink`: the "Document ...
   created" note by the system provider `-1`); 6 `eform_data` (`EFormUtil.saveCMNote`,
-  possibly filed in a CPP section); 10 `tickler` (`DbTicklerAddController`,
+  possibly filed in a CPP section); 10 `tickler` (`AddTicklerController`,
   `CaseManagementEntryController`, `NotesService`, with the `TicklerNote` system issue); 12
   `emailLog` (`EmailManager`). Types 3 `allergies`, 4 `hl7TextMessage`, 7 `demographic`, 8
   `preventions`, 9 `labPatientPhysicianInfo` and 11 `appointment` have no CARLOS writer

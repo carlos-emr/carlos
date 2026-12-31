@@ -65,7 +65,7 @@ class TicklerRoutesTest {
             "ViewAddTickler, ticklerAdd"})
     @DisplayName("should keep the address of every page that has one of its own")
     void shouldKeepAddress_forEachViewGate(String address, String page) {
-        assertThat(PageRoutes.of("/tickler/" + address).page("success"))
+        assertThat(PageRoutes.of("/tickler/" + address).page())
                 .isEqualTo("/WEB-INF/jsp/tickler/" + page + ".jsp");
     }
 }

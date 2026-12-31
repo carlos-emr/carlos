@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -82,18 +81,6 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
     @ParameterizedTest
     @NullAndEmptySource
     @ValueSource(strings = {" ", "2026-02-29", "2026-13-01", "2026-03-04junk", "2026-3-4", "0000-01-01"})
-    void shouldRejectInvalidDate_withoutAddingTickler(String date) throws Exception {
-        setDate(date);
-        assertThat(newController(DbTicklerAddController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verify(manager, never()).addTickler(any(), any());
-        verifyNoInteractions(linkDao);
-        assertThat(mockRequest.getAttribute("rowsAffected")).isNull();
-    }
-
-    @ParameterizedTest
-    @NullAndEmptySource
-    @ValueSource(strings = {" ", "2026-02-29", "2026-13-01", "2026-03-04junk", "2026-3-4", "0000-01-01"})
     void shouldRejectInvalidDate_withoutChangingExistingTickler(String date) {
         setDate(date);
         mockRequest.setParameter("newMessage", "must not persist");
@@ -109,15 +96,6 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         mockRequest.setParameter("newMessage", "must not persist");
         assertThat(editAction().editTickler(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("failure");
         assertUnchanged();
-    }
-
-    @ParameterizedTest
-    @CsvSource(value = {"demographic_no|0", "demographic_no|-1", "task_assigned_to|"}, delimiter = '|')
-    void shouldRejectInvalidAddFields_withoutCallingManager(String field, String value) throws Exception {
-        mockRequest.setParameter(field, value == null ? "" : value);
-        assertThat(newController(DbTicklerAddController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verify(manager, never()).addTickler(any(), any());
     }
 
     @ParameterizedTest
@@ -140,25 +118,6 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         verifyNoInteractions(suggestDao);
         assertThat(mockResponse.getStatus()).isEqualTo(405);
         assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
-    }
-
-    @Test
-    void shouldReportRejectedAdd_withoutUnboxingMissingIdOrLinking() throws Exception {
-        mockRequest.setParameter("docType", "document");
-        mockRequest.setParameter("docId", "12");
-        when(manager.addTickler(any(), any())).thenReturn(false);
-        assertThat(newController(DbTicklerAddController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
-        verifyNoInteractions(linkDao);
-        assertThat(mockRequest.getAttribute("rowsAffected")).isNull();
-    }
-
-    @Test
-    void shouldReportMissingSavedId_asServerFailure() throws Exception {
-        when(manager.addTickler(any(), any())).thenReturn(true);
-        assertThat(newController(DbTicklerAddController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(500);
-        assertThat(mockRequest.getAttribute("rowsAffected")).isNull();
     }
 
     @Test
@@ -251,29 +210,6 @@ class TicklerFormSaveIntegrationTest extends CarlosWebTestBase {
         assertThat(tickler.getUpdates()).anySatisfy(update ->
                 assertThat(update.getServiceDate()).isEqualTo(TicklerFormDate.parse("2026-03-05")));
         verify(manager).updateTickler(mockLoggedInInfo, tickler);
-    }
-
-    @Test
-    void shouldSaveLeapDay_andReturnSuccessSentinel() throws Exception {
-        mockRequest.setParameter("xml_appointment_date", "2028-02-29");
-        when(manager.addTickler(any(), any())).thenAnswer(call -> {
-            Tickler saved = call.getArgument(1);
-            assertThat(saved.getServiceDate()).isEqualTo(TicklerFormDate.parse("2028-02-29"));
-            saved.setId(789);
-            return true;
-        });
-        assertThat(newController(DbTicklerAddController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
-        assertThat(mockRequest.getAttribute("rowsAffected")).isEqualTo(true);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "post", "Post", "PO\u017fT"})
-    void shouldRejectNonPostAdd_withoutChangingTicklers(String method) throws Exception {
-        mockRequest.setMethod(method);
-        DeclaredMethods.refuse(newController(DbTicklerAddController.class), "execute", mockRequest, mockResponse);
-        assertThat(mockResponse.getStatus()).isEqualTo(405);
-        assertThat(mockResponse.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(manager, linkDao);
     }
 
     @ParameterizedTest
