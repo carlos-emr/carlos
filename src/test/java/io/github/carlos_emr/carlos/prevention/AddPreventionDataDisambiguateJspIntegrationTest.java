@@ -590,7 +590,7 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class));
             ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
             if ("among the hidden types".equals(place)) {
-                config.getPrevention("OtherA").remove("showIfMinRecordNum");
+                fixtureItem(config, "OtherA").remove("showIfMinRecordNum");
             }
             saveDose("OtherA", null);
             saveDose("OtherA", null);
@@ -620,8 +620,8 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
             var config = preferredConfig(SpringUtils.getBean(CVCMappingDao.class));
             ReflectionTestUtils.setField(PreventionDisplayConfig.class, "preventionDisplayConfig", config);
             if (hidden) {
-                config.getPrevention("Td").putAll(Map.of("minAge", "0", "maxAge", "1"));
-                config.getPrevention("Td").remove("showIfMinRecordNum");
+                fixtureItem(config, "Td").putAll(Map.of("minAge", "0", "maxAge", "1"));
+                fixtureItem(config, "Td").remove("showIfMinRecordNum");
             }
             saveDose("Td", null);
             saveDose("Td", null);
@@ -855,6 +855,13 @@ class AddPreventionDataDisambiguateJspIntegrationTest {
     private static Document openChart() throws Exception {
         return server.request(INDEX).parameter("demographic_no", String.valueOf(CHART_PATIENT))
                 .render(AddPreventionDataDisambiguateJspIntegrationTest::signIn).assertOk().document();
+    }
+
+    /** Change only this test's private catalogue. Public lookups return detached copies. */
+    @SuppressWarnings("unchecked")
+    private static Map<String, String> fixtureItem(PreventionDisplayConfig config, String type) {
+        var items = (Map<String, Map<String, String>>) ReflectionTestUtils.getField(config, "prevHash");
+        return items.get(type);
     }
 
     private static PreventionDisplayConfig preferredConfig(CVCMappingDao mappings) {
