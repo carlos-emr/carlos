@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a8e10bd9c2af80d167c52e81a863c64f6fd0507b",
+  "comparisonSha256": "fa27aef55e471dc5ea9ee2f3886a38544238b9509445a55b552ce9ee0040ab0c",
+  "baselineCommit": "d48b2ae36068ce9c832169ecda5943559f08fe6f",
+  "baselineSourceTree": "a8e10bd9c2af80d167c52e81a863c64f6fd0507b",
+  "baselineReportSha256": "7b96f618a989547da6b8d3daccb4cf7fa99fa0ad999461aba2ab0d61fcbfcfae",
+  "baselineLane": "Focused Maven H2 and unit tests for Schedule Workspace, prevention histories and saved form XML, 582 passed, 0 failed or skipped, JDK 25",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java": {
+      "executableLines": 114,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 97.14285714285714,
+      "sourceBlob": "a6f75f93f9be002bef73e27d59adb133758aa195"
+    }
+  }
+}
