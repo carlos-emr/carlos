@@ -145,7 +145,7 @@ public class HttpMethodGuardFilter implements Filter {
             "imageupload",
             "restoreeform",
             "unremoveeform",
-            "mergerecords",
+            "unmergepatientrecords",
             "unlinkdemographic",
             "clientimage",
             "seteligibility",
@@ -309,13 +309,11 @@ public class HttpMethodGuardFilter implements Filter {
                                           // (#4992): a ViewFormController wildcard view that only
                                           // renders addRhInjection.jsp. The injection itself is
                                           // stored by its form's POST to prevention/AddPrevention.
-            "addrelation"                // AddDemographicRelationshipController (demographic "Add
+            "addrelation"                // DemographicRelationshipController (demographic "Add
                                           // Relation" popup, edit-view.jsp): GET with only `demo`
                                           // renders the contact-search form (AddAlternateContact.jsp).
-                                          // The actual relationship persist only fires when
-                                          // linkingDemo+relation are present, and the action itself
-                                          // rejects that case with 405 unless the request is POST —
-                                          // see AddDemographicRelationshipController.execute().
+                                          // The relation is stored by demographic/AddRelationSave,
+                                          // which the "add" prefix blocks for GET.
     );
 
     /**

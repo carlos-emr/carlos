@@ -297,7 +297,7 @@ test('the province predicate is the interceptor\'s own', () => {
     && BC_ONLY_ROUTE.test('saveQuickBillingBC') && !BC_ONLY_ROUTE.test('billing/CA/BC'));
 });
 
-test('the demographic merge resolves to admin/MergeRecords instead of the view gate', () => {
+test('merging and unmerging patients resolve to their own addresses instead of the view gate', () => {
   assert.deepEqual(routesForClass('io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController'),
-    ['admin/MergeRecords']);
+    ['admin/MergePatientRecords', 'admin/UnmergePatientRecords']);
 });

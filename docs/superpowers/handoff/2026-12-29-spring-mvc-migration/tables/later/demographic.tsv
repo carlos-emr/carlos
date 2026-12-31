@@ -28,3 +28,8 @@ demographic/ViewDemographicCohort	*	*	. && ^status \d+->(?:400|405)$	demographic
 demographic/ViewAddDemoToPatientSet	*	*	. && ^status \d+->(?:400|405)$	demographic-7	stores a patient, so POST only; a number that cannot be read
 report/SetEligibility|report/CreateDemographicSet	*	*	. && ^status \d+->400$	demographic-7	a set without a name; a number that cannot be read
 report/DemographicSetEdit|report/SetEligibility|demographic/ViewDemographicCohort	*	body	.	demographic-7	two buttons with an address each; the sets a patient is in; no unused scripts
+# demographic-8, relations, merging, script of the clinic
+demographic/AddRelation|demographic/DeleteRelation	*	*	. && ^status \d+->(?:400|404)$	demographic-8	storing has an address of its own; a number that is no patient
+demographic/AddRelation	*	body	.	demographic-8	the form names the address that stores the relation
+admin/MergeRecords|demographic/ViewDemographicEditDemographicJs	*	*	. && ^new 404 	demographic-8	each operation has an address of its own
+admin/DemographicMergeRecord|demographic/DemographicEdit	*	body	.	demographic-8	the pages name the new addresses

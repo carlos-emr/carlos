@@ -20,11 +20,11 @@ import java.util.Base64;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicEditDemographicJsController;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,8 +34,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @Tag("unit")
 class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
@@ -62,7 +60,6 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
 
     @Test
     void clinicHookUsesTheExactLinkedBytesForRegistrationAndEdit() throws Exception {
-        mockRequest.setParameter("asset", "extension");
         String source = "window.clinicLabel = 'Santé';";
         byte[] bytes = source.getBytes(StandardCharsets.UTF_8);
         String expected = "sha384-" + Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-384").digest(bytes));
@@ -73,23 +70,41 @@ class MasterRecordScriptsUnitTest extends CarlosWebTestBase {
         allowPrivilege("_demographic", "w");
         try (var properties = mockStatic(CarlosProperties.class)) {
             properties.when(CarlosProperties::getInstance).thenReturn(settings);
-            assertThat(newController(ViewDemographicEditDemographicJsController.class).execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+            askForTheScript();
         }
         assertThat(mockResponse.getContentAsByteArray()).containsExactly(bytes);
         assertThat(mockResponse.getContentType()).startsWith("application/javascript");
         assertThat(mockResponse.getHeader("Cache-Control")).contains("no-store");
     }
 
+    /** The registration needs the right to write, the page of a patient the right to read. */
+    @ParameterizedTest
+    @CsvSource({"r,w", "w,r"})
+    void shouldSendTheScript_withOneOfTheTwoRights(String held, String missing) throws Exception {
+        when(settings.getProperty("demographicExtJScript", "")).thenReturn("window.clinicLabel = 1;");
+        allowPrivilege("_demographic", held);
+        denyPrivilege("_demographic", missing);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            askForTheScript();
+        }
+        assertThat(mockResponse.getContentAsString()).isEqualTo("window.clinicLabel = 1;");
+    }
+
     @Test
-    void legacyRouteRetainsItsReadCheckAndResult() throws Exception {
-        var action = newController(ViewDemographicEditDemographicJsController.class);
-        allowPrivilege("_demographic", "r");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+    void shouldRefuseTheScript_withoutARightToThePatients() throws Exception {
         denyPrivilege("_demographic", "r");
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
-        mockRequest.setParameter("asset", "extension");
         denyPrivilege("_demographic", "w");
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class);
+
+        assertThatThrownBy(this::askForTheScript).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+
         assertThat(mockResponse.getContentAsByteArray()).isEmpty();
+    }
+
+    private void askForTheScript() throws Exception {
+        mockRequest.setMethod("GET");
+        assertThat(PageRequests.answer(new DemographicExtensionScriptController(mockSecurityInfoManager), "send",
+                mockSecurityInfoManager, mockRequest, mockResponse)).isNull();
     }
 }

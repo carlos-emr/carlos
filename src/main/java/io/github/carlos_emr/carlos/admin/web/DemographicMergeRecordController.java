@@ -40,7 +40,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>Enforces {@code _demographic w} privilege before forwarding to the JSP.
  * Validates search options and obtains a domain-filtered, sorted page before forwarding.
- * The JSP initiates merge/unmerge operations via the separate {@code MergeRecords} action.</p>
+ * The JSP initiates merge/unmerge operations through {@code /admin/MergePatientRecords} and
+ * {@code /admin/UnmergePatientRecords}.</p>
  *
  * @since 2026-04-05
  */

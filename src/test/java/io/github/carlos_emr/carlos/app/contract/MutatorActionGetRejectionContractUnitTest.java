@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.ViewBillingCorrectionValidController;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
+import io.github.carlos_emr.carlos.demographic.service.DemographicMergeService;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
 import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController;
@@ -883,7 +884,11 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_demographic",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
+                        "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#delete",
+                        "_demographic",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#save",
                         "_demographic",
                         "w"),
                 Arguments.of(
@@ -1218,11 +1223,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // (a privileged reset of another account's MFA) is POST-only (see
                     // MfaControllerUnitTest).
                     "io.github.carlos_emr.carlos.security.MfaController",
-                    // Demographic: AddRelation popup renders on a bare GET; only
-                    // linkingDemo+relation mutation
-                    // intent is POST-only (see AddDemographicRelationshipControllerUnitTest). Issue
-                    // #3352.
-                    "io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationshipController",
                     // Appointment types: a bare GET (and oper=edit) renders the list/edit form;
                     // only
                     // oper=save and oper=del are POST-only (see AppointmentTypeControllerUnitTest).
@@ -1544,11 +1544,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly
                     // (conditional mutator).
                     "io.github.carlos_emr.carlos.security.MfaController",
-                    // demographic slice: AddDemographicRelationshipController is the only migrated
-                    // mutator gated so
-                    // far; the demographic package is not in IN_SCOPE_PACKAGE_PREFIXES, so it
-                    // registers explicitly.
-                    "io.github.carlos_emr.carlos.demographic.pageUtil.AddDemographicRelationshipController",
                     // email slice: EmailSendController is the only gated mutator so far; the email
                     // package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
@@ -1605,7 +1600,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",
                     "io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
-                    "io.github.carlos_emr.carlos.demographic.pageUtil.DeleteDemographicRelationshipController",
+                    "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController",
                     "io.github.carlos_emr.carlos.casemgmt.web.ClientImageController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
                     "io.github.carlos_emr.carlos.eform.EFormAttachDocsController",
@@ -1792,16 +1787,18 @@ class MutatorActionGetRejectionContractUnitTest {
         SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
         DemographicDao demographicDao = mock(DemographicDao.class);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
-        MockHttpServletRequest request = new MockHttpServletRequest(httpMethod, "/carlos/demographic/MergeRecords");
+        MockHttpServletRequest request = new MockHttpServletRequest(httpMethod, "/carlos/admin/MergePatientRecords");
         request.setContextPath("/carlos");
-        MockHttpServletResponse response = new MockHttpServletResponse();
 
-        DemographicMergeRecordController action = new DemographicMergeRecordController(
-                securityInfoManager, demographicDao, transactionManager);
-        DeclaredMethods.refuse(action, "execute", request, response);
+        DemographicMergeRecordController controller = new DemographicMergeRecordController(
+                new DemographicMergeService(securityInfoManager, demographicDao, transactionManager));
+        for (String handler : List.of("merge", "unmerge")) {
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            DeclaredMethods.refuse(controller, handler, request, response);
 
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        }
         verifyNoInteractions(demographicDao, transactionManager);
     }
 

@@ -191,7 +191,7 @@ class ClinicalProseWafExclusionRegressionTest {
                         List.of("alert", "notes", "phoneComment", "waiting_list_note")),
                 Arguments.of("1132", "/carlos/demographic/DemographicAddRecord", "POST",
                         List.of("phoneComment", "cust3", "content", "waiting_list_note")),
-                Arguments.of("1133", "/carlos/demographic/AddRelation", "POST", List.of("notes")),
+                Arguments.of("1133", "/carlos/demographic/AddRelationSave", "POST", List.of("notes")),
                 Arguments.of("1134", "/carlos/billing/CA/ON/BillingONSave", "POST",
                         List.of("comment", "billto", "remitto", "payee")),
                 Arguments.of("1135", "/carlos/billing/CA/ON/UpdateBillingONCorrection", "POST", List.of("comment", "billTo")),

@@ -52,7 +52,7 @@ const DENIED = {
     'casemgmt/ViewMessages',
     'casemgmt/ViewNewEncounterLayout',
     'common/omdDiseaseList',
-    'demographic/ViewDemographicEditDemographicJs',
+    'demographic/DemographicExtensionScript',
     'demographic/ViewPrintClientLabLabel',
     'demographic/ViewPrintDemoChartLabel',
     'demographic/ViewProContactSearch',

@@ -398,8 +398,7 @@ class HttpMethodGuardFilterUnitTest {
         void shouldPassThrough_forGetToAddRelationAction() throws Exception {
             // AddRelation starts with "add" (a mutator prefix) but the "Add Relation" popup
             // (edit-view.jsp) opens it via GET with only `demo` to render the contact-search
-            // form. AddDemographicRelationshipController only persists when linkingDemo+relation
-            // are present, and rejects that case unless the request is POST.
+            // form. The relation is stored by demographic/AddRelationSave, which answers POST only.
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/demographic/AddRelation");
             when(request.getParameter("method")).thenReturn(null);
@@ -1627,7 +1626,9 @@ class HttpMethodGuardFilterUnitTest {
                 "/eform/imageUpload",
                 "/eform/restoreEForm",
                 "/eform/unRemoveEForm",
-                "/admin/MergeRecords",
+                "/admin/MergePatientRecords",
+                "/admin/UnmergePatientRecords",
+                "/demographic/AddRelationSave",
                 "/lab/CA/ALL/UnlinkDemographic",
                 "/ClientImage"
         })

@@ -4,9 +4,21 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import java.util.Date;
+import java.util.List;
+import java.util.UUID;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.CtlRelationshipsDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.RelationshipsDao;
@@ -15,140 +27,93 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Relationships;
 import io.github.carlos_emr.carlos.demographic.service.DemographicRelationshipService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
-import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
-
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.util.Date;
-import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * Unit tests verifying HTTP method enforcement and privilege checks on
- * {@link DeleteDemographicRelationshipController}.
+ * Removing a relation from the page of a patient, together with the counterpart that belongs to it and nothing else.
  *
  * @since 2026-12-04
  */
 @Tag("unit")
 @Tag("fast")
-class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase {
+class DemographicRelationshipDeletionUnitTest {
 
-    private SecurityInfoManager securityInfoManager;
-    private RelationshipsDao relationships;
-    private DemographicDao demographicDao;
-    private CtlRelationshipsDao relationshipTypes;
-    private LoggedInInfo loggedInInfo;
+    private static final String PAGE = "/WEB-INF/jsp/demographic/AddAlternateContact.jsp";
+
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final RelationshipsDao relationships = mock(RelationshipsDao.class);
+    private final DemographicDao demographicDao = mock(DemographicDao.class);
+    private final CtlRelationshipsDao relationshipTypes = mock(CtlRelationshipsDao.class);
+    private PageServletFixture pages;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
     @BeforeEach
     void setUp() {
-        securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        relationships = createAndRegisterMock(RelationshipsDao.class);
-        demographicDao = mock(DemographicDao.class);
-        relationshipTypes = mock(CtlRelationshipsDao.class);
-        loggedInInfo = mock(LoggedInInfo.class);
-        request = new MockHttpServletRequest("POST", "/carlos/demographic/DeleteRelation");
-        request.setContextPath("/carlos");
-        response = new MockHttpServletResponse();
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
-    }
-
-    private DeleteDemographicRelationshipController action() {
-        return new DeleteDemographicRelationshipController(new DemographicRelationshipService(securityInfoManager, demographicDao, relationships, relationshipTypes));
+        pages = PageServletFixture.with(rights, DemographicRelationshipController.class, () -> new DemographicRelationshipController(rights,
+                new DemographicRelationshipService(rights, demographicDao, relationships, relationshipTypes)));
+        request = pages.signedIn("POST", "/demographic/DeleteRelation");
     }
 
     @AfterEach
     void tearDown() {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
+        pages.close();
     }
-
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD", "PUT"})
-    void shouldRejectNonPostRequest_withMethodNotAllowedBeforePrivilegeOrDelete(String httpMethod) throws Exception {
-        request.setMethod(httpMethod);
-        request.setParameter("id", "10");
+    void shouldRefuseTheRemoval_whenItIsNoPost(String method) throws Exception {
+        allowWrite();
+        request.setMethod(method);
 
-        DeclaredMethods.refuse(action(), "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
-        verifyNoInteractions(securityInfoManager, relationships);
-    }
-
-    @Test
-    void shouldThrowSecurityException_whenPostLacksDemographicWritePrivilege() {
-        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
         verifyNoInteractions(relationships);
     }
 
     @Test
-    void shouldRejectTheRequest_whenTheSessionHasEnded() {
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-
-        assertThatThrownBy(() -> DeclaredRights.check(action(), "execute", securityInfoManager, request)).isInstanceOf(SecurityException.class);
+    void shouldRefuseTheRemoval_withoutTheRightToWrite() throws Exception {
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(relationships);
     }
 
     @ParameterizedTest
     @CsvSource({"origDemo, 0", "id, 0", "id, non-numeric"})
-    void shouldRejectAnInvalidIdentifier_beforeLookingUpRelationships(String parameter, String value) {
+    void shouldRejectAnInvalidIdentifier_beforeLookingUpRelationships(String parameter, String value) throws Exception {
         allowWrite();
         request.setParameter(parameter, value);
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(relationships);
     }
 
     @Test
-    void shouldReturnNotFound_whenTheRelatedPatientDisappearsBeforeLocking() {
+    void shouldReturnNotFound_whenTheRelatedPatientDisappearsBeforeLocking() throws Exception {
         allowWrite();
         var stored = relationship(10, 1, 2);
         when(relationships.findActive(10)).thenReturn(stored);
         when(demographicDao.lockForMerge(2)).thenReturn(false);
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(404);
         verify(relationships, never()).merge(any());
     }
 
     @Test
-    void shouldDeleteRelationshipAndInverse_whenBothStoredPatientsAreAuthorized() {
+    void shouldDeleteRelationshipAndInverse_whenBothStoredPatientsAreAuthorized() throws Exception {
         allowWrite();
         request.setParameter("demo", "3");
         request.setParameter("remarks", "4");
@@ -162,7 +127,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(stored));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(otherFacility, inverse));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send()).isEqualTo(PAGE);
         verify(relationships).merge(stored);
         verify(relationships).merge(inverse);
         verify(relationships, never()).merge(otherFacility);
@@ -170,7 +135,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     }
 
     @Test
-    void shouldPreserveIndependentInverseRows_whenOneRowSharesTheOriginalTimestamp() {
+    void shouldPreserveIndependentInverseRows_whenOneRowSharesTheOriginalTimestamp() throws Exception {
         allowWrite();
         var parent = new CtlRelationships();
         parent.setMaleInverse("Son");
@@ -193,7 +158,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(stored));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(separate, independent, paired));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send()).isEqualTo(PAGE);
         verify(relationships).merge(stored);
         verify(relationships).merge(paired);
         verify(relationships, never()).merge(separate);
@@ -202,7 +167,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
 
     @ParameterizedTest
     @CsvSource({"true, 0", "false, 1000", "true, 5000", "false, 5000"})
-    void shouldRemoveTheRecordedPair_afterSexCorrectionAndDespiteDifferentTimestamps(boolean selectInverse, long timestampDifference) {
+    void shouldRemoveTheRecordedPair_afterSexCorrectionAndDespiteDifferentTimestamps(boolean selectInverse, long timestampDifference) throws Exception {
         allowWrite();
         if (selectInverse) {
             request.setParameter("origDemo", "2");
@@ -238,7 +203,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(1)).thenReturn(List.of(independent, original));
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(reciprocal));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send()).isEqualTo(PAGE);
         verify(relationships).merge(reciprocal);
         verify(relationships).merge(original);
         verify(relationships, never()).merge(independent);
@@ -246,7 +211,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     }
 
     @Test
-    void shouldArchiveOnlyTheIndependentRow_whenACompatibleRelationshipExistsOnTheOtherChart() {
+    void shouldArchiveOnlyTheIndependentRow_whenACompatibleRelationshipExistsOnTheOtherChart() throws Exception {
         allowWrite();
         var selected = relationship(10, 1, 2);
         selected.setRelation("Uncle");
@@ -262,7 +227,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findActive(10)).thenReturn(selected);
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(independent));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(send()).isEqualTo(PAGE);
         assertThat(selected.getDeleted()).isTrue();
         assertThat(independent.getDeleted()).isFalse();
         verify(relationships).merge(selected);
@@ -270,7 +235,7 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
     }
 
     @Test
-    void shouldRequireReconciliation_whenLegacyRolesMatchButThereIsNoSharedCreationEvidence() {
+    void shouldRequireReconciliation_whenLegacyRolesMatchButThereIsNoSharedCreationEvidence() throws Exception {
         allowWrite();
         var selected = relationship(10, 1, 2);
         var reverse = relationship(20, 2, 1);
@@ -279,41 +244,28 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findActive(10)).thenReturn(selected);
         when(relationships.findByDemographicNumber(2)).thenReturn(List.of(reverse));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getErrorMessage()).contains("Reconcile");
         assertThat(request.getAttribute(RefusalNotice.KEY_ATTRIBUTE)).isEqualTo("error.refusal.demographicRelationshipConflict");
         verify(relationships, never()).merge(any());
     }
 
     @Test
-    void shouldRequireReconciliation_whenTheRecordedPairIsMissingItsInverse() {
+    void shouldRequireReconciliation_whenTheRecordedPairIsMissingItsInverse() throws Exception {
         allowWrite();
         var selected = relationship(10, 1, 2);
         selected.setReciprocalToken(UUID.randomUUID().toString());
         when(relationships.findActive(10)).thenReturn(selected);
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        verify(relationships, never()).merge(any());
-    }
-
-    @Test
-    void shouldPropagateAResponseFailure_whenReportingAnUncertainPair() throws IOException {
-        allowWrite();
-        var selected = relationship(10, 1, 2);
-        selected.setReciprocalToken(UUID.randomUUID().toString());
-        when(relationships.findActive(10)).thenReturn(selected);
-        var failedResponse = mock(HttpServletResponse.class);
-        doThrow(new IOException("Synthetic response failure")).when(failedResponse).sendError(anyInt(), anyString());
-
-        assertThatThrownBy(() -> action().execute(request, failedResponse)).isInstanceOf(UncheckedIOException.class).hasCauseInstanceOf(IOException.class);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(409);
         verify(relationships, never()).merge(any());
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void shouldLeaveBothChartsUntouched_whenEitherDirectionHasAmbiguousLegacyRows(boolean ambiguousSource) {
+    void shouldLeaveBothChartsUntouched_whenEitherDirectionHasAmbiguousLegacyRows(boolean ambiguousSource) throws Exception {
         allowWrite();
         var selected = relationship(10, 1, 2);
         var reverse = relationship(20, 2, 1);
@@ -325,34 +277,40 @@ class DeleteDemographicRelationshipControllerUnitTest extends CarlosUnitTestBase
         when(relationships.findByDemographicNumber(2)).thenReturn(ambiguousSource ? List.of(reverse) : List.of(reverse, competing));
         if (ambiguousSource) when(relationships.findByDemographicNumber(1)).thenReturn(List.of(selected, competing));
 
-        assertThat(action().execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(409);
         verify(relationships, never()).merge(any());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"owner", "related patient"})
-    void shouldLeaveBothRowsUntouched_whenOwnershipOrRelatedPatientAccessFails(String denied) {
+    void shouldLeaveBothRowsUntouched_whenOwnershipOrRelatedPatientAccessFails(String denied) throws Exception {
         allowWrite();
         var stored = relationship(10, "owner".equals(denied) ? 3 : 1, 2);
         when(relationships.findActive(10)).thenReturn(stored);
         if ("related patient".equals(denied)) {
-            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, 2)).thenReturn(false);
+            when(rights.isAllowedAccessToPatientRecord(any(), eq(2))).thenReturn(false);
         }
 
-        assertThatThrownBy(() -> action().execute(request, response))
-                .isInstanceOf(SecurityException.class);
+        assertThat(send()).isNull();
+        assertThat(response.getStatus()).isEqualTo(403);
         verify(relationships, never()).findByDemographicNumber(2);
         verify(relationships, never()).merge(any());
+    }
+
+    /** The page of the answer, null if there is none. */
+    private String send() throws Exception {
+        response = pages.send(request);
+        return response.getForwardedUrl();
     }
 
     private void allowWrite() {
         request.setParameter("origDemo", "1");
         request.setParameter("id", "10");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq("_demographic"), eq("w"), isNull())).thenReturn(true);
         for (int id : List.of(1, 2)) {
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", Integer.toString(id))).thenReturn(true);
-            when(securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, id)).thenReturn(true);
+            when(rights.hasPrivilege(any(), eq("_demographic"), eq("w"), eq(Integer.toString(id)))).thenReturn(true);
+            when(rights.isAllowedAccessToPatientRecord(any(), eq(id))).thenReturn(true);
             when(demographicDao.lockForMerge(id)).thenReturn(true);
         }
     }
