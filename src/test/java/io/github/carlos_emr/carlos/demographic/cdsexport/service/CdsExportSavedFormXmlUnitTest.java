@@ -75,10 +75,9 @@ class CdsExportSavedFormXmlUnitTest {
         assertThat(bytes).isEqualTo(CdsExportSavedFormXml.write(group));
         assertThat(new String(bytes, StandardCharsets.UTF_8)).doesNotContain("private-key", "private-notice");
         Element form = parse(bytes);
-        assertThat(form.getAttribute("revision")).isEqualTo("2");
-        assertThat(form.getAttribute("revisions")).isEqualTo("5");
-        assertThat(form.getAttribute("part")).isEqualTo("3");
-        assertThat(form.getAttribute("parts")).isEqualTo("4");
+        assertThat(List.of("revision", "revisions", "part", "parts"))
+                .extracting(form::getAttribute)
+                .containsExactly("2", "5", "3", "4");
         var contents = children(form);
         assertThat(contents).extracting(Element::getLocalName)
                 .containsExactly("table", "id", "row", "row", "row");

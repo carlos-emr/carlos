@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "62c0790263253fb81de280395619e8d0d134c4e9",
+  "comparisonSha256": "7781034665a00fe2b16f712322a4115070f558280f8ecacd2843b1d75478eff8",
+  "baselineCommit": "fa3d3fdbae1c4ad7146cd19b237b6a092957198a",
+  "baselineSourceTree": "62c0790263253fb81de280395619e8d0d134c4e9",
+  "baselineReportSha256": "949a4552e8ad6e37e99bcaaa46a41722769ac265da52bea5b6eef42a5f03067f",
+  "baselineLane": "JDK 25 focused CdsExportSavedFormXmlUnitTest (7 passed, incremental compilation, local OpenSAML exclusion)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportSavedFormXml.java": {
+      "executableLines": 60,
+      "lines": 98.33333333333333,
+      "instructions": 98.1549815498155,
+      "branches": 96.15384615384616,
+      "sourceBlob": "704e72084b770611d6295e99ba9ab757b3507e6c"
+    }
+  }
+}
