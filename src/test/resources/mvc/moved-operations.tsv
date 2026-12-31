@@ -43,6 +43,7 @@ old address	parameter=value	new address	old address	firewall
 /oscarMDS/FileLabs	method=fileLabAjax	/oscarMDS/FileReport	-	-
 /oscarMDS/UpdateStatus	method=addComment	/oscarMDS/AddReportComment	-	same
 /oscarResearch/oscarDxResearch/dxResearch	forwardTo=codeList	/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList	-	-
+/provider/CppPreferences	method=save	/provider/CppPreferencesSave	-	-
 /rx/managePharmacy	method=add	/rx/addPharmacy	-	rule 1115
 /rx/managePharmacy	method=delete	/rx/deletePharmacy	-	-
 /rx/managePharmacy	method=getPharmacyFromDemographic	/rx/patientPharmacies	-	-
