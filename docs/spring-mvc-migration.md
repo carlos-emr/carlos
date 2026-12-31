@@ -151,6 +151,10 @@ refer to the 1,284 of the old version.
 | Dnew-td-5 | When a user assigned an issue that the open note listed already, the next save of the note set it to chronic, uncertain and not major | Acute, certain and major stay as they were. A resolved issue is open again after the save, as before |
 | Dnew-waf-1 | With the packaged firewall, "Print" of the Mental Health forms, of the British Columbia antenatal, birth and newborn records and of the Invoice got the page "403 Forbidden" when a text held a semicolon or `&` before certain everyday words, `../`, a link to a numeric address at its beginning, or a line that ends in "post op". Saving the same text worked. The same happened with "Print" and the macros of a laboratory report after a comment or a label was typed on it, and with the macros of a document that has such a comment | Such a text is treated in the same way when a form is saved and when it is printed |
 | Dnew-waf-2 | "Print Pdf" of the Position Hazard form put all answers into the address of the new window | It sends them in the body, like the other forms |
+| Dnew-on-billing-1 | On the page for the OHIP service codes, "Save" and "Add Service Code" saved nothing when CARLOS was shown in French, Spanish, Polish or Portuguese | They save in every language |
+| Dnew-on-billing-2 | When a private service code had been removed in the meantime, a change or a deletion of it was confirmed as done | The page says that the code was not found |
+| Dnew-on-billing-3 | In a new billing favourite the share `100` was stored as `1000`, diagnoses were lost if the first box was empty, and two users could add two favourites with one name | The share is stored as typed and every diagnosis is kept. A name that somebody else has added since the search is refused; only two users who save at the same moment can still add it twice |
+| Dnew-on-billing-4 | In the window that finds the bill-to address of a third-party invoice, "Previous Page" and "Next Page" did not lead to the other results | They do |
 
 ### Administrators and packagers
 
