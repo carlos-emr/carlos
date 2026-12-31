@@ -112,9 +112,10 @@ class RepeatedAbnormalFlagsUnitTest extends CarlosUnitTestBase {
             "MDS, N, N, false",
             "MEDITECH, '', U, false", "IHA, '', U, false", "IHAPOI, '', U, false", "CDL, '', U, false",
             "TRUENORTH, '', U, false", "SPIRE, '', U, false", "BIOTEST, '', U, false", "MDS, '', U, false",
-            // A code outside the common list counts for some feeds and not for others.
-            "MEDITECH, N~R, A, true", "IHA, N~R, A, true", "IHAPOI, N~R, A, true", "CDL, N~R, U, false",
-            "TRUENORTH, N~R, A, true", "SPIRE, N~R, U, false", "BIOTEST, N~R, A, true", "MDS, N~R, A, true",
+            // Resistance is a common alert even after a normal repetition. Susceptibility alone is not.
+            "MEDITECH, N~R, A, true", "IHA, N~R, A, true", "IHAPOI, N~R, A, true", "CDL, N~R, A, true",
+            "TRUENORTH, N~R, A, true", "SPIRE, N~R, A, true", "BIOTEST, N~R, A, true", "MDS, N~R, A, true",
+            "CDL, N~S, U, false", "SPIRE, N~S, U, false",
             "SPIRE, N~CRIT, A, true", "SPIRE, CRIT~N, A, true", "SPIRE, HI~N~R, A, true", "SPIRE, Unknown, A, true"
     })
     void shouldKeepTheRuleOfEachFeed_forOtherCodes(Feed feed, String wire, String measurement, boolean abnormal)

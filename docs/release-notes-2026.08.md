@@ -1,5 +1,14 @@
 # CARLOS 2026.08 release notes
 
+## Changes since Beta 12
+
+- A forced reset requires a different password even when the clinic has disabled complexity checks.
+- The unpaged lab list now shows the provider's acknowledgement separately from the result flag.
+  Feeds using the shared HL7 flag rules now flag significant increases (`U`), significant decreases
+  (`D`), worsening (`W`) and resistance (`R`) for review. Missing OBX-8 values remain unknown.
+- Historical HSFO visit imports can store A1C percentages of 1 or more. If an older import stored
+  0.999, compare it with the source record. The upgrade cannot recover a value that was clipped.
+
 ## Beta 12
 
 CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files

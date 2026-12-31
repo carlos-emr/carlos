@@ -33,6 +33,10 @@ src/main/resources/uiResources_*.properties
 tmp/
 .aider*
 /hs_err_pid*.log
+# Keep local Excelleris credentials and certificates out of release assets.
+/release/*.conf
+/release/*.pfx
+/release/*.p12
 *.venv
 __pycache__/
 /scripts/ai_cli_automation_tools/output/
