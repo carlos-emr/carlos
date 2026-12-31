@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "a1281cbacf780bfa79d9f6c547ebf3544effc7de",
+  "comparisonSha256": "499436bfc62c7755771f5bbde128c1caa4014354e5a6dd0d45799d48a254c567",
+  "baselineCommit": "9cefc6820a644b00c851f1d58b0da5026ed5012c",
+  "baselineSourceTree": "a1281cbacf780bfa79d9f6c547ebf3544effc7de",
+  "baselineReportSha256": "8d7aab4688e8da15167d27805503e50717d56b54ace0547d1a8ac97738553783",
+  "baselineTestReportsSha256": "4aa58aa4c9c060efc404e57c9371654591f1850ccd13db667f9892e7d4a19c5c",
+  "baselineLane": "PR #7984 focused eChart print, document access, HRM and JSP checks on Ubuntu 26.04 with Java 25, JUnit Console and JaCoCo 0.8.16. 295 tests passed, none skipped. Direct compilation used the available lock-verified jars without Shibboleth/OpenSAML. Higher existing floors retained. Source freshness only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/CaseManagementPrint.java": {
+      "lines": 89.74358974358974,
+      "instructions": 86.60844250363901,
+      "branches": 83.33333333333333,
+      "executableLines": 117,
+      "sourceBlob": "dcd8e8b3df09ba6168022dd37a891d303aff6897"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/service/ChartPrintRecords.java": {
+      "lines": 100.0,
+      "instructions": 99.11894273127753,
+      "branches": 86.84210526315789,
+      "executableLines": 35,
+      "sourceBlob": "5ab108e0f976afd052f4e2263292b17be075f4b8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 8.900523560209423,
+      "instructions": 8.319838056680162,
+      "branches": 5.721716514954486,
+      "executableLines": 955,
+      "sourceBlob": "a3d62fd6c08090b7c2a320a0276ee2f6fff74bfa"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/documentManager/DocumentListAccess.java": {
+      "lines": 97.77777777777777,
+      "instructions": 96.40522875816994,
+      "branches": 70.58823529411765,
+      "executableLines": 45,
+      "sourceBlob": "dc65ae7195d359aa01b6986251366dcf9bfb1200"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmChartPrint.java": {
+      "lines": 97.82608695652173,
+      "instructions": 96.85039370078741,
+      "branches": 78.57142857142857,
+      "executableLines": 46,
+      "sourceBlob": "564f703cfeb408bc316a8b57635d50cd8b2a7ac3"
+    }
+  }
+}
