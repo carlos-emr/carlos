@@ -66,6 +66,7 @@ big changes now.
   normal way of work end in a 403? If one answer is no, the owner decides.
 - **Ready for more, without building it now:** a page declares its right in one place, and every question goes through `SecurityInfoManager`, which can already answer for one
   patient. No second way to ask is added, so finer rules can come later without touching each page.
+  [The rights model](../../../access-rights.md) says how it works, how OpenEMR and FHIR do it, and what could come later. None of that is built in this pull request.
 - A report linked with the requisition of another patient, or a save on the wrong record, is a fault in the data, not a question of access. It is repaired.
 
 ## Checked in a real browser, all the way
