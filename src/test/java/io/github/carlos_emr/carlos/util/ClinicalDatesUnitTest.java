@@ -58,6 +58,16 @@ class ClinicalDatesUnitTest {
     }
 
     @Test
+    void shouldUseTheSameCalendarBoundaries_whenViewingAMonthEndBirthInProgramManagement() {
+        var birth = Timestamp.valueOf("2026-01-31 12:00:00");
+        var visit = Timestamp.valueOf("2026-05-30 12:00:00");
+        assertThat(io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities.calcAgeAtDate(birth, visit))
+                .isEqualTo(UtilDateUtilities.calcAgeAtDate(birth, visit));
+        assertThat(io.github.carlos_emr.carlos.PMmodule.utility.UtilDateUtilities.getNumMonths(birth, visit))
+                .isEqualTo(3);
+    }
+
+    @Test
     void shouldIncludeTimedReadingsThroughMidnight_whenFilteringByDay() {
         var end = UtilDateUtilities.endOfDay(java.sql.Date.valueOf("2026-03-08"));
         assertThat(end.getTime()).isEqualTo(Timestamp.valueOf("2026-03-09 00:00:00").getTime() - 1);
