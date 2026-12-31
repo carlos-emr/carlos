@@ -149,7 +149,7 @@ function assertOwnedRemittance(sql,{id,name,marker,claimIds,ohipNo}) {
 }
 
 async function workflow(s, { beforeImport, afterSettlement } = {}) {
-  // The supported upload path forwards to ViewGenRA; the retired duplicate
+  // The upload answers with the list of the advices itself; the retired duplicate
   // must not become a hidden dependency of any exercised UI operation.
   const legacyPath = '/billing/CA/ON/ImportOnRA';
   const legacyRequests = [];

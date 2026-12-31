@@ -36,7 +36,6 @@ import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
@@ -93,8 +92,6 @@ public class OhipClaimFileController {
         } catch (RuntimeException e) {
             throw new BillingDataLoadException("Failed to load OHIP report view model", e);
         }
-        // The download of a claim file looks up its directory in the session under this name.
-        request.getSession().setAttribute("ohipdownload", CarlosProperties.getInstance().getProperty("HOME_DIR"));
         return "billing/CA/ON/billingONMRI";
     }
 

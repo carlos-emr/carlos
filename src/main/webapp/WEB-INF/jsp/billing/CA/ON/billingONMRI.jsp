@@ -315,12 +315,12 @@
             <td align="right"><font size="2"><carlos:encode value="${row.total}" context="html"/></font></td>
 
             <td width="15%"><font size="2"> <c:if test="${not empty row.ohipFile}"><a
-                    href="${pageContext.request.contextPath}/servlet/OscarDownload?homepath=ohipdownload&filename=${carlos:forUriComponent(row.ohipFile)}"
+                    href="${pageContext.request.contextPath}/billing/CA/ON/OhipFileDownload?filename=${carlos:forUriComponent(row.ohipFile)}"
                     target="_blank"><carlos:encode value="${row.ohipFile}" context="html"/></a></c:if></font></td>
             <td width="3%"><c:if test="${row.mayRegenerate}"><input type="button" value="R" class="btn d-print-none"
                                   onclick="recreate('<carlos:encode value='${row.diskId}' context='javaScriptAttribute'/>')"/></c:if></td>
             <td><font size="2"> <c:if test="${not empty row.htmlFile}"><a
-                    href="${pageContext.request.contextPath}/servlet/OscarDownload?homepath=ohipdownload&filename=${carlos:forUriComponent(row.htmlFile)}"
+                    href="${pageContext.request.contextPath}/billing/CA/ON/OhipFileDownload?filename=${carlos:forUriComponent(row.htmlFile)}"
                     target="_blank"><carlos:encode value="${row.htmlFile}" context="html"/></a></c:if></font></td>
         </tr>
         </c:forEach>
@@ -333,10 +333,10 @@
             <td align="right"><font size="2"><carlos:encode value="${row.formattedTotal}" context="html"/></font></td>
 
             <td colspan=2><font size="2"> <c:if test="${not empty row.ohipFile}"><a
-                    href="${pageContext.request.contextPath}/servlet/OscarDownload?homepath=ohipdownload&filename=${carlos:forUriComponent(row.ohipFile)}"
+                    href="${pageContext.request.contextPath}/billing/CA/ON/OhipFileDownload?filename=${carlos:forUriComponent(row.ohipFile)}"
                     target="_blank"><carlos:encode value="${row.ohipFile}" context="html"/></a></c:if></font></td>
             <td><font size="2"> <c:if test="${not empty row.htmlFile}"><a
-                    href="${pageContext.request.contextPath}/servlet/OscarDownload?homepath=ohipdownload&filename=${carlos:forUriComponent(row.htmlFile)}"
+                    href="${pageContext.request.contextPath}/billing/CA/ON/OhipFileDownload?filename=${carlos:forUriComponent(row.htmlFile)}"
                     target="_blank"><carlos:encode value="${row.htmlFile}" context="html"/></a></c:if></font></td>
         </tr>
         </c:forEach>

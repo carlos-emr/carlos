@@ -60,7 +60,7 @@ Two special cases in the address list are worth noting.
 | Address | Before | Now |
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
-| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
+| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before, except that the claim files of Ontario have an address of their own (difference Dnew-on-billing-15) |
 
 ### Operations with an address of their own
 
@@ -193,6 +193,7 @@ refer to the 1,284 of the old version.
 | 64 | About 80 addresses answered a wrong HTTP method with a text of their own, with nothing, or without the header `Allow` | All answer alike: 405, the header `Allow` and the general error page |
 | 65 | The REST list of the images for eForms answered 500 when their directory could not be read | It is empty, and the log has a warning |
 | Dnew-on-billing-14 | The setting `RA_FORWORD` in `carlos.properties` named the page that came after the upload of a remittance advice and behind the entry "Billing Reconciliation" | CARLOS no longer reads it. The page is always `/billing/CA/ON/ViewGenRA`, which was the value in the packages |
+| Dnew-on-billing-15 | A claim file was downloaded from `/servlet/OscarDownload`, and a remittance advice was sent to `/servlet/io.github.carlos_emr.DocumentUploadServlet` | The addresses are `/billing/CA/ON/OhipFileDownload` and `/billing/CA/ON/RaUpload`. A rule of your own firewall or proxy that names the old ones has to be changed |
 
 Every failure of a page has one line in the log, followed by the stack trace if it is a fault. The text of the exception is
 left out everywhere. The number after `incident` is also on the page that the user sees:

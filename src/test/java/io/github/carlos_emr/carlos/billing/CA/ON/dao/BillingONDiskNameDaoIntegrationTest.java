@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.billing.CA.ON.dao;
 
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnFileAccessService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.OhipFileDownloadService;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -31,7 +32,6 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingFileWriteException;
 import io.github.carlos_emr.carlos.billings.ca.on.service.OhipClaimFileService;
-import io.github.carlos_emr.carlos.util.OscarDownload;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
 import io.github.carlos_emr.carlos.commn.dao.BillingONItemDao;
 import jakarta.persistence.EntityManager;
@@ -43,8 +43,6 @@ import java.io.File;
 import java.util.HexFormat;
 import java.security.MessageDigest;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingONDiskName;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -106,6 +104,7 @@ public class BillingONDiskNameDaoIntegrationTest extends CarlosTestBase {
                 .setParameter(1, original).setParameter(2, allocated).executeUpdate();
         var properties = CarlosProperties.getInstance();
         Object previousHome = properties.get("HOME_DIR");
+        Object previousRegion = properties.setProperty("billregion", "ON");
         properties.setProperty("HOME_DIR", billingDirectory.toString() + File.separator);
         try {
             // The DAO harness excludes prototype services. Keep the real
@@ -120,7 +119,7 @@ public class BillingONDiskNameDaoIntegrationTest extends CarlosTestBase {
                     Mockito.mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class), dao,
                     Mockito.mock(io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnLookupService.class));
             writer.setOhipFilename(allocated);
-            assertThat(download(allocated).getStatus()).isEqualTo(409);
+            assertThatThrownBy(() -> download(allocated)).isInstanceOf(BillingFileWriteException.class);
             assertThatThrownBy(writer::readInBillingNo).isInstanceOf(
                     BillingFileWriteException.class);
             assertThat(Files.exists(billingDirectory.resolve(allocated))).isFalse();
@@ -134,40 +133,29 @@ public class BillingONDiskNameDaoIntegrationTest extends CarlosTestBase {
                     + "file_sha256=?1, reconciled_by='fixture-reviewer', reconciled_at=CURRENT_TIMESTAMP, lastUpdateUser='fixture-reviewer', lastUpdateDate=CURRENT_TIMESTAMP "
                     + "WHERE source_table='billing_on_diskname' AND source_id=990102")
                     .setParameter(1, sha).executeUpdate();
-            var response = download(allocated);
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentAsByteArray()).isEqualTo(claim.getBytes(StandardCharsets.UTF_8));
+            assertThat(download(allocated)).isEqualTo(claim.getBytes(StandardCharsets.UTF_8));
             assertThatCode(writer::readInBillingNo).doesNotThrowAnyException();
             writer.writeFile(claim + "changed output\n");
-            assertThat(download(allocated).getStatus()).isEqualTo(409);
-            assertThat(download(original).getStatus()).isEqualTo(409);
+            assertThatThrownBy(() -> download(allocated)).isInstanceOf(BillingFileWriteException.class);
+            assertThatThrownBy(() -> download(original)).isInstanceOf(BillingFileWriteException.class);
             assertThat(Files.readString(billingDirectory.resolve(original))).isEqualTo(claim);
         } finally {
             if (previousHome == null) properties.remove("HOME_DIR");
             else properties.put("HOME_DIR", previousHome);
+            if (previousRegion == null) properties.remove("billregion");
+            else properties.put("billregion", previousRegion);
         }
     }
 
-    private MockHttpServletResponse download(String filename) throws Exception {
-        var request = new MockHttpServletRequest("GET", "/servlet/OscarDownload");
-        request.addParameter("filename", filename);
-        request.addParameter("homepath", "ohipdownload");
-        request.getSession().setAttribute("ohipdownload", billingDirectory.toString());
-        request.getSession().setAttribute("user", "999998");
+    private byte[] download(String filename) throws Exception {
         var login = new LoggedInInfo();
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
         var security = Mockito.mock(SecurityInfoManager.class);
         Mockito.when(security.hasPrivilege(login, "_billing", "r", null)).thenReturn(true);
-        var access = new BillingOnFileAccessService(security,
-                Mockito.mock(ProviderDataDao.class));
-        var response = new MockHttpServletResponse();
-        try (var spring = Mockito.mockStatic(SpringUtils.class, invocation ->
-                invocation.getMethod().getName().equals("getBean")
-                        && invocation.getArgument(0) == BillingOnFileAccessService.class
-                        ? access : invocation.callRealMethod())) {
-            new OscarDownload().service(request, response);
+        var access = new BillingOnFileAccessService(security, Mockito.mock(ProviderDataDao.class));
+        var downloads = new OhipFileDownloadService(access, SpringUtils.getBean(BillingFilenameImportDao.class));
+        try (var file = downloads.open(login, filename)) {
+            return file.content().readAllBytes();
         }
-        return response;
     }
 
     @Test

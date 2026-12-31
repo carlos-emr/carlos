@@ -42,7 +42,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 import org.springframework.ui.Model;
 
-import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOhipSimulationViewModelAssembler;
@@ -113,23 +112,13 @@ class OhipClaimFileControllerUnitTest extends CarlosUnitTestBase {
     class TheList {
 
         @Test
-        void shouldShowTheFiles_andLetThemBeDownloaded() {
+        void shouldShowTheFiles_whenThePageIsOpened() {
             BillingOnMriViewModel files = BillingOnMriViewModel.builder().selectedYear("2026").build();
             when(claimFiles.assemble(request, user)).thenReturn(files);
-            Object directory = CarlosProperties.getInstance().setProperty("HOME_DIR", "/claim-files");
-            try {
-                assertThat(controller.show(request, user, model)).isEqualTo("billing/CA/ON/billingONMRI");
-            } finally {
-                if (directory == null) {
-                    CarlosProperties.getInstance().remove("HOME_DIR");
-                } else {
-                    CarlosProperties.getInstance().put("HOME_DIR", directory);
-                }
-            }
+
+            assertThat(controller.show(request, user, model)).isEqualTo("billing/CA/ON/billingONMRI");
 
             assertThat(model.getAttribute("mriModel")).isSameAs(files);
-            // The servlet that sends a file looks for its directory under this name.
-            assertThat(request.getSession().getAttribute("ohipdownload")).isEqualTo("/claim-files");
         }
 
         @Test
