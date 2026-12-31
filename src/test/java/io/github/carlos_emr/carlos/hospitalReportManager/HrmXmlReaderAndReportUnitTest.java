@@ -273,6 +273,24 @@ class HrmXmlReaderAndReportUnitTest {
         }
     }
 
+    @Test
+    void shouldUseObservationDateAndKeepClinicalText_whenImagingCodesArePadded() throws Exception {
+        String text = "  FAKE  finding\n    second line  ";
+        String xml = textReport(text)
+                .replace("<Gender>M</Gender>", "<Gender> M </Gender>")
+                .replace("Medical Records Report", " Diagnostic\t Imaging\nReport ")
+                .replace("<ResultStatus>", "<OBRContent><AccompanyingSubClass>FAKE</AccompanyingSubClass>"
+                        + "<ObservationDateTime><cdsd:FullDate>2026-02-28</cdsd:FullDate></ObservationDateTime>"
+                        + "</OBRContent><ResultStatus>");
+        HRMReport report = new HRMReport(HRMReportParser.unmarshal(
+                new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8))), null);
+
+        assertThat(report.getGender()).isEqualTo("M");
+        assertThat(report.getFirstReportClass()).isEqualTo("Diagnostic Imaging Report");
+        assertThat(report.getFirstReportTextContent()).isEqualTo(text);
+        assertThat(HRMReportParser.getAppropriateDateStringFromReport(report)).isEqualTo("2026-02-28 00:00:00");
+    }
+
     /** The clinic's own time, as the report page shows it, whatever offset the sender used. */
     @ParameterizedTest(name = "{0}: {1}")
     @CsvSource({

@@ -10,6 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
+import io.github.carlos_emr.carlos.hospitalReportManager.HrmTokenFilter;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import jakarta.xml.bind.JAXBContext;
 import jakarta.xml.bind.JAXBElement;
@@ -43,6 +44,7 @@ import java.util.TreeSet;
 import java.util.stream.Stream;
 import javax.xml.datatype.XMLGregorianCalendar;
 import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.sax.SAXSource;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -181,6 +183,20 @@ class HrmJaxbReadCompatibilityUnitTest {
             }
         }
         assertThat(different).as("inputs read differently with and without schema validation").isEmpty();
+    }
+
+    @Test
+    @DisplayName("should preserve name codes and collapse XML whitespace across SAX callbacks")
+    void shouldReadTheSameCodes_whenTokensSpanTextAndCdata() throws Exception {
+        String xml = replaceOnce(Files.readString(SPEC_REPORT), "namePurpose=\"HC\"", "namePurpose=\" HC \"");
+        xml = replaceOnce(xml, "<cdsd:PartQualifier>BR</cdsd:PartQualifier>",
+                "<cdsd:PartQualifier> B<![CDATA[R]]> </cdsd:PartQualifier>");
+        xml = replaceOnce(xml, "<Class>Diagnostic Imaging Report</Class>",
+                "<Class>&#x9;Diagnostic &#xD;<![CDATA[ Imaging]]>&#xA;Report </Class>");
+        byte[] bytes = xml.getBytes(UTF_8);
+        Read expected = reads.get(SPEC_REPORT_NAME).withSchema();
+        assertThat(readWithSchema(bytes)).isEqualTo(expected);
+        assertThat(readWithoutSchema(JAXBContext.newInstance(OmdCds.class), bytes)).isEqualTo(expected);
     }
 
     @Test
@@ -489,8 +505,9 @@ class HrmJaxbReadCompatibilityUnitTest {
     private static Read readWithoutSchema(JAXBContext context, byte[] xml)
             throws ParserConfigurationException, SAXException {
         try {
-            Object root = context.createUnmarshaller()
-                    .unmarshal(XmlUtils.createSecureJaxbSource(new ByteArrayInputStream(xml)));
+            SAXSource source = XmlUtils.createSecureJaxbSource(new ByteArrayInputStream(xml));
+            source.setXMLReader(new HrmTokenFilter(source.getXMLReader()));
+            Object root = context.createUnmarshaller().unmarshal(source);
             return root instanceof OmdCds omdCds ? new Read(true, dump(omdCds)) : new Read(false, List.of());
         } catch (JAXBException failed) {
             return new Read(false, List.of());
