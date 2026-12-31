@@ -99,8 +99,11 @@
                 <option value="<carlos:encode value='<%= vec.get(i) %>' context="htmlAttribute"/>"><carlos:encode value='<%= vec.get(i) %>' context="html"/>
                 </option>
                 <% } %>
-            </select> <input type="submit" class="btn btn-primary"
+            </select>
+            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin,_admin.unlockAccount" rights="w">
+            <input type="submit" class="btn btn-primary"
                              value="<fmt:message key="admin.admin.unlockAcct"/>"/>
+            </security:oscarSec>
         </div>
 
 

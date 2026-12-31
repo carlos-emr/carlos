@@ -27,15 +27,19 @@ import java.util.List;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.admin.service.AccountLockService;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,16 +59,25 @@ class UnLockJspIntegrationTest {
     @TempDir
     static Path directory;
     private static final AccountLockService LOCKS = mock(AccountLockService.class);
+    /** What the role holds on every object: {@code x} is every right. */
+    private static String privilege;
     private static JspRenderServer server;
 
     @BeforeAll
     static void startServer() throws Exception {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
+        Secuserrole role = new Secuserrole();
+        role.setRoleName("doctor");
+        when(rights.getRoles(any())).thenReturn(List.of(role));
+        SecObjPrivilegeDao stored = mock(SecObjPrivilegeDao.class);
+        when(stored.findByObjectNames(any())).thenAnswer(call ->
+                JspRenderServer.privilegeDaoGranting("doctor", privilege).findByObjectNames(call.getArgument(0)));
         when(LOCKS.listFor(any())).thenReturn(List.of(ENTRY, "192.0.2.2"));
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/admin/unLock.jsp")
-                .grantRole("doctor", "x", rights)
+                .bean(SecurityInfoManager.class, rights)
+                .bean(SecObjPrivilegeDao.class, stored)
                 .controller(UnLockController.class, () -> new UnLockController(LOCKS))
                 .start();
     }
@@ -74,6 +87,11 @@ class UnLockJspIntegrationTest {
         if (server != null) {
             server.close();
         }
+    }
+
+    @BeforeEach
+    void grantEveryRight() {
+        privilege = "x";
     }
 
     private static Document answer(JspRenderServer.Request request, String language) throws Exception {
@@ -100,5 +118,16 @@ class UnLockJspIntegrationTest {
 
         assertThat(answer.expectFirst(".alert-success").text()).isEqualTo(text.strip() + " " + ENTRY);
         assertThat(answer.select("select[name=userName] option")).hasSize(2);
+    }
+
+    @Test
+    void shouldOfferTheButton_onlyToThoseWhoMayUnlock() throws Exception {
+        assertThat(answer(server.open("/admin/UnLock"), "en").select("form [type=submit]")).hasSize(1);
+
+        privilege = "r";
+        Document page = answer(server.open("/admin/UnLock"), "en");
+
+        assertThat(page.select("select[name=userName] option")).hasSize(2);
+        assertThat(page.select("form [type=submit]")).isEmpty();
     }
 }
