@@ -150,7 +150,7 @@ class XssSinkEncodingJspRegressionTest {
                         "<carlos:encode value='<%= p.getLastName() + \", \" + p.getFirstName() %>'/>"),
                 Arguments.of("admin/fixRolesOnNotes.jsp",
                         "<%=role.getName() %>",
-                        "<carlos:encode value='<%= role.getName() %>'/>"),
+                        "<carlos:encode value='${role.name}'/>"),
                 Arguments.of("mcedt/mailbox/autoUpload.jsp",
                         "<%=uploadResults.get(i).getDescription()%>",
                         "<carlos:encode value='<%= uploadResults.get(i).getDescription() %>' context=\"javaScriptBlock\"/>"),

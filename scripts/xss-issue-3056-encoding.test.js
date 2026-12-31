@@ -123,7 +123,7 @@ test('#4185 finding 122 surfaces encode all provider, role, clinic, fax, and exp
   assert.match(reportHome, /<option\s+value="<%=\s*SafeEncode\.forHtmlAttribute\(value\)\s*%>"><%=\s*SafeEncode\.forHtmlContent\(templateGroups\.get\(i\)\)\s*%>/);
 
   const fixRoles = read('src/main/webapp/WEB-INF/jsp/admin/fixRolesOnNotes.jsp');
-  assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='<%=\s*String\.valueOf\(role\.getId\(\)\)\s*%>'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='<%=\s*role\.getName\(\)\s*%>'\s*\/>/);
+  assert.match(fixRoles, /<option\s+value="<carlos:encode\s+value='\${role\.id}'\s+context="htmlAttribute"\s*\/>"><carlos:encode\s+value='\${role\.name}'\s*\/>/);
 
   const groupAcl = read('src/main/webapp/WEB-INF/jsp/admin/groupnoacl.jsp');
   assert.match(groupAcl, /<carlos:encode\s+value='\${provider\.lastName}'\s*\/>,\s*<carlos:encode\s+value='\${provider\.firstName}'\s*\/>/);

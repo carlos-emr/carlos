@@ -22,36 +22,55 @@
 
 package io.github.carlos_emr.carlos.admin.web;
 
+import java.io.IOException;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import io.github.carlos_emr.carlos.admin.service.NoteRoleRepairService;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
- * Setup action that renders the Fix Roles on Notes admin utility page.
- * Enforces admin write privilege before forwarding to the JSP.
- * Allows form reads, but requires POST before dispatching a repair to the mutating view.
+ * Administration &gt; Fix notes with invalid role.
  *
  * @since 2026-04-05
  */
-@PageController
-public final class FixRolesOnNotesController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
+public class FixRolesOnNotesController {
 
-    @GetOrPostMapping("/admin/FixRolesOnNotes")
-    @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/admin/fixRolesOnNotes.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        if ("run".equals(request.getParameter("action")) && !"POST".equals(request.getMethod())) {
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            response.setHeader("Allow", "POST");
-            return NONE;
+    private final NoteRoleRepairService repair;
+
+    public FixRolesOnNotesController(NoteRoleRepairService repair) {
+        this.repair = repair;
+    }
+
+    /** @param fixed whether the page confirms a repair instead of offering one */
+    @GetMapping(value = "/admin/FixRolesOnNotes", params = "!action")
+    public String show(@RequestParam(name = "fixed", defaultValue = "false") boolean fixed, Model model) {
+        model.addAttribute("fixed", fixed);
+        if (!fixed) {
+            model.addAttribute("roles", repair.roles());
         }
+        return "admin/fixRolesOnNotes";
+    }
 
-        return SUCCESS;
+    @PostMapping("/admin/FixRolesOnNotesRun")
+    public String run(@RequestParam("role_to") int role, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        if (!repair.giveRoleToNotesWithoutOne(role)) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
+                    "admin.fixRolesOnNotes.errorRole", "Must set a valid destination role");
+            return null;
+        }
+        return "redirect:/admin/FixRolesOnNotes?fixed=true";
     }
 }

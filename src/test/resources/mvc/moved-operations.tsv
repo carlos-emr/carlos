@@ -16,6 +16,7 @@ old address	parameter=value	new address	old address	firewall
 /Scratch	method=showVersion	/ScratchShowVersion	-	sends no text
 /admin/BillingSettings	dboperation=Save	/admin/BillingSettingsSave	-	-
 /admin/EchartDisplaySettings	dboperation=Save	/admin/EchartDisplaySettingsSave	-	-
+/admin/FixRolesOnNotes	action=run	/admin/FixRolesOnNotesRun	-	-
 /admin/GroupNoAcl	method=save	/admin/GroupNoAclSave	-	-
 /admin/LabDisplaySettings	dboperation=Save	/admin/LabDisplaySettingsSave	-	-
 /admin/ManageFlowsheets	method=disable	/admin/ManageFlowsheetsDisable	-	-

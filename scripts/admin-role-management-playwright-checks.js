@@ -450,7 +450,7 @@ async function workflow(s) {
     frame = await openItem(admin, 'FixRolesOnNotes', 'select[name="role_to"]');
     const option = frame.locator(`select[name="role_to"] option[value="${roleNo}"]`);
     h.assert(await option.count() === 1 && (await option.innerText()).trim() === role, 'The owned role is not offered as a target');
-    h.assert(await frame.locator('input[name="action"]').inputValue() === 'run', 'The page did not render its unsubmitted form');
+    h.assert(/\/admin\/FixRolesOnNotesRun$/.test(await frame.locator('form').getAttribute('action')), 'The page did not render its unsubmitted form');
   });
   await s.step('Fix notes refuses GET/HEAD and missing CSRF, then a protected POST repairs only the owned note', async () => {
     // This utility updates every zero-role note. Refuse to run if any pre-existing row could be affected.
@@ -485,14 +485,14 @@ async function workflow(s) {
     const currentRole = () => sql.value(`SELECT reporter_caisi_role FROM casemgmt_note WHERE note_id=${noteId}`);
     h.assert(sql.value("SELECT COUNT(*) FROM casemgmt_note WHERE reporter_caisi_role='0'") === '1'
       && currentRole() === '0', 'The repair would target anything other than the owned note');
-    const route = h.appUrl(config.baseUrl, '/admin/FixRolesOnNotes');
+    const route = h.appUrl(config.baseUrl, '/admin/FixRolesOnNotesRun');
     for (const method of ['GET', 'HEAD']) {
-      const response = await authenticatedProbe({context, config}, route, {method, params: {action: 'run', role_to: roleNo}, maxRedirects: 0});
+      const response = await authenticatedProbe({context, config}, route, {method, params: {role_to: roleNo}, maxRedirects: 0});
       h.assert(response.status() === 405 && response.headers().allow === 'POST', `${method} did not deliberately refuse repair`);
       await response.dispose();
       h.assert(currentRole() === '0' && others() === before, `${method} changed a note role`);
     }
-    const refused = await context.request.post(route, {form: {action: 'run', role_to: roleNo}, maxRedirects: 0});
+    const refused = await context.request.post(route, {form: {role_to: roleNo}, maxRedirects: 0});
     h.assert(refused.status() === 403, 'Repair without CSRF was not refused');
     await refused.dispose();
     h.assert(currentRole() === '0' && others() === before, 'A request without CSRF changed a note role');
@@ -516,12 +516,12 @@ async function workflow(s) {
     h.assert(sql.value(`SELECT COUNT(*) FROM secRole WHERE role_name=${h.sqlString(extra)}`) === '0' && grant().length === 0,
       'A refused GET wrote a role or grant');
   });
-  await s.step('Fix notes refuses a GET carrying its run action, and no deferred defect remains', async () => {
+  await s.step('Fix notes refuses a repair by GET, and no deferred defect remains', async () => {
     lastStepReached = true;
-    // role_to is deliberately not a number: were the GET to reach the UPDATE, parseInt fails first.
-    const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/FixRolesOnNotes'), {
-      params: { action: 'run', role_to: 'not-a-role' }, maxRedirects: 0 });
-    if (response.status() !== 405) defects.push(`GET admin/FixRolesOnNotes?action=run answered HTTP ${response.status()}, expected 405`);
+    // role_to is deliberately not a number: were the GET to reach the repair, reading the number fails first.
+    const response = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/FixRolesOnNotesRun'), {
+      params: { role_to: 'not-a-role' }, maxRedirects: 0 });
+    if (response.status() !== 405) defects.push(`GET admin/FixRolesOnNotesRun answered HTTP ${response.status()}, expected 405`);
     h.assert(defects.length === 0, `Application defects: ${defects.join('; ')}`);
   });
 }
