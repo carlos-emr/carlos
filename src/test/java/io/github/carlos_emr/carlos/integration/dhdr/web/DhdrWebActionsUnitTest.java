@@ -24,9 +24,8 @@ package io.github.carlos_emr.carlos.integration.dhdr.web;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrHistoryViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrIdentityComparisons;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrResumeViewModelAssembler;
@@ -64,8 +63,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -82,14 +79,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
  * The five DHDR routes: each checks the user's rights before anything else, refuses the wrong
@@ -107,9 +103,7 @@ class DhdrWebActionsUnitTest {
     private static final LocalDate TODAY = LocalDate.of(2026, 12, 8);
     private static final Instant AT = Instant.parse("2026-12-08T15:30:00Z");
 
-    private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private final LoggedInInfo loggedIn = mock(LoggedInInfo.class);
+    private final LoggedInInfo loggedIn = new LoggedInInfo();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DhdrAvailabilityResolver availabilityResolver = mock(DhdrAvailabilityResolver.class);
     private final DhdrSearchService searchService = mock(DhdrSearchService.class);
@@ -117,29 +111,24 @@ class DhdrWebActionsUnitTest {
             "dhdr/Bundle", "FHIR_iss", "PCOI_url", "hub.url", List.of(), DhdrSearchDefault.STANDARD,
             LocalDate.of(1900, 1, 1), 50, 1000, 120, 300, "https://fake.example/dhdr", null, null, 1L);
 
-    private MockedStatic<LoggedInInfo> login;
+    private IntegrationPages pages;
     private MockedStatic<LogAction> log;
 
     @BeforeEach
     void setUp() {
-        login = mockStatic(LoggedInInfo.class);
-        login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
+        loggedIn.setLoggedInProvider(new Provider(PROVIDER));
         log = mockStatic(LogAction.class);
-        when(loggedIn.getLoggedInProviderNo()).thenReturn(PROVIDER);
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(true);
         when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.available(settings));
         when(searchService.today()).thenReturn(TODAY);
-        request.setParameter("demographicNo", String.valueOf(DEMO));
-        request.setContextPath("/carlos");
     }
 
     @AfterEach
     void tearDown() {
         log.close();
-        login.close();
     }
 
     private void switchedOff() {
@@ -147,7 +136,7 @@ class DhdrWebActionsUnitTest {
     }
 
     private JsonNode json() throws Exception {
-        return new ObjectMapper().readTree(response.getContentAsString(StandardCharsets.UTF_8));
+        return new ObjectMapper().readTree(pages.response().getContentAsString(StandardCharsets.UTF_8));
     }
 
     private static DhdrSearchResult outcome(DhdrSearchOutcome outcome) {
@@ -162,8 +151,12 @@ class DhdrWebActionsUnitTest {
 
         private final DhdrHistoryViewModelAssembler assembler = mock(DhdrHistoryViewModelAssembler.class);
         private final DhdrFramePolicyResolver framePolicy = mock(DhdrFramePolicyResolver.class);
-        private final ViewDhdrHistoryController action =
-                new ViewDhdrHistoryController(security, providerOf(availabilityResolver), providerOf(assembler), providerOf(searchService), providerOf(framePolicy));
+
+        @BeforeEach
+        void openPages() {
+            pages = IntegrationPages.of(DhdrPageController.class, security, availabilityResolver, assembler, searchService, framePolicy)
+                    .as(loggedIn);
+        }
 
         private DhdrHistoryViewModel page() {
             return new DhdrHistoryViewModel(DEMO, Locale.ENGLISH, "DHDR", "FAKE-Patient, Ann",
@@ -175,104 +168,97 @@ class DhdrWebActionsUnitTest {
         @Test
         @DisplayName("should open the page with its model, a nonce policy and an audit row")
         void shouldOpenPage_forPatientUserMayRead() throws Exception {
-            request.setMethod("GET");
             DhdrHistoryViewModel page = page();
             when(assembler.assemble(eq(DEMO), eq(PROVIDER), any(), eq(true), any(), eq(TODAY)))
                     .thenReturn(Optional.of(page));
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.get("/dhdr/history", "demographicNo", "123");
 
-            assertThat(request.getAttribute("model")).isSameAs(page);
-            assertThat(request.getAttribute(DhdrWebReplies.NONCE_ATTRIBUTE)).isNotNull();
-            assertThat(response.getHeader("Content-Security-Policy"))
-                    .contains("'nonce-" + request.getAttribute(DhdrWebReplies.NONCE_ATTRIBUTE) + "'");
-            assertThat(response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(pages.page()).isEqualTo("dhdr/history");
+            assertThat(pages.attribute("model")).isSameAs(page);
+            assertThat(pages.attribute(DhdrWebReplies.NONCE_ATTRIBUTE)).isNotNull();
+            assertThat(pages.response().getHeader("Content-Security-Policy"))
+                    .contains("'nonce-" + pages.attribute(DhdrWebReplies.NONCE_ATTRIBUTE) + "'");
+            assertThat(pages.response().getHeader("Cache-Control")).contains("no-store");
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.READ, LogConst.CON_DHDR, "123", "123", "history"));
         }
 
         @Test
         @DisplayName("should let the page frame only the origins the frame policy names")
         void shouldFrameOnlyAllowedOrigins_forConsentViewlet() throws Exception {
-            request.setMethod("GET");
             when(framePolicy.frameOrigins()).thenReturn(List.of("https://login.fake.example",
                     "https://viewlet.fake.example"));
             when(assembler.assemble(anyInt(), anyString(), any(), anyBoolean(), any(), any()))
                     .thenReturn(Optional.of(page()));
 
-            action.execute(request, response);
+            pages.get("/dhdr/history", "demographicNo", "123");
 
-            assertThat(response.getHeader("Content-Security-Policy"))
+            assertThat(pages.response().getHeader("Content-Security-Policy"))
                     .contains("frame-src https://login.fake.example https://viewlet.fake.example");
         }
 
         @Test
         @DisplayName("should not offer to save a default to a user who may not change preferences")
         void shouldHideSaveDefault_withoutPreferenceRight() throws Exception {
-            request.setMethod("GET");
             when(security.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
             when(assembler.assemble(anyInt(), anyString(), any(), anyBoolean(), any(), any()))
                     .thenReturn(Optional.of(page()));
 
-            action.execute(request, response);
+            pages.get("/dhdr/history", "demographicNo", "123");
 
             verify(assembler).assemble(eq(DEMO), eq(PROVIDER), any(), eq(false), any(), eq(TODAY));
         }
 
         @Test
         @DisplayName("should refuse a user without access to the patient before reading anything")
-        void shouldRefuse_withoutPatientAccess() {
-            request.setMethod("GET");
+        void shouldRefuse_withoutPatientAccess() throws Exception {
             when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_rx)");
+            pages.get("/dhdr/history", "demographicNo", "123");
+
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
             verifyNoInteractions(availabilityResolver, assembler);
         }
 
         @Test
         @DisplayName("should refuse a request that names no patient")
-        void shouldRefuse_withoutPatient() {
-            request.setMethod("GET");
-            request.removeParameter("demographicNo");
+        void shouldRefuse_withoutPatient() throws Exception {
+            pages.get("/dhdr/history");
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
             verifyNoInteractions(assembler);
         }
 
         @Test
         @DisplayName("should answer 405 to a POST")
         void shouldRejectPost_withMethodNotAllowed() throws Exception {
-            request.setMethod("POST");
+            pages.post("/dhdr/history", "demographicNo", "123");
 
-            DeclaredMethods.refuse(action, "execute", request, response);
-
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
+            assertThat(pages.response().getStatus()).isEqualTo(405);
+            assertThat(pages.response().getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(assembler);
         }
 
         @Test
         @DisplayName("should answer 404 while DHDR is switched off")
         void shouldHidePage_whenSwitchedOff() throws Exception {
-            request.setMethod("GET");
             switchedOff();
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.get("/dhdr/history", "demographicNo", "123");
 
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(pages.response().getStatus()).isEqualTo(404);
             verifyNoInteractions(assembler);
         }
 
         @Test
         @DisplayName("should answer 404, and log nothing, for a patient CARLOS does not have")
         void shouldAnswerNotFound_whenPatientMissing() throws Exception {
-            request.setMethod("GET");
             when(assembler.assemble(anyInt(), anyString(), any(), anyBoolean(), any(), any()))
                     .thenReturn(Optional.empty());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.get("/dhdr/history", "demographicNo", "123");
 
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertThat(pages.response().getStatus()).isEqualTo(404);
             log.verifyNoInteractions();
         }
     }
@@ -283,23 +269,24 @@ class DhdrWebActionsUnitTest {
 
         private final DhdrSearchResultViewModelAssembler assembler = new DhdrSearchResultViewModelAssembler(
                 mock(DhdrPatientIdentityLoader.class), mock(DhdrEmrMedicationLoader.class));
-        private final SearchDhdrController action = new SearchDhdrController(security, providerOf(availabilityResolver),
-                providerOf(new DhdrSearchValidator()), providerOf(searchService), providerOf(assembler));
+
+        @BeforeEach
+        void openPages() {
+            pages = IntegrationPages.of(DhdrSearchController.class, security, availabilityResolver, searchService, assembler)
+                    .as(loggedIn);
+        }
 
         @Test
         @DisplayName("should search the period asked for and answer with the page's JSON")
         void shouldSearch_forValidPeriod() throws Exception {
-            request.setMethod("POST");
-            request.setParameter("mode", "DAYS_BACK");
-            request.setParameter("days", "30");
             when(searchService.search(any(), eq(PROVIDER), any(), any())).thenReturn(outcome(DhdrSearchOutcome.NO_RECORDS));
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.post("/dhdr/search", "demographicNo", "123", "mode", "DAYS_BACK", "days", "30");
 
             ArgumentCaptor<DhdrSearchCommand> command = ArgumentCaptor.forClass(DhdrSearchCommand.class);
-            verify(searchService).search(eq(request), eq(PROVIDER), any(), command.capture());
+            verify(searchService).search(same(pages.request()), eq(PROVIDER), any(), command.capture());
             assertThat(command.getValue()).isEqualTo(DhdrSearchCommand.retrieval(DEMO, DhdrSearchPeriod.daysBack(30)));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(json().get("outcome").asText()).isEqualTo("NO_RECORDS");
             assertThat(json().get("printToken").asText()).isEqualTo("token-1");
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.READ, LogConst.CON_DHDR, "123", "123",
@@ -309,13 +296,9 @@ class DhdrWebActionsUnitTest {
         @Test
         @DisplayName("should answer 400 with the fields at fault, and search nothing, for a bad period")
         void shouldRejectPeriod_whenInvalid() throws Exception {
-            request.setMethod("POST");
-            request.setParameter("mode", "DAYS_BACK");
-            request.setParameter("days", "abc");
+            pages.post("/dhdr/search", "demographicNo", "123", "mode", "DAYS_BACK", "days", "abc");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(pages.response().getStatus()).isEqualTo(400);
             assertThat(json().get("outcome").asText()).isEqualTo("INVALID_REQUEST");
             assertThat(json().get("invalidFields").get(0).asText()).isEqualTo("DAYS_INVALID");
             verify(searchService, never()).search(any(), any(), any(), any());
@@ -325,42 +308,37 @@ class DhdrWebActionsUnitTest {
         @Test
         @DisplayName("should answer 503 without the failure's text when the search fails unexpectedly")
         void shouldAnswerUnavailable_whenSearchFails() throws Exception {
-            request.setMethod("POST");
-            request.setParameter("mode", "ALL_EVENTS");
             when(searchService.search(any(), any(), any(), any()))
                     .thenThrow(new IllegalStateException("FAKE detail that must not reach the page"));
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.post("/dhdr/search", "demographicNo", "123", "mode", "ALL_EVENTS");
 
-            assertThat(response.getStatus()).isEqualTo(503);
+            assertThat(pages.response().getStatus()).isEqualTo(503);
             assertThat(json().get("outcome").asText()).isEqualTo("INTERNAL_ERROR");
-            assertThat(response.getContentAsString(StandardCharsets.UTF_8)).doesNotContain("FAKE detail");
+            assertThat(pages.response().getContentAsString(StandardCharsets.UTF_8)).doesNotContain("FAKE detail");
         }
 
         @Test
         @DisplayName("should refuse a user without access to the patient before searching")
-        void shouldRefuse_withoutPatientAccess() {
-            request.setMethod("POST");
+        void shouldRefuse_withoutPatientAccess() throws Exception {
             when(security.hasPrivilege(any(), eq("_rx"), eq("r"), eq(DEMO))).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_rx)");
+            pages.post("/dhdr/search", "demographicNo", "123");
+
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
             verifyNoInteractions(searchService, availabilityResolver);
         }
 
         @Test
         @DisplayName("should answer 405 to a GET and 404 while switched off")
         void shouldRefuse_forGetOrSwitchedOff() throws Exception {
-            request.setMethod("GET");
-            DeclaredMethods.refuse(action, "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            pages.get("/dhdr/search", "demographicNo", "123");
+            assertThat(pages.response().getStatus()).isEqualTo(405);
+            assertThat(pages.response().getHeader("Allow")).isEqualTo("POST");
 
-            MockHttpServletResponse second = new MockHttpServletResponse();
-            request.setMethod("POST");
             switchedOff();
-            assertThat(action.execute(request, second)).isEqualTo(PageSupport.NONE);
-            assertThat(second.getStatus()).isEqualTo(404);
+            pages.post("/dhdr/search", "demographicNo", "123");
+            assertThat(pages.response().getStatus()).isEqualTo(404);
             verify(searchService, never()).search(any(), any(), any(), any());
         }
     }
@@ -369,50 +347,48 @@ class DhdrWebActionsUnitTest {
     @DisplayName("dhdr/resume")
     class Resume {
 
-        private final ResumeDhdrSearchController action =
-                new ResumeDhdrSearchController(providerOf(availabilityResolver), providerOf(new DhdrResumeViewModelAssembler()));
+
+        @BeforeEach
+        void openPages() {
+            pages = IntegrationPages.of(DhdrPageController.class, security, availabilityResolver)
+                    .as(loggedIn);
+        }
 
         @Test
         @DisplayName("should give the return page the DHDR page's address and the note's age limit")
         void shouldOpenResumePage_forUserWithRxRead() throws Exception {
-            request.setMethod("GET");
-            request.removeParameter("demographicNo");
+            pages.get("/dhdr/resume");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(pages.page()).isEqualTo("dhdr/resume");
 
-            DhdrResumeViewModel model = (DhdrResumeViewModel) request.getAttribute("model");
+            DhdrResumeViewModel model = (DhdrResumeViewModel) pages.attribute("model");
             assertThat(model.historyPath()).isEqualTo("/carlos/dhdr/history");
             assertThat(model.maxAgeMinutes()).isEqualTo(DhdrResumeViewModelAssembler.NOTE_MAX_AGE_MINUTES);
-            assertThat(response.getHeader("Content-Security-Policy")).contains("'nonce-");
+            assertThat(pages.response().getHeader("Content-Security-Policy")).contains("'nonce-");
             log.verifyNoInteractions();
         }
 
         @Test
         @DisplayName("should refuse a user without prescription read, or without a session")
-        void shouldRefuse_withoutRxRead() {
-            request.setMethod("GET");
+        void shouldRefuse_withoutRxRead() throws Exception {
             when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_rx)");
+            pages.get("/dhdr/resume");
 
-            login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(null);
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class);
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
+            assertThat(pages.as(null).get("/dhdr/resume").getStatus()).isEqualTo(403);
             verifyNoInteractions(availabilityResolver);
         }
 
         @Test
         @DisplayName("should answer 405 to a POST and 404 while switched off")
         void shouldRefuse_forPostOrSwitchedOff() throws Exception {
-            request.setMethod("POST");
-            DeclaredMethods.refuse(action, "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(405);
+            pages.post("/dhdr/resume");
+            assertThat(pages.response().getStatus()).isEqualTo(405);
 
-            MockHttpServletResponse second = new MockHttpServletResponse();
-            request.setMethod("GET");
             switchedOff();
-            assertThat(action.execute(request, second)).isEqualTo(PageSupport.NONE);
-            assertThat(second.getStatus()).isEqualTo(404);
-            assertThat(request.getAttribute("model")).isNull();
+            pages.get("/dhdr/resume");
+            assertThat(pages.response().getStatus()).isEqualTo(404);
+            assertThat(pages.attribute("model")).isNull();
         }
     }
 
@@ -421,22 +397,21 @@ class DhdrWebActionsUnitTest {
     class SaveDefault {
 
         private final DhdrSearchDefaultPersister persister = mock(DhdrSearchDefaultPersister.class);
-        private final SaveDhdrSearchDefaultController action = new SaveDhdrSearchDefaultController(security,
-                providerOf(availabilityResolver), providerOf(new DhdrSearchValidator()), providerOf(searchService), providerOf(persister));
+
+        @BeforeEach
+        void openPages() {
+            pages = IntegrationPages.of(DhdrSearchController.class, security, availabilityResolver, searchService, persister)
+                    .as(loggedIn);
+        }
 
         @Test
         @DisplayName("should save a range as days before today, so it moves with the date")
         void shouldSaveRange_asDaysAgo() throws Exception {
-            request.setMethod("POST");
-            request.setParameter("mode", "DATE_RANGE");
-            request.setParameter("from", "2026-11-08");
-            request.setParameter("to", "2026-12-08");
-
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.post("/dhdr/searchDefault", "mode", "DATE_RANGE", "from", "2026-11-08", "to", "2026-12-08");
 
             verify(persister).save(new DhdrSearchDefaultCommand(PROVIDER,
                     new DhdrSearchDefault(DhdrSearchMode.DATE_RANGE, null, 30, 0)));
-            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
             assertThat(json().get("saved").asBoolean()).isTrue();
             assertThat(json().get("message").asText()).isNotBlank().doesNotStartWith("dhdr.");
         }
@@ -444,14 +419,9 @@ class DhdrWebActionsUnitTest {
         @Test
         @DisplayName("should answer 400 with the fields at fault and save nothing for a bad period")
         void shouldRejectPeriod_whenInvalid() throws Exception {
-            request.setMethod("POST");
-            request.setParameter("mode", "DATE_RANGE");
-            request.setParameter("from", "2026-12-08");
-            request.setParameter("to", "2026-11-08");
+            pages.post("/dhdr/searchDefault", "mode", "DATE_RANGE", "from", "2026-12-08", "to", "2026-11-08");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(pages.response().getStatus()).isEqualTo(400);
             assertThat(json().get("saved").asBoolean()).isFalse();
             assertThat(json().get("invalidFields").get(0).asText()).isEqualTo("FROM_AFTER_TO");
             verifyNoInteractions(persister);
@@ -459,38 +429,35 @@ class DhdrWebActionsUnitTest {
 
         @Test
         @DisplayName("should refuse a user who may not change preferences")
-        void shouldRefuse_withoutPreferenceRight() {
-            request.setMethod("POST");
+        void shouldRefuse_withoutPreferenceRight() throws Exception {
             when(security.hasPrivilege(any(), eq("_pref"), eq("w"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_pref)");
+            pages.post("/dhdr/searchDefault");
+
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_pref)");
             verifyNoInteractions(persister, availabilityResolver);
         }
 
         @Test
         @DisplayName("should refuse a user without prescription read")
-        void shouldRefuse_withoutRxRead() {
-            request.setMethod("POST");
+        void shouldRefuse_withoutRxRead() throws Exception {
             when(security.hasPrivilege(any(), eq("_rx"), eq("r"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_rx)");
+            pages.post("/dhdr/searchDefault");
+
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
             verifyNoInteractions(persister);
         }
 
         @Test
         @DisplayName("should answer 405 to a GET and 404 while switched off")
         void shouldRefuse_forGetOrSwitchedOff() throws Exception {
-            request.setMethod("GET");
-            DeclaredMethods.refuse(action, "execute", request, response);
-            assertThat(response.getStatus()).isEqualTo(405);
+            pages.get("/dhdr/searchDefault");
+            assertThat(pages.response().getStatus()).isEqualTo(405);
 
-            MockHttpServletResponse second = new MockHttpServletResponse();
-            request.setMethod("POST");
             switchedOff();
-            assertThat(action.execute(request, second)).isEqualTo(PageSupport.NONE);
-            assertThat(second.getStatus()).isEqualTo(404);
+            pages.post("/dhdr/searchDefault");
+            assertThat(pages.response().getStatus()).isEqualTo(404);
             verifyNoInteractions(persister);
         }
     }
@@ -502,29 +469,27 @@ class DhdrWebActionsUnitTest {
         private final DhdrResultCacheService cache = mock(DhdrResultCacheService.class);
         private final DhdrSearchResultViewModelAssembler assembler = mock(DhdrSearchResultViewModelAssembler.class);
         private final DhdrHistoryPdfComposer composer = mock(DhdrHistoryPdfComposer.class);
-        private final PrintDhdrHistoryController action = new PrintDhdrHistoryController(security, providerOf(availabilityResolver),
-                providerOf(cache), providerOf(assembler), providerOf(composer), providerOf(searchService));
 
-        private void printing(String token) {
-            request.setMethod("POST");
-            request.setParameter("printToken", token);
+        @BeforeEach
+        void openPages() {
+            pages = IntegrationPages.of(DhdrSearchController.class, security, availabilityResolver, cache, assembler, composer, searchService)
+                    .as(loggedIn);
         }
 
         @Test
         @DisplayName("should send the PDF inline, after writing the audit row")
         void shouldSendPdf_forCachedResult() throws Exception {
-            printing(" tok ");
             byte[] pdf = "%PDF-1.4 FAKE".getBytes(StandardCharsets.US_ASCII);
             when(cache.find("tok", PROVIDER, DEMO)).thenReturn(Optional.of(outcome(DhdrSearchOutcome.RESULTS)));
             when(composer.compose(any(), eq("https://fake.example/dhdr"), anyString(), any())).thenReturn(pdf);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.post("/dhdr/print", "demographicNo", "123", "printToken", " tok ");
 
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentType()).isEqualTo("application/pdf");
-            assertThat(response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"dhdr-history.pdf\"");
-            assertThat(response.getHeader("Cache-Control")).contains("no-store");
-            assertThat(response.getContentAsByteArray()).isEqualTo(pdf);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
+            assertThat(pages.response().getContentType()).isEqualTo("application/pdf");
+            assertThat(pages.response().getHeader("Content-Disposition")).isEqualTo("inline; filename=\"dhdr-history.pdf\"");
+            assertThat(pages.response().getHeader("Cache-Control")).contains("no-store");
+            assertThat(pages.response().getContentAsByteArray()).isEqualTo(pdf);
             verify(assembler).assemble(any(), eq(DEMO), any(), any(), eq(TODAY));
             log.verify(() -> LogAction.addLog(loggedIn, LogConst.READ, LogConst.CON_DHDR, "123", "123", "print"));
         }
@@ -532,12 +497,11 @@ class DhdrWebActionsUnitTest {
         @Test
         @DisplayName("should answer 409 when the search to print is no longer held")
         void shouldAnswerConflict_whenResultExpired() throws Exception {
-            printing("tok");
             when(cache.find("tok", PROVIDER, DEMO)).thenReturn(Optional.empty());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.post("/dhdr/print", "demographicNo", "123", "printToken", "tok");
 
-            assertThat(response.getStatus()).isEqualTo(409);
+            assertThat(pages.response().getStatus()).isEqualTo(409);
             assertThat(json().get("outcome").asText()).isEqualTo("PRINT_EXPIRED");
             verifyNoInteractions(composer);
             log.verifyNoInteractions();
@@ -546,51 +510,44 @@ class DhdrWebActionsUnitTest {
         @Test
         @DisplayName("should answer 400 to a print without a token")
         void shouldRejectPrint_withoutToken() throws Exception {
-            printing("  ");
+            pages.post("/dhdr/print", "demographicNo", "123", "printToken", "  ");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertThat(pages.response().getStatus()).isEqualTo(400);
             verifyNoInteractions(cache, composer);
         }
 
         @Test
-        @DisplayName("should answer 503, and log nothing, when the printout is not a PDF or cannot be built")
-        void shouldAnswerUnavailable_whenPrintoutFails() throws Exception {
-            printing("tok");
+        @DisplayName("should send nothing, and log nothing, when the printout is not a PDF or cannot be built")
+        void shouldSendNothing_whenPrintoutFails() {
             when(cache.find("tok", PROVIDER, DEMO)).thenReturn(Optional.of(outcome(DhdrSearchOutcome.RESULTS)));
             when(composer.compose(any(), any(), anyString(), any()))
                     .thenReturn("<html>".getBytes(StandardCharsets.US_ASCII))
                     .thenThrow(new IllegalStateException("FAKE"));
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(503);
-
-            MockHttpServletResponse second = new MockHttpServletResponse();
-            assertThat(action.execute(request, second)).isEqualTo(PageSupport.NONE);
-            assertThat(second.getStatus()).isEqualTo(503);
-            assertThat(second.getContentAsByteArray()).isEmpty();
+            for (int attempt = 0; attempt < 2; attempt++) {
+                assertThatThrownBy(() -> pages.post("/dhdr/print", "demographicNo", "123", "printToken", "tok"))
+                        .hasRootCauseInstanceOf(IllegalStateException.class);
+            }
             log.verifyNoInteractions();
         }
 
         @Test
         @DisplayName("should refuse a user without access to the patient before reading the held result")
-        void shouldRefuse_withoutPatientAccess() {
-            printing("tok");
+        void shouldRefuse_withoutPatientAccess() throws Exception {
             when(security.isAllowedAccessToPatientRecord(any(), eq(DEMO))).thenReturn(false);
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+            pages.post("/dhdr/print", "demographicNo", "123", "printToken", "tok");
+
+            assertThat(pages.refusal()).isEqualTo("missing required sec object (_rx)");
             verifyNoInteractions(cache, composer);
         }
 
         @Test
         @DisplayName("should answer 405 to a GET")
         void shouldRejectGet_withMethodNotAllowed() throws Exception {
-            request.setMethod("GET");
+            pages.get("/dhdr/print", "demographicNo", "123");
 
-            DeclaredMethods.refuse(action, "execute", request, response);
-
-            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(pages.response().getStatus()).isEqualTo(405);
             verifyNoInteractions(cache);
         }
     }

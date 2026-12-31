@@ -165,24 +165,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     static Stream<Arguments> unconditionalMutators() {
         return Stream.of(
-                // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
-                // result, a printout reads that result, and saving a default writes a preference.
-                // Search and print check _rx read for the named patient before the method, so a
-                // GET without one is refused with SecurityException; the default declares _rx read
-                // and asks for _pref write itself.
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdrController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistoryController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefaultController", "_rx", "r"),
-                // DHDR consent override: each checks _rx read for the named patient and then
-                // refuses any method but POST. The session check writes nothing, but it is POST
-                // only like the other four, so it is listed with them.
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecisionController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContextController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttemptController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcomeController", "_rx", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController", "_rx", "r"),
-                // DHDR administration: saving the settings checks _admin.dhdr.config write first.
-                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettingsController", "_admin.dhdr.config", "w"),
                 // OntarioMD OLIS v4.4 clinician & admin POST-only mutators.
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQueryController", "_lab", "r"),
                 Arguments.of("io.github.carlos_emr.carlos.integration.olis.web.ImportOlisResultController", "_lab", "w"),
@@ -1317,9 +1299,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistoryController",
                     // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
                     "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetterController",
-                    // DHDR consent unblock report: reads only. It accepts POST so that a patient's
-                    // last name is posted, never put in an address; other methods get 405.
-                    "io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReportController",
                     // OLIS consent override report: reads only; accepts POST so last name never enters URLs.
                     "io.github.carlos_emr.carlos.integration.olis.web.ViewOlisConsentReportController",
                     // OLIS report PDF stream: reads only; accepts GET (by labNo) or POST (payload).
@@ -1345,10 +1324,7 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final List<String> IN_SCOPE_PACKAGE_PREFIXES =
             List.of(
-                    // DHDR (issue #3983): new slice; its nine POST actions (the search and its
-                    // printout among them) are registered above, the consent report is a read-only
-                    // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
-                    // change nothing.
+                    // DHDR (issue #3983).
                     "io.github.carlos_emr.carlos.integration.dhdr.web.",
                     // OntarioMD OLIS v4.4: 10 POST-only mutators registered above, 2 GET/POST read
                     // gates in NON_MUTATOR_GATES, 4 GET-only views and the GET-only code lookup.

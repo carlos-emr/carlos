@@ -104,6 +104,13 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-33 Outside Ontario. Before: 403 without the right, with an entry in the access log, else 404. Now: 404 for everybody and no entry. Tests: `EReferralSettingsUnitTest`, `EReferralAuditLogUnitTest`, `EReferralWorkflowActionUnitTest`.
 - integration-34 Settings (`/admin/ereferral/viewSettings`). Before: a number of retries that cannot be read became 5. Now: 400, and nothing is saved. Test: `EReferralSettingsUnitTest`.
 
+## DHDR (medication history of the province)
+
+- integration-35 Outside Ontario. Before: 403 without the right, else 404. Now: 404 for everybody, on every DHDR address, before the right is asked. Tests: `DhdrWebActionsUnitTest`, `DhdrConsentActionsUnitTest`, `DhdrAuditActionsUnitTest`,
+  `DhdrSettingsActionsUnitTest`, `DhdrRxLinksActionUnitTest`.
+- integration-36 Printout that cannot be made (`/dhdr/print`). Before: an empty answer 503. Now: the page for unexpected errors with an incident number, and the log has the failure under the same number. Test: `DhdrWebActionsUnitTest`.
+- integration-37 Saving the settings (`/admin/dhdr/settings/save`). Before: the way back to the page was a 303. Now: 302, as everywhere. Test: `DhdrSettingsActionsUnitTest`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.

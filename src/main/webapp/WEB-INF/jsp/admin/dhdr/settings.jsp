@@ -28,8 +28,8 @@
     _admin.dhdr.config write can save; others see the form read-only.
 
     Parameters: reads only the "model" request attribute (DhdrSettingsViewModel), set by
-    ViewDhdrSettingsController (GET admin/dhdr/settings) or SaveDhdrSettingsController (POST
-    admin/dhdr/settings/save) after their privilege checks.
+    DhdrSettingsController (GET admin/dhdr/settings, POST admin/dhdr/settings/save) after the
+    privilege check.
 
     Security: the form is a real POST form with an action, so CSRFGuard adds its token. It carries
     the settings' version, and a save from an older version is refused. Every value is encoded

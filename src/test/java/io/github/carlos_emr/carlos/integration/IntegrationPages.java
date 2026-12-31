@@ -96,7 +96,8 @@ public final class IntegrationPages {
         return send("POST", address, parameters);
     }
 
-    private MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
+    /** @param parameters names and values in turn; a name may come more than once */
+    public MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
         CarlosProperties settings = CarlosProperties.getInstance();
         String before = settings.getProperty(REGION);
         settings.setProperty(REGION, region);
@@ -105,7 +106,7 @@ public final class IntegrationPages {
             LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
             for (int i = 0; i < parameters.length; i += 2) {
                 if (parameters[i + 1] != null) {
-                    request.setParameter(parameters[i], parameters[i + 1]);
+                    request.addParameter(parameters[i], parameters[i + 1]);
                 }
             }
             response = pages.send(request);

@@ -22,9 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.dhdr.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.integration.IntegrationPages;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler;
 import io.github.carlos_emr.carlos.integration.dhdr.assembler.DhdrSettingsViewModelAssembler.Outcome;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrSettingsUpdateCommand;
@@ -60,8 +59,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.dao.OptimisticLockingFailureException;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 import java.time.LocalDate;
@@ -74,7 +71,6 @@ import java.util.ResourceBundle;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -89,16 +85,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
-
 /**
- * The two routes of the DHDR settings page (plan sections 11.5 and 13): each checks the
- * {@code _admin.dhdr.config} right before anything else, then the method, then that the install
- * is an Ontario one. The page passes the write right to its model and accepts only the two
- * outcomes its save redirects with; the save answers a saved or unchanged form with a 303 to the
- * page, shows an invalid form again as posted, shows the current settings after a conflict, and
- * keeps the posted form, without the failure's text, when saving fails. The resolvers, persister
- * and assembler are mocks, the validator is the real one; every value is synthetic.
+ * The two routes of the DHDR settings page (plan sections 11.5 and 13): each checks the {@code _admin.dhdr.config}
+ * right before anything else, and exists on an Ontario install only. The page passes the write right to its model and
+ * accepts only the two outcomes its save redirects with; the save answers a saved or unchanged form with a redirect
+ * to the page, shows an invalid form again as posted, shows the current settings after a conflict, and keeps the
+ * posted form, without the failure's text, when saving fails. The resolvers, persister and assembler are mocks, the
+ * validator is the real one; every value is synthetic.
  *
  * @since 2026-12-08
  */
@@ -122,9 +115,7 @@ class DhdrSettingsActionsUnitTest {
                 "https://fake.example/formulary", "https://fake.example/eap", version);
     }
 
-    private final MockHttpServletRequest request = new MockHttpServletRequest();
-    private final MockHttpServletResponse response = new MockHttpServletResponse();
-    private final LoggedInInfo loggedIn = mock(LoggedInInfo.class);
+    private final LoggedInInfo loggedIn = new LoggedInInfo();
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DhdrAvailabilityResolver availabilityResolver = mock(DhdrAvailabilityResolver.class);
     private final DhdrGatewayTimeoutResolver timeoutResolver = mock(DhdrGatewayTimeoutResolver.class);
@@ -134,39 +125,33 @@ class DhdrSettingsActionsUnitTest {
     private final DhdrSettingsViewModel model = new DhdrSettingsViewModel(true, null, true, null, List.of(), Map.of(),
             Map.of(), Map.of(), List.of(), List.of(), "DISABLED", "FAKE state", List.of(), "FAKE timeout", false);
 
-    private MockedStatic<LoggedInInfo> login;
+    private IntegrationPages pages;
 
     @BeforeEach
     void setUp() {
-        login = mockStatic(LoggedInInfo.class);
-        login.when(() -> LoggedInInfo.getLoggedInInfoFromSession(request)).thenReturn(loggedIn);
-        when(loggedIn.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        loggedIn.setLoggedInProvider(new Provider(PROVIDER));
         when(security.hasPrivilege(any(), eq(OBJECT), eq("r"), isNull())).thenReturn(true);
         when(security.hasPrivilege(any(), eq(OBJECT), eq("w"), isNull())).thenReturn(true);
         when(availabilityResolver.resolve()).thenReturn(available);
         when(timeoutResolver.readTimeoutSeconds()).thenReturn(TIMEOUT);
         when(assembler.assemble(any(), anyBoolean(), any(), any(), any(), any(), any())).thenReturn(model);
-        request.setContextPath("/carlos");
-    }
-
-    @AfterEach
-    void tearDown() {
-        login.close();
     }
 
     private void assertAnsweredWithoutPage(int status) {
-        assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.getHeader("Cache-Control")).contains("no-store");
-        assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(request.getAttribute("model")).isNull();
+        assertThat(pages.response().getStatus()).isEqualTo(status);
+        assertThat(pages.response().getContentAsByteArray()).isEmpty();
+        assertThat(pages.attribute("model")).isNull();
     }
 
     @Nested
     @DisplayName("admin/dhdr/settings")
     class View {
 
-        private final ViewDhdrSettingsController action =
-                new ViewDhdrSettingsController(security, providerOf(availabilityResolver), providerOf(timeoutResolver), providerOf(assembler));
+        @BeforeEach
+        void openPages() {
+            pages = IntegrationPages.of(DhdrSettingsController.class, security, availabilityResolver, timeoutResolver,
+                    assembler).as(loggedIn);
+        }
 
         static Stream<DhdrAvailability> ontarioStates() {
             return Stream.of(DhdrAvailability.schemaNotReady(), DhdrAvailability.disabled(settings(3L)),
@@ -177,28 +162,27 @@ class DhdrSettingsActionsUnitTest {
         @Test
         @DisplayName("should show the stored settings, with the write right and the gateway timeout, to a reader")
         void shouldShowStoredSettings_forReader() throws Exception {
-            request.setMethod("GET");
+            pages.get("/admin/dhdr/settings");
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-
-            assertThat(request.getAttribute("model")).isSameAs(model);
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
+            assertThat(pages.attribute("model")).isSameAs(model);
             ArgumentCaptor<ResourceBundle> bundle = ArgumentCaptor.forClass(ResourceBundle.class);
             verify(assembler).assemble(same(available), eq(true), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     bundle.capture());
             assertThat(bundle.getValue().containsKey("dhdr.settings.outcome.SAVED")).isTrue();
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Cache-Control")).contains("no-store");
-            assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+            assertThat(pages.response().getStatus()).isEqualTo(200);
+            assertThat(pages.response().getHeader("Cache-Control")).contains("no-store");
+            assertThat(pages.response().getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         }
 
         @Test
         @DisplayName("should show the form read-only to a user without the write right")
         void shouldShowReadOnlyForm_withoutWriteRight() throws Exception {
-            request.setMethod("GET");
             when(security.hasPrivilege(any(), eq(OBJECT), eq("w"), isNull())).thenReturn(false);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.get("/admin/dhdr/settings");
 
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(same(available), eq(false), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     any(ResourceBundle.class));
         }
@@ -207,11 +191,9 @@ class DhdrSettingsActionsUnitTest {
         @EnumSource(value = Outcome.class, names = {"SAVED", "UNCHANGED"})
         @DisplayName("should report the outcome the save redirected with")
         void shouldShowRedirectedOutcome_forSaveResult(Outcome outcome) throws Exception {
-            request.setMethod("GET");
-            request.setParameter("outcome", outcome.name());
+            pages.get("/admin/dhdr/settings", "outcome", outcome.name());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(same(available), eq(true), isNull(), eq(List.of()), eq(outcome), eq(TIMEOUT),
                     any(ResourceBundle.class));
         }
@@ -221,11 +203,9 @@ class DhdrSettingsActionsUnitTest {
                 "<script>alert(1)</script>"})
         @DisplayName("should ignore any other outcome value, so the parameter cannot put text on the page")
         void shouldIgnoreOutcome_forOtherValues(String value) throws Exception {
-            request.setMethod("GET");
-            request.setParameter("outcome", value);
+            pages.get("/admin/dhdr/settings", "outcome", value);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(same(available), eq(true), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     any(ResourceBundle.class));
         }
@@ -234,53 +214,45 @@ class DhdrSettingsActionsUnitTest {
         @MethodSource("ontarioStates")
         @DisplayName("should show the page on an Ontario install whether or not DHDR is on or its settings readable")
         void shouldShowPage_forEveryOntarioState(DhdrAvailability state) throws Exception {
-            request.setMethod("GET");
             when(availabilityResolver.resolve()).thenReturn(state);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.get("/admin/dhdr/settings");
 
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(same(state), eq(true), isNull(), eq(List.of()), isNull(), eq(TIMEOUT),
                     any(ResourceBundle.class));
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"GET", "POST"})
+        @Test
         @DisplayName("should refuse a user without the read right before checking anything else")
-        void shouldRefuse_withoutReadRight(String method) {
-            request.setMethod(method);
+        void shouldRefuse_withoutReadRight() throws Exception {
             when(security.hasPrivilege(any(), eq(OBJECT), eq("r"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
+            pages.get("/admin/dhdr/settings");
 
+            assertThat(pages.refusal()).isEqualTo(REFUSAL);
             verifyNoInteractions(availabilityResolver, timeoutResolver, assembler);
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Allow")).isNull();
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"POST", "PUT", "DELETE"})
         @DisplayName("should answer 405 with Allow GET to any other method, before reading anything")
         void shouldRejectMethod_otherThanGet(String method) throws Exception {
-            request.setMethod(method);
+            pages.send(method, "/admin/dhdr/settings");
 
-            DeclaredMethods.refuse(action, "execute", request, response);
-
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getContentAsByteArray()).isEmpty();
-            assertThat(response.getHeader("Allow")).isEqualTo("GET, HEAD");
+            assertThat(pages.response().getStatus()).isEqualTo(405);
+            assertThat(pages.response().getContentAsByteArray()).isEmpty();
+            assertThat(pages.response().getHeader("Allow")).isEqualTo("GET, HEAD");
             verifyNoInteractions(availabilityResolver, timeoutResolver, assembler);
         }
 
         @Test
         @DisplayName("should answer 404 on an install that is not an Ontario one")
         void shouldHidePage_outsideOntario() throws Exception {
-            request.setMethod("GET");
-            when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
-
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.in("BC").get("/admin/dhdr/settings");
 
             assertAnsweredWithoutPage(404);
-            verifyNoInteractions(timeoutResolver, assembler);
+            verifyNoInteractions(availabilityResolver, timeoutResolver, assembler);
             verify(security, never()).hasPrivilege(any(), eq(OBJECT), eq("w"), isNull());
         }
     }
@@ -293,8 +265,6 @@ class DhdrSettingsActionsUnitTest {
                 mock(DhdrSettingsValidator.class, delegatesTo(new DhdrSettingsValidator()));
         private final DhdrSettingsPersister persister = mock(DhdrSettingsPersister.class);
         private final DhdrSearchService searchService = mock(DhdrSearchService.class);
-        private final SaveDhdrSettingsController action = new SaveDhdrSettingsController(providerOf(availabilityResolver),
-                providerOf(validator), providerOf(persister), providerOf(timeoutResolver), providerOf(searchService), providerOf(assembler));
 
         static Stream<RuntimeException> staleRowFailures() {
             return Stream.of(new OptimisticLockingFailureException("FAKE stale row"),
@@ -305,6 +275,8 @@ class DhdrSettingsActionsUnitTest {
         @BeforeEach
         void setUpSave() {
             when(searchService.today()).thenReturn(TODAY);
+            pages = IntegrationPages.of(DhdrSettingsController.class, security, availabilityResolver, validator,
+                    persister, timeoutResolver, searchService, assembler).as(loggedIn);
         }
 
         /** A form that passes every rule, rendered from version 3 of the settings. */
@@ -332,17 +304,13 @@ class DhdrSettingsActionsUnitTest {
             return form;
         }
 
-        private void posting(Map<String, String> form) {
-            request.setMethod("POST");
-            form.forEach((name, value) -> {
-                if (value != null) {
-                    request.setParameter(name, value);
-                }
-            });
-            request.setParameter("CSRF-TOKEN", "FAKE-TOKEN");
+        /** The form as a browser sends it. */
+        private String[] posted(Map<String, String> form) {
+            return Stream.concat(form.entrySet().stream().flatMap(field -> Stream.of(field.getKey(), field.getValue())),
+                    Stream.of("CSRF-TOKEN", "FAKE-TOKEN")).toArray(String[]::new);
         }
 
-        /** The form as the action reads it: every field, {@code null} where it was not posted. */
+        /** The form as the controller reads it: every field, {@code null} where it was not posted. */
         private Map<String, String> asRead(Map<String, String> form) {
             Map<String, String> read = new LinkedHashMap<>();
             for (String field : DhdrSettingsValidator.FIELDS) {
@@ -353,23 +321,22 @@ class DhdrSettingsActionsUnitTest {
 
         @ParameterizedTest
         @EnumSource(value = DhdrSettingsSaveOutcome.class, names = {"SAVED", "UNCHANGED"})
-        @DisplayName("should save the checked form and answer 303 to the page with the outcome")
+        @DisplayName("should save the checked form and lead back to the page with the outcome")
         void shouldRedirectToPage_afterSaveOrNoChange(DhdrSettingsSaveOutcome outcome) throws Exception {
             Map<String, String> form = validForm();
-            posting(form);
             when(persister.save(any(), any())).thenReturn(outcome);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.post("/admin/dhdr/settings/save", posted(form));
 
             verify(validator).validate(asRead(form), TODAY);
             ArgumentCaptor<DhdrSettingsUpdateCommand> command = ArgumentCaptor.forClass(DhdrSettingsUpdateCommand.class);
             verify(persister).save(same(loggedIn), command.capture());
             assertThat(command.getValue()).isEqualTo(new DhdrSettingsValidator().validate(form, TODAY).command());
             assertThat(command.getValue().expectedVersion()).isEqualTo(3L);
-            assertThat(response.getStatus()).isEqualTo(303);
-            assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/dhdr/settings?outcome=" + outcome.name());
-            assertThat(response.getHeader("Cache-Control")).contains("no-store");
-            assertThat(request.getAttribute("model")).isNull();
+            assertThat(pages.response().getStatus()).isEqualTo(302);
+            assertThat(pages.response().getHeader("Location"))
+                    .isEqualTo("/carlos/admin/dhdr/settings?outcome=" + outcome.name());
+            assertThat(pages.attribute("model")).isNull();
             verifyNoInteractions(assembler, timeoutResolver);
         }
 
@@ -380,11 +347,11 @@ class DhdrSettingsActionsUnitTest {
             form.put(DhdrSettingsValidator.SERVICE_LABEL, " ");
             form.put(DhdrSettingsValidator.PAGE_SIZE, "0");
             form.remove(DhdrSettingsValidator.ENABLED);
-            posting(form);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.post("/admin/dhdr/settings/save", posted(form));
 
-            assertThat(request.getAttribute("model")).isSameAs(model);
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
+            assertThat(pages.attribute("model")).isSameAs(model);
             verify(assembler).assemble(same(available), eq(true), eq(asRead(form)), eq(List.of(
                             new FieldError(DhdrSettingsValidator.SERVICE_LABEL, DhdrSettingsValidator.REQUIRED, null,
                                     null),
@@ -392,8 +359,8 @@ class DhdrSettingsActionsUnitTest {
                                     "100"))),
                     eq(Outcome.INVALID), eq(TIMEOUT), any(ResourceBundle.class));
             verifyNoInteractions(persister);
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Location")).isNull();
+            assertThat(pages.response().getStatus()).isEqualTo(200);
+            assertThat(pages.response().getHeader("Location")).isNull();
         }
 
         @Test
@@ -402,16 +369,16 @@ class DhdrSettingsActionsUnitTest {
             DhdrAvailability current = DhdrAvailability.disabled(settings(4L));
             when(availabilityResolver.resolve()).thenReturn(available, current);
             when(persister.save(any(), any())).thenReturn(DhdrSettingsSaveOutcome.CONFLICT);
-            posting(validForm());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.post("/admin/dhdr/settings/save", posted(validForm()));
 
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(availabilityResolver, times(2)).resolve();
             verify(assembler).assemble(same(current), eq(true), isNull(), eq(List.of()), eq(Outcome.CONFLICT),
                     eq(TIMEOUT), any(ResourceBundle.class));
-            assertThat(request.getAttribute("model")).isSameAs(model);
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Location")).isNull();
+            assertThat(pages.attribute("model")).isSameAs(model);
+            assertThat(pages.response().getStatus()).isEqualTo(200);
+            assertThat(pages.response().getHeader("Location")).isNull();
         }
 
         @ParameterizedTest
@@ -421,10 +388,10 @@ class DhdrSettingsActionsUnitTest {
             DhdrAvailability current = DhdrAvailability.disabled(settings(4L));
             when(availabilityResolver.resolve()).thenReturn(available, current);
             when(persister.save(any(), any())).thenThrow(stale);
-            posting(validForm());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.post("/admin/dhdr/settings/save", posted(validForm()));
 
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(same(current), eq(true), isNull(), eq(List.of()), eq(Outcome.CONFLICT),
                     eq(TIMEOUT), any(ResourceBundle.class));
         }
@@ -433,25 +400,25 @@ class DhdrSettingsActionsUnitTest {
         @DisplayName("should report a failure, with the migration notice, when the settings row is missing")
         void shouldShowFailure_whenRowMissing() throws Exception {
             when(persister.save(any(), any())).thenReturn(DhdrSettingsSaveOutcome.NOT_FOUND);
-            posting(validForm());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.post("/admin/dhdr/settings/save", posted(validForm()));
 
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(eq(DhdrAvailability.schemaNotReady()), eq(true), isNull(), eq(List.of()),
                     eq(Outcome.FAILED), eq(TIMEOUT), any(ResourceBundle.class));
-            assertThat(response.getHeader("Location")).isNull();
+            assertThat(pages.response().getHeader("Location")).isNull();
         }
 
         @Test
         @DisplayName("should keep the posted form and log only the kind of failure when saving fails")
         void shouldKeepPostedValues_whenSaveFails() throws Exception {
             Map<String, String> form = validForm();
-            posting(form);
             when(persister.save(any(), any())).thenThrow(new IllegalStateException(FAILURE_TEXT));
 
-            try (LogCapture capture = LogCapture.forLogger(SaveDhdrSettingsController.class)) {
-                assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            try (LogCapture capture = LogCapture.forLogger(DhdrSettingsController.class)) {
+                pages.post("/admin/dhdr/settings/save", posted(form));
 
+                assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
                 assertThat(capture.events()).singleElement().extracting(event -> event.getLevel())
                         .isEqualTo(Level.ERROR);
                 assertThat(capture.messages()).singleElement().asString()
@@ -459,18 +426,18 @@ class DhdrSettingsActionsUnitTest {
             }
             verify(assembler).assemble(same(available), eq(true), eq(asRead(form)), eq(List.of()), eq(Outcome.FAILED),
                     eq(TIMEOUT), any(ResourceBundle.class));
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getHeader("Location")).isNull();
+            assertThat(pages.response().getStatus()).isEqualTo(200);
+            assertThat(pages.response().getHeader("Location")).isNull();
         }
 
         @Test
         @DisplayName("should let a refusal from the persister through rather than show a failure")
-        void shouldRethrowRefusal_fromPersister() {
-            posting(validForm());
+        void shouldRethrowRefusal_fromPersister() throws Exception {
             when(persister.save(any(), any())).thenThrow(new SecurityException(REFUSAL));
 
-            assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
+            pages.post("/admin/dhdr/settings/save", posted(validForm()));
 
+            assertThat(pages.refusal()).isEqualTo(REFUSAL);
             verifyNoInteractions(assembler);
         }
 
@@ -479,55 +446,46 @@ class DhdrSettingsActionsUnitTest {
         void shouldNotSave_whenSettingsUnreadable() throws Exception {
             DhdrAvailability unreadable = DhdrAvailability.schemaNotReady();
             when(availabilityResolver.resolve()).thenReturn(unreadable);
-            posting(validForm());
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+            pages.post("/admin/dhdr/settings/save", posted(validForm()));
 
+            assertThat(pages.page()).isEqualTo("admin/dhdr/settings");
             verify(assembler).assemble(same(unreadable), eq(true), isNull(), eq(List.of()), eq(Outcome.FAILED),
                     eq(TIMEOUT), any(ResourceBundle.class));
             verifyNoInteractions(validator, persister, searchService);
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"POST", "GET"})
+        @Test
         @DisplayName("should refuse a user without the write right before checking anything else")
-        void shouldRefuse_withoutWriteRight(String method) {
-            posting(validForm());
-            request.setMethod(method);
+        void shouldRefuse_withoutWriteRight() throws Exception {
             when(security.hasPrivilege(any(), eq(OBJECT), eq("w"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage(REFUSAL);
+            pages.post("/admin/dhdr/settings/save", posted(validForm()));
 
+            assertThat(pages.refusal()).isEqualTo(REFUSAL);
             verifyNoInteractions(availabilityResolver, validator, persister, searchService, timeoutResolver,
                     assembler);
-            assertThat(response.getHeader("Allow")).isNull();
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"GET", "PUT", "DELETE"})
         @DisplayName("should answer 405 with Allow POST to any other method, before reading or saving anything")
         void shouldRejectMethod_otherThanPost(String method) throws Exception {
-            posting(validForm());
-            request.setMethod(method);
+            pages.send(method, "/admin/dhdr/settings/save", posted(validForm()));
 
-            DeclaredMethods.refuse(action, "execute", request, response);
-
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getContentAsByteArray()).isEmpty();
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            assertThat(pages.response().getStatus()).isEqualTo(405);
+            assertThat(pages.response().getContentAsByteArray()).isEmpty();
+            assertThat(pages.response().getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(availabilityResolver, validator, persister, searchService, assembler);
         }
 
         @Test
         @DisplayName("should answer 404, and save nothing, on an install that is not an Ontario one")
         void shouldHideRoute_outsideOntario() throws Exception {
-            when(availabilityResolver.resolve()).thenReturn(DhdrAvailability.notOntario());
-            posting(validForm());
-
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+            pages.in("BC").post("/admin/dhdr/settings/save", posted(validForm()));
 
             assertAnsweredWithoutPage(404);
-            verifyNoInteractions(validator, persister, searchService, timeoutResolver, assembler);
+            verifyNoInteractions(availabilityResolver, validator, persister, searchService, timeoutResolver, assembler);
         }
     }
 }

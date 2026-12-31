@@ -66,19 +66,9 @@ class DhdrWebRepliesUnitTest {
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getContentLength()).isEqualTo(body.getBytes(StandardCharsets.UTF_8).length);
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
+        assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
         assertThat(response.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-    }
-
-    @Test
-    @DisplayName("should send an error with the sensitive headers set")
-    void shouldSetHeaders_whenSendingError() throws Exception {
-        MockHttpServletResponse response = new MockHttpServletResponse();
-
-        DhdrWebReplies.sendError(response, 404);
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(response.getHeader("Pragma")).isEqualTo("no-cache");
     }
 
     @Test
