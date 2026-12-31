@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
+
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
@@ -9,13 +10,12 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.schedule.service.ScheduleViewAuditService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,16 +37,16 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@PageController
-public class ScheduleWorkspaceEventsController extends PageSupport {
+@Controller
+public class ScheduleWorkspaceEventsController {
 
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final transient ScheduleWorkspaceRequestValidator validator;
-    private final transient ScheduleRangeComposer rangeComposer;
-    private final transient ScheduleViewContextLoader viewContextLoader;
-    private final transient ScheduleClinicMessageLoader clinicMessageLoader;
-    private final transient ScheduleViewAuditService auditService;
+    private final ScheduleWorkspaceRequestValidator validator;
+    private final ScheduleRangeComposer rangeComposer;
+    private final ScheduleViewContextLoader viewContextLoader;
+    private final ScheduleClinicMessageLoader clinicMessageLoader;
+    private final ScheduleViewAuditService auditService;
 
     /**
      * @param validator           refuses a range the login may not read
@@ -76,7 +76,6 @@ public class ScheduleWorkspaceEventsController extends PageSupport {
      * {@link ScheduleViewContextLoader}) and written with {@code Cache-Control: no-store}; a
      * {@code HEAD} gets the headers only.</p>
      *
-     * @return {@link #NONE} always: the response is written here, never through a result
      * @throws IOException       when the response cannot be written
      * @throws SecurityException without a session or a schedule read privilege (the validator), or
      *                           for a week or zoom of a provider the caller's view does not offer
@@ -85,10 +84,10 @@ public class ScheduleWorkspaceEventsController extends PageSupport {
     // The page refreshes itself through poll, which LoginFilter does not count as activity.
     @GetMapping({"/schedule/workspace/events", "/schedule/workspace/poll"})
     @RequiresPrivilege("_appointment")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public void events(HttpServletRequest request, HttpServletResponse response) throws IOException {
         Optional<ScheduleWorkspaceRequest> validated = validator.validateRange(request, response);
         if (validated.isEmpty()) {
-            return NONE;
+            return;
         }
         ScheduleRangeDto range = rangeComposer.compose(validated.get(),
                 viewContextLoader.load(request, validated.get().providerNo()));
@@ -107,7 +106,6 @@ public class ScheduleWorkspaceEventsController extends PageSupport {
         if (!"HEAD".equals(request.getMethod())) {
             response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json serialized by Jackson from ScheduleRangeDto; nothing submitted is echoed raw
         }
-        return NONE;
     }
 
     /** Before the answer is written: patients who may have been seen are on record even if it breaks off. */

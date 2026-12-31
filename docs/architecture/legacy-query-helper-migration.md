@@ -176,7 +176,7 @@ establish MariaDB-native comparison, metadata or transaction behavior.
 | [RptReportCreator.java](../../src/main/java/io/github/carlos_emr/carlos/report/data/RptReportCreator.java) | `getSelectField`, `getFromTableFirst`, `getRltSubQuery` | #5549 |
 | [ConfiguredReportService.java](../../src/main/java/io/github/carlos_emr/carlos/report/service/ConfiguredReportService.java) | `run` | #5549 |
 | [ReportFieldService.java](../../src/main/java/io/github/carlos_emr/carlos/report/service/ReportFieldService.java) | `captions`, `columns` | #5549 |
-| [PrintLabDaySheetController.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintLabDaySheetController.java) | `execute` | #5549 |
+| [PrintLabDaySheetController.java](../../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/PrintLabDaySheetController.java) | `print` | #5549 |
 | [SQLReporter.java](../../src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/SQLReporter.java) | `executeQuery` | #5549 |
 | [JDBCUtil.java](../../src/main/java/io/github/carlos_emr/carlos/util/JDBCUtil.java) | `importRowExists`, `insertImportRow` | #5547 |
 | [SqlUtils.java](../../src/main/java/io/github/carlos_emr/carlos/util/SqlUtils.java) | `getQueryResultsList` | #5547 |

@@ -2,13 +2,13 @@
 package io.github.carlos_emr.carlos.lab.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.lab.pageUtil.LabValuesController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.pageUtil.PrintAppointmentReceiptController;
+import io.github.carlos_emr.carlos.report.service.AppointmentReceiptLoader;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
@@ -64,21 +64,19 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
         var appointment = new Appointment();
         appointment.setDemographicNo(42);
         when(appointments.find(16)).thenReturn(appointment);
-        var action = newController(PrintAppointmentReceiptController.class);
-        action.execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(400);
-        response.setCommitted(false);
-        response.reset();
+        var action = newController(PrintAppointmentReceiptController.class,
+                new AppointmentReceiptLoader(patients, null, null, null));
+        for (String number : java.util.List.of("", "0", "FAKE")) {
+            request.setParameter("appointment_no", number);
+            assertThatThrownBy(() -> PageRequests.call(action, "print", request, response)).hasMessageStartingWith("400");
+        }
         request.setParameter("appointment_no", "17");
-        action.execute(request, response);
-        assertThat(response.getStatus()).isEqualTo(404);
-        response.setCommitted(false);
-        response.reset();
+        assertThatThrownBy(() -> PageRequests.call(action, "print", request, response)).hasMessageStartingWith("404");
         request.setParameter("appointment_no", "16");
         request.setParameter("demographic_no", "33");
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, "print", request, response)).isInstanceOf(SecurityException.class);
         when(security.hasPrivilege(actor, "_appointment", "r", "42")).thenReturn(true);
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, "print", request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(patients);
         assertThat(response.getContentAsByteArray()).isEmpty();
     }
@@ -132,7 +130,8 @@ class LabAndReceiptPatientUnitTest extends CarlosUnitTestBase {
                              org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq("pdf"),
                              org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.isNull(),
                              org.mockito.ArgumentMatchers.anyString()))) {
-            assertThat(newController(PrintAppointmentReceiptController.class).execute(request, new MockHttpServletResponse())).isEqualTo(PageSupport.NONE);
+            PageRequests.call(newController(PrintAppointmentReceiptController.class,
+                    newController(AppointmentReceiptLoader.class)), "print", request, new MockHttpServletResponse());
             String encoded = io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript("Doctor's printer");
             assertThat(scripts).singleElement().asString().contains("params.printerName='" + encoded + "';")
                     .doesNotContain("Doctor's printer");

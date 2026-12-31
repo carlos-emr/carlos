@@ -4,7 +4,7 @@
  *
  * Schedule Workspace (#7452): the toolbar's date arithmetic and the addresses it builds. The
  * quick-navigation buttons must land on the same day the legacy schedule's buttons do, and the
- * calendar popup must accept the address it is given (ViewShareCalendarPopupController).
+ * calendar popup must accept the address it is given (ShareCalendarPopupController).
  */
 'use strict';
 const test = require('node:test');

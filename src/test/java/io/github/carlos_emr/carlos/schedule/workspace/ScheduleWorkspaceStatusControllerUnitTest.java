@@ -43,7 +43,6 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
@@ -120,7 +119,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         other.setMethod(method);
         use(other);
 
-        DeclaredMethods.refuse(action, "execute", request, response);
+        DeclaredMethods.refuse(action, "changeStatus", request, response);
         assertThat(response.getStatus()).isEqualTo(405);
         assertThat(response.getHeader("Allow")).isEqualTo("POST");
         verifyNoInteractions(security, transitions);
@@ -132,7 +131,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         MockHttpServletRequest anonymous = ScheduleWorkspaceFixtures.request("POST", null);
         use(anonymous);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
+        assertThatThrownBy(() -> DeclaredRights.check(action, "changeStatus", security, request)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(security, transitions);
     }
 
@@ -142,7 +141,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         grant(security, "_appointment", "w");
         ScheduleWorkspaceFixtures.erClerk(security);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
+        assertThatThrownBy(() -> action.changeStatus(request, response, info)).isInstanceOf(SecurityException.class).hasMessageContaining("er_clerk");
         verifyNoInteractions(transitions);
     }
 
@@ -151,7 +150,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
     void shouldThrow_whenAppointmentWriteMissing() {
         grant(security, "_appointment", "r");
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", security, request)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "changeStatus", security, request)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
         verifyNoInteractions(transitions);
     }
@@ -172,7 +171,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
             request.setParameter(name, value);
         }
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.changeStatus(request, response, info);
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(json(response)).isEqualTo(Map.of("error", "badRequest"));
         verifyNoInteractions(transitions);
@@ -185,7 +184,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         when(transitions.transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.changeStatus(request, response, info);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("providerNo", SELF, "status", "T"));
@@ -203,7 +202,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
                 .thenThrow(new CannotAcquireLockException("FAKE record has changed since last read"))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.changeStatus(request, response, info);
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("providerNo", SELF, "status", "T"));
@@ -220,7 +219,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
                 .thenThrow(new AppointmentStatusTransitionException(
                         AppointmentStatusTransitionException.Reason.STALE_STATUS, "FAKE stale"));
 
-        action.execute(request, response);
+        action.changeStatus(request, response, info);
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(json(response)).isEqualTo(Map.of("error", "stale"));
@@ -234,7 +233,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
                 : new IllegalStateException("FAKE failure");
         refuseWith(failure);
 
-        assertThatThrownBy(() -> action.execute(request, response)).isSameAs(failure);
+        assertThatThrownBy(() -> action.changeStatus(request, response, info)).isSameAs(failure);
         verify(transitions, times(tries)).transition(anyInt(), anyString(), anyString(), anyString(), anyString(),
                 any(), any(), any());
     }
@@ -246,7 +245,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         request.setParameter("providerNo", "FAKE-OTHER");
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq("FAKE-OTHER"))).thenReturn(false);
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.changeStatus(request, response, info);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
@@ -263,7 +262,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        action.execute(request, response);
+        action.changeStatus(request, response, info);
 
         assertThat(response.getStatus()).isEqualTo(200);
         verify(resourceResolver).siteScope(info, "FAKE North", false);
@@ -282,7 +281,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        action.execute(request, response);
+        action.changeStatus(request, response, info);
 
         ArgumentCaptor<Predicate<Appointment>> inScope = ArgumentCaptor.forClass(Predicate.class);
         verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION),
@@ -312,7 +311,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
         when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any(), any()))
                 .thenReturn(new TransitionResult(SELF, "T"));
 
-        action.execute(request, response);
+        action.changeStatus(request, response, info);
 
         ArgumentCaptor<Predicate<Appointment>> inScope = ArgumentCaptor.forClass(Predicate.class);
         verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), eq(VERSION),
@@ -347,7 +346,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
     void shouldAnswerForbidden_whenSecurityException() throws Exception {
         refuseWith(new SecurityException("FAKE internal detail"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.changeStatus(request, response, info);
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
         assertThat(response.getContentAsString()).doesNotContain("FAKE internal detail");
@@ -358,7 +357,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
     void shouldAnswerForbidden_whenForbiddenException() throws Exception {
         refuseWith(new io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException());
 
-        action.execute(request, response);
+        action.changeStatus(request, response, info);
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
@@ -373,7 +372,7 @@ class ScheduleWorkspaceStatusControllerUnitTest {
                                            String token) throws Exception {
         refuseWith(new AppointmentStatusTransitionException(reason, "FAKE message for appointment 42"));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.changeStatus(request, response, info);
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(json(response)).isEqualTo(Map.of("error", token));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");

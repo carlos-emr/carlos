@@ -12,7 +12,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -35,7 +34,6 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -115,7 +113,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     void shouldStop_whenValidatorRefuses() throws Exception {
         when(validator.validatePage(any(), any())).thenReturn(Optional.empty());
 
-        assertThat(action(false).execute(request, response)).isEqualTo(PageSupport.NONE);
+        assertThat(action(false).show(request, response)).isNull();
 
         verifyNoInteractions(assembler);
         assertThat(response.getHeader("Content-Security-Policy")).isNull();
@@ -125,7 +123,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     @Test
     @DisplayName("the page carries the model, a nonce and its own policy, never cached or sniffed")
     void shouldSetPolicyAndModel_forPage() throws Exception {
-        assertThat(action(false).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action(false).show(request, response)).isEqualTo("schedule/workspace");
 
         String nonce = (String) request.getAttribute("cspNonce");
         String policy = response.getHeader("Content-Security-Policy");
@@ -144,10 +142,10 @@ class ViewScheduleWorkspaceControllerUnitTest {
     @Test
     @DisplayName("each response gets a new URL-safe nonce of 144 random bits, without padding")
     void shouldIssueFreshNonce_forEachResponse() throws Exception {
-        action(false).execute(request, response);
+        action(false).show(request, response);
         String first = (String) request.getAttribute("cspNonce");
         use(ScheduleWorkspaceFixtures.request("GET", info));
-        action(false).execute(request, response);
+        action(false).show(request, response);
         String second = (String) request.getAttribute("cspNonce");
 
         assertThat(first).matches("[A-Za-z0-9_-]{24}");
@@ -161,7 +159,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
         request.setParameter("mode", "day");
         request.setParameter("year", "2026");
 
-        action(false).execute(request, response);
+        action(false).show(request, response);
 
         ArgumentCaptor<ScheduleWorkspaceViewModelAssembler.PageContext> pageContext =
                 ArgumentCaptor.forClass(ScheduleWorkspaceViewModelAssembler.PageContext.class);
@@ -178,7 +176,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     void shouldRememberSite_whenOffered() throws Exception {
         request.setParameter("site", "FAKE Clinic");
 
-        action(true).execute(request, response);
+        action(true).show(request, response);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Clinic");
         verify(assembler).assemble(eq(page),
@@ -191,7 +189,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
         request.getSession().setAttribute("site_selected", "FAKE Clinic");
         request.setParameter("site", "FAKE Elsewhere");
 
-        action(true).execute(request, response);
+        action(true).show(request, response);
 
         assertThat(request.getSession().getAttribute("site_selected")).isNull();
         verify(assembler).assemble(eq(page), eq(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null)),
@@ -209,7 +207,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
 
         try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
-            action(true).execute(request, response);
+            action(true).show(request, response);
         }
 
         assertThat(request.getSession().getAttribute("site_selected")).isNull();
@@ -229,7 +227,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
 
         try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
             properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
-            action(true).execute(request, response);
+            action(true).show(request, response);
         }
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
@@ -243,7 +241,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     void shouldSetScheduleProgram_forBookingForms() throws Exception {
         assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
 
-        assertThat(action(false).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action(false).show(request, response)).isEqualTo("schedule/workspace");
 
         // addappointment.jsp runs Integer.parseInt on it: a login that never drew the legacy day
         // sheet would get a 500 from the first booking it opened here.
@@ -256,12 +254,12 @@ class ViewScheduleWorkspaceControllerUnitTest {
         for (Object before : new Object[] {null, new Properties()}) {
             request.getSession().setAttribute("providerBean", before);
 
-            action(false).execute(request, response);
+            action(false).show(request, response);
 
             assertThat(request.getSession().getAttribute("providerBean"))
                     .isEqualTo(Map.of(SELF, "FAKE-Doctor, FAKE-First"));
         }
-        action(false).execute(request, response);
+        action(false).show(request, response);
         verify(providerDao, times(2)).getActiveProviders();
     }
 
@@ -270,7 +268,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     void shouldEndLegacyChoice_whenOpened() throws Exception {
         request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
 
-        action(false).execute(request, response);
+        action(false).show(request, response);
 
         assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isNull();
     }
@@ -280,7 +278,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     void shouldLeaveScheduleProgram_whenValidatorRefuses() throws Exception {
         when(validator.validatePage(any(), any())).thenReturn(Optional.empty());
 
-        action(false).execute(request, response);
+        action(false).show(request, response);
 
         assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
     }
@@ -293,7 +291,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
         when(assembler.assemble(any(), any(), any()))
                 .thenThrow(new SecurityException("missing required sec object (_schedule)"));
 
-        assertThatThrownBy(() -> action(true).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action(true).show(request, response)).isInstanceOf(SecurityException.class);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Elsewhere");
         verify(assembler).assemble(eq(page),
@@ -306,7 +304,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
         MockHttpServletRequest sessionless = new MockHttpServletRequest("GET", "/carlos/schedule/workspace");
         use(sessionless);
 
-        assertThatThrownBy(() -> action(false).execute(request, response)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> action(false).show(request, response)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing session");
         assertThat(sessionless.getSession(false)).isNull();
         verifyNoInteractions(assembler);
@@ -319,7 +317,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
         request.getSession().setAttribute("site_selected", "FAKE Elsewhere");
         request.setParameter("site", "FAKE Clinic");
 
-        assertThat(action(true).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(action(true).show(request, response)).isEqualTo("schedule/workspace");
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Elsewhere");
         assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
@@ -336,7 +334,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
             return model;
         });
 
-        action(true).execute(request, response);
+        action(true).show(request, response);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
     }
@@ -352,7 +350,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
             return model;
         });
 
-        action(true).execute(request, response);
+        action(true).show(request, response);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
     }
@@ -362,7 +360,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
     void shouldCountChoice_whenPageRemembersSite() throws Exception {
         request.setParameter("site", "FAKE Clinic");
 
-        action(true).execute(request, response);
+        action(true).show(request, response);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Clinic");
         assertThat(ScheduleViewContextLoader.siteChoices(request.getSession())).isEqualTo(1);
@@ -400,7 +398,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
             return model;
         });
 
-        action(true).execute(request, response);
+        action(true).show(request, response);
         change.join(TimeUnit.SECONDS.toMillis(10));
 
         assertThat(waited).as("the page waits for the change").isTrue();
@@ -416,7 +414,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
             try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
                 properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
                 new ViewScheduleWorkspaceController(validator, assembler, security, siteDao,
-                        new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao).execute(request, response);
+                        new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao).show(request, response);
             }
             assertThat(request.getSession().getAttribute("site_selected")).isEqualTo(multisites ? "FAKE Clinic" : null);
         }
@@ -428,7 +426,7 @@ class ViewScheduleWorkspaceControllerUnitTest {
         request.getSession().setAttribute("site_selected", "FAKE Clinic");
         request.setParameter("site", "FAKE Elsewhere");
 
-        action(false).execute(request, response);
+        action(false).show(request, response);
 
         assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Clinic");
         verifyNoInteractions(siteDao, security);

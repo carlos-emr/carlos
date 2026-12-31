@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
+
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
@@ -9,11 +10,10 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.locks.Lock;
 
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.util.WebUtils;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -47,18 +47,18 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@PageController
-public class ScheduleWorkspaceContextController extends PageSupport {
+@Controller
+public class ScheduleWorkspaceContextController {
 
     private static final String SITE_SELECTED = "site_selected";
     private static final String ALL_SITES = "none";
     private static final int MAX_VALUE_LENGTH = 255;
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ScheduleWorkspaceSettingsLoader settingsLoader;
-    private final transient ScheduleResourceResolver resourceResolver;
-    private final transient ScheduleContextPersister contextPersister;
-    private final transient SiteDao siteDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final ScheduleWorkspaceSettingsLoader settingsLoader;
+    private final ScheduleResourceResolver resourceResolver;
+    private final ScheduleContextPersister contextPersister;
+    private final SiteDao siteDao;
 
     /**
      * @param securityInfoManager the {@code _appointment} and {@code _pref} checks
@@ -81,20 +81,19 @@ public class ScheduleWorkspaceContextController extends PageSupport {
     /**
      * Checks and applies one change of view context, writing the JSON answer itself.
      *
-     * @return {@link #NONE}: the response is complete
      * @throws IOException when the response cannot be written
      * @throws SecurityException without a session or {@code _appointment} read, and for an ER clerk
      */
     @PostMapping("/schedule/workspace/context")
     @RequiresPrivilege("_appointment")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public void choose(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo)
+            throws IOException {
         ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
         String group = request.getParameter("group");
         String site = request.getParameter("site");
         if ((group == null && site == null) || tooLong(group) || tooLong(site)) {
             ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
-            return NONE;
+            return;
         }
         HttpSession session = request.getSession(false);
         if (session == null) {
@@ -103,10 +102,9 @@ public class ScheduleWorkspaceContextController extends PageSupport {
         Outcome outcome = apply(loggedInInfo, session, group, site);
         if (outcome.error() != null) {
             ScheduleJson.error(response, 422, outcome.error());
-            return NONE;
+            return;
         }
         ScheduleJson.write(response, HttpServletResponse.SC_OK, outcome.context());
-        return NONE;
     }
 
     /**
@@ -120,17 +118,10 @@ public class ScheduleWorkspaceContextController extends PageSupport {
     private Outcome apply(LoggedInInfo loggedInInfo, HttpSession session, String group, String site) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
         ScheduleWorkspaceSettings settings = settingsLoader.load(providerNo);
-        String chosenSite = null;
-        boolean siteChosen = false;
-        if (site != null && settings.multisites()) {
-            String chosen = site.isEmpty() || ALL_SITES.equals(site) ? null : site;
-            List<Site> offered = SiteChoice.offeredSites(siteDao, providerNo,
-                    SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo));
-            if (chosen != null && SiteChoice.offeredOrNull(chosen, offered) == null) {
-                return Outcome.refused("siteNotOffered");
-            }
-            chosenSite = chosen;
-            siteChosen = true;
+        boolean siteChosen = site != null && settings.multisites();
+        String chosenSite = siteChosen && !site.isEmpty() && !ALL_SITES.equals(site) ? site : null;
+        if (chosenSite != null && !isOffered(loggedInInfo, chosenSite)) {
+            return Outcome.refused("siteNotOffered");
         }
 
         String validatedSite = siteChosen ? chosenSite : rememberedSite(session);
@@ -159,6 +150,12 @@ public class ScheduleWorkspaceContextController extends PageSupport {
         } finally {
             writeLock.unlock();
         }
+    }
+
+    private boolean isOffered(LoggedInInfo loggedInInfo, String site) {
+        List<Site> offered = SiteChoice.offeredSites(siteDao, loggedInInfo.getLoggedInProviderNo(),
+                SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo));
+        return SiteChoice.offeredOrNull(site, offered) != null;
     }
 
     private String validateGroup(LoggedInInfo loggedInInfo, boolean multisites, String selectedSite, String group) {

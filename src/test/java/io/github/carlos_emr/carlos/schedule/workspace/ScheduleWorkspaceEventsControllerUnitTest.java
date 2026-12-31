@@ -16,7 +16,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import java.util.List;
@@ -36,8 +35,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * {@code /schedule/workspace/events} and {@code /poll} (#7452) validate the read first, then write
- * the composed range as uncached, unsniffed JSON (no body for HEAD) and always end Struts processing
- * with {@code NONE}.
+ * the composed range as uncached, unsniffed JSON (no body for HEAD) themselves.
+ *
  *
  * @since 2026-12-21
  */
@@ -109,7 +108,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
     void shouldStop_whenValidatorRefuses() throws Exception {
         when(validator.validateRange(any(), any())).thenReturn(Optional.empty());
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.events(request, response);
 
         verifyNoInteractions(rangeComposer);
         assertThat(response.getContentAsByteArray()).isEmpty();
@@ -121,14 +120,14 @@ class ScheduleWorkspaceEventsControllerUnitTest {
     void shouldPropagate_whenValidatorThrowsSecurity() throws Exception {
         when(validator.validateRange(any(), any())).thenThrow(new SecurityException("missing session"));
 
-        assertThatThrownBy(() -> action.execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.events(request, response)).isInstanceOf(SecurityException.class);
         verifyNoInteractions(rangeComposer);
     }
 
     @Test
     @DisplayName("a GET writes the range as JSON, never cached or sniffed")
     void shouldWriteRangeJson_forGet() throws Exception {
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.events(request, response);
 
         Map<String, Object> body = ScheduleWorkspaceFixtures.json(response);
         assertThat(body).containsEntry("mode", "day").containsEntry("slotMinutes", 15)
@@ -149,7 +148,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
         when(rangeComposer.compose(any(), any())).thenReturn(rangeOf(shown("1", 5001), shown("2", null)));
         request.setServletPath("/schedule/workspace/events");
 
-        action.execute(request, response);
+        action.events(request, response);
 
         verify(audit).recordOpened(request, info, new ScheduleViewAuditService.View("workspace", "day", TODAY, TODAY,
                 List.of(SELF)), List.of(5001));
@@ -162,7 +161,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
         when(rangeComposer.compose(any(), any())).thenReturn(rangeOf(shown("1", 5001)));
         request.setServletPath("/schedule/workspace/poll");
 
-        action.execute(request, response);
+        action.events(request, response);
 
         verify(audit).recordRefreshed(request, info, new ScheduleViewAuditService.View("workspace", "day", TODAY, TODAY,
                 List.of(SELF)), List.of(5001));
@@ -174,13 +173,13 @@ class ScheduleWorkspaceEventsControllerUnitTest {
     void shouldRecordDates_forWeekButNotMonth() throws Exception {
         when(validator.validateRange(any(), any())).thenReturn(Optional.of(
                 ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.WEEK, TODAY, 7)));
-        action.execute(request, response);
+        action.events(request, response);
         verify(audit).recordOpened(request, info, new ScheduleViewAuditService.View("workspace", "week", TODAY,
                 TODAY.plusDays(6), List.of(SELF)), List.of());
 
         when(validator.validateRange(any(), any())).thenReturn(Optional.of(
                 ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.MONTH, TODAY, 35)));
-        action.execute(request, response);
+        action.events(request, response);
         verifyNoMoreInteractions(audit);
     }
 
@@ -189,7 +188,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
     void shouldWriteNoBody_forHead() throws Exception {
         use(ScheduleWorkspaceFixtures.request("HEAD", info));
 
-        assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
+        action.events(request, response);
 
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
@@ -205,7 +204,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
         when(rangeComposer.compose(any(), any())).thenReturn(range("FAKE Clinic"));
         when(clinicMessages.getActiveMessagesForSchedule(info, "FAKE Clinic")).thenReturn(List.of(message));
 
-        action.execute(request, response);
+        action.events(request, response);
 
         assertThat(ScheduleWorkspaceFixtures.json(response).get("clinicMessages")).isEqualTo(Map.of("failed", false,
                 "messages", List.of(Map.of("text", "FAKE clinic notice", "dismissKey", ScheduleClinicMessageLoader.dismissKey(
@@ -217,7 +216,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
     void shouldLeaveOutMessages_whenSessionEnded() throws Exception {
         use(new MockHttpServletRequest("GET", "/carlos/schedule/workspace/events"));
 
-        action.execute(request, response);
+        action.events(request, response);
 
         assertThat(ScheduleWorkspaceFixtures.json(response)).containsEntry("mode", "day");
         assertThat(request.getSession(false)).isNull();
@@ -229,7 +228,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
     void shouldSayMessagesFailed_whenTheyCannotBeRead() throws Exception {
         when(clinicMessages.getActiveMessagesForSchedule(info, null)).thenThrow(new IllegalStateException("FAKE database down"));
 
-        action.execute(request, response);
+        action.events(request, response);
 
         assertThat(ScheduleWorkspaceFixtures.json(response)).containsEntry("mode", "day")
                 .containsEntry("clinicMessages", Map.of("failed", true, "messages", List.of()));
@@ -242,7 +241,7 @@ class ScheduleWorkspaceEventsControllerUnitTest {
         request.getSession().setAttribute("mobileOptimized", Boolean.TRUE);
         request.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Group");
 
-        action.execute(request, response);
+        action.events(request, response);
 
         verify(rangeComposer).compose(validated,
                 new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Clinic", true, "FAKE Group"));

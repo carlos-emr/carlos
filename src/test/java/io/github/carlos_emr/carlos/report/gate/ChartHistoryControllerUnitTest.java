@@ -21,9 +21,11 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
+import java.util.function.Consumer;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -34,8 +36,10 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.ErrorResponse;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,7 +53,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * ECHART HISTORY lists one patient's eChart entries, so its gate must honour that patient's record
@@ -58,9 +61,13 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 @DisplayName("ECHART HISTORY gate enforces the patient's record restrictions")
-class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
+class ChartHistoryControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String PATIENT = "123";
+    private static final String PAGE = "report/reportecharthistory";
+    private static final Consumer<Throwable> BAD_REQUEST = refused -> assertThat(refused)
+            .asInstanceOf(InstanceOfAssertFactories.type(ErrorResponse.class))
+            .extracting(ErrorResponse::getStatusCode).isEqualTo(HttpStatus.BAD_REQUEST);
 
     private io.github.carlos_emr.carlos.commn.dao.EChartDao charts;
     private SecurityInfoManager security;
@@ -85,6 +92,10 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
         loggedInInfo.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(login);
     }
 
+    private String show() throws Exception {
+        return PageRequests.call(new ChartHistoryController(security, charts), "show", request, response);
+    }
+
     @AfterEach
     void tearDown() {
         if (loggedInInfo != null) {
@@ -94,28 +105,28 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldShowHistory_whenThePatientRecordIsAccessible() throws Exception {
-        assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo(PAGE);
     }
 
     @Test
     void shouldRefuseHistory_whenThePatientRecordIsLocked() {
         when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRefuseHistory_whenDemographicReadIsDeniedForThePatient() {
         when(security.hasPrivilege(login, "_demographic", "r", PATIENT)).thenReturn(false);
 
-        assertThatThrownBy(() -> newController(ViewReportEChartHistoryController.class).execute(request, response)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
     }
 
     @Test
     void shouldRefuseHistory_withoutReportRead() {
         when(security.hasPrivilege(login, "_report", "r", null)).thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(ViewReportEChartHistoryController.class), "execute", security, request)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> DeclaredRights.check(new ChartHistoryController(security, charts), "show", security, request)).isInstanceOf(SecurityException.class);
     }
 
     @Test
@@ -127,8 +138,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
             }
             response = new MockHttpServletResponse();
 
-            assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).as("status for %s", value).isEqualTo(400);
+            assertThatThrownBy(this::show).as("answer to %s", value).satisfies(BAD_REQUEST);
         }
     }
 
@@ -137,7 +147,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
         // The gate that answers the address, asked of the route table: the shared report gate
         // checked only _report r, so it let a locked patient's history through.
         PageRoutes.Route history = PageRoutes.of("/report/ViewReportecharthistory");
-        assertThat(history.call(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(history.call(request, response)).isEqualTo(PAGE);
         when(security.isAllowedAccessToPatientRecord(login, 123)).thenReturn(false);
         when(security.hasPrivilege(login, "_demographic", "r", PATIENT)).thenReturn(false);
 
@@ -148,8 +158,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.CsvSource({"limit1,-1", "limit1,abc", "limit1,2147483647", "limit1,9999999999", "limit2,abc", "limit2,0", "limit2,101"})
     void shouldRefusePaginationBeforeQuery_whenPageParametersAreInvalid(String parameter, String value) throws Exception {
         request.setParameter(parameter, value);
-        assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(400);
+        assertThatThrownBy(this::show).satisfies(BAD_REQUEST);
         org.mockito.Mockito.verifyNoInteractions(charts);
     }
 
@@ -162,7 +171,7 @@ class ViewReportEChartHistoryControllerUnitTest extends CarlosUnitTestBase {
         var second = new io.github.carlos_emr.carlos.commn.model.EChart();
         var extra = new io.github.carlos_emr.carlos.commn.model.EChart();
         when(charts.getChartsForDemographic(123, 20, 3)).thenReturn(hasNext ? java.util.List.of(first, second, extra) : java.util.List.of(first, second));
-        assertThat(newController(ViewReportEChartHistoryController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo(PAGE);
         assertThat(request.getAttribute("historyRows")).isEqualTo(java.util.List.of(first, second));
         assertThat(request.getAttribute("historyHasNext")).isEqualTo(hasNext);
         assertThat(request.getAttribute("historyOffset")).isEqualTo(20);

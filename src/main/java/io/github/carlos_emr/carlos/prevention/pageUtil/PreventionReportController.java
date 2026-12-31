@@ -36,168 +36,140 @@
 
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
-
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.Hashtable;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.ModelAttribute;
-import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.demographic.data.DemographicData;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import org.springframework.web.server.ResponseStatusException;
 
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReport;
 import io.github.carlos_emr.carlos.prevention.reports.PreventionReportFactory;
-import io.github.carlos_emr.carlos.report.data.RptDemographicQueryBuilder;
-import io.github.carlos_emr.carlos.report.data.RptDemographicQueryLoader;
 import io.github.carlos_emr.carlos.report.pageUtil.RptDemographicReport2Form;
+import io.github.carlos_emr.carlos.report.service.DemographicReportFavouriteService;
+import io.github.carlos_emr.carlos.report.service.DemographicReportLoader;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-/**
- * @author Jay Gallagher
- */
+/** The prevention reports: who of a saved set of patients is due for a flu shot, a mammogram and the like. */
+@Controller
+public class PreventionReportController {
 
-@PageController
-public class PreventionReportController extends PageSupport {
-    private static final Logger log = MiscUtils.getLogger();
+    private static final Logger LOGGER = MiscUtils.getLogger();
+    private static final String PAGE = "prevention/PreventionReporting";
 
-    @GetOrPostMapping("/prevention/PreventionReport")
+    private final DemographicReportFavouriteService patientSets;
+    private final DemographicReportLoader patients;
+    private final DemographicManager demographics;
+
+    public PreventionReportController(DemographicReportFavouriteService patientSets, DemographicReportLoader patients,
+            DemographicManager demographics) {
+        this.patientSets = patientSets;
+        this.patients = patients;
+        this.demographics = demographics;
+    }
+
+    /** The form, and with a set of patients and a kind of report the report below it. */
+    @GetMapping("/prevention/PreventionReport")
     @RequiresPrivilege("_report")
-    @Outcome(view = "/WEB-INF/jsp/prevention/PreventionReporting.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute PreventionReportForm form) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        if (form.getPatientSet() == null) form.setPatientSet(request.getParameter("patientSet"));
-        if (form.getPrevention() == null) form.setPrevention(request.getParameter("prevention"));
-        if (form.getAsofDate() == null) form.setAsofDate(request.getParameter("asofDate"));
-
-        // This action is both the GET view for the Ontario prevention-report page and the
-        // report runner. The initial navigation has no selections, and the form uses "-1"
-        // for its two placeholder options. Do not send either case through the saved-query
-        // loader, which requires a numeric database id and otherwise turns the page load into
-        // the generic HTTP-200 "CARLOS Error: 0" response.
-        if (!hasValidPatientSet(form.getPatientSet()) || form.getPrevention() == null || "-1".equals(form.getPrevention())) {
-            return SUCCESS;
+    public String show(@ModelAttribute PreventionReportForm form, LoggedInInfo user, HttpServletResponse response,
+            Model model) {
+        int patientSet = NumberUtils.toInt(form.patientSet());
+        PreventionReport report = PreventionReportFactory.getPreventionReport(form.prevention());
+        if (patientSet <= 0 || report == null) {
+            return PAGE;
         }
-
-        PreventionReport report = PreventionReportFactory.getPreventionReport(form.getPrevention());
-        if (report == null) {
-            return SUCCESS;
+        Date day = day(form.asofDate());
+        model.addAttribute("asDate", day);
+        if ("ChildImmunizations".equals(form.prevention())) {
+            model.addAttribute("ReportType", form.prevention());
         }
-
-        Date asDate = UtilDateUtilities.getDateFromString(form.getAsofDate(), "yyyy-MM-dd");
-
-        RptDemographicReport2Form frm = new RptDemographicReport2Form();
-        frm.setSavedQuery(form.getPatientSet());
-        RptDemographicQueryLoader demoL = new RptDemographicQueryLoader();
-        frm = demoL.queryLoader(frm);
-        frm.addDemoIfNotPresent();
-        frm.setAsofDate(form.getAsofDate());
-        RptDemographicQueryBuilder demoQ = new RptDemographicQueryBuilder();
-        // Use the overload without asofRosterDate so results are based on the demographic query and
-        // asofDate only. The overload that accepts an asofRosterDate may additionally apply a post-query
-        // rostering filter (skipping non-rostered patients) when an as-of roster date is provided and at
-        // least one provider filter is specified.
-        ArrayList<ArrayList<String>> list = demoQ.buildQuery(loggedInInfo, frm);
-
-        // only a collection size is logged; it cannot contain control characters.
-        // nosemgrep: carlos.crlf-injection-logs
-        log.debug("set size " + list.size());
-
-        if (asDate == null) {
-            // An empty as-of field means today, as a calendar date like a typed one. The reports derive
-            // their due and cutoff days from it and compare them with prevention dates read at midnight,
-            // so this moment's time of day would turn a test on the cutoff day into "Overdue".
-            asDate = DateUtils.truncate(new Date(), Calendar.DAY_OF_MONTH);
-        }
-        request.setAttribute("asDate", asDate);
-
-        if ("ChildImmunizations".equals(form.getPrevention())) {
-            request.setAttribute("ReportType", form.getPrevention());
-        }
-
-        Hashtable h;
+        Map<?, ?> found;
         try {
-            h = report.runReport(loggedInInfo, list, asDate);
-        } catch (io.github.carlos_emr.carlos.prevention.dto.PreventionDatePrecisionException review) {
+            found = report.runReport(user, rows(patientSet, form.asofDate()), day);
+        } catch (PreventionDatePrecisionException _) {
             response.setStatus(HttpServletResponse.SC_CONFLICT);
-            request.setAttribute("preventionDateReview", true);
-            return SUCCESS;
+            model.addAttribute("preventionDateReview", true);
+            return PAGE;
         }
-        request.setAttribute("preventionEligibilityReview",
-                parseCount(h.get(PreventionReport.ELIGIBILITY_REVIEW_COUNT)) > 0);
-        request.setAttribute("up2date", h.get("up2date"));
-        request.setAttribute("percent", h.get("percent"));
-        request.setAttribute("percentWithGrace", h.get("percentWithGrace"));
-        request.setAttribute("returnReport", h.get("returnReport"));
-        request.setAttribute("inEligible", h.get("inEligible"));
-        // The page lists each row with its patient's record. The records are looked up here, once
-        // per row as the page did, so that a row whose patient record is not found can be counted
-        // before the page writes its notice: the page used to skip such a row with a log line.
-        java.util.Map<Integer, Demographic> reportDemographics = new java.util.HashMap<>();
-        int unreadablePatients = parseCount(h.get(PreventionReport.UNREADABLE_COUNT));
-        Object returnReport = h.get("returnReport");
-        if (returnReport instanceof java.util.List<?> rows) {
-            DemographicData demographicData = new DemographicData();
-            for (Object row : rows) {
-                if (!(row instanceof PreventionReportDisplay display) || display.demographicNo == null) {
-                    continue;
-                }
-                Demographic demographic = demographicData.getDemographic(loggedInInfo, display.demographicNo.toString());
-                if (demographic != null) {
-                    reportDemographics.put(display.demographicNo, demographic);
+        for (String part : List.of("up2date", "percent", "percentWithGrace", "returnReport", "inEligible",
+                "eformSearch", "followUpType", "BillCode")) {
+            model.addAttribute(part, found.get(part));
+        }
+        model.addAttribute("preventionEligibilityReview", count(found, PreventionReport.ELIGIBILITY_REVIEW_COUNT) > 0);
+        showRecords(found, user, model);
+        model.addAttribute("prevType", form.prevention());
+        model.addAttribute("patientSet", form.patientSet());
+        model.addAttribute("prevention", form.prevention());
+        return PAGE;
+    }
+
+    /**
+     * No day means today, as a day like a typed one. The reports derive their due and cutoff days from it and
+     * compare them with prevention dates of midnight, so the time of this moment would turn a test on the cutoff day
+     * into "Overdue".
+     */
+    private static Date day(String typed) {
+        Date day = UtilDateUtilities.getDateFromString(StringUtils.defaultString(typed), "yyyy-MM-dd");
+        return day == null ? DateUtils.truncate(new Date(), Calendar.DAY_OF_MONTH) : day;
+    }
+
+    /** The patients of the saved set now, whoever was their provider on the day of the report. */
+    private ArrayList<ArrayList<String>> rows(int patientSet, String day) {
+        RptDemographicReport2Form query = patientSets.load(patientSet)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        query.addDemoIfNotPresent();
+        query.setAsofDate(day);
+        ArrayList<ArrayList<String>> rows = new ArrayList<>();
+        patients.rows(query).forEach(row -> rows.add(new ArrayList<>(row)));
+        return rows;
+    }
+
+    /**
+     * Hands the page the record of each patient of the list, and the number of the patients who could not be read: the
+     * page then says above the totals that the report is incomplete. A patient without a record is one of them.
+     */
+    private void showRecords(Map<?, ?> found, LoggedInInfo user, Model model) {
+        Map<Integer, Demographic> records = new HashMap<>();
+        int unreadable = count(found, PreventionReport.UNREADABLE_COUNT);
+        List<?> rows = found.get("returnReport") instanceof List<?> list ? list : List.of();
+        for (Object row : rows) {
+            if (row instanceof PreventionReportDisplay display && display.demographicNo != null) {
+                Demographic patient = demographics.getDemographic(user, display.demographicNo.toString());
+                if (patient != null) {
+                    records.put(display.demographicNo, patient);
                 } else {
-                    log.warn("Prevention report: no patient record for demographicNo={}",
+                    LOGGER.warn("Prevention report: no patient record for demographicNo={}",
                             LogSafe.sanitize(display.demographicNo.toString()));
-                    if (!display.isUnreadable()) {
-                        unreadablePatients++;
-                    }
+                    // The report has counted the others itself.
+                    unreadable += display.isUnreadable() ? 0 : 1;
                 }
             }
         }
-        request.setAttribute("reportDemographics", reportDemographics);
-        // Above zero when some charts could not be read: the page then says, above the totals,
-        // that the report is incomplete and for how many patients.
-        request.setAttribute("unreadablePatients", String.valueOf(unreadablePatients));
-        request.setAttribute("eformSearch", h.get("eformSearch"));
-        request.setAttribute("followUpType", h.get("followUpType"));
-        request.setAttribute("BillCode", h.get("BillCode"));
-
-        request.setAttribute("prevType", form.getPrevention());
-        request.setAttribute("patientSet", form.getPatientSet());
-        request.setAttribute("prevention", form.getPrevention());
-
-        log.debug("setting prevention type to {}", LogSafe.sanitize(form.getPrevention()));
-
-        return SUCCESS;
+        model.addAttribute("reportDemographics", records);
+        model.addAttribute("unreadablePatients", String.valueOf(unreadable));
     }
 
-    private static int parseCount(Object count) {
-        try {
-            return count == null ? 0 : Integer.parseInt(count.toString());
-        } catch (NumberFormatException _) {
-            return 0;
-        }
-    }
-
-    private static boolean hasValidPatientSet(String patientSet) {
-        try {
-            return Integer.parseInt(patientSet) > 0;
-        } catch (NumberFormatException _) {
-            return false;
-        }
+    private static int count(Map<?, ?> found, String name) {
+        return NumberUtils.toInt(String.valueOf(found.get(name)));
     }
 }

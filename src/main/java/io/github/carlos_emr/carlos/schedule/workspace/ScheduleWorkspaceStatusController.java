@@ -2,6 +2,7 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
+
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
@@ -9,10 +10,9 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.providers.gate.ProviderAddStatusValidator;
 import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -51,18 +52,18 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-21
  */
-@PageController
-public class ScheduleWorkspaceStatusController extends PageSupport {
+@Controller
+public class ScheduleWorkspaceStatusController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Pattern APPOINTMENT_NO = Pattern.compile("[1-9]\\d{0,9}");
     private static final Pattern PROVIDER_NO = Pattern.compile("[A-Za-z0-9._-]{1,32}");
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient AppointmentStatusTransitionService transitions;
-    private final transient ScheduleWorkspaceSettingsLoader settingsLoader;
-    private final transient ScheduleResourceResolver resourceResolver;
-    private final transient ScheduleViewContextLoader viewContextLoader;
+    private final SecurityInfoManager securityInfoManager;
+    private final AppointmentStatusTransitionService transitions;
+    private final ScheduleWorkspaceSettingsLoader settingsLoader;
+    private final ScheduleResourceResolver resourceResolver;
+    private final ScheduleViewContextLoader viewContextLoader;
 
     /**
      * @param securityInfoManager checks the caller's {@code _appointment} write privilege, and for an ER clerk
@@ -87,14 +88,13 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
     /**
      * Validates the posted change and stores it, writing the JSON answer or error status itself.
      *
-     * @return {@link #NONE}: the response has been written
      * @throws SecurityException without a session or the {@code _appointment} write privilege, and for an ER clerk
      * @throws IOException       if writing the response fails
      */
     @PostMapping("/schedule/workspace/status")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public void changeStatus(HttpServletRequest request, HttpServletResponse response, LoggedInInfo loggedInInfo)
+            throws IOException {
         ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
 
         String appointmentNo = request.getParameter("appointmentNo");
@@ -112,7 +112,7 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
                 || version == null || !ScheduleMoveValidator.VERSION.matcher(version).matches()
                 || currentStatus == null || nextStatus == null) {
             ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
-            return NONE;
+            return;
         }
 
         // The scope a move is held to: the column must be one the caller may open, and the locked
@@ -125,7 +125,7 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
         ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
         if (!resourceResolver.mayView(loggedInInfo, settings, sites, view.mobile(), providerNo)) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
-            return NONE;
+            return;
         }
 
         TransitionResult result;
@@ -133,20 +133,19 @@ public class ScheduleWorkspaceStatusController extends PageSupport {
             result = store(() -> transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus,
                     nextStatus, loggedInInfo.getLoggedInProviderNo(), loggedInInfo, version,
                     appointment -> inScope(loggedInInfo, settings, sites, view.mobile(), providerNo, appointment)));
-        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
+        } catch (SecurityException | RestForbiddenException _) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
-            return NONE;
+            return;
         } catch (AppointmentStatusTransitionException refused) {
             switch (refused.getReason()) {
                 case APPOINTMENT_NOT_FOUND -> ScheduleJson.error(response, HttpServletResponse.SC_NOT_FOUND, "notFound");
                 case STALE_VERSION, STALE_STATUS, PROVIDER_MISMATCH -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
                 default -> ScheduleJson.error(response, 422, "invalidTransition");
             }
-            return NONE;
+            return;
         }
         ScheduleJson.write(response, HttpServletResponse.SC_OK, new StatusDto(result.providerNo(),
                 result.appointmentStatus()));
-        return NONE;
     }
 
     /**

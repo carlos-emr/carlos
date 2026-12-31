@@ -36,58 +36,44 @@
 
 package io.github.carlos_emr.carlos.prevention.pageUtil;
 
-
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.regex.Pattern;
 
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.prevention.PreventionData;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionSourceUnavailableException;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-
 /**
- * Struts2 action behind the Preventions page's Print and Print Immunizations Only buttons.
+ * Prints the ticked preventions of a patient.
  *
- * <p>The request names the patient ({@code demographicNo}), the ticked prevention types
- * ({@code printHP}, one value per type name) and whether to leave screenings out
- * ({@code immunizationOnly=true}). Everything printed is read from the chart by
- * {@link PreventionPrintLoader}; chart values posted with the request are ignored. Requires the
- * {@code _prevention} read privilege, and {@code _demographic} read for the patient through the
- * loader.</p>
+ * <p>Everything printed is read from the chart by {@link PreventionPrintLoader}, which also asks for the right to read
+ * the patient's record. The PDF is drawn and checked before any header is set, so that a failure can still show the page
+ * of the preventions with a message instead of a download.</p>
  *
- * <p>The PDF is drawn into a buffer and checked before any header is set, so a failure can
- * still answer the Preventions page with its "An error occurred while trying to print" banner
- * (the {@code error} result) instead of a download whose body is that page's HTML: 400 when
- * nothing printable was selected, 500 when drawing failed, 503 with the page's "preventions
- * could not be read" banner when a prevention read failed (nothing is printed then, never the
- * types that were read). A malformed or unknown patient number is answered with 400 and no
- * page.</p>
- *
- * @see PreventionPrintLoader
- * @see PreventionPrintPdf
  * @since 2007-03-14
  */
-@PageController
-public class PreventionPrintController extends PageSupport {
+@Controller
+public class PreventionPrintController {
 
-    private static final Logger logger = MiscUtils.getLogger();
-    private static final Pattern DEMOGRAPHIC_NO = Pattern.compile("[1-9]\\d{0,9}");
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private static final byte[] PDF_MAGIC = "%PDF-".getBytes(StandardCharsets.ISO_8859_1);
 
-    private final transient PreventionPrintLoader printLoader;
+    private final PreventionPrintLoader printLoader;
 
     public PreventionPrintController(PreventionPrintLoader printLoader) {
         this.printLoader = printLoader;
@@ -99,71 +85,65 @@ public class PreventionPrintController extends PageSupport {
     }
 
     /**
-     * Prints the ticked prevention types of the patient as a PDF download.
-     *
-     * @return {@code NONE} when the PDF, or a 400 for a malformed or unknown patient, was
-     *         written; {@code "error"} to show the Preventions page with its print error banner
-     * @throws IOException if the response cannot be written
+     * @param types             the names of the ticked types; {@code null} if none is ticked
+     * @param immunizationsOnly {@code true} leaves the screenings out
+     * @return {@code null} if the PDF was sent, otherwise the page of the preventions, with status 400 if there was
+     *         nothing to print, 500 if drawing failed and 503 if a prevention could not be read
      */
     @GetOrPostMapping("/prevention/printPrevention")
     @RequiresPrivilege("_prevention")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/prevention/index.jsp", onFailure = true)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String demographicNo = request.getParameter("demographicNo");
-        if (demographicNo == null || !DEMOGRAPHIC_NO.matcher(demographicNo).matches()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid demographic number");
-            return NONE;
+    public String print(@RequestParam String demographicNo, @RequestParam(name = "printHP", required = false) String[] types,
+            @RequestParam(name = "immunizationOnly", required = false) String immunizationsOnly,
+            LoggedInInfo user, HttpServletResponse response, Model model) throws IOException {
+        if (!demographicNo.matches("[1-9]\\d{0,9}")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        boolean immunizationsOnly = "true".equals(request.getParameter("immunizationOnly"));
-
         PreventionPrintLoader.Printout printout;
         try {
-            printout = printLoader.load(loggedInInfo, demographicNo, request.getParameterValues("printHP"), immunizationsOnly);
+            printout = printLoader.load(user, demographicNo, types, "true".equals(immunizationsOnly));
         } catch (IllegalArgumentException _) {
-            // No patient has that number (or it is not a number).
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Patient not found");
-            return NONE;
+            // No patient has that number.
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         } catch (PreventionSourceUnavailableException _) {
-            // A prevention read failed (logged where it failed). Nothing is printed: a printout
-            // of the types read so far would go on paper as the patient's whole history. The
-            // Preventions page says why instead of showing its general print error.
+            // Nothing is printed: the types read so far would go on paper as the patient's whole history.
             PreventionData.logUnreadable("prevention print", demographicNo);
-            request.setAttribute("printUnreadable", Boolean.TRUE);
-            return printError(request, response, HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            model.addAttribute("printUnreadable", true);
+            return showError(HttpServletResponse.SC_SERVICE_UNAVAILABLE, response, model);
         }
         if (printout.sections().isEmpty()) {
-            return printError(request, response, HttpServletResponse.SC_BAD_REQUEST);
+            return showError(HttpServletResponse.SC_BAD_REQUEST, response, model);
         }
-
-        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-        try {
-            newPdf().printPdf(printout, buffer);
-        } catch (IOException | RuntimeException generationFailure) {
-            // OpenPDF's DocumentException is a RuntimeException.
-            // The exception names no patient data; the identifiers stay out of the log.
-            logger.error("Unable to generate the prevention print", generationFailure);
-            return printError(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        byte[] pdf = draw(printout);
+        if (pdf.length == 0) {
+            return showError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, response, model);
         }
-        byte[] pdf = buffer.toByteArray();
-        if (pdf.length < PDF_MAGIC.length || !Arrays.equals(Arrays.copyOf(pdf, PDF_MAGIC.length), PDF_MAGIC)) {
-            logger.error("The prevention print produced {} bytes that are not a PDF", pdf.length);
-            return printError(request, response, HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        }
-
         response.setContentType("application/pdf");
         response.setHeader("Content-Disposition", "attachment; filename=\"Prevention.pdf\"");
         response.setContentLength(pdf.length);
         response.getOutputStream().write(pdf);
-        return NONE;
+        return null;
     }
 
-    /** Shows the Preventions page with its print error banner; nothing has been written yet. */
-    private static String printError(HttpServletRequest request, HttpServletResponse response, int status) {
-        request.setAttribute("printError", Boolean.TRUE);
+    /** @return the PDF, empty if it could not be drawn */
+    private byte[] draw(PreventionPrintLoader.Printout printout) {
+        ByteArrayOutputStream drawn = new ByteArrayOutputStream();
+        try {
+            newPdf().printPdf(printout, drawn);
+        } catch (IOException | RuntimeException failure) {
+            LOGGER.error("Unable to generate the prevention print: {}", LogSafe.exceptionTrace(failure));
+            return new byte[0];
+        }
+        byte[] pdf = drawn.toByteArray();
+        if (!Arrays.equals(Arrays.copyOf(pdf, PDF_MAGIC.length), PDF_MAGIC)) {
+            LOGGER.error("The prevention print produced {} bytes that are not a PDF", pdf.length);
+            return new byte[0];
+        }
+        return pdf;
+    }
+
+    private static String showError(int status, HttpServletResponse response, Model model) {
+        model.addAttribute("printError", true);
         response.setStatus(status);
-        return ERROR;
+        return "prevention/index";
     }
-
 }

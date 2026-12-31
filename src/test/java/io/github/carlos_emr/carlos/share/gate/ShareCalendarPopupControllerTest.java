@@ -24,7 +24,7 @@ package io.github.carlos_emr.carlos.share.gate;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -41,6 +41,7 @@ import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,10 +54,10 @@ import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
-@DisplayName("ViewShareCalendarPopupController Unit Tests")
+@DisplayName("ShareCalendarPopupController Unit Tests")
 @Tag("unit")
 @Tag("gate")
-class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
+class ShareCalendarPopupControllerTest extends CarlosUnitTestBase {
 
     private static final String ALLOWED_OBJECTS =
             "_appointment,_report,_admin.reporting,_billing,_admin.billing,_admin";
@@ -66,7 +67,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
     @Mock private LoggedInInfo mockLoggedInInfo;
     private MockHttpServletRequest mockRequest;
     private MockHttpServletResponse mockResponse;
-    private ViewShareCalendarPopupController action;
+    private ShareCalendarPopupController action;
 
     @BeforeEach
     void setUp() {
@@ -80,7 +81,11 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), eq("r"), isNull()))
                 .thenReturn(false);
-        action = newController(ViewShareCalendarPopupController.class);
+        action = newController(ShareCalendarPopupController.class);
+    }
+
+    private String show() throws Exception {
+        return PageRequests.call(action, "show", mockRequest, mockResponse);
     }
 
     @AfterEach
@@ -93,7 +98,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq(ALLOWED_OBJECTS), eq("r"), isNull()))
                 .thenReturn(true);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo("share/CalendarPopup");
     }
 
     @Test
@@ -102,7 +107,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("HEAD");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo("share/CalendarPopup");
     }
 
     @Test
@@ -110,13 +115,13 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "show", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
     }
 
     @Test
     void shouldThrow_whenPrivilegeMissing() {
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "show", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_appointment)");
     }
 
@@ -126,7 +131,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setMethod("POST");
 
-        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
+        DeclaredMethods.refuse(action, "show", mockRequest, mockResponse);
         assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
     }
 
@@ -137,7 +142,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("urlfrom", "/carlos/billing/CA/BC/SimulateTeleplanFile");
         mockRequest.setParameter("param", "&formdatebox=document.forms[0].xml_vdate.value");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo("share/CalendarPopup");
         assertThat(mockRequest.getAttribute("calendarFormDateBoxTarget"))
                 .isEqualTo(new CalendarPopupParameters.FormDateBoxTarget(0, "xml_vdate"));
     }
@@ -148,8 +153,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("param", "&formdatebox=alert(document.domain);//");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
     }
 
     @Test
@@ -158,14 +162,11 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("urlfrom", "javascript:alert(1)//");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
 
-        mockResponse = new MockHttpServletResponse();
         mockRequest.setParameter("urlfrom", "https://evil.example/phish");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
     }
 
     @Test
@@ -175,8 +176,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
         mockRequest.setParameter("param", "&view=0\";alert(1);//");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
     }
 
     @Test
@@ -186,7 +186,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
         mockRequest.setParameter("urlfrom", "/carlos/provider/providercontrol");
         mockRequest.setParameter("param", "&view=0&displaymode=day&dboperation=searchappointmentday");
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo("share/CalendarPopup");
     }
 
     @Test
@@ -202,7 +202,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                 .thenReturn(true);
         mockRequest.setParameter("urlfrom", "");
         mockRequest.setParameter("param", "");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.SUCCESS);
+        assertThat(show()).isEqualTo("share/CalendarPopup");
     }
 
     @Test
@@ -214,8 +214,7 @@ class ViewShareCalendarPopupControllerTest extends CarlosUnitTestBase {
                     "&formdatebox=document.forms[0]." + reserved + ".value")).isEmpty();
         }
         mockRequest.setParameter("param", "&formdatebox=document.forms[0].__proto__.value");
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        assertThatThrownBy(this::show).isInstanceOf(ResponseStatusException.class).hasMessageStartingWith("400");
     }
 
     @Test

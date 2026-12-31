@@ -21,104 +21,74 @@
  */
 package io.github.carlos_emr.carlos.report.gate;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+import java.util.Optional;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/**
- * Unit tests verifying Ontario-only report endpoints return HTTP 404 under BC billing profiles (#6912 W3B-D02-03).
- *
- * @since 2026-12-13
- */
+/** The administration menu shows these reports in Ontario only; elsewhere their addresses give a page not found. */
 @DisplayName("Ontario-only report gates (#6912)")
 @Tag("unit")
 @Tag("report")
 class OntarioOnlyReportGateUnitTest extends CarlosUnitTestBase {
 
-    private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private SecurityInfoManager securityInfoManager;
-    private MockedStatic<LoggedInInfo> loggedInMock;
-    private String previousBillRegion;
+    private Optional<String> previousRegion;
+    private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
-        previousBillRegion = CarlosProperties.getInstance().getProperty("billregion");
-        request = new MockHttpServletRequest("GET", "/oscarReport/RptFluBilling");
-        response = new MockHttpServletResponse();
-        securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-
-        LoggedInInfo login = mock(LoggedInInfo.class);
-        loggedInMock = mockStatic(LoggedInInfo.class);
-        loggedInMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(login);
-        when(securityInfoManager.hasPrivilege(eq(login), eq("_report"), eq("r"), isNull())).thenReturn(true);
+        previousRegion = Optional.ofNullable(CarlosProperties.getInstance().getProperty("billregion"));
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(any(), eq("_report"), eq("r"), any())).thenReturn(true);
+        pages = PageServletFixture.withRegisteredMocks(OntarioReportController.class);
     }
 
     @AfterEach
     void tearDown() {
-        if (previousBillRegion == null) {
-            CarlosProperties.getInstance().remove("billregion");
-        } else {
-            CarlosProperties.getInstance().setProperty("billregion", previousBillRegion);
-        }
-        loggedInMock.close();
+        pages.close();
+        CarlosProperties.getInstance().remove("billregion");
+        previousRegion.ifPresent(region -> CarlosProperties.getInstance().setProperty("billregion", region));
     }
 
-    @Test
-    @DisplayName("ViewReportController.ontarioOnly should return 404 under BC billing profile")
-    void shouldReturn404_whenViewReportOntarioOnlyRequestedInBcRegion() throws Exception {
+    @ParameterizedTest
+    @CsvSource({
+            "/oscarReport/ViewOscarReportCatchment, /WEB-INF/jsp/oscarReport/oscarReportCatchment.jsp",
+            "/oscarReport/ViewOscarReportVisitControl, /WEB-INF/jsp/oscarReport/oscarReportVisitControl.jsp",
+            "/oscarReport/FluBilling, /WEB-INF/jsp/oscarReport/oscarReportFluBilling.jsp"
+    })
+    void shouldShowTheReport_onlyInOntario(String address, String page) throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "BC");
+        var elsewhere = pages.send(pages.signedIn("GET", address));
+        assertThat(elsewhere.getStatus()).isEqualTo(404);
+        assertThat(elsewhere.getForwardedUrl()).isNull();
 
-        String result = newController(ViewReportController.class).ontarioOnly(response);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-    }
-
-    @Test
-    @DisplayName("ViewReportController.ontarioOnly should succeed under ON billing profile")
-    void shouldReturnSuccess_whenViewReportOntarioOnlyRequestedInOntarioRegion() throws Exception {
         CarlosProperties.getInstance().setProperty("billregion", "ON");
-
-        String result = newController(ViewReportController.class).ontarioOnly(response);
-
-        assertThat(result).isEqualTo(PageSupport.SUCCESS);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+        assertThat(pages.send(pages.signedIn("GET", address)).getForwardedUrl()).isEqualTo(page);
     }
 
     @Test
-    @DisplayName("RptFluBillingController should return 404 under BC billing profile")
-    void shouldReturn404_whenRptFluBillingRequestedInBcRegion() throws Exception {
-        CarlosProperties.getInstance().setProperty("billregion", "BC");
+    void shouldHandTheBillingRunToThePage_whenOneIsAskedFor() throws Exception {
+        CarlosProperties.getInstance().setProperty("billregion", "ON");
+        var request = pages.signedIn("GET", "/oscarReport/FluBilling");
+        request.setParameter("requestId", "7");
 
-        String result = newController(RptFluBillingController.class).execute(request, response, null);
+        pages.send(request);
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
+        assertThat(request.getAttribute("reqId")).isEqualTo("7");
     }
 }
