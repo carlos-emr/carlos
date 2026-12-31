@@ -45,6 +45,15 @@ class BcFeeResolverUnitTest {
     }
 
     @Test
+    void shouldIgnoreAnotherProvince_whenItHasTheSameCode() {
+        var other = fee(1, "00100", "95.00", "2026-06-01");
+        other.setRegion("ON");
+        var local = fee(2, "00100", "10.00", "2025-01-01");
+        var schedule = new BcFeeResolver(FeeRows.with(other, local));
+        assertThat(schedule.feeOn("00100", LocalDate.of(2026, 6, 1))).contains(local);
+    }
+
+    @Test
     void shouldFindNoFee_forACodeThatOnlyBeginsLikeIt() {
         LocalDate day = LocalDate.of(2026, 12, 1);
 

@@ -33,6 +33,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.data;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import java.util.Date;
 import java.util.List;
+import java.time.LocalDate;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
@@ -105,6 +106,23 @@ public final class BillingCodeData implements Comparable {
 
     public List<BillingService> search(String str, Date date) {
         return billingServiceDao.search(str, "BC", date);
+    }
+
+    /** The picker returns the entered code even if the price came from its private counterpart. */
+    public record FeeChoice(String code, BillingService fee) {}
+
+    /** Resolve prices separately from the search so a match cannot supply a different code's price. */
+    public List<FeeChoice> adjustmentFees(String pattern, String serviceDay, boolean privateBill) {
+        LocalDate day = BcFeeResolver.dayOf(serviceDay);
+        List<String> codes = billingServiceDao.findByServiceCodeOrDescription(pattern).stream()
+                .filter(row -> BillingServiceDao.BC.equals(row.getRegion()))
+                .map(BillingService::getServiceCode).distinct().toList();
+        if (codes.isEmpty()) {
+            return List.of();
+        }
+        BcFeeResolver fees = BcFeeResolver.forGroup(billingServiceDao, codes, privateBill);
+        return codes.stream().flatMap(code -> fees.feeOfBill(code, privateBill, day)
+                .map(fee -> new FeeChoice(code, fee)).stream()).toList();
     }
 
     /**
@@ -185,7 +203,7 @@ public final class BillingCodeData implements Comparable {
     }
 
     /** Exact schedule row for Adjust Bill. Code searches remain prefix-based. */
-    public BillingService feeOfBill(String code, boolean privateBill, Date serviceDay) {
+    public BillingService feeOfBill(String code, boolean privateBill, String serviceDay) {
         return new BcFeeResolver(billingServiceDao).feeOfBill(code, privateBill, BcFeeResolver.dayOf(serviceDay))
                 .orElse(null);
     }

@@ -306,6 +306,11 @@
 
     // A table reload carries the visible type, even when the physician defaults to Private.
     String shownType = "none".equals(alternateProvider) || bean.getBillType() == null ? frmType : bean.getBillType();
+    // On Go Back and validation returns, Continue saved the actual choice separately from the default.
+    if (bean.getBillingType() != null) {
+        shownType = bean.getBillingType();
+        billTypeFromPhysicianDefault = false;
+    }
     boolean privateBill = "Pri".equals(shownType) && request.getAttribute(BillingBCSetup2Action.WCB_BILL_SEED) == null;
     String serviceDate = StringUtils.defaultIfEmpty(bean.getServiceDate(), bean.getApptDate());
     java.time.LocalDate feeDay = BcFeeResolver.dayOf(serviceDate);
@@ -872,7 +877,9 @@
 
             if (document.BillingCreateBillingForm.xml_billtype.value === "Pri") {
                 // change the billing sheet to private billing
-                jQuery("#selectBillingForm").val("PRI").trigger('change');
+                let form = jQuery("#selectBillingForm");
+                if (form.find('option[value="PRI"]').length) form.val("PRI");
+                form.trigger('change', ['privateType']);
             }
 
             // otherwise go back to the default billing form
@@ -1183,8 +1190,15 @@
                 feeRequest = jQuery.get(url).done(function (html) {
                     let table = jQuery('<div>').append(jQuery.parseHTML(html)).find('#billingFormTable');
                     if (!table.length) return;
-                    let checked = new Set(wrapper.find('input[name="service"]:checked').map((_, box) => box.value).get());
-                    table.find('input[name="service"]').each((_, box) => { box.checked = checked.has(box.value); });
+                    // A code may occur in more than one group. Keep each checkbox independent.
+                    const ticks = new Map();
+                    wrapper.find('input[name="service"]').each((_, box) => {
+                        if (!ticks.has(box.value)) ticks.set(box.value, []);
+                        ticks.get(box.value).push(box.checked);
+                    });
+                    table.find('input[name="service"]').each((_, box) => {
+                        box.checked = ticks.get(box.value)?.shift() || false;
+                    });
                     wrapper.empty().append(table).show().removeAttr('aria-busy');
                     jQuery('#bcBillingForm :submit').prop('disabled', false);
                     getDxInformation();
@@ -1583,11 +1597,7 @@
 
                     thisForm.setXml_appointment_date(serviceDate);
 
-                    if (bean.getBillType() != null) {
-                        thisForm.setXml_billtype(bean.getBillType());
-                    } else if (request.getParameter("billType") != null) {
-                        thisForm.setXml_billtype(request.getParameter("billType"));
-                    }
+                    thisForm.setXml_billtype(shownType);
 
                     if (demo.getVer() != null && demo.getVer().equals("66")) {
                         thisForm.setDependent("66");
@@ -2479,7 +2489,7 @@
                                                 </td>
                                                 <td width="14%">
                                                     <div align="right">
-                                                        <%=billlist1[i].getPrice()%>
+                                                        <carlos:encode value='<%= billlist1[i].getPrice() %>' context="html"/>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -2518,7 +2528,7 @@
                                                 </td>
                                                 <td width="14%">
                                                     <div align="right">
-                                                        <%=billlist2[i].getPrice()%>
+                                                        <carlos:encode value='<%= billlist2[i].getPrice() %>' context="html"/>
                                                     </div>
                                                 </td>
                                             </tr>
@@ -2552,7 +2562,7 @@
                                                     <carlos:encode value='<%= billlist3[i].getDescription() %>'/>
                                                 </td>
                                                 <td width="14%" align="right">
-                                                    <%=billlist3[i].getPrice()%>
+                                                    <carlos:encode value='<%= billlist3[i].getPrice() %>' context="html"/>
                                                 </td>
                                             </tr>
                                             <%} %>

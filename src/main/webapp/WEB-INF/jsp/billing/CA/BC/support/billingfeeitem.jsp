@@ -48,10 +48,8 @@
     String form = request.getParameter("form");
     String field = request.getParameter("field");
     String info = request.getParameter("info");
-    String feeField = request.getParameter("feeField");
     if (form != null && !form.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { form = ""; }
     if (field != null && !field.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { field = ""; }
-    if (feeField != null && !feeField.matches("[a-zA-Z_][a-zA-Z0-9_]*")) { feeField = ""; }
     String searchStr = request.getParameter("searchStr");
     String serviceDate = request.getParameter("serviceDate");
     Date serDate = UtilDateUtilities.StringToDate(serviceDate, "yyyyMMdd");
@@ -67,7 +65,9 @@
     }
     searchStr = Misc.mysqlEscape(searchStr);
     BillingCodeData bcd = new BillingCodeData();
-    List<BillingService> billServiceList = bcd.search(searchStr, serDate);
+    List<BillingCodeData.FeeChoice> choices = request.getParameter("corrections") != null
+            ? bcd.adjustmentFees(searchStr, serviceDate, "Pri".equals(request.getParameter("billType")))
+            : bcd.search(searchStr, serDate).stream().map(row -> new BillingCodeData.FeeChoice(row.getServiceCode(), row)).toList();
     boolean color = false;
 %>
 
@@ -92,27 +92,11 @@
     <%}%>
     }
     <%if (request.getParameter("corrections") != null) {%>
-    function updateFeeCodeValues(code,description,fee){
-    <%if (form == null || form.isEmpty() || field == null || field.isEmpty()) {%>
-    alert("Error: Missing form configuration. Cannot transfer the selected code.");
-    return;
-    <%} else {%>
-    self.close();
-    opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= field %>' context="javaScriptBlock"/>"].value = code;
-    opener.document["<carlos:encode value='<%= form %>' context="javaScriptBlock"/>"]["<carlos:encode value='<%= StringUtils.noNull(feeField) %>' context="javaScriptBlock"/>"].value = fee;
-
-    var valueEle = opener.document.getElementById('billValue');
-    if (valueEle){
-    valueEle.value = fee;
-    }
-
-    var valDisp = opener.document.getElementById('valueDisplay');
-    if (valDisp){
-    valDisp.textContent = fee;
-    }
-
-    opener.focus();
-    <%}%>
+    function updateFeeCodeValues(code, description, fee, taxable) {
+        opener.pickServiceFee(code, description, fee, taxable === 'true',
+            '<carlos:encode value='<%= serviceDate %>' context="javaScriptBlock"/>');
+        opener.focus();
+        self.close();
     }
     <%}%>
 
@@ -134,13 +118,14 @@
     <td>Description</td>
     </tr>
 
-    <%for (BillingService code : billServiceList) {%>
+    <%for (BillingCodeData.FeeChoice choice : choices) {
+        BillingService code = choice.fee(); %>
     <tr <%=((color) ? "bgcolor=\"#F6F6F6\"" : "")%> align="left" valign="top">
     <td class="SmallerText">
     <%if (request.getParameter("corrections") == null) {%>
-    <a href=# onClick="posttoText('<carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="html"/></a>
+    <a href=# onClick="posttoText('<carlos:encode value='<%= StringUtils.noNull(choice.code()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(choice.code()) %>' context="html"/></a>
     <%} else {%>
-    <a href=# onClick="updateFeeCodeValues('<carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="javaScriptAttribute"/>',' ','<carlos:encode value='<%= StringUtils.noNull(code.getValue()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(code.getServiceCode()) %>' context="html"/></a>
+    <a href=# onClick="updateFeeCodeValues('<carlos:encode value='<%= StringUtils.noNull(choice.code()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(code.getDescription()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= StringUtils.noNull(code.getValue()) %>' context="javaScriptAttribute"/>','<carlos:encode value='<%= String.valueOf(code.getGstFlag()) %>' context="javaScriptAttribute"/>');"><carlos:encode value='<%= StringUtils.noNull(choice.code()) %>' context="html"/></a>
     <%}%>
     </td>
     <td class="SmallerText"><carlos:encode value='<%= StringUtils.noNull(code.getDescription()) %>' context="html"/> (<carlos:encode value='<%= StringUtils.noNull(code.getValue()) %>' context="html"/>) </td>

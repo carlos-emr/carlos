@@ -43,6 +43,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("integration")
 @Tag("billing")
 class AdjustBillJspIntegrationTest {
+    private static final String PRICE = "/WEB-INF/jsp/billing/CA/BC/billingGetPriceCode.jsp";
+    private static final String PICKER = "/WEB-INF/jsp/billing/CA/BC/support/billingfeeitem.jsp";
     private static final String PAGE = "/WEB-INF/jsp/billing/CA/BC/adjustBill.jsp";
 
     @TempDir
@@ -71,7 +73,7 @@ class AdjustBillJspIntegrationTest {
         when(claims.getBilling(7)).thenReturn(BILL);
         BillingStatusTypesDao statuses = mock(BillingStatusTypesDao.class);
         when(statuses.findAll()).thenReturn(List.of(status('O', "Bill MSP - Not Submitted"), status('R', "Rejected")));
-        server = JspRenderServer.builder(directory).jsp(PAGE).grantRole("doctor", "w")
+        server = JspRenderServer.builder(directory).jsp(PAGE, PRICE, PICKER).grantRole("doctor", "w")
                 .file("/WEB-INF/jsp/billing/CA/BC/billTransactions.jsp", "")
                 .bean(BillingmasterDAO.class, claims)
                 .bean(DemographicDao.class, PATIENTS)
@@ -152,6 +154,21 @@ class AdjustBillJspIntegrationTest {
         CLAIM.setBillingCode(code);
 
         assertThat(adjustBill().select("#valueDisplay").text()).isEqualTo(amount);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Pri,20260301,40.00", "Pri,2026-04-01,44.00", "MSP,2026/3/1,12.50", "MSP,20260302,19.00"})
+    void shouldQuoteTheSameUnitFee_whenEditingOrPickingACode(String type, String date, String price) throws Exception {
+        Document quote = server.request(PRICE).parameter("formElementCode", "FAKE1")
+                .parameter("billType", type).parameter("serviceDate", date).render(request ->
+                        request.getSession().setAttribute("user", "999998")).assertOk().document();
+        assertThat(quote.select("#serviceFee").attr("data-price")).isEqualTo(price);
+
+        Document picker = server.request(PICKER).parameter("corrections", "1").parameter("searchStr", "FAKE1")
+                .parameter("billType", type).parameter("serviceDate", date).render(request ->
+                        request.getSession().setAttribute("user", "999998")).assertOk().document();
+        assertThat(picker.select("tr:has(a:matchesOwn(^FAKE1$))").eachText())
+                .singleElement().asString().contains("(" + price + ")");
     }
 
     private static Document adjustBill() throws Exception {

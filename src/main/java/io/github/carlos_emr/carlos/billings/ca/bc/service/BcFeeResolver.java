@@ -10,6 +10,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
@@ -19,7 +20,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import io.github.carlos_emr.MyDateFormat;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BcBillingDates;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.model.BillingService;
 
@@ -49,7 +50,7 @@ public final class BcFeeResolver {
 
     /** Load all fee histories for a form group in one query, including any private overrides. */
     public static BcFeeResolver forGroup(BillingServiceDao dao, Collection<String> codes, boolean privateBill) {
-        List<String> requested = new java.util.ArrayList<>(codes);
+        List<String> requested = new ArrayList<>(codes);
         if (privateBill) {
             codes.forEach(code -> requested.add(PRIVATE + code));
         }
@@ -94,7 +95,7 @@ public final class BcFeeResolver {
 
     /** @return the day of a service as a bill holds it, or today if it holds none that can be read */
     public static LocalDate dayOf(String typed) {
-        return dayOf(MyDateFormat.getSysDate(typed));
+        return dayOf(BcBillingDates.dateOrNull(BcBillingDates.typedOrNull(typed)));
     }
 
     /** @return the day of a service, or today if there is none */

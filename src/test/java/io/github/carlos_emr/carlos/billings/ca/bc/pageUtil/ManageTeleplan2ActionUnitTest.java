@@ -5,6 +5,7 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeImportService;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
@@ -116,6 +117,22 @@ class ManageTeleplan2ActionUnitTest extends CarlosUnitTestBase {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
         if (servletActionContextMock != null) servletActionContextMock.close();
         if (mockitoCloseable != null) mockitoCloseable.close();
+    }
+
+    @Test
+    void shouldImportOnlySelectedFees_whenCommittingTheTeleplanSchedule() throws Exception {
+        var importer = createAndRegisterMock(BcFeeImportService.class);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_billing", "w", null)).thenReturn(true);
+        request.setMethod("POST");
+        request.addParameter("method", "commitUpdateBillingCodes");
+        assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(importer);
+
+        String[] selected = {"0010015.00   FAKE description"};
+        request.addParameter("codes", selected);
+        assertThat(new ManageTeleplan2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verify(importer).importFees(selected);
     }
 
     @Test

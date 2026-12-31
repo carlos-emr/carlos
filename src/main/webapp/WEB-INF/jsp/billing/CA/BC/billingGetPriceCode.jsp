@@ -88,6 +88,9 @@
                 .orElse(null);
         if (fee != null) {
             String cost = fee.getValue(); %>
+    <tr id="serviceFee" data-price="<carlos:encode value='<%= cost %>' context="htmlAttribute"/>"
+        data-description="<carlos:encode value='<%= fee.getDescription() %>' context="htmlAttribute"/>"
+        data-taxable="<carlos:encode value='<%= String.valueOf(fee.getGstFlag()) %>' context="htmlAttribute"/>"><td></td></tr>
     <script LANGUAGE="JavaScript">
         <!--
         CodeAttach('<carlos:encode value='<%= StringUtils.noNull(cost) %>' context="javaScriptBlock"/>');

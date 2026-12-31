@@ -46,6 +46,10 @@ public final class FeeRows {
             List<String> codes = call.getArgument(0);
             return Stream.of(rows).filter(row -> codes.contains(row.getServiceCode())).toList();
         });
+        when(fees.findByServiceCodeOrDescription(anyString())).thenAnswer(call -> {
+            String pattern = call.getArgument(0);
+            return Stream.of(rows).filter(row -> row.getServiceCode().contains(pattern.replace("%", ""))).toList();
+        });
         return fees;
     }
 

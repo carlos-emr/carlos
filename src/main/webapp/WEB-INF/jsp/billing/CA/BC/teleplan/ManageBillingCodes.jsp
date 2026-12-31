@@ -48,6 +48,7 @@
 
 <%@page import="io.github.carlos_emr.*, java.util.*, java.math.BigDecimal, io.github.carlos_emr.carlos.commn.model.*" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
 
@@ -403,14 +404,14 @@
                         %>
 
                         <tr class="<%=classStyle%>">
-                            <td><input type="checkbox" name="codes" value="<%=lin%>" <%=selected%>/></td>
-                            <td><%=h.get("code")%>
+                            <td><input type="checkbox" name="codes" value="<carlos:encode value='<%= String.valueOf(lin) %>' context="htmlAttribute"/>" <%=selected%>/></td>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("code")) %>' context="html"/>
                             </td>
-                            <td><%=oldFee%>
+                            <td><carlos:encode value='<%= String.valueOf(oldFee) %>' context="html"/>
                             </td>
-                            <td><%=h.get("fee")%>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("fee")) %>' context="html"/>
                             </td>
-                            <td><%=h.get("desc")%>
+                            <td><carlos:encode value='<%= String.valueOf(h.get("desc")) %>' context="html"/>
                             </td>
                             <td><%=classStyle%>
                             </td>

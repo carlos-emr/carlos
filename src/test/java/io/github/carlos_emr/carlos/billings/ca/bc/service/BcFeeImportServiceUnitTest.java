@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 
 import java.time.LocalDate;
@@ -14,6 +15,14 @@ import io.github.carlos_emr.carlos.commn.model.BillingService;
 @Tag("unit")
 @Tag("billing")
 class BcFeeImportServiceUnitTest {
+    @Test
+    void shouldRejectMalformedRows_whenImportingPrices() {
+        var importer = new BcFeeImportService(FeeRows.with());
+        for (String bad : new String[]{null, "00100", "     20.00   FAKE", "00100-1.00   FAKE"}) {
+            assertThatThrownBy(() -> importer.importFees(new String[]{bad})).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
     @Test
     void shouldKeepEarlierAndFutureFees_whenImportingAnExistingCode() {
         BillingService old = FeeRows.fee(1, "00100", "10.00", "2020-01-01");
