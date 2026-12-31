@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Set;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -16,7 +17,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
-import io.github.carlos_emr.carlos.commn.web.BillingONReviewController;
+import io.github.carlos_emr.carlos.commn.web.BillingPatientLookupController;
 import io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSettingController;
 import io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistoryController;
 import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
@@ -73,7 +74,8 @@ class PatientLockReadRoutesUnitTest extends CarlosUnitTestBase {
     }
     @AfterEach void closeStatics(){sessions.close();}
     private String execute(Route route)throws Exception{return switch(route){
-        case BILLING->newController(BillingONReviewController.class).getDemographic(request, response);
+        case BILLING->{var lookup=new BillingPatientLookupController(demographics,security);
+            DeclaredRights.check(lookup,"patient",security,request);lookup.patient(request,user,response);yield PageSupport.NONE;}
         case ENROLLMENT->PageRequests.answer(newController(ViewEnrollmentHistoryController.class), "execute", security, request, response);
         case LABEL->PageRequests.answer(newController(ViewDemographicLabelPrintSettingController.class), "execute", security, request, response);
         case TICKLER_FORM->PageRequests.answer(newController(ViewAddTicklerController.class), "execute", security, request, response);};}

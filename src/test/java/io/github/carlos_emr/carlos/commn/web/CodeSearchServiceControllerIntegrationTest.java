@@ -21,9 +21,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -77,13 +79,16 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
     @ValueSource(strings = {"", "securityInfoManager", "unknown"})
     void shouldAnswerBadRequest_whenTheCodingSystemIsMissingOrUnknown(String codingSystem) throws Exception {
         grantAdministration();
-        if (codingSystem != null) {
-            mockRequest.addParameter("codingSystem", codingSystem);
-        }
-        mockRequest.addParameter("term", "fever");
+        try (PageServletFixture pages = PageServletFixture.with(mockSecurityInfoManager, CodeSearchController.class,
+                () -> newController(CodeSearchController.class))) {
+            MockHttpServletRequest request = pages.signedIn("GET", "/CodeSearch");
+            if (codingSystem != null) {
+                request.addParameter("codingSystem", codingSystem);
+            }
+            request.addParameter("term", "fever");
 
-        assertThat(newController(CodeSearchServiceController.class).execute(mockRequest, mockResponse)).isEqualTo("none");
-        assertThat(mockResponse.getStatus()).isEqualTo(400);
+            assertThat(pages.send(request).getStatus()).isEqualTo(400);
+        }
     }
 
     @Test
@@ -91,7 +96,7 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(false);
         mockRequest.addParameter("codingSystem", "icd9");
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(CodeSearchServiceController.class), "execute", mockSecurityInfoManager, mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(newController(CodeSearchController.class), "suggest", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }
@@ -101,9 +106,7 @@ class CodeSearchServiceControllerIntegrationTest extends CarlosWebTestBase {
     }
 
     private JsonNode search(String codingSystem, String term) throws Exception {
-        mockRequest.addParameter("codingSystem", codingSystem);
-        mockRequest.addParameter("term", term);
-        newController(CodeSearchServiceController.class).execute(mockRequest, mockResponse);
+        newController(CodeSearchController.class).suggest(codingSystem, term, mockResponse);
         return new ObjectMapper().readTree(mockResponse.getContentAsString());
     }
 }

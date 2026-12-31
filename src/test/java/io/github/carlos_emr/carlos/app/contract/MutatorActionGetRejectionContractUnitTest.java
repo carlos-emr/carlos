@@ -213,10 +213,8 @@ class MutatorActionGetRejectionContractUnitTest {
                 // is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                 Arguments.of("io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController", "_hrm", "r"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
-                // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoiceController's gate.
+                // POST-only (#7154 F8).
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceController", "_billing", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController", "_billing", "r"),
-                Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController", "_billing", "r"),
                 // Native form engine: JSON routes of an open form. FormRouteController refuses the method.
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormSaveController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.form.engine.web.NativeFormDraftController", "_form", "w"),
@@ -262,7 +260,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.provider.web.ProviderViewController",
                         "_pref", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
+                        "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                         "_demographic", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurementController",
@@ -1403,8 +1401,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.integration.hrm.web.FetchHrmReportsController",
                     // Ontario invoice print routes (#7154 F8), registered in unconditionalMutators().
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceController",
-                    "io.github.carlos_emr.carlos.commn.web.BillingInvoicePrintController",
-                    "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController",
                     "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
@@ -1412,7 +1408,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
-                    "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
+                    "io.github.carlos_emr.carlos.commn.web.DemographicExtensionController",
                     "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetachController",

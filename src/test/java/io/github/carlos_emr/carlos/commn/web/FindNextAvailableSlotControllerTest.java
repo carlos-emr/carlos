@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.commn.web;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.appointment.web.NextAppointmentSearchHelper;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -47,6 +48,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TimeZone;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -62,7 +64,6 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /** Exercises the real shared schedule search through the quick-search JSON action. */
 @Isolated // The shared helper caches DAO references; the ordinal and the time zone are global.
@@ -113,7 +114,7 @@ class FindNextAvailableSlotControllerTest extends CarlosWebTestBase {
         code.setDuration("15");
         when(codes.getByCode('A')).thenReturn(code);
         when(appointments.getByProviderAndDay(any(Date.class), anyString())).thenReturn(List.of());
-        action = newController(FindNextAvailableSlotController.class);
+        action = new FindNextAvailableSlotController();
         addRequestParameter("providerNos", PROVIDER);
     }
 
@@ -137,7 +138,7 @@ class FindNextAvailableSlotControllerTest extends CarlosWebTestBase {
     }
 
     private Map<String, Object> search() throws Exception {
-        executeAction(action);
+        action.find(Objects.requireNonNullElse(mockRequest.getParameter("providerNos"), ""), mockResponse);
         assertThat(mockResponse.getContentType()).startsWith("application/json");
         return new ObjectMapper().readValue(mockResponse.getContentAsString(), new TypeReference<>() { });
     }
@@ -145,7 +146,7 @@ class FindNextAvailableSlotControllerTest extends CarlosWebTestBase {
     @Test
     void shouldRejectSearch_whenAppointmentReadDenied() {
         denyPrivilege("_appointment", "r");
-        assertThatThrownBy(() -> executeAction(action)).isInstanceOf(SecurityException.class)
+        assertThatThrownBy(() -> DeclaredRights.check(action, "find", mockSecurityInfoManager, mockRequest)).isInstanceOf(SecurityException.class)
                 .hasMessageContaining("_appointment");
         verifyNoInteractions(schedules, templates, appointments);
     }
