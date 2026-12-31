@@ -75,8 +75,8 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * requests via the "method" parameter to different handler methods. The main entry
  * point {@link #execute()} delegates to specialized methods based on the requested operation.</p>
  *
- * <p>Security: All operations require _admin.email and _email and maintain
- * audit trails through the LoggedInInfo context.</p>
+ * <p>Security: All operations of the administration page require _admin.email and _email. The chart opens
+ * a sent email with _email alone ({@link #viewEmail()}).</p>
  *
  * @see EmailManager
  * @see EmailComposeManager
@@ -112,8 +112,9 @@ public class ManageEmails2Action extends ActionSupport {
      *
      * This method examines the "method" parameter from the HTTP request and delegates to
      * the corresponding method handler. Supported methods include "fetchEmails" for retrieving
-     * email logs based on search criteria, "setResolved" for resolving a failed email, and
-     * "resendEmail" for preparing a previously sent email for resending.
+     * email logs based on search criteria, "setResolved" for resolving a failed email,
+     * "resendEmail" for preparing a previously sent email for resending, and "viewEmail" for
+     * opening a sent email from the chart.
      *
      * If no method parameter is provided or the method is not recognized, defaults to displaying
      * the email management interface via {@link #showEmailManager()}.
@@ -131,6 +132,8 @@ public class ManageEmails2Action extends ActionSupport {
             return fetchEmails();
         } else if ("resendEmail".equals(mtd)) {
             return resendEmail();
+        } else if ("viewEmail".equals(mtd)) {
+            return viewEmail();
         } else if ("setResolved".equals(mtd)) {
             setResolved();
             return NONE;
@@ -313,6 +316,29 @@ public class ManageEmails2Action extends ActionSupport {
             response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             return NONE;
         }
+        return openSentEmail(loggedInInfo, false);
+    }
+
+    /**
+     * Opens a sent email from its note in the chart.
+     *
+     * <p>The link in the chart is shown to everyone with {@code _email} READ, so this asks for the same. Whoever
+     * also has {@code _email} WRITE can send the email again from here. For anyone else the page only shows it:
+     * nothing is staged for a send, and without a staging key {@code EmailSend2Action} sends nothing.</p>
+     *
+     * @return String Struts2 result name "compose", or as {@link #resendEmail()} for a log that cannot be opened
+     * @throws SecurityException if the user lacks {@code _email} READ privilege or may not open the patient's record
+     */
+    public String viewEmail() {
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.READ, null)) {
+            throw new SecurityException(MISSING_EMAIL_PRIVILEGE_MESSAGE);
+        }
+        return openSentEmail(loggedInInfo, !securityInfoManager.hasPrivilege(
+                loggedInInfo, EMAIL_SECURITY_OBJECT, SecurityInfoManager.WRITE, null));
+    }
+
+    private String openSentEmail(LoggedInInfo loggedInInfo, boolean viewOnly) {
         String emailLogId = request.getParameter("logId");
         if (!StringUtils.isInteger(emailLogId)) {
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -366,7 +392,8 @@ public class ManageEmails2Action extends ActionSupport {
         request.setAttribute("demographicId", demographicNo);
         request.setAttribute("transactionType", TransactionType.DIRECT);
         // The patient may have the first one: the compose page says so and asks before it sends the copy.
-        request.setAttribute("isUnconfirmedEmailCopy", emailLog.getStatus() == EmailStatus.UNCONFIRMED);
+        request.setAttribute("isUnconfirmedEmailCopy", !viewOnly && emailLog.getStatus() == EmailStatus.UNCONFIRMED);
+        request.setAttribute("emailViewOnly", viewOnly);
         request.setAttribute("emailConsentName", emailConsent[0]);
         request.setAttribute("emailConsentStatus", emailConsent[1]);
         request.setAttribute("receiverName", receiverName);
@@ -378,9 +405,11 @@ public class ManageEmails2Action extends ActionSupport {
         request.setAttribute("subjectEmail", emailLog.getSubject());
         request.setAttribute("bodyEmail", emailLog.getBody());
         request.setAttribute("encryptedMessageEmail", emailLog.getEncryptedMessage());
-        boolean proposePassword = EmailComposeManager.clueGivesPasswordAway(emailLog.getPasswordClue());
-        request.setAttribute("emailPDFPassword",
-                proposePassword ? emailComposeManager.createEmailPDFPassword() : emailLog.getPassword());
+        boolean replacePassword = EmailComposeManager.clueGivesPasswordAway(emailLog.getPasswordClue());
+        // A new password is for a new email; it would not open the one that is only looked at.
+        boolean proposePassword = replacePassword && !viewOnly;
+        request.setAttribute("emailPDFPassword", proposePassword ? emailComposeManager.createEmailPDFPassword()
+                : replacePassword ? null : emailLog.getPassword());
         request.setAttribute("emailPDFPasswordClue", proposePassword
                 ? LocaleUtils.getMessage(LocaleUtils.resolveBundleLocale(request), "email.compose.text.passwordClue")
                 : emailLog.getPasswordClue());
@@ -389,6 +418,10 @@ public class ManageEmails2Action extends ActionSupport {
         request.setAttribute("isEmailAttachmentEncrypted", emailLog.getIsAttachmentEncrypted());
         request.setAttribute("emailPatientChartOption", emailLog.getChartDisplayOption().getValue());
         request.setAttribute("emailAdditionalParams", emailLog.getAdditionalParams());
+        if (viewOnly) {
+            request.setAttribute("emailAttachmentList", emailAttachmentList);
+            return "compose";
+        }
         // Stage the resend's attachments under this window's own key, bound to the logged email's
         // patient, exactly as a compose does (#4425). A session-wide list would let a compose or
         // resend in another window replace what this window sends. A failed refresh stages nothing:

@@ -293,4 +293,90 @@ class ManageEmails2ActionResendUnitTest extends CarlosUnitTestBase {
         assertThatThrownBy(() -> resend(new ArrayList<>(), new boolean[1])).isInstanceOf(SecurityException.class);
         verify(emailComposeManager, never()).prepareEmailForResend(any(), anyInt());
     }
+
+    /** Follows the link "View" of an email note in the chart, as a user without the administration of emails. */
+    private String openFromTheChart(boolean mayWriteEmail) throws Exception {
+        java.util.regex.Matcher link = java.util.regex.Pattern.compile("/admin/ManageEmails\\?method=(\\w+)&logId=")
+                .matcher(java.nio.file.Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/casemgmt/ChartNotesAjax.jsp")));
+        assertThat(link.find()).as("the chart links to the sent email").isTrue();
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.email"), anyString(), nullable(String.class))).thenReturn(false);
+        when(securityInfoManager.hasPrivilege(any(), eq("_email"), eq("w"), nullable(String.class))).thenReturn(mayWriteEmail);
+        request.setMethod("GET");
+        request.setParameter("method", link.group(1));
+        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
+            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+            return new ManageEmails2Action().execute();
+        }
+    }
+
+    @Test
+    @DisplayName("should open a sent email from the chart to send it again with the right to write email")
+    void shouldOfferToSendAgain_fromTheChart() throws Exception {
+        prepareResend(true);
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(7)))
+                .thenReturn(Path.of("/FAKE-temp/carlos-temp/FAKE-letter.pdf"));
+
+        assertThat(openFromTheChart(true)).isEqualTo("compose");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getAttribute("emailViewOnly")).isEqualTo(false);
+        assertThat((List<?>) request.getAttribute("emailAttachmentList")).hasSize(1);
+        assertThat(request.getAttribute("emailAttachmentKey")).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should only show a sent email from the chart, without a key to send it, with the right to read email")
+    void shouldOnlyShowTheSentEmail_withoutTheRightToWriteEmail() throws Exception {
+        prepareResend(true);
+        Path pdf = Path.of("/FAKE-temp/carlos-temp/FAKE-letter.pdf");
+        when(documentAttachmentManager.renderDocument(any(), eq(DocumentType.EFORM), eq(7))).thenReturn(pdf);
+        when(emailLog.getSubject()).thenReturn("FAKE-subject");
+        when(emailLog.getPassword()).thenReturn("FAKE-own password");
+        when(emailLog.getPasswordClue()).thenReturn("FAKE-own clue");
+
+        assertThat(openFromTheChart(false)).isEqualTo("compose");
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(request.getAttribute("emailViewOnly")).isEqualTo(true);
+        assertThat(request.getAttribute("subjectEmail")).isEqualTo("FAKE-subject");
+        assertThat(request.getAttribute("emailPDFPassword")).isEqualTo("FAKE-own password");
+        assertThat((List<?>) request.getAttribute("emailAttachmentList")).hasSize(1);
+        assertThat(request.getAttribute("emailAttachmentKey")).isNull();
+        assertThat(java.util.Collections.list(request.getSession().getAttributeNames())).isEmpty();
+    }
+
+    @Test
+    void shouldNotProposeAPassword_whenTheSentEmailIsOnlyViewed() throws Exception {
+        prepareResend(true);
+        when(emailLog.getEmailAttachments()).thenReturn(List.of());
+        when(emailLog.getPassword()).thenReturn("198003041234567890");
+        String clue = "FAKE clue: your date of birth in the format YYYYMMDD followed by your health number";
+        when(emailLog.getPasswordClue()).thenReturn(clue);
+
+        assertThat(openFromTheChart(false)).isEqualTo("compose");
+
+        assertThat(request.getAttribute("emailPDFPassword")).isNull();
+        assertThat(request.getAttribute("emailPDFPasswordClue")).isEqualTo(clue);
+        assertThat(request.getAttribute("emailPasswordProposed")).isEqualTo(false);
+    }
+
+    @Test
+    void shouldRefuseTheChartLink_withoutTheRightToReadEmail() {
+        prepareResend(false);
+
+        assertThatThrownBy(() -> openFromTheChart(true)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_email)");
+        verify(emailComposeManager, never()).prepareEmailForResend(any(), anyInt());
+    }
+
+    @Test
+    void shouldRefuseTheChartLink_whenThePatientIsLocked() {
+        prepareResend(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), eq(10001))).thenReturn(false);
+
+        assertThatThrownBy(() -> openFromTheChart(true)).isInstanceOf(SecurityException.class)
+                .hasMessage("Email patient access denied");
+        org.mockito.Mockito.verifyNoInteractions(documentAttachmentManager);
+    }
 }

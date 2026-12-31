@@ -43,6 +43,7 @@ class EmailComposeSendResultJspIntegrationTest {
     static Path directory;
     private static final String FORM_MESSAGES = "/WEB-INF/jsp/test/emailFormMessages.jsp";
     private static final String CONSENT = "/WEB-INF/jsp/test/emailConsent.jsp";
+    private static final String BUTTONS = "/WEB-INF/jsp/test/emailButtons.jsp";
     private static JspRenderServer server;
 
     @BeforeAll
@@ -61,7 +62,12 @@ class EmailComposeSendResultJspIntegrationTest {
                         <fmt:message key="email.compose.msg.windowClosing" var="emailComposeWindowClosing"/>
                         <div><div>""" + panel + "<script>" + closing + "</script>")
                 .file(PASSWORD_PAGE, HEADER + "<form><div><div>" + passwordNote + "</div></div></form>")
-                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT)
+                .file(BUTTONS, HEADER + """
+                        <fmt:message key="email.compose.btn.close" var="emailComposeClose"/>
+                        <fmt:message key="email.compose.btn.cancel" var="emailComposeCancel"/>
+                        <fmt:message key="email.compose.btn.send" var="emailComposeSend"/>
+                        <form>""" + between(source, "<div class=\"container mt-4\" id=\"form-control-buttons\">", "</form>") + "</form>")
+                .jsp(PAGE, FORM_MESSAGES, PASSWORD_PAGE, CONSENT, BUTTONS)
                 .start();
     }
 
@@ -197,5 +203,14 @@ class EmailComposeSendResultJspIntegrationTest {
         var chosen = server.render(PASSWORD_PAGE, request -> request.setAttribute("emailPasswordProposed", false))
                 .assertOk().document();
         assertThat(chosen.select("#emailPDFPasswordProposed, input[name=emailPasswordProposed]")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should offer Send while composing, and only Close when a sent email is viewed from the chart")
+    void shouldOfferOnlyClose_whenTheEmailIsOnlyViewed() throws Exception {
+        assertThat(server.render(BUTTONS, _ -> { }).assertOk().document().select("button").eachText())
+                .containsExactly("Send", "Cancel");
+        assertThat(server.render(BUTTONS, request -> request.setAttribute("emailViewOnly", true))
+                .assertOk().document().select("button").eachText()).containsExactly("Close");
     }
 }
