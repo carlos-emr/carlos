@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RedirectValidationUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import java.io.IOException;
 import java.util.Objects;
 
@@ -64,21 +65,10 @@ public class RevokeSmartGrantsController extends PageSupport {
 
     @PostMapping("/admin/smart/revokeGrants")
     @RequiresPrivilege(value = SmartPrivileges.SMART_ADMIN, level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RevokeSmartGrantsForm form) throws IOException {
+    public String execute(HttpServletRequest request, HttpServletResponse response,
+            @Valid @ModelAttribute RevokeSmartGrantsForm form) throws IOException {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
-        boolean hasClient = form.getTargetClientId() != null || request.getParameterMap().containsKey("targetClientId");
-        boolean hasProvider = form.getTargetProviderNo() != null || request.getParameterMap().containsKey("targetProviderNo");
-        boolean valid = switch (form.getScope()) {
-            case "provider" -> !hasClient && validTarget(form.getTargetProviderNo(), 16);
-            case "client" -> !hasProvider && validTarget(form.getTargetClientId(), 128);
-            case "all", "oneId" -> !hasClient && !hasProvider;
-            case null, default -> false;
-        };
-        if (!valid) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
         form.setTargetProviderNo(form.getTargetProviderNo() == null ? null : form.getTargetProviderNo().trim());
         form.setTargetClientId(form.getTargetClientId() == null ? null : form.getTargetClientId().trim());
         try {
@@ -99,10 +89,6 @@ public class RevokeSmartGrantsController extends PageSupport {
             return NONE;
         }
         return NONE;
-    }
-
-    private static boolean validTarget(String value, int limit) {
-        return value != null && !value.trim().isBlank() && value.length() <= limit;
     }
 
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",

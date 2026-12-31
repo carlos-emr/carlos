@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -39,7 +41,10 @@ class EctImmCreateImmunizationSetInitControllerUnitTest {
             "NULL|NULL|NULL|You must enter a Set Name;You must enter a Row Number;You must enter a Column number",
             "FAKE set|0|3|Row value must be greater than 0", "' '|3|3|You must enter a Set Name",
             "FAKE set|3|x|You must enter a numeric value for the Columns",
-            "FAKE set|x|-1|You must enter a numeric value for the Rows;Column value must be greater than 0"})
+            "FAKE set|x|-1|You must enter a numeric value for the Rows;Column value must be greater than 0",
+            "FAKE set|' 3'|1.5|You must enter a numeric value for the Rows;You must enter a numeric value for the Columns",
+            "FAKE set|2147483648|-0|You must enter a numeric value for the Rows;Column value must be greater than 0",
+            "FAKE set|' '||You must enter a Row Number;You must enter a Column number"})
     @DisplayName("should show the form again with the reasons")
     void shouldShowFormAgain_whenValueCannotBeUsed(String name, String rows, String columns, String reasons)
             throws Exception {
@@ -47,12 +52,15 @@ class EctImmCreateImmunizationSetInitControllerUnitTest {
 
         assertThat(answer.getStatus()).isEqualTo(200);
         assertThat(answer.getForwardedUrl()).isEqualTo(PAGES + "CreateImmunizationSetInit.jsp");
-        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of(reasons.split(";")));
+        assertThat(((Map<?, ?>) request.getAttribute("fieldErrors")).values()).asString()
+                .isEqualTo(Stream.of(reasons.split(";")).map(List::of).toList().toString());
     }
 
     @Test
     @DisplayName("should go on to the table with the chosen size")
     void shouldGoOn_withUsableValues() throws Exception {
+        assertThat(send(true, "FAKE set", "2147483647", "+1").getForwardedUrl())
+                .isEqualTo(PAGES + "CreateImmunizationSetConfig.jsp");
         MockHttpServletResponse answer = send(true, "FAKE set", "2", "3");
 
         assertThat(answer.getForwardedUrl()).isEqualTo(PAGES + "CreateImmunizationSetConfig.jsp");
@@ -65,7 +73,7 @@ class EctImmCreateImmunizationSetInitControllerUnitTest {
     @DisplayName("should refuse a user without the right before the values are looked at")
     void shouldRefuseUser_beforeValuesAreChecked() throws Exception {
         assertThat(send(false, null, null, null).getStatus()).isEqualTo(403);
-        assertThat(request.getAttribute("actionErrors")).isNull();
+        assertThat(request.getAttribute("fieldErrors")).isNull();
     }
 
     private MockHttpServletResponse send(boolean allowed, String name, String rows, String columns) throws Exception {

@@ -28,38 +28,28 @@
  */
 package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
+import io.github.carlos_emr.carlos.app.mvc.form.WholeNumber;
+
+import jakarta.validation.constraints.NotBlank;
+
 /**
- * The fields of a request to {@link EctImmCreateImmunizationSetInitController}.
+ * The name of a new immunization set and the size of its table.
+ *
+ * <p>The two numbers are texts, because a person who enters none reads a sentence made for that field.</p>
  *
  * @since 2026-12-29
  */
-public class EctImmCreateImmunizationSetInitForm {
+public record EctImmCreateImmunizationSetInitForm(
+        @NotBlank(message = "Error.setName.missing")
+        String setName,
 
-    private String setName;
-    private String numRows;
-    private String numCols;
+        @NotBlank(message = "Error.numRows.missing")
+        @WholeNumber(message = "Error.numRows.non.numeric")
+        @WholeNumber(min = 1, message = "Error.numRows.below.zero")
+        String numRows,
 
-    public String getSetName() {
-        return setName;
-    }
-
-    public void setSetName(String setName) {
-        this.setName = setName;
-    }
-
-    public String getNumRows() {
-        return numRows;
-    }
-
-    public void setNumRows(String numRows) {
-        this.numRows = numRows;
-    }
-
-    public String getNumCols() {
-        return numCols;
-    }
-
-    public void setNumCols(String numCols) {
-        this.numCols = numCols;
-    }
+        @NotBlank(message = "Error.numCols.missing")
+        @WholeNumber(message = "Error.numCols.non.numeric")
+        @WholeNumber(min = 1, message = "Error.numCols.below.zero")
+        String numCols) {
 }

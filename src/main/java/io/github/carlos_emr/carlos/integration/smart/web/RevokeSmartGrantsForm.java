@@ -22,6 +22,8 @@
  */
 package io.github.carlos_emr.carlos.integration.smart.web;
 
+import jakarta.validation.constraints.AssertTrue;
+
 /**
  * The fields of a request to {@link RevokeSmartGrantsController}.
  *
@@ -55,5 +57,21 @@ public class RevokeSmartGrantsForm {
 
     public String getTargetProviderNo() {
         return targetProviderNo;
+    }
+
+    /** Whose access ends is said by the scope and its own target. Any other target makes it doubtful who is meant. */
+    @AssertTrue
+    public boolean isTargetOfScope() {
+        return switch (scope) {
+            case "provider" -> targetClientId == null && names(targetProviderNo, 16);
+            case "client" -> targetProviderNo == null && names(targetClientId, 128);
+            case "all", "oneId" -> targetClientId == null && targetProviderNo == null;
+            case null, default -> false;
+        };
+    }
+
+    private static boolean names(String target, int limit) {
+        // As the handler passes it on: trim() also takes off control characters.
+        return target != null && !target.trim().isBlank() && target.length() <= limit;
     }
 }

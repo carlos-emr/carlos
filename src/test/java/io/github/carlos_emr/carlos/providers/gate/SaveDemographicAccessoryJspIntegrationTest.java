@@ -144,6 +144,13 @@ class SaveDemographicAccessoryJspIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {SAVE, CONTROL})
+    void shouldKeepPatientCheck_beforeTellingThatTheFormIsIncomplete(String address) throws Exception {
+        assertThat(send(post(address, "43")).status()).isEqualTo(403);
+        verifyNoInteractions(accessories);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {SAVE, CONTROL})
     void shouldCreateOnceAndReturnFields_whenAnAlertIsIntentionallyEmpty(String address) throws Exception {
         var result = send(complete(address, "42"));
         assertThat(result.status()).isEqualTo(200);

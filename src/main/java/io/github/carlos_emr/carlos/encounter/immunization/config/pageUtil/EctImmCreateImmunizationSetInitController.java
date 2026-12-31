@@ -29,6 +29,7 @@
 package io.github.carlos_emr.carlos.encounter.immunization.config.pageUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 
 import io.github.carlos_emr.carlos.app.mvc.Outcome;
 import io.github.carlos_emr.carlos.app.mvc.PageController;
@@ -47,58 +48,21 @@ public class EctImmCreateImmunizationSetInitController extends PageSupport {
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
     @Outcome(view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetConfig.jsp")
     @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/encounter/immunization/config/CreateImmunizationSetInit.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute EctImmCreateImmunizationSetInitForm form, BindingResult problems,
-            PageMessages messages) {
+    public String execute(HttpServletRequest request, @Valid @ModelAttribute EctImmCreateImmunizationSetInitForm form,
+            BindingResult problems, PageMessages messages) {
         if (problems.hasErrors()) {
             messages.addErrors(problems);
             return INPUT;
         }
-        validate(form, messages);
-        if (messages.hasErrors()) {
-            return INPUT;
-        }
 
-        if (form.getNumCols() != null) form.setNumCols(form.getNumCols().trim());
-        if (form.getNumRows() != null) form.setNumRows(form.getNumRows().trim());
+        messages.addNoteText("cols: " + form.numCols());
+        messages.addNoteText("rows: " + form.numRows());
+        messages.addNoteText("name: " + form.setName());
 
-        messages.addNoteText("cols: " + form.getNumCols());
-        messages.addNoteText("rows: " + form.getNumRows());
-        messages.addNoteText("name: " + form.getSetName());
-
-        request.setAttribute("cols", form.getNumCols());
-        request.setAttribute("rows", form.getNumRows());
-        request.setAttribute("name", form.getSetName());
+        request.setAttribute("cols", form.numCols());
+        request.setAttribute("rows", form.numRows());
+        request.setAttribute("name", form.setName());
 
         return SUCCESS;
-    }
-
-    private void validate(EctImmCreateImmunizationSetInitForm form, PageMessages messages) {
-        if (form.getSetName() == null || form.getSetName().trim().isEmpty()) {
-            messages.addError("Error.setName.missing");
-        }
-        if (form.getNumRows() == null || form.getNumRows().trim().isEmpty()) {
-            messages.addError("Error.numRows.missing");
-        } else {
-            try {
-                int rows = Integer.parseInt(form.getNumRows());
-                if (rows <= 0) {
-                    messages.addError("Error.numRows.below.zero");
-                }
-            } catch (NumberFormatException e) {
-                messages.addError("Error.numRows.non.numeric");
-            }
-        }
-        if (form.getNumCols() == null || form.getNumCols().trim().isEmpty()) {
-            messages.addError("Error.numCols.missing");
-        } else {
-            try {
-                int cols = Integer.parseInt(form.getNumCols());
-                if (cols <= 0) {
-                    messages.addError("Error.numCols.below.zero");
-                }
-            } catch (NumberFormatException e) {
-                messages.addError("Error.numCols.non.numeric");
-            }
-        }
     }
 }

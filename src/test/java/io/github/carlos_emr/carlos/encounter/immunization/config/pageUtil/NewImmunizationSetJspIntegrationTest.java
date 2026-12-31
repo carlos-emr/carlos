@@ -72,6 +72,7 @@ class NewImmunizationSetJspIntegrationTest {
 
         assertThat(reasons(page)).containsExactly("You must enter a Set Name", "You must enter a Row Number",
                 "You must enter a Column number");
+        assertThat(page.select(".action-errors ul")).hasSize(1);
         assertThat(page.select("form input[type=text]").eachAttr("name")).containsExactly("setName", "numRows", "numCols");
     }
 

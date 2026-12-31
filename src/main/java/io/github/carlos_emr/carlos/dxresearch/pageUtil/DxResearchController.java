@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -59,9 +60,9 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.validation.BindingResult;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 /** The disease registry of a patient: adds diagnoses, resolves or deletes them, and corrects when they began. */
@@ -69,6 +70,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class DxResearchController {
 
     private static final String PAGE = "oscarResearch/oscarDxResearch/dxResearch";
+    private static final String REDIRECT = "redirect:";
 
     /** Refuses a day the calendar does not have, where a lenient parser takes a day of the next month. */
     private static final DateTimeFormatter CALENDAR_DAY = DateTimeFormatter.ofPattern("uuuu-M-d", Locale.ROOT)
@@ -90,33 +92,33 @@ public class DxResearchController {
     /** Adds the clicked, checked or typed diagnoses and returns to the patient’s registry. */
     @PostMapping(path = "/oscarResearch/oscarDxResearch/dxResearch", params = "!forwardTo")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String add(HttpServletRequest request, LoggedInInfo user, @ModelAttribute DxResearchForm form, Model model,
-            PageMessages messages) {
+    public String add(HttpServletRequest request, LoggedInInfo user, @Valid @ModelAttribute DxResearchForm form,
+            BindingResult problems, Model model, PageMessages messages) {
         String patient = patientToAddTo(form.demographicNo(), user);
+        refuseIfMalformed(problems);
         addAll(request, user, patient, form.diagnoses(), messages);
         if (messages.hasErrors()) {
             model.addAttribute("quickList", form.quickList());
             return pageWithMessages(request, user, patient, form.providerNo());
         }
-        return "redirect:" + registry(patient, form.providerNo());
+        return REDIRECT + registry(patient, form.providerNo());
     }
 
     /**
      * Adds the diagnoses that were ticked in the quick code list of the Ontario billing review. The script of that page
      * puts the answer in the place of the list.
-     *
-     * @param ticked for each diagnosis its coding system, a comma and its code
      */
     @PostMapping("/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList")
     @RequiresPrivilege(value = "_dxresearch", level = SecurityInfoManager.WRITE)
-    public String addFromQuickCodeList(HttpServletRequest request, LoggedInInfo user, @RequestParam String demographicNo,
-            @RequestParam("xml_research") List<String> ticked, PageMessages messages) {
-        String patient = patientToAddTo(demographicNo, user);
-        addAll(request, user, patient, CodedDiagnosis.checked(ticked), messages);
+    public String addFromQuickCodeList(HttpServletRequest request, LoggedInInfo user,
+            @Valid @ModelAttribute DxResearchQuickCodeListForm form, BindingResult problems, PageMessages messages) {
+        String patient = patientToAddTo(form.demographicNo(), user);
+        refuseIfMalformed(problems);
+        addAll(request, user, patient, form.getDiagnoses(), messages);
         if (messages.hasErrors()) {
             return pageWithMessages(request, user, patient, user.getLoggedInProviderNo());
         }
-        return "redirect:" + LocalAddress.of("/oscarResearch/oscarDxResearch/ViewQuickCodeList").with("demographicNo", patient);
+        return REDIRECT + LocalAddress.of("/oscarResearch/oscarDxResearch/ViewQuickCodeList").with("demographicNo", patient);
     }
 
     /** Resolves or deletes a diagnosis (status {@code C} or {@code D}), or corrects the day on which it began. */
@@ -152,7 +154,7 @@ public class DxResearchController {
         diagnosis.setUpdateDate(new Date());
         dxresearchDAO.merge(diagnosis);
         log(request, user, LogConst.UPDATE, diagnosis);
-        return "redirect:" + registry(patient, form.providerNo());
+        return REDIRECT + registry(patient, form.providerNo());
     }
 
     private String patientToAddTo(String demographicNo, LoggedInInfo user) {
@@ -163,6 +165,13 @@ public class DxResearchController {
         PatientRecordAccess.require(securityInfoManager, user, patient, "_dxresearch", SecurityInfoManager.WRITE);
         PatientRecordAccess.require(securityInfoManager, user, patient, "_demographic", SecurityInfoManager.READ);
         return patient;
+    }
+
+    /** No page sends a malformed pair. It is refused after the question whether the user may see this patient. */
+    private static void refuseIfMalformed(BindingResult problems) {
+        if (problems.hasErrors()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
     }
 
     private void addAll(HttpServletRequest request, LoggedInInfo user, String patient,
@@ -220,7 +229,7 @@ public class DxResearchController {
         }
         try {
             return LocalDate.parse(day, CALENDAR_DAY);
-        } catch (DateTimeParseException noSuchDay) {
+        } catch (DateTimeParseException _) {
             return null;
         }
     }
