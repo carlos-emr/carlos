@@ -250,7 +250,6 @@ jobs:
         with:
           ref: ${{ inputs.ref != '' && inputs.ref || github.sha }}
           persist-credentials: false
-          fetch-depth: 0
 
       - name: Start dev container (Maven cache restore-only)
         uses: ./.github/actions/dev-container
@@ -420,13 +419,31 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  measured-coverage:
+    name: Review changed Java counters
+    needs: tests-h2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: java-coverage-${{ github.run_id }}-${{ github.run_attempt }}
+          path: metrics
       - name: Report the measured Java coverage records for review
         env:
           MEASURED_COMMIT: dbe18bceafea05d2b4e77bdd52fa92de6524d34f
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD:src/main/java)" = "$(git rev-parse "$MEASURED_COMMIT:src/main/java")"
-          PYTHONPATH=scripts/coverage "$RUNNER_TEMP/h2-report-venv/bin/python" - <<'PY'
+          python3 -m venv "$RUNNER_TEMP/report-venv"
+          "$RUNNER_TEMP/report-venv/bin/python" -m pip install --require-hashes -r scripts/ci/requirements.txt
+          PYTHONPATH=scripts/coverage "$RUNNER_TEMP/report-venv/bin/python" - <<'PY'
           import json, os, shutil, tempfile
           from pathlib import Path
           from coverage_policy import measure_from_jacoco
@@ -438,18 +455,19 @@ jobs:
           ]
           with tempfile.TemporaryDirectory() as tmp:
               root = shutil.copytree("scripts/coverage", Path(tmp) / "coverage")
+              report, = Path("metrics").rglob("site/jacoco/jacoco.xml")
               measure_from_jacoco(root / "release-coverage-floors.json",
-                                  Path("target/site/jacoco/jacoco.xml"), sources,
+                                  report, sources,
                                   "JDK 25 H2 on GitHub Actions run " + os.environ["GITHUB_RUN_ID"],
                                   head=os.environ["MEASURED_COMMIT"])
               hashes = set()
               for source in sources:
                   record = json.loads((root / "floors" / (source + ".json")).read_text())
                   hashes.add(record["evidenceSha256"])
-                  print("Measured floor " + json.dumps(record))
+                  print("Measured floor " + json.dumps((root / "floors" / (source + ".json")).read_text()))
               for digest in sorted(hashes):
-                  evidence = json.loads((root / "evidence" / (digest + ".json")).read_text())
-                  print("Measured evidence " + json.dumps(evidence))
+                  evidence = (root / "evidence" / (digest + ".json")).read_text()
+                  print("Measured evidence " + digest + " " + json.dumps(evidence))
           PY
 
   tests:
