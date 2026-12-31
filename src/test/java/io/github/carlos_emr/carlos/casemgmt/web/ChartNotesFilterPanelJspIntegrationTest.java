@@ -117,7 +117,6 @@ class ChartNotesFilterPanelJspIntegrationTest {
     private static Document render(String language) throws Exception {
         return server.request(CHART_NOTES)
                 .header("Accept-Language", language)
-                .parameter("method", "edit")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .render(ChartNotesFilterPanelJspIntegrationTest::openChart)

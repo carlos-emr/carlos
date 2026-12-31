@@ -164,7 +164,7 @@ public final class FormSubmissionGuard {
         /** One patient-bound encounter measurement group. */
         ENCOUNTER_MEASUREMENTS,
         /**
-         * {@code CaseManagementEntry?method=saveAndExit}: Sign &amp; Save, Verify &amp; Sign and Bill in the
+         * {@code CaseManagementEntrySaveAndExit}: Sign &amp; Save, Verify &amp; Sign and Bill in the
          * chart, and Save and Exit in the classic note editor, bound to the patient.
          */
         CHART_NOTE_EXIT,

@@ -72,6 +72,7 @@ import java.text.SimpleDateFormat;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 @Transactional
@@ -747,7 +748,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
 
     @Override
     @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
-    public CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId, boolean renameInCpp) {
+    public CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId) {
         Integer patient = shown.getDemographic_no();
         CaseManagementIssue stored = lockShownIssue(shown);
         Issue replacement = issueDAO.getIssue(newIssueId);
@@ -759,9 +760,9 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         Issue replaced = stored.getIssue();
         stored.setIssue(replacement);
         stored.setIssue_id(newIssueId);
-        if (renameInCpp) stored.setType(replacement.getType());
+        stored.setType(replacement.getType());
         caseManagementIssueDAO.saveIssue(stored);
-        if (renameInCpp && replaced.getDescription() != null) {
+        if (replaced.getDescription() != null) {
             changeIssueInCPP(patient.toString(), replaced.getDescription(), replacement.getDescription());
         }
         return stored;
@@ -2221,6 +2222,10 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
         } else {
             throw new SecurityException("Select a program before saving a note");
         }
+        // The rows stay locked until the note is stored, so nobody gives one of them another diagnosis meanwhile. In the order
+        // of their ids: two saves then never wait for each other.
+        Set<Long> deleted = submittedIssues.stream().map(CaseManagementIssue::getId).filter(id -> id != null && id > 0)
+                .distinct().sorted().filter(id -> caseManagementIssueDAO.findForUpdate(id) == null).collect(Collectors.toSet());
         Map<CaseManagementIssue, CaseManagementIssue> copies = new IdentityHashMap<>();
         List<CaseManagementIssue> issues = new ArrayList<>();
         for (CaseManagementIssue source : submittedIssues) {
@@ -2228,7 +2233,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
                 throw new SecurityException("Issue belongs to a different demographic");
             }
             boolean stored = source.getId() != null && source.getId() > 0;
-            if (stored && caseManagementIssueDAO.findById(source.getId()) == null
+            if (stored && deleted.contains(source.getId())
                     && submitted.getIssues().stream().noneMatch(selected -> selected == source)) {
                 // Another clinician has deleted it since the editor listed it. That must not keep the text from being saved.
                 // A selected one is a conflict: the note must not lose it without a word.

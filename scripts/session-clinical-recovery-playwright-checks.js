@@ -18,6 +18,7 @@ const {newOwnedMarker,createOwnedPatient,removeOwnedPatient,eformRows}=require('
 const {reserveInstanceIds}=require('./eform-deployed-page-exclusion-playwright-checks');
 const {multipartFields}=require('./lib/get-reject-probe');
 const {readPatientState}=require('./echart-two-patient-isolation-playwright-checks');
+const { isNotePost, noteOperation } = require('./lib/chart-note-addresses');
 const NOTE='#caseManagementEntryForm textarea[name="caseNote_note"]',STATUS='[id="autosaveTime"][data-autosave-state]',q=h.sqlString;
 // Since #7232 the eForm toolbar carries prose (a spaced value) in "carlos-eform-prose" and leaves
 // "carlos-eform-prose:<nonce>:<n>" in the author-named field. Resolve only this submission's reference.
@@ -164,7 +165,7 @@ async function workflow(s){
         const request=response.request(),url=new URL(request.url());
         if(request.method()==='POST'&&url.pathname.includes('CaseManagementEntry')){
           const data=new URLSearchParams(request.postData()||'');
-          console.log('  EVIDENCE native note response '+JSON.stringify({method:data.get('method'),status:response.status(),durableDraftLiteral:data.get('note')?.includes(draft)||false}));
+          console.log('  EVIDENCE native note response '+JSON.stringify({operation:noteOperation(url.href),status:response.status(),durableDraftLiteral:data.get('note')?.includes(draft)||false}));
         }
       });
       chart=await openChart(original.context,original.master,s.recorder,20000);await waitForNavbars(chart,20000);
@@ -181,8 +182,7 @@ async function workflow(s){
       chart=await openChart(original.context,original.master,s.recorder,20000);await waitForNavbars(chart,20000);
       await chart.waitForLoadState('networkidle');
       await chart.waitForFunction(()=>typeof issueUpdatesPending==='number'&&issueUpdatesPending===0&&!noteSwitchSavePending&&!issueRefreshPending);
-      const response=chart.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-        &&new URLSearchParams(r.request().postData()||'').get('method')==='autosave'&&new URLSearchParams(r.request().postData()||'').get('note')?.includes(draft),{timeout:60000});response.catch(()=>{});
+      const response=chart.waitForResponse(r=>isNotePost(r.request(), 'saveDraft')&&new URLSearchParams(r.request().postData()||'').get('note')?.includes(draft),{timeout:60000});response.catch(()=>{});
       await note(chart).click();await note(chart).press('Control+End');await note(chart).pressSequentially(' '+draft,{delay:10});
       h.assert((await response).status()===200,'Baseline draft autosave failed');
       await expectValue(sql,`SELECT CONCAT(COUNT(*),'/',SUM(LOCATE(${q(draft)},note)>0)) FROM casemgmt_tmpsave WHERE demographic_no=${patient} AND provider_no=${q(writer.providerNo)}`,'1/1','Draft was not durably autosaved');
@@ -214,7 +214,7 @@ async function workflow(s){
         if(url.pathname.endsWith('/status/SessionHeartbeat'))return {kind:'heartbeat',write:false};
         if(request.method()!=='POST')return null;const type=request.headers()['content-type']||'';
         const data=/multipart\/form-data/i.test(type)?new URLSearchParams(multipartFields(request.postDataBuffer(),type)):new URLSearchParams(request.postData()||'');
-        if(url.pathname.endsWith('/CaseManagementEntry')&&data.get('method')==='autosave'){
+        if(isNotePost(request,'saveDraft')){
           h.assert(data.get('demographicNo')===patient&&request.frame().page()===chart,'Owned autosave names another patient/editor');return {kind:'note',write:true};}
         if(eformFieldValue(data,field)===formPending){
           h.assert(url.pathname.endsWith('/eform/addEForm'),'Pending eForm used an unrecognized native save route');

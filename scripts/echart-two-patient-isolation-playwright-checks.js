@@ -62,6 +62,7 @@ const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
 const print = require('./lib/gap-clinical-print');
 const { squash } = require('./lib/export-content-helpers');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const A_WEIGHT = '61.2';
@@ -290,9 +291,7 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
   const previousId = await chart.locator('#caseManagementEntryForm [name="noteId"]').inputValue();
   await chart.locator('#saveImg').first().click({trial: true, timeout: TIMEOUT});
   const [saved, activated] = await Promise.all([
-    chart.waitForResponse(response => response.request().method() === 'POST'
-      && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-      && new URLSearchParams(response.request().postData() || '').get('method') === 'save', {timeout: TIMEOUT}),
+    chart.waitForResponse(response => isNotePost(response.request(), 'save'), {timeout: TIMEOUT}),
     // The native Save cancels any in-flight autosave. Activate its actual control in
     // the same browser turn that observes the editor idle so no timer can start between them.
     chart.waitForFunction(() => {
@@ -335,7 +334,7 @@ async function saveCurrentChartNote(chart, sql, patient, noteText) {
 // Use the same chart scope as the application when observing the browser's native request.
 function noteLockEndpoint(baseUrl, chartContext) {
   const query = chartContext ? '?chartContext=' + encodeURIComponent(chartContext) : '';
-  return h.appUrl(baseUrl, '/CaseManagementEntry' + query);
+  return h.appUrl(baseUrl, noteAddress('releaseNoteLock') + query);
 }
 
 // Enter through the actual clinician controller with the editor's authenticated cookies.
@@ -364,7 +363,7 @@ async function enterChartInSession(chart, baseUrl, patient, entryProvider, ownNa
 // and routing a pagehide beacon may cancel its delivery. Observe its native arguments in place.
 function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}) {
   const owned = new WeakSet();
-  const identity = [['method', 'releaseNoteLock'], ['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]];
+  const identity = [['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]];
   window.Blob = new Proxy(window.Blob, {
     construct(target, args, newTarget) {
       const blob = Reflect.construct(target, args, newTarget);
@@ -394,9 +393,8 @@ function observeNoteLockBeacon({endpoint, receiptKey, patient, noteId, provider}
 
 function isOwnedLockRelease(request, patient, noteId, provider) {
   const data = new URLSearchParams(request.postData() || '');
-  return request.method() === 'POST' && request.resourceType() === 'ping'
-    && new URL(request.url()).pathname.endsWith('/CaseManagementEntry')
-    && [['method', 'releaseNoteLock'], ['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]]
+  return isNotePost(request, 'releaseNoteLock') && request.resourceType() === 'ping'
+    && [['demographicNo', patient], ['noteId', noteId], ['providerNo', provider]]
       .every(([name, value]) => data.getAll(name).length === 1 && data.get(name) === String(value));
 }
 

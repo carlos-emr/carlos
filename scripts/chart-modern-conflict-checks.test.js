@@ -77,7 +77,7 @@ test('a lock changed after observation fails its conditional removal and is neve
 });
 
 function conflictFixture() {
-  const recorder = h.createRecorder(); const url = 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned';
+  const recorder = h.createRecorder(); const url = 'https://127.0.0.1/carlos/CaseManagementEntrySave?chartContext=owned';
   const http = { url, method: 'POST', status: 409 };
   const resource = { location: { url }, text: 'Failed to load resource: the server responded with a status of 409 ()' };
   recorder.badResponses.push(http); recorder.consoleIssues.push(resource);

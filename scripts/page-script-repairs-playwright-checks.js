@@ -43,13 +43,13 @@ const { masterRecordLink } = require('./lib/master-record-link');
 const { pdfText, requirePoppler } = require('./lib/stored-pdf-documents');
 const { waitForNotePreview } = require('./lib/note-browser-preview');
 const { watchChartPrintDownload } = require('./lib/chart-print-download');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const PREFERENCE = 'edoc_browser_in_document_report';
 const CRON = '0 15,45 3 * * *';
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 /**
  * The install's document store. DOCUMENT_DIR names it; RX_FAX_DOCUMENT_DIR, which the

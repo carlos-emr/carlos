@@ -27,8 +27,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { withDataset } = require('./lib/dataset-double');
+const { noteAddress } = require('./lib/chart-note-addresses');
 
 const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
+const SAVE_DRAFT = noteAddress('saveDraft');
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
 const resourceSource = fs.readFileSync(path.join(__dirname, '../src/main/resources/oscarResources_en.properties'), 'utf8');
 const recoveryMessage = /^encounter\.draftSaveConflict\.msg=(.*)$/m.exec(resourceSource)[1];
@@ -43,7 +45,7 @@ function statusElement() {
 }
 
 const ack = overrides => ({ status: 200, responseText: '',
-  responseURL: 'https://clinic.example/CaseManagementEntry?chartContext=valid', ...overrides });
+  responseURL: 'https://clinic.example/CaseManagementEntrySaveDraft?chartContext=valid', ...overrides });
 function unexpectedAcks(requestUrl) {
   const otherOrigin = new URL(requestUrl); otherOrigin.hostname = 'other.example';
   const changedQuery = new URL(requestUrl); changedQuery.searchParams.set('unexpected', 'changed');
@@ -70,7 +72,7 @@ function modern() {
     caseNote: 'editor', noteEditRequest: 0, demographicNo: '101', case_program_id: '11', measurementDraftPending: null,
     document: { getElementById: id => elements[id], forms: { caseManagementEntryForm: { noteId: { value: '0' } } } },
     $: id => elements[id], $F: id => elements[id].value,
-    chartActionUrl: () => '/CaseManagementEntry?chartContext=valid',
+    noteAddress, chartActionUrl: () => `${SAVE_DRAFT}?chartContext=valid`, noteActionUrl: () => `${SAVE_DRAFT}?chartContext=valid`,
     sanitizeElementByPattern() {}, CONTROL_CHAR_PATTERN_2: /x/,
     origCaseNote: 'saved', origObservationDate: 'today',
     URL, window: { location: { href: 'https://clinic.example/CaseManagementEntry' } },
@@ -685,7 +687,7 @@ for (const outcome of ['success', 'lock conflict', 'network failure']) {
   });
 }
 
-for (const [description, response] of unexpectedAcks('https://clinic.example/CaseManagementEntry?chartContext=valid')) {
+for (const [description, response] of unexpectedAcks('https://clinic.example/CaseManagementEntrySaveDraft?chartContext=valid')) {
   test(`modern HTTP200 ${description} is a visible failure, never a saved draft or a false retry baseline`, () => {
     const h = modern(); h.context.origCaseNote = '';
     h.context.backup();
@@ -719,7 +721,7 @@ function legacy() {
   const listeners = {};
   class FakeXhr {
     constructor() { this.readyState = 0; this.status = 0; this.responseText = '';
-      this.responseURL = 'https://clinic.example/carlos/CaseManagementEntry'; requests.push(this); }
+      this.responseURL = 'https://clinic.example/carlos/CaseManagementEntrySaveDraft'; requests.push(this); }
     open() {}
     setRequestHeader() {}
     send(body) { this.body = body; }
@@ -777,7 +779,7 @@ for (const lockPending of ['true', 'false']) {
     h.context.document.caseManagementEntryForm = form;
     h.context.window.opener = { location: { reload() {} } };
     const init = legacySource.indexOf('        function init()');
-    vm.runInContext(legacySource.slice(init, legacySource.indexOf('        function restore()', init)), h.context);
+    vm.runInContext(legacySource.slice(init, legacySource.indexOf('</script>', init)), h.context);
     h.context.init();
 
     h.timers.at(-1)();
@@ -921,7 +923,7 @@ test('legacy timeout retries its latest complete text once and ignores late call
   assert.equal(h.timers.length, 2, 'the acknowledged retry schedules one next backup');
 });
 
-for (const [description, response] of unexpectedAcks('https://clinic.example/carlos/CaseManagementEntry')) {
+for (const [description, response] of unexpectedAcks('https://clinic.example/carlos/CaseManagementEntrySaveDraft')) {
   test(`legacy HTTP200 ${description} leaves the editor intact and reports failure until a genuine retry succeeds`, () => {
     const h = legacy(); h.context.autoSave();
     Object.assign(h.requests[0], response); h.requests[0].finish(200);
@@ -951,7 +953,7 @@ function editorAfterLostLock(kind, accepted) {
   const alerts = [];
   let switchAttempts = 0;
   const form = h.context.document.forms.caseManagementEntryForm;
-  Object.assign(form, {noteId: {value: '515'}, note_edit: {}, newNoteIdx: {}, method: {},
+  Object.assign(form, {noteId: {value: '515'}, note_edit: {}, newNoteIdx: {},
     ajax: {}, chain: {}, includeIssue: {}});
   h.context.lostNoteLock = true;
   h.editor.parentNode = {id: 'nOld'};
@@ -1059,7 +1061,7 @@ for (const outcome of ['refused', 'deferred', 'failed', 'no replacement', 'activ
     const h = modern();
     const forms = h.context.document.forms;
     const previous = forms.caseManagementEntryForm;
-    Object.assign(previous, {method: {}, note_edit: {}, ajax: {}, chain: {}, cloneNode() { return {...this}; }});
+    Object.assign(previous, {note_edit: {}, ajax: {}, chain: {}, cloneNode() { return {...this}; }});
     forms.caseManagementViewForm = {method: {}, resetFilter: {}, elements: []};
     h.elements.notCPP = {update() {
       if (outcome === 'activated') forms.caseManagementEntryForm = {noteId: {value: '0'}};
@@ -1084,7 +1086,8 @@ for (const outcome of ['refused', 'deferred', 'failed', 'no replacement', 'activ
 }
 
 // The open editor's keep-alive for its note lock (NoteLockLease, issue #3423).
-const renewals = h => h.requests.filter(request => String(request.options.postBody).startsWith('method=renewNoteLock'));
+const renewals = h => h.requests.filter(request => request.url.startsWith(RENEWAL));
+const RENEWAL = '/CaseManagementEntryRenewNoteLock';
 /** Let the editor believe its last report was sent long enough ago for the next to be due. */
 const untilDue = h => { h.context.noteLockRenewedAt -= h.context.NOTE_LOCK_RENEWAL_MS; };
 /** One tick of the keep-alive's own timer. */
@@ -1098,6 +1101,7 @@ function editorWithHeartbeat() {
   const h = modern();
   h.heartbeats = [];
   h.context.ctx = '/carlos';
+  h.context.chartActionUrl = path => `${path}&chartContext=valid`;
   h.context.fetch = (url, options) => new Promise((resolve, reject) => h.heartbeats.push({ url, options, resolve, reject }));
   return h;
 }
@@ -1127,8 +1131,8 @@ test('an open editor reports that it still holds its note, as a background reque
   assert.equal(renewals(h).length, 1);
   const sent = renewals(h)[0];
   assert.equal(sent.options.method, 'post');
-  assert.equal(sent.options.postBody, 'method=renewNoteLock&demographicNo=101&noteId=0');
-  assert.equal(sent.url, '/CaseManagementEntry?chartContext=valid');
+  assert.equal(sent.options.postBody, 'demographicNo=101&noteId=0');
+  assert.equal(sent.url, `${RENEWAL}?autoRefresh=true&chartContext=valid`);
 
   tick(h); tick(h);
   assert.equal(h.heartbeats.length, 1, 'the next report waits until it is due');
@@ -1187,7 +1191,7 @@ test('the keep-alive names the saved note it holds and treats an unsaved note as
     const h = editorWithHeartbeat();
     h.context.document.forms.caseManagementEntryForm.noteId.value = field;
     await report(h);
-    assert.equal(renewals(h)[0].options.postBody, `method=renewNoteLock&demographicNo=101&noteId=${sent}`);
+    assert.equal(renewals(h)[0].options.postBody, `demographicNo=101&noteId=${sent}`);
   }
 });
 
@@ -1196,8 +1200,8 @@ test('the keep-alive is sent with the chart context and the background-request m
   const h = editorWithHeartbeat(); const asked = [];
   h.context.chartActionUrl = path => { asked.push(path); return path + '&chartContext=valid'; };
   await report(h);
-  assert.deepEqual(asked, ['/CaseManagementEntry?autoRefresh=true']);
-  assert.equal(renewals(h)[0].url, '/CaseManagementEntry?autoRefresh=true&chartContext=valid');
+  assert.deepEqual(asked, [`${RENEWAL}?autoRefresh=true`]);
+  assert.equal(renewals(h)[0].url, `${RENEWAL}?autoRefresh=true&chartContext=valid`);
 });
 
 // The answer is not shown. A lost lock is reported by the next save or draft save, which is refused.
@@ -1222,7 +1226,7 @@ test('the keep-alive reports the note the editor holds when the heartbeat answer
   h.context.document.forms.caseManagementEntryForm.noteId.value = '600';
   h.heartbeats[0].resolve(signedIn);
   await settled();
-  assert.equal(renewals(h)[0].options.postBody, 'method=renewNoteLock&demographicNo=101&noteId=600');
+  assert.equal(renewals(h)[0].options.postBody, 'demographicNo=101&noteId=600');
 });
 
 test('no report follows a heartbeat answer that finds the editor closed or its note lost', async () => {

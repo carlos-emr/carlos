@@ -222,7 +222,7 @@
 
         %>
         <c:forEach var="entry" items="${param}">
-            <c:if test="${entry.key != 'method' and entry.key != 'fullChart'}">
+            <c:if test="${entry.key != 'fullChart'}">
                 <meta name="chart-param" data-key="${carlos:forHtmlAttribute(entry.key)}" content="${carlos:forHtmlAttribute(entry.value)}">
             </c:if>
         </c:forEach>
@@ -284,7 +284,7 @@
         <fmt:message key="encounter.cppSaveError.msg" var="cppSaveErrorText"/>
         <fmt:message key="encounter.chartLoadError.msg" var="chartLoadErrorText"/>
         <fmt:message key="encounter.issueSidebarRefreshError.msg" var="issueSidebarRefreshErrorText"/>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-LBeoVdmYK0u4x6qdlHhuiplPEkNCnaJyX+bE4lbosYsfAmarlkrrJ4S6r1hGuHvO"
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterLayout.js?v=${carlos:forUriComponent(carlos:assetVersion())}" integrity="sha384-rD8R9kAIom/Xlm/3QIYvnmkGvFzt+IaXOLA9vRacSkAOpdAW9pVdjcRW2txRaNKP"
                 data-context-path="${carlos:forHtmlAttribute(ctx)}"
                 data-demographic="${carlos:forHtmlAttribute(demographicNo)}"
                 data-provider="${carlos:forHtmlAttribute(providerNo)}"
@@ -364,7 +364,7 @@
                 data-resolved-issues-display="${carlos:forHtmlAttribute(cppPreferences.resolvedIssuesDisplay)}"
                 data-episodes-display="${carlos:forHtmlAttribute(cppPreferences.episodesDisplay)}"></script>
         <script src="${carlos:forHtmlAttribute(ctx)}/js/encounterControls.js" integrity="sha384-VVF76ugPVnyytVPx8AJDJzlK/z4pw2N8NL9bP0psaXzJlIm0T4zCC5Se34M6UHZa"></script>
-        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-9VAUjSDo7hHODvayCyb3a7FXrfMmoBACNQzhMOyDhsgT19x7yOlSvwuuatXRGtbH"></script>
+        <script src="${carlos:forHtmlAttribute(ctx)}/js/chartNotes.js" integrity="sha384-8zZgkO/s8KcrWJdrakMPdY9A/Z5anXt591k7vArAqwz/cd7wrF5bmU+rbbtDh2oY"></script>
         <% if (chartSpaceNotesOnly) { %>
         <style>
             .chartspace-notes #header, .chartspace-notes #leftNavBar, .chartspace-notes #rightNavBar,
@@ -398,7 +398,7 @@
                 newCaseManagementView.jsp supplies the CPP summary boxes and the empty #notCPP
                 container. The clinical notes panel (ChartNotes.jsp) is deliberately NOT included
                 here: the DOM-ready handler above calls viewFullChart(false), which POSTs to
-                CaseManagementEntry (method=edit, chain=list) and renders ChartNotes.jsp into
+                CaseManagementEntry (chain=list) and renders ChartNotes.jsp into
                 #notCPP with the state only that path prepares (entry form bean, restored draft,
                 note lock, filter lists). Filter and save reloads replace #notCPP the same way.
                 A second, server-side include of ChartNotes.jsp outside #notCPP once lived here;

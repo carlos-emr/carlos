@@ -11,6 +11,7 @@ const path = require('node:path');
 const h = require('./playwright-harness');
 const { pdfText } = require('./stored-pdf-documents');
 const { watchChartPrintDownload } = require('./chart-print-download');
+const { noteAddress } = require('./chart-note-addresses');
 
 const FLAG_ICONS = {
   printCPP: '#imgPrintCPP', printRx: '#imgPrintRx', printLabs: '#imgPrintLabs',
@@ -45,10 +46,10 @@ async function setFlags(chart, wanted) {
 async function pressPrint(chart, scratch, trigger = () => chart.locator('#printOp').click(), verifyPdf = () => {}) {
   const context = chart.context();
   const endpoint = new URL(await chart.locator('#caseManagementEntryForm').evaluate(form => form.action));
-  h.assert(endpoint.origin === new URL(chart.url()).origin && /\/CaseManagementEntry$/.test(endpoint.pathname),
+  h.assert(endpoint.origin === new URL(chart.url()).origin && endpoint.pathname.endsWith(noteAddress('save')),
     'The chart print form does not target its own note action');
   // The Print button sends the editor's form to the address of the print.
-  endpoint.pathname += 'Print';
+  endpoint.pathname = endpoint.pathname.replace(noteAddress('save'), '/CaseManagementEntryPrint');
   let resolveResponse;
   let responseTimer;
   let responseSettled = false;

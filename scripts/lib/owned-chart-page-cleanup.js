@@ -3,6 +3,7 @@
 const h = require('./playwright-harness');
 const { chartContextFields } = require('./chart-context-token');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -37,8 +38,8 @@ async function retireOwnedChartPages(s, pages, evidence) {
       'Auxiliary cleanup found a different route suffix; retaining all locks');
     const owned = locks.filter(row => sessions.has(row[1]) && matchingNote(row));
     h.assert(owned.length <= 1, 'Auxiliary cleanup found ambiguous full/core session locks');
-    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), {
-      form: { method: 'releaseNoteLock', demographicNo: patient, providerNo: s.provider, noteId: form.note,
+    const response = await s.context.request.post(h.appUrl(s.config.baseUrl, noteAddress('releaseNoteLock')), {
+      form: { demographicNo: patient, providerNo: s.provider, noteId: form.note,
         chartContext: form.token, 'CSRF-TOKEN': form.csrf }, maxRedirects: 0, timeout: 15000,
     });
     try {

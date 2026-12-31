@@ -51,7 +51,7 @@
     // note's newest version, or the provider's draft of it, once the named one has been replaced.
     String selectedNote = request.getParameter("noteId");
     String redirectURL = request.getContextPath() +
-        "/CaseManagementEntry?method=setUpMainEncounter&from=casemgmt&chain=list" +
+        "/CaseManagementEntrySetUpMainEncounter?from=casemgmt&chain=list" +
         (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request))) +
         (selectedNote != null && selectedNote.matches("[1-9][0-9]{0,9}")
             ? "&noteId=" + SafeEncode.forUriComponent(selectedNote) + "&openingNote=true" : "") +

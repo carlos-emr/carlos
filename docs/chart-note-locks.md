@@ -38,7 +38,7 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   dated more than a lease ahead of the server's clock: no renewal wrote that time. It is what a
   clock set back, or a row copied from a server in another time zone, leaves behind.
 - **Signs of life.** The open editor reports about once a minute
-  (`POST /CaseManagementEntry?autoRefresh=true`, `method=renewNoteLock`). Every save and draft
+  (`POST /CaseManagementEntryRenewNoteLock?autoRefresh=true`). Every save and draft
   save counts too. The stored time is rewritten at most once every 30 seconds.
 - **The report is silent.** It first asks `/status/SessionHeartbeat`, which answers an ended
   sign-in without an error, and reports only to a live one. The report is answered 204 when the
@@ -70,7 +70,7 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   ends the save before it writes anything, and the editor is told as for any displaced window.
   Draft saves use the same check (`replaceTmpSaveWithOwnedLock`).
 - **The request for a note's fields opens the note.** The page asks for the date, encounter type and
-  issues of the note it opens with `method=edit`. That request also selects the note on the server
+  issues of the note it opens with `POST /CaseManagementEntry`. That request also selects the note on the server
   and takes the lock of a new note, so the server refuses every draft of the note until it has
   handled it. For a new note that refusal can even say that the lock is lost, because the lock of
   the new note before was given back. While the fields are missing, the page therefore does not take
@@ -94,7 +94,7 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   the note again and asks `renewNoteLock`, which answers 204 only for a lock this session holds,
   once that read is over and just before it opens the editor: asked before the read, the lock
   could still be moved to another window of the same login while the note is read. "Continue in
-  this window" opens the editor only after the move (`updateNoteLock`), the read and the same
+  this window" opens the editor only after the move (`/CaseManagementEntryMoveNoteLock`), the read and the same
   check. A lock that is not confirmed is asked about as a first click asks: a free lock is taken,
   another user's is refused, and another window's is the "continue?" question, which is not
   offered a second time after a move. A lock this window still holds is never asked about again.
@@ -126,7 +126,7 @@ A lock is one row of `casemgmt_note_lock` (patient, note, provider, browser sess
   answered later can still take the lock from that editor. When it
   is, and an editor in that window is open on the note, the page asks
   `renewNoteLock` and, when the lock is not this window's, takes it again if it is free
-  (`isNoteEdited`); if another user has it by then, the editor's next save says the lock was lost.
+  (`/CaseManagementEntryTakeNoteLock`); if another user has it by then, the editor's next save says the lock was lost.
   Until that release is answered, the note's lock is settling (`noteLockSettling`): a save sent
   then could reach the server after the release removed the lock and before the page took it back,
   be refused as a lost lock, and stop the editor saving although the lock is its own again. So
@@ -216,7 +216,7 @@ that is still open.
 | Piece | Location |
 |-------|----------|
 | Lease rules | `casemgmt/web/NoteLockLease.java` |
-| Lock endpoints (`isNoteEdited`, `updateNoteLock`, `renewNoteLock`) and the lock check on save | `casemgmt/web/CaseManagementEntryController.java` |
+| Lock addresses (`/CaseManagementEntry` + `TakeNoteLock`, `MoveNoteLock`, `RenewNoteLock`, `ReleaseNoteLock`) and the lock check on save | `casemgmt/web/CaseManagementEntryController.java` |
 | The lock held across a save | `saveWithOwnedNoteLock` in `casemgmt/service/CaseManagementManagerImpl.java`, `NoteLockLostException` |
 | Queries | `commn/dao/CasemgmtNoteLockDao.java` |
 | Editor report | `renewNoteLock()` in `src/main/webapp/js/newCaseManagementView.js.jsp` |

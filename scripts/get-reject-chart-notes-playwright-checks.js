@@ -3,9 +3,9 @@
 /*
  * GET-rejection sweep, chart notes written through CaseManagementEntry. User paths:
  *   (a) Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Social History "+" (Add Item) ▸
- *       type ▸ Sign & Save  -> POST CaseManagementEntry?method=issueNoteSave
+ *       type ▸ Sign & Save  -> POST CaseManagementEntryIssueNoteSave
  *   (b) Master Record ▸ Tickler (tickler/ViewTicklerMain for the patient) ▸ row note icon ▸
- *       type ▸ Save         -> CaseManagementEntry?method=ticklerSaveNote
+ *       type ▸ Save         -> CaseManagementEntryTicklerNoteSave
  *
  * The action enforces POST and patient write access for the complete note-save family;
  * the tickler dialog also submits POST. Each positive save is driven by the page and asserted in casemgmt_note;
@@ -23,8 +23,10 @@ const { captureRequest, replayParams, createLedger } = require('./lib/get-reject
 const { masterRecordLink } = require('./lib/master-record-link');
 const { readPatientState } = require('./echart-two-patient-isolation-playwright-checks');
 const { csrfToken } = require('./lib/front-door-checks');
+const { isNotePost, noteAddress, noteOperation } = require('./lib/chart-note-addresses');
 
 const NAME = 'get-reject-chart-notes';
+const isAddressOf = operation => url => noteOperation(url.href) === operation;
 const TICKLER_NOTE_SAVE_FAILURE = 'Unable to save the note. Please try again.';
 
 function assertTicklerFailureDialog(dialogs, variant) {
@@ -82,7 +84,7 @@ async function workflow(s) {
   let otherPatient;
   const cppText = `${marker} CPP social history item`;
 
-  await s.step('E-Chart ▸ Social History ▸ Add Item ▸ Sign & Save stores the item (POST method=issueNoteSave)', async () => {
+  await s.step('E-Chart ▸ Social History ▸ Add Item ▸ Sign & Save stores the item (POST CaseManagementEntryIssueNoteSave)', async () => {
     const chart = await s.chart();
     const box = chart.locator('#divR1I1');
     await box.waitFor({ state: 'visible' });
@@ -94,15 +96,14 @@ async function workflow(s) {
       if (/sign|save/i.test(await candidate.getAttribute('title') || '')) { button = candidate; break; }
     }
     h.assert(button, 'The CPP item editor offers no Sign/Save button');
-    cpp = await captureRequest(chart, url => url.pathname.endsWith('/CaseManagementEntry')
-      && url.searchParams.get('method') === 'issueNoteSave', () => button.click());
-    h.assert(cpp.status > 0 && cpp.status < 400, `issueNoteSave answered ${cpp.status}`);
+    cpp = await captureRequest(chart, isAddressOf('boxNoteSave'), () => button.click());
+    h.assert(cpp.status > 0 && cpp.status < 400, `Sign & Save answered ${cpp.status}`);
     await expectValue(sql, stamped(cppText), '1', 'Sign & Save did not store the Social History item');
   });
 
-  await s.step('the issueNoteSave replayed as GET/HEAD with a new text is recorded', async () => {
+  await s.step('the item save replayed as GET/HEAD with a new text is recorded', async () => {
     const probeText = `${marker} CPP replayed by GET`;
-    await ledger.probe(s, { label: 'CaseManagementEntry?method=issueNoteSave', path: cpp.path,
+    await ledger.probe(s, { label: 'CaseManagementEntryIssueNoteSave', path: cpp.path,
       // reloadUrl carries the defining issue_code the server parses; its embedded "&cmd=<div>"
       // repaint hint trips the WAF's CRS 932110 on a query string, which would hide what the
       // APPLICATION does with the GET, so the replay keeps reloadUrl without that segment.
@@ -112,9 +113,9 @@ async function workflow(s) {
   });
 
   await s.step('the other note-save entry points refuse GET and HEAD before touching the chart', async () => {
-    for (const operation of ['issueNoteSaveJson', 'ajaxsave', 'saveAndExit', 'save']) {
-      await ledger.probe(s, {label: `CaseManagementEntry?method=${operation}`, path: cpp.path,
-        params: replayParams(cpp.params, {method: operation, value: `${marker} refused ${operation}`,
+    for (const operation of ['saveBeforeSwitch', 'saveAndExit', 'save']) {
+      await ledger.probe(s, {label: noteAddress(operation).slice(1), path: cpp.path.replace(noteAddress('boxNoteSave'), noteAddress(operation)),
+        params: replayParams(cpp.params, {value: `${marker} refused ${operation}`,
           reloadUrl: null}), snapshot, expect405: true});
     }
   });
@@ -132,10 +133,9 @@ async function workflow(s) {
     await row.locator('a.noteDialogLink').click();
     await list.locator('#tickler_note').waitFor({ state: 'visible' });
     await list.locator('#tickler_note').fill(ticklerText);
-    tickler = await captureRequest(list, url => url.pathname.endsWith('/CaseManagementEntry'),
+    tickler = await captureRequest(list, isAddressOf('ticklerNoteSave'),
       () => list.locator('#note-form button.btn-primary').click(),
     { method: null });
-    h.assert(tickler.params.get('method') === 'ticklerSaveNote', 'The note dialog submitted another operation');
     h.assert(tickler.status === 200, `The tickler note save returned HTTP ${tickler.status}`);
     await expectValue(sql, stamped(ticklerText), '1', 'The note dialog did not store the tickler note');
     h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note_link l JOIN casemgmt_note n ON n.note_id=l.note_id
@@ -143,9 +143,9 @@ async function workflow(s) {
     await list.close();
   });
 
-  await s.step('the ticklerSaveNote replayed as GET/HEAD with a new text is recorded', async () => {
+  await s.step('the tickler note save replayed as GET/HEAD with a new text is recorded', async () => {
     const probeText = `${marker} tickler note replayed by GET`;
-    await ledger.probe(s, { label: 'CaseManagementEntry?method=ticklerSaveNote', path: tickler.path,
+    await ledger.probe(s, { label: 'CaseManagementEntryTicklerNoteSave', path: tickler.path,
       params: replayParams(substitute(tickler.params, ticklerText, probeText)), snapshot, expect405: true });
   });
 
@@ -220,9 +220,9 @@ async function workflow(s) {
       h.assert(await list.locator('#tickler_note').inputValue() === ticklerText, 'Tickler lookup did not restore its own note');
       const revisedText = `${marker} authorized tickler revision`;
       await list.locator('#tickler_note').fill(revisedText);
-      const saved = await captureRequest(list, url => url.pathname.endsWith('/CaseManagementEntry'),
+      const saved = await captureRequest(list, isAddressOf('ticklerNoteSave'),
         () => list.locator('#note-form button.btn-primary').click());
-      h.assert(saved.status === 200 && saved.params.get('method') === 'ticklerSaveNote',
+      h.assert(saved.status === 200 && saved.method === 'POST',
         'The authorized tickler revision did not submit its POST successfully');
       await expectValue(sql, stamped(revisedText), '1', 'The authorized tickler revision was not persisted');
       h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
@@ -256,12 +256,12 @@ async function workflow(s) {
         const baseline = JSON.stringify([readPatientState(sql, patient), readPatientState(sql, otherPatient)]);
         const beforeResponses = new Set(s.recorder.badResponses);
         const beforeConsole = new Set(s.recorder.consoleIssues);
-        const matcher = address => address.pathname.endsWith('/CaseManagementEntry');
+        const matcher = isAddressOf('ticklerNoteSave');
         let injected = 0;
         const fail = route => {
           const request = route.request();
           const fields = new URLSearchParams(request.postData() || '');
-          if (request.method() !== 'POST' || fields.get('method') !== 'ticklerSaveNote') return route.continue();
+          if (request.method() !== 'POST') return route.continue();
           h.assert(injected++ === 0, 'The tickler failure probe sent more than one save');
           fields.set('demographicNo', otherPatient);
           return route.continue({postData: fields.toString()});
@@ -269,12 +269,10 @@ async function workflow(s) {
         await page.route(matcher, fail);
         let failed;
         try {
-          const refused = page.waitForResponse(response => response.request().method() === 'POST'
-            && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(response.request().postData() || '').get('method') === 'ticklerSaveNote');
+          const refused = page.waitForResponse(response => isNotePost(response.request(), 'ticklerNoteSave'));
           refused.catch(() => {});
           const dialogs = await h.withExpectedDialogs(page, async () => {
-            failed = await captureRequest(page, address => address.pathname.endsWith('/CaseManagementEntry'), () => save.click());
+            failed = await captureRequest(page, matcher, () => save.click());
             const response = await refused;
             h.assert(Object.hasOwn(response.headers(), h.APPLICATION_HEADER)
               && !h.isWafPage(response.status(), await response.text()),
@@ -300,7 +298,7 @@ async function workflow(s) {
           s.recorder.badResponses = s.recorder.badResponses.filter(entry => !responses.includes(entry));
           s.recorder.consoleIssues = s.recorder.consoleIssues.filter(entry => !diagnostics.includes(entry));
         } finally { await page.unroute(matcher, fail); }
-        const retried = await captureRequest(page, address => address.pathname.endsWith('/CaseManagementEntry'), () => save.click());
+        const retried = await captureRequest(page, matcher, () => save.click());
         h.assert(retried.method === 'POST' && retried.status === 200,
           `${variant} tickler retry did not succeed (HTTP ${retried.status})`);
         await expectValue(sql, stamped(text), '1', `${variant} retry did not save the retained text`);

@@ -7,6 +7,7 @@ const { chartContextFields } = require('./chart-context-token');
 const { enableGroupNotes, programFacilityId } = require('./group-note-settings');
 const { waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { noteAddress } = require('./chart-note-addresses');
 const q = h.sqlString;
 const positive = value => /^[1-9]\d*$/.test(String(value));
 const LEGACY_OWNER_FIELDS = Object.freeze(['phone','phone2','chart_no','family_doctor','alias','pronoun','gender',
@@ -442,8 +443,8 @@ async function checkGroupNoteFullView(s, { fixture }) {
           WHERE demographic_no=${patients[0].id} ORDER BY id`);
         const ownedIds = ownedGroupLockIds(columns, { provider: allowed.providerNo, patient: form.patient,
           note: form.note, sessionCookie: cookies[0].value });
-        const response = await reader.context.request.post(h.appUrl(config.baseUrl, '/CaseManagementEntry'), {
-          form: { method: 'releaseNoteLock', demographicNo: form.patient, providerNo: form.provider,
+        const response = await reader.context.request.post(h.appUrl(config.baseUrl, noteAddress('releaseNoteLock')), {
+          form: { demographicNo: form.patient, providerNo: form.provider,
             noteId: form.note, chartContext: form.token, 'CSRF-TOKEN': form.csrf }, maxRedirects: 0,
         });
         try { h.assert(response.status() === 200 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),

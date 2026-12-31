@@ -5,7 +5,7 @@
  * read back through its revision history, the way a clinician does it.
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ type in the open note ▸ Sign & Save
- * (method=saveAndExit, the chart closes) ▸ E-Chart again ▸ the signed note's Edit link ▸ type ▸
+ * (CaseManagementEntrySaveAndExit, the chart closes) ▸ E-Chart again ▸ the signed note's Edit link ▸ type ▸
  * Sign & Save ▸ E-Chart again ▸ the note's revision link (/CaseManagementEntryNoteHistory popup).
  *
  * Asserted:
@@ -28,13 +28,13 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 // CaseManagementEntryController appends "\n[Signed on <date> by <provider>]" when it signs.
 const SIGNATURE_STAMP = /\[Signed on [^\]\n]+\]/;
 
-const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 // Edit replaces rendered text with a textarea whose value is not DOM text.
 // Keep the stored row's identity instead of re-resolving a hasText filter.

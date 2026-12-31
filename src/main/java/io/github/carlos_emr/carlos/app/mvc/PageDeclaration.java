@@ -154,7 +154,7 @@ final class PageDeclaration {
             mistakes.add("a page is chosen by address and HTTP method only");
         }
         for (String parameter : declared.params()) {
-            if (!standard || !RETIRED_PARAMETER.matcher(parameter).matches()) {
+            if (!RETIRED_PARAMETER.matcher(parameter).matches()) {
                 mistakes.add("params can only refuse a parameter the address no longer takes, "
                         + "as in \"!method\" or \"method!=save\"");
             }

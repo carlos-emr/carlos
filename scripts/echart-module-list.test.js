@@ -94,7 +94,7 @@ for (const appRoot of ['/carlos', '/proxy/carlos', '']) {
     let windowName = 'encounter';
     const navigations = [];
     const context = { newPage: async () => ({ goto: async url => navigations.push(String(url)) }) };
-    const page = id => ({ isClosed: () => false, url: () => `http://127.0.0.1${appRoot}/CaseManagementEntry?demographicNo=${id}`, context: () => context });
+    const page = id => ({ isClosed: () => false, url: () => `http://127.0.0.1${appRoot}/CaseManagementEntrySetUpMainEncounter?demographicNo=${id}`, context: () => context });
     const first = { ...page('41'), evaluate: async (_fn, name) => { windowName = name; } };
     const other = page('42');
     const module = { exports: {} };
@@ -103,6 +103,7 @@ for (const appRoot of ['/carlos', '/proxy/carlos', '']) {
       require(name) {
     if (name === './lib/authenticated-probe') return require('./lib/authenticated-probe');
         if (name === './playwright-harness') return h;
+        if (name === './chart-note-addresses') return require('./lib/chart-note-addresses');
         if (name === './chart-lock-cleanup') return {};
         if (name === '../master-record-tabs-playwright-checks') return { openMasterRecord: async () => ({ masterPage: {} }) };
         if (name === '../echart-navbar-modules-playwright-checks') return {

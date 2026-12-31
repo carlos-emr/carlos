@@ -31,7 +31,7 @@
 <%--
     Purpose: Displays a patient's ticklers within the chart workflow.
     Features: Pages and filters ticklers, opens attachments, and edits linked
-    clinical notes. Note saves POST to CaseManagementEntry; failed saves retain
+    clinical notes. Note saves POST to CaseManagementEntryTicklerNoteSave; failed saves retain
     the editor and display the localized failure message.
     Parameters: demoview selects the patient; limit1/limit2 control paging;
     ticklerview and the date fields filter results. parentAjaxId/updateParent
@@ -206,9 +206,8 @@
                 //alert('not yet implemented');
                 jQuery.ajax({
                     type: 'POST',
-                    url: '<%=request.getContextPath()%>/CaseManagementEntry',
+                    url: '<%=request.getContextPath()%>/CaseManagementEntryTicklerNoteSave',
                     data: {
-                        method: "ticklerSaveNote",
                         noteId: document.getElementById('tickler_note_noteId').value,
                         value: document.getElementById('tickler_note').value,
                         demographicNo: document.getElementById('tickler_note_demographicNo').value,

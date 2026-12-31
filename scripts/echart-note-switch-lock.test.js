@@ -63,7 +63,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
   const elsewhere = new Set(Object.keys(locks).filter((id) => locks[id] === 'this window'));
   const answerAjax = (request) => {
     const nId = /noteId=(\d+)/.exec(request.data)[1];
-    if (/method=updateNoteLock/.test(request.data)) {
+    if (request.url === 'moveNoteLock') {
       if (moveFails || locks[nId] === 'other') {
         if (request.error) request.error({ status: moveFails ? 409 : 403 });
       } else {
@@ -71,7 +71,7 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
         elsewhere.delete(nId);
         if (request.success) request.success('');
       }
-    } else if (/method=renewNoteLock/.test(request.data)) {
+    } else if (request.url === 'renewNoteLock') {
       request.complete({ status: locks[nId] === 'this window' && !elsewhere.has(nId) ? 204 : 200 });
     }
   };
@@ -94,10 +94,11 @@ function page({ open = true, typed = 'typed text for the visit', answers = {}, s
       return message in answers ? answers[message] : true;
     },
     alert: (message) => alerts.push(message),
-    chartActionUrl: (p) => p,
+    // The operation stands for its address here; chart-note-addresses.test.js checks the addresses.
+    noteActionUrl: (operation) => operation,
     jQuery: {
       ajax: (request) => {
-        posts.push(request.data);
+        posts.push(`${request.url}: ${request.data}`);
         if (deferAjax) pendingAjax.push(request);
         else answerAjax(request);
       },
@@ -197,7 +198,7 @@ test('switching away from unsaved text asks once, saves, and opens the note with
   assert.deepEqual(p.opened, ['42']);
   assert.equal(p.fields.caseNote_note7, undefined, 'the saved note was closed');
   assert.equal(p.locks['42'], 'this window', 'the selected note keeps the lock this click took');
-  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed, not asked for again');
+  assert.deepEqual(p.posts, ['renewNoteLock: demographicNo=123&noteId=42'], 'the lock is confirmed, not asked for again');
   assert.equal(p.locks['7'], undefined);
   assert.deepEqual(p.alerts, []);
 });
@@ -276,7 +277,7 @@ test('a note this provider has open in another window asks once, then is not ask
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
   assert.deepEqual(p.lockChecks, ['42']);
   assert.deepEqual(p.opened, ['42']);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42'],
+  assert.deepEqual(p.posts, ['moveNoteLock: demographicNo=123&noteId=42', 'renewNoteLock: demographicNo=123&noteId=42'],
     'the other window\'s lock is moved here once, after the save, and the move is confirmed');
   assert.equal(p.locks['7'], undefined, 'closing the saved note released its lock');
 });
@@ -288,7 +289,7 @@ test('a note open in another window, with nothing unsaved here, closes the open 
   p.clickEdit();
 
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['moveNoteLock: demographicNo=123&noteId=42', 'renewNoteLock: demographicNo=123&noteId=42']);
   assert.deepEqual(p.opened, ['42']);
   assert.equal(p.fields.caseNote_note7, undefined, 'the open note was closed');
   assert.equal(p.locks['7'], undefined, 'closing the open note released its lock');
@@ -327,7 +328,7 @@ test('continuing in this window with no note open moves the lock without an erro
   assert.doesNotThrow(() => p.clickEdit());
 
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW]);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['moveNoteLock: demographicNo=123&noteId=42', 'renewNoteLock: demographicNo=123&noteId=42']);
   assert.deepEqual(p.opened, ['42']);
 });
 
@@ -402,7 +403,7 @@ test('a move after the save that finds the lock with another user opens nothing 
   p.finishSave();
 
   assert.deepEqual(p.prompts, [ANOTHER_WINDOW, UNSAVED]);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['moveNoteLock: demographicNo=123&noteId=42']);
   assert.deepEqual(p.alerts, ['This note is being edited by another user.  Try again later']);
   assert.deepEqual(p.opened, []);
 });
@@ -444,7 +445,7 @@ test('the editor waits for the move: nothing opens before the server has answere
   p.answerNext();
 
   assert.deepEqual(p.opened, ['42']);
-  assert.deepEqual(p.posts, ['method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['moveNoteLock: demographicNo=123&noteId=42', 'renewNoteLock: demographicNo=123&noteId=42']);
 });
 
 test('going on to another note while the move is answered gives the moved lock back', () => {
@@ -768,7 +769,7 @@ test('the lock this click took is confirmed after the note is read again, and th
   p.clickEdit();
   p.finishSave();
   assert.deepEqual(p.fetches, ['42', '42'], 'the note is read again first');
-  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'then the lock is confirmed');
+  assert.deepEqual(p.posts, ['renewNoteLock: demographicNo=123&noteId=42'], 'then the lock is confirmed');
   assert.deepEqual(p.opened, [], 'nothing opens before the server has answered');
   p.answerNext();
 
@@ -784,8 +785,8 @@ test('a lock another window of this login takes while the note is read again is 
   p.finishSave();
 
   assert.deepEqual(p.prompts, [UNSAVED, ANOTHER_WINDOW], 'the other window\'s lock is the "continue?" question');
-  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
-    'method=updateNoteLock&demographicNo=123&noteId=42', 'method=renewNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(p.posts, ['renewNoteLock: demographicNo=123&noteId=42',
+    'moveNoteLock: demographicNo=123&noteId=42', 'renewNoteLock: demographicNo=123&noteId=42']);
   assert.deepEqual(p.opened, ['42'], 'the editor opens once, after the move here is confirmed');
   assert.equal(p.locks['42'], 'this window');
   assert.equal(p.elsewhere.has('42'), false);
@@ -827,13 +828,13 @@ test('a release of the note answered while its lock is confirmed has the lock co
   p.clickEdit();
   p.finishSave();
   const confirmation = p.pendingAjax.shift();
-  assert.match(confirmation.data, /method=renewNoteLock/);
+  assert.equal(confirmation.url, 'renewNoteLock');
   p.lateReleaseAnswered('42');
   confirmation.complete({ status: 204 });
 
   assert.deepEqual(p.opened, [], 'nothing opens on the confirmation the release may have overtaken');
-  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
-    'method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed again');
+  assert.deepEqual(p.posts, ['renewNoteLock: demographicNo=123&noteId=42',
+    'renewNoteLock: demographicNo=123&noteId=42'], 'the lock is confirmed again');
   p.answerNext(); // not held: the release removed it
 
   assert.deepEqual(p.lockChecks, ['42', '42'], 'the note is asked about as a first click asks, and the free lock taken');
@@ -850,7 +851,7 @@ test('a confirmation with no release answered meanwhile opens the editor without
   p.finishSave();
   p.answerNext();
 
-  assert.deepEqual(p.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'asked once');
+  assert.deepEqual(p.posts, ['renewNoteLock: demographicNo=123&noteId=42'], 'asked once');
   assert.deepEqual(p.opened, ['42']);
 });
 
@@ -907,7 +908,7 @@ test('a confirmation is given up after twenty seconds: a question left unanswere
   p.clickEdit();
   p.finishSave();
   const confirmation = p.pendingAjax.shift();
-  assert.match(confirmation.data, /method=renewNoteLock/);
+  assert.equal(confirmation.url, 'renewNoteLock');
   assert.equal(confirmation.timeout, 20000, 'the confirmation has a time limit');
   confirmation.complete({ status: 0, statusText: 'timeout' });
   assert.deepEqual(p.alerts, ['This note could not be opened for editing.  Try again.']);
@@ -979,9 +980,9 @@ function releasing({ server = {}, editorOn = null, deferAjax = false } = {}) {
   const fields = { caseNote_note7: { parentNode: { id: 'n7' } } };
   const answerAjax = (request) => {
     const nId = /noteId=(\d+)/.exec(request.data)[1];
-    if (/method=renewNoteLock/.test(request.data)) {
+    if (request.url === 'renewNoteLock') {
       request.complete({ status: server[nId] === 'this window' ? 204 : 200 });
-    } else if (/method=isNoteEdited/.test(request.data)) {
+    } else if (request.url === 'takeNoteLock') {
       if (server[nId] === 'other') {
         request.success({ isNoteEdited: 'other' });
       } else {
@@ -995,13 +996,13 @@ function releasing({ server = {}, editorOn = null, deferAjax = false } = {}) {
   const context = {
     caseNote: 'caseNote_note7', noteEditRequest: 0, providerNo: '999998', demographicNo: '123',
     $: (id) => fields[id],
-    chartActionUrl: (p) => p,
+    noteActionUrl: (operation) => operation,
     setTimeout: (fn, ms) => timers.push({ fn, ms, cleared: false }),
     clearTimeout: (id) => { timers[id - 1].cleared = true; },
     CarlosAjax: { request: (url, options) => releases.push(options) },
     jQuery: {
       ajax: (request) => {
-        posts.push(request.data.replace(/&providerNo=\d+/, ''));
+        posts.push(`${request.url}: ${request.data.replace(/providerNo=\d+&/, '')}`);
         if (deferAjax) pendingAjax.push(request);
         else answerAjax(request);
       },
@@ -1047,8 +1048,8 @@ test('a release answered after an Edit stopped waiting gives the lock back to th
   r.answerRelease('42'); // the release arrives now and removes the lock
 
   assert.equal(resumed, 1, 'the late answer does not run the Edit again');
-  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
-    'method=isNoteEdited&demographicNo=123&noteId=42']);
+  assert.deepEqual(r.posts, ['renewNoteLock: demographicNo=123&noteId=42',
+    'takeNoteLock: demographicNo=123&noteId=42']);
   assert.equal(r.server['42'], 'this window', 'the editor holds the lock again, so its save is accepted');
   assert.equal(r.releases.length, 0, 'nothing is released');
 });
@@ -1091,7 +1092,7 @@ test('a late release that reached the server before the Edit took the lock leave
   r.openEditorOn('42');
   release.onComplete({ status: 200 });
 
-  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42'], 'the lock is confirmed, not taken');
+  assert.deepEqual(r.posts, ['renewNoteLock: demographicNo=123&noteId=42'], 'the lock is confirmed, not taken');
   assert.equal(r.server['42'], 'this window');
 });
 
@@ -1105,8 +1106,8 @@ test('a late release after which another user took the lock leaves it with them,
   r.server['42'] = 'other'; // removed by the release, then handed to another user
   release.onComplete({ status: 200 });
 
-  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42',
-    'method=isNoteEdited&demographicNo=123&noteId=42']);
+  assert.deepEqual(r.posts, ['renewNoteLock: demographicNo=123&noteId=42',
+    'takeNoteLock: demographicNo=123&noteId=42']);
   assert.equal(r.server['42'], 'other', 'another user\'s lock is never taken');
   assert.equal(r.releases.length, 0);
 });
@@ -1191,7 +1192,7 @@ test('a late release that left the editor its lock lets the waiting save go at o
   release.onComplete({ status: 200 });
 
   assert.deepEqual(saves, ['sent']);
-  assert.deepEqual(r.posts, ['method=renewNoteLock&demographicNo=123&noteId=42']);
+  assert.deepEqual(r.posts, ['renewNoteLock: demographicNo=123&noteId=42']);
 });
 
 test('when another user took the lock meanwhile, the waiting save goes and the server refuses it as before', () => {
@@ -1284,8 +1285,8 @@ test('saves of a note wait for every late release of its lock', () => {
 // then, and a save refused as a lost lock while such a release is late has the lock checked again and is sent once
 // more (retryNoteSaveAfterLockCheck), rather than stopping the editor saving although the lock is its own again.
 
-const RENEW_42 = 'method=renewNoteLock&demographicNo=123&noteId=42';
-const RETAKE_42 = 'method=isNoteEdited&demographicNo=123&noteId=42';
+const RENEW_42 = 'renewNoteLock: demographicNo=123&noteId=42';
+const RETAKE_42 = 'takeNoteLock: demographicNo=123&noteId=42';
 
 test('a release unanswered for a minute: the page checks the lock itself and takes it back before the saves go', () => {
   const r = releasing({ server: { 42: 'this window' } });

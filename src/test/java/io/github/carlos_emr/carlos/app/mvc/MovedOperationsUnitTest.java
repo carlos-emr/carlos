@@ -127,7 +127,10 @@ class MovedOperationsUnitTest {
                         assertThat(mapping.params()).containsAnyOf("!" + row.parameter(), row.parameter() + "!=" + row.value())));
     }
 
-    /** Whoever still sends a refused parameter finds here what to send instead. */
+    /**
+     * Whoever still sends a refused parameter finds here what to send instead. The new address of an operation can refuse the
+     * old parameter as well, so that a page that still sends it stores nothing.
+     */
     @Test
     void shouldListTheOperation_forEachRefusedParameter() throws IOException {
         List<Moved> rows = table();
@@ -139,7 +142,8 @@ class MovedOperationsUnitTest {
                     // "!name" refuses every value, "name!=value" that one.
                     String[] named = refused.startsWith("!") ? new String[] {refused.substring(1)} : refused.split("!=", 2);
                     refusals++;
-                    if (rows.stream().noneMatch(row -> row.old().equals(address) && row.parameter().equals(named[0])
+                    if (rows.stream().noneMatch(row -> (row.old().equals(address) || row.address().equals(address))
+                            && row.parameter().equals(named[0])
                             && (named.length == 1 || row.value().equals(named[1])))) {
                         unlisted.add(address + " " + refused);
                     }

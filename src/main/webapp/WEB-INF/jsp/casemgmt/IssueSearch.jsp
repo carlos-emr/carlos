@@ -65,7 +65,7 @@
 </head>
 
 <body>
-<form action="<%= request.getContextPath() %>/CaseManagementEntry" method="post">
+<form action="<%= request.getContextPath() %>/CaseManagementEntryIssueSearch" method="post">
     <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
     <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
     <% } %>
@@ -83,19 +83,9 @@
             return false;
         }
 
-
-        function addIssue(form) {
-            form.method.value = 'issueAdd';
-            var btn = document.getElementById('submit_add_issue');
-            btn.disabled = true;
-            btn.value = 'processing';
-            return true;
-        }
-
     </script>
     <input type="hidden" name="demographicNo" id="demographicNo" value="${carlos:forHtmlAttribute(param.demographicNo)}"/>
     <input type="hidden" name="providerNo" id="providerNo" value="${carlos:forHtmlAttribute(param.providerNo)}"/>
-    <input type="hidden" name="method" value="issueSearch"/>
     <input type="hidden" name="lastPage" value="true"/>
     <input type="hidden" name="change_diagnosis" value="${carlos:forHtmlAttribute(change_diagnosis)}"/>
     <input type="hidden" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(changeDiagnosisIssueId)}"/>
@@ -111,7 +101,7 @@
 
     <P><b><label for="issue-search">Search the Issue </label></b></P>
     <input type="text" id="issue-search" name="searString" />
-    <input type="submit" value="search" onclick="this.form.method.value='issueSearch';" />
+    <input type="submit" value="search" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntryIssueSearch" />
 
     <c:if test="${showList == 'true'}">
         <P><b>Issue List</b></P>
@@ -151,15 +141,16 @@
         </table>
         <br>
         <input type="button" value="add checked issue" name="submit_add_issue"
-               onclick="this.form.method.value='issueAdd'; this.disabled = true; this.className='processing' ;this.form.submit();"/>
+               data-address="${carlos:forHtmlAttribute(pageContext.request.contextPath)}${change_diagnosis == 'true' ? '/CaseManagementEntryChangeDiagnosisSave' : '/CaseManagementEntryIssueAdd'}"
+               onclick="this.form.action=this.dataset.address; this.disabled = true; this.className='processing' ;this.form.submit();"/>
     </c:if>
 
     <c:if test="${from == 'casemgmt'}">
-        <input type="submit" value="back to notes" onclick="this.form.method.value='edit';backToNote('casemgmt');return false;" />
+        <input type="submit" value="back to notes" onclick="backToNote('casemgmt');return false;" />
     </c:if>
     <c:choose>
         <c:when test="${from != 'casemgmt'}">
-            <input type="submit" value="back to notes" onclick="this.form.method.value='edit';backToNote(); return false;" />
+            <input type="submit" value="back to notes" onclick="backToNote(); return false;" />
         </c:when>
     </c:choose>
 

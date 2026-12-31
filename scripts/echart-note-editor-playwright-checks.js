@@ -80,9 +80,9 @@ const {
 } = require('./lib/playwright-harness');
 const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const NOTE_TEXTAREA = '#caseManagementEntryForm textarea[name="caseNote_note"]';
-const AUTOSAVE_URL = /\/CaseManagementEntry(\?|$)/;
 /** backup() fires 5s after the last timer tick when the note changed; allow for a slow page. */
 const AUTOSAVE_WAIT_MS = 30000;
 
@@ -103,8 +103,7 @@ async function openChartWithoutBaseline(context, masterPage, recorder, timeout) 
 
 /** Is this the draft autosave the note editor POSTs after typing? */
 function isAutosaveRequest(request) {
-  return request.method() === 'POST' && AUTOSAVE_URL.test(request.url())
-    && /(^|&)method=autosave(&|$)/.test(request.postData() || '');
+  return isNotePost(request, 'saveDraft');
 }
 
 /**
@@ -263,5 +262,5 @@ if (require.main === module) {
 }
 
 module.exports = {
-  AUTOSAVE_URL, NOTE_TEXTAREA, cleanup, fixture, isAutosaveRequest, main, openChartWithoutBaseline,
+  NOTE_TEXTAREA, cleanup, fixture, isAutosaveRequest, main, openChartWithoutBaseline,
 };

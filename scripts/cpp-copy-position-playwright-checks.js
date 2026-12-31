@@ -4,7 +4,7 @@
  * cpp-copy-position — the CPP item editor's Position list and its "Copy to Current Note" button:
  *   Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Medical History "+" (or an item) ▸ the editor
  *   (#showEditNote) ▸ Position / Copy to Current Note / Archive / Sign & Save (POST
- *   CaseManagementEntry method=issueNoteSave), then the encounter note's Sign & Save (saveAndExit).
+ *   /CaseManagementEntryIssueNoteSave), then the encounter note's Sign & Save (/CaseManagementEntrySaveAndExit).
  * Asserts:
  *   - A new item's Position list offers one place per item plus one and starts on 1; each new item
  *     goes first and the earlier ones move down (casemgmt_note.position and the box's order agree).
@@ -19,14 +19,13 @@
  */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 const DIALOG = '#showEditNote';
 const BOX = '#divR1I2';
 
-const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
-  && (new URL(r.url()).searchParams.get('method') === method
-    || new URLSearchParams(r.request().postData() || '').get('method') === method);
+const isEntry = operation => r => isNotePost(r.request(), operation);
 
 async function workflow(s) {
   const { sql, patient, provider, marker } = s;
@@ -93,7 +92,7 @@ async function workflow(s) {
   }
   async function press(title, label, name) {
     const [response] = await Promise.all([
-      chart.waitForResponse(isEntry('issueNoteSave'), { timeout: TIMEOUT }),
+      chart.waitForResponse(isEntry('boxNoteSave'), { timeout: TIMEOUT }),
       button(title).click(),
     ]);
     h.assert(response.status() < 400, `${label} answered HTTP ${response.status()}`);

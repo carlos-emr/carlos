@@ -18,6 +18,7 @@ const { runWorkflow } = require('./lib/workflow-session');
 const { MODES, rapid, settledCount, watchPosts, verdicts, armSlowServer, sleep } = require('./lib/double-submit-helpers');
 
 const {failureMark,consumeExpectedFailure}=require('./lib/concurrency-support');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 
 const NOTE = 'textarea[name="caseNote_note"]';
 
@@ -50,8 +51,9 @@ async function consumeOwnedConflict(s,mark,responses,text,count) {
   // the durable note use LF. Only normalize this wire representation.
   const submittedNote = (body.get('caseNote_note') || '').replace(/\r\n/g, '\n');
   const checks = {
-    route: url.href.split('?')[0] === new URL(h.appUrl(s.config.baseUrl, '/CaseManagementEntry')).href,
-    method: request.method() === 'POST' && ['save', 'saveAndExit'].includes(body.get('method')),
+    route: ['save', 'saveAndExit'].some(operation =>
+      url.href.split('?')[0] === new URL(h.appUrl(s.config.baseUrl, noteAddress(operation))).href),
+    method: request.method() === 'POST',
     patient: body.get('demographicNo') === String(s.patient),
     note: submittedNote.includes(text),
     application: Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
@@ -59,7 +61,7 @@ async function consumeOwnedConflict(s,mark,responses,text,count) {
   };
   const unmatched = Object.keys(checks).filter(check => !checks[check]);
   h.assert(unmatched.length === 0, 'The conflict did not match the owned native note submission (' + unmatched.join(', ') + ')');
-  consumeExpectedFailure(s.recorder,mark,{status:409,path:/\/CaseManagementEntry$/});
+  consumeExpectedFailure(s.recorder,mark,{status:409,path:/\/CaseManagementEntry(?:Save|SaveAndExit)$/});
   return true;
 }
 async function workflow(s) {
@@ -94,8 +96,8 @@ async function workflow(s) {
   const modes = MODES.filter((mode) => mode.key !== 'doubleEnter');
 
   for (const [verb, button, route] of [
-    ['Sign & Save', '#signSaveImg', /\/CaseManagementEntry$/],
-    ['Save', '#saveImg', /\/CaseManagementEntry$/],
+    ['Sign & Save', '#signSaveImg', /\/CaseManagementEntrySaveAndExit$/],
+    ['Save', '#saveImg', /\/CaseManagementEntrySave$/],
   ]) {
     for (const mode of modes) {
       await s.step(`${verb} via ${mode.label} writes one note`, async () => {
@@ -110,7 +112,7 @@ async function workflow(s) {
           : '\nExam <record> & café\nPlan reviewed');
         await note.fill(text);
         const posts = watchPosts(chart.context(), route),mark=failureMark(s.recorder),responses=[];
-        const observed=response=>{if(response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&response.request().frame()===chart.mainFrame())responses.push(response);};
+        const observed=response=>{if(response.request().method()==='POST'&&route.test(new URL(response.url()).pathname)&&response.request().frame()===chart.mainFrame())responses.push(response);};
         chart.on('response',observed);
         // Playwright routes see the complete URL. Ajax Save includes ?chartContext=,
         // whereas Sign & Save submits a native form. Delay both before the second click.
@@ -127,7 +129,7 @@ async function workflow(s) {
         posts.stop();
         const rows = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like}`);
         const signed = sql.value(`SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient} AND note LIKE ${like} AND signed=1`);
-        console.log(`    (${posts.seen.length} CaseManagementEntry POST(s); ${rows} row(s); ${signed} signed)`);
+        console.log(`    (${posts.seen.length} note POST(s); ${rows} row(s); ${signed} signed)`);
         v.record(`${verb} ${mode.label}`, count, { exactly: 1 });
         // Sign & Save must leave its one logical note signed (distinct UUIDs, so revisions of one note are not duplicates).
         if (verb === 'Sign & Save') {
@@ -146,7 +148,7 @@ async function workflow(s) {
         const card=reopened.locator(`#encMainDiv #n${id}`);await card.waitFor({state:'visible'});
         const editor=card.locator(NOTE);
         if(!(await editor.isVisible())){
-          const [edit]=await Promise.all([reopened.waitForResponse(response=>response.request().method()==='POST'&&new URL(response.url()).pathname.endsWith('/CaseManagementEntry')&&new URLSearchParams(response.request().postData()||'').get('method')==='edit'),card.locator('a[id^="edit"]').first().click()]);
+          const [edit]=await Promise.all([reopened.waitForResponse(response=>isNotePost(response.request(), 'edit')),card.locator('a[id^="edit"]').first().click()]);
           h.assert(edit.status()===200,'Native Edit refused the saved rapid note');
         }
         await editor.waitFor({state: 'visible'});
@@ -160,8 +162,7 @@ async function workflow(s) {
           const amendment = text + '\nFollow-up booked';
           await editor.fill(amendment);
           const resume = await armSlowServer(s.context, route);
-          const isSave = r => r.method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-            && new URLSearchParams(r.postData() || '').get('method') === 'save';
+          const isSave = r => isNotePost(r, 'save');
           try {
             const [request] = await Promise.all([
               reopened.waitForRequest(isSave),

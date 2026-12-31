@@ -130,7 +130,6 @@ class OutdatedDraftNoticeJspIntegrationTest {
     void shouldPostTheTokenOfThisPatientsForm_inEveryNoteEditor(String page) throws Exception {
         AtomicReference<HttpSession> session = new AtomicReference<>();
         Document html = server.request(page)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
@@ -164,7 +163,6 @@ class OutdatedDraftNoticeJspIntegrationTest {
 
     private static Document render(String page, boolean outdatedDraft) throws Exception {
         return server.request(page)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)

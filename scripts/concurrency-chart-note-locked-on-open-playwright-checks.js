@@ -23,11 +23,10 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { throwawayLoginFixture } = require('./lib/throwaway-login-fixture');
 const { openSecondSession } = require('./lib/concurrency-support');
 const { openChart, waitForNavbars } = require('./echart-navbar-modules-playwright-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const LOCKED = 'Another user is currently editing this note.  Please try again later.';
-const isEntry = method => response => response.request().method() === 'POST'
-  && h.pathOnly(response.url()).endsWith('/CaseManagementEntry')
-  && new URLSearchParams(response.request().postData() || '').get('method') === method;
+const isEntry = method => response => isNotePost(response.request(), method);
 
 async function workflow(s) {
   const { sql, patient, marker, provider } = s;

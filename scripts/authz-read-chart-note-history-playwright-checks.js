@@ -32,9 +32,9 @@ const { checkCompactSaveAndIssueHistory } = require('./lib/compact-save-history-
 const { checkFormRecordMethods } = require('./lib/form-record-method-checks');
 const { checkApCacheLookupRecordAccess } = require('./lib/apcache-lookup-record-access-checks');
 const { requirePoppler } = require('./lib/stored-pdf-documents');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 async function workflow(s) {
   const { sql, marker, patient, provider, config } = s;

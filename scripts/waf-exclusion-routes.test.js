@@ -1244,9 +1244,9 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     ['1069', ['ws/rs/eform/json', 'ws/services/eform/json']],
     ['1070', ['ws/rs/eform/0/json', 'ws/services/eform/0/json']],
     ['1071', ['encounter/IncomingEncounter', 'encounter/chartspace', 'tickler/ListTicklers', 'casemgmt/ViewForward',
-      'CaseManagementEntry']],
+      'CaseManagementEntry', 'CaseManagementEntrySetUpMainEncounter']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
-    ['1143', ['casemgmt/ViewForward', 'encounter/chartspace']], ['1144', ['CaseManagementEntry']],
+    ['1143', ['casemgmt/ViewForward', 'encounter/chartspace']], ['1144', ['CaseManagementEntrySetUpMainEncounter']],
     ['1189', ['CaseManagementEntry']],
     // Ontario DHDR (#3983): the override reason, and the replies that repeat DHDR's messages.
     ['1187', ['dhdr/consentDecision']], ['1300', ['dhdr/search']], ['1301', ['dhdr/consentDecision']],

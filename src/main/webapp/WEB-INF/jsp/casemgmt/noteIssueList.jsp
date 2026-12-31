@@ -335,8 +335,7 @@
                             <input type="radio" id="${winame}-resolved-false" name="issueCheckList[${status.index}].issue.resolved" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-resolved-false">unresolved</label>
                         </div>
                         <div style="text-align: center;">
-                            <label for="${winame}-role"><fmt:message key="role"/></label>
-                            <input type="text" id="${winame}-role" name="issueCheckList[${status.index}].issueDisplay.role" size="10" ${disabled ? 'disabled="disabled"' : ''} />
+                            <fmt:message key="role"/>: ${carlos:forHtml(issueCheckList.issueDisplay.role)}
                         </div>
                     </div>
                 </div>
@@ -418,8 +417,7 @@
                         <input type="radio" id="${winame}-resolved-false" name="issueCheckList[${status.index}].issue.resolved" value="false" ${disabled ? 'disabled="disabled"' : ''} data-issue-mutation> <label for="${winame}-resolved-false">Unresolved</label>
                     </div>
                     <div style="text-align: center;">
-                        <label for="${winame}-role"><fmt:message key="role"/></label>
-                        <input type="text" id="${winame}-role" name="issueCheckList[${status.index}].issueDisplay.role" size="10" ${disabled ? 'disabled="disabled"' : ''} />
+                        <fmt:message key="role"/>: ${carlos:forHtml(issueCheckList.issueDisplay.role)}
                     </div>
                 </div>
             </div>

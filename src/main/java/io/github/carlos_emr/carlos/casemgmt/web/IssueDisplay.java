@@ -50,6 +50,25 @@ public class IssueDisplay implements java.io.Serializable {
     public String priority = null;
     public Integer sortOrderId = null;
 
+    public IssueDisplay() {
+        // each value is set by the caller
+    }
+
+    public IssueDisplay(IssueDisplay other) {
+        writeAccess = other.writeAccess;
+        codeType = other.codeType;
+        code = other.code;
+        description = other.description;
+        location = other.location;
+        acute = other.acute;
+        certain = other.certain;
+        major = other.major;
+        resolved = other.resolved;
+        role = other.role;
+        priority = other.priority;
+        sortOrderId = other.sortOrderId;
+    }
+
     public Integer getSortOrderId() {
         return sortOrderId;
     }

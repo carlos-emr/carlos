@@ -3,14 +3,11 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import io.github.carlos_emr.carlos.PMmodule.service.AdmissionManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartSessionKeys;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteExtDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
-import io.github.carlos_emr.carlos.casemgmt.dao.RoleProgramAccessDAO;
 import io.github.carlos_emr.carlos.casemgmt.dto.CaseManagementNoteSaveResult;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
@@ -19,14 +16,10 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
-import io.github.carlos_emr.carlos.commn.dao.AdmissionDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.commn.dao.AppointmentArchiveDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDefaultProgramDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.CasemgmtNoteLock;
-import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -544,7 +537,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         Map<String, String> drafts = new java.util.HashMap<>(Map.of(
                 "7", "Originating draft", "8", "Independent other program draft"));
         doAnswer(call -> drafts.remove((String) call.getArgument(2))).when(manager)
-                .deleteTmpSave(eq("999998"), eq("101"), anyString());
+                .discardTmpSave(eq("999998"), eq("101"), anyString(), eq(41));
         when(manager.saveCompactNoteRevision(any(), any(), anyList(), any())).thenAnswer(call -> {
             CaseManagementNote saved = ((CaseManagementNote) call.getArgument(1)).copyForRevision();
             saved.setId(600L);
@@ -557,19 +550,18 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
             assertThat(form.getCaseNote().getId()).isEqualTo(600L);
         } else {
             action.setDemographicNo("101");
+            request.setParameter("encounterDraftId", "41");
             assertThat(action.cancel(request, response)).isEqualTo("windowClose");
             verify(manager, never()).saveCompactNoteRevision(any(), any(), anyList(), any());
         }
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(drafts).containsExactlyEntriesOf(Map.of("8", "Independent other program draft"));
-        if ("cancel".equals(route)) verify(manager).deleteTmpSave("999998", "101", "7");
-        else {
+        if (!"cancel".equals(route)) {
             assertThat(form.getCaseNote().getProgram_no()).isEqualTo("8");
             verify(manager).saveCompactNoteRevision(any(), any(), anyList(), eq("7"));
-            verify(manager, never()).deleteTmpSave(any(), any(), any());
         }
-        verify(manager, never()).deleteTmpSave("999998", "101", "8");
+        verify(manager, never()).deleteTmpSave(any(), any(), any());
     }
 
     private void prepareOriginatingChart(boolean legacy) {
@@ -734,110 +726,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"true, 101", "false, 101", "false, 102"})
-    void shouldSignOnlyMatchingAppointmentAfterRevisionSucceeds_whenJsonSignAndExitIsRequested(
-            boolean conflict, int appointmentDemographic) throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "Signed draft");
-        request.setParameter("appointment_no", "42");
-        request.setParameter("sign", "true");
-        request.setParameter("signAndExit", "true");
-        note.setRevision("1");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
-        AppointmentArchiveDao archives = createAndRegisterMock(AppointmentArchiveDao.class);
-        Appointment appointment = new Appointment();
-        appointment.setStatus("t");
-        appointment.setDemographicNo(appointmentDemographic);
-        when(appointments.find(42)).thenReturn(appointment);
-        doAnswer(call -> {
-            Appointment archived = call.getArgument(0);
-            assertThat(archived.getStatus()).isEqualTo("t");
-            return null;
-        }).when(archives).archiveAppointment(appointment);
-        if (conflict) {
-            when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any())).thenThrow(snapshotConflict());
-        } else {
-            when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any()))
-                    .thenReturn(new CaseManagementNoteSaveResult(note, ""));
-        }
-
-        assertThat(action.issueNoteSaveJson(request, response)).isNull();
-        assertThat(note.getNote()).isEqualTo("Original");
-        assertThat(note.isSigned()).isFalse();
-        if (conflict) {
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(appointment.getStatus()).isEqualTo("t");
-            verifyNoInteractions(appointments, archives);
-        } else if (appointmentDemographic == 101) {
-            assertThat(response.getStatus()).isEqualTo(200);
-            var order = inOrder(manager, appointments, archives);
-            order.verify(manager).saveNoteRevision(any(), any(), any(), any(), any(), any());
-            order.verify(appointments).find(42);
-            order.verify(archives).archiveAppointment(appointment);
-            order.verify(appointments).merge(appointment);
-            assertThat(appointment.getStatus()).isEqualTo("tS");
-        } else {
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(appointment.getStatus()).isEqualTo("t");
-            verify(appointments).find(42);
-            verify(appointments, never()).merge(any());
-            verifyNoInteractions(archives);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldLeaveNewJsonIssuesUnpersisted_whenRevisionSaveFails(boolean conflict) throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "0");
-        request.setParameter("value", "New JSON note");
-        request.setParameter("issue_id", "73");
-        request.setParameter("appointment_no", "42");
-        request.setParameter("sign", "true");
-        request.setParameter("signAndExit", "true");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        OscarAppointmentDao appointments = createAndRegisterMock(OscarAppointmentDao.class);
-        AppointmentArchiveDao archives = createAndRegisterMock(AppointmentArchiveDao.class);
-        Issue issue = new Issue();
-        issue.setId(73L);
-        issue.setCode("SocHistory");
-        issue.setRole("doctor");
-        when(manager.getIssue("73")).thenReturn(issue);
-        RuntimeException failure = conflict ? snapshotConflict() : new DataIntegrityViolationException("late write failure");
-        when(manager.saveNoteRevision(any(), any(), any(), any(), any(), any())).thenThrow(failure);
-
-        if (conflict) {
-            assertThat(action.issueNoteSaveJson(request, response)).isNull();
-            assertThat(response.getStatus()).isEqualTo(409);
-        } else {
-            assertThatThrownBy(() -> action.issueNoteSaveJson(request, response)).isSameAs(failure);
-        }
-
-        ArgumentCaptor<CaseManagementNote> submitted = ArgumentCaptor.forClass(CaseManagementNote.class);
-        verify(manager).saveNoteRevision(any(), submitted.capture(), any(), any(), any(), any());
-        assertThat(submitted.getValue().getId()).isNull();
-        assertThat(submitted.getValue().getIssues()).singleElement().satisfies(assigned -> {
-            assertThat(assigned.getId()).isNull();
-            assertThat(assigned.getIssue_id()).isEqualTo(73L);
-            assertThat(assigned.getProgram_id()).isEqualTo(10016);
-        });
-        verify(manager, never()).saveAndUpdateCaseIssues(any());
-        verifyNoInteractions(appointments, archives);
-    }
-
-    @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldDeferAllCppWritesAndSessionChanges_whenAtomicSaveFails(boolean conflict) throws Exception {
         CaseManagementNote sibling = prepareCppSave();
@@ -940,29 +828,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         logActionMock.verify(() -> LogAction.addLog(anyString(), anyString(), anyString(), anyString(), anyString(),
                 anyString(), anyString()), never());
         assertThat(request.getSession().getAttribute(ChartSessionKeys.lastSavedNoteText("101"))).isEqualTo("Previous chart text");
-    }
-
-    @Test
-    void shouldStoreNothing_whenTheJsonCppSaveLosesItsLockInsideTheSaveTransaction() throws Exception {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "JSON draft");
-        note.setRevision("1");
-        createAndRegisterMock(ProgramProviderDAO.class);
-        createAndRegisterMock(ProviderDefaultProgramDao.class);
-        createAndRegisterMock(ProgramAccessDAO.class);
-        createAndRegisterMock(SecroleDao.class);
-        createAndRegisterMock(RoleProgramAccessDAO.class);
-        createAndRegisterMock(AdmissionDao.class);
-        doThrow(new io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException())
-                .when(manager).saveWithOwnedNoteLock(any(), any(), any());
-
-        assertThat(action.issueNoteSaveJson(request, response)).isNull();
-
-        verify(manager).saveWithOwnedNoteLock(same(lock), any(), any());
-        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
-        verify(locks, never()).pointAtRevision(any(), any(), any(), any());
-        assertThat(note.getNote()).isEqualTo("Original");
     }
 
     @ParameterizedTest
@@ -1281,6 +1146,38 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
     }
 
+    /** The page always sends these. A request without them stores nothing, and is no fault of the application. */
+    @ParameterizedTest
+    @CsvSource({"position,", "position,FAKE", "position,99999999999", "noteId,", "noteId,FAKE", "noteId,-1"})
+    void shouldRefuseTheCppItem_whenItsNumbersCannotBeRead(String field, String value) throws Exception {
+        CaseManagementNote sibling = prepareCppSave();
+        var oldIssueList = form.getIssueCheckList();
+        request.removeParameter(field);
+        if (value != null) request.setParameter(field, value);
+
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+        assertCppStateUnchanged(sibling, oldIssueList);
+    }
+
+    /** The issues of the chart have not changed when the field that says so is missing. */
+    @Test
+    void shouldStoreNothing_whenAnUnchangedCppItemDoesNotSayWhetherItsIssuesChanged() throws Exception {
+        prepareCppSave();
+        request.removeParameter("issueChange");
+        request.removeParameter("startdate");
+        request.removeParameter("ageatonset");
+        note.setNote("CPP draft");
+        note.setPosition(1);
+
+        assertThat(action.issueNoteSave(request, response)).isNull();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
     private CaseManagementNote prepareCppSave() {
         Provider provider = new Provider();
         provider.setProviderNo("999998");
@@ -1385,21 +1282,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         verify(patientIssues, never()).saveIssue(any());
         verify(patientIssues, never()).saveAndUpdateCaseIssues(any());
         verify(manager, never()).deleteTmpSave(any(), any(), any());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"missing", "different patient"})
-    void shouldRejectJsonSaveBeforeMutatingNote_whenNoteDoesNotBelongToLockedChart(String kind) {
-        request.setParameter("demographic_no", "101");
-        request.setParameter("noteId", "501");
-        request.setParameter("value", "Attempted edit");
-        request.setParameter("sign", "true");
-        if ("missing".equals(kind)) when(manager.getNote("501")).thenReturn(null);
-        else note.setDemographic_no("102");
-        assertThatThrownBy(() -> action.issueNoteSaveJson(request, response)).isInstanceOf(SecurityException.class);
-        assertThat(note.getNote()).isEqualTo("Original");
-        assertThat(note.isSigned()).isFalse();
-        verify(manager, never()).saveNoteRevision(any(), any(), any(), any(), any(), any());
     }
 
     @ParameterizedTest
@@ -1541,7 +1423,6 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
     private String signAndSaveForm(boolean releaseEditor) throws Exception {
         String token = FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.CHART_NOTE_EXIT, "101");
         form.setPageId(EDITOR);
-        request.setParameter("method", "saveAndExit");
         request.setParameter("caseNote_note", TYPED);
         doAnswer(call -> request.getParameter("caseNote_note")).when(action).getCaseNote_note();
         request.setParameter("sign", "on");
@@ -1618,7 +1499,9 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(second).isEqualTo(first);
         assertThat(response.getStatus()).isEqualTo("window".equals(leaveTo) ? 200 : 302);
         assertThat(response.getRedirectedUrl()).isEqualTo(firstRedirect);
-        if ("billing".equals(leaveTo)) assertThat(firstRedirect).contains("appointment_no=42", "&dxCode=250");
+        if ("billing".equals(leaveTo)) {
+            assertThat(firstRedirect).contains("appointment_no=42", "&dxCode=250", "&status=t&").doesNotContain("&amp;");
+        }
         verifyFencedSaves(1);
     }
 

@@ -33,7 +33,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseIssueChangeBeforePersistence_whenCallerHasOnlyDemographicRead() throws Exception {
         var request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
-        request.setParameter("method", "issueChange");
         request.setParameter("demographicNo", "101");
         request.setParameter("issueResolved", "true");
         request.getSession().setAttribute("userrole", "read-only");
@@ -52,7 +51,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         doThrow(new SecurityException("Synthetic unauthorized storage access"))
                 .when(manager).saveIssueStatus(any());
 
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> action.issueChange(request, new MockHttpServletResponse())).isInstanceOf(SecurityException.class);
         verify(manager, never()).saveIssueStatus(any());
         verify(manager, never()).saveAndUpdateCaseIssues(any());
     }
@@ -60,14 +59,15 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     @org.junit.jupiter.params.provider.ValueSource(strings={"makeIssue","issueAdd","issueDelete","issueChange","submitChangeDiagnosis","ajaxChangeDiagnosis"})
     void shouldRefuseEveryIssueMutationBeforeRestoringSession_whenCallerHasNoIssueWrite(String method) throws Exception {
         var request=new MockHttpServletRequest("POST","/CaseManagementEntry");
-        request.setParameter("method",method);request.setParameter("demographicNo","101");
+        request.setParameter("demographicNo","101");
         var user=mock(LoggedInInfo.class);LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),user);
         var permissions=mock(SecurityInfoManager.class);
         when(permissions.hasPrivilege(user,"_demographic","r",null)).thenReturn(true);
         when(permissions.hasPrivilege(user,"_demographic","r","101")).thenReturn(true);
         var manager=mock(CaseManagementManager.class);
         var action=newController(CaseManagementEntryController.class,manager,permissions);
-        assertThatThrownBy(() -> action.execute(request, new MockHttpServletResponse(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(() -> PageRequests.call(action, method, request, new MockHttpServletResponse(), PageRequests.messages()))
+                .isInstanceOf(SecurityException.class);
         verifyNoInteractions(manager);
         org.assertj.core.api.Assertions.assertThat(request.getSession().getAttribute("issueStatusChanged")).isNull();
     }
@@ -366,7 +366,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(context.getBean("ectProgramManager")).thenReturn(programs);
         request.getServletContext().setAttribute(org.springframework.web.context.WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, context);
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
-        fixture.action.setNewIssueCheckList(null);
+        fixture.form.setNewIssueCheckList(null);
         assertThat(fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages())).isEqualTo("IssueSearch");
         verify(fixture.manager).canWriteIssue(any(), same(issue), eq(0));
         verify(fixture.manager, never()).canWriteIssue(any(), same(issue), eq(23));
@@ -385,8 +385,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         when(fixture.manager.getIssue("52")).thenReturn(replacement);
         var issue = fixture.form.getIssueCheckList().get(0).getIssue();
         var stored = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue();
-        // Only the classic page renames the diagnosis in the ongoing concerns.
-        when(fixture.manager.changeDiagnosis(same(issue), eq(52L), eq(!ajax))).thenReturn(stored);
+        when(fixture.manager.changeDiagnosis(same(issue), eq(52L))).thenReturn(stored);
 
         assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages()))
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
@@ -418,7 +417,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         replacement.setDescription("Replacement diagnosis");
         when(fixture.manager.getIssue("52")).thenReturn(replacement);
         var stored = new io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue();
-        when(fixture.manager.changeDiagnosis(same(clicked.getIssue()), eq(52L), anyBoolean())).thenReturn(stored);
+        when(fixture.manager.changeDiagnosis(same(clicked.getIssue()), eq(52L))).thenReturn(stored);
 
         assertThat(ajax ? fixture.action.ajaxChangeDiagnosis(request, response) : fixture.action.submitChangeDiagnosis(request, response, PageRequests.messages()))
                 .isEqualTo(ajax ? "issueList_ajax" : "view");
@@ -432,14 +431,14 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.action.setSearString("");
         when(fixture.manager.searchIssues("999998", "0", "")).thenReturn(List.of());
 
-        assertThat(fixture.action.changeDiagnosis(request)).isEqualTo("IssueSearch");
+        assertThat(fixture.action.changeDiagnosis(request, response)).isEqualTo("IssueSearch");
         assertThat(request.getAttribute("changeDiagnosisIssueId")).isEqualTo("91:0");
         request.removeAttribute("changeDiagnosisIssueId");
         request.setParameter("change_diagnosis", "true");
 
-        assertThat(fixture.action.issueSearch(request)).isEqualTo("IssueSearch");
+        assertThat(fixture.action.issueSearch(request, response, PageRequests.messages())).isEqualTo("IssueSearch");
         assertThat(request.getAttribute("changeDiagnosisIssueId")).isEqualTo("91:0");
-        verify(fixture.manager, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(fixture.manager, never()).changeDiagnosis(any(), any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -470,7 +469,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(issue.getIssue()).isSameAs(original);
-        verify(fixture.manager, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(fixture.manager, never()).changeDiagnosis(any(), any());
     }
 
     private Fixture diagnosisFixture() {
@@ -483,10 +482,9 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         original.setDescription("Original diagnosis");
         original.setRole("nurse");
         fixture.form.getIssueCheckList().get(0).getIssue().setIssue(original);
-        fixture.action.setIssueCheckList(fixture.form.getIssueCheckList());
         var found = new CheckIssueBoxBean();
         found.getIssue().setId(52L);
-        fixture.action.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
+        fixture.form.setNewIssueCheckList(new CheckIssueBoxBean[]{found});
         request.setParameter("issueId", "52");
         request.setParameter("changeDiagnosisIssueId", "91:0");
         request.setParameter("newIssueId", "52");
@@ -501,7 +499,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     void shouldRefuseWithoutTouchingTheChart_whenTheSessionHasNoLogin(String method) {
         var fixture = issueFixture(true);
         request.getSession().removeAttribute(new LoggedInInfo().LOGGED_IN_INFO_KEY);
-        ThrowingCallable call = "cancel".equals(method) ? () -> fixture.action.cancel(request, response) : () -> fixture.action.issueSearch(request);
+        ThrowingCallable call = "cancel".equals(method) ? () -> fixture.action.cancel(request, response) : () -> fixture.action.issueSearch(request, response, PageRequests.messages());
 
         assertThatThrownBy(call).isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
@@ -556,7 +554,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class);
         assertThat(original.getIssue()).isSameAs(diagnosis);
         assertThat(fixture.form.getIssueCheckList().get(0).getIssue()).isSameAs(original);
-        verify(fixture.manager, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(fixture.manager, never()).changeDiagnosis(any(), any());
     }
 
     @Test
@@ -565,7 +563,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         fixture.form.setCaseNote(null);
         assertThat(fixture.action.ajaxChangeDiagnosis(request, response)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(400);
-        verify(fixture.manager, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(fixture.manager, never()).changeDiagnosis(any(), any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
@@ -576,12 +574,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var dao = (io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO)
                 org.springframework.test.util.ReflectionTestUtils.getField(fixture.action, "caseManagementIssueDao");
         switch (scenario) {
-            case "missing-selection" -> {
-                var detachedSelection = new CheckBoxBean();
-                detachedSelection.setIssue(null);
-                // Represent an already-restored editor snapshot, independently of the current session form.
-                injectDependency(fixture.action, "issueCheckList", List.of(detachedSelection));
-            }
+            case "missing-selection" -> request.setParameter("changeDiagnosisIssueId", "93:0");
             case "missing-id" -> original.setId(null);
             case "deleted" -> when(dao.findById(91L)).thenReturn(null);
             default -> {
@@ -656,7 +649,6 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     void shouldRejectMissingIssueEditorWithoutWrites_whenTheSessionOrBoundListIsStale(String operation, String scenario) throws Exception {
         var fixture = diagnosisFixture();
         if (scenario.equals("missing-form")) request.getSession().removeAttribute("caseManagementEntryForm101");
-        else if (operation.equals("submit")) injectDependency(fixture.action, "issueCheckList", null);
         else fixture.form.setIssueCheckList(null);
 
         String result = switch (operation) {
@@ -675,7 +667,7 @@ class CaseManagementIssueWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         var fixture = diagnosisFixture();
         request.removeParameter("newIssueId");
         assertThat(fixture.action.ajaxChangeDiagnosis(request, response)).isEqualTo("issueList_ajax");
-        verify(fixture.manager, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(fixture.manager, never()).changeDiagnosis(any(), any());
     }
 
     @Test

@@ -53,7 +53,9 @@ class ReturnedOutcomesUnitTest {
     /** Names that the code of a controller does not show, by where they come from. */
     private static final String COMPUTED_NAMES = """
             # The request parameter "chain", but only list, view and issueList_ajax: ALLOWED_CHAIN_RESULT_NAMES.
-            casemgmt.web.CaseManagementEntryController#execute StringUtils.trimToNull
+            casemgmt.web.CaseManagementEntryController#edit StringUtils.trimToNull
+            casemgmt.web.CaseManagementEntryController#restore StringUtils.trimToNull
+            casemgmt.web.CaseManagementEntryController#save StringUtils.trimToNull
             # The button that was pressed on a form, or the asked print (isReadOnlySubmit): FormPrintForwardUnitTest
             # compares every one with the outcomes.
             form.FrmController#execute FrmRecord.findActionValue, HttpServletRequest.getParameter

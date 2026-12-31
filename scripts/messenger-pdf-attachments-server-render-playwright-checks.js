@@ -37,6 +37,7 @@ const { execFileSync } = require('node:child_process');
 const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { csrfToken, watchFrontDoor } = require('./lib/front-door-checks');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 /** The label the attachment window carries while Attach closes it (see h.excuseAbandonedScriptLoads). */
@@ -295,9 +296,7 @@ async function workflow(s) {
     await editor.click();
     await editor.fill(noteText);
     await Promise.all([
-      chart.waitForResponse(r => r.request().method() === 'POST'
-        && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-        && ['save', 'ajaxsave'].includes(new URLSearchParams(r.request().postData() || '').get('method')),
+      chart.waitForResponse(r => ['save', 'saveBeforeSwitch'].some(operation => isNotePost(r.request(), operation)),
       { timeout: TIMEOUT }),
       chart.locator('#saveImg').first().click(),
     ]);

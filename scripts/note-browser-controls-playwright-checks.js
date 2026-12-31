@@ -36,12 +36,12 @@ const {
   requirePoppler, pdfText,
   directory, ownedPdfDocuments, seedOwnedPdfDocuments, removeOwnedPdfDocuments, assertOwnedPdfDocumentsRemoved,
 } = require('./lib/stored-pdf-documents');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 const GATE = '/casemgmt/ViewNoteBrowser';
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 /*
  * Dates chosen so each sort gives a different order (EDocUtil.EDocSort, all DESC):

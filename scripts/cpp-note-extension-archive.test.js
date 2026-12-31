@@ -107,23 +107,23 @@ test('CPP extension assertions still require both distinct expected dates', () =
 });
 
 test('save response matching requires the actual dialog endpoint, POST, patient and revision', () => {
-  const action = 'http://fixture.test/carlos/CaseManagementEntry?method=issueNoteSave&noteId=31&demographicNo=123&providerNo=200';
-  const response = (url = action, method = 'POST') => ({url: () => url, request: () => ({method: () => method})});
+  const action = 'http://fixture.test/carlos/CaseManagementEntryIssueNoteSave?noteId=31&demographicNo=123&providerNo=200';
+  const response = (url = action, method = 'POST') => ({url: () => url, request: () => ({url: () => url, method: () => method})});
   assert.equal(isNoteSave(response(), action), true);
   assert.equal(isNoteSave(response(action + '&extra=value'), action), true);
   assert.equal(isNoteSave(response(action, 'GET'), action), false);
-  for (const url of [action.replace('issueNoteSave', 'issueNoteSaveJson'), action.replace('noteId=31', 'noteId=32'),
+  for (const url of [action.replace('IssueNoteSave', 'TicklerNoteSave'), action.replace('noteId=31', 'noteId=32'),
     action.replace('demographicNo=123', 'demographicNo=456'), action.replace('providerNo=200', 'providerNo=201'),
-    action.replace('/CaseManagementEntry', '/OtherEntry'), action.replace('/carlos/', '/another/'),
+    action.replace('/CaseManagementEntryIssueNoteSave', '/OtherEntry'), action.replace('/carlos/', '/another/'),
     action.replace('fixture.test', 'other.test')]) {
     assert.equal(isNoteSave(response(url), action), false);
   }
 });
 
 function redirectFixture({postStatus = 302, finalStatus = 200, finalUrl, contentType} = {}) {
-  const action = 'http://fixture.test/carlos/CaseManagementEntry?method=issueNoteSave&noteId=31&demographicNo=123&providerNo=200';
+  const action = 'http://fixture.test/carlos/CaseManagementEntryIssueNoteSave?noteId=31&demographicNo=123&providerNo=200';
   const reload = 'http://fixture.test/carlos/CaseManagementViewListNotes?demographicNo=123';
-  const postRequest = {method: () => 'POST', redirectedFrom: () => null};
+  const postRequest = {url: () => action, method: () => 'POST', redirectedFrom: () => null};
   const finalRequest = {method: () => 'GET', redirectedFrom: () => postRequest};
   const posted = {url: () => action, request: () => postRequest, status: () => postStatus, finished: async () => null};
   const terminal = {url: () => finalUrl || reload, request: () => finalRequest, status: () => finalStatus,

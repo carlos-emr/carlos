@@ -31,6 +31,7 @@ const h = require('./lib/playwright-harness');
 const {runWorkflow, expectValue} = require('./lib/workflow-session');
 const {requirePoppler} = require('./lib/stored-pdf-documents');
 const print = require('./lib/gap-clinical-print');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const DIALOG = '#showEditNote';
 
@@ -88,7 +89,7 @@ const BOXES = [
   },
 ];
 
-const isNoteSave = response => /method=issueNoteSave/.test(response.url()) && response.request().method() === 'POST';
+const isNoteSave = response => isNotePost(response.request(), 'boxNoteSave');
 
 async function workflow(s) {
   const {sql, patient, provider, marker} = s;
@@ -119,7 +120,7 @@ async function workflow(s) {
   const chart = await s.chart();
   const saves = [];
   chart.on('response', response => {
-    if (/method=issueNoteSave/.test(response.url())) saves.push(response.status());
+    if (isNoteSave(response)) saves.push(response.status());
   });
   const dialog = chart.locator(DIALOG);
   const button = title => dialog.locator(`input[type="image"][title="${title}"]`);

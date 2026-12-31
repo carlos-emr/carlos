@@ -10,6 +10,7 @@ const {runWorkflow} = require('./lib/workflow-session');
 const {textPdf} = require('./lib/stored-pdf-documents');
 const {csrfToken} = require('./lib/front-door-checks');
 const {waitForNavbars} = require('./echart-navbar-modules-playwright-checks');
+const { noteAddress } = require('./lib/chart-note-addresses');
 const q = h.sqlString;
 
 async function workflow(s) {
@@ -199,11 +200,10 @@ async function workflow(s) {
         clearTimeout(timer);
         for (const detach of listeners) detach();
       }
-      const entryPath = new URL(url('/CaseManagementEntry'));
+      const entryPath = new URL(url(noteAddress('openChart')));
       const viewPath = new URL(url('/CaseManagementView'));
       const isChartDestination = destination => destination.origin === entryPath.origin
         && (destination.pathname === viewPath.pathname || (destination.pathname === entryPath.pathname
-          && destination.searchParams.get('method') === 'setUpMainEncounter'
           && destination.searchParams.get('chain') === 'list'));
       await chart.waitForURL(isChartDestination, {waitUntil: 'domcontentloaded'});
       await waitForNavbars(chart, 20000);

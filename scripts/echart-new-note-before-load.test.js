@@ -10,6 +10,7 @@ const {after, before, test} = require('node:test');
 const assert = require('node:assert/strict');
 const { launchTestChromium } = require('./lib/test-chromium');
 const {openChart, chartNotesPanel, firstNotes, olderNotes, noteIssues, messages} = require('./lib/echart-notes-page');
+const { noteOperation } = require('./lib/chart-note-addresses');
 
 const QUESTION = 'FAKE unsaved note warning';
 const HIDDEN_DRAFT = messages['encounter.hiddenDraftWarning.msg'];
@@ -27,17 +28,17 @@ async function chart(notes, options = {}) {
       const answer = notes.length > 1 ? notes.shift() : notes[0];
       return typeof answer === 'function' ? answer() : answer;
     },
-    entry: options.entry || (params => {
-      if (params.get('method') === 'ajaxsave') return {body: noteIssues('777', params.get('nId'))};
+    entry: options.entry || ((params, query, path) => {
+      if (noteOperation(path) === 'saveBeforeSwitch') return {body: noteIssues('777', params.get('nId'))};
       if (params.get('ajaxview')) return {body: chartNotesPanel()};
-      return {body: params.get('method') === 'edit' ? noteIssues(params.get('newNoteIdx')) : ''};
+      return {body: noteOperation(path) === 'edit' ? noteIssues(params.get('newNoteIdx')) : ''};
     }),
   });
   opened.editors = opened.page.locator('#encMainDiv textarea[name="caseNote_note"]');
   opened.failure = opened.page.locator('#notesLoadFailed');
   opened.retry = opened.page.getByRole('button', {name: messages['encounter.Index.btnRetryLoadNotes'], exact: true});
   opened.newNote = () => opened.page.locator('#newNoteImg').click();
-  opened.sent = method => opened.requests.filter(({params}) => params.get('method') === method);
+  opened.sent = operation => opened.requests.filter(({path}) => noteOperation(path) === operation);
   opened.loadAll = () => opened.page.locator('[data-note-action="all"]').click();
   opened.pages = () => opened.requests.filter(({path}) => path === '/CaseManagementViewNotesPage');
   opened.asked = () => opened.pages().map(({params}) => `${params.get('offset')}/${params.get('numToReturn')}`);
@@ -72,8 +73,8 @@ for (const [what, answer] of [['was dropped', null], ['failed on the server', {s
     await opened.editors.waitFor();
     assert.equal(await opened.editors.inputValue(), '');
     await opened.editors.pressSequentially('FAKE dizziness');
-    await opened.until(() => opened.sent('autosave').length > 0);
-    assert.equal(opened.sent('autosave')[0].params.get('note'), 'FAKE dizziness');
+    await opened.until(() => opened.sent('saveDraft').length > 0);
+    assert.equal(opened.sent('saveDraft')[0].params.get('note'), 'FAKE dizziness');
     assert.deepEqual(opened.dialogs, []);
     assert.deepEqual(opened.errors, []);
     await opened.page.close();
@@ -179,16 +180,16 @@ test('New Note asks the same when it waited for a load that then fails', async (
 test('a new note does not replace the unsaved text it leaves', async () => {
   // The answer that would give the editor a draft of its own never comes.
   const opened = await chart([null], {
-    draftId: '91', entry: params => params.get('method') === 'edit' ? new Promise(() => {}) : {body: ''},
+    draftId: '91', entry: (params, query, path) => noteOperation(path) === 'edit' ? new Promise(() => {}) : {body: ''},
   });
   await opened.failure.waitFor();
   await opened.newNote();
   await opened.editors.waitFor();
   assert.deepEqual(opened.dialogs, [HIDDEN_DRAFT]);
   await opened.editors.pressSequentially('FAKE dizziness');
-  await opened.until(() => opened.sent('autosave').length > 0);
-  assert.equal(opened.sent('autosave')[0].params.get('note'), 'FAKE dizziness');
-  assert.equal(opened.sent('autosave')[0].params.get('encounterDraftId'), '');
+  await opened.until(() => opened.sent('saveDraft').length > 0);
+  assert.equal(opened.sent('saveDraft')[0].params.get('note'), 'FAKE dizziness');
+  assert.equal(opened.sent('saveDraft')[0].params.get('encounterDraftId'), '');
   await opened.page.close();
 });
 
@@ -205,8 +206,8 @@ for (const [name, press] of [
 
     await opened.page.locator('#n501').waitFor();
     assert.deepEqual(opened.dialogs, [QUESTION]);
-    assert.equal(opened.sent('ajaxsave').length, 1);
-    assert.equal(opened.sent('ajaxsave')[0].params.get('noteTxt'), 'FAKE dizziness');
+    assert.equal(opened.sent('saveBeforeSwitch').length, 1);
+    assert.equal(opened.sent('saveBeforeSwitch')[0].params.get('noteTxt'), 'FAKE dizziness');
     const reload = opened.requests.find(({params}) => params.get('ajaxview'));
     assert.equal(reload.params.get('previousNoteId'), '777', 'the server is told which note the chart leaves');
     assert.equal(await opened.editors.count(), 1, 'one editor');
@@ -242,7 +243,7 @@ test('Retry replaces a new note without any text', async () => {
 
   await opened.page.locator('#n501').waitFor();
   assert.deepEqual(opened.dialogs, []);
-  assert.equal(opened.sent('ajaxsave').length, 0);
+  assert.equal(opened.sent('saveBeforeSwitch').length, 0);
   assert.equal(await opened.editors.count(), 1);
   assert.equal(await opened.editors.getAttribute('id'), 'caseNote_note0');
   assert.deepEqual(opened.errors, []);
@@ -274,8 +275,8 @@ test('Load All Notes during a slow load brings all notes, and the first ones kee
   assert.deepEqual(opened.asked(), ['0/20', '20/1000000']);
   assert.equal(await opened.editors.count(), 1);
   await opened.editors.pressSequentially('FAKE dizziness');
-  await opened.until(() => opened.sent('autosave').length > 0);
-  assert.match(opened.sent('autosave')[0].params.get('note'), /FAKE dizziness/);
+  await opened.until(() => opened.sent('saveDraft').length > 0);
+  assert.match(opened.sent('saveDraft')[0].params.get('note'), /FAKE dizziness/);
   assert.deepEqual(opened.errors, []);
   await opened.page.close();
 });

@@ -11,8 +11,9 @@ const vm = require('node:vm');
 const { textPdf } = require('./lib/stored-pdf-documents');
 
 const driver = path.join(__dirname, 'echart-print-playwright-checks.js');
-const endpoint = 'http://127.0.0.1:8080/carlos/CaseManagementEntry';
-const printEndpoint = `${endpoint}Print`;
+const entry = 'http://127.0.0.1:8080/carlos/CaseManagementEntry';
+const endpoint = `${entry}Save`;
+const printEndpoint = `${entry}Print`;
 const note = 'FAKE print regression body';
 function load({ fileSystem } = {}) {
   const source = fs.readFileSync(process.env.ECHART_PRINT_REVIEW_SOURCE || driver, 'utf8');
@@ -189,9 +190,11 @@ function nativeNavigation(t, change) {
   } };
   box = load({ fileSystem }); const page = new EventEmitter(); const cdp = new EventEmitter();
   const target = 'http://127.0.0.1:8080/carlos/demographic/DemographicEdit?demographic_no=101&displaymode=edit&dboperation=search_detail';
-  const signed = `${endpoint}?chartContext=signed-owned${change === 'force' ? '&force=true' : ''}`;
+  const query = `?chartContext=signed-owned${change === 'force' ? '&force=true' : ''}`;
+  const signed = `${entry}ReleaseNoteLock${query}`;
+  const signedEditor = `${entry}ReleaseEditor${query}`;
   const form = { patient: '101', provider: '999998', noteId: '0', token: 'signed-owned', csrf: 'owned-csrf',
-    editor: 'owned-editor', endpoint: signed, url: `${endpoint}?method=setUpMainEncounter`, timeOrigin: 1 };
+    editor: 'owned-editor', endpoint: signed, editorEndpoint: signedEditor, url: `${entry}SetUpMainEncounter?demographicNo=101`, timeOrigin: 1 };
   let departed = false; const artifacts = [];
   box.console = { ...console, log(message) { if (message.startsWith('Native print navigation proof: ')) artifacts.push(message.split(': ')[1]); } };
   const beforeDirectories = new Set(fs.readdirSync(os.tmpdir()).filter(name => name.startsWith('carlos-print-completion-')));
@@ -213,9 +216,9 @@ function nativeNavigation(t, change) {
   const request = { resourceType: () => 'ping', method: () => 'POST', url: () => signed,
     postData: () => null, frame: () => ({ page: () => page }), failure: () => ({ errorText: 'net::ERR_ABORTED' }) };
   // The unchanged editor's pagehide cleanup (#7301) carries an exposed form body naming its editor.
-  const cleanupBody = new URLSearchParams({ method: 'cleanup', demographicNo: '101',
+  const cleanupBody = new URLSearchParams({ demographicNo: '101',
     encounterDraftEditor: change === 'foreign-cleanup' ? 'other-editor' : 'owned-editor', 'CSRF-TOKEN': 'owned-csrf' }).toString();
-  const cleanup = { resourceType: () => 'ping', method: () => 'POST', url: () => signed,
+  const cleanup = { resourceType: () => 'ping', method: () => 'POST', url: () => signedEditor,
     postData: () => cleanupBody, frame: () => ({ page: () => page }), failure: () => ({ errorText: 'net::ERR_ABORTED' }) };
   page.goto = async (url, options) => {
     assert.equal(url, target); assert.equal(options.waitUntil, 'load');
@@ -225,7 +228,7 @@ function nativeNavigation(t, change) {
     if (change !== 'no-cleanup') {
       page.emit('request', cleanup);
       cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'native2', frameId: 'frame', loaderId: 'old',
-        request: { url: signed, method: 'POST', postData: cleanupBody } });
+        request: { url: signedEditor, method: 'POST', postData: cleanupBody } });
       cdp.emit('Network.responseReceivedExtraInfo', { requestId: 'native2', statusCode: 200,
         headers: { [require('./lib/playwright-harness').APPLICATION_HEADER]: 'none' } });
       // As observed on the packaged install, the departing document aborts both Pings after delivery.

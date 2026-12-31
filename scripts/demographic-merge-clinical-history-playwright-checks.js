@@ -15,6 +15,7 @@ const {consumeUnloadBeacons}=require('./echart-note-draft-recovery-playwright-ch
 const {markProblems,takeProblems}=require('./lib/form-problems');
 const {heldClinicalRequests}=require('./lib/held-clinical-requests');
 const {textPdf}=require('./lib/stored-pdf-documents');
+const { isNotePost, noteAddress } = require('./lib/chart-note-addresses');
 function preflightConfig(){if(process.env.CARLOS_DISPOSABLE_HOST!=='true'||process.env.EXCLUSIVE!=='1')
   throw new h.SkipCheck('Populated merge acceptance requires CARLOS_DISPOSABLE_HOST=true and EXCLUSIVE=1');}
 function assertExclusiveRows(actual,expected,label){assert.deepEqual([...actual].sort(),[...expected].sort(),label+': missing, foreign or duplicate clinical rows');}
@@ -111,7 +112,7 @@ async function workflow(s){
   try{await merge(s,{
     async prepare(ids){
       fixture=populatedMergeFixture(s,ids,lifecycle);
-      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergePatientRecords','/admin/UnmergePatientRecords','/CaseManagementEntry','/documentManager/ManageDocument'].some(path=>url.pathname.endsWith(path)),select:request=>{
+      guard=heldClinicalRequests(s,{identity:s.marker,matches:url=>url.origin===new URL(s.config.baseUrl).origin&&['/admin/MergePatientRecords','/admin/UnmergePatientRecords',noteAddress('saveDraft'),'/documentManager/ManageDocument'].some(path=>url.pathname.endsWith(path)),select:request=>{
         const url=new URL(request.url());
         if(url.pathname.endsWith('/documentManager/ManageDocument')&&url.searchParams.get('method')==='display'){
           const ids=url.searchParams.getAll('doc_no');
@@ -125,7 +126,7 @@ async function workflow(s){
           h.assert(data.getAll('records').length>0&&data.getAll('records').every(id=>owned.includes(id)),'Native merge selected an unowned patient');
           return {kind:'merge',write:true};
         }
-        if(data.get('method')==='autosave'){h.assert(false,'Read-only clinical inspection attempted an autosave');}
+        if(isNotePost(request,'saveDraft')){h.assert(false,'Read-only clinical inspection attempted an autosave');}
         return null;
       }});s.cleanup(()=>guard.cleanup());await guard.install();
       for(const patient of fixture.fixtures)await inspect(patient,'before merge');

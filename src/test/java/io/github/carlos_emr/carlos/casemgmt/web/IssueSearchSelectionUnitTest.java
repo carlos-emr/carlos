@@ -78,6 +78,7 @@ import static org.mockito.Mockito.when;
 class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
 
     private static final String RESULTS_REPLACED = "casemgmt.issueSearch.msgResultsReplaced";
+    private static final String ISSUES_CHANGED = "casemgmt.issueSearch.msgIssuesChanged";
     private static final String NOTHING_SELECTED = "casemgmt.issueSearch.msgNothingSelected";
     private static final String ONE_ISSUE_ONLY = "casemgmt.issueSearch.msgOneIssueOnly";
 
@@ -127,7 +128,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
             });
             return added;
         });
-        when(manager.changeDiagnosis(any(), any(), eq(true))).thenAnswer(call -> {
+        when(manager.changeDiagnosis(any(), any())).thenAnswer(call -> {
             saved.add(call.getArgument(1));
             return call.getArgument(0);
         });
@@ -171,6 +172,32 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         session.removeAttribute("caseManagementEntryForm101");
 
         assertRefused(add(Purpose.ADD_ISSUES, "52"), 409, RESULTS_REPLACED, results);
+    }
+
+    @Test
+    @DisplayName("should show the search page with the reason, when a search is sent after the note editor is gone")
+    void shouldSayThatTheEditorIsGone_whenAnotherSearchIsSent() throws Exception {
+        CheckIssueBoxBean[] results = search(52, 53);
+        session.removeAttribute("caseManagementEntryForm101");
+        when(manager.searchIssues("999998", "7", "FAKE")).thenReturn(List.of(issue(54)));
+
+        assertRefused(send("issueSearch", fields -> { }), 409, ISSUES_CHANGED, results);
+    }
+
+    @Test
+    @DisplayName("should give the typed text back, when the search page is asked for after the note editor is gone")
+    void shouldGiveTheTypedTextBack_whenTheEditorIsGone() throws Exception {
+        session.removeAttribute("caseManagementEntryForm101");
+        MockHttpServletRequest[] sent = new MockHttpServletRequest[1];
+
+        String outcome = send("addNewIssue", fields -> {
+            fields.setParameter("caseNote_note", "FAKE text that is not saved");
+            sent[0] = fields;
+        });
+
+        assertThat(outcome).isEqualTo("windowCloseError");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(sent[0].getAttribute("unsavedNoteText")).isEqualTo("FAKE text that is not saved");
     }
 
     @ParameterizedTest
@@ -235,7 +262,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
 
     /** The button "add checked issue" of the search page. */
     private String add(Purpose purpose, String... ticked) throws Exception {
-        return send("issueAdd", fields -> {
+        return send(purpose == Purpose.CHANGE_DIAGNOSIS ? "submitChangeDiagnosis" : "issueAdd", fields -> {
             if (purpose == Purpose.CHANGE_DIAGNOSIS) {
                 fields.setParameter("change_diagnosis", "true");
                 fields.setParameter("changeDiagnosisIssueId", "91:51");
@@ -249,14 +276,14 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         request.setSession(session);
         request.setParameter("demographicNo", "101");
-        request.setParameter("method", operation);
         fields.accept(request);
         response = new MockHttpServletResponse();
         messages = PageRequests.messageKeys();
         CaseManagementEntryController controller = newController(CaseManagementEntryController.class, manager, permissions,
                 patientIssues, mock(CaseManagementIssueListLoader.class));
         controller.setSearString("FAKE");
-        return PageRequests.call(controller, "execute", request, response, messages);
+        controller.setCaseNote_note(request.getParameter("caseNote_note"));
+        return PageRequests.call(controller, operation, request, response, messages);
     }
 
     /** The search page comes back with a reason. Nothing is saved, and the editor in the session is as it was. */

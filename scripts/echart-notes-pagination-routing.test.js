@@ -13,10 +13,10 @@ test('pagination fault injection and save waits match real chart action URLs', (
   for (const chartContext of ['', 'chart context/5356']) {
     const context = vm.createContext({ctx: '/carlos', chartContext});
     vm.runInContext(chartActionUrlSource(source), context);
-    for (const [action, matcher] of [['CaseManagementViewNotesPage', NOTES_ROUTE], ['CaseManagementEntry', NOTE_SAVE_ROUTE]]) {
+    for (const [action, matcher] of [['CaseManagementViewNotesPage', NOTES_ROUTE], ['CaseManagementEntrySave', NOTE_SAVE_ROUTE]]) {
       const url = `https://127.0.0.1${context.chartActionUrl(`/${action}`)}`;
       assert.ok(matcher(new URL(url)), `${action} must match with chartContext=${chartContext}`);
-      assert.ok(matcher(new URL(`${url}${chartContext ? '&' : '?'}method=save`)));
+      assert.ok(matcher(new URL(`${url}${chartContext ? '&' : '?'}demographicNo=101`)));
       assert.ok(!matcher(new URL(`https://127.0.0.1/carlos/${action}Other`)), 'a different action must not match');
       assert.ok(!matcher(new URL(`https://127.0.0.1/carlos/${action}/other`)), 'a child path must not match');
       assert.ok(!matcher(new URL(`https://127.0.0.1/carlos/other?returnTo=/${action}?chartContext=one`)),

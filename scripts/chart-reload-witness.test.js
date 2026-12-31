@@ -7,8 +7,9 @@ const { provenReloadAborts, observeOwnedReload, provenPrintNavigationAborts } = 
 const h = require('./lib/playwright-harness');
 
 function fixture() {
-  const page = {}; const endpoint = 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned';
-  const form = { endpoint, timeOrigin: 1, url: 'https://127.0.0.1/carlos/chart', patient: '11', program: '7', token: 'owned' };
+  const page = {}; const endpoint = 'https://127.0.0.1/carlos/CaseManagementEntryReleaseNoteLock?chartContext=owned';
+  const editorEndpoint = 'https://127.0.0.1/carlos/CaseManagementEntryReleaseEditor?chartContext=owned';
+  const form = { endpoint, editorEndpoint, timeOrigin: 1, url: 'https://127.0.0.1/carlos/chart', patient: '11', program: '7', token: 'owned' };
   const reopened = { ...form, timeOrigin: 2 };
   const entry = { url: endpoint, resourceType: 'ping', errorText: 'net::ERR_ABORTED' };
   const recorder = h.createRecorder(); recorder.requestFailures.push(entry);
@@ -74,7 +75,7 @@ test('actual passive event observer retains failed requestId through later succe
   cdp.send = async (name, options) => { commands.push({ name, options }); return name === 'Page.getFrameTree' ? { frameTree: { frame } } : {}; };
   let detached = false; cdp.detach = async () => { detached = true; };
   const page = { context: () => ({ newCDPSession: async () => cdp }) };
-  const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned' };
+  const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntryReleaseNoteLock?chartContext=owned' };
   const observer = await observeOwnedReload(page, form);
   cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'r1', frameId: 'frame', loaderId: 'old',
     request: { url: form.endpoint, method: 'POST', hasPostData: true } });
@@ -95,7 +96,7 @@ test('actual passive event observer retains failed requestId through later succe
 test('passive observer keeps an answer that Chromium reports before the request, and counts a second one', async () => {
   const cdp = new EventEmitter(); cdp.detach = async () => {};
   cdp.send = async name => name === 'Page.getFrameTree' ? { frameTree: { frame: { id: 'f', loaderId: 'l' } } } : {};
-  const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned' };
+  const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntryReleaseNoteLock?chartContext=owned' };
   const observer = await observeOwnedReload({ context: () => ({ newCDPSession: async () => cdp }) }, form);
   const answer = statusCode => cdp.emit('Network.responseReceivedExtraInfo', { requestId: 'r', statusCode, headers: { [h.APPLICATION_HEADER]: 'none' } });
   answer(200);
@@ -170,16 +171,17 @@ for (const [name, change] of [
   assert.deepEqual(f.recorder.requestFailures, before);
 });
 
-// Since fbda1e1fa64 (#7301) an unchanged editor's pagehide also sends its own method=cleanup.
+// Since fbda1e1fa64 (#7301) an unchanged editor's pagehide also releases its own server form, at an address of its own.
 function cleanupFixture(terminal = 'finished') {
   const f = printFixture(); f.input.form.csrf = 'owned-csrf'; f.input.form.editor = 'owned-editor';
-  const request = { ...f.input.requests[0].request, failure: () => terminal === 'failed' ? { errorText: 'net::ERR_ABORTED' } : null };
+  const { editorEndpoint } = f.input.form;
+  const request = { ...f.input.requests[0].request, url: () => editorEndpoint, failure: () => terminal === 'failed' ? { errorText: 'net::ERR_ABORTED' } : null };
   const item = { request, terminal, kind: 'cleanup' };
-  const operation = { ...f.operation, requestId: 'request2', bodyAvailable: true, bodyMatches: true, kind: 'cleanup',
+  const operation = { ...f.operation, requestId: 'request2', endpoint: editorEndpoint, bodyAvailable: true, bodyMatches: true, kind: 'cleanup',
     terminal: terminal === 'failed' ? { ...f.operation.terminal } : { kind: 'finished' },
     acknowledgment: { requestId: 'request2', status: 200, application: true } };
   if (terminal === 'failed') {
-    item.rawFailure = { ...f.entry }; f.recorder.requestFailures.push(item.rawFailure);
+    item.rawFailure = { ...f.entry, url: editorEndpoint }; f.recorder.requestFailures.push(item.rawFailure);
   }
   f.input.requests.push(item); f.input.witness.operations.push(operation);
   return { ...f, cleanup: { item, operation } };
@@ -201,6 +203,7 @@ for (const [name, change] of [
       acknowledgment: { ...f.cleanup.operation.acknowledgment, requestId: 'request3' } });
   }],
   ['a cleanup the Request side did not see', f => { delete f.cleanup.item.kind; }],
+  ['a cleanup sent to the address of the lock release', f => { f.cleanup.operation.endpoint = f.input.form.endpoint; }],
   ['a cleanup without its application acknowledgment', f => { f.cleanup.operation.acknowledgment.status = 403; }],
   ['a cleanup alone with no lock release', f => { f.input.requests.shift(); f.input.witness.operations.shift(); }],
 ]) test(`print completion rejects ${name}`, () => {
@@ -210,19 +213,22 @@ for (const [name, change] of [
 });
 
 test('passive observer names the exact owned cleanup only when the caller names its editor', async () => {
-  for (const [editor, body, kind] of [
-    ['owned-editor', { method: 'cleanup', demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, 'cleanup'],
-    ['owned-editor', { method: 'cleanup', demographicNo: '11', encounterDraftEditor: 'other-editor', 'CSRF-TOKEN': 'c' }, null],
-    [undefined, { method: 'cleanup', demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, null],
-    ['owned-editor', { method: 'releaseNoteLock', demographicNo: '11', providerNo: '99', noteId: '0', 'CSRF-TOKEN': 'c' }, 'release'],
+  for (const [editor, address, body, kind] of [
+    ['owned-editor', 'editorEndpoint', { demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, 'cleanup'],
+    ['owned-editor', 'editorEndpoint', { demographicNo: '11', encounterDraftEditor: 'other-editor', 'CSRF-TOKEN': 'c' }, null],
+    [undefined, 'editorEndpoint', { demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, null],
+    ['owned-editor', 'endpoint', { demographicNo: '11', providerNo: '99', noteId: '0', 'CSRF-TOKEN': 'c' }, 'release'],
+    ['owned-editor', 'endpoint', { demographicNo: '11', encounterDraftEditor: 'owned-editor', 'CSRF-TOKEN': 'c' }, null],
+    ['owned-editor', 'editorEndpoint', { demographicNo: '11', providerNo: '99', noteId: '0', 'CSRF-TOKEN': 'c' }, null],
   ]) {
     const cdp = new EventEmitter(); cdp.send = async name => name === 'Page.getFrameTree' ? { frameTree: { frame: { id: 'f', loaderId: 'l' } } } : {};
     cdp.detach = async () => {};
-    const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned', patient: '11', provider: '99',
+    const form = { endpoint: 'https://127.0.0.1/carlos/CaseManagementEntryReleaseNoteLock?chartContext=owned',
+      editorEndpoint: 'https://127.0.0.1/carlos/CaseManagementEntryReleaseEditor?chartContext=owned', patient: '11', provider: '99',
       noteId: '0', csrf: 'c', editor };
     const observer = await observeOwnedReload({ context: () => ({ newCDPSession: async () => cdp }) }, form);
     cdp.emit('Network.requestWillBeSent', { type: 'Ping', requestId: 'r', frameId: 'f', loaderId: 'l',
-      request: { url: form.endpoint, method: 'POST', postData: new URLSearchParams(body).toString() } });
+      request: { url: form[address], method: 'POST', postData: new URLSearchParams(body).toString() } });
     cdp.emit('Network.responseReceivedExtraInfo', { requestId: 'r', statusCode: 200, headers: {} });
     cdp.emit('Network.loadingFinished', { requestId: 'r' });
     const witness = await observer.finish(1);

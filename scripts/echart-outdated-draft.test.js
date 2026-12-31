@@ -20,7 +20,7 @@ function block(from, to) {
 function chart({ draftId = '42', text = 'FAKE typed text' } = {}) {
   const alerts = []; const questions = []; const beacons = []; const requests = []; const events = [];
   const fields = { editor: { value: text }, observationDate: { value: 'today' } };
-  const window = { location: { href: 'https://clinic.example/carlos/CaseManagementEntry' }, close: () => events.push('closed') };
+  const window = { location: { href: 'https://clinic.example/carlos/CaseManagementEntrySetUpMainEncounter' }, close: () => events.push('closed') };
   const context = {
     window, URL, Blob, demographicNo: '123', ctx: '/carlos', chartContext: 'token-1',
     caseNote: 'editor', origCaseNote: 'FAKE saved text', origObservationDate: 'today', noteIssuesChanged: false,
@@ -72,13 +72,13 @@ test('Discard deletes the outdated draft and then removes its text from the char
   const { panel, button } = pressDiscard(h);
   assert.deepEqual(h.questions, ['discard?']);
   assert.equal(h.requests.length, 1);
-  assert.equal(h.requests[0].url, '/carlos/CaseManagementEntry?chartContext=token-1');
+  assert.equal(h.requests[0].url, '/carlos/CaseManagementEntryDiscardDraft?chartContext=token-1');
   assert.equal(h.requests[0].options.method, 'post');
   assert.deepEqual(parameters(h.requests[0].options.postBody),
-    { method: 'cancel', demographicNo: '123', encounterDraftId: '42' });
+    { demographicNo: '123', encounterDraftId: '42' });
   assert.equal(panel.removed, false, 'the text stays until the server answered');
   assert.equal(button.disabled, true);
-  h.requests[0].options.onSuccess({ status: 200, responseURL: 'https://clinic.example/carlos/CaseManagementEntry?chartContext=token-1' });
+  h.requests[0].options.onSuccess({ status: 200, responseURL: 'https://clinic.example/carlos/CaseManagementEntryDiscardDraft?chartContext=token-1' });
   assert.equal(panel.removed, true);
   assert.deepEqual(h.alerts, []);
   assert.equal(h.fields.editor.value, 'FAKE typed text', 'the open note is untouched');

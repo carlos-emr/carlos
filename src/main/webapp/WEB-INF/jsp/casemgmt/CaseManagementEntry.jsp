@@ -71,6 +71,7 @@
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js" integrity="sha384-vN9dM5J4ospaq8CZuqeh1D+AeQ02LkUodsWOLny6SYTZ6YRNIPkxArDWRU+T/d6B"></script>
     <title>Case Management</title>
     <c:set var="ctx" value="${pageContext.request.contextPath}" scope="request"/>
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/casemgmt.css" type="text/css">
@@ -243,7 +244,8 @@
             if (XMLHttpRequestObject) {
                 var obj = document.getElementById('caseNote_note');
                 var xhr = XMLHttpRequestObject;
-                var autosaveUrl = '<%=request.getContextPath() %>/CaseManagementEntry';
+                var autosaveUrl = '<%=request.getContextPath() %>/CaseManagementEntrySaveDraft';
+                var sentText = obj.value;
                 var completed = false;
                 legacyAutosavePending = true;
                 showLegacyAutosaveStatus('pending', '${carlos:forJavaScriptBlock(draftSavingLabel)}');
@@ -253,6 +255,7 @@
                     legacyAutosavePending = false;
                     if (legacyAutosaveStopped) return;
                     if (legacyAutosaveAcknowledged(xhr, autosaveUrl)) {
+                        legacyKeptText = sentText;
                         var draftId = xhr.getResponseHeader('X-Carlos-Encounter-Draft-Id');
                         if (/^[1-9]\d*$/.test(draftId || '')) {
                             document.forms.caseManagementEntryForm.elements.encounterDraftId.value = draftId;
@@ -269,6 +272,10 @@
                         showLegacyAutosaveStatus('failed', '${carlos:forJavaScriptBlock(draftSaveFailedLabel)}');
                     }
                     setTimer();
+                    // A draft that was not kept leaves the note open; the line above says so.
+                    var next = legacyShowAgain;
+                    legacyShowAgain = null;
+                    if (next && legacyKeptText === sentText) showNoteAgain(next.resolvedIssues);
                 }
                 xhr.onreadystatechange = function () { if (xhr.readyState === 4) finish(); };
                 xhr.onerror = finish;
@@ -282,12 +289,48 @@
                 var noteId = '<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="javaScriptBlock"/>';<%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
                 var programId = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.resolve(request)) %>';
                 var chartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
-                XMLHttpRequestObject.send((chartContext ? "chartContext=" + encodeURIComponent(chartContext) + "&" : "") + "method=autosave&demographicNo=" + demographicNo + "&programId=" + programId + "&note_id=" + noteId + "&note=" + encodeURIComponent(obj.value)
+                XMLHttpRequestObject.send((chartContext ? "chartContext=" + encodeURIComponent(chartContext) + "&" : "") + "demographicNo=" + demographicNo + "&programId=" + programId + "&note_id=" + noteId + "&note=" + encodeURIComponent(sentText)
                         + "&encounterDraftId=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftId.value)
                         + "&encounterDraftEditor=" + encodeURIComponent(document.forms.caseManagementEntryForm.elements.encounterDraftEditor.value));
             } else {
                 showLegacyAutosaveStatus('failed', '${carlos:forJavaScriptBlock(draftSaveFailedLabel)}');
                 setTimer();
+            }
+        }
+
+        // The text that is stored: as the note, or as its draft. null when the page opened on text that is neither.
+        var legacyKeptText = null;
+        var legacyShowAgain = null;
+
+        /**
+         * Shows the open note again, with or without the resolved issues of the patient. Text that is only on
+         * this page is kept as a draft first, because the note is read from the server.
+         */
+        function showNoteAgain(resolvedIssues) {
+            if (document.getElementById('caseNote_note').value !== legacyKeptText) {
+                legacyShowAgain = {resolvedIssues: resolvedIssues};
+                legacyEditing = true;
+                autoSave();
+                return;
+            }
+            var elements = document.forms.caseManagementEntryForm.elements;
+            var fields = {
+                from: 'casemgmt',
+                demographicNo: elements.demographicNo.value,
+                providerNo: elements.providerNo.value
+            };
+            if (elements.chartContext) fields.chartContext = elements.chartContext.value;
+            if (resolvedIssues) fields.showResolved = 'true';
+            var address = '<%=request.getContextPath() %>/CaseManagementEntry';
+            legacyEditing = false;
+            if (elements.noteId.value === '0') {
+                // A new note is opened by POST only; it opens on its draft.
+                fields.note_edit = 'new';
+                fields.resumeDraft = 'true';
+                carlosPostForm(address, fields);
+            } else {
+                fields.noteId = elements.noteId.value;
+                window.location.href = address + '?' + new URLSearchParams(fields);
             }
         }
 
@@ -312,18 +355,17 @@
         function init() {
             var form = document.caseManagementEntryForm;
             legacyEditing = form.dataset.lockPending !== 'true';
+            var text = document.getElementById('caseNote_note').value;
+            // A new note can open on text of its own, the reason of the appointment for example.
+            var stored = form.dataset.textStored === 'true'
+                && (form.elements.noteId.value !== '0' || form.elements.encounterDraftId.value !== '' || text.trim() === '');
+            legacyKeptText = stored ? text : null;
             form.addEventListener('input', startLegacyEditing);
             form.addEventListener('change', startLegacyEditing);
             setTimer();
             window.opener.location.reload(true);
         }
 
-        function restore() {
-            if (confirm('You have an unsaved note from a previous session.  Click ok to retrieve note.')) {
-                document.caseManagementEntryForm.method.value = 'restore';
-                document.caseManagementEntryForm.submit();
-            }
-        }
     </script>
 
 </head>
@@ -337,7 +379,7 @@
                 LoggedInInfo.getLoggedInInfoFromSession(request), form.getCaseNote(), pId));
     %>
     <%@ include file="/WEB-INF/jsp/casemgmt/outdatedDraft.jspf" %>
-    <form name="caseManagementEntryForm" id="caseManagementEntryForm" data-lock-pending="${carlos:forHtmlAttribute(caseManagementEntryForm.lockPending)}" action="<%=request.getContextPath() %>/CaseManagementEntry" method="post">
+    <form name="caseManagementEntryForm" id="caseManagementEntryForm" data-lock-pending="${carlos:forHtmlAttribute(caseManagementEntryForm.lockPending)}" data-text-stored="${change_flag == 'false'}" action="<%=request.getContextPath() %>/CaseManagementEntrySave" method="post">
         <% if (io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) != null) { %>
         <input type="hidden" name="chartContext" value="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>"/>
         <% } %>
@@ -350,7 +392,6 @@
             <input type="hidden" name="providerNo" id="providerNo" value="${carlos:forHtmlAttribute(param.providerNo)}"/>
         </c:if>
         <input type="hidden" name="caseNote.program_no" value="<carlos:encode value='<%= pId %>' context="htmlAttribute"/>"/>
-        <input type="hidden" name="method" value="save"/>
         <input type="hidden" name="replaceGroupNote" value="false" data-group-note-charts="${groupNoteCharts}"
                data-question="${carlos:forHtmlAttribute(groupNoteReplaceText)}"/>
         <input type="hidden" name="noteId" value="<carlos:encode value='<%= String.valueOf(form.getCaseNote().getId() == null || form.getCaseNote().getId() <= 0 ? 0 : form.getCaseNote().getId()) %>' context="htmlAttribute"/>"/>
@@ -464,20 +505,17 @@
                     <option value="unresolved" ${cbb.issueDisplay.resolved eq 'unresolved' ? 'selected' : ''}>unresolved</option>
                 </select>
             </td>
-            <td>
-                <input type="text" name="issueCheckList[${status.index}].issueDisplay.role" 
-                       value="${cbb.issueDisplay.role}" ${disabled ? 'disabled' : ''} />
-            </td>
+            <td>${carlos:forHtml(cbb.issueDisplay.role)}</td>
             <td>
                 <c:if test="${cbb.issueDisplay.location eq 'local'}">
                     <c:if test="${!cbb.used}">
                         <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}:${carlos:forHtmlAttribute(cbb.issue.issue_id)}"
-                                onclick="this.form.method.value='issueDelete';">
+                                formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntryIssueDelete">
                             Delete
                         </button>
                     </c:if>
                     <button type="submit" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}:${carlos:forHtmlAttribute(cbb.issue.issue_id)}"
-                            onclick="this.form.method.value='changeDiagnosis';">
+                            formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntryChangeDiagnosis">
                         Change Issue
                     </button>
                 </c:if>
@@ -497,18 +535,18 @@
             if (showResolved) {
         %>
         <input id="hideResolved" type="button" value="Hide Resolved Issues"
-               onclick="document.location=document.location.href.replace('&amp;showResolved=true','')"/>
+               onclick="showNoteAgain(false)"/>
         <%
         } else {
         %>
         <input id="showResolved" type="button" value="Show Resolved Issues"
-               onclick="document.location='CaseManagementEntry?method=edit&note_edit=new&from=casemgmt&demographicNo=<carlos:encode value='<%= request.getParameter("demographicNo") != null ? request.getParameter("demographicNo") : "" %>' context="uriComponent"/>&providerNo=<carlos:encode value='<%= request.getParameter("providerNo") != null ? request.getParameter("providerNo") : "" %>' context="uriComponent"/>&showResolved=true<%= io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request) == null ? "" : "&chartContext=" + SafeEncode.forUriComponent(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>'"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>
+               onclick="showNoteAgain(true)"/>
         <%
             }
         %>
         <br>
         <security:oscarSec roleName="<%=roleName$%>" objectName="_casemgmt.issues" rights="w">
-            <input type="submit" value="add new issue" onclick="this.form.method.value='addNewIssue';" />
+            <input type="submit" value="add new issue" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntryAddNewIssue" />
         </security:oscarSec>
 
         <p><b><fmt:message key="casemanagementEntry.progressnoteentryview"/> </b></p>
@@ -583,12 +621,13 @@
             <tr>
                 <td class="fieldValue" colspan="2">
                     <input type="submit" value="Save"
-                           onclick="this.form.method.value='save';return validateSave();">
+                           onclick="return validateSave();">
                     <input type="submit"
                            value="Save and Exit"
-                           onclick="this.form.method.value='saveAndExit';if (validateSave()) {return true;}else return false;">
+                           formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntrySaveAndExit"
+                           onclick="return validateSave();">
                     <input type="submit"
-                           value="cancel" onclick="this.form.method.value='cancel';return true;">
+                           value="cancel" formaction="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/CaseManagementEntryDiscardDraft">
                 </td>
 
             </tr>

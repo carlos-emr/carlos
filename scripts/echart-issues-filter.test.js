@@ -69,7 +69,7 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   };
   const context = { document, jQuery, ctx: '/carlos', fullChart: 'true', demographicNo: '100', providerNo: '200',
     submitIssues: false, issueUpdatesPending: 0, Event: { stop() {} }, alert: msg => alerts.push(msg),
-    ajaxUpdateIssues: (method, div) => updates.push({ method, div }), $: id => fields[id],
+    ajaxUpdateIssues: (operation, div) => updates.push({ operation, div }), $: id => fields[id],
     filter: (reset, clearIssues) => { requests.push({ reset, clearIssues }); return false; } };
   context.chartContext = '';
   vm.createContext(context);
@@ -130,7 +130,7 @@ test('autocomplete sends search as request data and routes each pick to its owni
   const term = 'A&B + # ? " <'; let results;
   h.widgets.get(h.input).source({ term }, data => { results = data; });
   assert.equal(h.requests[0].data.term, term);
-  assert.equal(h.requests[0].url, '/carlos/CaseManagementEntry');
+  assert.equal(h.requests[0].url, '/carlos/CaseManagementEntryIssueList');
   assert.equal(h.requests[0].method, 'GET');
   assert.equal(h.requests[0].dataType, 'json');
   assert.equal(results[0].value, 'Safe & Sound');
@@ -193,7 +193,7 @@ test('Assign targets the active fragment including the latest saved revision id'
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, id);
-    assert.equal(h.updates.at(-1).method, 'makeIssue');
+    assert.equal(h.updates.at(-1).operation, 'issueAssign');
   }
   assert.equal(h.updates.length, 3);
 });
@@ -220,7 +220,7 @@ test('Change carries the patient issue and its shown diagnosis from either row t
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, 'sig31');
-    assert.equal(h.updates.at(-1).method, 'ajaxChangeDiagnosis');
+    assert.equal(h.updates.at(-1).operation, 'issueReplace');
     assert.equal(h.note.elements.changeDiagnosisIssueId.value, `${issueId}:${catalogIssueId}`);
   }
 });
@@ -290,7 +290,7 @@ test('filter resumes after pending issues and successful save, before mutating i
   assert.deepEqual(actions, ['save']);
   assert.equal(h.fields.check_issue.value, '73');
   // A sentinel marks the first request-building statement, reached only on a successful save.
-  Object.defineProperty(h.note, 'method', { get() { actions.push('build request'); throw new Error('request sentinel'); } });
+  Object.defineProperty(h.note, 'note_edit', { get() { actions.push('build request'); throw new Error('request sentinel'); } });
   h.context.changeToView = () => true;
   assert.throws(() => afterSave(), /request sentinel/);
   assert.deepEqual(actions, ['save', 'build request']);
@@ -341,7 +341,7 @@ test('toolbar Save retains the dirty editor and selected issues on a stale-revis
     CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.fields.notCPP = { update() { replaced++; } };
   h.fields.autosaveTime = withDataset({ textContent: 'Draft saved', setAttribute(name, value) { this[name] = value; } });
-  Object.assign(h.note, { method: {}, ajax: {}, chain: {}, includeIssue: {} });
+  Object.assign(h.note, { ajax: {}, chain: {}, includeIssue: {} });
   h.context.saveNoteAjax('save', 'list');
   assert.equal(replaced, 0, 'Editor must survive while Save is pending');
   requests[0].onFailure({ status: 409, getResponseHeader: name => name === 'X-Carlos-Note-Lock-Lost' ? 'true' : null });
@@ -360,7 +360,7 @@ test('CPP save conflict reopens the filled dialog without replacing the saved ro
     noteSwitchSavePending: false, beginIssueUpdate: () => () => {},
     savingNoteError: 'Save failed', cppSaveError: 'Retry the CPP Save button', updateIssueError: 'Issues could not be updated', CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.cpp.elements.noteEditTxt = { value: 'dirty CPP draft' };
-  Object.assign(h.cpp, { action: '/CaseManagementEntry?method=issueNoteSave', serialize: () => 'noteEditTxt=dirty&issue_id=12' });
+  Object.assign(h.cpp, { action: '/CaseManagementEntryIssueNoteSave?noteId=0', serialize: () => 'noteEditTxt=dirty&issue_id=12' });
   Object.assign(h.fields, { frmIssueNotes: h.cpp, reloadUrl: { value: '/reload' }, containerDiv: { value: 'cppList' },
     channel: { style: {} }, showEditNote: { style: { display: 'block' } }, cppList: { update() { rowReplaced = true; } } });
   h.context.updateCPPNote();
@@ -435,7 +435,7 @@ function headingFilterHarness() {
     issues: [element('input', {checked: true, value: '73'}), element('input', {checked: true, value: '74'})] };
   view.elements = ['filter_providers', 'filter_roles', 'note_sort', 'issues'].flatMap(name => view[name].map(field => Object.assign(field, {name})));
   h.document.forms.caseManagementViewForm = view;
-  for (const name of ['method', 'note_edit', 'noteId', 'ajax', 'chain']) h.note[name] = { value: 'original' };
+  for (const name of ['note_edit', 'noteId', 'ajax', 'chain']) h.note[name] = { value: 'original' };
   h.note.cloneNode = () => h.note;
   h.fields.editor = {value: 'dirty draft', parentNode: {id: 'n31'}};
   h.fields.observationDate = {value: 'same date'};

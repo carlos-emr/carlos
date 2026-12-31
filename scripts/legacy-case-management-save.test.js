@@ -50,7 +50,7 @@ test('osteoporosis calculator retains the result until the encounter editor inse
 function legacy(fields) {
   const elements = [...fields];
   elements['caseNote.encounter_type'] = { value: 'face to face encounter with client' };
-  const form = { elements, sign: { checked: false }, method: { value: 'edit' } };
+  const form = { elements, sign: { checked: false } };
   const alerts = []; const confirmations = [];
   const context = {
     document: { caseManagementEntryForm: form },
@@ -77,9 +77,21 @@ for (const [label, fields, expected] of [
   });
 }
 
-for (const [buttonLabel, method] of [['Save', 'save'], ['Save and Exit', 'saveAndExit']]) {
+const CONTEXT_PATH = /<%=\s*request\.getContextPath\(\)\s*%>|\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}/g;
+for (const [buttonLabel, address] of [['Save', '/carlos/CaseManagementEntrySave'],
+  ['Save and Exit', '/carlos/CaseManagementEntrySaveAndExit']]) {
   const button = new RegExp(`value="${buttonLabel}"[\\s\\S]*?onclick="([^"]+)"`).exec(source);
   assert.ok(button, `native ${buttonLabel} handler exists`);
+  test(`native legacy ${buttonLabel} submits the form to its own address`, () => {
+    const start = source.lastIndexOf('<input', button.index);
+    // The tag holds a JSP expression, so its end is the first ">" outside of one.
+    const tag = /^(?:<%[\s\S]*?%>|[^>])*>/.exec(source.slice(start))[0].replace(CONTEXT_PATH, '/carlos');
+    const form = /<form\b[^>]*name="caseManagementEntryForm"(?:<%[\s\S]*?%>|[^>])*>/.exec(source)[0]
+      .replace(CONTEXT_PATH, '/carlos');
+    assert.match(tag, /^<input type="submit"/);
+    assert.match(form, /method="post"/i);
+    assert.equal(/ formaction="([^"]*)"/.exec(tag)?.[1] ?? / action="([^"]*)"/.exec(form)[1], address);
+  });
   // Render the old broken Java counter as its actual zero value if reintroduced:
   // the native handlers must still validate the live checked controls.
   const handler = button[1].replace(/<%=count_issues_display%>/g, '0');
@@ -88,7 +100,6 @@ for (const [buttonLabel, method] of [['Save', 'save'], ['Save and Exit', 'saveAn
       const h = legacy([{ type: 'checkbox', name: 'issueCheckList[17].checked', checked }]);
       const click = vm.runInContext(`(function () { ${handler} })`, h.context);
       assert.equal(click.call({ form: h.form }), checked);
-      assert.equal(h.form.method.value, method);
       if (checked) {
         assert.deepEqual(h.alerts, []);
         assert.deepEqual(h.confirmations, ['Are you sure that you want to save without signing?']);

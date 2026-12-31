@@ -33,6 +33,7 @@ const h = require('./playwright-harness');
 const { releaseChartLocks } = require('./chart-lock-cleanup');
 const { openMasterRecord } = require('../master-record-tabs-playwright-checks');
 const { openChart, waitForNavbars } = require('../echart-navbar-modules-playwright-checks');
+const { isLeavingBeacon } = require('./chart-note-addresses');
 
 const TIMEOUT = 20000;
 
@@ -115,7 +116,7 @@ async function closeChart(s, chart) {
   for (let i = s.recorder.requestFailures.length - 1; i >= mark; i--) {
     const entry = s.recorder.requestFailures[i];
     if (entry.resourceType === 'ping' && /ERR_ABORTED/.test(entry.errorText || '')
-        && new URL(entry.url).pathname.endsWith('/CaseManagementEntry')) {
+        && isLeavingBeacon(entry.url)) {
       s.recorder.requestFailures.splice(i, 1);
     }
   }

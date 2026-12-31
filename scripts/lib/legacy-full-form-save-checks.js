@@ -5,12 +5,11 @@ const { randomUUID } = require('node:crypto');
 const h = require('./playwright-harness');
 const { expectValue } = require('./workflow-session');
 const { readPatientState, assertPatientStateUnchanged } = require('../echart-two-patient-isolation-playwright-checks');
+const { isNotePost } = require('./chart-note-addresses');
 
 const q = h.sqlString;
 const NOTE = '#caseManagementEntryForm textarea[name="caseNote_note"]';
-const isSave = response => response.request().method() === 'POST'
-  && new URL(response.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(response.request().postData() || '').get('method') === 'save';
+const isSave = response => isNotePost(response.request(), 'save');
 
 /** Select actual visible legacy controls, leaving the rendered note identity and CSRF fields intact. */
 async function prepareEditor(editor, { noteId, text, chartContext, description }) {
@@ -148,7 +147,7 @@ async function checkLegacyFullFormIsolation(s, { program }) {
   const editors = [];
   for (let index = 0; index < ids.length; index++) {
     const url = h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-      method: 'edit', noteId: ids[index], forceNote: 'true', from: 'casemgmt',
+      noteId: ids[index], forceNote: 'true', from: 'casemgmt',
       demographicNo: patient, providerNo: provider, chartContext,
     })}`);
     const editor = await withOpenerReload(opener, async () => {

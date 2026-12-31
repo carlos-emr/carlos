@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 const h = require('./lib/playwright-harness');
 const { csrfToken } = require('./lib/front-door-checks');
 const { runWorkflow } = require('./lib/workflow-session');
+const { noteAddress } = require('./lib/chart-note-addresses');
 
 const punctuation = "Notes: O'Brien & \"Sons\" <North>";
 const scriptText = "O'Brien \\ files\r\n2026";
@@ -19,6 +20,16 @@ async function fetchFragment(session, route, query) {
     const url = h.appUrl(session.config.baseUrl, withQuery(route, query));
     const response = await session.context.request.get(url, { maxRedirects: 0 });
     assert.equal(response.status(), 200, route);
+    return response.text();
+}
+
+/** A new note opens by POST only. */
+async function newNoteFragment(session, fields) {
+    const token = await csrfToken(session.schedule, session.config.baseUrl);
+    const response = await session.context.request.post(h.appUrl(session.config.baseUrl, noteAddress('edit')), {
+        form: { ...fields, ajax: 'true', note_edit: 'new', 'CSRF-TOKEN': token }, maxRedirects: 0,
+    });
+    assert.equal(response.status(), 200, 'a new note');
     return response.text();
 }
 
@@ -104,8 +115,7 @@ async function workflow(session) {
     });
 
     await session.step('the note panel preserves the identifier through its attributes', async () => {
-        const markup = await fetchFragment(session, '/CaseManagementEntry', {
-            method: 'edit', ajax: 'true', note_edit: 'new',
+        const markup = await newNoteFragment(session, {
             demographicNo: patient, providerNo: provider, newNoteIdx: punctuation,
         });
         const ids = await readFragment(schedule, markup, { selector: '[id]', property: 'id' });

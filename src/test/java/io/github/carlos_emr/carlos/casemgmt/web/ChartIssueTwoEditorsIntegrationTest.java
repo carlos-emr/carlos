@@ -38,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -451,6 +452,50 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         assertThat(second.issues()).containsExactly("FAKE croup on");
     }
 
+    /** Assigning opens a resolved issue again. The save of the note stores that, so the row says "resolved" until then. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should keep an assigned issue open in the editor, when another mark of it is clicked before the note is saved")
+    void shouldKeepTheAssignedIssueOpen_whenAnotherMarkIsClicked(boolean modernChart) {
+        storeForPatient(asthma);
+        markResolved();
+        Editor editor = open("999998");
+        assertThat((modernChart ? send(editor, "makeIssue", Map.of("newIssueId", asthma.getId().toString(), "ajax", "true"))
+                : add(editor, asthma)).status()).isEqualTo(200);
+
+        assertThat(send(editor, "issueChange", Map.of("caseIssueId", shown(editor, asthma), "issueAcute", "true")).status())
+                .isEqualTo(200);
+
+        assertThat(editor.issues()).containsExactly("FAKE asthma acute on");
+        assertThat(editor.entry(asthma).getIssueDisplay().getResolved()).isEqualTo("unresolved");
+        assertThat(editor.entry(asthma).getIssue().isResolved()).isFalse();
+        assertThat(storedIssues()).as("the click stores its own mark only").containsExactly("FAKE asthma acute resolved");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"999999, ", "FAKE, ", "missing, ", "croup, no editor"})
+    @DisplayName("should store nothing and answer 400, when the assigned issue is not in the catalogue or no editor is open")
+    void shouldRefuseTheAssignment_whenTheIssueOrTheEditorIsMissing(String chosen, String state) {
+        Editor editor = open("999998");
+        if (state != null) editor.session().removeAttribute("caseManagementEntryForm" + patient);
+        Map<String, Object> fields = switch (chosen) {
+            case "missing" -> Map.of("ajax", "true");
+            case "croup" -> Map.of("ajax", "true", "newIssueId", croup.getId().toString());
+            default -> Map.of("ajax", "true", "newIssueId", chosen);
+        };
+
+        assertThat(send(editor, "makeIssue", fields)).isEqualTo(new Answer("none", 400, List.of(), null));
+
+        assertThat(storedIssues()).isEmpty();
+        assertThat(editor.issues()).isEmpty();
+    }
+
+    private void markResolved() {
+        tx.executeWithoutResult(status -> entityManager.createQuery(
+                "update CaseManagementIssue i set i.resolved = true where i.demographic_no = :patient")
+                .setParameter("patient", Integer.valueOf(patient)).executeUpdate());
+    }
+
     /** Starts a request at a moment of the one that the test sends next, which goes on when the new one waits for it or has ended. */
     private CompletableFuture<Answer> meanwhile(AtomicReference<Runnable> moment, Supplier<Answer> request) {
         CompletableFuture<Answer> answer = new CompletableFuture<>();
@@ -479,7 +524,7 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
                     Map.of("changeDiagnosisIssueId", shown, "newIssueId", replacement.getId().toString(), "ajax", "true"));
         }
         found(editor, replacement);
-        return send(editor, "issueAdd",
+        return send(editor, "submitChangeDiagnosis",
                 Map.of("change_diagnosis", "true", "changeDiagnosisIssueId", shown, "issueId", replacement.getId().toString()));
     }
 
@@ -502,14 +547,13 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         request.setSession(editor.session());
         request.setParameter("demographicNo", patient);
-        request.setParameter("method", operation);
         request.setParameters(fields);
         MockHttpServletResponse response = new MockHttpServletResponse();
         PageMessages messages = PageRequests.messageKeys();
         CaseManagementEntryController controller = newController(CaseManagementEntryController.class, manager, permissions,
                 caseManagementIssueDAO, issueDAO, new CaseManagementIssueListLoader(manager, issueDAO, caseManagementNoteDAO));
         try {
-            String outcome = PageRequests.call(controller, "execute", request, response, messages);
+            String outcome = PageRequests.call(controller, operation, request, response, messages);
             return new Answer(outcome, response.getStatus(), messages.errors(), response.getHeader("X-Carlos-Issues-Changed"));
         } catch (RuntimeException failure) {
             throw failure;
@@ -571,10 +615,11 @@ class ChartIssueTwoEditorsIntegrationTest extends CaseManagementNoteDaoBaseInteg
 
     /** The issues of the patient in the database, the oldest row first. */
     private List<String> storedIssues() {
-        return tx.execute(status -> entityManager.createQuery("select i.description, c.acute from CaseManagementIssue c join Issue i"
-                        + " on i.id = c.issue_id where c.demographic_no = :patient order by c.id", Object[].class)
+        return tx.execute(status -> entityManager.createQuery("select i.description, c.acute, c.resolved from CaseManagementIssue c"
+                        + " join Issue i on i.id = c.issue_id where c.demographic_no = :patient order by c.id", Object[].class)
                 .setParameter("patient", Integer.valueOf(patient)).getResultList().stream()
-                .map(row -> row[0] + (Boolean.TRUE.equals(row[1]) ? " acute" : "")).toList());
+                .map(row -> row[0] + (Boolean.TRUE.equals(row[1]) ? " acute" : "")
+                        + (Boolean.TRUE.equals(row[2]) ? " resolved" : "")).toList());
     }
 
     private String ongoingConcerns() {

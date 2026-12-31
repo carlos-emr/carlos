@@ -30,9 +30,9 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { auditProbe, phiLeaks, incomplete, label } = require('./lib/audit-log-helpers');
 const { watchChartPrintDownload } = require('./lib/chart-print-download');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
-const isEntry = method => r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 async function workflow(s) {
   const { sql, marker, patient, provider } = s;

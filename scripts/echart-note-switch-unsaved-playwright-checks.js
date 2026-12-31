@@ -70,14 +70,14 @@ const h = require('./lib/playwright-harness');
 const { failureMark } = require('./lib/concurrency-support');
 const { consumeUnloadBeacons } = require('./echart-note-draft-recovery-playwright-checks');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
+const { isNotePost, noteOperation } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 30000;
 const UNSAVED = /^Your current note has not been saved\./;
 const ANOTHER_WINDOW = /^You have started to edit this note in another window\.\nDo you wish to continue\?$/;
 const EDITOR = '#encMainDiv textarea[name="caseNote_note"]';
 
-const isEntry = method => r => r.request().method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(r.url())
-  && new URLSearchParams(r.request().postData() || '').get('method') === method;
+const isEntry = method => r => isNotePost(r.request(), method);
 
 /** `promise`, or a failure naming `label` once `ms` have passed without it. */
 async function within(promise, ms, label) {
@@ -137,7 +137,7 @@ async function workflow(s) {
     || issueUpdatesPending === 0, null, { timeout: TIMEOUT });
 
   /**
-   * The response to the next CaseManagementEntry POST of `method`. Start it before the click that
+   * The response to the next POST of the note editor for `method`, a name of chart-note-addresses.js. Start it before the click that
    * sends the request: a waiter sees only responses that arrive after it starts, and the save a
    * dialog answer sends can finish before the click returns. The no-op catch keeps a step that fails
    * earlier from leaving the waiter's own timeout unhandled.
@@ -184,7 +184,7 @@ async function workflow(s) {
 
   await s.step('Edit on note A with unsaved text in a new note: one question, the new note is saved, A opens', async () => {
     let saved;
-    const saving = nextEntry('ajaxsave');
+    const saving = nextEntry('saveBeforeSwitch');
     const dialogs = await editWithAnswer(noteA, true, async () => {
       saved = await saving;
       await waitVisible(chart.locator(`#n${noteA} textarea[name="caseNote_note"]`), 'note A editor');
@@ -211,7 +211,7 @@ async function workflow(s) {
     await opened.fill(`${loaded.trimEnd()}\n${addedA}`);
     await waitVisible(chart.locator(`#edit${noteB}`), 'note B Edit link');
     let saved;
-    const saving = nextEntry('ajaxsave');
+    const saving = nextEntry('saveBeforeSwitch');
     const dialogs = await editWithAnswer(noteB, true, async () => {
       saved = await saving;
       await waitVisible(chart.locator(`#n${noteB} textarea[name="caseNote_note"]`), 'note B editor');
@@ -273,14 +273,13 @@ async function workflow(s) {
     // holds its lock, and the other window's lock moved only after that.
     const sent = [];
     const onRequest = request => {
-      if (request.method() === 'POST' && /\/CaseManagementEntry(\?|$)/.test(request.url())) {
-        const params = new URLSearchParams(request.postData() || '');
-        sent.push(`${params.get('method')}:${params.get('noteId') || ''}`);
+      if (request.method() === 'POST' && noteOperation(request.url())) {
+        sent.push(`${noteOperation(request.url())}:${new URLSearchParams(request.postData() || '').get('noteId') || ''}`);
       }
     };
     chart.on('request', onRequest);
-    const saving = nextEntry('ajaxsave');
-    const moving = nextEntry('updateNoteLock');
+    const saving = nextEntry('saveBeforeSwitch');
+    const moving = nextEntry('moveNoteLock');
     let dialogs;
     let saved;
     try {
@@ -299,8 +298,8 @@ async function workflow(s) {
     h.assert(saved.status() === 200, `Saving note B answered HTTP ${saved.status()}: it lost its lock before its save`);
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textC)}, note) > 0`, '1', 'Note B was not stored with the text typed in it');
-    const saveAt = sent.findIndex(entry => entry.startsWith('ajaxsave:'));
-    const moveAt = sent.indexOf(`updateNoteLock:${latestA}`);
+    const saveAt = sent.findIndex(entry => entry.startsWith('saveBeforeSwitch:'));
+    const moveAt = sent.indexOf(`moveNoteLock:${latestA}`);
     h.assert(saveAt >= 0 && moveAt > saveAt, `The lock was moved before the open note was saved: ${JSON.stringify(sent)}`);
     h.assert(!sent.slice(0, saveAt).some(entry => entry.startsWith('releaseNoteLock:')),
       `A lock was released before the open note was saved: ${JSON.stringify(sent)}`);
@@ -327,8 +326,7 @@ async function workflow(s) {
     const otherProvider = provider === '999990' ? '999991' : '999990';
     let handedOn = false;
     const handOn = async route => {
-      const params = new URLSearchParams(route.request().postData() || '');
-      if (!handedOn && route.request().method() === 'POST' && params.get('method') === 'ajaxsave') {
+      if (!handedOn && isNotePost(route.request(), 'saveBeforeSwitch')) {
         handedOn = true;
         sql.execute(`UPDATE casemgmt_note_lock SET provider_no=${q(otherProvider)},
           session_id=${q(`FAKE-other-provider-${tag}`)}, ip_address='192.0.2.2'
@@ -336,9 +334,9 @@ async function workflow(s) {
       }
       await route.continue();
     };
-    const entryRoute = /\/CaseManagementEntry(\?|$)/;
+    const entryRoute = url => noteOperation(url.href) !== null;
     await chart.route(entryRoute, handOn);
-    const saving = nextEntry('ajaxsave');
+    const saving = nextEntry('saveBeforeSwitch');
     const confirming = nextEntry('renewNoteLock');
     const alerted = chart.waitForEvent('dialog', { predicate: d => d.type() === 'alert', timeout: TIMEOUT });
     alerted.catch(() => {});
@@ -395,7 +393,7 @@ async function workflow(s) {
     const gate = new Promise(resolve => { letGo = resolve; });
     const hold = async route => {
       const params = new URLSearchParams(route.request().postData() || '');
-      if (holding && route.request().method() === 'POST' && params.get('method') === 'releaseNoteLock'
+      if (holding && isNotePost(route.request(), 'releaseNoteLock')
         && params.get('noteId') === String(latestB)) {
         holding();
         holding = null;
@@ -403,13 +401,13 @@ async function workflow(s) {
       }
       await route.continue();
     };
-    const entryRoute = /\/CaseManagementEntry(\?|$)/;
+    const entryRoute = url => noteOperation(url.href) !== null;
     await chart.route(entryRoute, hold);
-    // The CaseManagementEntry methods sent from when note B's editor has opened, in order.
+    // What the page sends from when note B's editor has opened, in order.
     const sent = [];
     const onRequest = request => {
-      if (request.method() === 'POST' && entryRoute.test(request.url())) {
-        sent.push(new URLSearchParams(request.postData() || '').get('method'));
+      if (request.method() === 'POST' && noteOperation(request.url())) {
+        sent.push(noteOperation(request.url()));
       }
     };
     let waited;
@@ -428,7 +426,7 @@ async function workflow(s) {
       // note B's lock as this login's, which it cannot tell from another window's, so the Edit asks the
       // "another window" question (as OSCAR 19 does), then the save question; it saves note A and opens
       // note B on that lock.
-      const saving = nextEntry('ajaxsave');
+      const saving = nextEntry('saveBeforeSwitch');
       const started = Date.now();
       const dialogs = await editWithAnswer(latestB, true, async () => {
         saved = await saving;
@@ -458,7 +456,7 @@ async function workflow(s) {
       const releasing = chart.waitForResponse(r => isEntry('releaseNoteLock')(r)
         && new URLSearchParams(r.request().postData() || '').get('noteId') === String(latestB), { timeout: TIMEOUT });
       releasing.catch(() => {});
-      const retaking = nextEntry('isNoteEdited');
+      const retaking = nextEntry('takeNoteLock');
       const storing = nextEntry('save');
       letGo();
       await releasing;
@@ -474,7 +472,7 @@ async function workflow(s) {
     await expectValue(sql, `SELECT COUNT(*) FROM casemgmt_note WHERE demographic_no=${patient}
       AND LOCATE(${q(textE)}, note) > 0`, '1', 'Note A was not stored with the text typed in it');
     h.assert(retaken.status() === 200, `Taking the lock again answered HTTP ${retaken.status()}`);
-    h.assert(sent.indexOf('isNoteEdited') >= 0 && sent.indexOf('isNoteEdited') < sent.indexOf('save'),
+    h.assert(sent.indexOf('takeNoteLock') >= 0 && sent.indexOf('takeNoteLock') < sent.indexOf('save'),
       `Note B's save was not sent after its lock was taken again: ${sent}`);
     // Accepted only on a lock this session holds.
     h.assert(stored.status() === 200, `Saving note B answered HTTP ${stored.status()}: it lost its lock`);
@@ -500,8 +498,7 @@ async function workflow(s) {
 
     // Cancel gives back the lock the click took on note B. That release is held on its way to the server past the
     // minute after which the page stops waiting for it; then it reaches the server, but its answer is held back.
-    const entryRoute = /\/CaseManagementEntry(\?|$)/;
-    const methodOf = request => new URLSearchParams(request.postData() || '').get('method');
+    const entryRoute = url => noteOperation(url.href) !== null;
     let releaseHeld;
     const releaseOnItsWay = new Promise(resolve => { releaseHeld = resolve; });
     let sendRelease;
@@ -520,7 +517,7 @@ async function workflow(s) {
     const route = async routed => {
       const request = routed.request();
       const params = new URLSearchParams(request.postData() || '');
-      if (releaseWatched && request.method() === 'POST' && params.get('method') === 'releaseNoteLock'
+      if (releaseWatched && isNotePost(request, 'releaseNoteLock')
         && params.get('noteId') === String(latestB)) {
         releaseWatched = false;
         releaseHeld();
@@ -531,7 +528,7 @@ async function workflow(s) {
         await routed.fulfill({ response });
         return;
       }
-      if (saveWatched && request.method() === 'POST' && params.get('method') === 'save') {
+      if (saveWatched && isNotePost(request, 'save')) {
         saveWatched = false;
         saveHeld();
         await saveGate;
@@ -539,20 +536,20 @@ async function workflow(s) {
       await routed.continue();
     };
     await chart.route(entryRoute, route);
-    // The CaseManagementEntry methods the page sends once note B's editor is open, with their answers, in order.
+    // What the page sends once note B's editor is open, with their answers, in order.
     // The chart's own once-a-minute lock report (autoRefresh=true) is left out.
     const exchanges = [];
     const onResponse = response => {
       const request = response.request();
-      if (request.method() === 'POST' && entryRoute.test(request.url()) && !/autoRefresh=true/.test(request.url())) {
-        exchanges.push(`${methodOf(request)} ${response.status()}`);
+      if (request.method() === 'POST' && noteOperation(request.url()) && !/autoRefresh=true/.test(request.url())) {
+        exchanges.push(`${noteOperation(request.url())} ${response.status()}`);
       }
     };
     // Every save the page sends from here, counted as it is sent: a response-based count misses a save still on
     // its way when the step ends.
     const saveRequests = [];
     const onRequest = request => {
-      if (request.method() === 'POST' && entryRoute.test(request.url()) && methodOf(request) === 'save') {
+      if (isNotePost(request, 'save')) {
         saveRequests.push(request);
       }
     };
@@ -571,7 +568,7 @@ async function workflow(s) {
 
       // As in the step before: the Edit waits ten seconds for the release, asks the "another window" question
       // and the save question, saves note A and opens note B on the lock the server still has as this login's.
-      const saving = nextEntry('ajaxsave');
+      const saving = nextEntry('saveBeforeSwitch');
       const dialogs = await editWithAnswer(latestB, true, async () => {
         await saving;
         await waitVisible(chart.locator(`#n${latestB} textarea[name="caseNote_note"]`), 'note B editor');
@@ -643,7 +640,7 @@ async function workflow(s) {
       `The save was reported as failed: ${JSON.stringify(unexpected.map(d => d.text))}`);
     h.assert(storedAgain.status() === 200, `The save sent once more answered HTTP ${storedAgain.status()}`);
     const refused = exchanges.indexOf('save 409');
-    const retaken = exchanges.indexOf('isNoteEdited 200');
+    const retaken = exchanges.indexOf('takeNoteLock 200');
     const stored = exchanges.indexOf('save 200');
     h.assert(refused >= 0 && retaken > refused && stored > retaken,
       `Expected the refused save, the lock taken again, then the save stored; saw: ${exchanges}`);
@@ -660,7 +657,7 @@ async function workflow(s) {
     await waitIssues();
     await chart.locator('#newNoteImg').click({ timeout: TIMEOUT });
     await waitVisible(editor.first(), 'new draft editor');
-    const autosave = chart.waitForResponse(r => isEntry('autosave')(r)
+    const autosave = chart.waitForResponse(r => isEntry('saveDraft')(r)
       && new URLSearchParams(r.request().postData()).get('note')?.includes(draft), { timeout: TIMEOUT });
     autosave.catch(() => {});
     await editor.click();
@@ -687,7 +684,7 @@ async function workflow(s) {
     const cancelled = await editWithAnswer(latestA, false, () => release);
     h.assert(cancelled.length === 1 && UNSAVED.test(cancelled[0].text), 'Switching skipped the save question');
     h.assert((await restored.inputValue()).includes(draft) && !latestHolding(draft), 'Cancel lost or saved the draft');
-    const saving = nextEntry('ajaxsave');
+    const saving = nextEntry('saveBeforeSwitch');
     const accepted = await editWithAnswer(latestA, true, () => saving);
     h.assert(accepted.length === 1 && UNSAVED.test(accepted[0].text), 'Retry skipped the save question');
     h.assert((await saving).status() === 200, 'Saving the recovered draft failed');

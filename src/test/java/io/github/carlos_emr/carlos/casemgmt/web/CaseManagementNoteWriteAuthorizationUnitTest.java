@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -63,7 +62,7 @@ import static org.mockito.Mockito.*;
 @Tag("release-review")
 class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     private static final String[] METHODS = {
-        "issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"
+        "issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"
     };
     private CaseManagementEntryController action;
     private MockHttpServletRequest request;
@@ -118,13 +117,12 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
+    @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
     void shouldRefuseBeforeRestoringSession_whenThePatientIsLocked(String operation) throws Exception {
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
-        request.setParameter("method", operation);
         Object retained = new Object();
         request.getSession().setAttribute("caseManagementEntryForm101", retained);
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+        assertThat(invoke(operation)).isEqualTo("none");
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getSession().getAttribute("caseManagementEntryForm101")).isSameAs(retained);
         assertThat(request.getAttribute("casemgmt_DemoNo")).isNull();
@@ -132,7 +130,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
+    @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
     void shouldRefuseNoteWrite_whenTheCallerHasOnlyChartRead(String operation) throws Exception {
         when(security.hasPrivilege(login, "_casemgmt.notes", "w", "101")).thenReturn(false);
         assertThat(invoke(operation)).isEqualTo("none");
@@ -141,7 +139,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
+    @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
     void shouldRefuseNoteWrite_whenPatientAliasesConflict(String operation) throws Exception {
         request.setParameter("demographic_no", "202");
         assertThat(invoke(operation)).isEqualTo("none");
@@ -149,22 +147,16 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(manager, notes, ticklers, issues);
     }
 
-    static Stream<Arguments> programReadOnlyWrites() {
-        return Stream.of(METHODS).flatMap(operation -> Stream.of(false, true)
-                .map(dispatch -> Arguments.of(operation, dispatch)));
-    }
-
     @ParameterizedTest
-    @MethodSource("programReadOnlyWrites")
-    void shouldRefuseBeforeRestoringOrWriting_whenTheCapturedProgramIsReadOnly(String operation, boolean dispatch) throws Exception {
+    @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
+    void shouldRefuseBeforeRestoringOrWriting_whenTheCapturedProgramIsReadOnly(String operation) throws Exception {
         when(manager.hasAccessRight("note-read-only", "access", "4249", "101", "11")).thenReturn(true);
         request.setParameter("programId", "22");
-        request.setParameter("method", operation);
         String formKey = ChartProgramContext.formKey(request, "101");
         Object retained = new Object();
         request.getSession().setAttribute(formKey, retained);
 
-        assertThat(dispatch ? action.execute(request, response, PageRequests.messages()) : invoke(operation)).isEqualTo("none");
+        assertThat(invoke(operation)).isEqualTo("none");
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(request.getSession().getAttribute(formKey)).isSameAs(retained);
@@ -174,7 +166,7 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"issueNoteSave", "issueNoteSaveJson", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
+    @ValueSource(strings = {"issueNoteSave", "ajaxsave", "save", "saveAndExit", "ticklerSaveNote"})
     void shouldApplyClinicAuthorization_whenTheLegacyRequestHasNoCapturedProgram(String operation) throws Exception {
         request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
         request.setParameter("demographicNo", "101");
@@ -361,7 +353,6 @@ class CaseManagementNoteWriteAuthorizationUnitTest extends CarlosUnitTestBase {
     private String invoke(String operation) throws Exception {
         return switch (operation) {
             case "issueNoteSave" -> action.issueNoteSave(request, response);
-            case "issueNoteSaveJson" -> action.issueNoteSaveJson(request, response);
             case "ajaxsave" -> action.ajaxsave(request, response);
             case "save" -> action.save(request, response);
             case "saveAndExit" -> action.saveAndExit(request, response);

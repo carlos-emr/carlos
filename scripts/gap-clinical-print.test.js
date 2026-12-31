@@ -10,7 +10,7 @@ const test = require('node:test');
 const { pressPrint } = require('./lib/gap-clinical-print');
 const { textPdf } = require('./lib/stored-pdf-documents');
 
-const FORM = 'https://127.0.0.1/carlos/CaseManagementEntry?chartContext=owned';
+const FORM = 'https://127.0.0.1/carlos/CaseManagementEntrySave?chartContext=owned';
 const ENDPOINT = 'https://127.0.0.1/carlos/CaseManagementEntryPrint?chartContext=owned';
 const response = (status = 200, url = ENDPOINT) => ({
   url: () => url,

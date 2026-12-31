@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
@@ -16,7 +15,6 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -71,7 +69,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  *
  * <ul>
  *   <li>the classic note editor ({@code CaseManagementEntry.jsp}, the {@code view} result of
- *       {@code CaseManagementEntry?method=edit&from=casemgmt}) now prints one
+ *       {@code CaseManagementEntry?from=casemgmt}) now prints one
  *       {@code renderedIssueIdentity} hidden input per checklist issue ({@code <id>:<issue_id>},
  *       after a leading empty one), links each checkbox to its encoded issue description with a
  *       label, and gives each row Delete ({@code caseIssueId}) and Change Issue
@@ -104,6 +102,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 class ChartIssueIdentityJspIntegrationTest {
     private static final String CLASSIC_EDITOR = "/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp";
     private static final String CHART_NOTES = "/WEB-INF/jsp/casemgmt/ChartNotes.jsp";
+    private static final String NOTE_ISSUES = "/WEB-INF/jsp/casemgmt/noteIssueList.jsp";
     private static final String ISSUE_SEARCH = "/WEB-INF/jsp/casemgmt/IssueSearch.jsp";
     private static final String NOTE_SEARCH = "/WEB-INF/jsp/casemgmt/search.jsp";
     private static final String PATIENT = "1001";
@@ -131,15 +130,16 @@ class ChartIssueIdentityJspIntegrationTest {
         when(security.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         server = JspRenderServer.builder(directory)
-                .jsp(CLASSIC_EDITOR, CHART_NOTES, ISSUE_SEARCH, NOTE_SEARCH)
+                .jsp(CLASSIC_EDITOR, CHART_NOTES, NOTE_ISSUES, ISSUE_SEARCH, NOTE_SEARCH)
                 .controller(CaseManagementEntryController.class, () -> newController(CaseManagementEntryController.class,
                         mock(CaseManagementNoteDAO.class), PATIENT_ISSUES,
                         mock(CaseManagementNoteExtDAO.class), mock(IssueDAO.class), mock(CasemgmtNoteLockDao.class),
-                        mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class),
-                        mock(ProviderManager.class)))
+                        mock(TicklerManager.class), security, CASES, mock(ClientImageManager.class)))
                 .grantRole("doctor", "x", security)
                 .bean(DemographicManager.class, mock(DemographicManager.class))
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
+                .bean(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class, mock(io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao.class))
+                .bean(SystemPreferencesDao.class, mock(SystemPreferencesDao.class))
                 .bean(EchartDisplayPreferenceResolver.class, preferences)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 // ChartNotes.jsp's Calculators drop-down; EchartCalculatorsJspIntegrationTest covers it.
@@ -186,12 +186,12 @@ class ChartIssueIdentityJspIntegrationTest {
         Element form = classicEditor();
 
         Element unused = row(form, 0);
-        assertSubmits(unused.selectFirst("button[name=caseIssueId]"), "5101:41", "issueDelete");
-        assertSubmits(unused.selectFirst("button[name=changeDiagnosisIssueId]"), "5101:41", "changeDiagnosis");
+        assertSubmits(unused.selectFirst("button[name=caseIssueId]"), "5101:41", "/CaseManagementEntryIssueDelete");
+        assertSubmits(unused.selectFirst("button[name=changeDiagnosisIssueId]"), "5101:41", "/CaseManagementEntryChangeDiagnosis");
         // A local issue a note already uses can be re-diagnosed but not deleted.
         Element used = row(form, 2);
         assertThat(used.select("button[name=caseIssueId]")).isEmpty();
-        assertSubmits(used.selectFirst("button[name=changeDiagnosisIssueId]"), "5103:43", "changeDiagnosis");
+        assertSubmits(used.selectFirst("button[name=changeDiagnosisIssueId]"), "5103:43", "/CaseManagementEntryChangeDiagnosis");
         // A community issue offers neither.
         assertThat(row(form, 3).select("button")).isEmpty();
 
@@ -200,6 +200,21 @@ class ChartIssueIdentityJspIntegrationTest {
                 .containsExactly("5101:41", "5103:43");
         // The buttons no longer write a list index into deleteId.
         assertThat(form.select("[onclick*=deleteId]")).isEmpty();
+    }
+
+    /** A text field in a row of the list would press the first button of the form when Enter is pressed: "Delete". */
+    @ParameterizedTest
+    @ValueSource(strings = {CLASSIC_EDITOR, NOTE_ISSUES})
+    void shouldShowTheRoleOfAnIssueAsText_inBothEditors(String editor) throws Exception {
+        Document html = CLASSIC_EDITOR.equals(editor) ? renderClassicEditor().document()
+                : server.request(NOTE_ISSUES).parameter("demographicNo", PATIENT)
+                        .render(ChartIssueIdentityJspIntegrationTest::openClassicEditor).assertOk().document();
+
+        Elements rows = new Elements(html.select("input[type=checkbox][name~=^issueCheckList\\[\\d+\\]\\.checked$]")
+                .stream().map(box -> box.closest("tr")).toList());
+        assertThat(rows).hasSizeGreaterThanOrEqualTo(3).allSatisfy(row -> assertThat(row.text()).contains("doctor"));
+        assertThat(rows.select("input[type=text]")).isEmpty();
+        assertThat(html.select("[name$=issueDisplay.role]")).isEmpty();
     }
 
     @Test
@@ -216,7 +231,7 @@ class ChartIssueIdentityJspIntegrationTest {
         // newCaseManagementView.js's changeDiagnosis(issueId) writes the clicked issue's id here.
         Element form = html.selectFirst("form[name=caseManagementEntryForm]");
         assertThat(form.id()).isEqualTo("caseManagementEntryForm");
-        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntry");
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntrySave");
         Elements changeTarget = form.select("input[name=changeDiagnosisIssueId]");
         assertThat(changeTarget).hasSize(1);
         assertThat(changeTarget.first().attr("type")).isEqualTo("hidden");
@@ -315,7 +330,6 @@ class ChartIssueIdentityJspIntegrationTest {
     void shouldCarryTheClickedIssueId_onTheChangeDiagnosisSearchPage() throws Exception {
         // What CaseManagementEntryController.changeDiagnosis() leaves before its IssueSearch result.
         Document html = server.request(ISSUE_SEARCH)
-                .parameter("method", "changeDiagnosis")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("from", "casemgmt")
@@ -332,7 +346,7 @@ class ChartIssueIdentityJspIntegrationTest {
                 .document();
 
         Element form = html.selectFirst("form");
-        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntry");
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntryIssueSearch");
         assertThat(form.attr("method")).isEqualTo("post");
         assertThat(form.select("input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
         assertThat(form.select("input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
@@ -346,7 +360,6 @@ class ChartIssueIdentityJspIntegrationTest {
     void shouldSubmitTheIssueIdWithTheCheckedReplacement_fromTheSearchResults() throws Exception {
         // What issueSearch() leaves after a search on the Change page: the id travels as a parameter.
         Document html = server.request(ISSUE_SEARCH)
-                .parameter("method", "issueSearch")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("from", "casemgmt")
@@ -375,7 +388,8 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(form.select("input[checked]")).isEmpty();
         assertThat(html.select("ul.errorMessage")).isEmpty();
         Element add = form.selectFirst("input[name=submit_add_issue]");
-        assertThat(add.attr("onclick")).contains("this.form.method.value='issueAdd'", "this.form.submit()");
+        assertThat(add.attr("data-address")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntryChangeDiagnosisSave");
+        assertThat(add.attr("onclick")).contains("this.form.action=this.dataset.address", "this.form.submit()");
         assertThat(html.select("input[name=change_diagnosis_id]")).isEmpty();
     }
 
@@ -412,8 +426,7 @@ class ChartIssueIdentityJspIntegrationTest {
         CaseManagementEntryFormBean editor = new CaseManagementEntryFormBean();
         editor.setNewIssueCheckList(new CheckIssueBoxBean[] {replacement(60L, "FAKE-R60", "FAKE Earlier diagnosis")});
 
-        Document html = server.open("/CaseManagementEntry").post()
-                .parameter("method", "issueSearch")
+        Document html = server.open("/CaseManagementEntryIssueSearch").post()
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("searString", "FAKE diagnosis")
@@ -445,14 +458,14 @@ class ChartIssueIdentityJspIntegrationTest {
         tickAndSubmit(firstTab, firstRow, editor).assertOk();
 
         assertThat(editor.getIssueCheckList().getFirst().getIssue().getIssue().getDescription()).isEqualTo("FAKE diagnosis 61");
-        verify(CASES).changeDiagnosis(argThat(shown -> shown.getId() == 5101L && shown.getIssue_id() == 41L), eq(61L), eq(true));
+        verify(CASES).changeDiagnosis(argThat(shown -> shown.getId() == 5101L && shown.getIssue_id() == 41L), eq(61L));
     }
 
     @Test
     void shouldSayThatNothingWasSaved_whenAnotherClinicianHasReplacedTheDiagnosis() throws Exception {
         CaseManagementEntryFormBean editor = editorWithIssue(5101L);
         Document results = searchForAnotherDiagnosis(editor, 61L, 62L);
-        doThrow(new PatientIssuesChangedException()).when(CASES).changeDiagnosis(any(), any(), anyBoolean());
+        doThrow(new PatientIssuesChangedException()).when(CASES).changeDiagnosis(any(), any());
 
         JspRenderServer.RenderedPage page = tickAndSubmit(results, results.select(CHOICE).eq(0), editor);
 
@@ -484,7 +497,7 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(html.select("form input[name=searString]")).hasSize(1);
         assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101:41");
         assertThat(html.select("form input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
-        verify(CASES, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(CASES, never()).changeDiagnosis(any(), any());
     }
 
     @Test
@@ -500,7 +513,7 @@ class ChartIssueIdentityJspIntegrationTest {
                 + "Select an issue in the list, or go back to the notes.");
         assertThat(html.select("input[type=radio][name=issueId]").eachAttr("value")).containsExactly("61", "62");
         assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101:41");
-        verify(CASES, never()).changeDiagnosis(any(), any(), anyBoolean());
+        verify(CASES, never()).changeDiagnosis(any(), any());
     }
 
     @Test
@@ -548,7 +561,7 @@ class ChartIssueIdentityJspIntegrationTest {
         reset(CASES);
         when(CASES.canWriteIssue(any(), any(), any())).thenReturn(true);
         when(PATIENT_ISSUES.findById(caseIssueId)).thenReturn(row.getIssue());
-        when(CASES.changeDiagnosis(any(), any(), anyBoolean())).thenAnswer(call -> {
+        when(CASES.changeDiagnosis(any(), any())).thenAnswer(call -> {
             CaseManagementIssue changed = new CaseManagementIssue();
             changed.setIssue(CASES.getIssue(call.getArgument(1).toString()));
             return changed;
@@ -561,8 +574,7 @@ class ChartIssueIdentityJspIntegrationTest {
         List<Issue> issues = Stream.of(found).map(id -> replacement(id, "FAKE-R" + id, "FAKE diagnosis " + id).getIssue()).toList();
         issues.forEach(issue -> when(CASES.getIssue(issue.getId().toString())).thenReturn(issue));
         when(CASES.searchIssues(PROVIDER, PROGRAM, "FAKE diagnosis")).thenReturn(issues);
-        return server.open("/CaseManagementEntry").post()
-                .parameter("method", "issueSearch")
+        return server.open("/CaseManagementEntryIssueSearch").post()
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("searString", "FAKE diagnosis")
@@ -577,8 +589,9 @@ class ChartIssueIdentityJspIntegrationTest {
     private static JspRenderServer.RenderedPage tickAndSubmit(Document page, Elements boxes,
             CaseManagementEntryFormBean editor) throws Exception {
         boxes.attr("checked", "checked");
-        page.selectFirst("input[name=method]").val("issueAdd");
-        JspRenderServer.Request submit = server.open("/CaseManagementEntry").post();
+        String address = page.selectFirst("input[name=submit_add_issue]").attr("data-address");
+        assertThat(address).isEqualTo(JspRenderServer.CONTEXT_PATH + "/CaseManagementEntryChangeDiagnosisSave");
+        JspRenderServer.Request submit = server.open(address.substring(JspRenderServer.CONTEXT_PATH.length())).post();
         ((FormElement) page.selectFirst("form")).formData().forEach(field -> submit.parameter(field.key(), field.value()));
         return submit.render(request -> openEditor(request, editor));
     }
@@ -593,10 +606,9 @@ class ChartIssueIdentityJspIntegrationTest {
         return renderClassicEditor().document().getElementById("caseManagementEntryForm");
     }
 
-    /** {@code CaseManagementEntry?method=edit&from=casemgmt}, as the chart's classic editor popup opens it. */
+    /** {@code CaseManagementEntry?from=casemgmt}, as the chart's classic editor popup opens it. */
     private static JspRenderServer.RenderedPage renderClassicEditor() throws Exception {
         return server.request(CLASSIC_EDITOR)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
@@ -687,10 +699,10 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(labels.first().children()).isEmpty();
     }
 
-    private static void assertSubmits(Element button, String persistedIssueId, String method) {
+    private static void assertSubmits(Element button, String persistedIssueId, String address) {
         assertThat(button.attr("type")).isEqualTo("submit");
         assertThat(button.val()).isEqualTo(persistedIssueId);
-        assertThat(button.attr("onclick")).isEqualTo("this.form.method.value='" + method + "';");
+        assertThat(button.attr("formaction")).isEqualTo(JspRenderServer.CONTEXT_PATH + address);
     }
 
     private static void signIn(HttpServletRequest request) {

@@ -19,6 +19,7 @@ const h = require('./lib/playwright-harness');
 const { clickAndAwaitReload, markOpener } = require('./lib/playwright-ui');
 const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { documentChain, openerState } = require('./lib/popup-opener-helpers');
+const { isLeavingBeacon } = require('./lib/chart-note-addresses');
 
 const TIMEOUT = 20000;
 
@@ -60,7 +61,7 @@ async function workflow(s) {
       // Chromium reports the beacon cut off by the reload as a ping ERR_ABORTED. Consume only that.
       const added = s.recorder.requestFailures.splice(failuresBefore);
       s.recorder.requestFailures.push(...added.filter(entry => !(entry.resourceType === 'ping'
-        && entry.errorText === 'net::ERR_ABORTED' && new URL(entry.url).pathname.endsWith('/CaseManagementEntry'))));
+        && entry.errorText === 'net::ERR_ABORTED' && isLeavingBeacon(entry.url))));
     }
     return result;
   };

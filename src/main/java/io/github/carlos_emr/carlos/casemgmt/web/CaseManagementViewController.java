@@ -139,15 +139,8 @@ public class CaseManagementViewController {
         this.cdsTemporalReadService = cdsTemporalReadService;
     }
 
-    /**
-     * Shows the chart, or only its notes for the page that shows it already.
-     *
-     * <p>A saved note is answered with this page as well, and that request still has the {@code method} of the form that
-     * was saved. So only the texts of {@code method} are refused that name an operation with an address of its own.</p>
-     */
-    @GetOrPostMapping(value = "/CaseManagementView", params = {"method!=patientCPPSave", "method!=patientCppPrintPreview",
-            "method!=search", "method!=addToDx", "method!=viewNote", "method!=viewNotesOpt", "method!=listNotes",
-            "method!=listNotesBatch"})
+    /** Shows the chart, or only its notes for the page that shows it already. A saved note is answered with it as well. */
+    @GetOrPostMapping(value = "/CaseManagementView", params = "!method")
     @RequiresSignIn("asks for _eChart and _casemgmt.notes for the patient")
     public String view(@ModelAttribute ChartViewForm chosen, LoggedInInfo user, Model model, HttpServletRequest request,
             HttpServletResponse response) throws IOException {

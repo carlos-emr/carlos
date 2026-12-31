@@ -232,7 +232,6 @@ class GroupNoteVersionsJspIntegrationTest {
         stored.setValue(age);
 
         Document html = server.request(NOTES)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
@@ -378,7 +377,6 @@ class GroupNoteVersionsJspIntegrationTest {
 
     private static Document render(String page, List<NoteDisplay> shown) throws Exception {
         return server.request(page)
-                .parameter("method", "edit")
                 .parameter("from", "casemgmt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)

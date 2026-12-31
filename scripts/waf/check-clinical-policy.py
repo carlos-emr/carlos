@@ -79,6 +79,7 @@ VITALS = "/carlos/encounter/Measurements"
 FORWARD = "/carlos/casemgmt/ViewForward"
 CHARTSPACE = "/carlos/encounter/chartspace"
 ENTRY = "/carlos/CaseManagementEntry"
+SETUP = "/carlos/CaseManagementEntrySetUpMainEncounter"
 PREVENTION = "/carlos/prevention/AddPrevention"
 PREGNANCY = "/carlos/Pregnancy"
 PREGNANCY_CREATE = "/carlos/PregnancyCreate"
@@ -839,7 +840,20 @@ def body_smuggling_targets(repo):
     # names carry a row number, so no route rule names them literally.
     special = {
         "CaseManagementEntry": ("caseNote_note", ()),
+        "CaseManagementEntryIssueNoteSave": ("value", ()),
+        "CaseManagementEntrySave": ("caseNote_note", ()),
+        "CaseManagementEntrySaveBeforeSwitch": ("noteTxt", ()),
+        "CaseManagementEntrySaveAndExit": ("caseNote_note", ()),
+        "CaseManagementEntrySaveDraft": ("note", ()),
+        "CaseManagementEntryDiscardDraft": ("caseNote_note", ()),
+        "CaseManagementEntryAddNewIssue": ("caseNote_note", ()),
+        "CaseManagementEntryIssueAssign": ("caseNote_note", ()),
+        "CaseManagementEntryIssueReplace": ("caseNote_note", ()),
+        "CaseManagementEntryChangeDiagnosis": ("caseNote_note", ()),
+        "CaseManagementEntryIssueDelete": ("caseNote_note", ()),
+        "CaseManagementEntryIssueChange": ("caseNote_note", ()),
         "CaseManagementEntryPrint": ("caseNote_note", ()),
+        "CaseManagementEntryTicklerNoteSave": ("value", ()),
         "eform/addEForm": ("Letter", ()),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),
@@ -1009,9 +1023,9 @@ def build_cases(phrases, corpus, repo=ROOT):
         ("tickler-search", 4575, TICKLERS, "search[value]", "GET", ()),
         ("encounter-reason", 4575, ENCOUNTER, "reason", "GET", ()),
         ("encounter-forward", 4575, FORWARD, "reason", "GET", ()),
-        ("encounter-setup", 4575, ENTRY, "reason", "GET", (("method", "setUpMainEncounter"),)),
+        ("encounter-setup", 4575, SETUP, "reason", "GET", ()),
         ("encounter-chartspace", 4575, CHARTSPACE, "reason", "GET", ()),
-        ("encounter-notes", 4575, ENTRY, "reason", "POST", (("method", "edit"), ("ajaxview", "ajaxView"))),
+        ("encounter-notes", 4575, ENTRY, "reason", "POST", (("ajaxview", "ajaxView"),)),
     ]
     for name, issue, route, field, method, extra in fields:
         cases.append(request_case(f"{name}-baseline", issue, route, field, "Routine follow up.", method, extra))
@@ -1071,58 +1085,60 @@ def build_cases(phrases, corpus, repo=ROOT):
             cases.append(request_case(f"{name}-{family}", 4573, route, field, value, extra=extra,
                                       expect="inbound", signatures=signatures))
 
-    for name, extra in (("missing-method", ()), ("save", (("method", "save"),)),
-                        ("duplicate-method", (("method", "setUpMainEncounter"), ("method", "save"))),
-                        ("duplicate-setup", (("method", "setUpMainEncounter"), ("method", "setUpMainEncounter")))):
-        cases.append(request_case(f"encounter-setup-{name}", 4575, ENTRY, "reason", RFI, "GET", extra, **inbound))
-    cases.append(request_case("encounter-notes-other-argument", 4575, ENTRY, "encType", RFI, extra=(("method", "edit"),), **inbound))
-    cases.append(request_case("encounter-notes-xss-still-inspected", 4575, ENTRY, "reason", XSS, extra=(("method", "edit"),),
+    # The reason is note text only where the chart page is opened and where it asks for its notes.
+    for name, route, method in (("notes-by-link", ENTRY, "GET"), ("wrong-method", SETUP, "POST"),
+                                ("longer-address", SETUP + "Evil", "GET"), ("save", ENTRY + "Save", "POST"),
+                                ("draft-by-link", ENTRY + "RestoreDraft", "GET")):
+        cases.append(request_case(f"encounter-setup-{name}", 4575, route, "reason", RFI, method, **inbound))
+    # The operations that do not send the text of a note stay fully inspected.
+    for operation in ("TakeNoteLock", "MoveNoteLock", "RenewNoteLock", "ReleaseNoteLock", "ReleaseEditor",
+                      "IssueSearch", "IssueAdd", "ChangeDiagnosisSave"):
+        cases.append(request_case(f"encounter-inspected-{operation}", 4575, ENTRY + operation, "caseNote_note", RFI, **inbound))
+    cases.append(request_case("encounter-notes-other-argument", 4575, ENTRY, "encType", RFI, **inbound))
+    cases.append(request_case("encounter-notes-xss-still-inspected", 4575, ENTRY, "reason", XSS,
                               expect="inbound", signatures=("941100", "941110")))
 
     lfi = {"expect": "inbound", "signatures": ("930100", "930110")}
     for name, route, field in (("tickler", TICKLERS, "search[value]"), ("encounter", ENCOUNTER, "reason"),
-                               ("forward", FORWARD, "reason"), ("setup", ENTRY, "reason"),
+                               ("forward", FORWARD, "reason"), ("setup", SETUP, "reason"),
                                ("chartspace", CHARTSPACE, "reason")):
-        # Final encounter setup is selected by a GET operation argument.
-        operation = "method=setUpMainEncounter&" if route == ENTRY else ""
         raw = "See+scanned+report+../../images/ecg.png+for+the+tracing."
-        cases.append(Case(f"{name}-raw-query-prose", 4575, "GET", route + "?" + operation + urlencode({field: ""}) + raw))
+        cases.append(Case(f"{name}-raw-query-prose", 4575, "GET", route + "?" + urlencode({field: ""}) + raw))
         for other in ("file", "encType"):
             cases.append(request_case(f"{name}-other-{other}", 4575, route, field, corpus, "GET",
-                                      (("method", "setUpMainEncounter"), (other, TRAVERSAL)) if operation else ((other, TRAVERSAL),), **lfi))
+                                      ((other, TRAVERSAL),), **lfi))
         cases.append(Case(f"{name}-raw-other-argument", 4575, "GET",
-                          route + "?" + operation + urlencode({field: "Routine"}) + "&file=" + TRAVERSAL, **lfi))
+                          route + "?" + urlencode({field: "Routine"}) + "&file=" + TRAVERSAL, **lfi))
         for i, param in enumerate(("../../private/record", "%2e%2e%2f%2e%2e%2fprivate")):
             cases.append(Case(f"{name}-argument-name-traversal-{i + 1}", 4575, "GET",
-                              route + "?" + operation + urlencode({field: "Routine"}) + "&" + param + "=plain", **lfi))
+                              route + "?" + urlencode({field: "Routine"}) + "&" + param + "=plain", **lfi))
         # The semicolon variants still match the route's accepted delimiter:
         # they detect indiscriminate removal of the full URI traversal targets.
         for i, suffix in enumerate(("/../private", "/%2e%2e/private", ";slot=/../private",
                                    ";slot=/%2e%2e%2fprivate", ";slot=/%252e%252e%252fprivate",
                                    ";slot=%253f/../../private")):
             cases.append(Case(f"{name}-path-traversal-{i + 1}", 4575, "GET",
-                              route + suffix + "?" + operation + urlencode({field: "Routine"}), **lfi))
+                              route + suffix + "?" + urlencode({field: "Routine"}), **lfi))
         # 930110's URL decoding and cmdLine transformation remove the quote;
         # 930100 alone cannot detect this path. Pin the decoded-path target.
         cases.append(Case(f"{name}-path-traversal-decoded-quote", 4575, "GET",
-                          route + ";slot=/.%27./private?" + operation + urlencode({field: "Routine"}),
+                          route + ";slot=/.%27./private?" + urlencode({field: "Routine"}),
                           expect="inbound", signatures=("930110",)))
         # Capturing REQUEST_URI instead of REQUEST_URI_RAW decodes %3f before
         # splitting off the query, hiding the traversal after the false '?'.
         cases.append(Case(f"{name}-path-traversal-encoded-question", 4575, "GET",
-                          route + ";slot=%3f/../../private?" + operation + urlencode({field: "Routine"}), **lfi))
+                          route + ";slot=%3f/../../private?" + urlencode({field: "Routine"}), **lfi))
         # REQUEST_URI is decoded once by the connector before 930110 applies
         # urlDecodeUni. A replacement path must retain both decoding stages,
         # including percent characters whose hexadecimal digits are encoded.
         for variant, segment in (("all-digits", "%25%32%65%25%32%65%25%32%66"),
                                  ("some-digits", "%25%32e%25%32e%25%32f")):
             cases.append(Case(f"{name}-path-traversal-nested-{variant}", 4575, "GET",
-                              route + ";slot=/" + segment + "private?" + operation + urlencode({field: "Routine"}),
+                              route + ";slot=/" + segment + "private?" + urlencode({field: "Routine"}),
                               expect="inbound", signatures=("930110",)))
         cases.append(request_case(f"{name}-prefix-query-traversal", 4575, route + "Evil", field, TRAVERSAL, "GET", **lfi))
-        # The chart page posts the reason to the address of its setup as well.
         cases.append(request_case(f"{name}-wrong-method-traversal", 4575, route, field, TRAVERSAL,
-                                  "PUT" if route == ENTRY else "POST", **lfi))
+                                  "POST", **lfi))
         cases.append(request_case(f"{name}-xss-still-inspected", 4575, route, field, XSS, "GET",
                                   expect="inbound", signatures=("941100", "941110")))
 
@@ -1697,7 +1713,7 @@ def build_cases(phrases, corpus, repo=ROOT):
     # is made of hexadecimal digits and underscores now; no exemption is needed for it.
     chart_context = "12_0_" + "0123456789abcdef" * 2 + "_" + "fedcba9876543210" * 4
     for name, route in (("entry", "/carlos/casemgmt/ViewForward?action=view&demographicNo=12"),
-                        ("notes", "/carlos/CaseManagementEntry?method=setUpMainEncounter&demographicNo=12")):
+                        ("notes", "/carlos/CaseManagementEntrySetUpMainEncounter?demographicNo=12")):
         cases.append(request_case(f"chart-context-{name}", 7555, route, "chartContext", chart_context, "GET"))
 
     # Issue #6802 (#6891): multi-value parameter (HPP) cardinality, case-sensitive selectors & multiline anchor enforcement

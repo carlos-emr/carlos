@@ -850,7 +850,7 @@ function rows(s, ctx) {
         redirects = [];
         finalUrl = null;
         let current = url;
-        for (const nextRoute of ['casemgmt/ViewForward', 'CaseManagementEntry', null]) {
+        for (const nextRoute of ['casemgmt/ViewForward', 'CaseManagementEntrySetUpMainEncounter', null]) {
           requestRoute = current.pathname;
           const response = await s.context.request.get(current.toString(), { maxRedirects: 0, failOnStatusCode: false });
           finalUrl = new URL(response.url());
@@ -868,8 +868,8 @@ function rows(s, ctx) {
       async landed(values, answer) {
         if (redirects.length !== 2 || redirects.some((redirect) => redirect.searchParams.get('reason') !== values.reason
           || redirect.searchParams.get('demographicNo') !== String(patient))) return 'a chart redirect lost the patient or exact clinical reason';
-        return answer.status === 200 && finalUrl?.pathname === pathOf('CaseManagementEntry')
-          && finalUrl.searchParams.get('method') === 'setUpMainEncounter' && /id=["']cppBoxes["']/.test(answer.body)
+        return answer.status === 200 && finalUrl?.pathname === pathOf('CaseManagementEntrySetUpMainEncounter')
+          && /id=["']cppBoxes["']/.test(answer.body)
           ? null : 'the encounter entry did not reach the chart through both redirects';
       },
     };

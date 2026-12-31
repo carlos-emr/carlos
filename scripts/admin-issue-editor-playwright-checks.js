@@ -8,7 +8,7 @@
  * Schedule ▸ Administration ▸ "Issue Editor" (issueAdmin in the
  * #dynamic-content iframe) ▸ Add Issue ▸ code + description + role ▸ Save, then back
  * in the E-Chart: Social History ▸ Add Item ▸ "Assign Issues" (#issueAutocompleteCPP,
- * the chart's issue search backed by CaseManagementEntry?method=issueList) ▸ Sign & Save.
+ * the chart's issue search backed by CaseManagementEntryIssueList) ▸ Sign & Save.
  *
  * Asserted: the `issue` row (code, description, role) and the list row; a second Add
  * with the same code is refused ("Issue code already exists.") and leaves one row; the
@@ -28,6 +28,7 @@ const h = require('./lib/playwright-harness');
 const {clickOpensPopupOrNavigates} = require('./lib/playwright-ui');
 const {revealAuditLink} = require('./lib/playwright-link-audit');
 const {runWorkflow, expectValue} = require('./lib/workflow-session');
+const { isNotePost } = require('./lib/chart-note-addresses');
 
 const CPP_BOX = '#divR1I1';
 const DIALOG = '#showEditNote';
@@ -94,7 +95,7 @@ async function workflow(s) {
     h.assert(await chart.locator(`${DIALOG} input[name="issue_id"]:checked`).count()>0,'Starter CPP item has no assigned primary issue');
     await chart.locator('#noteEditTxt').fill(firstNote);
     const [response] = await Promise.all([
-      chart.waitForResponse(r => r.request().method()==='POST'&&new URL(r.url()).searchParams.get('method')==='issueNoteSave', {timeout: 30000}),
+      chart.waitForResponse(r => isNotePost(r.request(), 'boxNoteSave'), {timeout: 30000}),
       chart.locator(`${DIALOG} input[type="image"][title="Sign & Save"]`).click(),
     ]);
     h.assert(response.status() < 400, `Save returned HTTP ${response.status()}`);
@@ -152,7 +153,7 @@ async function workflow(s) {
       'Selecting the issue did not attach it to the item being edited');
     await chart.locator('#noteEditTxt').fill(cppText);
     const [response] = await Promise.all([
-      chart.waitForResponse(r => r.request().method() === 'POST' && /method=issueNoteSave/.test(r.url()), {timeout: 30000}),
+      chart.waitForResponse(r => isNotePost(r.request(), 'boxNoteSave'), {timeout: 30000}),
       chart.locator(`${DIALOG} input[type="image"][title="Sign & Save"]`).click(),
     ]);
     h.assert(response.status() < 400, `Sign & Save returned HTTP ${response.status()}`);
