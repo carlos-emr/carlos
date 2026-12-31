@@ -332,7 +332,8 @@ function durationTeardown(values) {
   }
   const retiring = signature('sig101', values);
   const current = signature('sig202', ['3', '21']);
-  const parent = {id: 'n101', insertAdjacentHTML() {}, style: {}};
+  const inserted = [];
+  const parent = {id: 'n101', insertAdjacentHTML: (place, html) => inserted.push(html), style: {}};
   const editor = {id: 'editor101', parentNode: parent};
   const fields = {editor101: editor, n101: parent, edit101: {insertAdjacentHTML() {}}, editWarn101: {value: 'false'}};
   const get = id => fields[id] || signatures.find(node => node.id === id)
@@ -350,8 +351,14 @@ function durationTeardown(values) {
   const to = source.indexOf('    function escapeNoteText(', from);
   assert.ok(from >= 0 && to > from, 'successful note teardown source exists');
   vm.createContext(context); vm.runInContext(source.slice(from, to), context);
-  return {context, retiring, current, durationNames, get, events};
+  return {context, retiring, current, durationNames, get, events, inserted};
 }
+
+test('an unchanged stored note has one image to fold it after it is closed', () => {
+  const h = durationTeardown(['1', '12']);
+  h.context.finishChangeToView('editor101', false, 'clinical note');
+  assert.equal(h.inserted.filter(html => html.includes("id='quitImg101'")).length, 1);
+});
 
 for (const values of [['1', '12'], ['', '']]) {
   for (const saving of [true, false]) {

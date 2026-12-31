@@ -363,6 +363,8 @@ Dnew-chart-32. The window that chooses the patients of a group note shows the er
 
 Dnew-chart-33. Printing the whole chart sends nothing before the PDF is complete and its line is in the log. A print that fails, or one that cannot be logged, shows the error page. The browser was given a broken download before. A note whose issue is missing in the list of issues no longer stops the print, and an unknown patient is answered with 404. The CPSO search answers "not available" when the register sends something that is not JSON. (`ChartPrintReadAccessUnitTest`, `CpsoSearchControllerUnitTest`)
 
+Dnew-chart-34. Closing a note without a change showed the image that folds it twice, both with the same id. It is there once. `echart-note-save-order.test.js` closes one. release/2026.08 has the same fault.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

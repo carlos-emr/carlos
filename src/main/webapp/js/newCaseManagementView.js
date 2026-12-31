@@ -2695,7 +2695,6 @@ function updateCPPNote() {
         if (!nId.startsWith("0")) {
             Element.remove("print" + nId);
             $(editId).insertAdjacentHTML('beforebegin', printimg);
-            $(parent).insertAdjacentHTML('afterbegin', img);
         }
         $(parent).insertAdjacentHTML('afterbegin', img);
         $(parent).style.height = "auto";
