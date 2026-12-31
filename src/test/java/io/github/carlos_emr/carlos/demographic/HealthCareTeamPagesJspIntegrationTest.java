@@ -51,6 +51,7 @@ class HealthCareTeamPagesJspIntegrationTest {
     private static final String MANAGE = "/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp";
     private static final String DISPLAY = "/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp";
     private static final String SEARCH = "/WEB-INF/jsp/demographic/procontactSearch.jsp";
+    private static final String PEOPLE = "/WEB-INF/jsp/demographic/contactSearch.jsp";
     private static final int PATIENT = 1001;
 
     @TempDir
@@ -73,6 +74,7 @@ class HealthCareTeamPagesJspIntegrationTest {
         when(contacts.find(7001)).thenReturn(family);
         ProfessionalContact professional = professional(7002, "FAKE-Professional");
         when(contacts.find(7002)).thenReturn(professional);
+        when(contacts.search(any(), any(), anyString())).thenReturn(List.of(family));
 
         ProfessionalContactDao professionals = mock(ProfessionalContactDao.class);
         when(professionals.search(any(), any(), anyString())).thenReturn(List.of(professional));
@@ -91,7 +93,7 @@ class HealthCareTeamPagesJspIntegrationTest {
         when(demographics.getClientByDemographicNo(anyInt())).thenReturn(patient);
 
         server = JspRenderServer.builder(directory)
-                .jsp(MANAGE, DISPLAY, SEARCH)
+                .jsp(MANAGE, DISPLAY, SEARCH, PEOPLE)
                 .grantRole("doctor", "x")
                 .bean(ContactDirectoryService.class, new ContactDirectoryService(contacts, professionals, links, demographics,
                         mock(ProviderDao.class), specialists, mock(ContactSpecialtyDao.class)))
@@ -126,6 +128,15 @@ class HealthCareTeamPagesJspIntegrationTest {
                 .parameter("keyword", "FAKE").header("Accept-Language", "fr-CA"));
 
         assertThat(popup.body().text()).contains("FAKE-Professional", "FAKE-Specialist");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Search", "Next Page", "Rechercher", "Page suivante"})
+    void shouldSearchThePersons_whateverTheButtonIsCalled(String button) throws Exception {
+        Document popup = open(server.request(PEOPLE).parameter("submit", button).parameter("keyword", "FAKE")
+                .header("Accept-Language", "fr-CA"));
+
+        assertThat(popup.body().text()).contains("FAKE-Family");
     }
 
     @Test

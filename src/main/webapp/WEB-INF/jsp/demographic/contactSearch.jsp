@@ -65,10 +65,8 @@ Parameters: form, elementId and elementName identify opener fields; keyword,
     String elementId = request.getParameter("elementId") == null ? "" : request.getParameter("elementId");
     String keyword = request.getParameter("keyword");
 
-    if (request.getParameter("submit") != null
-            && (request.getParameter("submit").equals("Search")
-            || request.getParameter("submit").equals("Next Page")
-            || request.getParameter("submit").equals("Last Page"))) {
+    // Every button here sends its label, which is translated: any submit is a request to search.
+    if (request.getParameter("submit") != null) {
 
         String search_mode = request.getParameter("search_mode") == null ? "search_name" : request.getParameter("search_mode");
         String orderBy = request.getParameter("orderby") == null ? "c.lastName,c.firstName" : request.getParameter("orderby");

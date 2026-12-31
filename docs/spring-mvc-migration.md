@@ -170,6 +170,7 @@ refer to the 1,284 of the old version.
 | Dnew-bc-commn-24 | In the report on the disease registry, a Search after "Download Excel" downloaded the file again until the page was opened anew | Search always searches |
 | Dnew-bc-commn-27 | A reload after a change in the flowsheet editor sent the change again: a measurement was added twice | The editor is opened anew after a change, so a reload only shows it |
 | Dnew-bc-commn-29 | A person could be saved in the directory of contacts without a last or a first name | The page says which name is missing, and nothing is saved |
+| Dnew-bc-commn-30 | In the search for a contact person, the buttons for the next and the last page found nobody, unless the page was in English | They work in every language |
 
 ### Administrators and packagers
 
