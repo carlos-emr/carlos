@@ -26,6 +26,7 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.commn.dao.CtlBillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
@@ -70,12 +71,11 @@ public class BillingOnFormBillFormResolver {
         this.myGroupDao = myGroupDao;
     }
 
-    /**
-     * Resolution result — the chosen ctlBillForm and the
-     * defaultServiceType derived along the way (the service-grid composer
-     * uses the latter to drive MIP/PRI re-overrides).
-     */
-    record ResolvedBillForm(String ctlBillForm, String defaultServiceType) {
+    /** Use the same active assignments for selection, the shortcut grid and the form menu. */
+    record ResolvedBillForm(String ctlBillForm, String defaultServiceType, List<ServiceTypeRow> activeForms) {
+        ResolvedBillForm {
+            activeForms = List.copyOf(activeForms);
+        }
     }
 
     // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
@@ -141,20 +141,38 @@ public class BillingOnFormBillFormResolver {
             ctlBillForm = "";
         }
 
-        // Post-selection overrides: MIP / PRI based on visit type + roster.
-        if ((visitType.startsWith("02") || visitType.startsWith("04"))
-                && !"RN".equals(defaultServiceType)) {
-            ctlBillForm = "MIP";
-        }
-        if (("QU - Quebec".equals(rosterStatus) || "FS".equals(rosterStatus))
-                && !"RN".equals(defaultServiceType)) {
-            ctlBillForm = "PRI";
-        }
+        List<ServiceTypeRow> activeForms = ctlBillingServiceDao.findServiceTypesByStatus("A");
+        ctlBillForm = selectInstalledForm(ctlBillForm, defaultServiceType, visitType, rosterStatus, activeForms);
 
         b.ctlBillForm(ctlBillForm)
                 .defaultServiceType(nullToEmpty(defaultServiceType));
 
-        return new ResolvedBillForm(ctlBillForm, defaultServiceType);
+        return new ResolvedBillForm(ctlBillForm, defaultServiceType, activeForms);
+    }
+
+    private static String selectInstalledForm(String selected, String defaultServiceType, String visitType,
+                                              String rosterStatus, List<ServiceTypeRow> forms) {
+        if ("RN".equals(defaultServiceType)) {
+            return selected;
+        }
+        if ("QU - Quebec".equals(rosterStatus) || "FS".equals(rosterStatus)) {
+            return "PRI";
+        }
+
+        boolean inpatient = visitType.startsWith("02") || visitType.startsWith("04");
+        if (inpatient && isActive(forms, "MIP")) {
+            return "MIP";
+        }
+        // Preserve the clinic's normal form when inpatient shortcuts are absent.
+        // Ontario ships MFP for General Practice, while the shared default_view is GP.
+        if ((inpatient || "GP".equals(selected)) && !isActive(forms, selected) && isActive(forms, "MFP")) {
+            return "MFP";
+        }
+        return selected;
+    }
+
+    private static boolean isActive(List<ServiceTypeRow> forms, String code) {
+        return forms.stream().anyMatch(row -> code.equals(row.serviceType()));
     }
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }

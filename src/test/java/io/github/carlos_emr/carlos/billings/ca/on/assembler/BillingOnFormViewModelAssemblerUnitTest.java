@@ -31,6 +31,7 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingAdmissionDateLoader;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.ServiceTypeRow;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFavouriteDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingONFilenameDao;
@@ -96,6 +97,7 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
     private MockHttpServletRequest request;
     private LoggedInInfo loggedInInfo;
     private BillingOnFormViewModelAssembler assembler;
+    private CtlBillingServiceDao ctlBillingServiceDao;
     private BillingAdmissionDateLoader admissionDateLoader;
     private BillingOnClaimLoader claimLoader;
     private io.github.carlos_emr.carlos.billings.ca.on.service.BillingSiteIdService siteIdService;
@@ -109,7 +111,7 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         DxresearchDAO dxresearchDAO = Mockito.mock(DxresearchDAO.class);
         UserPropertyDAO userPropertyDAO = Mockito.mock(UserPropertyDAO.class);
         ProviderDao providerDao = Mockito.mock(ProviderDao.class);
-        CtlBillingServiceDao ctlBillingServiceDao = Mockito.mock(CtlBillingServiceDao.class);
+        ctlBillingServiceDao = Mockito.mock(CtlBillingServiceDao.class);
         ProviderPreferenceDao providerPreferenceDao = Mockito.mock(ProviderPreferenceDao.class);
         MyGroupDao myGroupDao = Mockito.mock(MyGroupDao.class);
         BillingServiceDao billingServiceDao = Mockito.mock(BillingServiceDao.class);
@@ -208,7 +210,7 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
                 new BillingOnFormDemographicLoader(demographicManager, professionalSpecialistDao),
                 new BillingOnFormBillFormResolver(ctlBillingServiceDao, providerPreferenceDao, myGroupDao),
                 new BillingOnFormServiceGridComposer(
-                        ctlBillingServiceDao, billingServiceDao, ctlBillingServicePremiumDao,
+                        billingServiceDao, ctlBillingServicePremiumDao,
                         cssStylesDAO, codeFilterManager, ctlBillingTypeDao, diagnosticCodeDao),
                 new BillingOnFormSiteContextComposer(
                         siteDao, oscarAppointmentDao, clinicNbrDao, providerDao),
@@ -240,6 +242,31 @@ class BillingOnFormViewModelAssemblerUnitTest extends CarlosUnitTestBase {
         assertThat(model.getUserNo()).isEqualTo(model.getRequestContext().userNo());
         assertThat(model.getDemographicNo()).isEqualTo(model.getRequestContext().demographicNo());
         assertThat(model.getCtlBillForm()).isEqualTo(model.getRequestContext().ctlBillForm());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"01, MFP, General Practice", "02, MFP, General Practice", "04, MFP, General Practice",
+            "01, GP, Clinic Practice", "02, GP, Clinic Practice", "04, GP, Clinic Practice"})
+    void shouldRetainManualServiceEntry_whenInpatientShortcutsAreAbsent(
+            String visit, String expectedForm, String expectedName) {
+        request.setParameter("demographic_no", "1");
+        request.setParameter("appointment_no", "0");
+        request.setParameter("service_date", "2026-04-24");
+        request.setParameter("billForm", "GP");
+        request.setParameter("xml_visittype", visit);
+        request.setParameter("serviceCode0", "A001A");
+        request.setParameter("serviceUnit0", "2");
+        var mfp = new ServiceTypeRow("MFP", "General Practice");
+        when(ctlBillingServiceDao.findServiceTypesByStatus("A")).thenReturn("GP".equals(expectedForm)
+                ? java.util.List.of(mfp, new ServiceTypeRow("GP", "Clinic Practice")) : java.util.List.of(mfp));
+
+        BillingOnFormViewModel model = assembler.assemble(request, loggedInInfo);
+
+        assertThat(model.getRequestContext().ctlBillForm()).isEqualTo(expectedForm);
+        assertThat(model.getBillForm().defaultFormName()).isEqualTo(expectedName);
+        assertThat(model.getRequestParamEchoes()).containsEntry("serviceCode0", "A001A")
+                .containsEntry("serviceUnit0", "2");
+        Mockito.verify(ctlBillingServiceDao).findServiceTypesByStatus("A");
     }
 
     @Test

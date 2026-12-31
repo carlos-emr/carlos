@@ -51,6 +51,32 @@ the [OHIP Schedule of Benefits and fees](https://www.ontario.ca/page/ohip-schedu
 and the [Master Numbering System](https://www.ontario.ca/page/ministry-reports-master-numbering-system).
 CARLOS documents [uninsured fee defaults](oma-uninsured-fees-2026.md) separately.
 
+## Ontario inpatient shortcuts
+
+A fresh Ontario installation includes General Practice (`MFP`). For hospital
+(`02`) and nursing-home (`04`) visits, CARLOS selects `MIP` only if it has
+active shortcut assignments. Otherwise it keeps the usual installed form,
+falling back to `MFP` if the usual form is missing and `MFP` is active.
+Private and RN overrides still apply. Staff can type service codes directly.
+
+Use these steps to provision an optional clinic layout.
+
+1. Have the billing lead check the proposed codes, eligibility rules and
+   effective dates against the [OHIP Schedule of Benefits](https://www.ontario.ca/page/ohip-schedule-benefits-and-fees)
+   and the clinic's installed fee schedule.
+2. In **Manage Billing Form**, check for an existing `MIP` layout before adding
+   one. Keep existing assignments unless the clinic approves changes. For a new
+   form, use **Adding New Form**, enter `MIP` as the **Service Type ID**, name
+   the form and its three groups, and check the default bill type.
+3. Configure the groups during a maintenance window. Adding a form immediately
+   creates active `A007A` entries in all three groups and a diagnostic entry
+   of `000`. Review and replace the placeholders before staff use the form.
+   An active assignment can select the form even if date or patient filters
+   hide the code.
+4. With a test patient, open billing for visits `01`, `02` and `04`. Verify
+   the normal outpatient form, the inpatient label and shortcuts, and manual
+   code entry through review and back. Do not submit a claim.
+
 ## Historical test references
 
 The [Ontario billing checks](../ui-tests/ontario-7277.md) used the version 6.2
