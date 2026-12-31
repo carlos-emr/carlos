@@ -109,7 +109,6 @@ public class EctDisplayContactsController extends EctDisplayController {
                 height = 900;
             }
 
-            String url = "";
             Dao.setLeftPopup(width, height, winName, pathview);
 
             if ("true".equalsIgnoreCase(healthCareTeamEnabled)) {
@@ -179,6 +178,7 @@ public class EctDisplayContactsController extends EctDisplayController {
                 //item.setDate(contact.getUpdateDate());
                 long hash = NavBarDisplayDAO.popupWindowHash(winName);
 
+                String url = "";
                 if ("true".equalsIgnoreCase(healthCareTeamEnabled)) {
 
                     if (contact.getType() == DemographicContact.TYPE_PROVIDER) {
@@ -188,7 +188,7 @@ public class EctDisplayContactsController extends EctDisplayController {
                                 request.getContextPath() +
                                 "/demographic/Contact?method=editHealthCareTeam&contactId=" +
                                 contact.getId() + "&role=" +
-                                contact.getRole() +
+                                SafeEncode.forUriComponent(contact.getRole()) +
                                 "'); return false;";
                     }
 

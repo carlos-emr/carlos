@@ -347,6 +347,12 @@ Dnew-chart-26. A line break in the heading of a column of an immunization set is
 Dnew-chart-27. Two people who change the same flowsheet at the same moment both keep their change. The second one stored the definition that had been read before the first one was done, and the first change was lost. A definition without a heading, as an uploaded one can be, no longer stops the editor: the list of its items is empty, and the first item that is added brings the heading.
 - `FlowsheetDefinitionServiceIntegrationTest`, `FlowsheetItemControllerUnitTest`.
 
+Dnew-chart-28. The role of a professional contact travels as a value in the address that the Contacts box of the chart opens. A role with an apostrophe or `&` ended the script or the value, and the window did not open or showed a cut role. A contact of an unknown kind has no link; it had the link of the contact above it.
+- `EctDisplayContactsPhoneUnitTest`.
+
+Dnew-chart-29. The links to a guideline in the summary of a patient (REST) end after the number of the patient. They ended with a leftover of a script, `&parentAjaxId='); return false;`.
+- `DecisionSupportSummaryUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
