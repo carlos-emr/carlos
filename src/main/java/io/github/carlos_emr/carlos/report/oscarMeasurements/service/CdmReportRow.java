@@ -26,37 +26,31 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
+package io.github.carlos_emr.carlos.report.oscarMeasurements.service;
 
-package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
-
-import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+/**
+ * A row that the user ticked on the form of a chronic disease report: one kind of measurement in a time window.
+ *
+ * @param type         the code of the measurement type, one of those that the form showed
+ * @param instructions the measuring instructions that are ticked
+ * @param startDate    first day, as it was typed
+ * @param endDate      last day, as it was typed
+ * @param asked        what the report asks for each patient
+ */
+public record CdmReportRow<T>(String type, List<String> instructions, String startDate, String endDate, T asked) {
 
-public class RptGroupNameBeanHandler {
-
-    List<RptGroupNameBean> groupNameVector = new ArrayList<RptGroupNameBean>();
-
-    public RptGroupNameBeanHandler() {
-        init();
+    /** A value that the reading has to be above or below; for an answer such as {@code Yes} the answer itself. */
+    public record Guideline(String comparator, String value) {
+        public static final String ABOVE = ">";
+        public static final String BELOW = "<";
     }
 
-    public boolean init() {
-        MeasurementGroupDao dao = SpringUtils.getBean(MeasurementGroupDao.class);
-        for (MeasurementGroup mg : dao.findAll()) {
-            RptGroupNameBean groupName = new RptGroupNameBean(mg.getName());
-            if (!groupNameVector.contains(groupName)) {
-                groupNameVector.add(groupName);
-            }
-        }
-        return true;
+    public record Range(String lower, String upper) {
     }
 
-    public Collection getGroupNameVector() {
-        return groupNameVector;
+    /** How often a test was done. */
+    public record Frequency(int exactly, int moreThan, int lessThan) {
     }
 }

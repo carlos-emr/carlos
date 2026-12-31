@@ -25,13 +25,13 @@
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
 import org.jsoup.nodes.FormElement;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -50,6 +50,8 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportCalculator;
+import io.github.carlos_emr.carlos.report.oscarMeasurements.service.CdmReportDefinitionLoader;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -62,7 +64,6 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The three chronic disease reports from the choice of a group to a refused form, sent through the page servlet
@@ -94,7 +95,8 @@ class CdmReportPagesIntegrationTest {
         member.setName(GROUP);
         member.setTypeDisplayName("Asthma Action Plan");
         MeasurementGroupDao groups = mock(MeasurementGroupDao.class);
-        when(groups.findByName(GROUP)).thenReturn(new ArrayList<>(List.of(member)));
+        when(groups.findByName(GROUP)).thenReturn(List.of(member));
+        when(groups.findAll()).thenReturn(List.of(member));
 
         MeasurementType plan = mock(MeasurementType.class);
         when(plan.getId()).thenReturn(6);
@@ -113,16 +115,12 @@ class CdmReportPagesIntegrationTest {
         when(security.hasPrivilege(any(LoggedInInfo.class), eq("_report"), eq("r"), isNull())).thenReturn(true);
 
         server = JspRenderServer.builder(directory).grantRole("doctor", "x", security)
-                .bean(MeasurementGroupDao.class, groups).bean(MeasurementTypeDao.class, types)
-                .bean(MeasurementDao.class, measurements).bean(ValidationsDao.class, mock(ValidationsDao.class))
-                .bean(FormsDao.class, REPORTS)
-                .controller(RptSelectCDMReportController.class, () -> newController(RptSelectCDMReportController.class))
-                .controller(RptInitializePatientsMetGuidelineCDMReportController.class,
-                        () -> newController(RptInitializePatientsMetGuidelineCDMReportController.class))
-                .controller(RptInitializePatientsInAbnormalRangeCDMReportController.class,
-                        () -> newController(RptInitializePatientsInAbnormalRangeCDMReportController.class))
-                .controller(RptInitializeFrequencyOfRelevantTestsCDMReportController.class,
-                        () -> newController(RptInitializeFrequencyOfRelevantTestsCDMReportController.class))
+                .controller(CdmReportController.class, () -> {
+                    CdmReportDefinitionLoader definitions = new CdmReportDefinitionLoader(groups, types, measurements,
+                            mock(ValidationsDao.class));
+                    return new CdmReportController(definitions, new CdmReportFormParser(definitions),
+                            new CdmReportCalculator(measurements, REPORTS, definitions));
+                })
                 .start();
     }
 
@@ -135,9 +133,9 @@ class CdmReportPagesIntegrationTest {
 
     @ParameterizedTest(name = "{0}")
     @CsvSource({
-            "patientWhoMetGuideline, value(measurementType0), guidelineCheckbox, startDateB",
-            "patientInAbnormalRange, value(measurementTypeC0), abnormalCheckbox, startDateC",
-            "freqencyOfReleventTests, value(measurementTypeD0), frequencyCheckbox, startDateD"})
+            "PatientsMetGuidelineCDMReport, value(measurementType0), guidelineCheckbox, startDateB",
+            "PatientsInAbnormalRangeCDMReport, value(measurementTypeC0), abnormalCheckbox, startDateC",
+            "FrequencyOfRelevantTestsCDMReport, value(measurementTypeD0), frequencyCheckbox, startDateD"})
     @DisplayName("should show the reason and what was typed when a report is refused")
     void shouldShowTheReasonAndWhatWasTyped_whenRefused(String report, String type, String row, String date)
             throws Exception {
@@ -157,12 +155,11 @@ class CdmReportPagesIntegrationTest {
         verifyNoInteractions(REPORTS);
     }
 
-    /** The servlet refuses such a form before the controller runs. */
     @Test
     @DisplayName("should show the reason and what was typed when a number cannot be read")
     void shouldShowTheReasonAndWhatWasTyped_whenNumberIsUnreadable() throws Exception {
         Browser browser = new Browser();
-        browser.choose("freqencyOfReleventTests");
+        browser.choose("FrequencyOfRelevantTestsCDMReport");
 
         browser.form.selectFirst("[name=frequencyCheckbox]").attr("checked", "");
         browser.form.selectFirst("[name=exactly]").val("two");
@@ -190,13 +187,20 @@ class CdmReportPagesIntegrationTest {
         private FormElement form;
 
         private void choose(String report) throws Exception {
-            show(server.open("/oscarReport/oscarMeasurements/SelectCDMReport").post()
-                    .parameter("value(CDMgroup)", GROUP).parameter("forward", report));
+            show(server.open("/oscarReport/oscarMeasurements/SetupSelectCDMReport"));
+            assertThat(form.select("[name=\"value(CDMgroup)\"] option").eachAttr("value")).containsExactly(GROUP);
+            Element button = form.selectFirst("input[type=submit][formaction$=/" + report + "]");
+            assertThat(button.attr("onclick")).isEqualTo("return checkGroup();");
+            send(button.attr("formaction"));
         }
 
         private void submit() throws Exception {
+            send(form.attr("action"));
+        }
+
+        private void send(String address) throws Exception {
             JspRenderServer.Request request = server
-                    .open(form.attr("action").substring(JspRenderServer.CONTEXT_PATH.length())).post();
+                    .open(address.substring(JspRenderServer.CONTEXT_PATH.length())).post();
             form.formData().forEach(field -> request.parameter(field.key(), field.value()));
             show(request);
         }

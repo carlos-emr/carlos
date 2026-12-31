@@ -26,40 +26,17 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
-
-
 package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
 
-import java.util.Collection;
-import java.util.LinkedList;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-
-
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-
-
-@PageController
-public final class RptSetupSelectCDMReportController extends PageSupport {
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/SetupSelectCDMReport")
-    @RequiresPrivilege("_report")
-    @Outcome(name = "continue", view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp")
-    public String execute(HttpServletRequest request)
-            throws Exception {
-        RptGroupNameBeanHandler hd = new RptGroupNameBeanHandler();
-        Collection groups = hd.getGroupNameVector();
-
-        List messages = new LinkedList();
-        messages.add("hello");
-        request.setAttribute("messages", messages);
-        request.setAttribute("CDMGroups", groups);
-
-        return "continue";
-    }
+/**
+ * Form of the report on patients in an abnormal range. A row of the page has one entry in each list of the group C
+ * and in the two bounds; see {@link PatientsMetGuidelineForm}.
+ *
+ * @param abnormalCheckbox the numbers of the ticked rows
+ */
+public record PatientsInAbnormalRangeForm(String patientSeenCheckbox, String startDateA, String endDateA,
+                                          List<String> abnormalCheckbox, List<String> startDateC,
+                                          List<String> endDateC, List<String> upperBound, List<String> lowerBound) {
 }

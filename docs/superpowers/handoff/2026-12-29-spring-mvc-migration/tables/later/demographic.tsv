@@ -70,3 +70,6 @@ report/RemoveClinicalReport	*	*	. && ^status \d+->400$	demographic-21	the whole 
 # demographic-23, day sheet
 report/ViewReportdaysheet	*	*	. && ^status \d+->(?:400|405)$	demographic-23	acknowledging has an address of its own; a request without a provider
 report/ViewReportdaysheet	*	body	.	demographic-23	the form names its address; no field that chooses the operation
+# demographic-24, chronic disease reports
+oscarReport/oscarMeasurements/(?:SelectCDMReport|View(?:CDMReport|SelectCDMReport|Initialize\w+CDMReport))	*	*	. && ^new 404 	demographic-24	each form has an address of its own; pages without their data
+oscarReport/oscarMeasurements/SetupSelectCDMReport	*	body	.	demographic-24	three buttons with an address each

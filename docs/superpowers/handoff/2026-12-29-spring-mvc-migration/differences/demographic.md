@@ -97,6 +97,13 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   it listed the appointments of a provider with the number 175. The time at which the sheet was made has two digits for hours and minutes.
   Tests: `ReportDaySheetControllerUnitTest`, `DaySheetLoaderUnitTest`, `ReportDaySheetJspIntegrationTest`, `AppointmentDaySheetServiceIntegrationTest`, `scripts/report-daysheet-selection-playwright-checks.js`,
   `scripts/daysheet-write-authz-playwright-checks.js`.
+- demographic-24 `/oscarReport/oscarMeasurements/…` (chronic disease reports). Each of the three forms is opened at an address of its own: `PatientsMetGuidelineCDMReport`, `PatientsInAbnormalRangeCDMReport` and `FrequencyOfRelevantTestsCDMReport`;
+  `SelectCDMReport`, where the field `forward` chose the form, is gone (404), and with it the value `medicationsPrescribed`, which had no page. Without a group the button only shows its alert; before, the empty choice was sent all the same.
+  The name of a group with control characters or more than 100 characters (its column) is refused with 400, before with 403. A report that fails shows the error page with an incident as before, and so does a group whose definitions
+  cannot be read; before, its form opened without rows. The numbers of times of a row that is not ticked may stay empty. A sent form that is no longer known is refused with 409 in every case, before anything else is looked at.
+  Five addresses that showed the pages without their data are gone (404): `ViewCDMReport`, `ViewSelectCDMReport` and the three `ViewInitialize…CDMReport`; nothing named them but one check of the release, which now opens a real form.
+  Tests: `CdmReportControllerUnitTest`, `CdmReportCalculatorUnitTest`, `CdmReportDefinitionLoaderUnitTest`, `MeasurementGuidelineUnitTest`, `CdmReportPagesIntegrationTest`, `scripts/report-cdm-playwright-checks.js`,
+  `scripts/cdm-measurement-report-playwright-checks.js`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,

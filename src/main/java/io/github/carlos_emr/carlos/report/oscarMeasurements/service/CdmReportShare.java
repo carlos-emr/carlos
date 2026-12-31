@@ -26,49 +26,18 @@
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
+package io.github.carlos_emr.carlos.report.oscarMeasurements.service;
 
+/**
+ * How many of the patients with a reading in the time window meet what the report asks.
+ *
+ * @param instruction the measuring instruction, or an empty text for all readings of the type
+ * @param answers     whether the reading is an answer such as {@code Yes} and not an amount
+ */
+public record CdmReportShare(String instruction, int met, int patients, boolean answers) {
 
-package io.github.carlos_emr.carlos.report.oscarMeasurements.pageUtil;
-
-
-public class RptGroupNameBean {
-
-    String groupName;
-
-    public RptGroupNameBean() {
+    /** In whole percent; 0 if nobody has a reading. */
+    public double percentage() {
+        return patients == 0 ? 0 : Math.round((double) met / patients * 100);
     }
-
-    public RptGroupNameBean(String groupName) {
-        this.groupName = groupName;
-    }
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
-    }
-
-    @Override
-    public int hashCode() {
-        final int prime = 31;
-        int result = 1;
-        result = prime * result + ((groupName == null) ? 0 : groupName.hashCode());
-        return result;
-    }
-
-    @Override
-    public boolean equals(Object obj) {
-        if (this == obj) return true;
-        if (obj == null) return false;
-        if (getClass() != obj.getClass()) return false;
-        RptGroupNameBean other = (RptGroupNameBean) obj;
-        if (groupName == null) {
-            if (other.groupName != null) return false;
-        } else if (!groupName.equals(other.groupName)) return false;
-        return true;
-    }
-
-
 }

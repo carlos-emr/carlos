@@ -140,7 +140,7 @@ Rows of finished pages are left out.
   RemoveClinicalReport, ViewClinicalExport, ViewReportExport (only `ClinicalReports.jsp:370,378,392`), the CDM reports (no menu leads to `SetupSelectCDMReport`; `scripts/playwright-suite.json:6662` says so),
   `/report/printLabDaySheetAction`, `/demographic/ViewAddNewDemographicSwipe`, `ViewDisplayFirstNationsModule`, `ViewManageFirstNationsModule`, `/form/importLogDownload` (only `CdsImportMaintenanceFilter:73` and one
   check), `exportTemplateAction` (only says that the service is discontinued).
-- **Pages without the handler that fills them** (candidates for "an alias goes", one by one): `/oscarReport/ViewEditCodeDesc`, `ViewOscarReportDxReg`, `/oscarReport/oscarMeasurements/ViewCDMReport`,
+- **Pages without the handler that fills them** (candidates for "an alias goes", one by one): `/oscarReport/ViewEditCodeDesc`, `ViewOscarReportDxReg`, `/oscarReport/oscarMeasurements/ViewCDMReport` (gone, demographic-24),
   `ViewSelectCDMReport`, three `ViewInitialize…CDMReport`, `/oscarReport/reportByTemplate/ViewListTemplates`, `ViewResultReport`, `ViewTemplateGroups`.
   `docs/ui-tests/release-2026.08-workflow-coverage-expansion.md:157,248-262` lists such candidates.
 - **Dead branches:** calendar `&formdatebox=` (last sender `billingSim.jsp`, deleted with #7207 on 2026-12-12), `reportFilter.jsp:57-71` (`undelete`, label "Delete", a link that is never printed), the rows marked `dead`.

@@ -67,39 +67,6 @@ public final class ViewReportController extends PageSupport {
         return execute(response);
     }
 
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
-    public String viewCDMReport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewInitializeFrequencyOfRelevantTestsCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializeFrequencyOfRelevantTestsCDMReport.jsp")
-    public String viewInitializeFrequencyOfRelevantTestsCDMReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewInitializePatientsInAbnormalRangeCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsInAbnormalRangeCDMReport.jsp")
-    public String viewInitializePatientsInAbnormalRangeCDMReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewInitializePatientsMetGuidelineCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/InitializePatientsMetGuidelineCDMReport.jsp")
-    public String viewInitializePatientsMetGuidelineCDMReport(HttpServletResponse response)
-            throws Exception {
-        return execute(response);
-    }
-
-    @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewSelectCDMReport")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/SelectCDMReport.jsp")
-    public String viewSelectCDMReport(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/oscarReport/ViewOscarReportAgeSex")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarReportAgeSex.jsp")
     public String viewOscarReportAgeSex(HttpServletResponse response) throws Exception {

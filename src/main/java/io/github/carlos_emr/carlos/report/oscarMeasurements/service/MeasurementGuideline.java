@@ -1,0 +1,127 @@
+/**
+ * Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for the
+ * Department of Family Medicine
+ * McMaster University
+ * Hamilton
+ * Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+package io.github.carlos_emr.carlos.report.oscarMeasurements.service;
+
+import java.math.BigDecimal;
+
+/** Compares a stored reading with the guideline of a chronic disease report. */
+public final class MeasurementGuideline {
+
+    private MeasurementGuideline() {
+    }
+
+    /**
+     * Reads a number. It is bound as one: as a text, the database would compare it with the readings letter by
+     * letter.
+     *
+     * @return the number, or {@code null} if the text is none
+     */
+    public static BigDecimal number(String value) {
+        if (value == null) {
+            return null;
+        }
+        try {
+            return new BigDecimal(value.trim());
+        } catch (NumberFormatException _) {
+            return null;
+        }
+    }
+
+    /**
+     * Whether both numbers of a blood pressure are above or below those of the guideline, or equal to them.
+     *
+     * @param reading    such as {@code 120/80}
+     * @param comparator {@code >} or {@code <}
+     */
+    static boolean isBloodPressureMet(String reading, String guideline, String comparator) {
+        int slash = guideline.indexOf('/');
+        int slashInReading = reading.indexOf('/');
+        if (slash < 0 || slashInReading < 0) {
+            return false;
+        }
+        int systolic = Integer.compare(Integer.parseInt(reading.substring(0, slashInReading)),
+                Integer.parseInt(guideline.substring(0, slash)));
+        int diastolic = Integer.compare(Integer.parseInt(reading.substring(slashInReading + 1)),
+                Integer.parseInt(guideline.substring(slash + 1)));
+        return switch (comparator) {
+            case CdmReportRow.Guideline.BELOW -> systolic <= 0 && diastolic <= 0;
+            case CdmReportRow.Guideline.ABOVE -> systolic >= 0 && diastolic >= 0;
+            default -> false;
+        };
+    }
+
+    /**
+     * Whether a reading that is not a number (yes/no or categorical) is the answer of the guideline.
+     *
+     * <p>Yes and no have several spellings. Any other guideline is a categorical
+     * value, such as the Asthma Action Plan's {@code Provided}, {@code Revised} or
+     * {@code Reviewed} (issue #3893). A reading meets it when it holds the same value, ignoring
+     * surrounding whitespace.</p>
+     */
+    static boolean isAnswerMet(String reading, String guideline) {
+        if (isYes(guideline)) {
+            return isYes(reading);
+        }
+        if (isNo(guideline)) {
+            return isNo(reading);
+        }
+        if (isNotApplicable(guideline)) {
+            // The seeded Yes/No/NA rule accepts both "NA" and "NotApplicable" for the same answer,
+            // so a not-applicable guideline matches either spelling, as the yes and no branches do
+            // for theirs. Legacy AACP readings recorded under that rule may hold either form.
+            return isNotApplicable(reading);
+        }
+        // Categorical guideline: the validation rule that accepted it is case-sensitive, so
+        // an exact match is the same comparison the reading itself was validated with.
+        // A blank guideline names no category, so it must not "match" blank readings.
+        return !guideline.isBlank() && reading != null && guideline.trim().equals(reading.trim());
+    }
+
+    /** The exact yes spellings the seeded Yes/No rules accept ({@code YES|yes|Yes|Y}). */
+    private static boolean isYes(String value) {
+        return "YES".equals(value) || "yes".equals(value) || "Y".equals(value) || "Yes".equals(value);
+    }
+
+    /** The exact no spellings the seeded Yes/No rules accept ({@code NO|no|No|N}). */
+    private static boolean isNo(String value) {
+        return "NO".equals(value) || "No".equals(value) || "N".equals(value) || "no".equals(value);
+    }
+
+    /**
+     * Whether a guideline or reading is one of the not-applicable spellings the seeded
+     * {@code Yes/No/NA} validation rule accepts ({@code NA} or {@code NotApplicable}).
+     */
+    private static boolean isNotApplicable(String value) {
+        if (value == null) {
+            return false;
+        }
+        String trimmed = value.trim();
+        return trimmed.equals("NA") || trimmed.equals("NotApplicable");
+    }
+}
