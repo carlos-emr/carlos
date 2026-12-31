@@ -559,7 +559,9 @@ public class DmsInboxManage2Action extends ActionSupport {
         }
         request.setAttribute("inboxDocumentsIncomplete", inboxDocumentsIncomplete);
 
-        if (!"documents".equals(view) && !"hrms".equals(view)) {
+        // The page itself asks for _edoc. Laboratory reports have their own right, as in the counts of this inbox.
+        if (!"documents".equals(view) && !"hrms".equals(view)
+                && securityInfoManager.hasPrivilege(loggedInInfo, "_lab", "r", null)) {
             CommonLabResultData commonLabResultData = new CommonLabResultData();
             ArrayList<LabResultData> labs = commonLabResultData.populateLabResultsData(
                     loggedInInfo,
