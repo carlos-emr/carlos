@@ -52,6 +52,7 @@ import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -64,6 +65,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -270,15 +272,41 @@ class LoginRecordControllerUnitTest extends CarlosUnitTestBase {
         @ValueSource(strings = {" 41 ", "+41"})
         void shouldFindTheLogin_whenItsNumberHasSpacesOrASign(String securityNo) throws Exception {
             request.setParameter("security_no", securityNo);
+            request.setParameter("user_name", " pwlogin ");
 
             assertThat(update()).isEqualTo(SecurityUpdateOutcome.SAVED);
+
+            logActionMock.verify(() -> LogAction.addLog("999998", LogConst.UPDATE, LogConst.CON_SECURITY,
+                    "41->pwlogin", "192.0.2.10"));
         }
 
-        @Test
-        void shouldClearTheExpiry_whenItsBoxIsNotTicked() throws Exception {
+        /** The boxes send 1 or nothing. Anything else is not the form of CARLOS, and it must not count as "no expiry". */
+        @ParameterizedTest
+        @CsvSource({"b_ExpireSet,on", "b_ExpireSet,abc", "b_LocalLockSet,on", "b_RemoteLockSet,1.5"})
+        void shouldStoreNothing_whenABoxHasAnUnreadableValue(String box, String value) throws Exception {
+            SecurityInfoManager rights = mock(SecurityInfoManager.class);
+            when(rights.hasPrivilege(any(), eq("_admin"), eq("w"), isNull())).thenReturn(true);
+            request.setParameter(box, value);
+
+            try (PageServletFixture pages = PageServletFixture.with(rights, LoginRecordController.class, () -> controller)) {
+                MockHttpServletRequest sent = pages.signedIn("POST", "/admin/SecurityUpdate");
+                sent.setParameters(request.getParameterMap());
+
+                assertThat(pages.send(sent).getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            }
+
+            verifyNoInteractions(logins, passwords);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void shouldClearTheExpiry_whenItsBoxIsNotTicked(boolean isSentEmpty) throws Exception {
             login.setBExpireset(1);
             sendForm(SecurityEditVersion.of(login));
             request.removeParameter("b_ExpireSet");
+            if (isSentEmpty) {
+                request.setParameter("b_ExpireSet", "");
+            }
 
             assertThat(update()).isEqualTo(SecurityUpdateOutcome.SAVED);
 

@@ -23,8 +23,8 @@ package io.github.carlos_emr.carlos.admin.service;
  * @param expireSet         the expiry flag ({@code b_ExpireSet}), 0 when unticked
  * @param expireDate        the raw {@code date_ExpireDate} (read as {@code MyDateFormat.getSysDate} reads it)
  * @param lockFlagsEditable whether the form posted its {@code lockFlagsEditable} marker
- * @param localLockSet      raw {@code b_LocalLockSet}, or {@code null} when unticked
- * @param remoteLockSet     raw {@code b_RemoteLockSet}, or {@code null} when unticked
+ * @param localLockSet      the posted {@code b_LocalLockSet}, or {@code null} when unticked
+ * @param remoteLockSet     the posted {@code b_RemoteLockSet}, or {@code null} when unticked
  * @param password          the raw submitted password, or the unchanged marker
  * @param pin               the raw submitted PIN, the unchanged marker, or {@code null}
  * @param forcePasswordReset whether Force password reset was posted as true
@@ -39,8 +39,8 @@ public record SecurityRecordUpdateCommand(
         int expireSet,
         String expireDate,
         boolean lockFlagsEditable,
-        String localLockSet,
-        String remoteLockSet,
+        Integer localLockSet,
+        Integer remoteLockSet,
         String password,
         String pin,
         boolean forcePasswordReset,

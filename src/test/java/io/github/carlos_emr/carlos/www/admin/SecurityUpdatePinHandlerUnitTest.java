@@ -91,7 +91,7 @@ class SecurityUpdatePinHandlerUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldApplySubmittedLockFlags_whenEditable() {
         Security security = record();
-        SecurityUpdatePinHandler.applyLockFlags(security, true, "1", null);
+        SecurityUpdatePinHandler.applyLockFlags(security, true, 1, null);
         assertThat(security.getBLocallockset()).isEqualTo(1);
         assertThat(security.getBRemotelockset()).isZero();
     }

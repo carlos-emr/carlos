@@ -48,13 +48,12 @@ public final class SecurityUpdatePinHandler {
      *
      * @param security the already-authorized record being edited
      * @param flagsEditable whether the form posted the editable-checkboxes marker
-     * @param localLockSet raw {@code b_LocalLockSet} value, or null when unticked
-     * @param remoteLockSet raw {@code b_RemoteLockSet} value, or null when unticked
-     * @throws NumberFormatException when a submitted flag is not an integer
+     * @param localLockSet the posted {@code b_LocalLockSet}, or null when unticked
+     * @param remoteLockSet the posted {@code b_RemoteLockSet}, or null when unticked
      */
-    public static void applyLockFlags(Security security, boolean flagsEditable, String localLockSet, String remoteLockSet) {
+    public static void applyLockFlags(Security security, boolean flagsEditable, Integer localLockSet, Integer remoteLockSet) {
         if (!flagsEditable) return;
-        security.setBLocallockset(localLockSet == null ? 0 : Integer.parseInt(localLockSet));
-        security.setBRemotelockset(remoteLockSet == null ? 0 : Integer.parseInt(remoteLockSet));
+        security.setBLocallockset(localLockSet == null ? 0 : localLockSet);
+        security.setBRemotelockset(remoteLockSet == null ? 0 : remoteLockSet);
     }
 }

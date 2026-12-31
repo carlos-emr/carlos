@@ -183,7 +183,7 @@ public class LoginRecordController {
         return switch (outcome) {
             case SAVED -> {
                 LogAction.addLog(user.getLoggedInProviderNo(), LogConst.UPDATE, LogConst.CON_SECURITY,
-                        form.security_no() + "->" + form.user_name(), request.getRemoteAddr());
+                        securityNo + "->" + edit.userName(), request.getRemoteAddr());
                 yield SecurityUpdateOutcome.SAVED;
             }
             // Mostly the second click on a form whose first click has saved. The browser shows this later
@@ -202,7 +202,7 @@ public class LoginRecordController {
 
     private static SecurityRecordUpdateCommand edit(int securityNo, LoginRecordForm form) {
         return new SecurityRecordUpdateCommand(securityNo, form.user_name().trim(), form.provider_no(),
-                form.b_ExpireSet() == null ? 0 : Integer.parseInt(form.b_ExpireSet()), form.date_ExpireDate(),
+                form.b_ExpireSet() == null ? 0 : form.b_ExpireSet(), form.date_ExpireDate(),
                 "1".equals(form.lockFlagsEditable()), form.b_LocalLockSet(), form.b_RemoteLockSet(),
                 form.password(), form.pin(), "1".equals(form.forcePasswordReset()), "1".equals(form.enableMfa()),
                 SecurityEditVersion.isPresent(form.securityVersion()) ? form.securityVersion().trim() : null);
