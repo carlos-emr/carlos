@@ -44,13 +44,13 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DashboardBean;
 import io.github.carlos_emr.carlos.dashboard.display.beans.DrilldownBean;
+import io.github.carlos_emr.carlos.dashboard.display.beans.IndicatorBean;
 import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,7 +70,6 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class DashboardController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
-    private static final String FAILURE_PAGE = "error/failure";
 
     /** Stands for "no label" in the queries of the indicators and in what the shared outcomes dashboard sends. */
     private static final String NO_LABEL = "null";
@@ -78,14 +77,12 @@ public class DashboardController {
     private final SecurityInfoManager securityInfoManager;
     private final DashboardManager dashboardManager;
     private final ProviderManager2 providerManager;
-    private final ProviderDao providerDao;
 
     public DashboardController(SecurityInfoManager securityInfoManager, DashboardManager dashboardManager,
-            ProviderManager2 providerManager, ProviderDao providerDao) {
+            ProviderManager2 providerManager) {
         this.securityInfoManager = securityInfoManager;
         this.dashboardManager = dashboardManager;
         this.providerManager = providerManager;
-        this.providerDao = providerDao;
     }
 
     @GetOrPostMapping("/web/dashboard/display/DashboardDisplay")
@@ -113,10 +110,17 @@ public class DashboardController {
     @PostMapping("/web/dashboard/display/DisplayIndicator")
     @RequiresPrivilege("_dashboardDisplay")
     public String showIndicator(@RequestParam Integer indicatorId, LoggedInInfo user, Model model) {
+        if (!securityInfoManager.hasPrivilege(user, "_dashboardDrilldown", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_dashboardDrilldown)");
+        }
         String chosen = chosenProvider(user, null);
-        model.addAttribute("indicatorPanel", chosen == null
+        IndicatorBean panel = chosen == null
                 ? dashboardManager.getIndicatorPanel(user, indicatorId)
-                : dashboardManager.getIndicatorPanelForProvider(user, chosen, indicatorId));
+                : dashboardManager.getIndicatorPanelForProvider(user, chosen, indicatorId);
+        if (panel == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        model.addAttribute("indicatorPanel", panel);
         return "web/dashboard/display/IndicatorPanel";
     }
 
@@ -143,13 +147,14 @@ public class DashboardController {
             @RequestParam(required = false) String sharedMetricSetLabel, @RequestParam(required = false) String providerNo,
             LoggedInInfo user, Model model) {
         String chosen = chosenProvider(user, providerNo);
-        if (chosen == null || !providerDao.providerExists(chosen)) {
-            return FAILURE_PAGE;
+        // "%", all providers, is none that could be shown here.
+        if (chosen == null || providerManager.getProvider(user, chosen) == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         String label = StringUtils.defaultIfBlank(sharedMetricSetLabel, NO_LABEL);
         IndicatorTemplate indicator = dashboardManager.findIndicatorOfMetricSet(user, sharedMetricSetName, label);
         if (indicator == null) {
-            return FAILURE_PAGE;
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         model.addAttribute("sharedMetricLabel", label);
         return drilldownPage(dashboardManager.getDrilldownData(user, indicator.getId(), chosen, label),
@@ -190,7 +195,7 @@ public class DashboardController {
 
     private String drilldownPage(DrilldownBean drilldown, LoggedInInfo user, String chosen, Model model) {
         if (drilldown == null) {
-            return FAILURE_PAGE;
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         model.addAttribute("drilldown", drilldown);
         model.addAttribute("dashboardProviderNo", chosen);

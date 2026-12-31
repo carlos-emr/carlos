@@ -32,10 +32,12 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.server.ResponseStatusException;
 import org.xml.sax.InputSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -232,7 +234,8 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
     void shouldRejectSharedDrilldown_whenProviderIsMissingOrUnknown(String provider) {
         var manager = prepareSharedDrilldown(provider, false);
 
-        assertEquals("error/failure", showShared(provider));
+        var refusal = assertThrows(ResponseStatusException.class, () -> showShared(provider));
+        assertEquals(HttpStatus.BAD_REQUEST, refusal.getStatusCode());
         verify(manager, never()).getIndicatorLibrary(any(), anyBoolean());
         assertNull(model.get("dashboardProviderNo"));
     }

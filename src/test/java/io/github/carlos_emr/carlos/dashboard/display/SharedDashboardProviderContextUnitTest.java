@@ -30,10 +30,12 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.*;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.ui.ExtendedModelMap;
+import org.springframework.web.server.ResponseStatusException;
 import org.xml.sax.InputSource;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -239,10 +241,21 @@ class SharedDashboardProviderContextUnitTest extends CarlosUnitTestBase {
         assertSame(heading, dashboard.get("preferredProvider"));
         verify(providers, never()).getProviders(any(), anyBoolean());
     }
-    @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "777777", "999991' OR 1=1"})
-    void shouldRefuseMissingSharedProvider_withoutAnExportModel(String selected) {
+    @Test
+    void shouldAnswer404_forAMetricSetThatNoIndicatorHas() {
+        doReturn(null).when(manager).findIndicatorOfMetricSet(actor, "FAKE-metric", "null");
         openRequest();
-        assertEquals("error/failure", showShared(selected, null));
+        var refusal = assertThrows(ResponseStatusException.class, () -> showShared(SELECTED_PROVIDER, null));
+        assertEquals(HttpStatus.NOT_FOUND, refusal.getStatusCode());
+        verify(manager, never()).getDrilldownData(any(), anyInt(), anyString(), anyString());
+    }
+    @ParameterizedTest @NullAndEmptySource @ValueSource(strings = {" ", "777777", "999991' OR 1=1", "%"})
+    void shouldRefuseMissingSharedProvider_withoutAnExportModel(String selected) {
+        when(security.hasPrivilege(actor, "_site_access_privacy", SecurityInfoManager.READ, null)).thenReturn(false);
+        when(providers.getProvider(actor, "%")).thenReturn(null);
+        openRequest();
+        var refusal = assertThrows(ResponseStatusException.class, () -> showShared(selected, null));
+        assertEquals(HttpStatus.BAD_REQUEST, refusal.getStatusCode());
         assertNull(model.get("dashboardProviderNo"));
         verify(manager, never()).getDrilldownData(any(), anyInt(), anyString(), anyString());
     }

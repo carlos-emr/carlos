@@ -23,3 +23,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - demographic-5 `/demographic/ViewContactSearch`, `/demographic/ViewProContactSearch`, `/demographic/ViewProfessionalSpecialistSearch` (windows that pick a contact). The window for persons finds them in every language: before, it
   compared the label of its button with the English "Search", so in Spanish, French, Polish and Portuguese nobody was found. "No results" stands only after a search. The buttons "Last Page" and "Next Page" are gone: the list was
   never cut. Test: `ContactSearchJspIntegrationTest`.
+- demographic-6 `/web/dashboard/**`, repairs. Before, a missing indicator, a missing entry of the shared outcomes dashboard or a user without the right to look an indicator up ended in the error page with 500, or in
+  `error/failure` with 200. Now `DisplayIndicator` without `_dashboardDrilldown` read is 403 (the right was asked before too, and led to 500), `DisplayIndicator`, `DrilldownDisplay`, `ExportResults` and `BulkPatientExclude`
+  with an unknown indicator are 404, and `DrilldownDisplayBySharedMetricSet` is 400 without a known provider and 404 for an unknown measure. The button "Dashboard Manager" on a dashboard opens the entry of this dashboard: it
+  posted only the number of the dashboard, which the manager refuses with 400. Test: `DashboardDisplayJspIntegrationTest`, `DashboardManagerMetricSetUnitTest`, `DrilldownPatientsControllerUnitTest`,
+  `SharedDashboardProviderContextUnitTest`.

@@ -242,6 +242,7 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
         private final Set<Integer> locked = new HashSet<>();
         private Set<String> active = Set.of(USER, OTHER_PROVIDER);
         private String patientIds = "101,102";
+        private String indicatorId = "42";
 
         private MockedConstruction<DiseaseRegistryHandler> registry;
         private MockedConstruction<ExcludeDemographicHandler> exclusions;
@@ -287,7 +288,7 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
                 MockHttpServletRequest request = pages.signedIn(method, address);
                 request.setParameter("patientIds", patientIds);
                 request.setParameter("dxUpdateICD9Code", "250");
-                request.setParameter("indicatorId", "42");
+                request.setParameter("indicatorId", indicatorId);
                 return pages.send(request);
             }
         }
@@ -331,6 +332,14 @@ class DrilldownPatientsControllerUnitTest extends CarlosUnitTestBase {
             patientIds = unreadable;
 
             assertThat(send("POST", address).getStatus()).isEqualTo(400);
+            assertNothingChanged();
+        }
+
+        @Test
+        void shouldExcludeNobody_fromAnIndicatorThatDoesNotExist() throws Exception {
+            indicatorId = "43";
+
+            assertThat(send("POST", EXCLUDE).getStatus()).isEqualTo(404);
             assertNothingChanged();
         }
 

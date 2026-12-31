@@ -174,6 +174,9 @@ public class DrilldownPatientsController {
         ExcludeDemographicHandler exclusions = new ExcludeDemographicHandler();
         exclusions.setLoggedinInfo(user);
         String indicator = exclusions.getDrilldownIdentifier(indicatorId);
+        if (indicator == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
         List<Integer> excluded = exclusions.excludeDemoIds(patients, indicator);
         report(user, excluded, "Patient exclusion report.",
                 "Excluded patient demographic_no {" + excluded + "} from indicator {" + indicator + "}");

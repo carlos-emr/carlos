@@ -47,14 +47,6 @@ $(document).ready(function () {
         sendData(url, data, null);
     });
 
-    // get the dashboard manager page
-    $(".dashboardManagerBtn").on('click', function (event) {
-        event.preventDefault();
-        var url = "/web/dashboard/admin/DashboardManager";
-        var data = "dashboardId=" + this.id;
-        sendData(url, data, null);
-    });
-
     // reload this dashboard with fresh data.
     $(".reloadDashboardBtn").on('click', function (event) {
         event.preventDefault();

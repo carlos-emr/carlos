@@ -520,9 +520,10 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
-        IndicatorTemplateHandler templateHandler = new IndicatorTemplateHandler(loggedInInfo,
-                indicatorTemplate.getTemplate().getBytes());
-        indicatorTemplateXML = templateHandler.getIndicatorTemplateXML();
+        if (indicatorTemplate != null) {
+            indicatorTemplateXML = new IndicatorTemplateHandler(loggedInInfo, indicatorTemplate.getTemplate().getBytes())
+                    .getIndicatorTemplateXML();
+        }
 
         if (indicatorTemplateXML != null) {
             LogAction.addLog(loggedInInfo, "DashboardManager.getIndicatorTemplateXML", null, null, null,
@@ -559,9 +560,6 @@ public class DashboardManagerImpl implements DashboardManager {
         }
 
         IndicatorTemplate indicatorTemplate = getIndicatorTemplate(loggedInInfo, indicatorTemplateId);
-        IndicatorTemplateHandler templateHandler = new IndicatorTemplateHandler(loggedInInfo,
-                indicatorTemplate.getTemplate().getBytes());
-        IndicatorTemplateXML indicatorTemplateXML = templateHandler.getIndicatorTemplateXML();
 
         if (indicatorTemplate != null) {
             drilldownBeanFactory = new DrilldownBeanFactory(loggedInInfo, indicatorTemplate, providerNo, metricLabel);

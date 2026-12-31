@@ -144,6 +144,10 @@ refer to the 1,284 of the old version.
 | 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
 | 81 | Saving an episode of a patient erased its notes. A pregnancy is such an episode, and only its own page shows the notes | The notes stay |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
+| 84 | When a file of diagnosis associations was uploaded with "Replace" and could not be read, the stored list was emptied | The stored list stays, and the page says why the file was refused |
+| 85 | "Add" on a quick list of diagnoses took `%` or `25_` for a pattern and stored some other code | The code is looked up letter for letter |
+| 86 | In French, Spanish, Polish and Portuguese, the window that picks a person as a contact found nobody | It finds the same persons in every language |
+| 87 | The button "Dashboard Manager" on a dashboard led to an error page | It opens the entry of this dashboard |
 | Dnew-td-1 | When a report was moved to another chart just after somebody had acknowledged it, the audit log named the patient of that chart | It names the patient whose report was reviewed |
 | Dnew-td-2 | On the page of a document with several pages, Acknowledge did not work after a comment had been refused: it sent a comment, and the document stayed in the inbox | It acknowledges the document |
 | Dnew-td-3 | When two users, or two windows, replaced the diagnosis of the same issue in a chart, the later one won without a word. Saving a note that was open meanwhile brought the old diagnosis and the old status back. Two issues of a patient could also get the same diagnosis | The later change is refused, nothing is saved, and the page says so. The modern chart also loads the list of issues again. The same holds for deleting an issue and changing its status if its diagnosis has been replaced since. A saved note leaves the diagnosis as it is and writes only the status that its own user has changed. If another user has deleted a ticked issue meanwhile, the note keeps it, and the chart has it again |
@@ -255,7 +259,6 @@ renamed with their class. These classes have a name that the rule does not give:
 
 | Before | Now |
 |---|---|
-| `DemographicExportAction42Action` | `DemographicExportController` |
 | `dxCodeSearchJSON2Action` | `DxCodeSearchJsonController` |
 | `EctDisplayLabAction22Action` | `EctDisplayLabController` |
 | `JSONAction` | `JsonController` |

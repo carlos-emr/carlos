@@ -25,10 +25,14 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.IndicatorTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.IndicatorTemplate;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -40,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
 
 /** The indicator behind a chart of the shared outcomes dashboard, which knows only names. */
 @Tag("unit")
@@ -48,6 +53,13 @@ class DashboardManagerMetricSetUnitTest extends CarlosUnitTestBase {
 
     private final LoggedInInfo user = mock(LoggedInInfo.class);
     private final DashboardManagerImpl manager = spy(new DashboardManagerImpl());
+
+    /** Reading a template makes the objects that look for its excluded patients. */
+    @BeforeEach
+    void setUp() {
+        createAndRegisterMock(DashboardManager.class);
+        createAndRegisterMock(DemographicExtDao.class);
+    }
 
     @Test
     void shouldFindTheSharedIndicator_forTheWholeChart() throws Exception {
@@ -72,6 +84,19 @@ class DashboardManagerMetricSetUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> manager.findIndicatorOfMetricSet(user, "FAKE metric", "null"))
                 .isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_dashboardManager)");
+    }
+
+    @Test
+    void shouldFindNothing_forAnIndicatorThatDoesNotExist() {
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(user, "_dashboardDrilldown", SecurityInfoManager.READ, null)).thenReturn(true);
+        ReflectionTestUtils.setField(manager, "securityInfoManager", rights);
+        ReflectionTestUtils.setField(manager, "indicatorTemplateDao", mock(IndicatorTemplateDao.class));
+
+        assertThat(manager.getIndicatorTemplateXML(user, 43)).isNull();
+        assertThat(manager.getDrilldownData(user, 43, "999998", "null")).isNull();
+        assertThat(manager.getIndicatorPanel(user, 43)).isNull();
+        assertThat(manager.getIndicatorPanelForProvider(user, "999998", 43)).isNull();
     }
 
     private static IndicatorTemplate indicator(int id, String metricSet, String label) throws IOException {

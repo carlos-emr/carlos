@@ -19,3 +19,7 @@ web/dashboard/display/DrilldownDisplay	*	*	. && ^status 200->403$	demographic-4	
 web/dashboard/admin/DashboardManager|web/dashboard/display/AssignTickler|web/dashboard/display/DrilldownDisplay|web/dashboard/display/DashboardDisplay	*	body	.	demographic-4	the forms and the scripts name the address of each operation
 # demographic-5, windows that pick a contact
 demographic/ViewContactSearch|demographic/ViewProContactSearch|demographic/ViewProfessionalSpecialistSearch	*	body	.	demographic-5	persons are found in every language; "no results" only after a search; no buttons for pages, the list was never cut
+# demographic-6, dashboards: unknown indicators and the button of the manager
+web/dashboard/display/DisplayIndicator|web/dashboard/display/DrilldownDisplay|web/dashboard/display/ExportResults	*	*	. && ^status (?:200|500)->(?:403|404)$	demographic-6	an indicator that does not exist, or without the right to look it up
+web/dashboard/display/DrilldownDisplay	*	*	. && ^status 200->400$	demographic-6	the shared outcomes dashboard without a known provider
+web/dashboard/display/DashboardDisplay	*	body	.	demographic-6	the button of the manager is a link to the entry of this dashboard

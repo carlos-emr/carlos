@@ -113,8 +113,8 @@
                     </a>
                 </div>
                 <div class="col-md-6">
-                    <a href="javascript:void(0)" title="Dashboard Manager" class="float-end dashboardManagerBtn"
-                       id="${ dashboard.id }">
+                    <a href="${pageContext.request.contextPath}/web/dashboard/admin/DashboardManager?dashboardId=${ dashboard.id }"
+                       title="Dashboard Manager" class="float-end">
                         <span class="fa-solid fa-gear"></span>
                     </a>
                 </div>
