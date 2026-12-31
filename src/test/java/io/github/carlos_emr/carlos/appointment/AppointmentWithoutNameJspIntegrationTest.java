@@ -81,6 +81,7 @@ class AppointmentWithoutNameJspIntegrationTest {
         List<Appointment> sameTime = List.of(nameless, booking(78, COLLEAGUE, "FAKE-Walkin, Wim"));
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         when(appointments.find(77)).thenReturn(nameless);
+        when(appointments.find(Integer.valueOf(77))).thenReturn(nameless);
         when(appointments.search_otherappt(any(), any(), any(), any(), any())).thenReturn(sameTime);
 
         AppointmentStatus toDo = new AppointmentStatus();
