@@ -5,8 +5,10 @@
 package io.github.carlos_emr.carlos.provider.service;
 
 import java.awt.image.BufferedImage;
+import java.awt.image.RenderedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -33,6 +35,8 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -82,6 +86,23 @@ class ProviderSignatureStampServiceUnitTest extends CarlosUnitTestBase {
         byte[] damaged = Arrays.copyOf(png(30, 30), 60);
 
         assertThat(stamps.store(OWNER, damaged)).isFalse();
+
+        assertThat(pictures.resolve(STAMP)).hasBinaryContent(old);
+        verifyNoInteractions(preferences);
+    }
+
+    /** Without a writer for the picture there is nothing to store. An empty file must not take the place of the old one. */
+    @Test
+    void shouldKeepTheOldPicture_whenTheNewOneCannotBeConverted() throws Exception {
+        byte[] old = png(20, 10);
+        Files.write(pictures.resolve(STAMP), old);
+        byte[] picture = png(30, 30);
+
+        try (MockedStatic<ImageIO> images = mockStatic(ImageIO.class, CALLS_REAL_METHODS)) {
+            images.when(() -> ImageIO.write(any(RenderedImage.class), eq("png"), any(OutputStream.class))).thenReturn(false);
+
+            assertThatThrownBy(() -> stamps.store(OWNER, picture)).isInstanceOf(IOException.class);
+        }
 
         assertThat(pictures.resolve(STAMP)).hasBinaryContent(old);
         verifyNoInteractions(preferences);
