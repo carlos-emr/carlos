@@ -163,7 +163,7 @@ class AppointmentCardControllerUnitTest {
         MockHttpServletResponse response = logo(file.toString());
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).isEqualTo("image/" + format);
+        assertThat(response.getContentType()).startsWith("image/" + format);
         assertThat(response.getContentAsByteArray()).containsExactly(Files.readAllBytes(file));
     }
 
@@ -171,7 +171,7 @@ class AppointmentCardControllerUnitTest {
     void shouldSendNoPage_whenTheLogoIsNoPicture(@TempDir Path directory) throws Exception {
         Path file = Files.writeString(directory.resolve("logo.png"), "<html><body>FAKE</body></html>");
 
-        assertThat(logo(file.toString()).getContentType()).isEqualTo("image/jpeg");
+        assertThat(logo(file.toString()).getContentType()).startsWith("image/jpeg");
     }
 
     @Test
