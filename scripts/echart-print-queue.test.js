@@ -141,7 +141,7 @@ test('date range queues notes whose observation dates use the chart locale', () 
 
 test('Today formats the server day through both localized calendars', () => {
   const {context, elements} = setup('');
-  elements.serverDate = {value: 'irrelevant localized server text', getAttribute: () => '2026-01-03'};
+  elements.serverDate = {value: 'irrelevant localized server text', dataset: {printDate: '2026-01-03'}};
   const calls = [];
   for (const id of ['printStartDate', 'printEndDate']) {
     elements[id]._flatpickr = {setDate: (...args) => calls.push([id, ...args])};

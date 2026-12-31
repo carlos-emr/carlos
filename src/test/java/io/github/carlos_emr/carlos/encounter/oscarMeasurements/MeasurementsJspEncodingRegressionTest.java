@@ -217,9 +217,9 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 .contains("opener.opener.postMessage(data, window.location.origin)")
                 .doesNotContain("postMessage(data, \"*\")");
         assertThat(receiver)
-                .contains("page.indexOf(\"/encounter/oscarMeasurements/SetupMeasurements\")")
-                .contains("page.indexOf(\"/encounter/oscarMeasurements/ViewTemplateFlowSheet\")")
-                .contains("page.indexOf(\"/encounter/oscarMeasurements/ViewAddMeasurementData\")")
+                .contains("page.includes(\"/encounter/oscarMeasurements/SetupMeasurements\")")
+                .contains("page.includes(\"/encounter/oscarMeasurements/ViewTemplateFlowSheet\")")
+                .contains("page.includes(\"/encounter/oscarMeasurements/ViewAddMeasurementData\")")
                 .contains("if (!isExpectedMeasurementSource(parentWindow))")
                 .contains("if (event.origin !== window.location.origin)")
                 .contains("if (!isExpectedMeasurementSource(event.source))")

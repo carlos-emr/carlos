@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
@@ -17,7 +18,7 @@ function block(from, to) {
 
 // A small DOM adapter: production functions create real node trees, never parsed markup.
 function element(tag, props = {}) {
-  return Object.assign({ tagName: tag.toUpperCase(), children: [], value: '', attributes: {}, style: {},
+  return withDataset(Object.assign({ tagName: tag.toUpperCase(), children: [], value: '', attributes: {}, style: {},
     appendChild(child) { this.children.push(child); return child; },
     setAttribute(name, value) { this.attributes[name] = value; },
     getAttribute(name) { return this.attributes[name] || null; },
@@ -25,7 +26,7 @@ function element(tag, props = {}) {
       const children = this.children.flatMap(child => [child, ...child.querySelectorAll(selector)]);
       return children.filter(child => selector === 'input[name="issue_id"]' && child.name === 'issue_id');
     },
-  }, props);
+  }, props));
 }
 
 function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', id: 12 }], searchFails = false } = {}) {
@@ -47,7 +48,7 @@ function harness({ searchData = [{ description: ' Safe & Sound ', code: 'A"B', i
   const searches = [input, cppInput];
   function jQuery(target) {
     return {
-      find: () => ({ each: fn => searches.forEach(search => fn.call(search)) }),
+      find: () => ({ each: fn => searches.forEach((search, index) => fn.call(search, index, search)) }),
       autocomplete(arg) {
         if (arg === 'instance') return widgets.get(target);
         if (arg === 'destroy') { widgets.delete(target); return this; }
@@ -227,7 +228,7 @@ test('Change carries the patient issue and its shown diagnosis from either row t
 test('filter show and hide follow the rendered state after AJAX replaces the panel', () => {
   const h = harness();
   for (let cycle = 0; cycle < 2; cycle++) {
-    assert.equal(h.context.showFilter(), false);
+    h.context.showFilter();
     assert.equal(h.fields.filter.style.display, 'block');
     assert.equal(h.fields.notesFilterToggle.getAttribute('aria-expanded'), 'true');
     h.context.showFilter();
@@ -269,7 +270,7 @@ for (const outcome of ['pending issues', 'cancel', 'save failure']) {
     h.context.deferNoteSaveUntilIssues = () => outcome === 'pending issues';
     h.context.changeToView = () => { attemptedSwitch = true; return false; };
     const before = JSON.stringify(h.note.elements);
-    assert.equal(h.context.filter(true), false);
+    h.context.filter(true);
     assert.equal(JSON.stringify(h.note.elements), before);
     assert.equal(h.fields.check_issue.value, '73');
     assert.equal(h.requests.length, 0);
@@ -339,7 +340,7 @@ test('toolbar Save retains the dirty editor and selected issues on a stale-revis
     beginNoteSwitchSave: () => () => { restored++; }, Form: { serialize: () => 'note=dirty&issue=12' },
     CarlosAjax: { request: (url, options) => requests.push(options) } });
   h.fields.notCPP = { update() { replaced++; } };
-  h.fields.autosaveTime = { textContent: 'Draft saved', setAttribute(name, value) { this[name] = value; } };
+  h.fields.autosaveTime = withDataset({ textContent: 'Draft saved', setAttribute(name, value) { this[name] = value; } });
   Object.assign(h.note, { method: {}, ajax: {}, chain: {}, includeIssue: {} });
   h.context.saveNoteAjax('save', 'list');
   assert.equal(replaced, 0, 'Editor must survive while Save is pending');
@@ -384,8 +385,8 @@ for (const count of [1, 2, 3]) {
     const context = { noteIssues: Array.from({length: count}, (_, i) => `${i + 1};TEST;Issue ${i + 1} & <text>`).join(';'), getCPP: () => '' };
     vm.createContext(context);
     vm.runInContext(block('    function escapeNoteText(', '    function completeChangeToView(')
-      + block('        var noteIssueUl =', '        var noteInfo ='), context);
-    const html = context.noteIssueUl;
+      + block('    function historyItemIssues(', '    /** Offers a place in the list'), context);
+    const { html } = context.historyItemIssues(context.noteIssues);
     assert.equal((html.match(/<label><input type='checkbox' name='issue_id'/g) || []).length, count);
     assert.equal((html.match(/<\/label>/g) || []).length, count);
     assert.equal((html.match(/<li>/g) || []).length, Math.ceil(count / 2));
@@ -459,7 +460,7 @@ for (const outcome of ['pending issues', 'issue failure', 'save pending', 'cance
     h.context.issueUpdateFailed = outcome === 'issue failure';
     h.context.noteSwitchSavePending = outcome === 'save pending';
     h.context.confirm = () => outcome !== 'cancel';
-    assert.equal(h.context.clearIssueFilter(), false);
+    h.context.clearIssueFilter();
     if (outcome === 'pending issues') {
       assert.equal(h.snapshot(), before);
       h.context.finishIssueUpdate(false);

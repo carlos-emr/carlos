@@ -293,7 +293,7 @@ test('save-on-switch serializes before disabling controls and tears down only af
     return 'fixture=form';
   };
   h.context.DOMParser = class {
-    parseFromString() { return { getElementById: () => ({ getAttribute: () => '42' }) }; }
+    parseFromString() { return { getElementById: () => ({ dataset: { savedNoteId: '42' } }) }; }
   };
   h.fields.sig01 = { update: () => { h.context.updatedNoteId = '42'; } };
   h.context.changeToView('editor1', () => navigations++);
@@ -318,13 +318,13 @@ function durationTeardown(values) {
     const node = { id, children: [], querySelectorAll(selector) {
       return this.children.filter(child => child.tagName === 'INPUT'
         && selector.includes(`input[name="${child.name}"]`));
-    }, replaceChild(replacement, original) {
-      const index = this.children.indexOf(original);
-      assert.ok(index >= 0, 'replace only a child of the retiring signature');
-      this.children[index] = replacement; replacement.parentNode = this; original.parentNode = null;
     } };
     durationNames.forEach((name, index) => node.children.push({ tagName: 'INPUT', id: name,
-      name, value: times[index], disabled: false, parentNode: node }));
+      name, value: times[index], disabled: false, parentNode: node, replaceWith(replacement) {
+        const at = node.children.indexOf(this);
+        assert.ok(at >= 0, 'replace only a child of the retiring signature');
+        node.children[at] = replacement; replacement.parentNode = node; this.parentNode = null;
+      } }));
     node.children.push({tagName: 'INPUT', id: `${id}-unrelated`, name: 'unrelated',
       value: 'keep', parentNode: node});
     signatures.push(node);
@@ -405,7 +405,7 @@ for (const failure of ['503', 'unacknowledged 200', 'partial panel', 'different 
       else {
         h.context.DOMParser = class {
           parseFromString() { return {getElementById: () => failure === 'unacknowledged 200'
-            ? null : {getAttribute: () => failure === 'different patient' ? '999' : '123'}}; }
+            ? null : {dataset: {chartPatient: failure === 'different patient' ? '999' : '123'}}}; }
         };
         h.updates[0].onSuccess({status: 200, responseText: failure === 'partial panel'
           ? '<div id="encMainDiv">incomplete' : '<div></div><!--carlos-chart-panel-end-->'});
@@ -495,7 +495,7 @@ test('the first chart load succeeds before a note form or editor exists', () => 
   Object.assign(h.context, {
     assembleMainChartParams: () => 'demographicNo=123',
     destroyNoteIssueAutocomplete() {}, scrollDownInnerBar() {},
-    DOMParser: class {parseFromString() {return {getElementById: () => ({getAttribute: () => '123'})};}},
+    DOMParser: class {parseFromString() {return {getElementById: () => ({dataset: {chartPatient: '123'}})};}},
   });
   vm.runInContext(source.slice(source.indexOf('    var fullChart ='), source.indexOf('    var socHistoryLabel;')), h.context);
   h.context.viewFullChart(false);

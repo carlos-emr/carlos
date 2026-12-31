@@ -101,7 +101,7 @@
 
     // How many releases of note `nId`'s lock sent from here have been answered.
     function noteLockReleasesAnswered(nId) {
-        return Object.prototype.hasOwnProperty.call(noteLockReleaseAnswers, nId) ? noteLockReleaseAnswers[nId] : 0;
+        return Object.hasOwn(noteLockReleaseAnswers, nId) ? noteLockReleaseAnswers[nId] : 0;
     }
 
     // Runs `next` once every release of note `nId`'s lock sent from here has been answered, and says whether it
@@ -205,7 +205,7 @@
 
     // Whether a release of note `nId`'s lock is late (noteLockSettling) and not yet forgotten.
     function noteLockReleaseLate(nId) {
-        return nId != null && Object.prototype.hasOwnProperty.call(noteLockLateReleases, String(nId));
+        return nId != null && Object.hasOwn(noteLockLateReleases, String(nId));
     }
 
     // Whether note `nId`'s lock is settling: a late release of it is still awaited (answered neither in time nor
@@ -272,12 +272,173 @@
     function editorNoteId() {
         var editor = $(caseNote);
         var holder = editor ? editor.parentNode : null;
-        return holder && /^n/.test(holder.id) ? holder.id.substr(1) : null;
+        return holder?.id.startsWith('n') ? holder.id.substring(1) : null;
     }
 
     // Whether this window's editor is open on note element `txt` ("n" + note id), and so is using its lock.
     function editorOpenOn(txt) {
         return $(caseNote) != null && $(caseNote).parentNode.id === txt;
+    }
+
+    // Reads the stored text of a note and goes on with its Edit. The editor that is open stays until this is over.
+    function readNoteForEdit(e, el, nId, lockHeld, afterFailedMove) {
+        // A lock this click took or moved here is kept for the read that follows, so it is given back if that
+        // read fails or is abandoned and no editor here is open on the note (endEditRequest, startEditRequest),
+        // rather than left to block other users until it goes idle.
+        if (lockHeld === nId) noteLockKeptForRequest = nId;
+        // Keep the current editor and its autosave intact until this note has been read.
+        fetchNote(nId, el, function (text, stillCurrent) {
+            if (lockHeld !== nId) {
+                editNote(e, text, lockHeld, afterFailedMove);
+                return;
+            }
+            // This window took the lock, or moved it here, before this read. Another window of this login can
+            // move it away while the note is read ("continue in this window" there), and a move's answer does
+            // not always say whether it found the lock, so whether it is this window's is confirmed now, just
+            // before the editor opens. A newer request deals with the lock kept for this one (startEditRequest).
+            openOnceLockConfirmed(e, nId, text, stillCurrent, afterFailedMove);
+        });
+    }
+
+    // Opens the editor of a note that has been read, once the server says that its lock is this window's.
+    function openOnceLockConfirmed(e, nId, text, stillCurrent, afterFailedMove) {
+        var readRequest = noteEditRequest;
+        var releasesAnswered = noteLockReleasesAnswered(nId);
+        confirmNoteLockHeld(nId, function (held) {
+            if (readRequest !== noteEditRequest) return;
+            // The chart can change while the server is asked without a newer request (a filter draws
+            // it again, and this note may be gone from it): this Edit then opens nothing, and the lock
+            // kept for it is given back unless an editor here is open on the note (endEditRequest).
+            if (!stillCurrent()) {
+                endEditRequest(readRequest);
+                return;
+            }
+            // A release of this note's lock answered meanwhile (one this Edit stopped waiting for, in
+            // removeLock) may have reached the server after the confirmation and removed the lock:
+            // the lock is confirmed again before the editor opens.
+            if (held === true && noteLockReleasesAnswered(nId) !== releasesAnswered) {
+                openOnceLockConfirmed(e, nId, text, stillCurrent, afterFailedMove);
+                return;
+            }
+            if (held === true) {
+                editNote(e, text, nId, afterFailedMove);
+                return;
+            }
+            if (held === null) {
+                // No answer: whether the lock is this window's is not known, and taken as lost it would
+                // be asked about as another window's. Nothing opens, as when the first question about
+                // the lock gets no answer, and the lock kept for this Edit is given back (a release
+                // removes only this session's lock), so the next Edit finds it free.
+                endEditRequest(readRequest);
+                alert("This note could not be opened for editing.  Try again.");
+                return;
+            }
+            // No longer this window's lock: nothing is kept for this request, and the note, read as a
+            // first click reads it, is asked about as a first click asks.
+            if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
+            editNote(e, text, undefined, afterFailedMove);
+        });
+    }
+
+    // Takes the lock on a note if it is free, and says what an Edit of that note can do: "taken" is a lock that was
+    // free, "elsewhere" one of this provider's other windows, which the provider wants to go on with here. Refused
+    // without a message is the provider's own answer.
+    function askForNoteLock(nId, afterFailedMove) {
+        var status = NoteisLocked(nId);
+        if (status == "unlocked") return {taken: true, elsewhere: false};
+        if (status == "other") {
+            return {refused: true, message: "This note is being edited by another user.  Try again later"};
+        }
+        if (status == "user") {
+            if (afterFailedMove) {
+                return {refused: true, message: "This note is being edited in another window.  Try again later"};
+            }
+            return confirm("You have started to edit this note in another window.\nDo you wish to continue?")
+                ? {taken: false, elsewhere: true} : {refused: true};
+        }
+        if (nId.startsWith("0")) return {taken: false, elsewhere: false};
+        // No answer (the request failed or was refused): whether another user is editing the note is not
+        // known, and an editor opened without its lock could not save. Nothing opens, and an open editor
+        // stays as it is.
+        return {refused: true, message: "This note could not be opened for editing.  Try again."};
+    }
+
+    // Takes the lock for the Edit `clickRequest` of note `nId`. Returns null when this Edit ends here: it was refused, the
+    // user said no, or `startAgain` runs once a release of the lock has been answered.
+    function takeLockForEdit(nId, clickRequest, afterFailedMove, startAgain) {
+        // A release of this note's lock sent earlier from here (the note closed, an Edit given up) may not have
+        // reached the server yet. Asked now, the server could still have the lock as this window's, and the
+        // release arriving afterwards would take it from the editor this click opens. This click starts again
+        // once that release is answered.
+        // Anything started in the chart meanwhile (an Edit of another note, New Note) replaces this click, which
+        // then does not go on: going on would close the editor that newer request opened.
+        if (!nId.startsWith("0") && whenNoteLockReleased(nId, function () {
+            if (clickRequest === noteEditRequest) startAgain();
+        })) {
+            endEditRequest(clickRequest);
+            return null;
+        }
+        var lock = askForNoteLock(nId, afterFailedMove);
+        if (!lock.refused) return lock;
+        endEditRequest(clickRequest);
+        if (lock.message) alert(lock.message);
+        return null;
+    }
+
+    // Closes the editor of another note, if one is open here, and says whether the Edit of note `nId` can go on now.
+    // When the open note has unsaved text it is saved first and `openWhenLockHeld` runs afterwards. If the user keeps
+    // the open note, or its save fails, this click has opened nothing and ends, and a lock it took is given back so
+    // the note is not shown as being edited.
+    function leaveOpenEditorFor(nId, tookFreeLock, clickRequest, openWhenLockHeld) {
+        if ($(caseNote) == null || $(caseNote).parentNode.id === "n" + nId) return true;
+        var abandonSwitch = function () {
+            // A newer request than this click for this same note is using its lock.
+            var supersededOnThisNote = clickRequest !== noteEditRequest && noteEditTarget === nId;
+            if (tookFreeLock && !nId.startsWith("0") && !supersededOnThisNote) removeLock("n" + nId);
+            endEditRequest(clickRequest);
+        };
+        if (changeToView(caseNote, openWhenLockHeld, abandonSwitch)) return true;
+        if ($(caseNote) != null) $(caseNote).focus();
+        return false;
+    }
+
+    // Runs once the open note has been saved or closed. The note is read again and the editor opens only once
+    // the server has confirmed, after that read, that this window holds the note's lock: the lock moved here
+    // from another window, or the lock this click took, which can be lost while the open note is saved. A
+    // lock that is not, or a move that failed, is asked about again as a first click would ask: a free lock is
+    // taken, another user's is refused and another window's is the "continue in this window" question, which
+    // is not offered after a move. A lock this window still holds is never asked about again. New-note editors
+    // (zero-prefixed IDs) each hold their provider's own new-note lock and go straight on, as before.
+    function openAfterNoteSwitch(e, nId, moveLockHere, afterFailedMove) {
+        if (nId.startsWith("0")) {
+            if (moveLockHere) moveNoteLockHere(nId);
+            editNote(e, undefined, nId);
+            return;
+        }
+        // The lock this click took is kept for the note's second read, and confirmed once that read is over,
+        // just before the editor opens (openOnceLockConfirmed): it can go idle and be handed to someone else while
+        // the open note is saved, or be moved to another window of this login while the note is read.
+        if (!moveLockHere) {
+            editNote(e, undefined, nId, afterFailedMove);
+            return;
+        }
+        // A click on another note, or a new note, while the move is answered makes this answer stale; a
+        // lock moved here for this note is then given back (releasing a lock the move did not bring here
+        // changes nothing: a release removes only this session's lock). A newer click on this same note makes it
+        // stale too, but keeps the lock, which that click is using; if that click then opens nothing it gives
+        // the lock back (endEditRequest). An editor already open on this note keeps its lock either way.
+        var ticket = noteEditRequest;
+        moveNoteLockHere(nId, function (moved) {
+            if (ticket !== noteEditRequest) {
+                if (!moved || editorOpenOn("n" + nId)) return;
+                if (noteEditTarget === nId) noteLockKeptForRequest = nId;
+                else removeLock("n" + nId);
+                return;
+            }
+            // A move is not offered a second time, also when the lock moved here is gone after the read.
+            if (moved) editNote(e, undefined, nId, true);
+            else editNote(e, undefined, undefined, true);
+        });
     }
 
     var ctx;        //url context
@@ -339,10 +500,10 @@
             return false;
         }
         if (varpage.indexOf("..") == 0) {
-            varpage = ctx + varpage.substr(2);
+            varpage = ctx + varpage.substring(2);
         }
         var page = "" + varpage;
-        windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
+        var windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
         var popup = window.open(page, name, windowprops);
         if (!popup) {
             // The navigation link registers its reload target before attempting to open.
@@ -354,9 +515,9 @@
         }
         openWindows[name] = popup;
 
-        if (page.indexOf("/encounter/oscarMeasurements/SetupMeasurements") !== -1
-                || page.indexOf("/encounter/oscarMeasurements/ViewTemplateFlowSheet") !== -1
-                || page.indexOf("/encounter/oscarMeasurements/ViewAddMeasurementData") !== -1) {
+        if (page.includes("/encounter/oscarMeasurements/SetupMeasurements")
+                || page.includes("/encounter/oscarMeasurements/ViewTemplateFlowSheet")
+                || page.includes("/encounter/oscarMeasurements/ViewAddMeasurementData")) {
             registerMeasurementWindow(openWindows[name]);
         }
 
@@ -387,15 +548,9 @@
     }
 
     function registerMeasurementWindow(measurementWindow) {
-        if (measurementWindow == null) {
-            return;
+        if (measurementWindow != null && !measurementWindows.includes(measurementWindow)) {
+            measurementWindows.push(measurementWindow);
         }
-        for (var idx = 0; idx < measurementWindows.length; ++idx) {
-            if (measurementWindows[idx] === measurementWindow) {
-                return;
-            }
-        }
-        measurementWindows.push(measurementWindow);
     }
 
     function registerNestedMeasurementWindow(parentWindow, measurementWindow) {
@@ -436,13 +591,12 @@
     }
 
     function onClosing() {
-        for (var idx = 0; idx < measurementWindows.length; ++idx) {
-            if (!measurementWindows[idx].closed)
-                measurementWindows[idx].parentChanged = true;
+        for (const measurementWindow of measurementWindows) {
+            if (!measurementWindow.closed) measurementWindow.parentChanged = true;
         }
 
         var editor = document.forms['caseManagementEntryForm'];
-        if (needToReleaseLock && editor && editor.noteId) {
+        if (needToReleaseLock && editor?.noteId) {
             //release lock on note via sendBeacon (reliable on page unload)
             var url = chartActionUrl("/CaseManagementEntry");
             var nId = editor.noteId.value;
@@ -468,12 +622,12 @@
      */
     function releaseEditorForm(event) {
         var form = document.forms['caseManagementEntryForm'];
-        var editorName = form && form.elements && form.elements.encounterDraftEditor;
+        var editorName = form?.elements?.encounterDraftEditor;
         var editor = $(caseNote);
         var observationDate = $("observationDate");
         // needToReleaseLock is false while Sign & Save leaves the chart: that save releases the editor.
         // A page in the browser's back/forward cache can come back with its editor.
-        if ((event && event.persisted) || !needToReleaseLock || !editorName || !editorName.value || !editor
+        if (event?.persisted || !needToReleaseLock || !editorName?.value || !editor
                 || origCaseNote !== editor.value || noteIssuesChanged
                 || (observationDate && origObservationDate !== observationDate.value) || chartWindowIsOpen()) return;
         navigator.sendBeacon(chartActionUrl("/CaseManagementEntry"), new URLSearchParams({
@@ -512,7 +666,7 @@
         var list = $(listId);
         // Folder panels manage visibility with their own disclosure buttons. The flat-row
         // image indices and column cutoff must not count or toggle folder headers/children.
-        if (list.getAttribute('data-filed-in-folders') === 'true')
+        if (list.dataset.filedInFolders === 'true')
             return;
 
         var saveThreshold = Id + "threshold";
@@ -582,8 +736,7 @@
 
 
     function grabEnter(id, event) {
-        var keyCode = event.keyCode ? event.keyCode : event.which ? event.which : event.charCode;
-        if (keyCode == 13) {
+        if (event.key === "Enter") {
             $(id).click();
             return false;
         }
@@ -604,7 +757,7 @@
         // The note batch may arrive after the user has started navigating the ChartSpace
         // headings or an add menu. Both setCaretPosition and jQuery.focus move keyboard focus.
         var frame = typeof chartSpaceNotesOnly !== 'undefined' && chartSpaceNotesOnly && window.frameElement;
-        var chart = frame && frame.ownerDocument;
+        var chart = frame?.ownerDocument;
         var focusNote = !chart || chart.activeElement === frame
             || (chart.activeElement === chart.body && chart.hasFocus());
         if (focusNote) {
@@ -680,8 +833,7 @@
     }
 
     function popperup(vheight, vwidth, varpage, pageName) { //open a new popup window
-        var page = varpage;
-        windowprops = "height=" + vheight + ",width=" + vwidth + ",status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=100,left=100";
+        var windowprops = "height=" + vheight + ",width=" + vwidth + ",status=yes,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=100,left=100";
         var popup = window.open(varpage, pageName, windowprops);
         popup.pastewin = opener;
         popup.focus();
@@ -694,7 +846,7 @@
         if (editor && (origCaseNote !== editor.value || noteIssuesChanged
                 || ($("observationDate") && origObservationDate !== $("observationDate").value))) {
             if (!confirm(unsavedNoteWarning)) return false;
-            var noteId = editor.parentNode.id.substr(1);
+            var noteId = editor.parentNode.id.substring(1);
             ajaxSaveNote('sig' + noteId, noteId, editor.value, function (succeeded) {
                 if (succeeded) loadFullChart(displayFullChart);
             }, true);
@@ -708,7 +860,7 @@
         var url = chartActionUrl("/CaseManagementEntry");
         var params = assembleMainChartParams(displayFullChart);
         var editorForm = document.forms["caseManagementEntryForm"];
-        if ($(caseNote) && editorForm && editorForm.noteId) {
+        if ($(caseNote) && editorForm?.noteId) {
             params += "&previousNoteId=" + encodeURIComponent(editorForm.noteId.value);
         }
 
@@ -726,7 +878,7 @@
                     onSuccess: function (request) {
                         if (!chartPanelComplete(request)) return;
                         var responseChart = new DOMParser().parseFromString(request.responseText, 'text/html').getElementById('encMainDiv');
-                        if (!responseChart || responseChart.getAttribute('data-chart-patient') !== String(demographicNo)) {
+                        if (responseChart?.dataset.chartPatient !== String(demographicNo)) {
                             showChartLoadError("notCPP", request.status);
                             return;
                         }
@@ -736,17 +888,8 @@
                         if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                         chartLoaded = true;
                         var qc = $("quickChart");
-                        if (displayFullChart) {
-                            if (qc) {
-                                qc.textContent = quickChartMsg;
-                            }
-                            scrollDownInnerBar();
-                        } else {
-                            if (qc) {
-                                qc.textContent = fullChartMsg;
-                            }
-                            scrollDownInnerBar();
-                        }
+                        if (qc) qc.textContent = displayFullChart ? quickChartMsg : fullChartMsg;
+                        scrollDownInnerBar();
                     },
                     onFailure: function (request) {
                         showChartLoadError("notCPP", request.status);
@@ -785,7 +928,7 @@
 	Loads issue notes: Social History, Medical History, Ongoing Concerns, Reminders
 */
     function loadCppPanelsBatch(panels, limit) {
-        if (!panels || !panels.length) {
+        if (!panels?.length) {
             return;
         }
         var apptParam = typeof appointmentNo === "undefined" || appointmentNo == null ? "0" : appointmentNo;
@@ -803,58 +946,28 @@
         if (chartContext) {
             parts.push("chartContext=" + encodeURIComponent(chartContext));
         }
-        for (var i = 0; i < panels.length; i++) {
-            parts.push("panelId=" + encodeURIComponent(panels[i].id));
-            parts.push("panelIssueCode=" + encodeURIComponent(panels[i].issueCode));
-            parts.push("panelTitle=" + encodeURIComponent(panels[i].title || ""));
-            parts.push("panelHc=" + encodeURIComponent(panels[i].hc || "996633"));
+        for (const panel of panels) {
+            parts.push("panelId=" + encodeURIComponent(panel.id),
+                "panelIssueCode=" + encodeURIComponent(panel.issueCode),
+                "panelTitle=" + encodeURIComponent(panel.title || ""),
+                "panelHc=" + encodeURIComponent(panel.hc || "996633"));
         }
         var batchUrl = chartActionUrl("/CaseManagementViewListNotesBatch");
         function failAll(status) {
-            for (var idx = 0; idx < panels.length; idx++) {
-                showChartLoadError(panels[idx].id, status);
-            }
+            for (const panel of panels) showChartLoadError(panel.id, status);
         }
         try {
             CarlosAjax.request(batchUrl, {
                 method: 'post',
                 postBody: parts.join("&"),
                 onSuccess: function (request) {
-                    var payload;
-                    try {
-                        payload = JSON.parse(request.responseText);
-                    } catch (parseErr) {
+                    var answers = cppPanelAnswers(request.responseText);
+                    if (!answers) {
                         failAll(request.status);
                         return;
                     }
-                    if (!payload || !Array.isArray(payload.panels)) {
-                        failAll(request.status);
-                        return;
-                    }
-                    var byId = {};
-                    for (var idx = 0; idx < payload.panels.length; idx++) {
-                        var item = payload.panels[idx];
-                        if (item && typeof item.id === "string") {
-                            byId[item.id] = item;
-                        }
-                    }
-                    for (var j = 0; j < panels.length; j++) {
-                        var panel = panels[j];
-                        var entry = byId[panel.id];
-                        if (entry && entry.status === 200 && typeof entry.html === "string") {
-                            var container = $(panel.id);
-                            if (container) {
-                                try {
-                                    container.update(entry.html);
-                                    if (typeof notifyDivLoaded === "function") notifyDivLoaded(container.id);
-                                } catch (renderError) {
-                                    // Each quadrant used to have its own callback. Keep failures local.
-                                    showChartLoadError(panel.id, 500);
-                                }
-                            }
-                        } else {
-                            showChartLoadError(panel.id, entry && entry.status ? entry.status : 500);
-                        }
+                    for (const panel of panels) {
+                        showCppPanel(panel.id, answers.find(function (answer) { return answer?.id === panel.id; }));
                     }
                 },
                 onFailure: function (request) {
@@ -866,6 +979,35 @@
             throw error;
         }
     }
+
+    /** The panels of a batch answer; null for an answer that is something else, such as an error page. */
+    function cppPanelAnswers(text) {
+        try {
+            var panels = JSON.parse(text)?.panels;
+            return Array.isArray(panels) ? panels : null;
+        } catch {
+            return null;
+        }
+    }
+
+    function showCppPanel(id, answer) {
+        if (answer?.status !== 200 || typeof answer.html !== "string") {
+            showChartLoadError(id, answer?.status || 500);
+            return;
+        }
+        var container = $(id);
+        if (!container) return;
+        try {
+            container.update(answer.html);
+            if (typeof notifyDivLoaded === "function") notifyDivLoaded(container.id);
+        } catch {
+            // A panel that cannot be drawn must not keep the panels after it from being drawn.
+            showChartLoadError(id, 500);
+        }
+    }
+
+    // The addresses of the CPP panels. CustomInterfaceTag writes them, too, where a provider has moved the panels.
+    var issueNoteUrls;
 
     function showIssueNotes() {
         issueNoteUrls = {
@@ -1012,7 +1154,7 @@
             if (chosen.some(function (control) { return control.value === "a"; })) chosen = [];
             else if (none.length > 0) chosen = none;
             line.querySelector("[data-filter-values]").textContent = chosen.map(function (control) {
-                return control.closest("label").textContent.replace(/\s+/g, " ").trim();
+                return control.closest("label").textContent.replaceAll(/\s+/g, " ").trim();
             }).join("; ");
             line.hidden = chosen.length === 0;
             if (chosen.length > 0 && name !== "note_sort") hidesNotes = true;
@@ -1148,7 +1290,7 @@
      */
     function notesRestoreScrollAnchor(scrollAnchor) {
         var wrapper = $("encMainDivWrapper");
-        if (!scrollAnchor || !wrapper || !wrapper.contains(scrollAnchor.element)) {
+        if (!scrollAnchor || !wrapper?.contains(scrollAnchor.element)) {
             return;
         }
         var top = scrollAnchor.element.getBoundingClientRect().top - wrapper.getBoundingClientRect().top;
@@ -1164,7 +1306,7 @@
             return;
         }
         var wrapper = $("encMainDivWrapper");
-        if (!wrapper || wrapper.scrollTop !== 0 || wrapper.scrollHeight <= wrapper.getHeight()) {
+        if (wrapper?.scrollTop !== 0 || wrapper.scrollHeight <= wrapper.getHeight()) {
             return;
         }
         // The poll can beat a manual Retry while the reader is still at the top.
@@ -1252,25 +1394,13 @@
                     if (!notesContainer || notesContainer !== $("encMainDiv")) return;
                     $("notesLoading").hide();
 
-                    var markers = response.content.querySelectorAll("[data-note-batch]");
-                    var batch = markers[0];
-                    var size = batch && Number(batch.dataset.size);
-                    if (!request?.responseText?.trimEnd().endsWith("<!--carlos-note-batch-end-->")
-                            || markers.length !== 1 || batch.dataset.offset !== String(offset) || !/^\d+$/.test(batch.dataset.size)
-                            || !Number.isSafeInteger(size)) {
-                        // Roll back to the last confirmed page. Retry can then fetch
-                        // everything from the gap, even if Load All was still queued.
-                        notesFailedLoads++;
-                        notesFailedLoadAll = numToReturn >= MAXNOTES || load.loadAllAfter;
-                        notesOffset = offset - notesIncrement;
-                        notesRetrieveOk = notesFailedLoads < NOTES_MAX_FAILED_LOADS;
-                        if (!notesRetrieveOk) {
-                            stopNotesScrollCheck();
-                        }
-                        notesShowLoadFailure(true);
+                    var batch = notesBatchMarker(request, response.content, offset);
+                    if (!batch) {
+                        notesPageFailed(offset, numToReturn >= MAXNOTES || load.loadAllAfter);
                         notesOpenAwaitedNewNote();
                         return;
                     }
+                    var size = Number(batch.dataset.size);
                     var scrollAnchor = offset > 0 ? notesCaptureScrollAnchor(notesContainer) : null;
                     batch.remove();
                     notesContainer.prepend(response.content);
@@ -1287,14 +1417,8 @@
                     }
                     // The initial load scrolls to the newest notes at the bottom; a
                     // pagination load puts the reader back on the note they were reading.
-                    if (offset === 0) {
-                        var wrapper = $("encMainDivWrapper");
-                        if (wrapper) {
-                            wrapper.scrollTop = wrapper.scrollHeight;
-                        }
-                    } else {
-                        notesRestoreScrollAnchor(scrollAnchor);
-                    }
+                    if (offset === 0) notesShowNewest();
+                    else notesRestoreScrollAnchor(scrollAnchor);
                     if (loadAllAwaitsNotes || load.loadAllAfter) {
                         loadAllAwaitsNotes = false;
                         if (notesRetrieveOk) notesLoadAll();
@@ -1302,6 +1426,33 @@
                     notesOpenAwaitedNewNote();
                 }
             });
+    }
+
+    // Rolls back to the last confirmed page. Retry can then fetch everything from the gap, even if Load All was
+    // still queued.
+    function notesPageFailed(offset, loadAll) {
+        notesFailedLoads++;
+        notesFailedLoadAll = loadAll;
+        notesOffset = offset - notesIncrement;
+        notesRetrieveOk = notesFailedLoads < NOTES_MAX_FAILED_LOADS;
+        if (!notesRetrieveOk) {
+            stopNotesScrollCheck();
+        }
+        notesShowLoadFailure(true);
+    }
+
+    function notesShowNewest() {
+        var wrapper = $("encMainDivWrapper");
+        if (wrapper) wrapper.scrollTop = wrapper.scrollHeight;
+    }
+
+    /** The element that describes an answer with notes; null if the answer is cut off or is not the page asked for. */
+    function notesBatchMarker(request, content, offset) {
+        if (!request?.responseText?.trimEnd().endsWith("<!--carlos-note-batch-end-->")) return null;
+        var markers = content.querySelectorAll("[data-note-batch]");
+        var marker = markers[0];
+        return markers.length === 1 && marker.dataset.offset === String(offset) && /^\d+$/.test(marker.dataset.size)
+            && Number.isSafeInteger(Number(marker.dataset.size)) ? marker : null;
     }
 
     // Track the actual module requests, independently of chart-note polling.
@@ -1327,6 +1478,12 @@
         });
     }
 
+    const navbarModuleActions = new Set(["displayFamilyDoctor", "displayReferringDoctor", "displayPrevention",
+        "displayTickler", "displayMessages", "displayDocuments", "displayLabs", "displayHRM", "displayMeasurements",
+        "displayConsultation", "displayEconsultation", "displayForms", "displayEForms", "displayDisease", "displayAllergy",
+        "displayRx", "displayIssues", "displayResolvedIssues", "displayDecisionSupportAlerts", "displayEpisodes",
+        "displayPrograms", "displayPregnancies", "displayContacts"]);
+
     function requestNavbarColumn(url, div, params, column) {
         var state = window.carlosNavbarLoadState;
         if (!state) return;
@@ -1341,10 +1498,10 @@
             delete opening.sidebarOpening;
         }
         var previous = state.modules[div];
-        var module = {column: column || (previous && previous.column), status: "loading"};
+        var module = {column: column || previous?.column, status: "loading"};
         if (module.column !== "leftNavBar" && module.column !== "rightNavBar") {
             var element = document.getElementById(div);
-            module.column = element && element.closest("#rightNavBar") ? "rightNavBar" : "leftNavBar";
+            module.column = element?.closest("#rightNavBar") ? "rightNavBar" : "leftNavBar";
         }
         state.modules[div] = module;
         updateNavbarLoadState(state);
@@ -1361,9 +1518,7 @@
         // Every encounter/display* navbar action renders a read-only fragment, even though it uses POST.
         var displayPrefix = ctx + "/encounter/";
         var path = typeof url === "string" ? url.split(/[?#]/)[0] : "";
-        var canRetry = path.indexOf(displayPrefix) === 0
-            && /^display(?:FamilyDoctor|ReferringDoctor|Prevention|Tickler|Messages|Documents|Labs|HRM|Measurements|Consultation|Econsultation|Forms|EForms|Disease|Allergy|Rx|Issues|ResolvedIssues|DecisionSupportAlerts|Episodes|Programs|Pregnancies|Contacts)$/
-                .test(path.slice(displayPrefix.length));
+        var canRetry = path.startsWith(displayPrefix) && navbarModuleActions.has(path.slice(displayPrefix.length));
         var retryTimeoutMs = 15000;
 
         function send(retry) {
@@ -1481,7 +1636,7 @@
 
             var rightNavBarTitles = ["Dx", "FamHistory", "allergies", "Rx", "OMeds", "RiskFactors", "unresolvedIssues", "resolvedIssues", "Guidelines", "episode", "clinicalPrograms", "pregnancy", "contacts"];
             var hiddenPanels = {};
-            if (typeof encounter !== "undefined" && encounter && encounter.enable === "on") {
+            if (typeof encounter !== "undefined" && encounter?.enable === "on") {
                 var panelDisplayPrefs = {
                     preventions: encounter.preventionsDisplay,
                     Dx: encounter.dxRegistryDisplay,
@@ -1510,13 +1665,12 @@
 
             try {
                 if (typeof BroadcastChannel !== "undefined" && !window._carlosClinicalProgramsBc) {
-                    var selfNav = this;
                     window._carlosClinicalProgramsBc = new BroadcastChannel("carlos-clinical-programs");
-                    window._carlosClinicalProgramsBc.onmessage = function (ev) {
-                        if (ev && ev.data && ev.data.type === "referral-updated"
+                    window._carlosClinicalProgramsBc.onmessage = (ev) => {
+                        if (ev?.data?.type === "referral-updated"
                                 && String(ev.data.demographicNo) === String(demographicNo)
                                 && document.getElementById("clinicalPrograms")) {
-                            selfNav.popColumn(ctx + "/encounter/displayPrograms?hC=" + Colour.episode, "clinicalPrograms", "clinicalPrograms", "rightNavBar", selfNav);
+                            this.popColumn(ctx + "/encounter/displayPrograms?hC=" + Colour.episode, "clinicalPrograms", "clinicalPrograms", "rightNavBar", this);
                         }
                     };
                 }
@@ -1524,9 +1678,9 @@
 
 
             var navbar = "leftNavBar";
-            for (var idx = 0; idx < leftNavBar.length; ++idx) {
+            for (let idx = 0; idx < leftNavBar.length; ++idx) {
                 if (hiddenPanels[leftNavBarTitles[idx]]) continue;
-                var div = document.getElementById(leftNavBarTitles[idx]) || document.createElement("div");
+                const div = document.getElementById(leftNavBarTitles[idx]) || document.createElement("div");
                 div.className = "leftBox";
                 // Note: develop had div.style.visiblity (typo) which never took effect.
                 // The display() function that sets visibility:visible is commented out,
@@ -1540,9 +1694,9 @@
             }
 
             navbar = "rightNavBar";
-            for (var idx = 0; idx < rightNavBar.length; ++idx) {
+            for (let idx = 0; idx < rightNavBar.length; ++idx) {
                 if (hiddenPanels[rightNavBarTitles[idx]]) continue;
-                var div = document.getElementById(rightNavBarTitles[idx]) || document.createElement("div");
+                const div = document.getElementById(rightNavBarTitles[idx]) || document.createElement("div");
                 div.className = "leftBox";
                 div.id = rightNavBarTitles[idx];
                 $(navbar).appendChild(div);
@@ -1574,12 +1728,12 @@
             var numDivs = 0;
             var arrDivs;
             if (navBar == "leftNavBar") {
-                this.leftTotal += parseInt($F(div + "num")) + 1;
+                this.leftTotal += Number.parseInt($F(div + "num")) + 1;
                 reported = ++this.leftReported;
                 numDivs = this.leftDivs;
                 arrDivs = this.arrLeftDivs;
             } else if (navBar == "rightNavBar") {
-                this.rightTotal += parseInt($F(div + "num")) + 1;
+                this.rightTotal += Number.parseInt($F(div + "num")) + 1;
                 reported = ++this.rightReported;
                 numDivs = this.rightDivs;
                 arrDivs = this.arrRightDivs;
@@ -1599,26 +1753,67 @@
             var numLines;
             var threshold;
 
-            for (var idx = 0; idx < divs.length; ++idx) {
-                numLines = parseInt($F(divs[idx].id + "num"));
+            for (const div of divs) {
+                numLines = Number.parseInt($F(div.id + "num"));
                 num2reduce = Math.ceil(overflow * (numLines / total));
                 if (num2reduce == numLines && num2reduce > 0)
                     --num2reduce;
 
                 threshold = numLines - num2reduce;
-                listDisplay(divs[idx].id, threshold);
-                divs[idx].style.visibility = "visible";
+                listDisplay(div.id, threshold);
+                div.style.visibility = "visible";
             }
         };
 
     }
 
-// display in place editor
-    function showEdit(e, title, noteId, editors, date, revision, note, url, containerDiv, reloadUrl, noteIssues, noteExts, demoNo) {
-        //Event.extend(e);
-        //e.stop();
+    /** The people who wrote on a history item, two of them on each line. */
+    function editorListHtml(editors) {
+        var names = editors.length > 0 ? editors.split(";") : [];
+        var html = "<ul style='list-style: none outside none; margin:0;'>";
+        for (let idx = 0; idx < names.length; idx += 2) {
+            html += "<li>" + names[idx] + (idx + 1 < names.length ? "; " + names[idx + 1] : "") + "</li>";
+        }
+        return html + "</ul>";
+    }
 
-        var limit = containerDiv + "threshold";
+    /** The issues of a history item, two of them on each line. Each is three values: number, code and name. */
+    function historyItemIssues(noteIssues) {
+        var values = noteIssues.length > 0 ? noteIssues.split(";").map(function (value) { return decodeURIComponent(value); }) : [];
+        var html = "<ul id='issueIdList' style='list-style: none; margin:0;'>";
+        var cppDisplay = "";
+        for (let idx = 0; idx < values.length; idx += 3) {
+            const startsLine = idx % 6 === 0;
+            html += (startsLine ? "<li>" : "&nbsp; ")
+                + "<label><input type='checkbox' name='issue_id' checked value='" + escapeNoteText(values[idx]) + "'>" + escapeNoteText(values[idx + 2]) + "</label>"
+                + (startsLine && idx + 3 < values.length ? "" : "</li>");
+            cppDisplay = cppDisplay || getCPP(values[idx + 1]);
+        }
+        return {html: html + "</ul>", cppDisplay: cppDisplay};
+    }
+
+    /** Offers a place in the list for each item, and one more at the end, and chooses the place that the item has now. */
+    function preparePositions(numNotes, position) {
+        var select = $("position");
+        var max = Math.max(numNotes, select.length);
+        function offer(index) {
+            if ($("popt" + index) != null) return;
+            var option = document.createElement("OPTION");
+            option.id = "popt" + index;
+            option.text = String(index + 1);
+            option.value = index;
+            select.options.add(option, index);
+        }
+        for (let index = 0; index < max; ++index) {
+            offer(index);
+            if (position == index) $("popt" + index).selected = true;
+        }
+        if (max == numNotes) offer(max);
+        for (let index = max - 1; index > numNotes; --index) Element.remove("popt" + index);
+    }
+
+    // Opens the editor of a history item. viewNotes.jsp gives the arguments in this order.
+    function showEdit(e, title, noteId, editors, date, revision, note, url, containerDiv, reloadUrl, noteIssues, noteExts, demoNo) {
         var editElem = "showEditNote";
 
         var coords = null;
@@ -1630,7 +1825,6 @@
 
         var top = Math.max(coords[1], 0);
         var right = Math.round(coords[0] / 0.66);
-        var height = $("showEditNote").getHeight();
         var gutterMargin = 150;
 
         if (right < gutterMargin)
@@ -1639,46 +1833,9 @@
 
         $("noteEditTxt").value = note;
 
-        var editorUl = "<ul style='list-style: none outside none; margin:0;'>";
-
-        if (editors.length > 0) {
-            var editorArray = editors.split(";");
-            var idx;
-            for (idx = 0; idx < editorArray.length; ++idx) {
-                if (idx % 2 === 0)
-                    editorUl += "<li>" + editorArray[idx];
-                else
-                    editorUl += "; " + editorArray[idx] + "</li>";
-            }
-
-            if (idx % 2 == 0)
-                editorUl += "</li>";
-        }
-        editorUl += "</ul>";
-
-        var noteIssueUl = "<ul id='issueIdList' style='list-style: none; margin:0;'>";
-
-        if (noteIssues.length > 0) {
-            var issueArray = noteIssues.split(";").map(function (value) { return decodeURIComponent(value); });
-            var idx, rows;
-            var cppDisplay = "";
-            for (idx = 0, rows = 0; idx < issueArray.length; idx += 3, ++rows) {
-                if (rows % 2 === 0) {
-                    noteIssueUl += "<li><label><input type='checkbox' name='issue_id' checked value='" + escapeNoteText(issueArray[idx]) + "'>" + escapeNoteText(issueArray[idx + 2]) + "</label>";
-                } else {
-                    noteIssueUl += "&nbsp; <label><input type='checkbox' name='issue_id' checked value='" + escapeNoteText(issueArray[idx]) + "'>" + escapeNoteText(issueArray[idx + 2]) + "</label></li>";
-                }
-                if (cppDisplay == "") cppDisplay = getCPP(issueArray[idx + 1]);
-            }
-
-            if (rows % 2 !== 0) {
-                noteIssueUl += "</li>";
-            }
-        }
-        noteIssueUl += "</ul>";
-
+        var issues = historyItemIssues(noteIssues);
         var noteInfo = "<div style='width: 50%;text-align: right;float: right;clear: both;'><i>Encounter Date:&nbsp;" + date + "&nbsp;rev<a href='#' data-note-action='history' data-note-id='" + noteId + "'>" + revision + "</a></i></div>" +
-            "<div style='width: 50%;text-align:left;'><label>Editors: </label>" + editorUl + "</div><div style='width:100%'>" + noteIssueUl + "</div>";
+            "<div style='width: 50%;text-align:left;'><label>Editors: </label>" + editorListHtml(editors) + "</div><div style='width:100%'>" + issues.html + "</div>";
 
         $("issueNoteInfo").update(noteInfo);
         $("frmIssueNotes").action = url;
@@ -1690,65 +1847,9 @@
         $(editElem).style.top = top + "px";
         $(editElem).style.display = "table";
 
-        prepareExtraFields(cppDisplay, noteExts);
+        prepareExtraFields(issues.cppDisplay, noteExts);
 
-        //Set note position order
-        var elementNum = containerDiv + "num";
-        var numNotes = $F(elementNum);
-        var positionElement = containerDiv + noteId;
-        var position;
-        if (noteId === "") {
-            position = 0;
-        } else {
-            position = $F(positionElement);
-        }
-
-        var curElem;
-        var numOptions = $("position").length;
-        var max = numNotes > numOptions ? numNotes : numOptions;
-        var optId;
-        var option;
-        var opttxt;
-
-        for (curElem = 0; curElem < max; ++curElem) {
-
-            optId = "popt" + curElem;
-            if ($(optId) == null) {
-                option = document.createElement("OPTION");
-                option.id = optId;
-                opttxt = curElem + 1;
-                option.text = "" + opttxt;
-                option.value = curElem;
-                $("position").options.add(option, curElem);
-            }
-
-            if (position == curElem) {
-                $(optId).selected = true;
-            }
-        }
-
-        if (max == numNotes) {
-            optId = "popt" + max;
-            if ($(optId) == null) {
-                option = document.createElement("OPTION");
-                option.id = optId;
-                opttxt = 1 * max + 1;
-                option.text = "" + opttxt;
-                option.value = max;
-                $("position").options.add(option, max);
-            }
-
-        }
-
-        for (curElem = max - 1; curElem > 0; --curElem) {
-
-            optId = "popt" + curElem;
-            if (curElem > numNotes) {
-                Element.remove(optId);
-            }
-        }
-
-
+        preparePositions($F(containerDiv + "num"), noteId === "" ? 0 : $F(containerDiv + noteId));
         $("noteEditTxt").focus();
 
         return false;
@@ -1825,19 +1926,15 @@
         if (cpp == cppNames[3]) $(rowIDs[5], rowIDs[8], rowIDs[9], rowIDs[10]).invoke("show");
         if (cpp == cppNames[4]) $(rowIDs[3], rowIDs[6], rowIDs[8], rowIDs[9]).invoke("show");
 
-        for (var i = 0; i < exFields.length; i++) {
-            $(exFields[i]).value = "";
+        for (const field of exFields) {
+            $(field).value = "";
         }
 
         var extsArr = exts.split(";");
-        for (var i = 0; i < extsArr.length; i += 2) {
-            for (var j = 0; j < exFields.length; j++) {
-                if (extsArr[i] == exKeys[j]) {
-                    // Decode each value only after splitting the transport delimiters.
-                    $(exFields[j]).value = decodeURIComponent(extsArr[i + 1]);
-                    continue;
-                }
-            }
+        for (let i = 0; i < extsArr.length; i += 2) {
+            const field = exFields[exKeys.indexOf(extsArr[i])];
+            // Decode each value only after splitting the transport delimiters.
+            if (field) $(field).value = decodeURIComponent(extsArr[i + 1]);
         }
 
     }
@@ -1852,28 +1949,18 @@ function updateCPPNote() {
     try {
     sanitizeElementByPattern(document.forms["frmIssueNotes"].elements["noteEditTxt"], CONTROL_CHAR_PATTERN_2);
    var url = $("frmIssueNotes").action;
-   var reloadUrl = $("reloadUrl").value;
    var div = $("containerDiv").value;
 
         if ($('channel')) $('channel').style.visibility = 'visible';
         $('showEditNote').style.display = 'none';
 
         var curItems = document.forms["frmIssueNotes"].querySelectorAll('input[name="issue_id"]');
-        if (curItems != null && typeof curItems.length != "undefined") {
-            size = curItems.length;
-
-            for (var idx = 0; idx < size; ++idx) {
-                if (!curItems[idx].checked) {
-                    $("issueChange").value = true;
-                    break;
-                }
-            }
-        } else {
+        if (Array.from(curItems).some(function (item) { return !item.checked; })) {
             $("issueChange").value = true;
         }
 
         var params = $("frmIssueNotes").serialize();
-        var sigId = "sig" + caseNote.substr(13);
+        var sigId = "sig" + caseNote.substring(13);
         // Own one barrier slot from the CPP POST through both issue refreshes.
         // An encounter save requested before this response must wait too.
         complete = beginIssueUpdate();
@@ -1948,12 +2035,12 @@ function updateCPPNote() {
     function loadDiv(div, url, limit, complete) {
         var refreshed = false;
         var completed = false;
-        var navKey = typeof div === 'string' ? div : (div && div.id);
+        var navKey = typeof div === 'string' ? div : div?.id;
         var navState = typeof window !== 'undefined' ? window.carlosNavbarLoadState : null;
         var navModule = null;
         // Share navbar module ownership with requestNavbarColumn so a newer loadDiv
         // refresh (such as onIssueUpdate) supersedes queued or in-flight navbar retries.
-        if (navKey && navState && navState.modules && Object.prototype.hasOwnProperty.call(navState.modules, navKey)) {
+        if (navKey && navState?.modules && Object.hasOwn(navState.modules, navKey)) {
             navModule = {column: navState.modules[navKey].column, status: 'loading'};
             navState.modules[navKey] = navModule;
             if (typeof updateNavbarLoadState === 'function') updateNavbarLoadState(navState);
@@ -2018,11 +2105,11 @@ function updateCPPNote() {
         }
         if ((navModule || complete) && xhr && typeof xhr.addEventListener === 'function') {
             xhr.addEventListener('abort', function () {
-                if (navModule && navModule.status === 'loading') settleNav('error');
+                if (navModule?.status === 'loading') settleNav('error');
                 finish(!navCurrent());
             });
             xhr.addEventListener('timeout', function () {
-                if (navModule && navModule.status === 'loading') settleNav('error');
+                if (navModule?.status === 'loading') settleNav('error');
                 finish(!navCurrent());
             });
         }
@@ -2036,7 +2123,7 @@ function updateCPPNote() {
         var error = panel.querySelector('[data-carlos-load-error]');
         if (!error) {
             error = document.createElement('p');
-            error.setAttribute('data-carlos-load-error', '');
+            error.dataset.carlosLoadError = '';
             error.setAttribute('role', 'alert');
             panel.appendChild(error);
         }
@@ -2055,15 +2142,13 @@ function updateCPPNote() {
             removeIssue(id);
             return false;
         }
-        var idx;
         var parent = $(id).parentNode;
         $(id).toggle();
         if ($(id).style.display != "none") {
             parent.style.backgroundColor = "#dde3eb";
             parent.style.border = "1px solid #464f5a";
 
-            if ((idx = expandedIssues.indexOf(id)) == -1)
-                expandedIssues.push(id);
+            if (!expandedIssues.includes(id)) expandedIssues.push(id);
         } else {
             parent.style.backgroundColor = "";
             parent.style.border = "";
@@ -2080,74 +2165,27 @@ function updateCPPNote() {
             expandedIssues.splice(idx, 1);
     }
 
-    function getActiveText(e) {
+    function getActiveText() {
         // The keyword search box is optional in the encounter layout.
-        if (!$("keyword")) {
-            return true;
+        var keyword = $("keyword");
+        if (!keyword) return;
+        var text = window.getSelection().toString();
+        if (text.length === 0) {  //for firefox
+            var txtarea = $(caseNote);
+            var selEnd = txtarea.selectionEnd;
+            if (selEnd == 1 || selEnd == 2) selEnd = txtarea.textLength;
+            text = txtarea.value.substring(txtarea.selectionStart, selEnd);
         }
-        if (document.all) {
-
-            text = document.selection.createRange().text;
-            if (text != "" && $F("keyword") == "") {
-                $("keyword").value += text;
-            }
-            if (text != "" && $F("keyword") != "") {
-                $("keyword").value = text;
-            }
-        } else {
-            text = window.getSelection();
-
-            if (text.toString().length == 0) {  //for firefox
-                var txtarea = $(caseNote);
-                var selLength = txtarea.textLength;
-                var selStart = txtarea.selectionStart;
-                var selEnd = txtarea.selectionEnd;
-                if (selEnd == 1 || selEnd == 2) selEnd = selLength;
-                text = (txtarea.value).substring(selStart, selEnd);
-            }
-            //
-            $("keyword").value = text;
-        }
-
-        return true;
+        keyword.value = text;
     }
 
     function setCaretPosition(inpu, pos) {
-        if (inpu.setSelectionRange) {
-            inpu.focus();
-            inpu.setSelectionRange(pos, pos);
-            if (inpu.value.trim().length == 0) {
-                inpu.value = inpu.value.trim();
-            }
-            var ev;
-            try {
-                ev = document.createEvent('KeyEvents');
-                ev.initKeyEvent('keypress', true, true, window, false, false, false, false, 0, 0);
-            } catch (e) {
-                ev = document.createEvent("UIEvents");
-                ev.initEvent("keypress", true, true);
-                /*
-                    Safari doesn't support these funcs but seems to scroll without them
-                    ev.initUIEvent( 'keypress', true, true, window, 1 );
-                    ev.keyCode = inpu.value.charCodeAt(pos-1);
-                    */
-
-            }
-
-            inpu.dispatchEvent(ev); // causes the scrolling
-
-        } else if (inpu.createTextRange) {
-            var range = inpu.createTextRange();
-            range.collapse(true);
-            range.moveEnd('character', pos);
-            range.moveStart('character', pos);
-            range.select();
-
-            var ev = document.createEventObject();
-            ev.keyCode = inpu.value.charCodeAt(pos - 1);
-            inpu.fireEvent("onkeydown", ev);
+        inpu.focus();
+        inpu.setSelectionRange(pos, pos);
+        if (inpu.value.trim().length == 0) {
+            inpu.value = inpu.value.trim();
         }
-
+        inpu.dispatchEvent(new UIEvent("keypress", {bubbles: true, cancelable: true})); // causes the scrolling
     }
 
     // Hold insertions while Sign & Save checks the text the clinician chose to sign, or while
@@ -2155,7 +2193,7 @@ function updateCPPNote() {
     var noteSignPreflightPending = false;
     var heldNoteInsertions = [];
     function noteInsertionHeld() {
-        return noteSignPreflightPending || (typeof measurementDraftPending !== 'undefined' && measurementDraftPending);
+        return noteSignPreflightPending || Boolean(measurementDraftPending);
     }
     function holdNoteInsertion(apply, sourceWindow) {
         if (!noteInsertionHeld()) return false;
@@ -2187,7 +2225,7 @@ function updateCPPNote() {
         try {
             adjustCaseNote();
             setCaretPosition(caseNoteElement, caseNoteElement.value.length);
-        } catch (error) {
+        } catch {
             // Text is already inserted. Layout/focus failure is not a failed paste.
             console.error('Encounter text inserted; could not update layout');
         }
@@ -2200,26 +2238,10 @@ function updateCPPNote() {
 
         var text = decodeEncounterText(request.responseText);
 
-        //if( $(caseNote).value.length > 0 )
-        //$(caseNote).value += "\n\n";
-
-        var curPos = $(caseNote).value.length;
-        //subtract \r chars from total length for IE
-        if (document.all) {
-            var newLines = $(caseNote).value.match(/.*\n.*/g);
-            if (newLines != null) {
-                curPos -= newLines.length;
-            }
-        }
-        ++curPos;
+        var curPos = $(caseNote).value.length + 1;
 
         //if insert text begins with a new line char jump to second new line
-        var newlinePos;
-        if ((newlinePos = text.indexOf('\n')) == 0) {
-            ++newlinePos;
-            var subtxt = text.substr(newlinePos);
-            curPos += subtxt.indexOf('\n');
-        }
+        if (text.startsWith('\n')) curPos += text.substring(1).indexOf('\n');
 
         $(caseNote).value += text;
 
@@ -2375,27 +2397,12 @@ function updateCPPNote() {
     }
 
     function grabEnterGetTemplate(event) {
-
-
-        if (window.event && window.event.keyCode == 13) {
-            return false;
-        } else if (event && event.which == 13) {
-            return false;
-        }
+        return event?.key !== "Enter";
     }
 
     function largeNote(note) {
-        var THRESHOLD = 10;
-        var isLarge = false;
-        var pos = -1;
-
-        for (var count = 0; (pos = note.indexOf("<br>", pos + 1)) != -1; ++count) {
-            if (count == THRESHOLD) {
-                isLarge = true;
-                break;
-            }
-        }
-        return isLarge;
+        const threshold = 10;
+        return note.split("<br>").length - 1 > threshold;
     }
 
 //Return display of Locked Note to normal
@@ -2408,9 +2415,9 @@ function updateCPPNote() {
         var regEx = /\d+/;
         var nId = regEx.exec(id);
         // New editor DOM counters (01, 0.1) all represent the persisted lock0.
-        if (nId && nId[0].charAt(0) === '0') nId = '0';
+        if (nId?.[0].startsWith('0')) nId = '0';
         var url = chartActionUrl("/CaseManagementEntry");
-        params = "method=releaseNoteLock&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId + "&force=true";
+        var params = "method=releaseNoteLock&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId + "&force=true";
 
         // An Edit of this note waits for the answer (editNote); one that never comes holds it up for ten seconds.
         // From then the release is late: the note's lock is checked again once it is answered, and its saves wait
@@ -2446,7 +2453,7 @@ function updateCPPNote() {
      * {@code done} is called once this is over, whatever the answers.
      */
     function retakeNoteLockAfterLateRelease(nId, done) {
-        if (nId.charAt(0) === "0" || !editorOpenOn("n" + nId)) {
+        if (nId.startsWith("0") || !editorOpenOn("n" + nId)) {
             done();
             return;
         }
@@ -2464,7 +2471,7 @@ function updateCPPNote() {
                 dataType: "json",
                 success: function (answer) {
                     // Taken for an editor that has closed while the server was asked: given back.
-                    if (answer && answer.isNoteEdited === "unlocked" && !editorOpenOn("n" + nId)) {
+                    if (answer?.isNoteEdited === "unlocked" && !editorOpenOn("n" + nId)) {
                         removeLock("n" + nId);
                     }
                 },
@@ -2514,8 +2521,8 @@ function updateCPPNote() {
             data: "method=renewNoteLock&demographicNo=" + demographicNo + "&noteId=" + nId,
             timeout: NOTE_LOCK_CHECK_TIMEOUT_MS,
             complete: function (xhr) {
-                var status = xhr ? xhr.status : 0;
-                done(status === 204 ? true : status === 200 ? false : null);
+                if (xhr?.status === 204) done(true);
+                else done(xhr?.status === 200 ? false : null);
             }
         });
     }
@@ -2533,7 +2540,7 @@ function updateCPPNote() {
         if ($(id) == null) return true;
 
         var parent = $(id).parentNode.id;
-        var nId = parent.substr(1);
+        var nId = parent.substring(1);
 
         var tmp = $(id).value;
         var sig = 'sig' + nId;
@@ -2588,7 +2595,7 @@ function updateCPPNote() {
     function noteEditLink(id) {
         if (!/^\d+(?:\.\d+)?$/.test(String(id))) return "";
         const action = $F("editWarn" + id) === "true" ? "noPrivs" : "edit";
-        const label = String(editLabel || "Edit").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+        const label = String(editLabel || "Edit").replaceAll("&", "&amp;").replaceAll("<", "&lt;");
         return "<a title='Edit' id='edit" + id + "' href='#' data-note-action='" + action
             + "' style='float:right; margin-right:5px;'>" + label + "</a>";
     }
@@ -2605,7 +2612,7 @@ function updateCPPNote() {
         noteIssuesChanged = false;
         // The save response can rename the note container to its new database ID.
         var parent = $(id).parentNode.id;
-        var nId = parent.substr(1);
+        var nId = parent.substring(1);
         var sig = 'sig' + nId;
 
         // These inputs sit outside noteIssues and belong only to this editor.
@@ -2614,7 +2621,7 @@ function updateCPPNote() {
         var signature = document.getElementById(sig);
         if (signature) {
             signature.querySelectorAll('input[name="hourOfEncounterTime"], input[name="minuteOfEncounterTime"]').forEach(function (field) {
-                field.parentNode.replaceChild(document.createTextNode(field.value), field);
+                field.replaceWith(document.createTextNode(field.value));
             });
         }
 
@@ -2646,75 +2653,52 @@ function updateCPPNote() {
 
             var html = $(observationId).innerHTML;
 
-            html = html.substr(0, html.indexOf(":") + 1) + " <span id='obs" + nId + "'>" + observationDate + "<\/span>" + html.substr(html.indexOf(":") + 1);
+            html = html.substring(0, html.indexOf(":") + 1) + " <span id='obs" + nId + "'>" + observationDate + "</span>" + html.substring(html.indexOf(":") + 1);
 
             $(observationId).update(html);
 
         }
 
-        if ($("autosaveTime") != null)
-            Element.remove("autosaveTime");
-
         destroyNoteIssueAutocomplete();
-        if ($("noteIssues") != null)
-            Element.remove("noteIssues");
-
-        if ($("noteIssues-resolved") != null)
-            Element.remove("noteIssues-resolved");
-
-        if ($("noteIssues-unresolved") != null)
-            Element.remove("noteIssues-unresolved");
-
-        var selectEnc = "encTypeSelect" + nId;
-
-        if ($(selectEnc) != null) {
-            var encTypeId = "encType" + nId;
-            var content = $F(selectEnc);
-            var encType;
-            if (content.length > 0)
-                encType = "&quot;" + content + "&quot;";
-            else
-                encType = "";
-            Element.remove(selectEnc);
-            $(encTypeId).update(encType);
-
-        }
-        if (tmp.length == 0)
-            tmp = "&nbsp;";
-
-        tmp = tmp.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-        tmp = tmp.replace(/\n/g, "<br>");
-
-        if (!saving) {
-            if (largeNote(tmp)) {
-                var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
-                $(sig).insertAdjacentHTML('beforebegin', btmImg);
-            }
-
-            var printImg = "print" + nId;
-            var img = minimizeNoteImage(nId);
-            var printimg = notePrintButton(nId);
-            var input = "<div id='txt" + nId + "'>" + tmp + "<\/div>";
-
-            var editAnchor = noteEditLink(nId);
-            var editId = "edit" + nId;
-
-            $(parent).insertAdjacentHTML('afterbegin', editAnchor);
-            $(editId).insertAdjacentHTML('afterend', input);
-
-
-            if (nId.substr(0, 1) != "0") {
-                Element.remove(printImg);
-                $(editId).insertAdjacentHTML('beforebegin', printimg);
-                $(parent).insertAdjacentHTML('afterbegin', img);
-            }
-
-            $(parent).insertAdjacentHTML('afterbegin', img);
-
-            $(parent).style.height = "auto";
-
-        }
+        ["autosaveTime", "noteIssues", "noteIssues-resolved", "noteIssues-unresolved"].forEach(function (element) {
+            if ($(element) != null) Element.remove(element);
+        });
+        showChosenEncounterType(nId);
+        if (!saving) showClosedNote(nId, tmp);
         return true;
+    }
+
+    /** Puts the encounter type that was chosen for a note in the place of its list. */
+    function showChosenEncounterType(nId) {
+        var selectEnc = "encTypeSelect" + nId;
+        if ($(selectEnc) == null) return;
+        var chosen = $F(selectEnc);
+        Element.remove(selectEnc);
+        $("encType" + nId).update(chosen.length > 0 ? "&quot;" + chosen + "&quot;" : "");
+    }
+
+    /** Shows a note whose editor was closed without a save. */
+    function showClosedNote(nId, text) {
+        var parent = "n" + nId;
+        var html = (text.length == 0 ? "&nbsp;" : text).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+            .replaceAll("\n", "<br>");
+        if (largeNote(html)) {
+            var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + nId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px; ' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+            $('sig' + nId).insertAdjacentHTML('beforebegin', btmImg);
+        }
+
+        var img = minimizeNoteImage(nId);
+        var printimg = notePrintButton(nId);
+        var editId = "edit" + nId;
+        $(parent).insertAdjacentHTML('afterbegin', noteEditLink(nId));
+        $(editId).insertAdjacentHTML('afterend', "<div id='txt" + nId + "'>" + html + "</div>");
+        if (!nId.startsWith("0")) {
+            Element.remove("print" + nId);
+            $(editId).insertAdjacentHTML('beforebegin', printimg);
+            $(parent).insertAdjacentHTML('afterbegin', img);
+        }
+        $(parent).insertAdjacentHTML('afterbegin', img);
+        $(parent).style.height = "auto";
     }
 
     // The note text handed to completeChangeToView() is the clinician's own typed text (the
@@ -2725,38 +2709,26 @@ function updateCPPNote() {
     // script running in the chart.
     function escapeNoteText(text) {
         return String(text)
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
+            .replaceAll("&", "&amp;")
+            .replaceAll("<", "&lt;")
+            .replaceAll(">", "&gt;")
+            .replaceAll('"', "&quot;")
+            .replaceAll("'", "&#39;");
     }
 
     function completeChangeToView(note, newId) {
         //var newId = updatedNoteId;
         var parent = "n" + newId;
 
-        var selectEnc = "encTypeSelect" + newId;
-        if ($(selectEnc) != null) {
-            var encTypeId = "encType" + newId;
-            var content = $F(selectEnc);
-            var encType;
-            if (content.length > 0)
-                encType = "&quot;" + content + "&quot;";
-            else
-                encType = "";
-            Element.remove(selectEnc);
-            $(encTypeId).update(encType);
+        showChosenEncounterType(newId);
 
-        }
-
-        note = escapeNoteText(note).replace(/\n/g, "<br>");
+        note = escapeNoteText(note).replaceAll("\n", "<br>");
         if (largeNote(note)) {
             var btmImg = "<img title='Minimize Display' id='bottomQuitImg" + newId + "' alt='Minimize Display' data-note-action='min' style='float:right; margin-right:5px; margin-bottom:3px;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
             $(parent).insertAdjacentHTML('afterbegin', btmImg);
         }
 
-        var input = "<span id='txt" + newId + "'>" + note + "<\/span>";
+        var input = "<span id='txt" + newId + "'>" + note + "</span>";
 
         var printId = "print" + newId;
         var img = minimizeNoteImage(newId);
@@ -2785,37 +2757,28 @@ function updateCPPNote() {
     }
 
     function minView(e) {
-        var divHeight = "1.1em";
         var txt = Event.element(e).parentNode.id;
         //alert(txt);
-        var nId = txt.substr(1);
-        var img = Event.element(e).id;
+        var nId = txt.substring(1);
         var dateId = "obs" + nId;
         var content = "c" + nId;
         var date = "d" + nId;
         var editAnchor = "edit" + nId;
 
         Event.stop(e);
-        var imgs = $(txt).getElementsBySelector("img");
-        for (i = 0; i < imgs.length; ++i) {
-            if (imgs[i].id.indexOf("quitImg") > -1) {
-                Element.remove(imgs[i]);
-                break;
-            }
-        }
+        var minimizeImage = Array.from($(txt).getElementsBySelector("img")).find(function (img) { return img.id.includes("quitImg"); });
+        if (minimizeImage) Element.remove(minimizeImage);
 
         Element.remove(editAnchor);
 
         $(txt).style.overflow = "hidden";
-        //shrink(txt, 14);
         $(txt).setStyle('height', '14px');
-        //$(txt).style.height = divHeight;
 
         var txtId = "txt" + nId;
         var line = noteSummaryHtml($(txtId), 90);
         var dateValue = $(dateId) != null ? $(dateId).innerHTML : "";
         dateValue = dateValue.substring(0, dateValue.indexOf(" "));
-        line = "<div id='" + date + "' style='width:10%;'><b>" + dateValue + "<\/b><\/div><div id='" + content + "' style='float:left; width:70%;'>" + line + "<\/div>";
+        line = "<div id='" + date + "' style='width:10%;'><b>" + dateValue + "</b></div><div id='" + content + "' style='float:left; width:70%;'>" + line + "</div>";
         $("txt" + nId).hide();
         $("sig" + nId).hide();
         $(txt).insertAdjacentHTML('afterbegin', line);
@@ -2857,18 +2820,8 @@ function updateCPPNote() {
         $(txt).setStyle('height', '14px');
         $("txt" + nId).hide();
         if ($("sig" + nId) != null) $("sig" + nId).hide();
-        $(txt).insertAdjacentHTML('afterbegin', "<div id='d" + nId + "' style='width:10%;'><b>" + dateValue + "<\/b><\/div><div id='c" + nId + "' style='float:left; width:70%;'>" + line + "<\/div>");
+        $(txt).insertAdjacentHTML('afterbegin', "<div id='d" + nId + "' style='width:10%;'><b>" + dateValue + "</b></div><div id='c" + nId + "' style='float:left; width:70%;'>" + line + "</div>");
         addExpandImage(txt, nId);
-    }
-
-    var idHeight;
-    var curElemHeight;
-    var shrinkTimer;
-    function shrink(id, toScale) {
-        idHeight = $(id).getHeight();
-        curElemHeight = idHeight;
-        var delta = Math.ceil(curElemHeight / 5);
-        $(id).style.height = toScale + "px";
     }
 
 // this func fires only if maximize button is clicked after fullView
@@ -3017,7 +2970,6 @@ function updateCPPNote() {
     }
 
     function minNonEditableNoteView(id) {
-        const noteId = "n" + id;
         const noteTxtId = "txt" + id;
         const quitImgId = "readOnlyQuitImg" + id;
         $("full" + id).value = "false";
@@ -3026,7 +2978,6 @@ function updateCPPNote() {
         document.getElementById(quitImgId)?.remove();
 
     const isEmailNote = document.getElementById("emailNote" + id) !== null;
-    const observationDivId = "#observation" + id;
     if (isEmailNote) {
         const maxDisplayImg = "<img title='Maximize Display' id='fullImg" + id + "' alt='Maximize Display' data-note-action='full' style='float: right;' src='" + ctx + "/encounter/graphics/triangle_down.gif' />";
         $("n" + id).insertAdjacentHTML('afterbegin', maxDisplayImg);
@@ -3034,32 +2985,6 @@ function updateCPPNote() {
         Element.observe(noteTxtId, 'click', fullView);
     }
 }
-
-    function resetEdit(e) {
-        var txt = Event.element(e).id;
-        var nId = txt.substr(1);
-
-        var img = minimizeNoteImage(nId);
-        var divHeight = 14;
-        var divSize = "size";
-
-        var payload;
-
-        //if exit button fires func, we need to get id of textarea, which is grandfather of button
-        if (txt == "") txt = Event.element(e).parentNode.parentNode.id;
-
-        payload = $(caseNote).value;
-        Element.remove(caseNote);
-
-        payload = payload.replace(/^\s+|\s+$/g, "");
-        var input = "<pre>" + escapeNoteText(payload) + "\n<\/pre>";
-        $(txt).insertAdjacentHTML('afterbegin', input);
-        $(txt).insertAdjacentHTML('afterbegin', img);
-
-        //$(txt).style.height = divHeight;
-        Element.observe(txt, 'click', editNote);
-
-    }
 
     var sessionExpiredError;
 
@@ -3069,7 +2994,7 @@ function updateCPPNote() {
 
         var noteIsLocked = "";
         var url = chartActionUrl("/CaseManagementEntry");
-        params = "method=isNoteEdited&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId;
+        var params = "method=isNoteEdited&providerNo=" + providerNo + "&demographicNo=" + demographicNo + "&noteId=" + nId;
 
         CarlosAjax.request(
             url,
@@ -3100,17 +3025,15 @@ function updateCPPNote() {
         if (el) {
             var clone = el.cloneNode(true);
             var hidden = clone.querySelectorAll ? clone.querySelectorAll("template") : [];
-            for (var i = 0; i < hidden.length; i++) {
-                hidden[i].parentNode.removeChild(hidden[i]);
-            }
+            for (const template of hidden) template.remove();
             var breaks = clone.getElementsByTagName("br");
             while (breaks.length > 0) {
-                breaks[0].parentNode.replaceChild(document.createTextNode(" "), breaks[0]);
+                breaks[0].replaceWith(document.createTextNode(" "));
             }
-            text = (clone.textContent || "").replace(/\s+/g, " ").trim();
+            text = (clone.textContent || "").replaceAll(/\s+/g, " ").trim();
         }
         var div = document.createElement("div");
-        div.textContent = text.substr(0, max);
+        div.textContent = text.substring(0, max);
         return div.innerHTML;
     }
 
@@ -3124,7 +3047,7 @@ function updateCPPNote() {
         var clone = el.cloneNode(true);
         var breaks = clone.getElementsByTagName("br");
         while (breaks.length > 0) {
-            breaks[0].parentNode.replaceChild(document.createTextNode("\n"), breaks[0]);
+            breaks[0].replaceWith(document.createTextNode("\n"));
         }
         return clone.textContent !== undefined ? clone.textContent : clone.innerText;
     }
@@ -3167,124 +3090,23 @@ function updateCPPNote() {
 
         var el = Event.element(e);
         var nId = /\d+/.exec(el.id)[0];
-        if (nId.charAt(0) !== "0" && typeof storedText !== "string") {
-            // A lock this click took or moved here is kept for the read that follows, so it is given back if that
-            // read fails or is abandoned and no editor here is open on the note (endEditRequest, startEditRequest),
-            // rather than left to block other users until it goes idle.
-            if (lockHeld === nId) noteLockKeptForRequest = nId;
-            // Keep the current editor and its autosave intact until this note has been read.
-            fetchNote(nId, el, function (text, stillCurrent) {
-                if (lockHeld !== nId) {
-                    editNote(e, text, lockHeld, afterFailedMove);
-                    return;
-                }
-                // This window took the lock, or moved it here, before this read. Another window of this login can
-                // move it away while the note is read ("continue in this window" there), and a move's answer does
-                // not always say whether it found the lock, so whether it is this window's is confirmed now, just
-                // before the editor opens. A newer request deals with the lock kept for this one (startEditRequest).
-                var readRequest = noteEditRequest;
-                var confirmThenOpen = function () {
-                    var releasesAnswered = noteLockReleasesAnswered(nId);
-                    confirmNoteLockHeld(nId, function (held) {
-                        if (readRequest !== noteEditRequest) return;
-                        // The chart can change while the server is asked without a newer request (a filter draws
-                        // it again, and this note may be gone from it): this Edit then opens nothing, and the lock
-                        // kept for it is given back unless an editor here is open on the note (endEditRequest).
-                        if (!stillCurrent()) {
-                            endEditRequest(readRequest);
-                            return;
-                        }
-                        // A release of this note's lock answered meanwhile (one this Edit stopped waiting for, in
-                        // removeLock) may have reached the server after the confirmation and removed the lock:
-                        // the lock is confirmed again before the editor opens.
-                        if (held === true && noteLockReleasesAnswered(nId) !== releasesAnswered) {
-                            confirmThenOpen();
-                            return;
-                        }
-                        if (held === true) {
-                            editNote(e, text, nId, afterFailedMove);
-                            return;
-                        }
-                        if (held === null) {
-                            // No answer: whether the lock is this window's is not known, and taken as lost it would
-                            // be asked about as another window's. Nothing opens, as when the first question about
-                            // the lock gets no answer, and the lock kept for this Edit is given back (a release
-                            // removes only this session's lock), so the next Edit finds it free.
-                            endEditRequest(readRequest);
-                            alert("This note could not be opened for editing.  Try again.");
-                            return;
-                        }
-                        // No longer this window's lock: nothing is kept for this request, and the note, read as a
-                        // first click reads it, is asked about as a first click asks.
-                        if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
-                        editNote(e, text, undefined, afterFailedMove);
-                    });
-                };
-                confirmThenOpen();
-            });
+        if (!nId.startsWith("0") && typeof storedText !== "string") {
+            readNoteForEdit(e, el, nId, lockHeld, afterFailedMove);
             return false;
         }
         var clickRequest = startEditRequest(nId);
-        var txt = "n" + nId;
         var xpandId = "xpImg" + nId;
-        // Whether a newer request than this click is for this same note, and so is using its lock.
-        var supersededOnThisNote = function () {
-            return clickRequest !== noteEditRequest && noteEditTarget === nId;
-        };
 
-        // Whether this click took a free lock, which it gives back if the note it is leaving is kept open.
-        var tookFreeLock = false;
-        // Whether this provider's lock on the note, held by another window, is to be moved to this one. It is moved
-        // only once the note open here has been saved or closed: closing that note releases its own lock
-        // (finishChangeToView), and releasing it before its save made the save fail for want of the lock. A user
-        // who keeps the open note leaves the other window's lock where it is.
-        var moveLockHere = false;
-        if (lockHeld !== nId) {
-            // A release of this note's lock sent earlier from here (the note closed, an Edit given up) may not have
-            // reached the server yet. Asked now, the server could still have the lock as this window's, and the
-            // release arriving afterwards would take it from the editor this click opens. This click starts again
-            // once that release is answered.
-            // Anything started in the chart meanwhile (an Edit of another note, New Note) replaces this click, which
-            // then does not go on: going on would close the editor that newer request opened.
-            if (nId.charAt(0) !== "0"
-                    && whenNoteLockReleased(nId, function () {
-                        if (clickRequest === noteEditRequest) editNote(e, storedText, lockHeld, afterFailedMove);
-                    })) {
-                endEditRequest(clickRequest);
-                return false;
-            }
-            var noteLockStatus = NoteisLocked(nId);
-            if (noteLockStatus == "user" && afterFailedMove) {
-                Event.stop(e);
-                endEditRequest(clickRequest);
-                alert("This note is being edited in another window.  Try again later");
-                return false;
-            } else if (noteLockStatus == "user") {
-                var viewEditedNote = confirm("You have started to edit this note in another window.\nDo you wish to continue?");
-                if (viewEditedNote) {
-                    moveLockHere = true;
-                } else {
-                    Event.stop(e);
-                    endEditRequest(clickRequest);
-                    return false;
-                }
-            } else if (noteLockStatus == "other") {
-                Event.stop(e);
-                endEditRequest(clickRequest);
-                alert("This note is being edited by another user.  Try again later");
-                return false;
-            } else if (noteLockStatus == "unlocked") {
-                tookFreeLock = true;
-            } else if (nId.charAt(0) !== "0") {
-                // No answer (the request failed or was refused): whether another user is editing the note is not
-                // known, and an editor opened without its lock could not save. Nothing opens, and an open editor
-                // stays as it is.
-                Event.stop(e);
-                endEditRequest(clickRequest);
-                alert("This note could not be opened for editing.  Try again.");
-                return false;
-            }
-        }
+        // Whether this click took a free lock, which it gives back if the note it is leaving is kept open, and whether
+        // this provider's lock on the note, held by another window, is to be moved to this one. It is moved only once
+        // the note open here has been saved or closed: closing that note releases its own lock (finishChangeToView),
+        // and releasing it before its save made the save fail for want of the lock. A user who keeps the open note
+        // leaves the other window's lock where it is.
+        var lock = lockHeld === nId ? {taken: false, elsewhere: false}
+            : takeLockForEdit(nId, clickRequest, afterFailedMove, function () {
+                editNote(e, storedText, lockHeld, afterFailedMove);
+            });
+        if (lock === null) return false;
 
         if ($(xpandId) != null) {
             xpandView(e);
@@ -3292,60 +3114,9 @@ function updateCPPNote() {
             Event.stop(e);
         }
 
-        // Runs once the open note has been saved or closed. The note is read again and the editor opens only once
-        // the server has confirmed, after that read, that this window holds the note's lock: the lock moved here
-        // from another window, or the lock this click took, which can be lost while the open note is saved. A
-        // lock that is not, or a move that failed, is asked about again as a first click would ask: a free lock is
-        // taken, another user's is refused and another window's is the "continue in this window" question, which
-        // is not offered after a move. A lock this window still holds is never asked about again. New-note editors
-        // (zero-prefixed IDs) each hold their provider's own new-note lock and go straight on, as before.
-        var openWhenLockHeld = function () {
-            if (nId.charAt(0) === "0") {
-                if (moveLockHere) moveNoteLockHere(nId);
-                editNote(e, undefined, nId);
-                return;
-            }
-            // The lock this click took is kept for the note's second read, and confirmed once that read is over,
-            // just before the editor opens (editNote): it can go idle and be handed to someone else while the open
-            // note is saved, or be moved to another window of this login while the note is read.
-            if (!moveLockHere) {
-                editNote(e, undefined, nId, afterFailedMove);
-                return;
-            }
-            // A click on another note, or a new note, while the move is answered makes this answer stale; a
-            // lock moved here for this note is then given back (releasing a lock the move did not bring here
-            // changes nothing: a release removes only this session's lock). A newer click on this same note makes it
-            // stale too, but keeps the lock, which that click is using; if that click then opens nothing it gives
-            // the lock back (endEditRequest). An editor already open on this note keeps its lock either way.
-            var ticket = noteEditRequest;
-            moveNoteLockHere(nId, function (moved) {
-                if (ticket !== noteEditRequest) {
-                    if (!moved || editorOpenOn(txt)) return;
-                    if (noteEditTarget === nId) noteLockKeptForRequest = nId;
-                    else removeLock(txt);
-                    return;
-                }
-                // A move is not offered a second time, also when the lock moved here is gone after the read.
-                if (moved) editNote(e, undefined, nId, true);
-                else editNote(e, undefined, undefined, true);
-            });
-        };
-
-        // if we have an edit textarea already open, close it. When it has unsaved text it is saved first and
-        // the editor opens afterwards (openWhenLockHeld). If the user keeps the open note, or its save fails, this
-        // click has opened nothing and ends, and a lock it took is given back so the note is not shown as being
-        // edited.
-        if ($(caseNote) != null && $(caseNote).parentNode.id != $(txt).id) {
-            var abandonSwitch = function () {
-                if (tookFreeLock && nId.charAt(0) !== "0" && !supersededOnThisNote()) removeLock(txt);
-                endEditRequest(clickRequest);
-            };
-            if (!changeToView(caseNote, openWhenLockHeld, abandonSwitch)) {
-                if ($(caseNote) != null) $(caseNote).focus();
-                return;
-            }
-        }
-        if (moveLockHere) {
+        var openWhenLockHeld = function () { openAfterNoteSwitch(e, nId, lock.elsewhere, afterFailedMove); };
+        if (!leaveOpenEditorFor(nId, lock.taken, clickRequest, openWhenLockHeld)) return;
+        if (lock.elsewhere) {
             // The editor opens only once the lock is here.
             openWhenLockHeld();
             return false;
@@ -3354,12 +3125,16 @@ function updateCPPNote() {
         // This request opens its editor now, on the lock a stale answer may have kept for it.
         if (noteLockKeptForRequest === nId) noteLockKeptForRequest = null;
 
-        //get rid of minimize and print buttons
-        var nodes = $(txt).getElementsBySelector('img, button[id^="print"]');
-        for (var i = 0; i < nodes.length; ++i) {
-            nodes[i].remove();
-        }
+        openNoteEditor(nId, storedText);
+    }
 
+    // Puts the editor in the place of the text of a note.
+    function openNoteEditor(nId, storedText) {
+        var txt = "n" + nId;
+        //get rid of minimize and print buttons
+        for (const node of $(txt).getElementsBySelector('img, button[id^="print"]')) {
+            node.remove();
+        }
 
         var editAnchor = "edit" + nId;
         var date = "d" + nId;
@@ -3389,7 +3164,7 @@ function updateCPPNote() {
         var printimg = "<div class='tool-button print-button'>" + notePrintButton(nId) + "</div>";
 
         var strNid = "" + nId;
-        if (strNid.substr(0, 1) != "0") {
+        if (!strNid.startsWith("0")) {
             $(txt).insertAdjacentHTML('afterbegin', printimg);
             var selectedForPrint = noteIsQeued(strNid) >= 0;
             setPrintControlSelected($("print" + strNid), selectedForPrint,
@@ -3413,7 +3188,7 @@ function updateCPPNote() {
         Element.observe(caseNote, 'click', getActiveText);
 
         //we check if we are dealing with a new note or not
-        if (strNid.charAt(0) == "0") {
+        if (strNid.startsWith("0")) {
             document.forms["caseManagementEntryForm"].noteId.value = "0";
             document.forms["caseManagementEntryForm"].newNoteIdx.value = nId;
             document.forms["caseManagementEntryForm"].note_edit.value = "new";
@@ -3449,7 +3224,6 @@ function updateCPPNote() {
     }
 
     function collapseView(e) {
-        var html;
         var divHeight = 14;
         var txt = Event.element(e).parentNode.id;
         var img = Event.element(e).id;
@@ -3457,9 +3231,6 @@ function updateCPPNote() {
         Element.remove(img);
 
         $(txt).style.height = divHeight;
-        //html = $(txt).innerHTML;
-        //html = html.replace(/<span>|<\/span>|<pre>|<\/pre>/ig,"");
-        //$(txt).innerHTML = html;
         $(txt).style.cursor = "pointer";
 
         Event.observe(txt, 'click', viewNote);
@@ -3467,19 +3238,15 @@ function updateCPPNote() {
 
     function viewNote(e) {
         var txt = Event.element(e).id;
-        var html;
-        var img = "<img alt='Minimize Display' id='quitImg" + txt.substr(1) + "' data-note-action='collapseNote' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
+        var img = "<img alt='Minimize Display' id='quitImg" + txt.substring(1) + "' data-note-action='collapseNote' style='float:right; cursor:pointer;' src='" + ctx + "/encounter/graphics/triangle_up.gif'>";
 
         $(txt).style.height = "auto";
-        //html = $(txt).innerHTML;
-        //$(txt).innerHTML = "<pre>" + html + "<\/pre>";
         $(txt).style.cursor = "text";
 
         $(txt).insertAdjacentHTML('afterbegin', img);
         Event.stopObserving(txt, 'click', viewNote);
     }
     var showIssue = false;
-    var expandedIssues = new Array();
     function toggleIssueChecklist(button) {
         // A fragment replacement creates a closed checklist and a fresh button.
         // The previous editor's global state must not swallow its first click.
@@ -3574,10 +3341,10 @@ function updateCPPNote() {
     }
 
     function filter(reset, clearIssues) {
-        if (deferNoteSaveUntilIssues(function () { filter(reset, clearIssues); })) return false;
+        if (deferNoteSaveUntilIssues(function () { filter(reset, clearIssues); })) return;
         // A filter reload replaces the editor just like opening another note.
         // Preserve unsaved text and assignments, and honor cancel/save failures.
-        if (!changeToView(caseNote, function () { filter(reset, clearIssues); })) return false;
+        if (!changeToView(caseNote, function () { filter(reset, clearIssues); })) return;
         var url = chartActionUrl("/CaseManagementEntry");
         var params = "ajaxview=ajaxView&fullChart=" + fullChart;
         document.forms["caseManagementEntryForm"].method.value = "edit";
@@ -3602,19 +3369,16 @@ function updateCPPNote() {
 
         var caseMgtEntryfrm = document.forms["caseManagementEntryForm"];
         var caseMgtViewfrm = document.forms["caseManagementViewForm"];
-        var filterNames = ['filter_providers', 'filter_roles', 'note_sort', 'issues'];
+        var filterNames = new Set(['filter_providers', 'filter_roles', 'note_sort', 'issues']);
         var selectedFilters = Array.from(caseMgtViewfrm.elements).filter(function (control) {
-            return control.checked && filterNames.indexOf(control.name) !== -1;
+            return control.checked && filterNames.has(control.name);
         }).map(function (control) { return {name: control.name, value: control.value}; });
         var legacyIssueControl = document.getElementById('check_issue');
         var selectedLegacyIssue = legacyIssueControl ? legacyIssueControl.value : '';
 
         // Serialize caseMgtEntryfrm excluding demographicNo field, this is to avoid duplicate demographicNo
         var clonedForm = caseMgtEntryfrm.cloneNode(true);
-        var demoField = clonedForm.demographicNo;
-        if (demoField) {
-            clonedForm.removeChild(demoField);
-        }
+        clonedForm.demographicNo?.remove();
 
         params += "&" + Form.serialize(clonedForm);
         params += "&" + Form.serialize(caseMgtViewfrm);
@@ -3639,7 +3403,7 @@ function updateCPPNote() {
                     var refreshedForm = document.forms["caseManagementViewForm"];
                     if (refreshedForm) {
                         Array.from(refreshedForm.elements).forEach(function (control) {
-                            if (filterNames.indexOf(control.name) !== -1) {
+                            if (filterNames.has(control.name)) {
                                 control.checked = selectedFilters.some(function (selected) {
                                     return selected.name === control.name && selected.value === control.value;
                                 });
@@ -3654,7 +3418,6 @@ function updateCPPNote() {
                 }
             }
         );
-        return false;
     }
 
 // find index of month
@@ -3682,14 +3445,14 @@ function updateCPPNote() {
         var strDate = $("observationDate").value;
         var day = strDate.substring(0, strDate.indexOf("-"));
         var mnth = strDate.substring(strDate.indexOf("-") + 1, strDate.lastIndexOf("-"));
-        mnth = mnth.indexOf(".") != -1 ? mnth.substring(0, mnth.indexOf(".")) : mnth;
+        mnth = mnth.split(".")[0];
         mnth = mnth.toLowerCase();
         var mnthIdx = getMonthIdx(mnth);
         // A month this cannot read would become setMonth(-1), December of the year before, and be
         // judged on that. Leave it to the save, which refuses an unreadable date with a message.
         if (mnthIdx < 0) return true;
         var year = strDate.substring(strDate.lastIndexOf("-") + 1, strDate.indexOf(" "));
-        var time = strDate.substr(strDate.indexOf(" ") + 1);
+        var time = strDate.substring(strDate.indexOf(" ") + 1);
         var timeArr = time.split(":");
 
         var date = new Date();
@@ -3703,10 +3466,7 @@ function updateCPPNote() {
         today.setHours(23);
         today.setMinutes(59);
 
-        if (date <= today)
-            return true;
-        else
-            return false;
+        return date <= today;
     }
 
     var pastObservationDateError;
@@ -3730,8 +3490,8 @@ function updateCPPNote() {
             alert(encTimeError);
             return false;
         }
-        var hours = hourRaw === "" ? 0 : parseInt(hourRaw, 10);
-        var mins = minRaw === "" ? 0 : parseInt(minRaw, 10);
+        var hours = hourRaw === "" ? 0 : Number.parseInt(hourRaw, 10);
+        var mins = minRaw === "" ? 0 : Number.parseInt(minRaw, 10);
         if (mins > 59) {
             alert(encMinError);
             return false;
@@ -3749,7 +3509,7 @@ function updateCPPNote() {
      */
     function askToReplaceGroupNoteCopies() {
         var issues = document.getElementById("noteIssues");
-        var charts = issues && issues.dataset ? Number(issues.dataset.groupNoteCharts) : 0;
+        var charts = Number(issues?.dataset?.groupNoteCharts || 0);
         return charts > 0 && confirm(groupNoteReplaceMsg.replace("{0}", charts));
     }
 
@@ -3790,7 +3550,6 @@ function updateCPPNote() {
             issue = "noteIssue" + idx;
         }
 
-        var demoNo = demographicNo;
         var encType = "encTypeSelect" + noteId;
         var caseMgtEntryfrm = document.forms["caseManagementEntryForm"];
         var url = chartActionUrl("/CaseManagementEntry");
@@ -3850,8 +3609,8 @@ function updateCPPNote() {
                         // server acknowledgement before replacing any recoverable editor fields.
                         var responseDocument = new DOMParser().parseFromString(request.responseText, "text/html");
                         var issues = responseDocument.getElementById("noteIssues");
-                        var savedId = issues ? issues.getAttribute("data-saved-note-id") : null;
-                        if (!savedId || !/^[1-9][0-9]*$/.test(savedId)) return;
+                        var savedId = issues?.dataset.savedNoteId;
+                        if (!savedId || !/^[1-9]\d*$/.test(savedId)) return;
                         $(div).update(request.responseText);
                         if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
                         saveConfirmed = String(updatedNoteId) === savedId;
@@ -3889,29 +3648,18 @@ function updateCPPNote() {
     function saveNoteAjax(method, chain) {
         if (lostNoteLock) {
             alert(noteLockLostError);
-            return false;
+            return;
         }
         // Opening/editing a note refreshes its issue fields asynchronously. Save only
         // after both fragments finish, so the form and its issue selection stay intact.
-        if (deferNoteSaveUntilIssues(function () { saveNoteAjax(method, chain); })) return false;
-
-        var noteStr;
-        noteStr = $F(caseNote);
-        /*
-    if( noteStr.replace(/^\s+|\s+$/g,"").length == 0 ) {
-        alert("Please enter a note before saving");
-        return false;
-    }
-    */
+        if (deferNoteSaveUntilIssues(function () { saveNoteAjax(method, chain); })) return;
 
         if ($("observationDate") != undefined && $("observationDate").value.length > 0 && !validDate()) {
             alert(pastObservationDateError);
-            return false;
+            return;
         }
 
-        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
-            return false;
-        }
+        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) return;
         var replaceCopies = askToReplaceGroupNoteCopies();
         document.forms["caseManagementEntryForm"].method.value = method;
         document.forms["caseManagementEntryForm"].ajax.value = false;
@@ -3972,11 +3720,7 @@ function updateCPPNote() {
                         $("notCPP").update(request.responseText);
                         if (typeof initializeChartNotes === "function") initializeChartNotes($("notCPP"));
                         var qc = $("quickChart");
-                        if (fullChart == "true") {
-                            if (qc) { qc.textContent = quickChartMsg; }
-                        } else {
-                            if (qc) { qc.textContent = fullChartMsg; }
-                        }
+                        if (qc) qc.textContent = fullChart == "true" ? quickChartMsg : fullChartMsg;
                     },
                     onFailure: function (request) {
                         // Keep the draft on any refusal. Stop autosave only when the server confirms loss of the lock.
@@ -4003,7 +3747,6 @@ function updateCPPNote() {
                 }
             );
         }
-        return false;
     }
     function savePage(method, chain, click) {
         // Keep Sign, Verify and Bill with this particular click. Validation can reject
@@ -4014,24 +3757,22 @@ function updateCPPNote() {
         resetNoteSignIntent(form);
         if (lostNoteLock) {
             alert(noteLockLostError);
-            return false;
+            return;
         }
         // Opening/editing a note refreshes its issue fields asynchronously. Save only
         // after both fragments finish, so the form and its issue selection stay intact.
-        if (!click || click.editor !== editor || click.text !== editor.value) {
+        if (click?.editor !== editor || click?.text !== editor?.value) {
             alert(noteChangedDuringSignMessage);
-            return false;
+            return;
         }
-        if (deferNoteSaveUntilIssues(function () { savePage(method, chain, click); })) return false;
+        if (deferNoteSaveUntilIssues(function () { savePage(method, chain, click); })) return;
 
         if ($("observationDate") != undefined && $("observationDate").value.length > 0 && !validDate()) {
             alert(pastObservationDateError);
-            return false;
+            return;
         }
 
-        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) {
-            return false;
-        }
+        if (typeof validateEncounterTimeInputs === "function" && !validateEncounterTimeInputs()) return;
 
         var replaceCopies = askToReplaceGroupNoteCopies();
 
@@ -4067,7 +3808,7 @@ function updateCPPNote() {
                     form.appendChild(answer);
                 }
                 submitNotePage(method, chain);
-                if (answer) form.removeChild(answer);
+                answer?.remove();
             }, function (reason) {
                 restoreControls();
                 releaseHeldNoteInsertions();
@@ -4078,15 +3819,14 @@ function updateCPPNote() {
                 else alertSessionEndedNotSaved();
             });
         });
-        return false;
     }
 
     // Sign, Verify and Bill set these hidden fields before Sign & Save; put back their
     // defaults when that save does not happen.
     var NOTE_SIGN_FIELDS = {sign: "off", verify: "off", toBill: "false"};
     function noteSignField(form, name) {
-        var control = form && form.elements ? form.elements[name] : null;
-        return control && control.type === "hidden" ? control : null;
+        var control = form?.elements?.[name];
+        return control?.type === "hidden" ? control : null;
     }
     function noteSignIntent(form) {
         var intent = {};
@@ -4118,7 +3858,7 @@ function updateCPPNote() {
 
         if (method == "saveAndExit") {
             needToReleaseLock = false;
-            var releaseEditor = caseMgtEntryfrm.elements && caseMgtEntryfrm.elements.releaseEditor;
+            var releaseEditor = caseMgtEntryfrm.elements?.releaseEditor;
             if (releaseEditor) releaseEditor.value = String(!chartWindowIsOpen());
         } else {
             needToReleaseLock = true;
@@ -4134,7 +3874,7 @@ function updateCPPNote() {
         var noteAddonHandlers = window.CARLOS_NOTE_ADDON_HANDLERS || {};
         jQuery("span[note_addon]").each(function (i) {
             var func = jQuery(this).attr('note_addon');
-            if (func && Object.prototype.hasOwnProperty.call(noteAddonHandlers, func)
+            if (func && Object.hasOwn(noteAddonHandlers, func)
                     && typeof noteAddonHandlers[func] === 'function') {
                 noteAddonHandlers[func]();
             }
@@ -4153,7 +3893,7 @@ function updateCPPNote() {
         var button = document.getElementById('asgnIssues');
         if (button) {
             button.value = changeIssueMsg;
-            button.setAttribute('data-issue-method', 'ajaxChangeDiagnosis');
+            button.dataset.issueMethod = 'ajaxChangeDiagnosis';
         }
         if ($("issueAutocomplete")) $("issueAutocomplete").focus();
         return false;
@@ -4208,7 +3948,7 @@ function updateCPPNote() {
     // Text typed for an older version of a note is shown beside the editor (outdatedDraft.jspf)
     // until the provider discards it. It leaves the page only once the server has answered.
     function discardOutdatedDraft(button) {
-        if (!confirm(button.dataset.confirm)) return false;
+        if (!confirm(button.dataset.confirm)) return;
         var url = chartActionUrl("/CaseManagementEntry");
         function stillKept() {
             button.disabled = false;
@@ -4220,13 +3960,18 @@ function updateCPPNote() {
             postBody: "method=cancel&demographicNo=" + encodeURIComponent(demographicNo)
                 + "&encounterDraftId=" + encodeURIComponent(button.dataset.draftId),
             onSuccess: function (response) {
-                if (!saveAnsweredByAction(response, url)) return stillKept();
+                if (!saveAnsweredByAction(response, url)) {
+                    stillKept();
+                    return;
+                }
                 button.closest('[data-outdated-draft]').remove();
             },
             onFailure: stillKept
         });
-        return false;
     }
+
+    // Whether Enter in the search field of the issues assigns the issue that was chosen there.
+    var submitIssues = false;
 
     // Bind each newly rendered editor once. AJAX replaces the note controls, while
     // the CPP dialog keeps its own form throughout the chart's lifetime.
@@ -4239,8 +3984,7 @@ function updateCPPNote() {
     }
 
     function initializeIssueAutocomplete(root) {
-        jQuery(root).find('.issueAutocomplete').each(function () {
-            var input = this;
+        jQuery(root).find('.issueAutocomplete').each(function (index, input) {
             var form = input.form;
             if (!form || (form.name !== 'caseManagementEntryForm' && form.id !== 'frmIssueNotes')) return;
             var search = jQuery(input);
@@ -4311,7 +4055,7 @@ function updateCPPNote() {
     function addIssue2CPP(txtField, listItem) {
         var form = txtField.form;
         var nodeId = String(listItem.id);
-        if (!form || form.id !== 'frmIssueNotes' || !/^[1-9]\d*$/.test(nodeId)) return;
+        if (form?.id !== 'frmIssueNotes' || !/^[1-9]\d*$/.test(nodeId)) return;
         var list = form.querySelector('#issueIdList');
         if (!list) return;
         var existing = Array.from(form.querySelectorAll('input[name="issue_id"]')).find(function (input) {
@@ -4339,7 +4083,7 @@ function updateCPPNote() {
     function saveIssueId(txtField, listItem) {
         var form = txtField.form;
         var id = String(listItem.id);
-        if (!form || form.name !== 'caseManagementEntryForm' || !/^[1-9]\d*$/.test(id)) return;
+        if (form?.name !== 'caseManagementEntryForm' || !/^[1-9]\d*$/.test(id)) return;
         form.elements.newIssueId.value = id;
         form.elements.newIssueName.value = listItem.textContent;
         txtField.value = listItem.textContent;
@@ -4351,7 +4095,7 @@ function updateCPPNote() {
         var button = document.getElementById('asgnIssues');
         var signature = issues ? issues.closest('.sig') : null;
         if (!signature || !button) return false;
-        return updateIssues(event, button.getAttribute('data-issue-method') || 'makeIssue', signature.id);
+        return updateIssues(event, button.dataset.issueMethod || 'makeIssue', signature.id);
     }
 
     var pickIssueMsg;
@@ -4409,7 +4153,8 @@ function updateCPPNote() {
             var expected = new URL(requestUrl, window.location.href);
             var actual = new URL(response.responseURL, window.location.href);
             return actual.origin === expected.origin && actual.pathname === expected.pathname;
-        } catch (invalidUrl) {
+        } catch {
+            // An answer whose address cannot be read did not come from the address that saves.
             return false;
         }
     }
@@ -4529,12 +4274,12 @@ function updateCPPNote() {
             // honoring this new Save/Sign/navigation intent. Never resurrect the
             // intent dropped by the failed operation.
             var editor = $(caseNote);
-            if (!editor || !editor.parentNode) {
+            if (!editor?.parentNode) {
                 alert(issueSaveError);
                 return true;
             }
             queuedNoteSave = {editor: caseNote, save: save};
-            ajaxUpdateIssues('edit', 'sig' + editor.parentNode.id.substr(1), true, null, issueSaveError);
+            ajaxUpdateIssues('edit', 'sig' + editor.parentNode.id.substring(1), true, null, issueSaveError);
             return true;
         }
         return false;
@@ -4547,8 +4292,8 @@ function updateCPPNote() {
     function reloadMissingNoteFields() {
         var editor = $(caseNote);
         // A request that is still waited for opens the note when the server gets to it.
-        if (!issueUpdateFailed || issueUpdatesPending > 0 || !editor || !editor.parentNode) return;
-        ajaxUpdateIssues('edit', 'sig' + editor.parentNode.id.substr(1), true, null, issueSaveError, null, true);
+        if (!issueUpdateFailed || issueUpdatesPending > 0 || !editor?.parentNode) return;
+        ajaxUpdateIssues('edit', 'sig' + editor.parentNode.id.substring(1), true, null, issueSaveError, null, true);
     }
 
     function setNoteIssueControlsBusy(busy) {
@@ -4592,7 +4337,7 @@ function updateCPPNote() {
         var row = control.closest('td');
         var checkbox = row.querySelector('input[type="checkbox"][data-issue-id]');
         // With the diagnosis on the page: another clinician can have replaced it by now.
-        var id = checkbox.getAttribute('data-issue-id') + ':' + checkbox.getAttribute('data-catalog-issue-id');
+        var id = checkbox.dataset.issueId + ':' + checkbox.dataset.catalogIssueId;
         if (pendingIssueDeletes.has(id)) return false;
 
         var mutation = new URLSearchParams({caseIssueId: id});
@@ -4612,7 +4357,7 @@ function updateCPPNote() {
                 '.encTypeCombo, input[id$="_combo"], #observationDate, #hourOfEncounterTime, #minuteOfEncounterTime'
             )).map(function (control) { return {id: control.id, value: control.value}; }),
             issues: Array.from(form.querySelectorAll('input[type="checkbox"][data-issue-id]')).map(function (checkbox) {
-                return [checkbox.getAttribute('data-issue-id'), checkbox.checked];
+                return [checkbox.dataset.issueId, checkbox.checked];
             })
         };
     }
@@ -4671,8 +4416,8 @@ function updateCPPNote() {
                 // Read editor fields from the refreshed form, but submit the
                 // issue identity and status the clinician chose before it changed.
                 if (mutation) p += '&' + mutation.toString();
-                var assignedIssue = (method === 'makeIssue' || method === 'issueAdd') && frm.elements && frm.elements.newIssueId
-                    ? String(frm.elements.newIssueId.value) : '';
+                var assignedIssue = method === 'makeIssue' || method === 'issueAdd'
+                    ? String(frm.elements?.newIssueId?.value ?? '') : '';
                 if (preserveSelections && method === 'edit') p += '&preserveIssueEditor=true&forceNote=true';
                 var submitted;
                 if (deletedId) {
@@ -4716,7 +4461,8 @@ function updateCPPNote() {
                             var choices = noteIssueChoices(frm);
                             editorFields = choices.fields;
                             selectedIssues = new Map(choices.issues);
-                        } catch (e) {
+                        } catch {
+                            // Without the choices the new fields cannot be filled again: the user is told.
                             captured = false;
                             reportFailure(failureMessage);
                         }
@@ -4726,62 +4472,33 @@ function updateCPPNote() {
                         try {
                             // A sign-in page is answered with 200 too, and brings none of the note's fields.
                             var fieldsLoaded = method !== 'edit' || !!$("observationDate");
-                            if (captured && fieldsLoaded && response.updateSucceeded === true && response.status >= 200 && response.status < 300) {
-                                var openedEditor = caseNote;
-                                if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
-                                if (submitted && caseNote !== openedEditor) {
-                                    // Only what was sent is saved. Whatever was typed or chosen since then
-                                    // is carried to the renamed editor as a change that is still unsaved.
-                                    var openedId = openedEditor.replace('caseNote_note', '');
-                                    var savedId = caseNote.replace('caseNote_note', '');
-                                    renamedNoteSignatures.set(div, 'sig' + savedId);
-                                    if (queuedNoteSave && queuedNoteSave.editor === openedEditor) queuedNoteSave.editor = caseNote;
-                                    origCaseNote = submitted.text;
-                                    issuesChanged = JSON.stringify([editorFields, Array.from(selectedIssues)])
-                                        !== JSON.stringify([submitted.fields, submitted.issues]);
-                                    originalDate = submitted.fields.filter(function (field) { return field.id === 'observationDate'; })
-                                        .map(function (field) { return field.value; })[0];
-                                    editorFields.forEach(function (field) {
-                                        field.id = field.id.replace('encTypeSelect' + openedId, 'encTypeSelect' + savedId);
-                                    });
-                                }
-                                if (selectedIssues) {
-                                    frm.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
-                                        var id = checkbox.getAttribute('data-issue-id');
-                                        // Assign explicitly selects its target. Retain the server's
-                                        // result for that catalog issue and preserve all other ticks.
-                                        if (selectedIssues.has(id) && !(assignedIssue
-                                                && checkbox.getAttribute('data-catalog-issue-id') === assignedIssue)) {
-                                            checkbox.checked = selectedIssues.get(id);
-                                        }
-                                    });
-                                }
-                                if (editorFields) {
-                                    editorFields.forEach(function (field) {
-                                        var control = $(field.id);
-                                        if (!control) return;
-                                        // Custom encounter types need their option retained as well.
-                                        if (control.tagName === 'SELECT' && !Array.from(control.options).some(function (option) { return option.value === field.value; })) {
-                                            var option = document.createElement('option');
-                                            option.value = field.value;
-                                            option.text = field.value;
-                                            control.add(option);
-                                        }
-                                        control.value = field.value;
-                                    });
-                                    if (originalDate !== undefined) origObservationDate = originalDate;
-                                    noteIssuesChanged = issuesChanged;
-                                }
-                                // The editor is on the saved revision. The side panels load without a time limit.
-                                resumeAutosave();
-                                onIssueUpdate(refreshed);
-                            } else {
-                                if (captured && response.status >= 200 && response.status < 300) reportFailure(failureMessage);
+                            // Any other failure has been reported already.
+                            var unreported = captured && response.status >= 200 && response.status < 300;
+                            if (!unreported || !fieldsLoaded || response.updateSucceeded !== true) {
+                                if (unreported) reportFailure(failureMessage);
                                 refreshed(false);
                                 // Every further try from the outdated list would be refused as well.
                                 if (listOutdated) ajaxUpdateIssues('edit', div, true, null, issueSaveError);
+                                return;
                             }
-                        } catch (e) {
+                            var openedEditor = caseNote;
+                            if (typeof initializeNoteIssues === 'function') initializeNoteIssues();
+                            if (submitted && caseNote !== openedEditor) {
+                                var carried = carryOverToSavedRevision(div, openedEditor, submitted, editorFields, selectedIssues);
+                                issuesChanged = carried.issuesChanged;
+                                originalDate = carried.originalDate;
+                            }
+                            if (selectedIssues) restoreIssueTicks(frm, selectedIssues, assignedIssue);
+                            if (editorFields) {
+                                restoreEditorFields(editorFields);
+                                if (originalDate !== undefined) origObservationDate = originalDate;
+                                noteIssuesChanged = issuesChanged;
+                            }
+                            // The editor is on the saved revision. The side panels load without a time limit.
+                            resumeAutosave();
+                            onIssueUpdate(refreshed);
+                        } catch {
+                            // The new fields could not be put in place: a waiting save must not go on with them.
                             reportFailure(failureMessage);
                             refreshed(false);
                         }
@@ -4791,7 +4508,8 @@ function updateCPPNote() {
                         reportFailure(listOutdated ? issuesChangedError : response.status + " " + failureMessage);
                     }
                 });
-            } catch (e) {
+            } catch {
+                // Nothing was sent: the user is told, and the next refresh has its turn.
                 reportFailure(failureMessage);
                 refreshed(false);
             }
@@ -4799,6 +4517,52 @@ function updateCPPNote() {
         runNextIssueRefresh();
 
         return false;
+    }
+
+    /**
+     * A deletion has saved the note, and its editor is named by the saved revision now. Only what was sent is saved.
+     * Whatever was typed or chosen since then is carried to the renamed editor as a change that is still unsaved.
+     */
+    function carryOverToSavedRevision(div, openedEditor, submitted, editorFields, selectedIssues) {
+        var openedId = openedEditor.replace('caseNote_note', '');
+        var savedId = caseNote.replace('caseNote_note', '');
+        renamedNoteSignatures.set(div, 'sig' + savedId);
+        if (queuedNoteSave?.editor === openedEditor) queuedNoteSave.editor = caseNote;
+        origCaseNote = submitted.text;
+        var issuesChanged = JSON.stringify([editorFields, Array.from(selectedIssues)])
+            !== JSON.stringify([submitted.fields, submitted.issues]);
+        editorFields.forEach(function (field) {
+            field.id = field.id.replace('encTypeSelect' + openedId, 'encTypeSelect' + savedId);
+        });
+        return {
+            issuesChanged: issuesChanged,
+            originalDate: submitted.fields.find(function (field) { return field.id === 'observationDate'; })?.value
+        };
+    }
+
+    // Assign explicitly selects its target. Retain the server's result for that catalog issue and preserve all
+    // other ticks.
+    function restoreIssueTicks(form, selectedIssues, assignedIssue) {
+        form.querySelectorAll('input[type="checkbox"][data-issue-id]').forEach(function (checkbox) {
+            var id = checkbox.dataset.issueId;
+            var assignedNow = assignedIssue && checkbox.dataset.catalogIssueId === assignedIssue;
+            if (selectedIssues.has(id) && !assignedNow) checkbox.checked = selectedIssues.get(id);
+        });
+    }
+
+    function restoreEditorFields(fields) {
+        fields.forEach(function (field) {
+            var control = $(field.id);
+            if (!control) return;
+            // Custom encounter types need their option retained as well.
+            if (control.tagName === 'SELECT' && !Array.from(control.options).some(function (option) { return option.value === field.value; })) {
+                var option = document.createElement('option');
+                option.value = field.value;
+                option.text = field.value;
+                control.add(option);
+            }
+            control.value = field.value;
+        });
     }
 
     function onIssueUpdate(complete) {
@@ -4818,8 +4582,8 @@ function updateCPPNote() {
             var module = $(id);
             var stored = module.querySelector ? module.querySelector('input[name="reloadUrl"]') : null;
             var colour = typeof Colour === 'undefined' ? '' : Colour[id];
-            var baseUrl = stored && stored.value ? stored.value : ctx + "/encounter/" + action + "?hC=" + encodeURIComponent(colour || '');
-            var reloadUrl = baseUrl + (baseUrl.indexOf('?') < 0 ? '?' : '&')
+            var baseUrl = stored?.value || ctx + "/encounter/" + action + "?hC=" + encodeURIComponent(colour || '');
+            var reloadUrl = baseUrl + (baseUrl.includes('?') ? '&' : '?')
                 + 'demographicNo=' + encodeURIComponent(demographicNo) + '&cmd=' + id
                 + '&numToDisplay=6&reloadURL=' + encodeURIComponent(baseUrl);
             loadDiv(id, reloadUrl, 0, function (ok) {
@@ -4836,8 +4600,8 @@ function updateCPPNote() {
     }
 
     function submitIssue(event) {
-        var keyCode = event.keyCode ? event.keyCode : event.which ? event.which : event.charCode;
-        if (keyCode === 13) {
+        // The Enter that ends the composition of a character belongs to the text.
+        if (event.key === 'Enter' && !event.isComposing) {
             if (submitIssues && $("asgnIssues")) {
                 $("asgnIssues").click();
             }
@@ -4850,11 +4614,10 @@ function updateCPPNote() {
     function showFilter() {
         var panel = document.getElementById('filter');
         var toggle = document.getElementById('notesFilterToggle');
-        if (!panel || !toggle) return false;
+        if (!panel || !toggle) return;
         var showing = panel.style.display === 'none';
         panel.style.display = showing ? 'block' : 'none';
         toggle.setAttribute('aria-expanded', String(showing));
-        return false;
     }
 
     /*
@@ -4931,29 +4694,18 @@ function updateCPPNote() {
     }
 
     function clearIssueFilter() {
-        return filter(false, true);
+        filter(false, true);
     }
 
     function filterCheckBox(checkbox) {
-        var checks = document.getElementsByName(checkbox.name);
-
+        // The choice "a" stands for all: it excludes the single ones, and any of these excludes it.
+        var choices = Array.from(document.getElementsByName(checkbox.name));
         if (checkbox.value === "a" && checkbox.checked) {
-
-            for (var idx = 0; idx < checks.length; ++idx) {
-                if (checks[idx] != checkbox)
-                    checks[idx].checked = false;
-            }
-        } else {
-            for (var idx = 0; idx < checks.length; ++idx) {
-                if (checks[idx].value === "a") {
-                    if (checks[idx].checked)
-                        checks[idx].checked = false;
-
-                    break;
-                }
-            }
+            choices.forEach(function (choice) { choice.checked = choice === checkbox; });
+            return;
         }
-
+        var all = choices.find(function (choice) { return choice.value === "a"; });
+        if (all) all.checked = false;
     }
 
     function writeNewNote(newReason, txt, encType) {
@@ -4999,7 +4751,7 @@ function updateCPPNote() {
         // The chart opened on the provider's unsaved text, but the notes that bring it to the page did not load.
         // Opening a new note removes that text where a clinic keeps one draft for each patient, so ask first.
         var draftField = document.forms["caseManagementEntryForm"].elements?.encounterDraftId;
-        if ($(caseNote) == null && draftField && draftField.value) {
+        if ($(caseNote) == null && draftField?.value) {
             if (!confirm(hiddenDraftWarning)) return false;
             // It is not the draft of the new note, whose first autosave must not replace it.
             draftField.value = "";
@@ -5007,15 +4759,15 @@ function updateCPPNote() {
 
         ++newNoteCounter;
         var newNoteIdx = "0" + newNoteCounter;
-        var safeNewNoteIdx = newNoteIdx.replace(/\s+/g, "");
-        var safeNoteIdSuffix = safeNewNoteIdx.replace(/[^A-Za-z0-9\-_:.]/g, "");
+        var safeNewNoteIdx = newNoteIdx.replaceAll(/\s+/g, "");
+        var safeNoteIdSuffix = safeNewNoteIdx.replaceAll(/[^A-Za-z0-9\-_:.]/g, "");
         var id = "nc" + safeNewNoteIdx;
         var sigId = "sig" + safeNewNoteIdx;
-        var safeSigId = sigId.replace(/[^A-Za-z0-9\-_:.]/g, "");
+        var safeSigId = sigId.replaceAll(/[^A-Za-z0-9\-_:.]/g, "");
         var input = createNoteTextarea("caseNote_note" + safeNoteIdSuffix, reason, false);
         // the extra BR NBSP at the ends are for IE fix for selection box is out of scrolling pane view.
         var div = "<div id='" + id + "' class='newNote'><input type='hidden' id='signed" + safeNewNoteIdx + "' value='false'><input type='hidden' id='editWarn" + safeNewNoteIdx + "' value='false'><div id='n" + safeNewNoteIdx + "'><input type='hidden' id='full" + safeNewNoteIdx + "' value='true'>" +
-            "<input type='hidden' id='bgColour" + safeNewNoteIdx + "' value='color:white;background-color:#CCCCFF;'><div class='sig' style='display:inline;' id='" + safeSigId + "'><\/div><\/div><\/div><br \/>&nbsp;<br \/>&nbsp;<br \/>&nbsp;<br \/>";
+            "<input type='hidden' id='bgColour" + safeNewNoteIdx + "' value='color:white;background-color:#CCCCFF;'><div class='sig' style='display:inline;' id='" + safeSigId + "'></div></div></div><br />&nbsp;<br />&nbsp;<br />&nbsp;<br />";
 
 
         if (changeToView(caseNote, function () { newNote(null); })) {
@@ -5092,8 +4844,26 @@ var draftSaveConflictMessage = chartSettings.draftSaveConflictLabel;
 function showAutosaveStatus(state, text) {
     var statusEl = $("autosaveTime");
     if (!statusEl) return;
-    statusEl.setAttribute("data-autosave-state", state);
+    statusEl.dataset.autosaveState = state;
     statusEl.textContent = text;
+}
+
+/** The note of the entry form as the server names it: every new note, which has a negative number here, is note 0. */
+function noteReference(form) {
+    var noteId = form.noteId.value;
+    return Number(noteId) < 0 ? 0 : noteId;
+}
+
+/**
+ * Marks the text of an editor as not stored in the draft of its note, whatever was confirmed before, so that the next
+ * turn of autosave sends it.
+ */
+function draftNeedsRetry(editor, noteId) {
+    var draft = acknowledgedDrafts.get(editor);
+    if (draft?.noteId !== noteId) draft = { noteId: noteId };
+    draft.needsRetry = true;
+    acknowledgedDrafts.set(editor, draft);
+    return draft;
 }
 
 function showDraftSavedTime() {
@@ -5114,7 +4884,8 @@ function autosaveAcknowledged(response, requestUrl) {
         var expected = new URL(requestUrl, window.location.href);
         var actual = new URL(response.responseURL, window.location.href);
         return actual.origin === expected.origin && actual.pathname === expected.pathname && actual.search === expected.search;
-    } catch (invalidUrl) {
+    } catch {
+        // An answer whose address cannot be read did not come from the address that saves.
         return false;
     }
 }
@@ -5122,16 +4893,14 @@ function autosaveAcknowledged(response, requestUrl) {
 function autoSave() {
     // While a late release of the note's lock settles, a draft save could be refused as a lost lock: wait for the
     // next turn. The draft stays unsaved, so that turn sends it.
-    if ((typeof measurementDraftPending !== 'undefined' && measurementDraftPending) || autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
+    if (measurementDraftPending || autoSaveOperation || lostNoteLock || noteLockIsSettling(editorNoteId())) return;
     var lateWhenSent = noteLockReleaseLate(editorNoteId());
     sanitizeElementByPattern(document.getElementById(caseNote), CONTROL_CHAR_PATTERN_2);
     var url = chartActionUrl("/CaseManagementEntry");
-    var programId = case_program_id;
-    var demoNo = demographicNo;
     var cmeFrm = document.forms["caseManagementEntryForm"];
-    var nId = cmeFrm.noteId.value < 0 ? 0 : cmeFrm.noteId.value;
+    var nId = String(noteReference(cmeFrm));
     var submittedText = $F(caseNote);
-    var params = "method=autosave&demographicNo=" + demoNo + "&programId=" + programId + "&note_id=" + nId + "&note=" + encodeURIComponent(submittedText);
+    var params = "method=autosave&demographicNo=" + demographicNo + "&programId=" + case_program_id + "&note_id=" + nId + "&note=" + encodeURIComponent(submittedText);
     params += "&encounterDraftId=" + encodeURIComponent(cmeFrm.elements?.encounterDraftId?.value || '');
     params += "&encounterDraftEditor=" + encodeURIComponent(cmeFrm.elements?.encounterDraftEditor?.value || '');
     var editor = document.getElementById(caseNote);
@@ -5139,14 +4908,13 @@ function autoSave() {
     // (autosaveRefusalMayBeLateRelease). Kept with the draft, not with the late release, which is forgotten once it
     // is answered and the lock checked: a refusal of this save is then the lock lost, whatever became of the release.
     var pendingDraft = acknowledgedDrafts.get(editor);
-    var resentAfterLateRelease = !!(pendingDraft && pendingDraft.noteId === String(nId)
-        && pendingDraft.resentAfterLateRelease);
-    var operation = { cancelled: false, editor: editor, noteId: String(nId), text: submittedText };
+    var resentAfterLateRelease = pendingDraft?.noteId === nId && pendingDraft.resentAfterLateRelease === true;
+    var operation = { cancelled: false, editor: editor, noteId: nId, text: submittedText };
     autoSaveOperation = operation;
     function currentEditor() {
         return !operation.cancelled && autoSaveOperation === operation
             && editor === document.getElementById(caseNote) && cmeFrm === document.forms["caseManagementEntryForm"]
-            && String(cmeFrm.noteId.value < 0 ? 0 : cmeFrm.noteId.value) === String(nId);
+            && String(noteReference(cmeFrm)) === nId;
     }
     function autosaveFailed(req, unexpectedResponse) {
         if (!currentEditor()) return;
@@ -5160,11 +4928,7 @@ function autoSave() {
             if (!resentAfterLateRelease && autosaveRefusalMayBeLateRelease(editorNoteId(), lateWhenSent)) {
                 // A late release of the note's lock may have removed it: it is checked again, and the next turn
                 // sends the draft, which is still unsaved. Once: that send's own refusal is the lock lost.
-                var unsaved = acknowledgedDrafts.get(editor);
-                if (!unsaved || unsaved.noteId !== String(nId)) unsaved = { noteId: String(nId) };
-                unsaved.needsRetry = true;
-                unsaved.resentAfterLateRelease = true;
-                acknowledgedDrafts.set(editor, unsaved);
+                draftNeedsRetry(editor, nId).resentAfterLateRelease = true;
                 return;
             }
             lostNoteLock = true;
@@ -5173,12 +4937,9 @@ function autoSave() {
         }
         // A network failure also has status zero. Only an explicit cancellation
         // may be ignored; a previous success timestamp must not hide a failed save.
-        var previous = acknowledgedDrafts.get(editor);
-        if (!previous || previous.noteId !== String(nId)) previous = { noteId: String(nId) };
         // A failed response can follow a committed request. Retry even if the
         // clinician has meanwhile reverted to the original empty note.
-        previous.needsRetry = true;
-        acknowledgedDrafts.set(editor, previous);
+        draftNeedsRetry(editor, nId);
         showAutosaveStatus("failed", draftSaveFailedMessage);
         if (typeof console !== "undefined" && console.error) {
             console.error("CaseManagement autoSave failed", req.status,
@@ -5209,7 +4970,7 @@ function autoSave() {
                     if (cmeFrm.elements?.encounterDraftId && /^[1-9]\d*$/.test(draftId || '')) {
                         cmeFrm.elements.encounterDraftId.value = draftId;
                     }
-                    acknowledgedDrafts.set(editor, { noteId: String(nId), text: submittedText, needsRetry: false });
+                    acknowledgedDrafts.set(editor, { noteId: nId, text: submittedText, needsRetry: false });
                     showDraftSavedTime();
                 },
                 onFailure: function (req) {
@@ -5249,8 +5010,7 @@ function autoSave() {
     /** The note this window is editing, as its lock names it, or null when no editor is open. */
     function heldNoteReference() {
         var form = document.forms["caseManagementEntryForm"];
-        if (lostNoteLock || !$(caseNote) || !form || !form.noteId) return null;
-        return form.noteId.value < 0 ? 0 : form.noteId.value;
+        return lostNoteLock || !$(caseNote) || !form?.noteId ? null : noteReference(form);
     }
 
     function renewNoteLock() {
@@ -5281,11 +5041,11 @@ function autoSave() {
     var noteLockRenewalTimer = setInterval(renewNoteLock, 15000);
 
     function draftTextChanged(editor) {
-        var noteId = document.forms.caseManagementEntryForm?.noteId?.value;
-        var nId = String(noteId < 0 ? 0 : noteId);
+        var form = document.forms.caseManagementEntryForm;
+        var nId = form?.noteId ? String(noteReference(form)) : undefined;
         var acknowledged = acknowledgedDrafts.get(editor);
         // A confirmed draft can be newer than the chart note used by explicit Save and Discard.
-        return acknowledged && acknowledged.noteId === nId
+        return nId !== undefined && acknowledged?.noteId === nId
             ? acknowledged.needsRetry || acknowledged.text !== editor.value
             : origCaseNote !== editor.value;
     }
@@ -5319,14 +5079,9 @@ function autoSave() {
                 autoSaveOperation.cancelled = true;
                 // Aborting the browser request cannot undo a server commit. If this
                 // editor stays open, reconfirm its text even when it matches the last ACK.
-                var draft = acknowledgedDrafts.get(autoSaveOperation.editor);
-                if (!draft || draft.noteId !== autoSaveOperation.noteId) {
-                    draft = { noteId: autoSaveOperation.noteId };
-                }
-                draft.needsRetry = true;
-                acknowledgedDrafts.set(autoSaveOperation.editor, draft);
+                draftNeedsRetry(autoSaveOperation.editor, autoSaveOperation.noteId);
             }
-            try { autoSaveXhr.abort(); } catch (ignored) { /* already done */ }
+            try { autoSaveXhr.abort(); } catch { /* already done */ }
             autoSaveXhr = null;
             autoSaveOperation = null;
         }
@@ -5343,8 +5098,7 @@ function autoSave() {
 
     function showHistory(noteId, event) {
         Event.stop(event);
-        var rnd = Math.round(Math.random() * 1000);
-        win = "win" + rnd;
+        var win = "win" + Math.round(Math.random() * 1000);
         var url = chartActionUrl("/CaseManagementEntry?method=notehistory&noteId=") + encodeURIComponent(noteId)
             + "&demographicNo=" + encodeURIComponent(demographicNo);
         window.open(url, win, "scrollbars=yes, location=no, width=647, height=600", "");
@@ -5355,8 +5109,7 @@ function autoSave() {
  *Pop up window for Showing all notes that have linked to an issue
  */
     function showIssueHistory(demoNo, issueIds) {
-        var rnd = Math.round(Math.random() * 1000);
-        win = "win" + rnd;
+        var win = "win" + Math.round(Math.random() * 1000);
         var url = chartActionUrl("/CaseManagementEntry?method=issuehistory&demographicNo=") + demoNo + "&issueIds=" + issueIds;
         window.open(url, win, "scrollbars=yes, location=no, width=647, height=600", "");
         return false;
@@ -5386,20 +5139,8 @@ function autoSave() {
 
         var MAXCHARS = 78;
         var MINCHARS = -10;
-    var newChars = jQuery('#' + caseNote).val().length - numChars;
-        var newline = false;
-
-        if (e.keyCode == 13)
-            newline = true;
-
-        if (newline) {
-            adjustCaseNote();
-        } else if (newChars >= MAXCHARS) {
-            adjustCaseNote();
-        } else if (newChars <= MINCHARS) {
-            adjustCaseNote();
-        }
-
+        var newChars = jQuery('#' + caseNote).val().length - numChars;
+        if (e.key === "Enter" || newChars >= MAXCHARS || newChars <= MINCHARS) adjustCaseNote();
     }
 
     /**
@@ -5415,7 +5156,7 @@ function autoSave() {
         if (!note) return;
 
         // Minimum height: 20 lines
-        var lineHeight = parseFloat(getComputedStyle(note).lineHeight) || 16;
+        var lineHeight = Number.parseFloat(getComputedStyle(note).lineHeight) || 16;
         var minHeight = Math.ceil(lineHeight * 20);
 
         // Shrink to min first so scrollHeight reflects actual content
@@ -5496,20 +5237,12 @@ function autoSave() {
     }
 
     function noteIsQeued(noteId) {
-        var foundIdx = -1;
-        var curpos = 0;
-        var arrNoteIds = $F("notes2print").split(",");
-
-        for (var idx = 0; idx < arrNoteIds.length; ++idx) {
-            if (arrNoteIds[idx] == noteId) {
-                foundIdx = curpos;
-                break;
-            }
-            curpos += arrNoteIds[idx].length + 1;
+        var position = 0;
+        for (const queued of $F("notes2print").split(",")) {
+            if (queued == noteId) return position;
+            position += queued.length + 1;
         }
-
-
-        return foundIdx;
+        return -1;
     }
 
     function setPrintControlSelected(control, selected, source) {
@@ -5523,52 +5256,10 @@ function autoSave() {
 
     function togglePrint(noteId, e) {
         e.preventDefault();
-        var selected = ctx + "/encounter/graphics/printerGreen.png";
-        var unselected = ctx + "/encounter/graphics/printer.png";
-        var imgId = "print" + noteId;
-        var idx;
-        var idx2;
-        var tmp = "";
-
-        //see whether we're called in a click event or not
-        if (e) {
-            Event.stop(e);
-        }
-        //if selected note has been inserted into print queue, remove it and update image src
-        //else insert note into print queue
-        idx = noteIsQeued(noteId);
-        if (idx >= 0) {
-            setPrintControlSelected($(imgId), false, unselected);
-
-            //if we're slicing first note off list
-            if (idx == 0) {
-                idx2 = $F("notes2print").indexOf(",");
-                if (idx2 > 0)
-                    tmp = $F("notes2print").substring(idx2 + 1);
-            }
-            //or we're slicing after first element
-            else {
-                idx2 = $F("notes2print").indexOf(",", idx);
-                //are we in the middle of the list?
-                if (idx2 > 0) {
-                    tmp = $F("notes2print").substring(0, idx);
-                    tmp += $F("notes2print").substring(idx2 + 1);
-                }
-                //or are we at the end of the list; don't copy comma
-                else
-                    tmp = $F("notes2print").substring(0, idx - 1);
-
-            }
-
-            $("notes2print").value = tmp;
-        } else {
-            setPrintControlSelected($(imgId), true, selected);
-            if ($F("notes2print").length > 0)
-                $("notes2print").value += "," + noteId;
-            else
-                $("notes2print").value = noteId;
-        }
-
+        Event.stop(e);
+        var position = noteIsQeued(noteId);
+        if (position >= 0) removePrintQueue(noteId, position);
+        else addPrintQueue(noteId);
         return false;
     }
 
@@ -5619,6 +5310,28 @@ function autoSave() {
 
     var printDateMsg;
     var printDateOrderMsg;
+    function monthWithoutPoint(name) {
+        return name.replace(/\.$/, "").toLowerCase();
+    }
+
+    // Resolve abbreviated months from the date picker's own locale. Today retains
+    // the server's legacy date string, so keep its existing Date.parse fallback.
+    function printDateMillis(value) {
+        var parts = value.split("-");
+        if (parts.length !== 3) return Number.NaN;
+        var names = $("printStartDate")._flatpickr?.l10n.months.shorthand || [];
+        var monthIndex = names.findIndex(function (name) { return monthWithoutPoint(name) === monthWithoutPoint(parts[1]); });
+        if (monthIndex >= 0) return new Date(Number(parts[2]), monthIndex, Number(parts[0])).getTime();
+        return Date.parse(parts[1] + " " + parts[0] + ", " + parts[2]);
+    }
+
+    // The date a note is printed under, without its time: of a stored note as it is shown, of the open one as entered.
+    function printedNoteDate(noteId) {
+        var shown = $("obs" + noteId);
+        var date = shown == null ? $("observationDate")?.value : shown.innerHTML;
+        return date == null ? null : date.trim().split(" ")[0];
+    }
+
     function printDateRange() {
         var sdate = $F("printStartDate");
         var edate = $F("printEndDate");
@@ -5627,25 +5340,9 @@ function autoSave() {
             return false;
         }
 
-        // Resolve abbreviated months from the date picker's own locale. Today retains
-        // the server's legacy date string, so keep its existing Date.parse fallback.
-        function printDateMillis(input, value) {
-            var parts = value.split("-");
-            if (parts.length !== 3) return NaN;
-            var calendar = $(input)._flatpickr;
-            var names = calendar && calendar.l10n.months.shorthand;
-            if (names) {
-                var monthName = parts[1].replace(/\.$/, "").toLowerCase();
-                for (var i = 0; i < names.length; ++i) {
-                    if (names[i].replace(/\.$/, "").toLowerCase() === monthName)
-                        return new Date(Number(parts[2]), i, Number(parts[0])).getTime();
-                }
-            }
-            return Date.parse(parts[1] + " " + parts[0] + ", " + parts[2]);
-        }
-        var msbeg = printDateMillis("printStartDate", sdate);
-        var msend = printDateMillis("printEndDate", edate);
-        if (!isFinite(msbeg) || !isFinite(msend)) {
+        var msbeg = printDateMillis(sdate);
+        var msend = printDateMillis(edate);
+        if (!Number.isFinite(msbeg) || !Number.isFinite(msend)) {
             alert(printDateMsg);
             return false;
         }
@@ -5656,46 +5353,17 @@ function autoSave() {
         }
 
         //cycle through container divs for each note
-        var idx;
-        var noteId;
-        var notesDiv;
-        var noteDate = null;
-        var msnote;
-        var pos;
-        var imgId;
+        for (var idx = 1; idx <= maxNcId; ++idx) {
+            var noteId = $("nc" + idx)?.down('div').id.substring(1);
+            if (!noteId || noteId == 0 || $("print" + noteId) == null) continue;
 
-        for (idx = 1; idx <= maxNcId; ++idx) {
-
-            if ($("nc" + idx) == null) continue;
-            noteDate = null;
-            notesDiv = $("nc" + idx).down('div');
-            noteId = notesDiv.id.substr(1);  //get note id
-            if (noteId == 0) continue;
-
-            imgId = "print" + noteId;
-            if ($(imgId) == null) continue;
-
-            if ($("obs" + noteId) != null)
-                noteDate = $("obs" + noteId).innerHTML;
-            else if ($("observationDate") != null)
-                noteDate = $F("observationDate");
-
-            //trim leading and trailing whitespace from date
-            noteDate = noteDate.replace(/^\s+|\s+$/g, "");
-
-            if (noteDate != null) {
-                //grab date and splice off time and format for js date object
-                noteDate = noteDate.substr(0, noteDate.indexOf(" "));
-                msnote = printDateMillis("printStartDate", noteDate);
-                pos = noteIsQeued(noteId);
-
-                if (msnote >= msbeg && msnote <= msend) {
-                    if (pos == -1)
-                        addPrintQueue(noteId);
-                } else if (pos >= 0) {
-                    removePrintQueue(noteId, pos);
-                }
-            }
+            var noteDate = printedNoteDate(noteId);
+            if (noteDate == null) continue;
+            var msnote = printDateMillis(noteDate);
+            var inRange = msnote >= msbeg && msnote <= msend;
+            var position = noteIsQeued(noteId);
+            if (inRange && position < 0) addPrintQueue(noteId);
+            else if (!inRange && position >= 0) removePrintQueue(noteId, position);
         }
 
         return true;
@@ -5728,7 +5396,6 @@ function autoSave() {
             return false;
         }
 
-        var url = chartActionUrl("/CaseManagementEntry");
         var frm = document.forms["caseManagementEntryForm"];
 
         frm.method.value = "print";
@@ -5761,7 +5428,7 @@ function autoSave() {
     function printToday(e) {
         clearAll(e);
 
-        var isoToday = $("serverDate").getAttribute("data-print-date");
+        var isoToday = $("serverDate").dataset.printDate;
         var startCalendar = $("printStartDate")._flatpickr;
         var endCalendar = $("printEndDate")._flatpickr;
         if (isoToday && startCalendar && endCalendar) {
@@ -5785,7 +5452,7 @@ function autoSave() {
 
         // Reset the visible icons independently of paging bounds and queue sentinels.
         document.querySelectorAll('#encMainDiv img[id^="print"], #encMainDiv button[id^="print"]').forEach(function (control) {
-            if (/^print[0-9]+$/.test(control.id)) {
+            if (/^print\d+$/.test(control.id)) {
                 setPrintControlSelected(control, false, ctx + "/encounter/graphics/printer.png");
             }
         });
@@ -5816,29 +5483,7 @@ function autoSave() {
     }
 
     function printAll() {
-        var idx;
-        var noteId;
-        var notesDiv;
-        var pos;
-
         $("notes2print").value = "ALL_NOTES";
-
-        /*
-        //cycle through container divs for each note
-        for( idx = 1; idx <= maxNcId; ++idx ) {
-
-        	if( $("nc" + idx) == null ) continue;
-
-            notesDiv = $("nc" + idx).down('div');
-            noteId = notesDiv.id.substr(1);  //get note id
-          //if print img present, add note to print queue if not already there
-            if( $("print"+noteId) != null ) {
-                pos = noteIsQeued(noteId);
-                if( pos == -1 )
-                    addPrintQueue(noteId);
-            }
-        }
-        */
     }
 
     var editUnsignedMsg;
@@ -5882,7 +5527,7 @@ function autoSave() {
                 jQuery.post(ctx + "/DemographicExtService",
                     {method: "saveNewValue", demographicNo: demographicNo, key: "informedConsent", value: "yes"},
                     function (data, textStatus) {
-                        if (data != undefined && parseInt(data.value) > 0) {
+                        if (Number.parseInt(data?.value) > 0) {
                             jQuery("#informedConsentDiv").remove();
                         }
                     }, 'json');
@@ -5909,7 +5554,7 @@ function autoSave() {
                 jQuery.post(ctx + "/DemographicExtService",
                     {method: "saveNewValue", demographicNo: demographicNo, key: "informedConsent", value: "yes"},
                     function (data, textStatus) {
-                        var id = data && data.value;
+                        var id = data?.value;
                         var saved = (typeof id === "number" && Number.isSafeInteger(id) && id > 0)
                             || (typeof id === "string" && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)));
                         if (saved) {
@@ -5930,12 +5575,7 @@ function autoSave() {
     window.addEventListener("message", receiveMessage, false);
 
     function isExpectedMeasurementSource(source) {
-        for (var idx = 0; idx < measurementWindows.length; ++idx) {
-            if (measurementWindows[idx] === source) {
-                return true;
-            }
-        }
-        return false;
+        return measurementWindows.includes(source);
     }
 
     // Save into the same recoverable draft the clinician is editing, leaving the standalone
@@ -5950,7 +5590,7 @@ function autoSave() {
         }
         var form = params.toString();
         var saved = confirmedMeasurementForms.get(source);
-        if (saved && saved.form === form) return function () { return Promise.resolve(saved.response.clone()); };
+        if (saved?.form === form) return function () { return Promise.resolve(saved.response.clone()); };
         if (measurementDraftPending) {
             if (measurementDraftPending.source === source && measurementDraftPending.form === form && measurementDraftPending.retry) {
                 return measurementDraftPending.retry;
@@ -5982,16 +5622,41 @@ function autoSave() {
             releaseHeldNoteInsertions();
             if (editor.isConnected) adjustCaseNote();
         }
+        function apply(answer) {
+            var savedText;
+            if (answer.replacement) {
+                try {
+                    var field = source.document.querySelector('input[name="carlosFormSubmission"]');
+                    if (field && field.value === token) field.value = answer.replacement;
+                } catch { /* The old token has already been retired by the server. */ }
+            }
+            if (answer.text !== undefined) {
+                var draftField = document.forms.caseManagementEntryForm?.elements?.encounterDraftId;
+                var returnedId = answer.response.headers?.get('X-Carlos-Encounter-Draft-Id');
+                if (draftField && /^[1-9]\d*$/.test(returnedId || '')) draftField.value = returnedId;
+                savedText = original + answer.text;
+                editor.value += answer.text;
+                acknowledgedDrafts.set(editor, {noteId: String(reference), text: savedText, needsRetry: false});
+                confirmedMeasurementForms.set(source, {form: form, response: answer.response.clone()});
+            }
+            releaseEditor();
+            if (savedText !== undefined && document.getElementById(caseNote) === editor
+                    && String(heldNoteReference()) === String(reference) && !autoSaveOperation) {
+                if (editor.value === savedText) showDraftSavedTime();
+                else showAutosaveStatus('unsaved', draftUnsavedChangesMessage);
+            }
+            return answer.response;
+        }
         // The chart owns the original request and editor lease even if the popup closes.
         return async function postGroup(url, options) {
             var target;
-            try { target = new URL(url, window.location.href); } catch (invalid) { /* Refuse before posting. */ }
-            if (!target || target.origin !== window.location.origin
+            try { target = new URL(url, window.location.href); } catch { /* Refuse before posting. */ }
+            if (target?.origin !== window.location.origin
                     || target.pathname !== ctx + '/encounter/Measurements') {
                 releaseEditor();
                 throw new Error(draftSaveFailedMessage);
             }
-            var request = Object.assign({}, options, {headers: Object.assign({}, options.headers), body: params.toString()});
+            var request = {...options, headers: {...options.headers}, body: params.toString()};
             async function receipt(sender) {
                 var controller = typeof AbortController === 'function' ? new AbortController() : null;
                 var timer;
@@ -6003,13 +5668,14 @@ function autoSave() {
                 });
                 try {
                     var response = await Promise.race([sender.fetch(target.href,
-                        Object.assign({}, request, {signal: controller ? controller.signal : undefined})), deadline]);
+                        {...request, signal: controller?.signal}), deadline]);
                     if (!response.ok) {
                         // The popup reads this body to display validation errors. Keep that read
                         // within the deadline, while preserving a refusal whose body never arrives.
                         try {
                             await Promise.race([response.clone().text(), deadline]);
-                        } catch (unreadableBody) {
+                        } catch {
+                            // The refusal stands without its text.
                             response = new Response(null, {status: response.status, statusText: response.statusText});
                         }
                         return {response: response, uncertain: response.status === 408 || response.status >= 500};
@@ -6028,31 +5694,6 @@ function autoSave() {
                 } finally {
                     clearTimeout(timer);
                 }
-            }
-            function apply(answer) {
-                var savedText;
-                if (answer.replacement) {
-                    try {
-                        var field = source.document.querySelector('input[name="carlosFormSubmission"]');
-                        if (field && field.value === token) field.value = answer.replacement;
-                    } catch (closedOrNavigated) { /* The old token has already been retired by the server. */ }
-                }
-                if (answer.text !== undefined) {
-                    var draftField = document.forms.caseManagementEntryForm?.elements?.encounterDraftId;
-                    var returnedId = answer.response.headers?.get('X-Carlos-Encounter-Draft-Id');
-                    if (draftField && /^[1-9]\d*$/.test(returnedId || '')) draftField.value = returnedId;
-                    savedText = original + answer.text;
-                    editor.value += answer.text;
-                    acknowledgedDrafts.set(editor, {noteId: String(reference), text: savedText, needsRetry: false});
-                    confirmedMeasurementForms.set(source, {form: form, response: answer.response.clone()});
-                }
-                releaseEditor();
-                if (savedText !== undefined && document.getElementById(caseNote) === editor
-                        && String(heldNoteReference()) === String(reference) && !autoSaveOperation) {
-                    if (editor.value === savedText) showDraftSavedTime();
-                    else showAutosaveStatus('unsaved', draftUnsavedChangesMessage);
-                }
-                return answer.response;
             }
             function offerRetry() {
                 pending.retry = retry;
@@ -6086,7 +5727,8 @@ function autoSave() {
             var first;
             try {
                 first = await receipt(source);
-            } catch (uncertain) {
+            } catch {
+                // Whether the measurements were stored is not known: the same request is sent once more.
                 return retry();
             }
             if (first.uncertain) {
@@ -6108,7 +5750,8 @@ function autoSave() {
         if (typeof data === 'string') {
             try {
                 data = JSON.parse(data);
-            } catch (error) {
+            } catch {
+                // Text that is no measurement message is for somebody else.
                 return;
             }
         }
@@ -6146,7 +5789,5 @@ function autoSave() {
     });
 
     window.addEventListener("pagehide", function () {
-        for (var x = 0; x < activeCCWindows.length; x++) {
-            activeCCWindows[x].close();
-        }
+        for (const popup of activeCCWindows) popup.close();
     });

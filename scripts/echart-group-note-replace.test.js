@@ -27,7 +27,7 @@ function chart({ charts = '3', answer = true } = {}) {
   const added = [];
   const form = {
     noteId: { value: '42' }, method: {}, ajax: {}, chain: {}, includeIssue: {}, elements: {},
-    appendChild: field => { added.push(field); }, removeChild: field => { added.splice(added.indexOf(field), 1); },
+    appendChild: field => { added.push(field); field.remove = () => { added.splice(added.indexOf(field), 1); }; },
     submit() { submissions.push(added.map(field => `${field.name}=${field.value}`)); },
   };
   const issues = {

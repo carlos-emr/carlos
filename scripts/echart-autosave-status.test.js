@@ -26,6 +26,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 
 const modernSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const legacySource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/CaseManagementEntry.jsp'), 'utf8');
@@ -37,8 +38,8 @@ const renderLabels = source => source.replace(/\$\{carlos:forJavaScriptBlock\((\
   (_, key) => { assert.ok(labels[key]); return labels[key]; });
 
 function statusElement() {
-  return { textContent: 'Draft saved previously', attributes: {},
-    setAttribute(name, value) { this.attributes[name] = value; } };
+  return withDataset({ textContent: 'Draft saved previously', attributes: {},
+    setAttribute(name, value) { this.attributes[name] = value; } });
 }
 
 const ack = overrides => ({ status: 200, responseText: '',
@@ -66,7 +67,7 @@ function modern() {
   const elements = { editor, autosaveTime: status, observationDate: { value: 'today' } };
   const context = {
     chartSettings: { ...labels, measurementUnconfirmedLabel: 'Confirm draft', measurementRetryLabel: 'Retry' },
-    caseNote: 'editor', noteEditRequest: 0, demographicNo: '101', case_program_id: '11',
+    caseNote: 'editor', noteEditRequest: 0, demographicNo: '101', case_program_id: '11', measurementDraftPending: null,
     document: { getElementById: id => elements[id], forms: { caseManagementEntryForm: { noteId: { value: '0' } } } },
     $: id => elements[id], $F: id => elements[id].value,
     chartActionUrl: () => '/CaseManagementEntry?chartContext=valid',

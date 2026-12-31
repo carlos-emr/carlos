@@ -5,6 +5,7 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { withDataset } = require('./lib/dataset-double');
 const { chartActionUrlSource } = require('./lib/chart-action-url-source');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
 const chartHelper = chartActionUrlSource(source);
@@ -12,7 +13,7 @@ const ajaxSource = fs.readFileSync(path.join(__dirname, '../src/main/webapp/shar
 const { watchNavbarRecovery } = require('./patient-photo-upload-playwright-checks');
 const { consumeInjectedFault } = require('./echart-navbar-retry-playwright-checks');
 const start = source.indexOf('    function updateNavbarLoadState(');
-const end = source.indexOf('// display in place editor', start);
+const end = source.indexOf('    /** The people who wrote on a history item', start);
 assert.ok(start > 0 && end > start);
 const script = source.slice(start, end);
 const loadDivStart = source.indexOf('    function loadDiv(');
@@ -27,7 +28,7 @@ const onIssueUpdateScript = source.slice(onIssueUpdateStart, onIssueUpdateEnd);
 function makeDom() {
   const elements = {};
   function element(id = '') {
-    return {
+    return withDataset({
       id, attrs: {}, children: [], html: '', getHeight: () => 400,
       setAttribute(name, value) { this.attrs[name] = value; },
       querySelector() { return null; },
@@ -37,7 +38,7 @@ function makeDom() {
       },
       closest(selector) { return this.parent && selector === '#' + this.parent.id ? this.parent : null; },
       update(html) { if (this.throwRender) throw new Error('fragment failed'); this.html = html; },
-    };
+    });
   }
   for (const id of ['leftNavBar', 'rightNavBar', 'leftColLoader', 'rightColLoader']) elements[id] = element(id);
   return { elements, element };

@@ -25,8 +25,7 @@ function chart(noteId = '501', list = LIST) {
   const add = element => { elements.push(element); return element; };
   const find = id => elements.find(element => element.id === id);
   const drop = id => { const at = elements.findIndex(element => element.id === id); if (at >= 0) elements.splice(at, 1); };
-  const box = (id, diagnosis, checked) => ({ checked,
-    getAttribute: name => ({ 'data-issue-id': id, 'data-catalog-issue-id': diagnosis })[name] || '' });
+  const box = (id, diagnosis, checked) => ({ checked, dataset: { issueId: id, catalogIssueId: diagnosis } });
   const encounterType = (id, value) => add({ id: `encTypeSelect${id}`, value, tagName: 'SELECT', options: [{ value }],
     add(option) { this.options.push(option); } });
 
@@ -267,8 +266,8 @@ test('a tick stays with its issue when the loaded list has one issue less and an
   // Another clinician has deleted 41, and has given 42 another diagnosis. The saved note does not have 42 yet.
   page.answer(1, '', { list: [['42', '799', false], ['44', '744', false]] });
 
-  assert.deepEqual(page.boxes().map(entry => [entry.getAttribute('data-issue-id'),
-    entry.getAttribute('data-catalog-issue-id'), entry.checked]), [['42', '799', true], ['44', '744', false]]);
+  assert.deepEqual(page.boxes().map(entry => [entry.dataset.issueId, entry.dataset.catalogIssueId, entry.checked]),
+    [['42', '799', true], ['44', '744', false]]);
   assert.deepEqual(page.alerts, ['the issues have changed'], 'the user is asked to look at the list');
 });
 
