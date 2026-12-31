@@ -179,7 +179,8 @@ async function workflow(s) {
     sql.execute(`INSERT INTO provider (provider_no,first_name,last_name,provider_type,sex,specialty,ohip_no,lastUpdateDate) VALUES (${q(roleProvider)},'Workflow',${q(marker)},'doctor','F','','',NOW()); INSERT INTO secUserRole (provider_no,role_name,orgcd,activeyn,lastUpdateDate) VALUES (${q(roleProvider)},'doctor','',1,NOW())`);
     await page.goto(`${base}/report/ViewReportonbilledvisitprovider`);
     await h.assertNotErrorPage(page, 'typed provider role report');
-    const roleSelect = page.locator(`select[name="name${roleProvider}"]`);
+    const roleSelect = page.locator('tr').filter({has: page.locator(`input[name="providerId"][value="${roleProvider}"]`)})
+      .locator('select[name="role"]');
     h.assert(await roleSelect.inputValue() === 'doctor', 'Typed provider projection lost the confirmed role');
     h.assert((await roleSelect.locator('xpath=ancestor::tr').textContent()).includes(marker), 'Typed provider projection lost the provider name');
     billingId = sql.value(`INSERT INTO billing (demographic_no,demographic_name,provider_no,creator,billing_date,status) VALUES (${patient},${q(marker)},${q(provider)},${q(provider)},'2026-08-01','O'); SELECT LAST_INSERT_ID()`);

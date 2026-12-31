@@ -200,6 +200,9 @@ async function workflow(s) {
   const otherRolesBefore = roleRows();
 
   let settings;
+  const confirmedRow = (frame, providerNo) => frame.locator('tr')
+    .filter({ has: frame.locator(`input[name="providerId"][value="${providerNo}"]`) });
+  const confirmedRole = (frame, providerNo) => confirmedRow(frame, providerNo).locator('select[name="role"]');
   await s.step('PHCP provider settings list the role-less provider with its type default and the confirmed role', async () => {
     settings = await openAdminFrame(admin, '/report/ViewReportonbilledvisitprovider', 'form[name="myform"]');
     const fresh = settings.locator('tr').filter({ has: settings.locator(`input[name="type${roleless}"]`) });
@@ -207,18 +210,17 @@ async function workflow(s) {
     h.assert(norm(await fresh.locator('td').nth(2).innerText()) === marker, 'New Provider-Role List shows the wrong last name');
     h.assert(await fresh.locator(`input[name="type${roleless}"][value="nurse"]`).isChecked(),
       'A nurse-type provider is not defaulted to the Nurse role');
-    const confirmed = settings.locator(`select[name="name${nurse}"]`);
+    const confirmed = confirmedRole(settings, nurse);
     h.assert(await confirmed.count() === 1, 'The owned confirmed provider is missing from the Confirmed Provider-Role List');
     h.assert(await confirmed.inputValue() === 'other', 'The Confirmed list does not show the stored role');
   });
 
   await s.step('Update changes only the chosen provider role in secUserRole', async () => {
-    await settings.locator(`select[name="name${nurse}"]`).selectOption('nurse');
-    const row = settings.locator('tr').filter({ has: settings.locator(`select[name="name${nurse}"]`) });
-    await submitInFrame(admin, settings, row.locator('input[name="buttonUpdate"]'));
+    await confirmedRole(settings, nurse).selectOption('nurse');
+    await submitInFrame(admin, settings, confirmedRow(settings, nurse).locator('input[type="submit"]'));
     await expectValue(sql, `SELECT GROUP_CONCAT(role_name) FROM secUserRole WHERE provider_no=${q(nurse)}`, 'nurse',
       'The role update did not reach secUserRole');
-    h.assert(await settings.locator(`select[name="name${nurse}"]`).inputValue() === 'nurse', 'The saved role was not redisplayed');
+    h.assert(await confirmedRole(settings, nurse).inputValue() === 'nurse', 'The saved role was not redisplayed');
     h.assert(sql.value(`SELECT COUNT(*) FROM secUserRole WHERE provider_no=${q(roleless)}`) === '0',
       'Updating one provider also created a role for the role-less provider');
     h.assert(roleRows() === otherRolesBefore, 'Updating one provider changed the test login\'s roles');
@@ -229,8 +231,8 @@ async function workflow(s) {
     const restricted = await signIn(s, roleFixture.addLogin(role));
     try {
       const token = await sessionToken(restricted.page, s.config.baseUrl);
-      const response = await restricted.context.request.post(h.appUrl(s.config.baseUrl, '/report/ViewReportonbilledvisitprovider'), {
-        form: { buttonUpdate: 'Update', providerId: nurse, [`name${nurse}`]: 'doctor', 'CSRF-TOKEN': token }, maxRedirects: 0,
+      const response = await restricted.context.request.post(h.appUrl(s.config.baseUrl, '/report/ProviderRoleUpdate'), {
+        form: { providerId: nurse, role: 'doctor', 'CSRF-TOKEN': token }, maxRedirects: 0,
       });
       h.assert(response.status() === 403 && Object.hasOwn(response.headers(), 'x-permitted-cross-domain-policies'),
         'The report reader was not refused by the application');
@@ -403,12 +405,12 @@ async function workflow(s) {
 
   // ── Mutation refusal and the remaining report filter checks ────────────────────
   await s.step('a GET carrying the PHCP role-update parameters does not change secUserRole', async () => {
-    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl, '/report/ViewReportonbilledvisitprovider'
-      + `?buttonUpdate=Update&providerId=${nurse}&name${nurse}=doctor`), { maxRedirects: 0 });
+    const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
+      `/report/ProviderRoleUpdate?providerId=${nurse}&role=doctor`), { maxRedirects: 0 });
     h.assert(response.status() === 405, `Role-update GET answered HTTP ${response.status()}`);
     await response.dispose();
     h.assert(sql.value(`SELECT GROUP_CONCAT(role_name) FROM secUserRole WHERE provider_no=${q(nurse)}`) === 'nurse',
-      'A tokenless GET changed a security role (report/ViewReportonbilledvisitprovider mutates on GET)');
+      'A tokenless GET changed a security role (report/ProviderRoleUpdate mutates on GET)');
   });
   await s.step('Non Rostered Only leaves the rostered patient off the day sheet', async () => {
     for (const providerNo of [provider, `_grp_${state.group}`, '*']) {

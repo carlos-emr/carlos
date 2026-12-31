@@ -80,12 +80,6 @@ public final class ViewReportController extends PageSupport {
         return execute(response);
     }
 
-    @GetOrPostMapping("/oscarReport/ViewManageProvider")
-    @Outcome(view = "/WEB-INF/jsp/oscarReport/manageProvider.jsp")
-    public String viewManageProvider(HttpServletResponse response) throws Exception {
-        return execute(response);
-    }
-
     @GetOrPostMapping("/oscarReport/oscarMeasurements/ViewCDMReport")
     @Outcome(view = "/WEB-INF/jsp/oscarReport/oscarMeasurements/CDMReport.jsp")
     public String viewCDMReport(HttpServletResponse response) throws Exception {

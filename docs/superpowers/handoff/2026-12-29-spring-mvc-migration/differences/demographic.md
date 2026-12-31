@@ -56,6 +56,10 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   there is one, also one of a single character (before a second row was stored), and a caption with the character `|` stays whole. A field that the page does not offer, such as `demographic_no`, is 400. A second press on "Delete" shows
   the page. The parameters `formTableName` and `configTableName`, which nothing read, are gone, and the messages "The report is NOT added/deleted/undeleted", which could never appear. The five pages were rewritten without Java.
   Test: `ReportFormMutatorActionsUnitTest`, `ReportFieldServiceUnitTest`, `ReportFormPagesJspIntegrationTest`, `ReportItemDaoIntegrationTest`.
+- demographic-12 `/report/ViewReportonbilledvisitprovider`, `/oscarReport/ViewManageProvider` (the providers of the reports). A change of a role has an address of its own: `/report/ProviderRoleUpdate` with the plain fields
+  `providerId` and `role`, and `/report/ProviderRoleAdd` with `type<number of the provider>`. The page is GET; with one of its former buttons `buttonUpdate` or `submit` it is 400, and a POST is 405. A missing field is 400.
+  `ViewManageProvider` is GET.
+  Test: `ReportProvidersControllerUnitTest`, `ReportProviderRolesJspIntegrationTest`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,

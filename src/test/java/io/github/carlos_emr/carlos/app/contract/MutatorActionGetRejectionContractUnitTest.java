@@ -1050,9 +1050,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // permit GET.
                     // Focused GET/HEAD cases in MeasurementDataControllerMethodGuardUnitTest.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
-                    // PHCP provider settings: role mutations require POST; focused
-                    // Alpha20RequestAuthorizationUnitTest.
-                    "io.github.carlos_emr.carlos.report.gate.ReportProviderRolesController",
                     // Provider preferences (setProviderStaleDate / setTicklerPreferences): the view
                     // dispatches permit
                     // GET; every other methodMap dispatch writes or removes a preference and must

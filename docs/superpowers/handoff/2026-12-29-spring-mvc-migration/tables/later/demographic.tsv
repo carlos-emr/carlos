@@ -43,3 +43,6 @@ programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	body	.
 # demographic-11, pages that set up the configured reports
 report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	*	. && ^status \d+->(?:400|404|405)$	demographic-11	an address for each operation, a report that exists
 report/ViewReportForm(?:Config|DemoConfig|Caption|Order|Record)	*	body	.	demographic-11	the pages without Java: new addresses, columns and numbers as values
+# demographic-12, the providers of the reports
+(?:report/ViewReportonbilledvisitprovider|oscarReport/ViewManageProvider)	*	*	. && ^status \d+->(?:400|405)$	demographic-12	an address for each change, plain fields
+report/ViewReportonbilledvisitprovider	*	body	.	demographic-12	new addresses and field names in the forms
