@@ -18,6 +18,7 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
@@ -58,7 +59,8 @@ class LabPreferencesJspIntegrationTest {
         when(providers.getActiveProviders()).thenReturn(List.of(colleague));
         ProviderManager2 filing = mock(ProviderManager2.class);
         when(filing.isHl7OfferFileForOthers(any(), eq(StoredPreferences.PROVIDER))).thenReturn(true);
-        LabPreferencesController windows = new LabPreferencesController(STORED.dao, filing,
+        LabPreferencesController windows = new LabPreferencesController(STORED.dao,
+                new ProviderSettingsPersister(STORED.dao), filing,
                 new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights), rights);
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/provider/setLabRecallPrefs.jsp", "/WEB-INF/jsp/provider/setLabMacroPrefs.jsp",

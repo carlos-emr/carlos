@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateCodeService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -63,7 +64,7 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
     void startServlet() {
         when(rights.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         servlet = PageServletFixture.with(rights, ScheduleTemplateCodeSettingController.class,
-                () -> new ScheduleTemplateCodeSettingController(codes));
+                () -> new ScheduleTemplateCodeSettingController(codes, new ScheduleTemplateCodeService(codes)));
     }
 
     @AfterEach
@@ -141,14 +142,14 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
                 .containsExactly('Q', "FAKE quick", "15", "#00aaCC", "Day", 2);
     }
 
-    /** The stored object comes from a cache that the day sheet reads too. */
+    /** The day sheet reads the codes from a cache. The object of the cache must not change before the save is complete. */
     @Test
-    void shouldChangeACopy_whenTheCodeIsStored() throws Exception {
+    void shouldReadPastTheCache_whenTheCodeIsStored() throws Exception {
         ScheduleTemplateCode stored = new ScheduleTemplateCode();
         ReflectionTestUtils.setField(stored, "id", 23);
         stored.setCode('Q');
         stored.setDescription("FAKE before");
-        when(codes.getByCode('Q')).thenReturn(stored);
+        when(codes.findByCodeUncached('Q')).thenReturn(stored);
 
         servlet.send(save("white"));
 
@@ -156,7 +157,7 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
         verify(codes).merge(changed.capture());
         assertThat(changed.getValue().getId()).isEqualTo(23);
         assertThat(changed.getValue().getDescription()).isEqualTo("FAKE quick");
-        assertThat(stored.getDescription()).isEqualTo("FAKE before");
+        verify(codes, never()).getByCode(anyChar());
         verify(codes, never()).persist(any());
     }
 
@@ -164,7 +165,7 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
     void shouldRemoveTheCode_whenItIsDeleted() throws Exception {
         ScheduleTemplateCode stored = new ScheduleTemplateCode();
         ReflectionTestUtils.setField(stored, "id", 23);
-        when(codes.getByCode('Q')).thenReturn(stored);
+        when(codes.findByCodeUncached('Q')).thenReturn(stored);
         MockHttpServletRequest request = servlet.signedIn("POST", "/schedule/TemplateCodeSettingDelete");
         request.setParameter("code", "Q");
 
@@ -196,7 +197,7 @@ class ScheduleTemplateCodeSettingControllerUnitTest {
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getForwardedUrl()).isEqualTo(PAGE);
         assertThat(request.getAttribute("colourRefused")).isEqualTo(true);
-        verify(codes, never()).getByCode(anyChar());
+        verify(codes, never()).findByCodeUncached(anyChar());
         verify(codes, never()).persist(any());
     }
 

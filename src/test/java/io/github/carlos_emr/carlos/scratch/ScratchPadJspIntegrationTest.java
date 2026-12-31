@@ -46,7 +46,8 @@ class ScratchPadJspIntegrationTest {
     static void startServer() throws Exception {
         server = JspRenderServer.builder(directory)
                 .jsp("/WEB-INF/jsp/scratch/index.jsp", "/WEB-INF/jsp/scratch/version.jsp")
-                .controller(ScratchController.class, () -> new ScratchController(SCRATCH_PADS))
+                .controller(ScratchController.class, 
+                        () -> new ScratchController(SCRATCH_PADS, new ScratchPadService(SCRATCH_PADS)))
                 .start();
     }
 

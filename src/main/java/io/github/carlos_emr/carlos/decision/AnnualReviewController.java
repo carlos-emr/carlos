@@ -28,7 +28,6 @@
 package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
-import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -44,8 +43,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.DesAnnualReviewPlanDao;
-import io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -63,9 +60,9 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 public class AnnualReviewController {
 
     private final SecurityInfoManager rights;
-    private final DesAnnualReviewPlanDao plans;
+    private final PlannerPlanPersister plans;
 
-    public AnnualReviewController(SecurityInfoManager rights, DesAnnualReviewPlanDao plans) {
+    public AnnualReviewController(SecurityInfoManager rights, PlannerPlanPersister plans) {
         this.rights = rights;
         this.plans = plans;
     }
@@ -143,19 +140,10 @@ public class AnnualReviewController {
         model.addAttribute("formId", formId);
     }
 
-    /** Adds a plan. The earlier ones stay, and the planner shows the newest. */
     private void store(int patient, int formId, HttpServletRequest request, LoggedInInfo user) {
         requirePatient(patient, user, SecurityInfoManager.WRITE);
-        Date now = new Date();
-        DesAnnualReviewPlan plan = new DesAnnualReviewPlan();
-        plan.setDesDate(now);
-        plan.setDesTime(now);
-        plan.setProviderNo(user.getLoggedInProviderNo());
-        plan.setDemographicNo(patient);
-        plan.setFormNo(formId);
-        plan.setRiskContent(SxmlMisc.createXmlDataString(request, "risk_"));
-        plan.setChecklistContent(SxmlMisc.createXmlDataString(request, "checklist_"));
-        plans.persist(plan);
+        plans.addAnnualReviewPlan(new PlannerPlanPersister.Plan(patient, formId, user.getLoggedInProviderNo(),
+                SxmlMisc.createXmlDataString(request, "risk_"), SxmlMisc.createXmlDataString(request, "checklist_")));
     }
 
     private void requirePatient(int patient, LoggedInInfo user, String right) {

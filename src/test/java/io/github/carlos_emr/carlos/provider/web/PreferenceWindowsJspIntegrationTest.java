@@ -20,6 +20,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.service.ProviderDocumentQueueService;
 import io.github.carlos_emr.carlos.daos.security.SecObjectNameDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
@@ -65,7 +66,8 @@ class PreferenceWindowsJspIntegrationTest {
         when(QUEUES.getQueues()).thenReturn(List.of(queue));
         when(QUEUES.lockExistingQueue(7)).thenReturn(true);
         when(QUEUES.addNewQueueAndGetId("FAKE Mine")).thenReturn(42);
-        PreferenceWindowsController windows = new PreferenceWindowsController(STORED.dao, QUEUES,
+        PreferenceWindowsController windows = new PreferenceWindowsController(STORED.dao,
+                new ProviderSettingsPersister(STORED.dao), QUEUES,
                 new ProviderDocumentQueueService(QUEUES, mock(SecObjectNameDao.class), STORED.dao),
                 new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights));
         server = JspRenderServer.builder(directory)

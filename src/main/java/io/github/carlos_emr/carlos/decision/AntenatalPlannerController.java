@@ -29,7 +29,6 @@ package io.github.carlos_emr.carlos.decision;
 
 import java.io.IOException;
 import java.nio.charset.CharacterCodingException;
-import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -44,8 +43,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.SxmlMisc;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.DesapriskDao;
-import io.github.carlos_emr.carlos.commn.model.Desaprisk;
 import io.github.carlos_emr.carlos.decision.AntenatalRiskConfigService.InvalidConfigurationException;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -67,11 +64,11 @@ public class AntenatalPlannerController {
     private static final Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager rights;
-    private final DesapriskDao plans;
+    private final PlannerPlanPersister plans;
     private final AntenatalChecklistConfigService checklists;
     private final AntenatalRiskConfigService riskLists;
 
-    public AntenatalPlannerController(SecurityInfoManager rights, DesapriskDao plans,
+    public AntenatalPlannerController(SecurityInfoManager rights, PlannerPlanPersister plans,
                                       AntenatalChecklistConfigService checklists,
                                       AntenatalRiskConfigService riskLists) {
         this.rights = rights;
@@ -165,19 +162,10 @@ public class AntenatalPlannerController {
         model.addAttribute("formId", formId);
     }
 
-    /** Adds a plan. The earlier ones stay, and the planner shows the newest. */
     private void store(int patient, int formId, HttpServletRequest request, LoggedInInfo user) {
         requirePatient(patient, user, SecurityInfoManager.WRITE);
-        Date now = new Date();
-        Desaprisk plan = new Desaprisk();
-        plan.setDesapriskDate(now);
-        plan.setDesapriskTime(now);
-        plan.setProviderNo(user.getLoggedInProviderNo());
-        plan.setDemographicNo(patient);
-        plan.setFormNo(formId);
-        plan.setRiskContent(SxmlMisc.createXmlDataString(request, "risk_"));
-        plan.setChecklistContent(SxmlMisc.createXmlDataString(request, "checklist_"));
-        plans.persist(plan);
+        plans.addAntenatalPlan(new PlannerPlanPersister.Plan(patient, formId, user.getLoggedInProviderNo(),
+                SxmlMisc.createXmlDataString(request, "risk_"), SxmlMisc.createXmlDataString(request, "checklist_")));
     }
 
     private void requirePatient(int patient, LoggedInInfo user, String right) {

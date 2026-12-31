@@ -60,9 +60,11 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 public class ScratchController {
 
     private final ScratchPadDao scratchPadDao;
+    private final ScratchPadService scratchPads;
 
-    public ScratchController(ScratchPadDao scratchPadDao) {
+    public ScratchController(ScratchPadDao scratchPadDao, ScratchPadService scratchPads) {
         this.scratchPadDao = scratchPadDao;
+        this.scratchPads = scratchPads;
     }
 
     @GetMapping(value = "/Scratch", params = "!method")
@@ -94,7 +96,7 @@ public class ScratchController {
         }
         ScratchPadDao.SaveResult result;
         try {
-            result = scratchPadDao.saveIfCurrent(user.getLoggedInProviderNo(), id, scratchpad);
+            result = scratchPads.save(user.getLoggedInProviderNo(), id, scratchpad);
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("Could not save a scratch pad: {}", LogSafe.exceptionTrace(failure));
             refuse(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
@@ -152,14 +154,16 @@ public class ScratchController {
 
     @PostMapping("/ScratchDeleteVersion")
     public void deleteVersion(@RequestParam int id, LoggedInInfo user, HttpServletResponse response) throws IOException {
-        ScratchPad version = ownVersion(id, user);
+        ScratchPad version;
         try {
-            version.setStatus(false);
-            scratchPadDao.merge(version);
+            version = scratchPads.hide(user.getLoggedInProviderNo(), id);
         } catch (RuntimeException failure) {
             MiscUtils.getLogger().error("Could not delete a scratch pad version: {}", LogSafe.exceptionTrace(failure));
             refuse(HttpServletResponse.SC_INTERNAL_SERVER_ERROR, "Scratchpad version could not be deleted.", response);
             return;
+        }
+        if (version == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         Date written = version.getDateTime();
         JsonResponseWriter.write(response, new DeletedVersion(true, version.getId().toString(),

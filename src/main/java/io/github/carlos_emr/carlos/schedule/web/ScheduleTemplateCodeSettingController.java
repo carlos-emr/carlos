@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleTemplateCodeService;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.stereotype.Controller;
@@ -45,9 +46,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class ScheduleTemplateCodeSettingController {
 
     private final ScheduleTemplateCodeDao codes;
+    private final ScheduleTemplateCodeService changes;
 
-    public ScheduleTemplateCodeSettingController(ScheduleTemplateCodeDao codes) {
+    public ScheduleTemplateCodeSettingController(ScheduleTemplateCodeDao codes, ScheduleTemplateCodeService changes) {
         this.codes = codes;
+        this.changes = changes;
     }
 
     @GetMapping(value = "/schedule/TemplateCodeSetting", params = "!dboperation")
@@ -75,19 +78,7 @@ public class ScheduleTemplateCodeSettingController {
             model.addAttribute("colourRefused", true);
             return page(null, model);
         }
-        ScheduleTemplateCode stored = codes.getByCode(form.code().charAt(0));
-        ScheduleTemplateCode code = stored == null ? new ScheduleTemplateCode() : ScheduleTemplateCode.copyOf(stored);
-        code.setCode(form.code().charAt(0));
-        code.setDescription(form.description());
-        code.setDuration(form.duration());
-        code.setColor(ScheduleTemplateCodeColour.normalizedColour(form.color()));
-        code.setConfirm(form.confirm());
-        code.setBookinglimit(form.bookinglimit());
-        if (stored == null) {
-            codes.persist(code);
-        } else {
-            codes.merge(code);
-        }
+        changes.save(form.code().charAt(0), form, ScheduleTemplateCodeColour.normalizedColour(form.color()));
         return page(null, model);
     }
 
@@ -98,10 +89,7 @@ public class ScheduleTemplateCodeSettingController {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             return null;
         }
-        ScheduleTemplateCode stored = codes.getByCode(code.charAt(0));
-        if (stored != null) {
-            codes.remove(stored.getId());
-        }
+        changes.delete(code.charAt(0));
         return page(null, model);
     }
 

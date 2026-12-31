@@ -22,6 +22,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.provider.service.ProviderSettingsPersister;
 import io.github.carlos_emr.carlos.provider.service.SelectableProviderLoader;
 import java.util.List;
 import java.util.Map;
@@ -60,7 +61,8 @@ class LabPreferencesControllerUnitTest {
         when(providers.getActiveProviders()).thenReturn(List.of(colleague));
         audit = mockStatic(LogAction.class);
         pages = PageServletFixture.with(rights, LabPreferencesController.class, () -> new LabPreferencesController(
-                stored.dao, providerManager, new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights),
+                stored.dao, new ProviderSettingsPersister(stored.dao), providerManager,
+                 new SelectableProviderLoader(providers, mock(ProviderSiteDao.class), rights),
                 rights));
     }
 
