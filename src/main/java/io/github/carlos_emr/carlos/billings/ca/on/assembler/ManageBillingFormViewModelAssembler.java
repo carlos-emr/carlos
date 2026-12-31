@@ -48,7 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.CtlDiagCode;
  * legacy "include only one fragment" pattern.</p>
  *
  * <p>Pure read: privilege gating is performed by
- * {@code ManageBillingFormController}; this assembler runs after the gate.</p>
+ * {@code ServiceCodeFormController}; this assembler runs after the gate.</p>
  *
  * @since 2026-04-25
  */

@@ -119,11 +119,6 @@ public class HttpMethodGuardFilter implements Filter {
             // which is how every menu, list and Edit link reaches them. BillingReProcessBillController
             // answers 405 to any non-POST request that carries a save parameter (billCheck or billingmasterNo),
             // so a filter-level block would only break those links (#4343).
-            // moveMOHFiles is dual-purpose: GET renders the file listing,
-            // POST archives selected files. The action self-gates POST when
-            // the `mohFile` mutation-intent parameter is present, so we don't
-            // need the filter-level block; including it here would 405 the
-            // legitimate render path.
             "documenterrorreportupload", // MOH report upload/import/apply endpoint; action also gates mutating prefixes
             "newmeasurementmap",      // EctAddMeasurementMapController
             "remapmeasurementmap",    // EctRemoveMeasurementMapController
