@@ -105,6 +105,8 @@ public final class BillingCorrectionSubmit2Action extends ActionSupport {
                 request.setAttribute("correctionError", Boolean.TRUE);
                 return ERROR;
             }
+            BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService,
+                    ViewBillingCorrectionValid2Action.invoiceNumber(correction.data().getBilling_no()));
             try {
                 submitService.submit(loggedInInfo.getLoggedInProviderNo(), correction.data(), correction.billing(),
                         correction.rowState(), claim);

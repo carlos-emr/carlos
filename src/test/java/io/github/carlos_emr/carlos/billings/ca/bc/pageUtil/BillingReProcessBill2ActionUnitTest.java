@@ -1299,4 +1299,12 @@ class BillingReProcessBill2ActionUnitTest extends CarlosUnitTestBase {
         assertThat(claim.getOinInsurerCode()).isEqualTo(insurer);
         assertThat(claim.getOinRegistrationNo()).isEqualTo(number);
     }
+
+    @Test
+    void shouldRefuseSave_whenStoredInvoicePatientIsLocked() {
+        var action = edit("O");
+        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 1)).thenReturn(false);
+        assertThatThrownBy(() -> submitCurrent(action)).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockBillingHistoryDao);
+    }
 }
