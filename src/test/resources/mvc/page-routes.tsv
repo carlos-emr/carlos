@@ -149,6 +149,7 @@
 /admin/TriggerHrmPollRetrySkipped	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#retrySkippedFiles	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
 /admin/UnLock	GET	io.github.carlos_emr.carlos.admin.web.UnLockController#show	right:_admin,_admin.userAdmin,_admin.unlockAccount:r	view:/WEB-INF/jsp/admin/unLock.jsp
 /admin/UnLockAccount	POST	io.github.carlos_emr.carlos.admin.web.UnLockController#unlock	right:_admin,_admin.userAdmin,_admin.unlockAccount:w	view:/WEB-INF/jsp/admin/unLock.jsp
+/admin/UnmergePatientRecords	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController#unmerge	right:_demographic:w	redirect:/admin/DemographicMergeRecord?outcome=failureUnMerge redirect:/admin/DemographicMergeRecord?outcome=successUnMerge
 /admin/UpdateDemographicProvider	GET	io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController#show	right:_admin.misc:r	view:/WEB-INF/jsp/admin/updatedemographicprovider.jsp
 /admin/UpdateDemographicProviderMidwife	POST	io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController#reassignMidwife	right:_admin.misc:w	redirect:/admin/UpdateDemographicProvider
 /admin/UpdateDemographicProviderMrp	POST	io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController#reassignMrp	right:_admin.misc:w	redirect:/admin/UpdateDemographicProvider
@@ -1097,6 +1098,7 @@
 /form/cdsExportHistory	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#listHistory	sign-in	-
 /form/cdsExportReport	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#downloadReport	sign-in	-
 /form/cdsExportResume	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#resume	sign-in	-
+/form/cdsExportSettings	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController#show	right:_admin:w no-head	view:/WEB-INF/jsp/demographic/cdsExportSettings.jsp
 /form/cdsExportSettings	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportSettingsController#save	right:_admin:w	-
 /form/cdsExportStatus	GET	io.github.carlos_emr.carlos.demographic.cdsexport.web.CdsExportRunController#showStatus	sign-in	-
 /form/cdsExportSubmit	POST	io.github.carlos_emr.carlos.demographic.cdsexport.web.SubmitCdsExportController#execute	sign-in	-
@@ -1116,6 +1118,7 @@
 /form/cdsUploadList	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#list	right:_demographic:w	-
 /form/cdsUploadListChunks	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#listChunks	right:_demographic:w	-
 /form/cdsUploadStatus	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsUploadController#showStatus	right:_demographic:w	-
+/form/exportForms	GET	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#selection	sign-in no-head	view:/WEB-INF/jsp/form/engine/export-forms.jsp
 /form/exportForms	POST	io.github.carlos_emr.carlos.form.engine.web.ExportFormsController#download	sign-in	-
 /form/formXmlUpload	GET	io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController#show	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/form/formXmlUpload.jsp
 /form/formname	GET,POST	io.github.carlos_emr.carlos.form.FrmController#execute	right:_form:r	exit=view:/WEB-INF/jsp/encounter/close.jsp failure=view:/WEB-INF/jsp/error/errorpage.jsp graph=forward:/form/createpdf print=forward:/form/createpdf printAll=forward:/form/createpdf printAllJasperReport=forward:/form/createpdf printLabReq=forward:/form/createpdf
@@ -1474,12 +1477,12 @@
 /oscarResearch/oscarDxResearch/dxResearchUploadAssociations	POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxAssociationsController#upload	right:_dxresearch:w uploads	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearchSelectAssociations.jsp
 /oscarResearch/oscarDxResearch/setupDxResearch	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxResearchController#show	right:_dxresearch:r	view:/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 /oscarWorkflow/WorkFlowList	GET	io.github.carlos_emr.carlos.oscarWorkflow.gate.ViewWorkFlowListController#execute	right:_rx:r	success=view:/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp
+/patientlistbyappt	GET,POST	io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController#export	sign-in	-
 /prevention/AddPrevention	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#save	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
 /prevention/AddPreventionAndSubmit	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#saveAndSubmit	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
 /prevention/DeletePrevention	POST	io.github.carlos_emr.carlos.prevention.web.PreventionRecordController#delete	right:_prevention:w	view:/WEB-INF/jsp/prevention/AddPreventionData.jsp view:/WEB-INF/jsp/prevention/close.jsp view:/WEB-INF/jsp/prevention/review.jsp
 /prevention/FindVaccineLots	POST	io.github.carlos_emr.carlos.prevention.web.VaccineCatalogueController#findVaccineLots	right:_prevention:r	-
 /prevention/FindVaccines	POST	io.github.carlos_emr.carlos.prevention.web.VaccineCatalogueController#findVaccines	right:_prevention:r	-
-/patientlistbyappt	GET,POST	io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController#export	sign-in	-
 /prevention/PreventionReport	GET,POST	io.github.carlos_emr.carlos.prevention.pageUtil.PreventionReportController#execute	right:_report:r	success=view:/WEB-INF/jsp/prevention/PreventionReporting.jsp
 /prevention/SavePreventionList	POST	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#saveList	right:_prevention:w	redirect:/prevention/ViewPreventionListManager
 /prevention/SavePreventionNotificationSelection	POST	io.github.carlos_emr.carlos.prevention.web.PreventionSettingsController#saveNotificationSelection	right:_prevention:w	redirect:/prevention/ViewPreventionManager

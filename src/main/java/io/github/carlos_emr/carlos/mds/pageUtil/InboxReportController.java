@@ -102,7 +102,7 @@ public class InboxReportController {
             case SENT -> response.setStatus(HttpServletResponse.SC_OK);
             case UNKNOWN -> response.sendError(HttpServletResponse.SC_BAD_REQUEST);
             case NO_PROVIDER, OTHER_PATIENT -> response.sendError(HttpServletResponse.SC_CONFLICT);
-            case FAILED, UNCONFIRMED -> response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            default -> response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
     }
 }
