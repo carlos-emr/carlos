@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/data/RxInteractionData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 43,
-    "lines": 27.91,
-    "instructions": 31.97,
-    "branches": 10.0,
-    "sourceBlob": "f7983389654012073e73fe74198f4c8921b35a47"
+    "lines": 65.38461538461539,
+    "instructions": 67.4074074074074,
+    "branches": 37.5,
+    "executableLines": 26,
+    "sourceBlob": "8638d017178bd5a6bfc28a8ea0a0b613886b2bd6"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "0d11e1a77d592af1998444f14b9828ada2184fcf2ebc89ef693ac6fa5a6be89a"
 }
