@@ -85,7 +85,7 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicController.class), "execute", security, request))
                 .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_demographic)");
+                .hasMessage("this address needs a signed-in user");
 
         // A null identity never reaches the rights manager, which would log it as an unexpected error.
         verifyNoInteractions(security, demographics, archives, extensionArchives);
@@ -97,8 +97,10 @@ class DemographicControllerCountryCodesUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a country lookup for a caller without demographic read access")
     void shouldRefuseCountryLookup_whenDemographicReadIsDenied(String method) {
         request.setParameter("method", method);
+        var controller = newController(DemographicController.class);
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicController.class), "execute", security, request))
+        // The address declares a sign-in only, since the history asks for the patient; the handler asks for the rest.
+        assertThatThrownBy(() -> controller.execute(request, response))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
 

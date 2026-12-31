@@ -2,6 +2,7 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
@@ -372,7 +373,6 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("storedTexts")
     void shouldEncodeMeasurementTypeName_insideItsColumn(String typeName) {
-        when(security.hasPrivilege(user, "_measurement", "r", "101")).thenReturn(true);
         registerMock(MeasurementGroupStyleDao.class, mock(MeasurementGroupStyleDao.class));
         var measurementDao = mock(io.github.carlos_emr.carlos.commn.dao.MeasurementDao.class);
         var latestMeasurement = new io.github.carlos_emr.carlos.commn.model.Measurement();
@@ -385,6 +385,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         when(admissions.getCurrentAdmissions(101)).thenReturn(List.of());
         registerMock(AdmissionDao.class, admissions);
         when(bean.getDemographicNo()).thenReturn("101");
+        when(security.hasPrivilege(user, "_measurement", "r", "101")).thenReturn(true);
         var type = new EctMeasurementsDataBean();
         type.setType("FAKE");
         type.setTypeDisplayName(typeName);
@@ -396,12 +397,16 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
                 mock(FlowsheetDao.class));
         var panel = new NavBarDisplayDAO();
 
-        try (var flowsheets = mockStatic(MeasurementTemplateFlowSheetConfig.class);
+        // The optional Health Tracker would otherwise take the first row in this panel.
+        var properties = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class);
+             var flowsheets = mockStatic(MeasurementTemplateFlowSheetConfig.class);
              var registry = mockConstruction(dxResearchBeanHandler.class,
                      (handler, context) -> when(handler.getActiveCodeListWithCodingSystem()).thenReturn(new Vector<>()));
              var measurements = mockConstruction(EctMeasurementsDataBeanHandler.class,
                      (handler, context) -> when(handler.getMeasurementsDataVector()).thenReturn(
                              new Vector<>(List.of(type))))) {
+            settings.when(CarlosProperties::getInstance).thenReturn(properties);
             flowsheets.when(MeasurementTemplateFlowSheetConfig::getInstance).thenReturn(config);
             assertThat(action.getInfo(bean, request, PageRequests.messages(), panel)).isTrue();
         }

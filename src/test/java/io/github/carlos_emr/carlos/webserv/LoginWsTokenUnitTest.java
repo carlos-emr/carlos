@@ -133,10 +133,11 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
         when(passwords.matchesPassword(loginPassword, account.getPassword())).thenReturn(true);
         assertThatThrownBy(() -> login.login2(loginName, loginPassword)).isInstanceOf(NotAuthorisedException.class);
         verify(tokens, never()).issue(any());
-        // As at the web login, the right password for such an account is not a failed attempt
-        // and must not trigger hash migration (#6779).
-        verify(passwords).matchesPassword(loginPassword, account.getPassword());
-        verify(passwords, never()).validatePassword(any(), any());
+        // The password of the account is not looked at: only the decoy is checked. So the refusal
+        // is not a failed attempt of the web login and changes no stored hash (#6779).
+        verify(passwords, never()).matchesPassword(any(), any());
+        verify(passwords, never()).validatePassword(any(), same(account));
+        verify(passwords).validatePassword(eq(loginPassword), any());
         assertThat(lockouts.constructed()).hasSize(1);
         verify(lockouts.constructed().get(0), never()).updateLoginList(anyString(), anyString());
     }

@@ -619,7 +619,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(snapshot().drafts()).containsExactlyElementsOf(before.drafts().stream().filter(row -> !row.contains(removed)).toList());
     }
 
-    private void assertSuccessfulCompactSave(Snapshot before, String role, boolean signed) {
+    private void assertSuccessfulCompactSave(Snapshot before, String role, boolean sourceSigned) {
         assertThat(response.getStatus()).isEqualTo(200);
         CaseManagementNote saved = form.getCaseNote();
         assertThat(saved.getId()).isNotEqualTo(originalId);
@@ -630,7 +630,8 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
         assertThat(saved.getRevision()).isEqualTo("2");
         assertThat(saved.getNote()).isEqualTo(submittedText);
         assertThat(saved.getHistory()).containsOnlyOnce("---------History Record---------").endsWith("Original compact history");
-        assertThat(saved.isSigned()).isEqualTo(signed);
+        assertThat(saved.isSigned()).isFalse();
+        assertThat(saved.getSigning_provider_no()).isEmpty();
         Snapshot after = snapshot();
         assertThat(after.identities()).isEqualTo(before.identities());
         assertThat(after.drafts()).containsExactlyElementsOf(otherDrafts(before));
@@ -648,6 +649,9 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             CaseManagementNote persisted = caseManagementNoteDAO.getNote(saved.getId());
             CaseManagementNote previous = caseManagementNoteDAO.getNote(originalId);
             assertThat(previous.getUuid()).isEqualTo(persisted.getUuid());
+            assertThat(previous.isSigned()).isEqualTo(sourceSigned);
+            assertThat(persisted.isSigned()).isFalse();
+            assertThat(persisted.getSigning_provider_no()).isNullOrEmpty();
             assertThat(previous.getIssues()).extracting(CaseManagementIssue::getId).containsExactly(caseIssueId);
             assertThat(persisted.getProgram_no()).isEqualTo("8");
             assertThat(persisted.getReporter_program_team()).isEqualTo("83");
@@ -658,7 +662,7 @@ class CaseManagementCompactSaveTransactionIntegrationTest extends CaseManagement
             assertThat(entityManager.find(CaseManagementIssue.class, caseIssueId).isResolved()).isTrue();
             assertThat(persisted.getIssues()).extracting(CaseManagementIssue::getId).containsExactly(caseIssueId);
             assertThat(entityManager.createQuery("select count(h) from HashAudit h where h.type='enc' and h.id2=:id", Long.class)
-                    .setParameter("id", saved.getId().toString()).getSingleResult()).isEqualTo(signed ? 1L : 0L);
+                    .setParameter("id", saved.getId().toString()).getSingleResult()).isZero();
         });
         assertThat(manager.filterNotes(null, "999998", List.of(saved), "7")).containsExactly(saved);
         assertThat(form.getIssueCheckList().getFirst().getChecked()).isEqualTo("on");
