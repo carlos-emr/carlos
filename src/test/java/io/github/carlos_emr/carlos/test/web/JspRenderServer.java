@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ControllerFactory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.utility.tld.ScriptPolicyTag;
 import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import jakarta.servlet.ServletException;
@@ -717,6 +718,7 @@ public final class JspRenderServer implements AutoCloseable {
                     new String(response.body(), StandardCharsets.UTF_8), render.failure);
             PageRecording.keep((request.post || !request.uploads.isEmpty() ? "POST " : "GET ") + page
                     + (form.isEmpty() ? "" : "?" + form), rendered);
+            rendered.assertKeepsItsScriptPolicy(page);
             return rendered;
         } finally {
             pending.remove(token);
@@ -1106,6 +1108,17 @@ public final class JspRenderServer implements AutoCloseable {
         /** @return Optional the exception the page or its forward raised on the server, if any */
         public Optional<Throwable> failure() {
             return Optional.ofNullable(failure);
+        }
+
+        /** Fails if the page has declared {@code <carlos:scriptPolicy/>} and shows a script that the browser then refuses. */
+        private void assertKeepsItsScriptPolicy(String page) {
+            if (failure == null && headers.allValues("Content-Security-Policy").contains(ScriptPolicyTag.POLICY)) {
+                List<String> refused = RefusedScripts.of(body);
+                if (!refused.isEmpty()) {
+                    throw new AssertionError(page + " declares a script policy, and the browser refuses these parts of it:\n  "
+                            + String.join("\n  ", refused));
+                }
+            }
         }
 
         /**

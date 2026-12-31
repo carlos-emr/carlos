@@ -52,6 +52,7 @@ class JspRenderServerIntegrationTest {
     private static final String FAILING_PAGE_WITHOUT_ERROR_PAGE = FIXTURE + "failsWithoutErrorPage.jsp";
     private static final String PAGE_FAILING_AFTER_FLUSH = FIXTURE + "fails-after-flush.jsp";
     private static final String REDIRECTING_PAGE = FIXTURE + "redirects.jsp";
+    private static final String PAGE_WITH_POLICY = FIXTURE + "policy.jsp";
     private static final String GREETING_BEAN = "jspRenderFixtureGreeting";
 
     /** Reads the request, session, parameters, a bean, the bundle and two includes; includes taglibs.jsp. */
@@ -101,6 +102,7 @@ class JspRenderServerIntegrationTest {
                            } %>""")
                 .file(REDIRECTING_PAGE,
                         "<% response.sendRedirect(request.getContextPath() + \"/securityError?type=_fixture\"); %>")
+                .file(PAGE_WITH_POLICY, "<%@ taglib uri=\"carlos\" prefix=\"carlos\" %><carlos:scriptPolicy/><p>${requestScope.fixtureHtml}</p>")
                 .bean(GREETING_BEAN, "FAKE greeting from a bean")
                 .servlet("/jsp-render-fixture/IncludedPage", new RouteStandIn())
                 .start();
@@ -201,6 +203,15 @@ class JspRenderServerIntegrationTest {
         assertThat(page.status()).isEqualTo(302);
         assertThat(page.header("Location")).hasValue("/carlos/securityError?type=_fixture");
         assertThat(page.failure()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAPage_whenItsOwnPolicyForbidsAScriptInIt() throws Exception {
+        JspRenderServer.Request withHandler = server.request(PAGE_WITH_POLICY);
+        assertThatThrownBy(() -> withHandler.render(request -> request.setAttribute("fixtureHtml", "<b onclick=\"f()\">FAKE</b>")))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("b onclick=\"f()\"");
+        server.request(PAGE_WITH_POLICY)
+                .render(request -> request.setAttribute("fixtureHtml", "<b data-on-click=\"f\">FAKE</b>")).assertOk();
     }
 
     @Test

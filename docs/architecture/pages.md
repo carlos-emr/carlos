@@ -18,7 +18,9 @@ Many pages do not follow the standard yet. They are in one list, see [The list](
 - All parts that it includes follow the same rules.
 
 [`PageSourcePolicyUnitTest`](../../src/test/java/io/github/carlos_emr/carlos/web/PageSourcePolicyUnitTest.java) checks
-every page, every include and every script file.
+every page, every include and every script file. What only shows in the answer, for example HTML that Java has made, is
+found by [`JspRenderServer`](#compare-a-page-with-the-one-before): it draws the pages for the tests and refuses one that
+declares the policy and does not keep to it.
 
 ## Example
 

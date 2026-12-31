@@ -5,7 +5,7 @@
 /**
  * Standalone Chromium browser verification for CARLOS EMR enforcing CSP policies (#6642 / #6891).
  *
- * Reads the shipped baseline CSP strings directly from ResponseDefaultsFilter.java,
+ * Reads the shipped baseline CSP strings directly from ResponseDefaultsFilter.java, ScriptPolicyTag.java,
  * EFormContentSecurityPolicy.java, and debian/assets/nginx/conf.d/carlos-emr-site-http.conf so the
  * browser checks cannot drift from production configuration, then exercises real Chromium CSP
  * enforcement over loopback HTTP servers:
@@ -16,6 +16,9 @@
  *      callback origin while blocking redirects to any unregistered origin.
  *   3. Nonce-based view policy (annotateDocument.jsp pattern) runs nonce-bearing bootstrap
  *      scripts while blocking injected inline scripts and cross-origin form submission.
+ *   4. The policy of <carlos:scriptPolicy/> runs the script files of CARLOS and the actions that
+ *      they register, and blocks inline scripts, on… attributes, javascript: addresses, text that
+ *      is run as a program, and scripts of other origins.
  *
  * Run: npm run test:http-policy-csp-playwright  (no Tomcat, no database)
  * Optional: CSP_SCREENSHOT_DIR=/tmp/csp-shots   (saves PNG verification evidence)
@@ -36,6 +39,9 @@ const EFORM_CSP_JAVA = path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'c
   'carlos', 'eform', 'EFormContentSecurityPolicy.java');
 const ANNOTATE_JSP = path.join(ROOT, 'src', 'main', 'webapp', 'WEB-INF', 'jsp',
   'documentManager', 'annotateDocument.jsp');
+const SCRIPT_POLICY_JAVA = path.join(ROOT, 'src', 'main', 'java', 'io', 'github', 'carlos_emr',
+  'carlos', 'utility', 'tld', 'ScriptPolicyTag.java');
+const CARLOS_PAGE_JS = path.join(ROOT, 'src', 'main', 'webapp', 'js', 'carlosPage.js');
 const NGINX_SMART_HTTP = path.join(ROOT, 'debian', 'assets', 'nginx', 'conf.d', 'carlos-emr-smart-http.conf');
 
 function readShippedPolicies() {
@@ -71,7 +77,9 @@ function readShippedPolicies() {
   for (const required of ["script-src 'self' 'nonce-${NONCE}'", "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'self'"]) {
     assert.ok(annotateCspTemplate.includes(required), `annotateDocument.jsp CSP must contain ${required}`);
   }
-  return { baseline, baseNoForm: baseNoForm[1], annotateCspTemplate };
+  const scriptPolicy = fs.readFileSync(SCRIPT_POLICY_JAVA, 'utf8').match(/POLICY = "([^"]+)"/);
+  assert.ok(scriptPolicy, 'ScriptPolicyTag must define POLICY');
+  return { baseline, baseNoForm: baseNoForm[1], annotateCspTemplate, scriptPolicy: scriptPolicy[1] };
 }
 
 function gotoLocal(page, origin, pathname, options = { waitUntil: 'load' }) {
@@ -111,7 +119,7 @@ let servers = [];
 h.runCheck({
   name: 'http-policy-csp',
   async run({ cancellation }) {
-    const { baseline, baseNoForm, annotateCspTemplate } = readShippedPolicies();
+    const { baseline, baseNoForm, annotateCspTemplate, scriptPolicy } = readShippedPolicies();
     const screenshotDir = process.env.CSP_SCREENSHOT_DIR || '';
     const attackerHits = [];
     const callbackHits = [];
@@ -236,6 +244,40 @@ document.addEventListener('securitypolicyviolation', (e) => {
         res.end(nonceHtml);
         return;
       }
+      if (url.pathname === '/carlos/js/carlosPage.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+        res.end(fs.readFileSync(CARLOS_PAGE_JS));
+        return;
+      }
+      if (url.pathname === '/carlos/js/finished.js') {
+        res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+        res.end(`window.__ran = ['file'];
+window.__cspViolations = [];
+document.addEventListener('securitypolicyviolation', (e) => window.__cspViolations.push(e.effectiveDirective));
+carlosPage.on('click', { 'check.save': () => window.__ran.push('action') });
+document.getElementById('late').innerHTML = '<img src="/carlos/missing.png" onerror="__ran.push(1)" alt="">';
+try { new Function('window.__ran.push("text")')(); } catch (refused) { window.__evalRefused = refused.name; }`);
+        return;
+      }
+      if (url.pathname === '/carlos/finished') {
+        // Two headers, as the tag adds its own to the one of all pages.
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Security-Policy': [baseline, scriptPolicy],
+        });
+        res.end(`<!doctype html><html lang="en"><head><title>Page with the script policy</title>
+<script src="/carlos/js/carlosPage.js"></script>
+<script src="/carlos/js/finished.js" defer></script>
+<script src="${attacker.origin}/other.js"></script>
+</head><body>
+<button type="button" id="action" data-on-click="check.save">Save</button>
+<button type="button" id="handler" onclick="__ran.push('handler')">Old handler</button>
+<a id="address" href="javascript:void(__ran.push('address'))">Old address</a>
+<div id="late"></div>
+<script>window.__ran = ['inline'];</script>
+</body></html>`);
+        return;
+      }
       res.writeHead(404);
       res.end('not found');
     });
@@ -327,6 +369,20 @@ document.addEventListener('securitypolicyviolation', (e) => {
     assert.equal(nonceResult.injectedRan, false, 'Injected inline script without nonce must be blocked');
     await capture(page, screenshotDir, '04-nonce-csp-blocks-injected-script.png');
     console.log('PASS nonce-based script-src executes authorized script and blocks injected inline script');
+
+    // 5. The policy of a finished page: its files and their actions run, everything else does not.
+    await gotoLocal(page, app.origin, '/carlos/finished');
+    await page.click('#handler');
+    await page.click('#address');
+    await page.click('#action');
+    // The script hears of the refused address and of the attribute that it has added itself, not of those before it.
+    await page.waitForFunction(() => ['script-src-attr', 'script-src-elem'].every((v) => window.__cspViolations.includes(v)));
+    const finished = await page.evaluate(() => ({ ran: window.__ran, evalRefused: window.__evalRefused }));
+    assert.deepEqual(finished.ran, ['file', 'action'], 'Only the script files of the page and their actions may run');
+    assert.equal(finished.evalRefused, 'EvalError', 'A text must not be run as a program');
+    assert.equal(attackerHits.length, 0, 'A script of another origin must not be requested');
+    await capture(page, screenshotDir, '05-script-policy-of-a-finished-page.png');
+    console.log('PASS the script policy of a page runs its files and actions and nothing else');
 
     await context.close();
     await browser.close();
