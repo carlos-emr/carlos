@@ -400,7 +400,8 @@ class OlisWebActionsUnitTest {
                 mock(PcoiFramePolicyResolver.class));
 
         assertThat(search.in("BC").send("/olis/resume", request).getStatus()).isEqualTo(404);
-        assertThat(search.in("ON").send("/olis/resume", request).getStatus()).isEqualTo(302);
+        assertThat(search.in("ON").send("/olis/resume", request).getStatus()).isEqualTo(200);
+        assertThat(search.page()).isEqualTo("olis/resume");
         enabledConfig.setEnabled(false);
         assertThat(search.send("/olis/resume", request).getStatus()).isEqualTo(404);
     }
@@ -1179,7 +1180,7 @@ class OlisWebActionsUnitTest {
         stored.setBase64EncodedeMessage(Base64.getEncoder().encodeToString(hl7.getBytes(StandardCharsets.UTF_8)));
 
         Hl7TextMessageDao msgDao = mock(Hl7TextMessageDao.class);
-        when(msgDao.find(Integer.valueOf(501))).thenReturn(stored);
+        when(msgDao.find(501)).thenReturn(stored);
 
         PatientLabRouting routing = new PatientLabRouting();
         routing.setDemographicNo(1001);
@@ -1193,7 +1194,7 @@ class OlisWebActionsUnitTest {
 
         response = printing.send("/olis/pdf", request);
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Cache-Control")).contains("no-store");
         assertThat(response.getContentAsByteArray()).startsWith("%PDF-".getBytes(StandardCharsets.US_ASCII));
@@ -1284,6 +1285,100 @@ class OlisWebActionsUnitTest {
         // The entry says that the list was narrowed down, never by which name.
         audit.verify(() -> LogAction.addLog(
                 loggedInInfo, LogConst.READ, LogConst.CON_OLIS, "consentReport", null, "consentReport filtered"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST, consentReport", "GET, consentReport", "GET, transactionLog"})
+    void shouldServeAsManyRows_asThePageOffers(String method, String report) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("r"), isNull())).thenReturn(true);
+        OlisConsentOverrideLogDao overrides = mock(OlisConsentOverrideLogDao.class);
+        OlisTransactionLogDao transactions = mock(OlisTransactionLogDao.class);
+        request.setMethod(method);
+        request.setParameter("limit", "500");
+
+        administration(overrides, transactions).send("/admin/olis/" + report, request);
+
+        if (report.equals("consentReport")) {
+            verify(overrides).findRecent(500);
+        } else {
+            verify(transactions).findRecent(500);
+        }
+        assertThat(request.getAttribute("olisLimit")).isEqualTo(500);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"POST, consentReport, FAKE12", "GET, transactionLog, FAKE12", "POST, consentReport, 9999999901",
+            "GET, transactionLog, 9999999901", "GET, transactionLog, 0", "POST, consentReport, -5"})
+    void shouldSayAtTheField_thatThisIsNoPatientNumber(String method, String report, String typed) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("r"), isNull())).thenReturn(true);
+        OlisConsentOverrideLogDao overrides = mock(OlisConsentOverrideLogDao.class);
+        OlisTransactionLogDao transactions = mock(OlisTransactionLogDao.class);
+        request.setMethod(method);
+        request.setParameter("demographicNo", typed);
+
+        IntegrationPages reports = administration(overrides, transactions);
+        response = reports.send("/admin/olis/" + report, request);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(reports.page()).isEqualTo("admin/olis/" + report);
+        assertThat(request.getAttribute("olisDemoFilter")).isEqualTo(typed);
+        assertThat(request.getAttribute("olisDemoFilterInvalid")).isEqualTo(true);
+        verifyNoInteractions(overrides, transactions);
+        audit.verifyNoInteractions();
+    }
+
+    private IntegrationPages administration(OlisConsentOverrideLogDao overrides, OlisTransactionLogDao transactions) {
+        return IntegrationPages.of(OlisAuditController.class, securityInfoManager, overrides, demographicDao,
+                transactions);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/admin/olis/consentReport, limit", "/admin/olis/transactionLog, limit",
+            "/admin/olis/settings, pollTarget", "/admin/olis/settings, loaded", "/admin/olis/settings, skipped"})
+    void shouldRefuseANumber_thatCannotBeRead(String address, String field) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), any(), isNull())).thenReturn(true);
+        request.setMethod("GET");
+        request.setParameter(field, "FAKE12");
+
+        response = IntegrationPages.of(address.endsWith("settings") ? OlisSettingsController.class
+                : OlisAuditController.class, securityInfoManager).send(address, request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        audit.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/olis/consentDecision, transactionLogId", "/olis/viewletOutcome, dropped"})
+    void shouldRecordNothing_whenANumberCannotBeRead(String address, String field) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), any())).thenReturn(true);
+        OlisConsentOverrideCoordinator coordinator = mock(OlisConsentOverrideCoordinator.class);
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter(field, "FAKE12");
+
+        response = consent(coordinator).send(address, request);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(coordinator);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"payload, MSH|^~\\&|FAKE-LAB", "labNo, 501"})
+    void shouldPrintNothing_whenThePostNamesNoResultOfTheSearch(String field, String value) throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_lab"), eq("r"), eq("1001"))).thenReturn(true);
+        Hl7TextMessageDao messages = mock(Hl7TextMessageDao.class);
+        request.setMethod("POST");
+        request.setParameter("demographicNo", "1001");
+        request.setParameter("format", "HL7");
+        request.setParameter(field, value);
+
+        response = printing(messages, mock(PatientLabRoutingDao.class), mock(OlisConsentOverrideCoordinator.class))
+                .send("/olis/pdf", request);
+
+        assertThat(response.getStatus()).isEqualTo(404);
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        verifyNoInteractions(messages);
+        audit.verifyNoInteractions();
     }
 
     @Test
@@ -1406,7 +1501,7 @@ class OlisWebActionsUnitTest {
                 eq("999998"), eq(1001), eq(OlisTransactionLog.Transport.FHIR_R4))).thenReturn(true);
         response = printing.send("/olis/pdf", request);
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         audit.verify(() -> LogAction.addLog(loggedInInfo, LogConst.READ, LogConst.CON_OLIS, null, "1001", "print"));
     }
 
@@ -2037,6 +2132,22 @@ class OlisWebActionsUnitTest {
 
         response = upload("", nomenclatureService);
 
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/uploadRejected.jsp");
+        verifyNoInteractions(nomenclatureService);
+    }
+
+    @Test
+    void shouldNotTakeACodeList_thatIsSentAsText() throws Exception {
+        when(securityInfoManager.hasPrivilege(any(), eq("_admin.olis"), eq("w"), isNull())).thenReturn(true);
+        OlisNomenclatureLoaderService nomenclatureService = mock(OlisNomenclatureLoaderService.class);
+        request.setMethod("POST");
+        request.setParameter("tableType", "REQUEST");
+        request.setParameter("nomenclatureContent", "Code\tName\tCategory\nTR10101-1\tFAKE CBC\tHematology\n");
+
+        response = IntegrationPages.of(OlisSettingsController.class, securityInfoManager, nomenclatureService)
+                .send("/admin/olis/nomenclature/upload", request);
+
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=NOMENCLATURE_ERROR");
         verifyNoInteractions(nomenclatureService);
     }
@@ -2294,6 +2405,24 @@ class OlisWebActionsUnitTest {
         assertThat(existing.getLastUpdateDate()).isEqualTo(FIXED_CLOCK.instant());
         assertThat(response.getStatus()).isEqualTo(302);
         assertThat(response.getHeader("Location")).isEqualTo("/carlos/admin/olis/settings?outcome=SAVED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"on", "1", "yes"})
+    void shouldLeaveOlisSwitchedOff_whenTheMarkIsNotTheOneOfThePage(String mark) throws Exception {
+        when(securityInfoManager.hasPrivilege(loggedInInfo, "_admin.olis", "w", null)).thenReturn(true);
+        var vault = mock(OlisCredentialVaultService.class);
+        request.setMethod("POST");
+        request.setParameter("enabled", mark);
+        request.setParameter("fhirEnabled", mark);
+
+        settings(asReleased(), vault, mock(OlisProviderPollStateDao.class), mock(ProviderDao.class))
+                .send("/admin/olis/settings/save", request);
+
+        var saved = ArgumentCaptor.forClass(OlisConfigUpdateRequest.class);
+        verify(vault).saveConfig(eq(loggedInInfo), saved.capture());
+        assertThat(saved.getValue().isEnabled()).isFalse();
+        assertThat(saved.getValue().isFhirEnabled()).isFalse();
     }
 
     @Test

@@ -50,7 +50,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 public class OlisAuditController {
 
     private static final int DEFAULT_PAGE_SIZE = 50;
-    private static final int MAX_PAGE_SIZE = 200;
+    private static final int MAX_PAGE_SIZE = 500;
 
     // Created on first use, because not every clinic has OLIS: each is asked for by the request that needs it.
     private final ObjectProvider<OlisConsentReportLoader> consentReport;
@@ -62,10 +62,11 @@ public class OlisAuditController {
         this.transactions = transactions;
     }
 
+    /** @param demographicNo the patient whose entries are wanted, as typed into the page; blank for all */
     @GetMapping("/admin/olis/consentReport")
     @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
     public String showConsentReport(HttpServletResponse response, LoggedInInfo user,
-            @RequestParam(required = false) Integer demographicNo, @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = "") String demographicNo, @RequestParam(required = false) Integer limit,
             Model model) {
         return consentReport(response, user, demographicNo, null, limit, model);
     }
@@ -74,39 +75,58 @@ public class OlisAuditController {
     @PostMapping("/admin/olis/consentReport")
     @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
     public String searchConsentReport(HttpServletResponse response, LoggedInInfo user,
-            @RequestParam(required = false) Integer demographicNo, @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = "") String demographicNo, @RequestParam(required = false) Integer limit,
             @RequestParam(required = false) String patientLastName, Model model) {
         return consentReport(response, user, demographicNo, StringUtils.trimToNull(patientLastName), limit, model);
     }
 
-    private String consentReport(HttpServletResponse response, LoggedInInfo user, Integer demographicNo,
+    private String consentReport(HttpServletResponse response, LoggedInInfo user, String demographicNo,
             String lastName, Integer limit, Model model) {
-        Integer patient = positive(demographicNo);
         int rows = pageSize(limit);
-        model.addAttribute("olisConsentRows", consentReport.getObject().find(patient, lastName, rows));
-        logReading(user, "consentReport", patient != null || lastName != null);
         OlisWebReplies.applySensitiveHeaders(response);
         model.addAttribute("olisLimit", rows);
-        model.addAttribute("olisDemoFilter", patient);
         model.addAttribute("olisLastNameFilter", StringUtils.defaultString(lastName));
+        if (isUsable(demographicNo, model)) {
+            Integer patient = patientNumber(demographicNo);
+            model.addAttribute("olisConsentRows", consentReport.getObject().find(patient, lastName, rows));
+            logReading(user, "consentReport", patient != null || lastName != null);
+        }
         return "admin/olis/consentReport";
     }
 
     @GetMapping("/admin/olis/transactionLog")
     @RequiresPrivilege(OlisPrivileges.ADMIN_OLIS)
     public String showTransactionLog(HttpServletResponse response, LoggedInInfo user,
-            @RequestParam(required = false) Integer demographicNo, @RequestParam(required = false) Integer limit,
+            @RequestParam(defaultValue = "") String demographicNo, @RequestParam(required = false) Integer limit,
             Model model) {
-        Integer patient = positive(demographicNo);
         int rows = pageSize(limit);
-        model.addAttribute("olisTransactions", patient != null
-                ? transactions.getObject().findByDemographicNo(patient, rows)
-                : transactions.getObject().findRecent(rows));
-        logReading(user, "transactionLog", patient != null);
         OlisWebReplies.applySensitiveHeaders(response);
         model.addAttribute("olisLimit", rows);
-        model.addAttribute("olisDemoFilter", patient);
+        if (isUsable(demographicNo, model)) {
+            Integer patient = patientNumber(demographicNo);
+            model.addAttribute("olisTransactions", patient != null
+                    ? transactions.getObject().findByDemographicNo(patient, rows)
+                    : transactions.getObject().findRecent(rows));
+            logReading(user, "transactionLog", patient != null);
+        }
         return "admin/olis/transactionLog";
+    }
+
+    /** Everybody's entries under a filter that was not understood could be taken for those of the patient. */
+    private static boolean isUsable(String demographicNo, Model model) {
+        boolean usable = demographicNo.isBlank() || patientNumber(demographicNo) != null;
+        model.addAttribute("olisDemoFilter", demographicNo.trim());
+        model.addAttribute("olisDemoFilterInvalid", !usable);
+        return usable;
+    }
+
+    /** The number of a patient, or {@code null} for anything else. */
+    private static Integer patientNumber(String text) {
+        try {
+            return positive(Integer.valueOf(text.trim()));
+        } catch (NumberFormatException _) {
+            return null;
+        }
     }
 
     private static void logReading(LoggedInInfo user, String report, boolean filtered) {
