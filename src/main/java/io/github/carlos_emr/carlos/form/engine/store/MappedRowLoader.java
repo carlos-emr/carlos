@@ -248,7 +248,7 @@ class MappedRowLoader {
         if (stored == null) return null;
         String plain = stored.strip();
         int end = plain.length();
-        while (end > 0 && plain.charAt(end - 1) == '/') end--;
+        while (end > 0 && (plain.charAt(end - 1) == '/' || Character.isWhitespace(plain.charAt(end - 1)))) end--;
         String code = plain.substring(0, end);
         return Stream.of(stored, code).flatMap(text -> saved.codes().entrySet().stream().filter(page -> page.getValue().equals(text)).map(Map.Entry::getKey)).findFirst().orElse(null);
     }

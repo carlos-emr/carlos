@@ -104,14 +104,14 @@ test('shouldRejectTheMentalHealthTypo_whenItOccursDuringReopen', () => {
   const formChecks = require('./clinical-forms-save-reopen-playwright-checks');
   let mentalHealthForm;
   for (const form of formChecks.FORMS) {
-    if (form.key === 'MHC') {
+    if (form.key === 'MH1') {
       mentalHealthForm = form;
       break;
     }
   }
   const errorMessage = 'ReferenceError: docuemtn is not defined';
   const recorder = recorderWith([]);
-  recorder.pageErrors.push({ label: 'reopen-MHC', text: errorMessage });
+  recorder.pageErrors.push({ label: 'reopen-MH1', text: errorMessage });
 
   let leaveKnownProblem;
   if (mentalHealthForm.known && mentalHealthForm.known.problems) {
@@ -121,7 +121,7 @@ test('shouldRejectTheMentalHealthTypo_whenItOccursDuringReopen', () => {
   }
 
   // When
-  const problems = takeProblems(recorder, ['reopen-MHC'], undefined, leaveKnownProblem);
+  const problems = takeProblems(recorder, ['reopen-MH1'], undefined, leaveKnownProblem);
   const result = claims.outcomeOf(null, problems);
   const failure = claims.claimFailure(result, 'Mental Health: reopen', mentalHealthForm.known && mentalHealthForm.known.reopen);
 

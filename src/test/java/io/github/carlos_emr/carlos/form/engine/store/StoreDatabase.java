@@ -138,6 +138,10 @@ public final class StoreDatabase implements AutoCloseable {
         return List.of(mapped, generic, continued);
     }
 
+    public SourceInventory inventory() {
+        return inventory;
+    }
+
     public RecordDirectory directory() {
         return directory;
     }

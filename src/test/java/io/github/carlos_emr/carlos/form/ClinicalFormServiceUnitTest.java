@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.form.model.clinical.ClinicalFormEntity;
 import io.github.carlos_emr.carlos.form.model.clinical.FormCounseling;
 import io.github.carlos_emr.carlos.form.model.clinical.FormDischargeSummary;
 import io.github.carlos_emr.carlos.form.model.clinical.FormGrowthChart;
-import io.github.carlos_emr.carlos.form.model.clinical.FormMentalHealth;
 import io.github.carlos_emr.carlos.form.model.clinical.FormPositionHazard;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -60,7 +59,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Comprehensive unit tests for {@link ClinicalFormService} and {@link ClinicalForm}, covering
- * all 22 new-form prefills, all 6 reopen refreshes, access control, CAISI Discharge Summary
+ * all 21 new-form prefills, all 5 reopen refreshes, access control, CAISI Discharge Summary
  * assembly, and provider/specialist lookup helpers (issue #5693).
  *
  * @since 2026-12-26
@@ -202,13 +201,6 @@ class ClinicalFormServiceUnitTest {
                 .containsEntry("cl_name", "FAKE Clinic")
                 .containsEntry("cl_address2", "Toronto, ON, M5V 2B2");
 
-        Properties mh = service.load(actor, ClinicalForms.MENTAL_HEALTH, PATIENT, 0);
-        assertThat(mh)
-                .containsEntry("c_pName", "FAKE-Last, FAKE-First")
-                .containsEntry("c_address", "100 Health Way, Toronto, ON M5V 1A1")
-                .containsEntry("c_homePhone", "416-555-0100")
-                .containsEntry("demo_roster_status", "RO");
-
         Properties mh1 = service.load(actor, ClinicalForms.MENTAL_HEALTH_FORM_1, PATIENT, 0);
         assertThat(mh1)
                 .containsEntry("clientName", "FAKE-Last, FAKE-First")
@@ -239,8 +231,6 @@ class ClinicalFormServiceUnitTest {
         // Hibernate hydrates the field directly. The setter would normalize these legacy values.
         ReflectionTestUtils.setField(patient, "province", province);
 
-        assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH, PATIENT, 0))
-                .containsEntry("c_address", "100 Health Way, Toronto, " + province + " M5V 1A1");
         assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH_FORM_1, PATIENT, 0))
                 .containsEntry("clientAddress", "100 Health Way Toronto " + province + " M5V 1A1");
         assertThat(service.load(actor, ClinicalForms.CONSULTANT, PATIENT, 0))
@@ -251,7 +241,6 @@ class ClinicalFormServiceUnitTest {
     void shouldKeepLegacyConcatResult_whenProvinceIsSqlNull() {
         patient.setProvince(null);
 
-        assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH, PATIENT, 0)).containsEntry("c_address", "");
         assertThat(service.load(actor, ClinicalForms.MENTAL_HEALTH_FORM_1, PATIENT, 0)).containsEntry("clientAddress", "");
         assertThat(service.load(actor, ClinicalForms.CONSULTANT, PATIENT, 0)).containsEntry("p_address2", "");
     }
@@ -275,13 +264,6 @@ class ClinicalFormServiceUnitTest {
         assertThat(reopenedGrowth)
                 .containsEntry("patientSex", "F")
                 .containsEntry("dateOfBirth", "1980/05/15");
-
-        FormMentalHealth mh = new FormMentalHealth();
-        mh.bindHeader(PATIENT, 999998, null, new Date());
-        ReflectionTestUtils.setField(mh, "id", 7);
-        when(forms.findForPatient(FormMentalHealth.class, PATIENT, 7)).thenReturn(mh);
-        Properties reopenedMh = service.load(actor, ClinicalForms.MENTAL_HEALTH, PATIENT, 7);
-        assertThat(reopenedMh).containsEntry("demo_roster_status", "RO");
     }
 
     @Test
@@ -357,8 +339,6 @@ class ClinicalFormServiceUnitTest {
         try (MockedStatic<SpringUtils> ignored = mockStatic(SpringUtils.class)) {
             assertThat(new FrmConsultantRecord(service).getProvName("000123"))
                     .isEqualTo("Dr. Alex FAKE-Padded");
-            assertThat(new FrmMentalHealthRecord(service).getFormCustRecord(new Properties(), "000123"))
-                    .containsEntry("c_referredBy", "FAKE-Padded, Alex");
             assertThat(new FrmDischargeSummaryRecord(service).getCaisiFormRecord(PATIENT, 0, "000123", 0))
                     .containsEntry("providerName", "FAKE-Padded, Alex");
         }
@@ -376,15 +356,6 @@ class ClinicalFormServiceUnitTest {
                 .containsEntry("physicianName", "FAKE-Original, Alex")
                 .doesNotContainKeys("provName", "reqProvName", "practitionerNo");
         verifyNoInteractions(providerDataDao);
-    }
-
-    @Test
-    void shouldPopulateMentalHealthReferredBy_fromProviderDataDao() {
-        Properties props = service.populateMentalHealthReferredBy(new Properties(), PROVIDER_NO);
-        assertThat(props).containsEntry("c_referredBy", "FAKE-Doc, Jane");
-
-        Properties missing = service.populateMentalHealthReferredBy(new Properties(), "123456");
-        assertThat(missing).doesNotContainKey("c_referredBy");
     }
 
     @Test
@@ -486,14 +457,13 @@ class ClinicalFormServiceUnitTest {
     }
 
     @Test
-    void shouldDelegateAllSevenDedicatedRecordSubclasses_throughClinicalFormService() throws Exception {
+    void shouldDelegateAllSixDedicatedRecordSubclasses_throughClinicalFormService() throws Exception {
         ClinicalFormService mockService = mock(ClinicalFormService.class);
         Properties sample = new Properties();
         when(mockService.populateConsultantSpecialist(sample, "5")).thenReturn(sample);
         when(mockService.findConsultantProviderName(PROVIDER_NO)).thenReturn("FAKE-Doc, Jane");
         when(mockService.populateConsultantInitialRefDoc(sample, PATIENT)).thenReturn(sample);
         when(mockService.loadDischargeSummaryCaisi(PATIENT, 0, PROVIDER_NO, 2)).thenReturn(sample);
-        when(mockService.populateMentalHealthReferredBy(sample, PROVIDER_NO)).thenReturn(sample);
         when(mockService.populateMentalHealthStatutoryProviders(sample, "999998")).thenReturn(sample);
 
         try (MockedStatic<SpringUtils> ignored = mockStatic(SpringUtils.class)) {
@@ -522,9 +492,6 @@ class ClinicalFormServiceUnitTest {
             assertThat(consultant.getDocInfo(sample, "5")).isSameAs(sample);
             assertThat(consultant.getProvName(999998)).isEqualTo("FAKE-Doc, Jane");
             assertThat(consultant.getInitRefDoc(sample, PATIENT)).isSameAs(sample);
-
-            FrmMentalHealthRecord mh = new FrmMentalHealthRecord(mockService);
-            assertThat(mh.getFormCustRecord(sample, 999998)).isSameAs(sample);
 
             FrmMentalHealthForm1Record mh1 = new FrmMentalHealthForm1Record(mockService);
             assertThat(mh1.getFormCustRecord(sample, "999998")).isSameAs(sample);

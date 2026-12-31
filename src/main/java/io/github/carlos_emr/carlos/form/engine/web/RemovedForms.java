@@ -113,14 +113,17 @@ public class RemovedForms {
      * The same for the save of a page that was open before the form was removed. The answers are still in that window.
      *
      * @param formClass name of the record class in the request, which is the name of the table without its prefix
-     * @return false when the table does not belong to the engine, and nothing was sent
+     * @param retired true for a writer removed from CARLOS, even without a site registration or a writer binding
+     * @return false when an existing writer should handle the refusal itself
      */
-    public boolean explainUnsaved(HttpServletRequest request, HttpServletResponse response, String formClass) throws ServletException, IOException {
-        Optional<SiteForms.Row> registered = new SiteForms(registry.findAll()).ofTable("form" + formClass).filter(row -> belongsToTheEngine(row.table()));
-        if (registered.isEmpty()) return false;
+    public boolean explainUnsaved(HttpServletRequest request, HttpServletResponse response, String formClass,
+                                  boolean retired) throws ServletException, IOException {
+        String table = "form" + formClass;
+        Optional<SiteForms.Row> registered = new SiteForms(registry.findAll()).ofTable(table);
+        if (!retired && (registered.isEmpty() || !belongsToTheEngine(table))) return false;
         LoggedInInfo user = LoggedInInfo.getLoggedInInfoFromSession(request);
-        audit(request, user, source(registered.get().table(), null));
-        FormExplanation.notSaved(PageTexts.locale(user, request), missing(registered.get().name())).show(request, response);
+        audit(request, user, source(table, null));
+        FormExplanation.notSaved(PageTexts.locale(user, request), missing(registered.map(SiteForms.Row::name).orElse(null))).show(request, response);
         return true;
     }
 

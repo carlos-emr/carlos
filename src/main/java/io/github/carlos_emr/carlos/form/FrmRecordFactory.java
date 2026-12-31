@@ -93,7 +93,6 @@ public class FrmRecordFactory {
         allowed.add("LateLifeFDIDisability");
         allowed.add("LateLifeFDIFunction");
         allowed.add("MMSE");
-        allowed.add("MentalHealth");
         allowed.add("MentalHealthForm1");
         allowed.add("MentalHealthForm14");
         allowed.add("MentalHealthForm42");
@@ -174,7 +173,6 @@ public class FrmRecordFactory {
             case "chf" -> new FrmchfRecord();
             case "Consultant" -> new FrmConsultantRecord();
             case "DischargeSummary" -> new FrmDischargeSummaryRecord();
-            case "MentalHealth" -> new FrmMentalHealthRecord();
             case "MentalHealthForm1" -> new FrmMentalHealthForm1Record();
             case "MentalHealthForm14" -> new FrmMentalHealthForm14Record();
             case "MentalHealthForm42" -> new FrmMentalHealthForm42Record();

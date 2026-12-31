@@ -39,6 +39,13 @@ class CheckServiceWarTest(unittest.TestCase):
                 war.writestr(f"WEB-INF/classes/{cls}", b"fixture")
         return war_path
 
+    def test_rejects_form_lists_in_classes_or_a_library(self):
+        with tempfile.TemporaryDirectory() as directory:
+            name = "oscar/form/dataFiles/mhReferral/PsychiatricSymptoms.txt"
+            for options in (dict(extra_classes=(name,)), dict(extra_jars={"legacy.jar": (name,)})):
+                with self.assertRaisesRegex(ValueError, "Retired form answer list"):
+                    check_service_war.check(self._build_war(directory, **options))
+
     def test_historical_ontario_snapshot_is_absent_from_the_checkout(self):
         snapshot = check_service_war.ROOT / "archive/config/MCEDT-WSDL-SNAPSHOT"
         self.assertFalse(any(path.is_file() for path in snapshot.rglob("*")))

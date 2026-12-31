@@ -12,7 +12,7 @@ import java.util.Properties;
  * JDBC {@code Frm*Record} class (issue #5693).
  *
  * <p>Fifteen single-table forms route directly to an instance of this class via
- * {@link FrmRecordFactory}. Seven forms subclass it only to expose JSP-referenced constants or
+ * {@link FrmRecordFactory}. Six forms subclass it only to expose JSP-referenced constants or
  * provider/CAISI helper methods, delegating all persistence through {@link ClinicalFormService}.</p>
  *
  * @since 2026-12-26

@@ -35,9 +35,9 @@ const CASES = [
   { script: 'form-catalog-smoke-playwright-checks.js', variable: 'FORM_CATALOG_EXCEPT', label: 'FormCatalogExcept',
     good: ['', 'alpha', 'cesd.restore,falls.restore'], run: 'workflow({})' },
   { script: 'clinical-forms-save-reopen-playwright-checks.js', variable: 'CLINICAL_FORMS_ONLY', label: 'ClinicalFormsOnly',
-    good: ['', 'vt', 'mhc.problems,mh14.problems'], run: 'workflow({})' },
+    good: ['', 'vt', 'mh1.problems,mh14.problems'], run: 'workflow({})' },
   { script: 'clinical-forms-save-reopen-playwright-checks.js', variable: 'CLINICAL_FORMS_EXCEPT', label: 'ClinicalFormsExcept',
-    good: ['', 'vt', 'mhc.reopen,mhc.print'], run: 'workflow({})' },
+    good: ['', 'vt', 'mh1.reopen,mmse.save'], run: 'workflow({})' },
   // get-reject-consult-config selects its (action, concern) pairs the same way.
   { script: 'get-reject-consult-config-playwright-checks.js', variable: 'CONSULT_CONFIG_ONLY', label: 'ConsultConfigOnly',
     good: ['', 'addservice', 'enablerequest.get,updateservice.restricted'], run: 'workflow({})' },

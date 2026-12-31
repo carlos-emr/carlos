@@ -104,6 +104,20 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("formId", "0");
     }
 
+    @Test
+    void shouldExplainTheRetiredWriter_afterAnUpgrade() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        request.setParameter("form_class", "MentalHealth");
+        when(removedForms.explainUnsaved(request, response, "MentalHealth", true)).thenReturn(true);
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+        verify(security).isAllowedAccessToPatientRecord(any(), eq(1373));
+        verify(removedForms).explainUnsaved(request, response, "MentalHealth", true);
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
     @AfterEach
     void tearDown() {
         if (factories != null) factories.close();
@@ -187,7 +201,7 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
                 .thenThrow(new StaleFormRevisionException());
         if ("unsent".equals(scenario)) {
-            when(removedForms.explainUnsaved(request, response, "Rourke2017"))
+            when(removedForms.explainUnsaved(request, response, "Rourke2017", false))
                     .thenThrow(new IOException("Unable to show the explanation"));
         } else if ("unavailable".equals(scenario)) {
             springUtilsMock.when(() -> SpringUtils.getBean(RemovedForms.class)).thenReturn(null);
@@ -205,12 +219,12 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         request.setParameter("submit", "save");
         when(record.saveFormRecord(any(LoggedInInfo.class), any(Properties.class)))
                 .thenThrow(new StaleFormRevisionException());
-        when(removedForms.explainUnsaved(request, response, "Rourke2017")).thenReturn(true);
+        when(removedForms.explainUnsaved(request, response, "Rourke2017", false)).thenReturn(true);
 
         assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
 
         assertThat(response.getStatus()).as("the explanation, not an error page").isEqualTo(200);
-        verify(removedForms).explainUnsaved(request, response, "Rourke2017");
+        verify(removedForms).explainUnsaved(request, response, "Rourke2017", false);
         logActionMock.verifyNoInteractions();
     }
 

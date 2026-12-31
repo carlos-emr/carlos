@@ -40,11 +40,11 @@ class LicensedFormContentPolicyUnitTest {
     private static final Path DIGESTS = Path.of("src/test/resources/policy/form-package-content.sha256");
     /** What a build, a release or a reader of this repository receives. */
     private static final List<Path> SHIPPED = List.of(Path.of("src/main"), Path.of("release"), Path.of("docs"));
+    private static final Path LEGACY = Path.of("src/main/resources/oscar/form");
     private static final List<Path> FORM_FOLDERS = List.of(
             Path.of("src/main/webapp/form"),
             Path.of("src/main/webapp/WEB-INF/jsp/form"),
-            Path.of("src/main/resources/oscar/form"),
-            Path.of("release"));
+            LEGACY, Path.of("release"));
 
     @Test
     @DisplayName("should hold none of the files that moved to a form package, under any name")
@@ -79,9 +79,9 @@ class LicensedFormContentPolicyUnitTest {
     }
 
     @Test
-    void shouldKeepLegacyPrintLayoutsOutOfFormResources() throws IOException {
-        Path layouts = Path.of("src/main/resources/oscar/form/prop");
-        assertThat(files(FORM_FOLDERS)).noneMatch(file -> file.startsWith(layouts));
+    void shouldKeepLegacyPrintLayoutsAndAnswerListsOutOfFormResources() {
+        assertThat(LEGACY.resolve("prop")).doesNotExist();
+        assertThat(LEGACY.resolve("dataFiles")).doesNotExist();
     }
 
     private static Map<String, String> movedFiles() throws IOException {
@@ -98,6 +98,7 @@ class LicensedFormContentPolicyUnitTest {
     private static List<Path> files(List<Path> roots) throws IOException {
         List<Path> found = new ArrayList<>();
         for (Path root : roots) {
+            if (LEGACY.equals(root) && Files.notExists(root)) continue;
             try (Stream<Path> walk = Files.walk(root)) {
                 walk.filter(Files::isRegularFile).forEach(found::add);
             }

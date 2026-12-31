@@ -75,7 +75,6 @@ class FormViewVersionValidatorUnitTest {
     @CsvSource({
             "formadfv2, AdfV2",
             "formannualfemale, Annual",
-            "formmhreferral, MentalHealth",
             "formDischargeSummaryPrint, DischargeSummary",
             "formchf, chf"
     })

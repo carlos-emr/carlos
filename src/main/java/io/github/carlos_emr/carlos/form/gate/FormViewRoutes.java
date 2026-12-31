@@ -50,6 +50,10 @@ public final class FormViewRoutes {
             "form/RHPrevention",
             "form/AddRHWorkFlow",
             "form/BCAR2020");
+    // Historical links still get an explanation, but these pages cannot be offered as built-in readers or writers.
+    private static final Set<String> RETIRED_VIEWS = Set.of(
+            "formmentalhealth", "formmhreferral", "formmhassessment", "formmhoutcome",
+            "formmhreferralprint", "formmhassessmentprint", "formmhoutcomeprint");
     private static final Set<String> ALLOWED_WILDCARD_FORM_VIEWS =
             Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList(
                     "addRhInjection",
@@ -128,16 +132,9 @@ public final class FormViewRoutes {
                     "formlatelifeFDIfunction",
                     "formlatelifefunctionvisualAid1",
                     "formlatelifefunctionvisualAid2",
-                    "formmentalhealth",
                     "formMentalHealthForm1",
                     "formMentalHealthForm14",
                     "formMentalHealthForm42",
-                    "formmhassessment",
-                    "formmhassessmentprint",
-                    "formmhoutcome",
-                    "formmhoutcomeprint",
-                    "formmhreferral",
-                    "formmhreferralprint",
                     "formmmse",
                     "formpalliativecare",
                     "formperimenopausal",
@@ -228,8 +225,9 @@ public final class FormViewRoutes {
      * replaced it. Such an address gets an explanation instead of "not found".
      */
     public static boolean isOriginalView(String actionName) {
-        return actionName != null && actionName.startsWith(FORM_ACTION_PREFIX)
-                && ALLOWED_WILDCARD_FORM_VIEWS.contains(actionName.substring(FORM_ACTION_PREFIX.length()));
+        if (actionName == null || !actionName.startsWith(FORM_ACTION_PREFIX)) return false;
+        String view = actionName.substring(FORM_ACTION_PREFIX.length());
+        return ALLOWED_WILDCARD_FORM_VIEWS.contains(view) || RETIRED_VIEWS.contains(view);
     }
 
     /**
@@ -295,7 +293,7 @@ public final class FormViewRoutes {
      * WEB-INF target.
      */
     public static String resolveInternalViewFromFormLink(String formLink) {
-        if (ALLOWED_WILDCARD_FORM_VIEWS.contains(formLink)) {
+        if (formLink != null && (ALLOWED_WILDCARD_FORM_VIEWS.contains(formLink) || RETIRED_VIEWS.contains(formLink))) {
             formLink += ".jsp";
         }
         if (formLink == null || !SAFE_FORM_LINK_PATTERN.matcher(formLink).matches()) {

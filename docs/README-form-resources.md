@@ -38,30 +38,17 @@ itself. `LicensedFormContentPolicyUnitTest` fails when one is added here.
 The former `/prop/` directory has been retired. Native form packages include the page layouts, backgrounds
 and chart definitions needed for [printing](#printing).
 
-### `/dataFiles/` - Mental Health Form Data
-Mental health forms load dropdown options and standardized responses from
-`src/main/resources/oscar/form/dataFiles/`. Put one option per line without
-a heading, numbering or blank lines. Preserve the order of existing options.
-`EctFileUtil.loadData` reads only the first 50 lines of each file.
+### Mental Health referral, assessment and outcome
 
-#### `/mhAssessment/` - Assessment Form Data
-- `MedPhyIssues.txt` - Medical/physical issues checklist
-- `PsychiatricSymptoms.txt` - Psychiatric symptom options
-- `PsychosocialIssues.txt` - Psychosocial concern categories
-- `TreatmentPlan.txt` - Treatment planning options
+Install and approve the `mental-health` package before upgrading a clinic that uses these pages.
+It supplies the 13 numbered lists and the three reports. Each of the three answers per list
+stores a one-based code. Preserve its meaning, including the two distinct psychosocial codes
+30 and 31. Keep every writing release for reprints. See [installed generations](native-forms/spec/runtime.md#installed-generation).
 
-#### `/mhOutcome/` - Outcome Form Data
-- `Disposition.txt` - Patient disposition options
-- `PatientNotSeen.txt` - Reasons for missed appointments
-- `ProblemsEncountered.txt` - Treatment barriers/issues
-- `ServicesProvided.txt` - Service delivery options
-
-#### `/mhReferral/` - Referral Form Data
-- `AdviceRegardingManagement.txt` - Management recommendations
-- `InterventionsRequested.txt` - Requested intervention types
-- `MedPhyIssues.txt` - Medical issues for referral
-- `PsychiatricSymptoms.txt` - Psychiatric symptoms for referral
-- `PsychosocialIssues.txt` - Psychosocial factors for referral
+The old dispatcher, stage and print links use the package. Without a usable package, records
+stay listed and the old writer cannot save. Restore the approved generation and its historical
+releases. Putting text files back in the application cannot restore access. The separate
+Mental Health Act Forms 1, 14 and 42 are unchanged. See the [F40 rehearsal](native-forms/evidence/mental-health-7955.md).
 
 ## How It Works
 

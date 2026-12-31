@@ -51,7 +51,7 @@ export function openForm(data, main) {
     if (data.view === 'print') {
         const triggerPrint = () => {
             Promise.resolve(document.fonts?.ready)
-                .then(() => commands.start(null, () => commands.printScreen()))
+                .then(() => commands.start(null, () => commands.printAddress(new URL(location.href).searchParams.get('page'))))
                 .catch(error => session.fail(error));
         };
         if (document.readyState === 'complete') triggerPrint();
