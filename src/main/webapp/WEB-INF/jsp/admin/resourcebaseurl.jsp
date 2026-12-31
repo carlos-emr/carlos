@@ -234,6 +234,7 @@
 <script src="<%=request.getContextPath() %>/library/jquery/jquery-compat.js"></script>
 <script src="<%=request.getContextPath() %>/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
 <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
+<carlos:script src="/js/carlosPage.js"/>
 <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
 
 <script>
@@ -247,11 +248,11 @@
         hideModeSwitch: true,
         toolbarItems: [['bold', 'italic', 'strike'], ['ul', 'ol'], ['link']],
         customHTMLSanitizer: function(html) {
-            return DOMPurify.sanitize(html);
+            return carlosPage.clean(html);
         }
     });
 
-    <%-- Load existing HTML content into the editor (OWASP-encoded for JS context, DOMPurify-sanitized by editor) --%>
+    <%-- Load existing HTML content into the editor (OWASP-encoded for JS context, cleaned by the editor) --%>
     <% if (resource_helpHtml_value != null && !resource_helpHtml_value.isEmpty()) { %>
     editor.setHTML('<carlos:encode value='<%= resource_helpHtml_value %>' context="javaScriptBlock"/>');
     <% } %>

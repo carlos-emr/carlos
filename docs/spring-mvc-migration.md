@@ -166,6 +166,8 @@ refer to the 1,284 of the old version.
 | Dnew-on-billing-11 | In Ontario billing a referral doctor whose name has `&`, `#` or `+` could not be found from the billing page and from the consultation form. A new specialty was missing in the suggestions until the next restart | Both are found |
 | Dnew-on-billing-12 | In the report of rejected claims the picture of a record had plus signs and codes such as `%20` instead of its text | It shows the record |
 | Dnew-on-billing-13 | A remittance advice whose file name has `%` or `+` could not be imported from the list of Ministry files | It is imported |
+| Dnew-page-1 | The window that forwards a lab or a document did not open when one of the favourites named a provider whose record is gone | It opens without this favourite |
+| Dnew-page-5 | A message could show fields, buttons and style sheets that its writer had put into it | It shows only text, lists, tables, links and pictures |
 
 ### Administrators and packagers
 

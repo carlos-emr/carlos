@@ -48,7 +48,7 @@ for (const [page, mount] of [
         getElementById: id => ({ id }),
         querySelector: selector => ({ id: selector.slice(1) }),
       },
-      DOMPurify: { sanitize: html => { sanitized.push(html); return 'sanitized HTML'; } },
+      carlosPage: { clean: html => { sanitized.push(html); return 'sanitized HTML'; } },
     });
     assert.equal(options.length, 1);
     assert.equal(options[0].usageStatistics, false, 'Usage beacons must be explicitly disabled');

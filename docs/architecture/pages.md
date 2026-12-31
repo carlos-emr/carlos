@@ -203,6 +203,18 @@ protects nothing. The handler behind the button checks its right itself.
 A part that several pages include is finished once, before the pages. Its new form must also work in pages that are not
 finished yet.
 
+### HTML
+
+| Who has made it | What to do |
+| --- | --- |
+| Java, for example `WebUtils.popErrorAndInfoMessagesAsHtml(session)` or a method that returns a table as a text | The Java gives the data to the page model, and the page draws them. A list of messages is `<carlos:messages value="${page.errors}" cssClass="…"/>`. There is no list of methods whose HTML is trusted |
+| A page of CARLOS, asked for by a script | `carlosPage.insert(element, html)` or [`load`](#parts-that-are-loaded-later) |
+| People, for example a message with markup | `element.innerHTML = carlosPage.clean(html)`. The page links `/library/dompurify/purify.min.js` |
+
+`clean` takes out scripts and everything with which the writer could work the page: `data-on-…`, `data-start` and other `data-`
+attributes, fields, buttons, style sheets. Do not call DOMPurify yourself. It keeps `data-` attributes unless it is told
+otherwise. If your own script needs one of them, name it: `carlosPage.clean(html, ['data-step'])`.
+
 ## Scripts
 
 ### Link them
@@ -228,8 +240,7 @@ the tag when you finish the page.
 - The file is a function that is called at once, with `'use strict'`, as in the example. It adds no names to `window`,
   except [those that others call](#names-that-others-call).
 - Link it in the head with `defer`. It runs when the whole page has been read, in the order of the links.
-- Text goes into the page with `textContent`, elements with `createElement`. HTML that CARLOS has drawn goes in with
-  `carlosPage.insert`.
+- Text goes into the page with `textContent`, elements with `createElement`. For HTML there are [two functions](#html).
 - Not allowed: `eval`, `new Function`, `setTimeout('text')`, HTML with `on…` attributes. A `document.write` into the page
   itself would now replace the whole page: have the server draw it.
 - A text for the user comes from the page, not from the script.

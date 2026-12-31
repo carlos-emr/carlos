@@ -51,7 +51,7 @@
     - Requires write permissions on "_msg" object
     - Session validation through msgSessionBean
     - OWASP encoding for XSS prevention
-    - DOMPurify sanitizes editor content to prevent XSS
+    - The editor content goes through carlosPage.clean() to prevent XSS
 
     Dependencies:
     - MsgSessionBean: Maintains message session state
@@ -264,6 +264,7 @@
 
     <!-- js -->
     <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
+    <carlos:script src="/js/carlosPage.js"/>
     <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
     <script src="<%= request.getContextPath() %>/messenger/messenger-common.js"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/messengerMarkdown.js"></script>
@@ -730,7 +731,7 @@ function validateFields() {
             height: '500px',
             language: '<fmt:message key="global.language.code" />',
             customHTMLSanitizer: function(html) {
-                return DOMPurify.sanitize(html);
+                return carlosPage.clean(html);
             }
         });
     } catch (e) {

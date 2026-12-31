@@ -53,7 +53,7 @@ async function checkPatients() {
             <button id="zero" onclick="dropAcknowledgedInboxhubItem('12', 'DOC', 0)">No change</button>
             <button id="positive" onclick="dropAcknowledgedInboxhubItem('12', 'DOC', 1)">Committed</button>`);
         for (const asset of ['library/jquery/jquery-3.7.1.min.js', 'library/dompurify/purify.min.js',
-            'library/bootstrap/5.3.8/js/bootstrap.bundle.min.js', 'js/inboxhubPatients.js']) {
+            'library/bootstrap/5.3.8/js/bootstrap.bundle.min.js', 'js/carlosPage.js', 'js/inboxhubPatients.js']) {
             await page.addScriptTag({path: path.join(web, asset)});
         }
         await page.addScriptTag({content: `

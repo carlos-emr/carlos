@@ -49,7 +49,7 @@
   Security:
   - Requires "_msg" object with read ("r") permissions
   - Validates user access to specific messages
-  - DOMPurify sanitizes rendered HTML to prevent XSS
+  - The rendered HTML goes through carlosPage.clean() to prevent XSS
 
   Request parameters:
   - messageID: Unique identifier of message to view
@@ -136,6 +136,7 @@
     <!-- js -->
     <script src="<%=request.getContextPath() %>/js/global.js"></script>
     <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
+    <carlos:script src="/js/carlosPage.js"/>
     <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
     <script src="<%=request.getContextPath() %>/messenger/messenger-common.js"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
@@ -715,7 +716,7 @@ function fmtOscarMsg() {
 
 <script>
     // Initialize Toast UI Editor in read-only viewer mode to render the message
-    // body as markdown. DOMPurify sanitizes the rendered HTML to prevent XSS.
+    // body as markdown. carlosPage.clean() takes out of the rendered HTML what could run or work this page.
     // Falls back to showing the plain textarea if the editor library fails to load.
     var content=document.getElementById("msgBody").value;
     content = content.replace(/\r\n/g, "\n");
@@ -730,7 +731,7 @@ function fmtOscarMsg() {
             initialValue: content,
             height: '500px',
             customHTMLSanitizer: function(html) {
-                return DOMPurify.sanitize(html);
+                return carlosPage.clean(html);
             }
         });
         // Print the text the viewer shows, not the stored Markdown: the compose page escapes

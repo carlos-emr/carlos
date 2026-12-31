@@ -28,6 +28,11 @@
     /** Where the server sends every request when the session has ended. Before it there is only the path of the application. */
     const SIGNED_OUT = /^(\/[^/]+)?\/(logoutPage|index|login)$/;
 
+    /** The editor of the messages finds the elements of its own preview by these. */
+    const EDITOR_DATA = ['data-nodeid', 'data-task', 'data-task-checked', 'data-language', 'data-backticks'];
+    /** Fields and buttons belong to the form around them, a label presses its button, and a style is for the whole page. */
+    const CONTROLS = ['form', 'input', 'button', 'select', 'textarea', 'label', 'style'];
+
     /** Scripts with defer run before this is true. After it every name of the page is known. */
     let isRead = document.readyState === 'complete'
         || performance.getEntriesByType('navigation')[0]?.domContentLoadedEventStart > 0;
@@ -231,6 +236,20 @@
     }
 
     /**
+     * Makes HTML that people have written safe to show, for example a message. The page links DOMPurify before.
+     *
+     * The writer must not work the page. So no data- attribute and no control stays, except for the names that the
+     * caller gives because its script needs them: carlosPage.clean(html, ['button', 'data-step']).
+     */
+    function clean(html, kept = []) {
+        const names = [...EDITOR_DATA, ...kept];
+        return window.DOMPurify.sanitize(html, {
+            ALLOW_DATA_ATTR: false, ADD_ATTR: names, ADD_URI_SAFE_ATTR: names,
+            FORBID_TAGS: CONTROLS.filter((name) => !kept.includes(name))
+        });
+    }
+
+    /**
      * The window that opened this one, for a page in a frame the page around it. Null if there is none, it is closed or it
      * shows another site by now.
      */
@@ -290,5 +309,5 @@
         });
     }
 
-    window.carlosPage = Object.freeze({on, start, begin, insert, load, send, get, opener, tell});
+    window.carlosPage = Object.freeze({on, start, begin, insert, load, send, get, clean, opener, tell});
 }());

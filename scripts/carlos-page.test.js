@@ -420,6 +420,56 @@ test('the example in the standard does what the user expects', async () => {
   assert.deepEqual(posted.map(({token, body}) => [token, body]), [...Array(3).fill(['T-1', 'review=17']), ['T-1', 'review=18']]);
 });
 
+test('HTML that people have written loses what a page would obey', async () => {
+  answers.set('/purify.js', webapp('library/dompurify/purify.min.js'));
+  answers.set('/page', html('<div id="here"></div>', '<script defer src="/purify.js"></script>'));
+  await page.goto(base + '/page');
+  const clean = (written, kept) => page.evaluate(([one, two]) => carlosPage.clean(one, two), [written, kept]);
+  const written = `<p id="p" class="c" title="t" data-on-click="lab.delete" data-start="focus" data-address="/other" data-node="7" onclick="f()">text
+    <b style="color: red">bold</b><a href="javascript:f()">a</a><a href="/x">x</a></p><script>f()</script>`;
+  assert.equal(await clean(written), `<p id="p" class="c" title="t">text
+    <b style="color: red">bold</b><a>a</a><a href="/x">x</a></p>`);
+  assert.match(await clean(written, ['data-node']), /^<p id="p" class="c" title="t" data-node="7">text/);
+  const controls = `<form action="/delete" method="post"><label for="delete">text</label><button name="delete" value="7">more</button>
+    <input type="hidden" name="messageNo" value="8"><select name="s"><option>one</option></select><textarea name="t">two</textarea></form><style>p { display: none }</style>`;
+  assert.equal((await clean('<p>first</p>' + controls)).replace(/\s+/g, ' '), '<p>first</p>textmore <option>one</option>two');
+  assert.match(await clean(controls, ['button']), /^text<button name="delete" value="7">more<\/button>/);
+});
+
+test('the editor of messages works with clean HTML', async () => {
+  answers.set('/purify.js', webapp('library/dompurify/purify.min.js'));
+  answers.set('/editor.js', webapp('library/toastui/toastui-editor-all.min.js'));
+  answers.set('/page', html('<div id="here"></div>', '<script defer src="/purify.js"></script><script defer src="/editor.js"></script>'));
+  await page.goto(base + '/page');
+  const shown = (sanitizer) => page.evaluate(async (name) => {
+    const text = '# One\n\ntext\n\n* [x] done\n* [ ] open\n\n| a | b |\n| - | - |\n| c | d |\n\n```js\ncode\n```\n\n<b data-on-click="lab.delete">b</b>';
+    const contents = (element) => element.querySelector('.toastui-editor-contents').innerHTML.replace(/data-nodeid="\d+"/g, 'data-nodeid');
+    const make = (options) => {
+      const element = document.createElement('div');
+      document.body.append(element);
+      const editor = toastui.Editor.factory({el: element, usageStatistics: false, ...options,
+        customHTMLSanitizer: name === 'clean' ? (html) => carlosPage.clean(html) : (html) => DOMPurify.sanitize(html)});
+      return {element, editor};
+    };
+    const read = make({viewer: true, initialValue: text});
+    const written = make({initialEditType: 'wysiwyg'});
+    written.editor.setHTML('<p>text <strong>bold</strong></p><ul><li>one</li></ul><table><thead><tr><th>a</th></tr></thead><tbody><tr><td>c</td></tr></tbody></table>');
+    const marked = make({initialEditType: 'markdown', previewStyle: 'vertical'});
+    marked.editor.setMarkdown(text);
+    // A change of one line replaces only that part of the preview, which the editor finds by an attribute.
+    marked.editor.setSelection([3, 1], [3, 5]);
+    marked.editor.replaceSelection('other');
+    await new Promise((done) => { setTimeout(done, 300); });
+    return {read: contents(read.element), written: written.editor.getHTML(), marked: contents(marked.element.querySelector('.toastui-editor-md-preview'))};
+  }, sanitizer);
+  const before = await shown('as before');
+  assert.match(before.read, /<h1[^>]*>One<\/h1>[^]*<p[^>]*>text<\/p>[^]*<td[^>]*>c<\/td>/);
+  assert.match(before.written, /<strong>bold<\/strong>[^]*<th>/);
+  assert.match(before.marked, /<p data-nodeid[^>]*>other<\/p>/);
+  const without = (text) => text.replace(' data-on-click="lab.delete"', '');
+  assert.deepEqual(await shown('clean'), {read: without(before.read), written: before.written, marked: without(before.marked)});
+});
+
 test('a window opened by a link tells the page behind it and closes', async () => {
   answers.set('/child', html('<button id="done" data-on-click="child.done">x</button>', '<script defer src="/child.js"></script>'));
   answers.set('/child.js', `carlosPage.on('click', {'child.done': () => {
