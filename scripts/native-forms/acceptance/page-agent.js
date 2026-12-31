@@ -186,13 +186,13 @@ function installAgent(saveWording) {
         return Boolean(control);
     };
 
-    const buttons = () => [...document.querySelectorAll('input[type=submit],input[type=button],input[type=image],button,a[onclick],a[href^="javascript"]')];
+    const buttons = () => [...document.querySelectorAll('input[type=submit],input[type=button],input[type=image],button,a[onclick],a[data-on-click],a[href^="javascript"]')];
     const wording = el => tidy(el.tagName === 'INPUT' ? el.value : el.textContent) || tidy(el.title || el.alt);
     own.buttons = (pattern, disabled = false) => {
         // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- pattern comes from repository-owned acceptance harness callers
         const matches = new RegExp(pattern, 'i'), seen = new Set(), found = [];
         buttons().forEach((el, index) => {
-            const text = wording(el), does = el.getAttribute('onclick') || el.getAttribute('href') || text;
+            const text = wording(el), does = el.getAttribute('onclick') || el.dataset.onClick || el.getAttribute('href') || text;
             if (matches.test(text) && shown(el) && Boolean(el.disabled) === disabled && !seen.has(does)) { seen.add(does); found.push({index, text, does: does.slice(0, 200)}); }
         });
         return found;

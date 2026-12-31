@@ -18,6 +18,8 @@ import io.github.carlos_emr.carlos.app.mvc.PagePath;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
+import io.github.carlos_emr.carlos.form.web.FormPageViewModelAssembler;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 import java.io.IOException;
@@ -47,12 +49,14 @@ public class ViewFormController extends PageSupport {
     private final SecurityInfoManager securityInfoManager;
     private final FormViewVersionValidator versions;
     private final RemovedForms removedForms;
+    private final FormPageViewModelAssembler pages;
 
     public ViewFormController(SecurityInfoManager securityInfoManager, FormViewVersionValidator versions,
-            RemovedForms removedForms) {
+            RemovedForms removedForms, FormPageViewModelAssembler pages) {
         this.securityInfoManager = securityInfoManager;
         this.versions = versions;
         this.removedForms = removedForms;
+        this.pages = pages;
     }
 
     @GetOrPostMapping("/form/*")
@@ -104,6 +108,9 @@ public class ViewFormController extends PageSupport {
         String formId = request.getParameter("formId");
         if ((formId == null || formId.isBlank() || "0".equals(formId.trim())) && uninstalled(request, response, actionName)) return NONE;
 
+        int patient = ConversionUtils.fromIntString(PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo));
+        pages.assemble(loggedInInfo, view, patient, formId, "1".equals(request.getParameter("view")))
+                .ifPresent(page -> request.setAttribute("page", page));
         dispatch(request, response, internalView);
         return NONE;
     }

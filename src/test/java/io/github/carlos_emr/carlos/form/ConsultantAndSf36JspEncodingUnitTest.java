@@ -50,10 +50,10 @@ class ConsultantAndSf36JspEncodingUnitTest {
     private static final String TAGLIB = "<%@ taglib uri=\"carlos\" prefix=\"carlos\" %>";
 
     /** A stored form value written into the page. */
-    private static final Pattern STORED_VALUE = Pattern.compile("<%=\\s*props\\.getProperty\\(");
+    private static final Pattern STORED_VALUE = Pattern.compile("<%=\\s*props\\.getProperty\\(|page\\.values\\b");
     /** A stored form value written through the CARLOS encoder; group 1 is the context. */
     private static final Pattern ENCODED_VALUE =
-            Pattern.compile("<carlos:encode value='<%= props\\.getProperty\\([^']*\\) %>' context=\"(\\w+)\"/>");
+            Pattern.compile("<carlos:encode value=(?:'<%= props\\.getProperty\\([^']*\\) %>'|\"\\$\\{page\\.values\\.[^\"}]+}\") context=\"(\\w+)\"/>");
     /**
      * SF-36 checkbox state. Each of these names is a TINYINT(1) column, so the record supplies a
      * number or "checked='checked'", never typed text. Comment ("...Cmt") fields never qualify.

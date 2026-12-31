@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form;
 
+import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -43,6 +44,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 class NativeQuestionnaireJspRegressionUnitTest {
     private static final Path FORMS = Path.of("src/main/webapp/WEB-INF/jsp/form");
     private static final Pattern CHOICES = Pattern.compile("var choiceFormat = new Array\\(([^)]+)\\)");
+    /** The same on a page that uses js/form/questionnaire.js: first and last box of each question. */
+    private static final Pattern PARTS = Pattern.compile("data-parts='([^']+)'");
+    private static final Pattern ANSWERS = Pattern.compile("\\[(\\d+), (\\d+)]");
 
     private static String page(String stem) throws IOException {
         return Files.readString(FORMS.resolve(stem + ".jsp"));
@@ -52,12 +56,15 @@ class NativeQuestionnaireJspRegressionUnitTest {
     private static List<Element> controls(String jsp) {
         String body = jsp.substring(jsp.indexOf("<body"))
                 .replaceAll("(?s)<%.*?%>", "")
-                .replaceAll("(?s)<(?:fmt:message|carlos:encode)\\s++.*?/>", "");
+                .replaceAll("(?s)<(?:fmt:message|carlos:encode)\\s++.*?/>", "")
+                .replaceAll("\\$\\{[^}]*}", "");
         return Jsoup.parse(body).select("form input, form textarea, form select, form button");
     }
 
     private static List<List<String>> groups(String jsp) {
-        var matcher = CHOICES.matcher(jsp);
+        var parts = PARTS.matcher(jsp);
+        var matcher = CHOICES.matcher(parts.find() ? ANSWERS.matcher(parts.group(1)).results()
+                .map(answer -> answer.group(1) + "," + answer.group(2)).collect(joining(",", "var choiceFormat = new Array(", ")")) : jsp);
         assertThat(matcher.find()).isTrue();
         int[] pairs = Arrays.stream(matcher.group(1).split(",")).map(String::strip).mapToInt(Integer::parseInt).toArray();
         assertThat(pairs.length % 2).isZero();
@@ -76,7 +83,7 @@ class NativeQuestionnaireJspRegressionUnitTest {
     void shouldPostTheDisplayedSfAnswer_andKeepCommentOutsideTheGroup(String stem) throws IOException {
         String jsp = page(stem);
         assertThat(jsp).doesNotContain("Q3jesLot")
-                .containsPattern("name=\"Q3jYesLot\"\\s*<%= props.getProperty\\(\"Q3jYesLot\"");
+                .containsPattern("name=\"Q3jYesLot\"\\s*(?:<%= props.getProperty\\(\"|\\$\\{page.checked\\(')Q3jYesLot[\"']");
         var groups = groups(jsp);
         assertThat(groups).hasSize(37);
         assertThat(groups.get(15)).startsWith("Q4dAll").endsWith("Q4dNone").doesNotContain("Q4dCmt");
