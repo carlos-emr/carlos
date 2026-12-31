@@ -79,3 +79,5 @@ oscarReport/oscarMeasurements/Initialize(?:PatientsMetGuideline|PatientsInAbnorm
 report/DemographicReport	*	*	. && ^new 404 	demographic-26	each button has an address of its own
 report/(?:CreateDemographicSet|DeleteDemographicReport)	*	*	. && ^status \d+->(?:302|400)$	demographic-26	the report opens at its own address afterwards
 oscarReport/View(?:ReportDemographicReport|ManageDemographicQueryFavourites)	*	body	.	demographic-26	forms with an address for each button
+# demographic-29, the favourites of Query by Example: the list follows a saved or deleted favourite
+/oscarReport/RptByExamplesFavorite$	*	*|body	. && ^status \d+->(?:400|302)$	demographic-29	one address for each operation; the list follows as an answer of its own

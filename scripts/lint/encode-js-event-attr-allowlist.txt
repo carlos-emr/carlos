@@ -18,8 +18,6 @@ src/main/webapp/WEB-INF/jsp/demographic/edit-form-clinical.jsp
 src/main/webapp/WEB-INF/jsp/eform/efmformmanager.jsp
 src/main/webapp/WEB-INF/jsp/encounter/decisionSupport/guidelineDetail.jsp
 src/main/webapp/WEB-INF/jsp/messenger/ViewAttachment.jsp
-src/main/webapp/WEB-INF/jsp/oscarReport/RptByExamplesAllFavorites.jsp
-src/main/webapp/WEB-INF/jsp/oscarReport/RptViewAllQueryByExamples.jsp
 src/main/webapp/WEB-INF/jsp/oscarResearch/oscarDxResearch/dxResearch.jsp
 src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminday.jsp
 src/main/webapp/WEB-INF/jsp/provider/providerdisplaymygroup.jsp

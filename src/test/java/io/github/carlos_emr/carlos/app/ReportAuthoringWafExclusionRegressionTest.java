@@ -71,7 +71,7 @@ class ReportAuthoringWafExclusionRegressionTest {
         return Stream.of(
                 Arguments.of("1400", "/carlos/oscarReport/RptByExample",
                         List.of("attack-sqli;sql"), 1),
-                Arguments.of("1401", "/carlos/oscarReport/RptByExamplesFavorite",
+                Arguments.of("1401", "/carlos/oscarReport/RptByExamplesFavorite(?:Edit)?",
                         List.of("attack-sqli;query", "attack-sqli;newQuery"), 1),
                 Arguments.of("1402", "/carlos/oscarReport/reportByTemplate/(?:addTemplate|updateTemplate)",
                         List.of("attack-sqli;xmltext", "attack-xss;xmltext"), 1));
@@ -110,9 +110,7 @@ class ReportAuthoringWafExclusionRegressionTest {
         // Deleting a template, uploading a file and running a report do not read xmltext, so the exemption must not
         // reach them, and neither must an address that only begins or ends like one of the two.
         String rule = readRule("1402");
-        Matcher route = Pattern.compile("REQUEST_URI \"@rx ([^\"]+)\"").matcher(rule);
-        assertThat(route.find()).isTrue();
-        Pattern addresses = Pattern.compile(route.group(1));
+        Pattern addresses = addresses(rule);
         String templates = "/carlos/oscarReport/reportByTemplate/";
 
         assertThat(List.of("addTemplate", "updateTemplate", "addTemplate?x=1", "updateTemplate;x=1"))
@@ -121,6 +119,27 @@ class ReportAuthoringWafExclusionRegressionTest {
                 "ViewAddEditTemplate", "addTemplates", "updateTemplate/x", "xaddTemplate"))
                 .allSatisfy(address -> assertThat(addresses.matcher(templates + address).find()).isFalse());
         assertThat(rule).doesNotContain("ARGS:action");
+    }
+
+    @Test
+    @DisplayName("the favourites rule should name only the two addresses that read a query")
+    void shouldNameEditorAndSave_forFavouritesRule() throws IOException {
+        // Deleting a favourite sends its number only.
+        Pattern addresses = addresses(readRule("1401"));
+        String reports = "/carlos/oscarReport/";
+
+        assertThat(List.of("RptByExamplesFavorite", "RptByExamplesFavoriteEdit", "RptByExamplesFavorite?x=1",
+                "RptByExamplesFavoriteEdit;x=1"))
+                .allSatisfy(address -> assertThat(addresses.matcher(reports + address).find()).isTrue());
+        assertThat(List.of("RptByExamplesFavoriteDelete", "RptByExamplesFavorites", "RptByExamplesFavoriteEdit/x",
+                "RptByExamplesAllFavorites", "RptViewAllQueryByExamples"))
+                .allSatisfy(address -> assertThat(addresses.matcher(reports + address).find()).isFalse());
+    }
+
+    private static Pattern addresses(String rule) {
+        Matcher route = Pattern.compile("REQUEST_URI \"@rx ([^\"]+)\"").matcher(rule);
+        assertThat(route.find()).isTrue();
+        return Pattern.compile(route.group(1));
     }
 
     @Test

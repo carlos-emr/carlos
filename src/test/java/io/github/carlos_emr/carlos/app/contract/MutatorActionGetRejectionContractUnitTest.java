@@ -656,7 +656,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_report",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController",
+                        "io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleFavouriteController#edit",
+                        "_admin",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleFavouriteController#save",
+                        "_admin",
+                        "r"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.QueryByExampleFavouriteController#delete",
                         "_admin",
                         "r"),
                 // --- signature ---
