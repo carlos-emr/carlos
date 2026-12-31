@@ -137,7 +137,7 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
     private ProviderSiteDao failingSites() {
         ProviderSiteDao failing = mock(ProviderSiteDao.class, AdditionalAnswers.delegatesTo(sites));
         doThrow(new IllegalStateException("FAKE failure")).when(failing)
-                .persist(argThat((ProviderSite row) -> row != null && row.getId().getSiteId().equals(clinicSites.get(1))));
+                .persist(argThat((ProviderSite row) -> row != null && row.getId().getSiteId() == clinicSites.get(1)));
         return failing;
     }
 
