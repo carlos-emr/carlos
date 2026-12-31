@@ -103,6 +103,17 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `OneIdAdminSettingsControllerUnitTest`, `OneIdAdminRecoveryControllerUnitTest`, `OneIdAdminUaoControllerUnitTest`.
 - integration-26 Settings without a stored draft. Before: a draft text of spaces was the page for unexpected errors. Now: the default draft, as with no text. Test: `OneIdAdminSettingsControllerUnitTest`.
 
+## Sign-in, account and link with ONE ID
+
+- integration-28 Cancel on the page that confirms a link. Before: Confirm and Cancel were one address with `decision`. Now: Cancel posts to `/oneId/linkCancel`, Confirm to `/oneId/linkConfirm`; a request that still sends `decision` is 400.
+  Tests: `OneIdLinkControllerUnitTest`, `OneIdSupervisedLinkJspIntegrationTest`.
+- integration-29 Choosing an organisation for a connection that waits for it. Before: the choice and its audit record were one transaction and putting the connection into use another, so a fault in between left a connection that had an
+  organisation and was not in use. Now: both or neither. Where the connection ended in between, the answer is the status page with "UAO_NOT_AUTHORIZED" (before: "CONCURRENT_GRANT_TRANSITION"). Tests: `OneIdAuditTransactionIntegrationTest`,
+  `OneIdUaoSelectControllerUnitTest`.
+- integration-30 Requests made by hand. Outside Ontario the two log pages of the administration, the account page, connect, disconnect, unlink and the addresses of the link are 404 for everybody (before: 403 without the right). A link to the
+  choice of an organisation or to the local proof that carries values of the form shows the page and changes nothing (before: 405). Tests: `OneIdAccountControllerUnitTest`, `OneIdAdminAuditLogUnitTest`, `OneIdUaoSelectControllerUnitTest`,
+  `OneIdDirectChallengeControllerUnitTest`.
+
 ## eReferral and eConsult
 
 - integration-31 Decision about a correction that waits beside the referral. Before: "use the correction" and "keep the values" were `/ereferral/reconcileCorrection` with `decision`. Now: they post to `/ereferral/decideOnCorrection`; the old

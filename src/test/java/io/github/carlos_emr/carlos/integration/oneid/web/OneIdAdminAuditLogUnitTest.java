@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -65,7 +64,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
 @Tag("unit")
 @Tag("oneid")
 @DisplayName("ONE ID security audit: accounts, pages and the account filter")
-class OneIdAdminAuditControllerUnitTest {
+class OneIdAdminAuditLogUnitTest {
 
     private static final int CLINICIAN = 4201;
     private static final int DELETED = 4203;
@@ -150,10 +149,12 @@ class OneIdAdminAuditControllerUnitTest {
         try {
             page.grantOnly("_admin.oneid.audit", "r");
             page.request.setParameters(parameters);
-            assertThat(new OneIdAdminAuditController(OneIdActionScenario.ontario(), page.securityInfoManager,
-                    providerOf(runtimeLoader), providerOf(dao), providerOf(mock(OneIdTokenCleanupQueueDao.class)), providerOf(mock(OneIdNotificationOutboxDao.class)),
-                    providerOf(mock(OneIdFederatedDenyLatch.class)), providerOf(new OneIdAccountNameResolver(securityDao, providerDao)))
-                    .execute(page.request, page.response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(page.send(OneIdAdminLogController.class, () -> new OneIdAdminLogController(providerOf(runtimeLoader),
+                    providerOf(dao), providerOf(null), providerOf(mock(OneIdTokenCleanupQueueDao.class)),
+                    providerOf(mock(OneIdNotificationOutboxDao.class)), providerOf(mock(OneIdFederatedDenyLatch.class)),
+                    providerOf(new OneIdAccountNameResolver(securityDao, providerDao))), "/admin/oneId/audit"))
+                    .isEqualTo("/WEB-INF/jsp/admin/oneid/audit.jsp");
+            assertThat(page.response.getHeader("Cache-Control")).contains("no-store");
             return page;
         } catch (Exception | AssertionError failure) {
             // The static mocks left open would fail every later test of the thread.

@@ -4,18 +4,19 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import static org.mockito.Mockito.only;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.Map;
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
@@ -25,7 +26,6 @@ import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntime
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
 import jakarta.servlet.http.HttpSession;
-import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -66,12 +66,40 @@ class OneIdDirectChallengeControllerUnitTest {
                             PrimarySessionCompletionOutcome.completed(session, new Provider(), null, "provider", "", null),
                             null, null));
 
-            String result = OneIdWebActionFactory.directChallenge(profileLoader, directLoginService, completionService).execute(scenario.request, scenario.response, Forms.of(OneIdDirectChallengeForm.class, Map.of()));
+            String shown = send(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            assertThat(shown).isNull();
             verify(completionService).deliverPostCommitRedirect(
-                    same(scenario.response), startsWith("/carlos/provider/providercontrol?"), any());
+                    any(), startsWith("/carlos/provider/providercontrol?"), any());
             verifyNoMoreInteractions(completionService);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    @DisplayName("should show the page and check no proof when a link carries one")
+    void shouldCheckNoProof_forALink(String method) throws Exception {
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        config.setDirectLoginEnabled(true);
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(
+                config, OneIdRegistrationProfile.defaultDraft("fake-deployment", OneIdEnvironment.PST))));
+        OneIdDirectLoginService.ChallengeViewState waiting = mock(OneIdDirectLoginService.ChallengeViewState.class);
+        when(waiting.valid()).thenReturn(true);
+        when(directLoginService.inspectPendingChallenge(any(), any(), any(), any())).thenReturn(waiting);
+        try (OneIdActionScenario scenario = new OneIdActionScenario(method)) {
+            scenario.request.setParameters(
+                    Map.of("localPassword", "FAKE", "newPassword", "FAKE", "pin", "1", "mfaCode", "1", "auaAccepted", "true"));
+
+            assertThat(send(scenario)).isEqualTo("/WEB-INF/jsp/login/oneIdDirectChallenge.jsp");
+
+            verify(directLoginService, only()).inspectPendingChallenge(any(), any(), any(), any());
+            verifyNoInteractions(completionService);
+        }
+    }
+
+    private String send(OneIdActionScenario scenario) throws Exception {
+        return scenario.send(OneIdDirectChallengeController.class,
+                () -> new OneIdDirectChallengeController(OneIdActionScenario.ontario(), providerOf(profileLoader),
+                        providerOf(directLoginService), providerOf(completionService)), "/oneId/directChallenge");
     }
 }

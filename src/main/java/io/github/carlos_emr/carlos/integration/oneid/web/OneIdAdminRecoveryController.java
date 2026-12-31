@@ -223,7 +223,7 @@ public class OneIdAdminRecoveryController {
     }
 
     private String page(LoggedInInfo user, Model model, HttpServletResponse response) {
-        OneIdControllerSupport.applySensitiveHeaders(response);
+        OneIdWebReplies.applySensitiveHeaders(response);
         model.addAllAttributes(page.getObject().load(deploymentId(), this::activeSettings, securityNo(user)));
         return "admin/oneid/recovery";
     }

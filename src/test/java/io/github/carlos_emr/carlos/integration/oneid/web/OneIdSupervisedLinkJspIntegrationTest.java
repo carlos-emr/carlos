@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.SecObjPrivilege;
@@ -64,6 +65,7 @@ import static org.mockito.Mockito.when;
 class OneIdSupervisedLinkJspIntegrationTest {
 
     private static final String CONFIRM_PAGE = "/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp";
+    private static final String ACCOUNT_PAGE = "/WEB-INF/jsp/provider/oneIdAccount.jsp";
     private static final String RECOVERY_PAGE = "/WEB-INF/jsp/admin/oneid/recovery.jsp";
     private static final String ADMINISTRATION_PAGE = "/WEB-INF/jsp/administration/index.jsp";
     /** The schedule's menu decides with this fragment whether it offers Administration. */
@@ -76,7 +78,7 @@ class OneIdSupervisedLinkJspIntegrationTest {
 
     @BeforeAll
     static void start() throws Exception {
-        server = JspRenderServer.builder(directory).jsp(CONFIRM_PAGE, RECOVERY_PAGE, ADMINISTRATION_PAGE)
+        server = JspRenderServer.builder(directory).jsp(CONFIRM_PAGE, ACCOUNT_PAGE, RECOVERY_PAGE, ADMINISTRATION_PAGE)
                 .file(MENU_GATE_PAGE, """
                         <%@ page contentType="text/html; charset=UTF-8" %>
                         <% String roleName$ = session.getAttribute("userrole") + "," + session.getAttribute("user"); %>
@@ -103,7 +105,7 @@ class OneIdSupervisedLinkJspIntegrationTest {
         assertThat(html.selectFirst(".alert-info").text())
                 .contains("Another person must confirm this link first")
                 .contains("A1B2-C3D4");
-        assertThat(html.select("button[name=decision]").eachAttr("value")).containsExactly("cancel");
+        assertThat(buttons(html)).containsExactly("/carlos/oneId/linkCancel");
         assertThat(html.select("a.btn").eachAttr("href"))
                 .singleElement().asString().endsWith("/oneId/linkConfirm");
     }
@@ -114,7 +116,51 @@ class OneIdSupervisedLinkJspIntegrationTest {
         Document html = server.render(CONFIRM_PAGE, request -> stagedLink(request, false)).assertOk().document();
 
         assertThat(html.select(".alert-info")).isEmpty();
-        assertThat(html.select("button[name=decision]").eachAttr("value")).containsExactly("confirm", "cancel");
+        assertThat(buttons(html)).containsExactly("/carlos/oneId/linkConfirm", "/carlos/oneId/linkCancel");
+    }
+
+    /** Where each button of the page sends its form. */
+    private static List<String> buttons(Document html) {
+        return html.select("form[method=post] button[type=submit]").stream()
+                .map(button -> button.hasAttr("formaction")
+                        ? button.attr("formaction") : button.closest("form").attr("action")).toList();
+    }
+
+    @Test
+    @DisplayName("should offer the connection, the organisations and unlinking for a linked account")
+    void shouldOfferTheConnection_forALinkedAccount() throws Exception {
+        OneIdBrowserGrant grant = new OneIdBrowserGrant();
+        grant.setFlowMode("STEP_UP");
+        grant.setSelectedUaoUpi("2.16.840.1.113883.3.239.9:100000000001");
+        grant.setSelectedUaoName("FAKE <b>Clinic</b>");
+
+        Document connected = server.render(ACCOUNT_PAGE, request -> request.setAttribute("oneIdAccount",
+                new OneIdAccountViewModel(true, true, grant, false, false, true, false, false))).assertOk().document();
+        Document waiting = server.render(ACCOUNT_PAGE, request -> request.setAttribute("oneIdAccount",
+                new OneIdAccountViewModel(true, true, null, true, true, false, false, false))).assertOk().document();
+
+        assertThat(connected.text()).contains("FAKE <b>Clinic</b>");
+        assertThat(connected.select("a[href=/carlos/oneId/uaoSelect]")).hasSize(1);
+        assertThat(buttons(connected)).containsExactly("/carlos/oneId/disconnect", "/carlos/oneId/unlink");
+        assertThat(waiting.select("a.alert-link").eachAttr("href")).containsExactly("/carlos/oneId/uaoSelect");
+        assertThat(buttons(waiting)).containsExactly(
+                "/carlos/oneId/connect", "/carlos/oneId/disconnect", "/carlos/oneId/unlink");
+    }
+
+    @Test
+    @DisplayName("should ask for the proofs the account needs before it is linked")
+    void shouldAskForTheProofs_forAnAccountWithoutLink() throws Exception {
+        Document both = server.render(ACCOUNT_PAGE, request -> request.setAttribute("oneIdAccount",
+                new OneIdAccountViewModel(true, false, null, false, false, false, true, true))).assertOk().document();
+        Document password = server.render(ACCOUNT_PAGE, request -> request.setAttribute("oneIdAccount",
+                new OneIdAccountViewModel(true, false, null, false, false, false, false, false))).assertOk().document();
+        Document notInUse = server.render(ACCOUNT_PAGE, request -> request.setAttribute("oneIdAccount",
+                new OneIdAccountViewModel(false, false, null, false, false, false, false, false))).assertOk().document();
+
+        assertThat(buttons(both)).containsExactly("/carlos/oneId/linkStart");
+        assertThat(both.select("form input[required]").eachAttr("name")).containsExactly("localPassword", "pin", "mfaCode");
+        assertThat(password.select("form input[required]").eachAttr("name")).containsExactly("localPassword");
+        assertThat(buttons(notInUse)).isEmpty();
     }
 
     @Test

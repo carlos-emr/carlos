@@ -224,11 +224,6 @@ public class HttpMethodGuardFilter implements Filter {
             // Key Manager Create Key: createKey.jsp creates a key pair for any request that names a
             // service; the Create New Key button opens the form without it (#6321).
             Map.entry("/admin/ViewKeygenCreateKey", Set.of("name")),
-            // Ontario ONE ID dual-method GET/POST flows: bare GET renders the read-only form, while
-            // write-intent submission parameters MUST be refused on GET/HEAD at both filter and action.
-            Map.entry("/oneId/linkConfirm", Set.of("decision")),
-            Map.entry("/oneId/directChallenge", Set.of("localPassword", "newPassword", "pin", "mfaCode", "auaAccepted")),
-            Map.entry("/oneId/uaoSelect", Set.of("selectedUaoUpi")),
             // Dashboard administration renders on GET; operation is present only on its mutation forms.
             Map.entry("/web/dashboard/admin/DashboardManager", Set.of("operation")),
             Map.entry("/RunClinicalReport", Set.of("numerator", "denominator",
@@ -468,6 +463,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/oneid/login",
             "/oneid/connect",
             "/oneid/linkstart",
+            "/oneid/linkcancel",
             "/oneid/disconnect",
             "/oneid/unlink",
             "/oneid/backchannellogout",

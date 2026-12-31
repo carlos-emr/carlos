@@ -23,8 +23,6 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService.UnlinkOutcome;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -38,7 +36,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -52,62 +49,49 @@ import static org.mockito.Mockito.when;
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 
 /**
- * Pins the OneId self-service unlink action ({@code OneIdUnlinkController}): the privilege it asks
- * for and when, which methods it answers, and what each outcome redirects to.
- *
- * <p>This class pins the action as it is. One thing is worth a reader's eye: the action unlinks
- * the signed-in user's own identity link but asks only for the {@code _oneid.use} <em>read</em>
- * right, and it asks before it looks at the request method (so a user without the privilege who
- * sends a GET gets the refusal, not a 405). Both are pinned as they are.</p>
+ * What the Unlink button of the user's own ONE ID page does: the right it needs, the methods it answers, and where
+ * each outcome leads. The button gives up the signed-in user's own link and asks for the {@code _oneid.use}
+ * <em>read</em> right only.
  */
 @Tag("unit")
 @Tag("security")
 @DisplayName("OneId self-service unlink action: privilege, method, confirmation and outcome")
-class OneIdUnlinkControllerUnitTest {
+class OneIdAccountUnlinkUnitTest {
 
     private static final String USE = "_oneid.use";
 
     private final OneIdLogoutService logoutService = mock(OneIdLogoutService.class);
 
-    private OneIdUnlinkController action(OneIdActionScenario scenario) {
-        return new OneIdUnlinkController(OneIdActionScenario.ontario(), scenario.securityInfoManager, providerOf(logoutService));
+    private String unlink(OneIdActionScenario scenario) throws Exception {
+        return scenario.send(OneIdAccountController.class,
+                () -> new OneIdAccountController(null, OneIdActionScenario.ontario(), providerOf(null),
+                        providerOf(null), providerOf(logoutService)), "/oneId/unlink");
     }
 
     @Test
-    @DisplayName("should refuse naming _oneid.use and unlink nothing when everything but _oneid.use read is granted")
-    void shouldRefuseNamingTheObject_whenOnlyOtherPrivilegesAreGranted() {
+    @DisplayName("should refuse and unlink nothing when everything but _oneid.use read is granted")
+    void shouldRefuse_whenOnlyOtherPrivilegesAreGranted() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantEverythingBut(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_oneid.use)");
+            unlink(scenario);
+
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             verifyNoInteractions(logoutService);
         }
     }
 
     @Test
-    @DisplayName("should refuse rather than answer 405 when a user without the privilege sends a GET")
-    void shouldRefuseBeforeTheMethodCheck_whenTheUserLacksThePrivilege() {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_oneid.use)");
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
-        }
-    }
-
-    @Test
-    @DisplayName("should refuse naming _oneid.use when the session holds no signed-in user")
-    void shouldRefuseNamingTheObject_whenThereIsNoSignedInUser() {
+    @DisplayName("should refuse when the session holds no signed-in user")
+    void shouldRefuse_whenThereIsNoSignedInUser() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.withNoSignedInUser();
             scenario.grantOnly(USE, "r");
 
-            assertThatThrownBy(() -> action(scenario).execute(scenario.request, scenario.response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage("missing required sec object (_oneid.use)");
+            unlink(scenario);
+
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_FORBIDDEN);
             verifyNoInteractions(logoutService);
         }
     }
@@ -115,17 +99,16 @@ class OneIdUnlinkControllerUnitTest {
     @Test
     @DisplayName("should unlink with only the read right and never ask for write")
     void shouldUnlinkWithOnlyTheReadRight_whenAPostConfirms() throws Exception {
-        // Pinned as it is, see body.
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            String result = action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             verify(scenario.securityInfoManager).hasPrivilege(scenario.loggedInInfo, USE, "r", null);
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             verify(scenario.securityInfoManager, never()).hasPrivilege(any(LoggedInInfo.class), anyString(), eq("w"), isNull());
         }
     }
@@ -138,27 +121,11 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            DeclaredMethods.refuse(action(scenario), "execute", scenario.request, scenario.response);
+            unlink(scenario);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(logoutService);
-        }
-    }
-
-    @Test
-    @DisplayName("should treat a lower-case post as a POST because the method is compared ignoring case")
-    void shouldTreatALowerCasePostAsAPost_whenTheMethodIsCompared() throws Exception {
-        try (OneIdActionScenario scenario = new OneIdActionScenario("post")) {
-            scenario.grantOnly(USE, "r");
-            scenario.request.setParameter("confirmUnlink", "true");
-            when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
-                    .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
-
-            action(scenario).execute(scenario.request, scenario.response);
-
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
-            verify(logoutService).unlinkSelf(any(), any(), any(), any(), any());
         }
     }
 
@@ -169,12 +136,11 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", "true");
 
-            String result = new OneIdUnlinkController(OneIdActionScenario.notOntario(), scenario.securityInfoManager, providerOf(logoutService))
-                    .execute(scenario.request, scenario.response);
+            scenario.region = "BC";
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
+            unlink(scenario);
+
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-            assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
             verifyNoInteractions(logoutService);
         }
     }
@@ -187,7 +153,7 @@ class OneIdUnlinkControllerUnitTest {
             scenario.grantOnly(USE, "r");
             scenario.request.setParameter("confirmUnlink", confirm);
 
-            action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location"))
@@ -202,7 +168,7 @@ class OneIdUnlinkControllerUnitTest {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
             scenario.grantOnly(USE, "r");
 
-            action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/provider/oneIdAccount?error=CONFIRM_REQUIRED");
@@ -220,7 +186,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
             verify(logoutService).unlinkSelf(any(), any(), any(), any(), any());
         }
@@ -236,10 +202,10 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
-            verify(logoutService).unlinkSelf(scenario.request, scenario.response, "fake-password", null,
-                    OneIdActionScenario.REMOTE_ADDR);
+            verify(logoutService).unlinkSelf(any(), any(), eq("fake-password"), isNull(),
+                    eq(OneIdActionScenario.REMOTE_ADDR));
         }
     }
 
@@ -252,9 +218,8 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(true, null, "REF-1"));
 
-            String result = action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location")).isEqualTo("/carlos/provider/oneIdAccount?unlinked=1");
         }
@@ -269,7 +234,7 @@ class OneIdUnlinkControllerUnitTest {
             when(logoutService.unlinkSelf(any(), any(), any(), any(), any()))
                     .thenReturn(new UnlinkOutcome(false, "INVALID_LOCAL_PASSWORD", null));
 
-            action(scenario).execute(scenario.request, scenario.response);
+            unlink(scenario);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
             assertThat(scenario.response.getHeader("Location"))

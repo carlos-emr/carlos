@@ -177,7 +177,7 @@ class HttpMethodGuardFilterUnitTest {
 
     @ParameterizedTest(name = "{0} requires POST")
     @ValueSource(strings = {
-            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/disconnect",
+            "/oneId/login", "/oneId/connect", "/oneId/linkStart", "/oneId/linkCancel", "/oneId/disconnect",
             "/oneId/unlink", "/oneId/backchannelLogout",
             "/dhdr/search", "/dhdr/print", "/dhdr/searchDefault", "/dhdr/consentDecision",
             "/dhdr/consentContext", "/dhdr/viewletAttempt", "/dhdr/viewletOutcome", "/dhdr/consentSession",

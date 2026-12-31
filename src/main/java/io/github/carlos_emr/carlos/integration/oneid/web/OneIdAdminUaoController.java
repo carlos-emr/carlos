@@ -127,7 +127,7 @@ public class OneIdAdminUaoController {
     }
 
     private String page(Model model, HttpServletResponse response) {
-        OneIdControllerSupport.applySensitiveHeaders(response);
+        OneIdWebReplies.applySensitiveHeaders(response);
         model.addAttribute("oneIdUaoList", assignments.getObject().findAllOrdered());
         return "admin/oneid/uao";
     }

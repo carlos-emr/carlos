@@ -136,7 +136,7 @@ public class OneIdAdminSettingsController {
     }
 
     private String page(LoggedInInfo user, Model model, HttpServletResponse response) {
-        OneIdControllerSupport.applySensitiveHeaders(response);
+        OneIdWebReplies.applySensitiveHeaders(response);
         OneIdProfileConfigService service = settings.getObject();
         OneIdProfileConfig config = service.loadOrDefaultConfig();
         model.addAttribute("oneIdConfig", config);

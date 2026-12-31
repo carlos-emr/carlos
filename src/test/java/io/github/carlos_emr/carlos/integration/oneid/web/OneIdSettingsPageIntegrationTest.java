@@ -80,7 +80,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.registeredProvider;
 
 /**
  * The ONE ID settings page with its real action and service: the page is rendered, its form is filled in
@@ -389,7 +388,9 @@ class OneIdSettingsPageIntegrationTest {
         OneIdProfileRuntimeLoader active = new OneIdProfileRuntimeLoader(configDao, trustRoots, ontario,
                 cipher((byte) 7), null);
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            assertThat(new OneIdJwksController(ontario, providerOf(active), providerOf(keystoreAccess), registeredProvider(OneIdRateLimiter.class)).execute(scenario.request, scenario.response)).isEqualTo("none");
+            scenario.send(OneIdJwksController.class, () -> new OneIdJwksController(ontario, providerOf(active),
+                    providerOf(keystoreAccess), providerOf(new OneIdRateLimiter())), "/oneId/jwks");
+            assertThat(scenario.response.getStatus()).isEqualTo(200);
             return JWKSet.parse(scenario.response.getContentAsString()).getKeys().stream().map(JWK::getKeyID).toList();
         }
     }

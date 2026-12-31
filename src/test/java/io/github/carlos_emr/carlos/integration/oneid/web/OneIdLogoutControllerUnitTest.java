@@ -22,7 +22,12 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.ParameterizedTest;
+import java.util.stream.Stream;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLogoutService;
@@ -35,6 +40,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.charset.StandardCharsets;
 
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
@@ -53,13 +60,18 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
  */
 @Tag("unit")
 @Tag("security")
-@DisplayName("OneIdBackchannelLogoutController")
-class OneIdBackchannelLogoutControllerUnitTest {
+@DisplayName("Logout notice of ONE ID")
+class OneIdLogoutControllerUnitTest {
 
-    private static OneIdBackchannelLogoutController newAction(
-            OneIdFeatureAvailability availability,
-            OneIdLogoutService logoutService) {
-        return new OneIdBackchannelLogoutController(availability, providerOf(logoutService));
+    private static MockHttpServletResponse send(OneIdFeatureAvailability availability, OneIdLogoutService endings,
+            MockHttpServletRequest request) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(mock(SecurityInfoManager.class),
+                OneIdLogoutController.class,
+                () -> new OneIdLogoutController(availability, providerOf(endings), providerOf(null)))) {
+            request.setContextPath("/carlos");
+            request.setServletPath("/oneId/backchannelLogout");
+            return pages.send(request);
+        }
     }
 
     @Test
@@ -68,9 +80,8 @@ class OneIdBackchannelLogoutControllerUnitTest {
         OneIdFeatureAvailability availability = mock(OneIdFeatureAvailability.class);
         OneIdLogoutService service = mock(OneIdLogoutService.class);
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/oneId/backchannelLogout");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        DeclaredMethods.refuse(newAction(availability, service), "execute", req, resp);
+        MockHttpServletResponse resp = send(availability, service, req);
 
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
         assertThat(resp.getHeader("Allow")).isEqualTo("POST");
@@ -83,9 +94,8 @@ class OneIdBackchannelLogoutControllerUnitTest {
         OneIdFeatureAvailability availability = new OneIdFeatureAvailability(() -> "BC");
         OneIdLogoutService service = mock(OneIdLogoutService.class);
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service).execute(req, resp);
+        MockHttpServletResponse resp = send(availability, service, req);
 
         assertThat(resp.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(service);
@@ -104,9 +114,8 @@ class OneIdBackchannelLogoutControllerUnitTest {
         req.setAttribute(
                 OneIdProtocolBoundaryFilter.ATTR_CAPTURED_BACKCHANNEL_LOGOUT_BODY,
                 "extra=ignored&logout_token=hdr.pay.sig&".getBytes(StandardCharsets.UTF_8));
-        MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service).execute(req, resp);
+        MockHttpServletResponse resp = send(availability, service, req);
 
         verify(service).handleBackchannelLogout("hdr.pay.sig", "198.51.100.7");
         assertThat(resp.getStatus()).isEqualTo(200);
@@ -124,9 +133,8 @@ class OneIdBackchannelLogoutControllerUnitTest {
                     .thenReturn(new OneIdLogoutService.BackchannelLogoutOutcome(400, code));
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
             req.setParameter("logout_token", "tok");
-            MockHttpServletResponse resp = new MockHttpServletResponse();
 
-            newAction(availability, service).execute(req, resp);
+            MockHttpServletResponse resp = send(availability, service, req);
 
             assertThat(resp.getStatus()).isEqualTo(400);
             String expected = (code == null || "other".equals(code))
@@ -136,21 +144,34 @@ class OneIdBackchannelLogoutControllerUnitTest {
         }
     }
 
-    @Test
-    @DisplayName("should reject empty, oversized, malformed UTF-8, bad percent-encoding, and duplicate logout_token bodies")
-    void shouldReturnNull_whenCapturedBodyIsInvalidOrDuplicate() {
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(null)).isNull();
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(new byte[0])).isNull();
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(
-                new byte[OneIdProtocolBoundaryFilter.MAX_BACKCHANNEL_LOGOUT_BYTES + 1])).isNull();
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(
-                new byte[]{(byte) 0xFF, (byte) 0xFE})).isNull();
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(
-                "logout_token=%ZZ".getBytes(StandardCharsets.UTF_8))).isNull();
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(
-                "logout_token=one&logout_token=two".getBytes(StandardCharsets.UTF_8))).isNull();
-        assertThat(OneIdBackchannelLogoutController.parseLogoutTokenFromFormBody(
-                "barekey&other=val".getBytes(StandardCharsets.UTF_8))).isNull();
+    /** Bodies in which CARLOS finds no single token. */
+    static Stream<Arguments> bodiesWithoutOneToken() {
+        return Stream.of(arguments("empty", new byte[0]),
+                arguments("too long", new byte[OneIdProtocolBoundaryFilter.MAX_BACKCHANNEL_LOGOUT_BYTES + 1]),
+                arguments("not UTF-8", new byte[] {(byte) 0xFF, (byte) 0xFE}),
+                arguments("bad percent encoding", bytes("logout_token=%ZZ")),
+                arguments("two tokens", bytes("logout_token=one&logout_token=two")),
+                arguments("no token", bytes("barekey&other=val")));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("bodiesWithoutOneToken")
+    @DisplayName("should pass on no token when the body is invalid or names it twice")
+    void shouldPassOnNoToken_whenTheBodyIsInvalid(String name, byte[] body) throws Exception {
+        OneIdLogoutService service = mock(OneIdLogoutService.class);
+        when(service.handleBackchannelLogout(any(), any()))
+                .thenReturn(new OneIdLogoutService.BackchannelLogoutOutcome(400, "invalid_logout_token"));
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
+        req.setAttribute(OneIdProtocolBoundaryFilter.ATTR_CAPTURED_BACKCHANNEL_LOGOUT_BODY, body);
+
+        MockHttpServletResponse resp = send(new OneIdFeatureAvailability(() -> "ON"), service, req);
+
+        assertThat(resp.getStatus()).isEqualTo(400);
+        verify(service).handleBackchannelLogout(isNull(), any());
+    }
+
+    private static byte[] bytes(String body) {
+        return body.getBytes(StandardCharsets.UTF_8);
     }
 
     @Test
@@ -163,9 +184,8 @@ class OneIdBackchannelLogoutControllerUnitTest {
 
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/oneId/backchannelLogout");
         req.setParameter("logout_token", "tok");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
 
-        newAction(availability, service).execute(req, resp);
+        MockHttpServletResponse resp = send(availability, service, req);
 
         assertThat(resp.getStatus()).isEqualTo(429);
         assertThat(resp.getHeader("Retry-After")).isEqualTo("60");

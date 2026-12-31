@@ -23,62 +23,90 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.app.mvc.BarePage;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
+import io.github.carlos_emr.carlos.app.mvc.NoHead;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService.CallbackOutcome;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
+import java.io.IOException;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * {@code GET|POST /oneId/callback} — OIDC redirect callback endpoint, a {@link BarePage} so that
- * nothing reads a parameter before it does, and CSRF-exempt in
- * {@code Owasp.CsrfGuard.properties} (protected instead by single-use {@code state} +
- * host-only {@code OneIdCorrelationCookie} + RFC 9207 {@code iss}/{@code client_id} +
- * zero-session {@code form_post} continuation).
+ * Where ONE ID sends the browser back to. The first address is registered with ONE ID: it keeps its name, its methods
+ * and its parameters. CSRFGuard does not check it; {@code state}, which is used once, the correlation cookie of the
+ * browser and the issuer named in the answer (RFC 9207) protect it instead.
  *
  * @since 2026-12-05
  */
-@PageController
-public final class OneIdCallbackController extends OneIdControllerSupport {
-
-    private static final long serialVersionUID = 1L;
+@Controller
+public class OneIdCallbackController {
 
     private final OneIdFeatureAvailability availability;
-    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
+    private final ObjectProvider<OneIdAuthorizationFlowService> flows;
 
-    OneIdCallbackController(
-            OneIdFeatureAvailability availability,
-            ObjectProvider<OneIdAuthorizationFlowService> authFlowService) {
+    public OneIdCallbackController(OneIdFeatureAvailability availability,
+            ObjectProvider<OneIdAuthorizationFlowService> flows) {
         this.availability = availability;
-        this.authFlowService = authFlowService;
+        this.flows = flows;
     }
 
-    @GetOrPostMapping("/oneId/callback")
+    /** ONE ID answers with a redirect. HEAD would use up the {@code state}, so only GET is answered. */
+    @GetMapping("/oneId/callback")
     @PublicPage
-    // handleCallback reads the raw body: nothing may ask for a parameter before it.
     @BarePage
-    public String execute(HttpServletRequest req, HttpServletResponse resp) throws Exception {
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
-        }
+    @NoHead
+    public String receive(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return handle(request, response);
+    }
 
-        OneIdAuthorizationFlowService flow = authFlowService.getIfAvailable();
-        if (flow == null) {
-            return sendUnavailable(resp, availability);
-        }
+    /** ONE ID answers with a form ({@code response_mode=form_post}). */
+    @PostMapping("/oneId/callback")
+    @PublicPage
+    @BarePage
+    public String receiveForm(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return handle(request, response);
+    }
 
-        OneIdAuthorizationFlowService.CallbackOutcome outcome =
-                flow.handleCallback(req, resp, resolveClientIp(req));
-        if ("ONEID_UNAVAILABLE".equals(outcome.reasonCode())) {
-            return sendUnavailable(resp, availability);
-        }
-        if ("RATE_LIMITED".equals(outcome.reasonCode())) {
-            return sendTooManyRequests(resp);
-        }
-        return redirectSeeOther(resp, outcome.redirectPath());
+    /**
+     * Second step where ONE ID answers with a form: another site's POST comes without the session cookie of the user,
+     * and the GET to which it is redirected brings it (§4.2).
+     *
+     * @param ct names the stored answer, once
+     */
+    @GetMapping("/oneId/callbackContinue")
+    @PublicPage
+    @NoHead
+    public String goOn(@RequestParam(required = false) String ct, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        OneIdAuthorizationFlowService flow = flow();
+        return flow == null ? OneIdWebReplies.unavailable(response, availability)
+                : answer(response,
+                        flow.handleFormPostContinuation(request, response, ct, OneIdWebReplies.clientIp(request)));
+    }
+
+    /** The service reads the raw body: nothing may ask for a parameter before it does. */
+    private String handle(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        OneIdAuthorizationFlowService flow = flow();
+        return flow == null ? OneIdWebReplies.unavailable(response, availability)
+                : answer(response, flow.handleCallback(request, response, OneIdWebReplies.clientIp(request)));
+    }
+
+    private OneIdAuthorizationFlowService flow() {
+        return availability.isOntarioBillingRegion() ? flows.getIfAvailable() : null;
+    }
+
+    private String answer(HttpServletResponse response, CallbackOutcome outcome) throws IOException {
+        return switch (StringUtils.defaultString(outcome.reasonCode())) {
+            case "ONEID_UNAVAILABLE" -> OneIdWebReplies.unavailable(response, availability);
+            case "RATE_LIMITED" -> OneIdWebReplies.tooManyRequests(response);
+            default -> OneIdWebReplies.seeOther(response, outcome.redirectPath());
+        };
     }
 }

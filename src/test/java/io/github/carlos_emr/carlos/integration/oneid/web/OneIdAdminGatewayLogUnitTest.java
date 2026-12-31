@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdDeploymentTrustRoots;
 import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdGatewayTransactionLogDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdGatewayTransactionLog;
@@ -58,7 +57,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
 @Tag("unit")
 @Tag("oneid")
 @DisplayName("ONE Access gateway log: filters")
-class OneIdAdminGatewayLogControllerUnitTest {
+class OneIdAdminGatewayLogUnitTest {
 
     private static final String INVALID = "oneid.admin.gatewayLog.filterInvalid";
     private static final String FROM_AFTER_TO = "oneid.admin.gatewayLog.filterFromAfterTo";
@@ -134,13 +133,66 @@ class OneIdAdminGatewayLogControllerUnitTest {
         }
     }
 
+    @ParameterizedTest(name = "{0}, region {1}, right granted: {2} -> {3}")
+    @CsvSource({"POST,ON,true,405", "GET,ON,false,403", "GET,BC,true,404"})
+    @DisplayName("should list nothing for a form, without the right, or outside Ontario")
+    void shouldListNothing_whenItMayNot(String method, String region, boolean granted, int status) throws Exception {
+        try (OneIdActionScenario page = new OneIdActionScenario(method)) {
+            page.region = region;
+            if (granted) {
+                page.grantOnly("_admin.oneid.audit", "r");
+            } else {
+                page.grantEverythingBut("_admin.oneid.audit", "r");
+            }
+
+            send(page);
+
+            assertThat(page.response.getStatus()).isEqualTo(status);
+            verifyNoInteractions(dao);
+        }
+    }
+
+    @Test
+    @DisplayName("should pass the filters for the service, the outcome and the reference on to the search")
+    void shouldPassTheFiltersOn_toTheSearch() throws Exception {
+        try (OneIdActionScenario page = open(Map.of("serviceCode", "DHIR", "outcomeCategory", "SUCCESS", "ref", "GW-123",
+                "fromDate", "2026-12-01", "toDate", "2026-12-05"))) {
+            assertThat(page.response.getHeader("Cache-Control")).contains("no-store");
+            assertThat(page.request.getAttribute("oneIdGatewayTotal")).isEqualTo(1L);
+            verify(dao).findFiltered(any(), isNull(), isNull(), eq("DHIR"), eq("SUCCESS"), eq("GW-123"), any(), any(),
+                    eq(0), eq(50));
+        }
+    }
+
+    @Test
+    @DisplayName("should keep to a range of days and to page 10,000 when only the service is filtered")
+    void shouldKeepToARange_whenOnlyTheServiceIsFiltered() throws Exception {
+        try (OneIdActionScenario page = open(Map.of("serviceCode", "DHIR", "page", "99999999"))) {
+            assertThat(page.request.getAttribute("oneIdGatewayPage")).isEqualTo(10_000);
+            assertThat((String) page.request.getAttribute("oneIdFromDate")).isNotBlank();
+            assertThat((String) page.request.getAttribute("oneIdToDate")).isNotBlank();
+            verify(dao).findFiltered(any(), isNull(), isNull(), eq("DHIR"), isNull(), isNull(), any(Instant.class),
+                    any(Instant.class), eq((10_000 - 1) * 50), eq(50));
+        }
+    }
+
     private OneIdActionScenario open(Map<String, String> filters) throws Exception {
         OneIdActionScenario page = new OneIdActionScenario("GET");
-        page.grantOnly("_admin.oneid.audit", "r");
-        filters.forEach(page.request::setParameter);
-        assertThat(new OneIdAdminGatewayLogController(
-                OneIdActionScenario.ontario(), page.securityInfoManager, providerOf(runtimeLoader), providerOf(dao)).execute(page.request, page.response))
-                .isEqualTo(PageSupport.SUCCESS);
-        return page;
+        try {
+            page.grantOnly("_admin.oneid.audit", "r");
+            page.request.setParameters(filters);
+            assertThat(send(page)).isEqualTo("/WEB-INF/jsp/admin/oneid/gatewayLog.jsp");
+            return page;
+        } catch (Exception | AssertionError failure) {
+            // The static mock left open would fail every later test of the thread.
+            page.close();
+            throw failure;
+        }
+    }
+
+    private String send(OneIdActionScenario page) throws Exception {
+        return page.send(OneIdAdminLogController.class, () -> new OneIdAdminLogController(providerOf(runtimeLoader),
+                providerOf(null), providerOf(dao), providerOf(null), providerOf(null), providerOf(null), providerOf(null)),
+                "/admin/oneId/gatewayLog");
     }
 }

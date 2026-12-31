@@ -91,10 +91,8 @@ class OneIdAnswersWithoutSessionUnitTest {
         Map<Class<?>, Supplier<?>> handlers = Map.of(
                 OneIdCallbackController.class,
                 () -> new OneIdCallbackController(OneIdActionScenario.ontario(), providerOf(flow)),
-                OneIdBackchannelLogoutController.class,
-                () -> new OneIdBackchannelLogoutController(OneIdActionScenario.ontario(), providerOf(logout)),
-                OneIdLogoutReturnController.class,
-                () -> new OneIdLogoutReturnController(OneIdActionScenario.ontario(), providerOf(logout), providerOf(profiles)));
+                OneIdLogoutController.class,
+                () -> new OneIdLogoutController(OneIdActionScenario.ontario(), providerOf(logout), providerOf(profiles)));
         pages = PageServletFixture.createContext(application, (ApplicationContext) null, handlers);
         PageServletFixture.install(application, pages);
         servlet.init(new MockServletConfig(application, PageDispatcherServlet.NAME));

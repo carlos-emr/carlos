@@ -1,6 +1,15 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
+import org.springframework.mock.web.MockHttpSession;
+import org.junit.jupiter.params.provider.ValueSource;
+import java.util.Optional;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLinkProofService;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkService;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
+import io.github.carlos_emr.carlos.integration.oneid.config.OneIdEnvironment;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -16,7 +25,6 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.SecurityManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -39,22 +47,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The local proof a signed-in user gives before a ONE ID is linked: how many passwords are checked,
@@ -64,9 +72,10 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("oneid")
 @Tag("security")
 @DisplayName("ONE ID link start: the local proof before a ONE ID is linked")
-class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
+class OneIdLinkControllerUnitTest extends CarlosUnitTestBase {
 
     private static final String REMOTE_IP = "203.0.113.52";
+    private static final Long STAGED_ATTEMPT = 77L;
     private static final String DEPLOYMENT = "synthetic-deployment";
     private static final int SECURITY_NO = 4252;
     private static final String PASSWORD = String.join("-", "FAKE", "Link", "Value", "2026!");
@@ -90,16 +99,19 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
             together.countDown();
             try {
                 together.await(300, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException e) {
+            } catch (InterruptedException _) {
                 Thread.currentThread().interrupt();
             }
             return encodedPassword.contentEquals(rawPassword);
         }
     };
+    private final OneIdAccountLinkService links = mock(OneIdAccountLinkService.class);
     private final Security login = new Security();
+    private PageServletFixture pages;
 
     @BeforeEach
-    void signIn() {
+    void signIn() throws Exception {
+        setProperty("billregion", "ON");
         setProperty(MfaManager.MFA_ENABLE_PROPERTY, "false");
         setProperty("login_lock", "false");
         setProperty("login_local_ip", "");
@@ -118,17 +130,28 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
         OneIdDeploymentTrustRoots roots = mock(OneIdDeploymentTrustRoots.class);
         when(roots.getDeploymentId()).thenReturn(DEPLOYMENT);
         when(profileLoader.getTrustRoots()).thenReturn(roots);
+        OneIdProfileConfig config = new OneIdProfileConfig();
+        config.setDeploymentIdFromString(DEPLOYMENT);
+        when(profileLoader.loadActiveProfile()).thenReturn(Optional.of(new OneIdProfileRuntimeLoader.LoadedProfile(
+                config, OneIdRegistrationProfile.defaultDraft(DEPLOYMENT, OneIdEnvironment.PST))));
+        OneIdAuthorizationFlowService.StagedLinkIdentity staged =
+                mock(OneIdAuthorizationFlowService.StagedLinkIdentity.class);
+        when(staged.attemptId()).thenReturn(STAGED_ATTEMPT);
+        when(flow.loadStagedLinkIdentity(STAGED_ATTEMPT, SECURITY_NO, config)).thenReturn(Optional.of(staged));
         when(auditService.record(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(REFERENCE);
         when(flow.launchAuthorization(any(), any(), anyString(), any(), any(), any(), any(), any()))
                 .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(
                         true, "https://issuer.example.invalid/authorize", null, null));
-        registerMock(OneIdSecurityAuditService.class, auditService);
-        registerMock(OneIdProfileRuntimeLoader.class, profileLoader);
+        pages = PageServletFixture.with(privileges, OneIdLinkController.class, () -> new OneIdLinkController(
+                OneIdActionScenario.ontario(), securityDao,
+                new OneIdLinkProofService(securityManager, securityDao, mfaManager, providerOf(rateLimiter)), CLOCK,
+                providerOf(profileLoader), providerOf(flow), providerOf(links), providerOf(auditService)));
     }
 
     @AfterEach
-    void signOut() {
+    void signOut() throws Exception {
+        pages.close();
         previousProperties.forEach((name, value) -> {
             if (value == null) {
                 CarlosProperties.getInstance().remove(name);
@@ -184,14 +207,7 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
         try {
             for (int guess = 0; guess < guesses; guess++) {
                 String password = "FAKE-guess-" + guess;
-                answers.add(browsers.submit(() -> {
-                    // The mocked beans of the test belong to its own thread only.
-                    try (MockedStatic<SpringUtils> beans = mockStatic(SpringUtils.class)) {
-                        beans.when(() -> SpringUtils.getBean(OneIdProfileRuntimeLoader.class)).thenReturn(profileLoader);
-                        beans.when(() -> SpringUtils.getBean(OneIdSecurityAuditService.class)).thenReturn(auditService);
-                        return post(password);
-                    }
-                }));
+                answers.add(browsers.submit(() -> post(password)));
             }
             for (Future<MockHttpServletResponse> answer : answers) {
                 addresses.add(answer.get(60, TimeUnit.SECONDS).getHeader("Location"));
@@ -206,21 +222,94 @@ class OneIdLinkStartControllerUnitTest extends CarlosUnitTestBase {
                 .hasSize(guesses - (allowed - 1));
     }
 
+    @Test
+    @DisplayName("should erase the waiting ONE ID and link nothing when the user cancels")
+    void shouldEraseTheWaitingOneId_whenTheUserCancels() throws Exception {
+        MockHttpSession session = sessionWithStagedLink();
+
+        MockHttpServletResponse answer = send("POST", "/oneId/linkCancel", Map.of(), session);
+
+        assertThat(answer.getStatus()).isEqualTo(303);
+        assertThat(answer.getHeader("Location")).isEqualTo("/carlos/provider/oneIdAccount");
+        assertThat(answer.getHeader("Cache-Control")).contains("no-store");
+        verify(flow).eraseStagedLinkAttempt(STAGED_ATTEMPT, false);
+        verifyNoInteractions(links);
+        assertThat(session.getAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID)).isNull();
+        assertThat(session.getAttribute(OneIdLinkController.SESSION_LOCAL_REAUTH_AT)).isNull();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/oneId/linkConfirm", "/oneId/linkCancel"})
+    @DisplayName("should say that the time is over when no ONE ID waits any more, and forget the attempt")
+    void shouldSayThatTheTimeIsOver_whenNoOneIdWaits(String address) throws Exception {
+        MockHttpSession session = sessionWithStagedLink();
+        when(flow.loadStagedLinkIdentity(any(), any(), any())).thenReturn(Optional.empty());
+
+        MockHttpServletResponse answer = send("POST", address, Map.of(), session);
+
+        assertThat(answer.getHeader("Location")).isEqualTo("/carlos/oneId/status?reason=LINK_STAGE_EXPIRED");
+        assertThat(session.getAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID)).isNull();
+        verify(flow, never()).eraseStagedLinkAttempt(any(), anyBoolean());
+        verifyNoInteractions(links);
+    }
+
+    @ParameterizedTest(name = "{0} {1}: {2}")
+    @CsvSource({"GET,/oneId/linkStart,405", "GET,/oneId/linkCancel,405", "GET,/oneId/linkConfirm?decision=confirm,400",
+            "POST,/oneId/linkConfirm?decision=cancel,400"})
+    @DisplayName("should change nothing for a link or an address that names the decision")
+    void shouldChangeNothing_forAnAddressOutsideTheContract(String method, String address, int status) throws Exception {
+        MockHttpSession session = sessionWithStagedLink();
+        String[] parts = address.split("\\?");
+        Map<String, String> form = parts.length == 1
+                ? Map.of() : Map.of("decision", parts[1].substring("decision=".length()));
+
+        assertThat(send(method, parts[0], form, session).getStatus()).isEqualTo(status);
+
+        verifyNoInteractions(flow, links);
+        assertThat(session.getAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID))
+                .isEqualTo(STAGED_ATTEMPT);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"/oneId/linkStart", "/oneId/linkConfirm", "/oneId/linkCancel"})
+    @DisplayName("should refuse a user who may only read, and check no password")
+    void shouldRefuse_whenTheUserMayOnlyRead(String address) throws Exception {
+        when(privileges.hasPrivilege(any(), eq("_oneid.use"), eq("w"), isNull())).thenReturn(false);
+        when(privileges.hasPrivilege(any(), eq("_oneid.use"), eq("r"), isNull())).thenReturn(true);
+
+        assertThat(send("POST", address, Map.of("localPassword", PASSWORD), sessionWithStagedLink()).getStatus())
+                .isEqualTo(403);
+
+        verifyNoInteractions(flow, links);
+        assertThat(checkedPasswords).hasValue(0);
+    }
+
+    private MockHttpSession sessionWithStagedLink() {
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID, STAGED_ATTEMPT);
+        session.setAttribute(OneIdLinkController.SESSION_LOCAL_REAUTH_AT, CLOCK.instant());
+        return session;
+    }
+
     private MockHttpServletResponse post(String password) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/oneId/linkStart");
+        return send("POST", "/oneId/linkStart", Map.of("localPassword", password), new MockHttpSession());
+    }
+
+    private MockHttpServletResponse send(String method, String address, Map<String, String> form,
+            MockHttpSession session) throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/carlos" + address);
         request.setContextPath("/carlos");
+        request.setServletPath(address);
         request.setRemoteAddr(REMOTE_IP);
+        request.setParameters(form);
+        request.setSession(session);
         Provider provider = new Provider();
         provider.setProviderNo(login.getProviderNo());
         LoggedInInfo user = new LoggedInInfo();
         user.setLoggedInProvider(provider);
         user.setLoggedInSecurity(login);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), user);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        OneIdLinkStartController action = newController(OneIdLinkStartController.class,
-                privileges, securityManager, securityDao, mfaManager, OneIdActionScenario.ontario(), flow, rateLimiter, CLOCK);
-        action.execute(request, response, password, null, null);
-        return response;
+        LoggedInInfo.setLoggedInInfoIntoSession(session, user);
+        return pages.send(request);
     }
 
     private void setProperty(String name, String value) {

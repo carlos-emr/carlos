@@ -23,7 +23,6 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.SecurityDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Security;
@@ -165,7 +164,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
 
         attemptId = persistStagedSignIn(clinician);
         cliniciansSession.setAttribute(OneIdAuthorizationFlowService.SESSION_STAGED_LINK_ATTEMPT_ID, attemptId);
-        cliniciansSession.setAttribute(OneIdLinkStartController.SESSION_LOCAL_REAUTH_AT, NOW.minusSeconds(60));
+        cliniciansSession.setAttribute(OneIdLinkController.SESSION_LOCAL_REAUTH_AT, NOW.minusSeconds(60));
     }
 
     @Test
@@ -402,7 +401,7 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.signInAs(clinician);
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
-            assertThat(confirmAction(page).execute(page.request, page.response, null)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(send(page)).isEqualTo("/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp");
             return page;
         } catch (Exception | AssertionError failure) {
             page.close();
@@ -416,17 +415,17 @@ class OneIdSupervisedLinkIntegrationTest extends CarlosTestBase {
             page.grantOnly("_oneid.use", "w");
             page.request.setSession(cliniciansSession);
             page.request.setParameter(FormSubmissionGuard.PARAMETER, token);
-            OneIdLinkConfirmController action = confirmAction(page);
-            assertThat(action.execute(page.request, page.response, "confirm")).isEqualTo(PageSupport.NONE);
+            send(page);
             assertThat(page.response.getStatus()).isEqualTo(303);
             return page.response.getHeader("Location");
         }
     }
 
-    private OneIdLinkConfirmController confirmAction(OneIdActionScenario page) {
-        return new OneIdLinkConfirmController(
-                page.securityInfoManager, OneIdActionScenario.ontario(), providerOf(loader), providerOf(flowService), providerOf(linkService),
-                providerOf(auditService));
+    /** @return the page that is shown, or {@code null} */
+    private String send(OneIdActionScenario page) throws Exception {
+        return page.send(OneIdLinkController.class, () -> new OneIdLinkController(OneIdActionScenario.ontario(),
+                securityDao, null, Clock.fixed(NOW, ZoneOffset.UTC), providerOf(loader), providerOf(flowService),
+                providerOf(linkService), providerOf(auditService)), "/oneId/linkConfirm");
     }
 
     private OneIdAdminPages confirmAs(Security user, String checkCode, String address) throws Exception {

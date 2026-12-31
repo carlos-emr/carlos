@@ -1734,12 +1734,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
-                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController",
-                            new String[] {"", ""}),
-                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController",
-                            new String[] {"_oneid.use", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController",
-                            new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                             new String[] {"_dashboardManager", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",

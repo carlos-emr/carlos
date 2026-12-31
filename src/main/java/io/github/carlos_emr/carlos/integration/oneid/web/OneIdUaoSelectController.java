@@ -22,41 +22,39 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
-import io.github.carlos_emr.carlos.integration.oneid.config.OneIdRegistrationProfile;
-import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
-import io.github.carlos_emr.carlos.integration.oneid.model.OneIdProfileConfig;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdProfileRuntimeLoader.LoadedProfile;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdStepUpService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdUaoService;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdPickerReturn;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
-import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService;
+import io.github.carlos_emr.carlos.integration.oneid.web.OneIdPickerGrantResolver.PickerGrant;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-
-import java.time.Instant;
+import java.io.IOException;
+import java.time.Clock;
 import java.util.List;
-import java.util.Optional;
-
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * {@code GET|POST /oneId/uaoSelect} — Read-only {@code GET} UAO picker and CSRF-protected
- * {@code POST} UAO binding / mid-session UAO switch endpoint (§6.4).
+ * The page on which a user chooses the organisation (UAO) that ONE ID works for, and the choice itself (§6.4).
+ * Somebody who signs in with ONE ID chooses before CARLOS has a session for them, so the addresses are public; which
+ * grant the page may serve, and whether it needs a right, is checked here.
  *
  * <p>Enforces the OIDC Spec §3.3.1 / Gateway Spec §4.0 mid-session UAO switch rule: whenever UAO
  * is cryptographically carried in broker tokens ({@code BROKER}, {@code FEDERATION_ENTITLEMENT},
@@ -77,293 +75,172 @@ import org.springframework.web.bind.annotation.RequestParam;
  *
  * @since 2026-12-05
  */
-@PageController
-public final class OneIdUaoSelectController extends OneIdControllerSupport {
+@Controller
+@PublicPage
+public class OneIdUaoSelectController {
 
-    private static final long serialVersionUID = 1L;
-
-    private final SecurityInfoManager securityInfoManager;
+    private final SecurityInfoManager rights;
     private final OneIdFeatureAvailability availability;
-    private final ObjectProvider<OneIdProfileRuntimeLoader> profileLoader;
-    private final ObjectProvider<OneIdBrowserGrantDao> browserGrantDao;
-    private final ObjectProvider<OneIdUaoService> uaoService;
-    private final ObjectProvider<OneIdDirectLoginService> directLoginService;
-    private final ObjectProvider<OneIdStepUpService> stepUpService;
-    private final ObjectProvider<OneIdAuthorizationFlowService> authFlowService;
-    private final ObjectProvider<PrimarySessionCompletionService> completionService;
+    private final OneIdPickerGrantResolver pickerGrants;
+    private final Clock clock;
+    // The services need the key of the ONE ID store, so each is created with the first request that uses it.
+    private final ObjectProvider<OneIdProfileRuntimeLoader> profiles;
+    private final ObjectProvider<OneIdUaoService> organisations;
+    private final ObjectProvider<OneIdDirectLoginService> signIns;
+    private final ObjectProvider<OneIdAuthorizationFlowService> flows;
+    private final ObjectProvider<PrimarySessionCompletionService> sessions;
 
-    OneIdUaoSelectController(
-            SecurityInfoManager securityInfoManager,
-            OneIdFeatureAvailability availability,
-            ObjectProvider<OneIdProfileRuntimeLoader> profileLoader,
-            ObjectProvider<OneIdBrowserGrantDao> browserGrantDao,
-            ObjectProvider<OneIdUaoService> uaoService,
-            ObjectProvider<OneIdDirectLoginService> directLoginService,
-            ObjectProvider<OneIdStepUpService> stepUpService,
-            ObjectProvider<OneIdAuthorizationFlowService> authFlowService,
-            ObjectProvider<PrimarySessionCompletionService> completionService) {
-        this.securityInfoManager = securityInfoManager;
+    public OneIdUaoSelectController(SecurityInfoManager rights, OneIdFeatureAvailability availability,
+            OneIdPickerGrantResolver pickerGrants, Clock clock, ObjectProvider<OneIdProfileRuntimeLoader> profiles,
+            ObjectProvider<OneIdUaoService> organisations, ObjectProvider<OneIdDirectLoginService> signIns,
+            ObjectProvider<OneIdAuthorizationFlowService> flows,
+            ObjectProvider<PrimarySessionCompletionService> sessions) {
+        this.rights = rights;
         this.availability = availability;
-        this.profileLoader = profileLoader;
-        this.browserGrantDao = browserGrantDao;
-        this.uaoService = uaoService;
-        this.directLoginService = directLoginService;
-        this.stepUpService = stepUpService;
-        this.authFlowService = authFlowService;
-        this.completionService = completionService;
+        this.pickerGrants = pickerGrants;
+        this.clock = clock;
+        this.profiles = profiles;
+        this.organisations = organisations;
+        this.signIns = signIns;
+        this.flows = flows;
+        this.sessions = sessions;
     }
 
-    @GetOrPostMapping("/oneId/uaoSelect")
-    @PublicPage
-    @Outcome(view = "/WEB-INF/jsp/provider/oneIdUaoSelect.jsp")
-    public String execute(HttpServletRequest req, HttpServletResponse resp,
-            @RequestParam(required = false) String selectedUaoUpi) throws Exception {
-        String method = req.getMethod();
-
-        if ("GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method)) {
-            if (req.getParameter("selectedUaoUpi") != null) {
-                return rejectMethod(resp, "POST");
-            }
-            return handleGet(req, resp);
+    @GetMapping("/oneId/uaoSelect")
+    public String show(LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) {
+        LoadedProfile loaded = activeProfile();
+        if (loaded == null) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        if (!"POST".equalsIgnoreCase(method)) {
-            return rejectMethod(resp, "GET, HEAD, POST");
+        OneIdWebReplies.applySensitiveHeaders(response);
+        PickerGrant picker = pickerGrants.resolve(request, loaded).orElse(null);
+        if (picker == null) {
+            return OneIdWebReplies.status(request, response, "NO_ACTIVE_ONEID_GRANT", null);
         }
-        return handlePost(req, resp, selectedUaoUpi);
-    }
-
-    private String handleGet(HttpServletRequest req, HttpServletResponse resp) {
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+        checkRight(user, picker);
+        OneIdBrowserGrant grant = picker.grant();
+        List<OneIdUaoService.UaoOption> options = organisations.getObject().eligibleOptions(loaded.profile(), grant);
+        if (options == null || options.isEmpty()) {
+            return OneIdWebReplies.status(request, response, "NO_ACTIVE_UAO", null);
         }
-        applySensitiveHeaders(resp);
-
-        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
-        if (loadedOpt.isEmpty()) {
-            return sendUnavailable(resp, availability);
-        }
-
-        Optional<GrantBinding> bindingOpt = resolveTargetGrant(req, loadedOpt.get().config(), loadedOpt.get().profile());
-        if (bindingOpt.isEmpty()) {
-            return redirectToStatus(req, resp, "NO_ACTIVE_ONEID_GRANT", null);
-        }
-        GrantBinding binding = bindingOpt.get();
-        if (!binding.pendingDirectLogin()) {
-            requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
-        }
-        OneIdBrowserGrant grant = binding.grant();
-        List<OneIdUaoService.UaoOption> options = loadEligibleOptions(loadedOpt.get().profile(), grant);
-        if (options.isEmpty()) {
-            return redirectToStatus(req, resp, "NO_ACTIVE_UAO", null);
-        }
-
-        OneIdUaoService uaoSvc = uaoService.getObject();
-        boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
-        req.setAttribute("oneIdUaoOptions", options);
-        req.setAttribute("oneIdCurrentUaoUpi", grant.getSelectedUaoUpi());
+        model.addAttribute("oneIdUaoOptions", options);
+        model.addAttribute("oneIdCurrentUaoUpi", grant.getSelectedUaoUpi());
         // Only a signed-in user can have another CARLOS window to tell about the change.
-        req.setAttribute("oneIdAnnounceSwitch", !binding.pendingDirectLogin());
-        req.setAttribute("oneIdRequiresReauthSwitch",
-                midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(
-                        loadedOpt.get().profile(), loadedOpt.get().config()));
-        return SUCCESS;
+        model.addAttribute("oneIdAnnounceSwitch", !picker.pendingDirectLogin());
+        model.addAttribute("oneIdRequiresReauthSwitch", switchNeedsFreshSignIn(loaded, grant));
+        return "provider/oneIdUaoSelect";
     }
 
-    private String handlePost(HttpServletRequest req, HttpServletResponse resp,
-            String selectedUaoUpi) throws Exception {
+    @PostMapping("/oneId/uaoSelect")
+    public String choose(@RequestParam(required = false) String selectedUaoUpi, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
         try {
-            return submitSelection(req, resp, selectedUaoUpi);
+            return submit(selectedUaoUpi, user, request, response);
         } finally {
             // A destination kept for this picker is used at most once. Whatever this submission
             // came to (the redirect, an error, a fresh sign-in for a switch, an exception), it
             // must not be left behind to redirect a later, unrelated use of the picker.
-            OneIdPickerReturn.discard(req.getSession(false));
+            OneIdPickerReturn.discard(request.getSession(false));
         }
     }
 
-    private String submitSelection(HttpServletRequest req, HttpServletResponse resp,
-            String selectedUaoUpi) throws Exception {
-        if (!availability.isOntarioBillingRegion()) {
-            return sendUnavailable(resp, availability);
+    private String submit(String chosen, LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        LoadedProfile loaded = activeProfile();
+        if (loaded == null) {
+            return OneIdWebReplies.unavailable(response, availability);
         }
-        applySensitiveHeaders(resp);
-
-        OneIdProfileRuntimeLoader loader = profileLoader.getObject();
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = loader.loadActiveProfile();
-        if (loadedOpt.isEmpty()) {
-            return sendUnavailable(resp, availability);
+        OneIdWebReplies.applySensitiveHeaders(response);
+        PickerGrant picker = pickerGrants.resolve(request, loaded).orElse(null);
+        if (picker == null) {
+            return OneIdWebReplies.status(request, response, "NO_ACTIVE_ONEID_GRANT", null);
         }
-        OneIdProfileConfig config = loadedOpt.get().config();
-        OneIdRegistrationProfile profile = loadedOpt.get().profile();
-
-        Optional<GrantBinding> bindingOpt = resolveTargetGrant(req, config, profile);
-        if (bindingOpt.isEmpty()) {
-            return redirectToStatus(req, resp, "NO_ACTIVE_ONEID_GRANT", null);
+        checkRight(user, picker);
+        OneIdBrowserGrant grant = picker.grant();
+        if (switchNeedsFreshSignIn(loaded, grant)) {
+            return signInAgain(chosen, grant, request, response);
         }
-        GrantBinding binding = bindingOpt.get();
-        if (!binding.pendingDirectLogin()) {
-            // Re-enforce _oneid.use r for every authenticated grant operation (mid-session or Step-Up).
-            requirePrivilege(securityInfoManager, req, OneIdPrivileges.USE, "r");
-        }
-        OneIdBrowserGrant grant = binding.grant();
-        boolean midSession = PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
-
-        OneIdUaoService uaoSvc = uaoService.getObject();
-        if (midSession && uaoSvc.requiresReauthForMidSessionUaoSwitch(profile, config)) {
-            // A switch names the organisation switched to. Without one there is nothing to ask
-            // ONE ID for, and the launch would treat the request as a connect.
-            if (selectedUaoUpi == null || selectedUaoUpi.isBlank()) {
-                return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);
-            }
-            // OIDC Spec §3.3.1 / Gateway Spec §4.0: MUST launch fresh OIDC authorization with uao=<OID:UPI>.
-            OneIdAuthorizationFlowService flow = authFlowService.getObject();
-            OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchAuthorization(
-                    req,
-                    resp,
-                    OneIdAuthorizationFlowService.FLOW_UAO_SWITCH,
-                    grant.getSecurityNo(),
-                    grant.getExpectedProviderNo(),
-                    OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT,
-                    selectedUaoUpi,
-                    resolveClientIp(req));
-            if (!launch.launched()) {
-                return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
-            }
-            return redirectExternalNavigation(resp, launch.authorizeRedirectUrl());
-        }
-
+        // A connection that waits here is put into use with the choice; a sign-in goes on below.
+        boolean waitingConnection = !picker.pendingDirectLogin()
+                && OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(grant.getStatus());
+        String remoteIp = OneIdWebReplies.clientIp(request);
         try {
-            uaoSvc.bindSelectedUao(
-                    grant, profile, config, selectedUaoUpi, grant.getExpectedProviderNo(),
-                    midSession, resolveClientIp(req));
-        } catch (IllegalArgumentException | IllegalStateException invalidSelection) {
-            return redirectToStatus(req, resp, "UAO_NOT_AUTHORIZED", null);
-        }
-
-        // If this was a pending Direct ONE ID Login awaiting UAO selection, now complete primary session!
-        if (binding.pendingDirectLogin()) {
-            OneIdDirectLoginService directSvc = directLoginService.getObject();
-            OneIdDirectLoginService.DirectLoginOutcome outcome = directSvc.completeAfterUaoSelection(
-                    req, resp, config, false, null, resolveClientIp(req));
-            if (outcome.status() == OneIdDirectLoginService.OutcomeStatus.PENDING_FACILITY) {
-                PrimarySessionCompletionOutcome pendingOut = outcome.sessionOutcome();
-                String target = pendingOut != null && pendingOut.getLandingTarget() != null
-                        ? pendingOut.getLandingTarget() : "provider";
-                String facUrl = req.getContextPath() + "/select_facility?nextPage=" + SafeEncode.forUriComponent(target);
-                PrimarySessionCompletionService comp = completionService.getObject();
-                comp.deliverPostCommitRedirect(resp, facUrl, null);
-                return NONE;
-            }
-            if (outcome.status() == OneIdDirectLoginService.OutcomeStatus.COMPLETED) {
-                completionService.getObject().deliverPostCommitRedirect(
-                        resp, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(req), null);
-                return NONE;
-            }
-            return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
-        }
-
-        // Step-up pending UAO grant now transitions atomically PENDING_UAO -> ACTIVE.
-        boolean settledByThisPicker = false;
-        if (OneIdStepUpService.GRANT_STATUS_PENDING_UAO.equals(grant.getStatus())) {
-            settledByThisPicker = true;
-            OneIdBrowserGrantDao dao = browserGrantDao.getObject();
-            Instant now = Instant.now();
-            if (grant.getId() != null) {
-                int updated = dao.transitionStatusConditionally(
-                        grant.getId(),
-                        OneIdStepUpService.GRANT_STATUS_PENDING_UAO,
-                        PrimarySessionCompletionService.GRANT_STATUS_ACTIVE,
-                        now);
-                if (updated != 1) {
-                    return redirectToStatus(req, resp, "CONCURRENT_GRANT_TRANSITION", null);
-                }
-                grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
-                grant.setUpdatedAt(now);
+            if (waitingConnection) {
+                organisations.getObject().bindAndActivate(
+                        grant, loaded.profile(), loaded.config(), chosen, grant.getExpectedProviderNo(), remoteIp);
             } else {
-                grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_ACTIVE);
-                grant.setUpdatedAt(now);
-                dao.merge(grant);
+                organisations.getObject().bindSelectedUao(grant, loaded.profile(), loaded.config(), chosen,
+                        grant.getExpectedProviderNo(), isActive(grant), remoteIp);
             }
+        } catch (IllegalArgumentException | IllegalStateException refused) {
+            return OneIdWebReplies.status(request, response, "UAO_NOT_AUTHORIZED", null);
         }
-        // Back to where the reconnect started, when the callback kept that for this grant;
-        // otherwise the ONE ID account page, as before.
+        if (picker.pendingDirectLogin()) {
+            return finishSignIn(loaded, request, response);
+        }
+        // Back to where the reconnect started, when the callback kept that for this grant.
         OneIdReturnDestination destination = OneIdPickerReturn.resolve(
-                req.getSession(false), grant.getGrantHandleSha256(), Instant.now());
-        if (settledByThisPicker && config.isGatewayEnabled()) {
+                request.getSession(false), grant.getGrantHandleSha256(), clock.instant());
+        if (waitingConnection && loaded.config().isGatewayEnabled()) {
             // With the gateway on, the sign-in that led here asked for identity only, so that
             // this picker and not ONE ID's would make the choice (OntarioMD SSO03.01, SSO03.03).
             // Now ask ONE ID for the gateway's token, naming the organisation just chosen; the
             // user is already signed in there, and the request ends where the connect asked to.
-            OneIdAuthorizationFlowService flow = authFlowService.getObject();
-            OneIdAuthorizationFlowService.LaunchOutcome launch = flow.launchGatewayTokenRequest(
-                    req,
-                    resp,
-                    grant.getSecurityNo(),
-                    grant.getExpectedProviderNo(),
-                    destination,
-                    grant.getSelectedUaoUpi(),
-                    resolveClientIp(req));
-            if (!launch.launched()) {
-                // The grant keeps the organisation; a later connect names it.
-                return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
-            }
-            return redirectExternalNavigation(resp, launch.authorizeRedirectUrl());
+            // Where that cannot be started the grant keeps the organisation; a later connect names it.
+            return OneIdWebReplies.launch(request, response, flows.getObject().launchGatewayTokenRequest(
+                    request, response, grant.getSecurityNo(), grant.getExpectedProviderNo(), destination,
+                    grant.getSelectedUaoUpi(), remoteIp));
         }
-        return redirectSeeOther(resp, destination.resolvePath(req.getContextPath()));
+        return OneIdWebReplies.seeOther(response, destination.resolvePath(request.getContextPath()));
     }
 
-    private List<OneIdUaoService.UaoOption> loadEligibleOptions(
-            OneIdRegistrationProfile profile, OneIdBrowserGrant grant) {
-        List<OneIdUaoService.UaoOption> options = uaoService.getObject().eligibleOptions(profile, grant);
-        return options == null ? List.of() : options;
+    /**
+     * A switch names the organisation switched to. Without one there is nothing to ask ONE ID for, and the launch
+     * would treat the request as a connect.
+     */
+    private String signInAgain(String chosen, OneIdBrowserGrant grant, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (StringUtils.isBlank(chosen)) {
+            return OneIdWebReplies.status(request, response, "UAO_NOT_AUTHORIZED", null);
+        }
+        return OneIdWebReplies.launch(request, response, flows.getObject().launchAuthorization(
+                request, response, OneIdAuthorizationFlowService.FLOW_UAO_SWITCH, grant.getSecurityNo(),
+                grant.getExpectedProviderNo(), OneIdReturnDestination.PROVIDER_ONEID_ACCOUNT, chosen,
+                OneIdWebReplies.clientIp(request)));
     }
 
-    private Optional<GrantBinding> resolveTargetGrant(
-            HttpServletRequest req, OneIdProfileConfig config, OneIdRegistrationProfile profile) {
-        HttpSession session = req.getSession(false);
-        if (session == null) {
-            return Optional.empty();
+    /** The sign-in waited for the organisation only: now CARLOS opens its session. */
+    private String finishSignIn(LoadedProfile loaded, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        OneIdDirectLoginService.DirectLoginOutcome outcome = signIns.getObject().completeAfterUaoSelection(
+                request, response, loaded.config(), false, null, OneIdWebReplies.clientIp(request));
+        if (outcome.status() != OneIdDirectLoginService.OutcomeStatus.COMPLETED) {
+            return OneIdWebReplies.status(request, response, outcome.reasonCode(), outcome.supportRef());
         }
-        Object pendingDirect = session.getAttribute(OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE);
-        if (pendingDirect instanceof String h && !h.isBlank()) {
-            // LoginFilter lets this page through before sign-in and leaves the check to it: the
-            // organisation comes after the local proof, and never for a sign-in that has ended.
-            OneIdDirectLoginService directSvc = directLoginService.getIfAvailable();
-            if (directSvc == null) {
-                return Optional.empty();
-            }
-            return directSvc.findGrantAwaitingOrganisation(req, config)
-                    .map(g -> new GrantBinding(g, true));
-        }
-        // Fail closed if Step-Up verification service is unavailable.
-        OneIdStepUpService stepUpSvc = stepUpService.getIfAvailable();
-        if (stepUpSvc == null) {
-            return Optional.empty();
-        }
-        // For already-ACTIVE authenticated grants, verify dual-proof session + assurance cookie + link/epoch.
-        Optional<OneIdStepUpService.VerifiedStepUpGrant> verified =
-                stepUpSvc.verifyDualProofGrant(req, config, profile, false);
-        if (verified.isPresent()) {
-            return Optional.of(new GrantBinding(verified.get().grant(), false));
-        }
-        // Support initial PENDING_UAO Step-Up completion with full dual-proof verification.
-        Object stepUp = session.getAttribute(OneIdStepUpService.SESSION_STEPUP_GRANT_HANDLE);
-        if (stepUp instanceof String h && !h.isBlank()) {
-            Optional<OneIdBrowserGrant> waiting = stepUpSvc.verifyPendingUaoGrant(req, config, profile);
-            if (waiting.isPresent()) {
-                return waiting.map(g -> new GrantBinding(g, false));
-            }
-            // The session keeps the handle of a step-up grant that has ended without a
-            // disconnect (revoked, or past a limit). A session opened with ONE ID is then still
-            // connected by its own grant, which the ONE ID account page shows together with the
-            // way here, so that is the grant this picker serves (OntarioMD SSO03.05).
-            return stepUpSvc.verifyPrimaryGrant(req, config, profile, false)
-                    .map(primary -> new GrantBinding(primary.grant(), false));
-        }
-        return Optional.empty();
+        sessions.getObject().deliverPostCommitRedirect(
+                response, PrimarySessionCompletionService.buildDefaultProviderSchedulePath(request), null);
+        return null;
     }
 
-    private record GrantBinding(OneIdBrowserGrant grant, boolean pendingDirectLogin) {
+    /** {@code null} outside Ontario and where ONE ID is not in use: no table is read for it outside Ontario. */
+    private LoadedProfile activeProfile() {
+        return availability.isOntarioBillingRegion()
+                ? profiles.getObject().loadActiveProfile().orElse(null) : null;
+    }
+
+    private void checkRight(LoggedInInfo user, PickerGrant picker) {
+        if (!picker.pendingDirectLogin()
+                && !rights.hasPrivilege(user, OneIdPrivileges.USE, SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (" + OneIdPrivileges.USE + ")");
+        }
+    }
+
+    private boolean switchNeedsFreshSignIn(LoadedProfile loaded, OneIdBrowserGrant grant) {
+        return isActive(grant) && organisations.getObject()
+                .requiresReauthForMidSessionUaoSwitch(loaded.profile(), loaded.config());
+    }
+
+    private static boolean isActive(OneIdBrowserGrant grant) {
+        return PrimarySessionCompletionService.GRANT_STATUS_ACTIVE.equals(grant.getStatus());
     }
 }

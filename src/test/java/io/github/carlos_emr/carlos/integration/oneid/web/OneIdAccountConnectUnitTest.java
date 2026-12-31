@@ -22,7 +22,9 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import java.util.Map;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdPrivileges;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
@@ -55,7 +57,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.provide
  */
 @Tag("unit")
 @Tag("oneid")
-class OneIdConnectControllerUnitTest {
+class OneIdAccountConnectUnitTest {
 
     private static final String ORG_A = "2.16.840.1.113883.3.239.9:100000000001";
     private static final String ORG_B = "2.16.840.1.113883.3.239.9:100000000002";
@@ -71,24 +73,38 @@ class OneIdConnectControllerUnitTest {
         when(enforcementService.findSessionGrantOrganisation(any())).thenReturn(Optional.empty());
     }
 
-    private OneIdConnectController action(OneIdActionScenario scenario) {
+    private void connect(OneIdActionScenario scenario, Map<String, String> form) throws Exception {
         scenario.grantOnly(OneIdPrivileges.USE, "r");
         scenario.request.getSession(true);
-        return new OneIdConnectController(
-                scenario.securityInfoManager, OneIdActionScenario.ontario(), providerOf(flowService), providerOf(enforcementService));
+        scenario.request.setParameters(form);
+        scenario.send(OneIdAccountController.class,
+                () -> new OneIdAccountController(null, OneIdActionScenario.ontario(), providerOf(flowService),
+                        providerOf(enforcementService), providerOf(null)), "/oneId/connect");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"ONEID_UNAVAILABLE", "STEP_UP_DISABLED"})
+    @DisplayName("should answer 503 when connecting is not in use")
+    void shouldAnswerUnavailable_whenConnectingIsNotInUse(String reason) throws Exception {
+        try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
+            when(flowService.launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any()))
+                    .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(false, null, reason, null));
+
+            connect(scenario, Map.of());
+
+            assertThat(scenario.response.getStatus()).isEqualTo(503);
+        }
     }
 
     @Test
     @DisplayName("should name the session's organisation when the form names none")
     void shouldNameSessionOrganisation_whenFormNamesNone() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
-            OneIdConnectController action = action(scenario);
-
-            action.execute(scenario.request, scenario.response, "DHDR_RESUME", null);
+            when(enforcementService.findSessionGrantOrganisation(any())).thenReturn(Optional.of(ORG_A));
+            connect(scenario, Map.of("returnDestination", "DHDR_RESUME"));
 
             verify(flowService).launchAuthorization(
-                    eq(scenario.request), eq(scenario.response),
+                    any(), any(),
                     eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
                     eq(OneIdActionScenario.SECURITY_NO), eq(OneIdActionScenario.PROVIDER_NO),
                     eq(OneIdReturnDestination.DHDR_RESUME), eq(ORG_A), any());
@@ -105,10 +121,8 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should use the organisation the form names and not look at the session's")
     void shouldUseNamedOrganisation_whenFormNamesOne() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
-            OneIdConnectController action = action(scenario);
-
-            action.execute(scenario.request, scenario.response, null, ORG_B);
+            when(enforcementService.findSessionGrantOrganisation(any())).thenReturn(Optional.of(ORG_A));
+            connect(scenario, Map.of("uao", ORG_B));
 
             verify(flowService).launchAuthorization(
                     any(), any(), eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
@@ -121,9 +135,7 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should leave the choice to the launch when neither the form nor the session names an organisation")
     void shouldLeaveChoiceToLaunch_whenNoOrganisationIsKnown() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            OneIdConnectController action = action(scenario);
-
-            action.execute(scenario.request, scenario.response, null, "  ");
+            connect(scenario, Map.of("uao", "  "));
 
             verify(flowService).launchAuthorization(
                     any(), any(), eq(OneIdAuthorizationFlowService.FLOW_STEP_UP),
@@ -135,12 +147,12 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should end at the status page when the launch is refused")
     void shouldEndAtStatusPage_whenLaunchIsRefused() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            when(enforcementService.findSessionGrantOrganisation(scenario.request)).thenReturn(Optional.of(ORG_A));
+            when(enforcementService.findSessionGrantOrganisation(any())).thenReturn(Optional.of(ORG_A));
             when(flowService.launchAuthorization(any(), any(), any(), any(), any(), any(), any(), any()))
                     .thenReturn(new OneIdAuthorizationFlowService.LaunchOutcome(
                             false, null, "UAO_NOT_AUTHORIZED", "fake-ref"));
 
-            action(scenario).execute(scenario.request, scenario.response, null, null);
+            connect(scenario, Map.of());
 
             assertThat(scenario.response.getHeader("Location"))
                     .isEqualTo("/carlos/oneId/status?reason=UAO_NOT_AUTHORIZED&ref=fake-ref");
@@ -151,7 +163,7 @@ class OneIdConnectControllerUnitTest {
     @DisplayName("should refuse a GET before anything is launched")
     void shouldRefuseGet_beforeAnythingIsLaunched() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            DeclaredMethods.refuse(action(scenario), "execute", scenario.request, scenario.response);
+            connect(scenario, Map.of());
 
             assertThat(scenario.response.getStatus()).isEqualTo(405);
             verifyNoInteractions(flowService, enforcementService);

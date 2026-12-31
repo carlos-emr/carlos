@@ -23,106 +23,67 @@
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAuthorizationFlowService.LaunchOutcome;
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 /**
- * Shared base support for Ontario ONE ID Struts 2 actions, enforcing controlled off-state
- * responses ({@code 404} non-ON, {@code 503} ON), {@code Cache-Control: no-store} +
- * {@code Referrer-Policy: no-referrer} headers, HTTP method allowlists, and {@code 303 See Other}
- * redirects without eagerly instantiating lazy ONE ID Spring beans on non-Ontario deployments.
+ * The answers that the ONE ID addresses share. All of them forbid storing the answer and passing its address on. Each
+ * writes the answer and returns {@code null}, which is what a handler that has answered returns.
  *
  * @since 2026-12-05
  */
-public abstract class OneIdControllerSupport extends PageSupport {
+public final class OneIdWebReplies {
 
-    private static final long serialVersionUID = 1L;
     private static final String TRAMPOLINE_CSP =
             "default-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
-    /**
-     * Applies mandatory {@code Cache-Control: no-store}, {@code Pragma: no-cache}, and
-     * {@code Referrer-Policy: no-referrer} security headers.
-     *
-     * @param response HttpServletResponse servlet response
-     */
-    protected static void applySensitiveHeaders(HttpServletResponse response) {
+    private OneIdWebReplies() {
+    }
+
+    static void applySensitiveHeaders(HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
         response.setHeader("Pragma", "no-cache");
         response.setHeader("Referrer-Policy", "no-referrer");
     }
 
-    /**
-     * Rejects an unsupported HTTP method with {@code 405 Method Not Allowed} and explicit
-     * {@code Allow} header before touching any service or DAO.
-     *
-     * @param response     HttpServletResponse servlet response
-     * @param allowedHeader String {@code Allow} header value (e.g., {@code "POST"})
-     * @return String {@link #NONE}
-     * @throws IOException if writing error response fails
-     */
-    protected static String rejectMethod(HttpServletResponse response, String allowedHeader) throws IOException {
-        applySensitiveHeaders(response);
-        response.setHeader("Allow", allowedHeader);
-        response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return NONE;
-    }
-
-    /**
-     * Emits the controlled unavailable response ({@code 404} non-ON / {@code 503} ON +
-     * {@code Cache-Control: no-store}) without creating a session or querying {@code oneid_*} tables.
-     *
-     * @param response     HttpServletResponse servlet response
-     * @param availability OneIdFeatureAvailability Ontario region evaluator
-     * @return String {@link #NONE}
-     */
-    protected static String sendUnavailable(
-            HttpServletResponse response, OneIdFeatureAvailability availability) {
+    /** 404 outside Ontario, 503 where ONE ID is not in use yet: no session is made and no table is read for it. */
+    static String unavailable(HttpServletResponse response, OneIdFeatureAvailability availability) {
         applySensitiveHeaders(response);
         availability.applyUnavailableHeadersAndStatus(response);
-        return NONE;
+        return null;
     }
 
-    /**
-     * Emits HTTP {@code 429 Too Many Requests} with {@code Retry-After: 60} and no-store headers.
-     *
-     * @param response HttpServletResponse servlet response
-     * @return String {@link #NONE}
-     * @throws IOException if writing error response fails
-     */
-    protected static String sendTooManyRequests(HttpServletResponse response) throws IOException {
+    static String tooManyRequests(HttpServletResponse response) throws IOException {
         applySensitiveHeaders(response);
         response.setHeader("Retry-After", "60");
         response.sendError(429, "Too Many Requests");
-        return NONE;
+        return null;
     }
 
-    /**
-     * Emits an explicit {@code 303 See Other} redirect with {@code Cache-Control: no-store} and
-     * {@code Referrer-Policy: no-referrer}.
-     *
-     * @param response HttpServletResponse servlet response
-     * @param location String validated target URL or same-origin path
-     * @return String {@link #NONE}
-     */
+    /** 303, so that the browser asks for the location with GET. */
     // FindSecBugs UNVALIDATED_REDIRECT: caller supplies either a server-owned pinned broker URL or closed local enum path.
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "location is strictly a server-owned pinned broker authorizeUrl or closed server-side OneIdReturnDestination path")
-    protected static String redirectSeeOther(HttpServletResponse response, String location) {
+    static String seeOther(HttpServletResponse response, String location) {
         applySensitiveHeaders(response);
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", location);
-        return NONE;
+        return null;
+    }
+
+    /** On to ONE ID when the launch succeeded, and to the status page with the reason when not. */
+    static String launch(HttpServletRequest request, HttpServletResponse response, LaunchOutcome outcome)
+            throws IOException {
+        return outcome.launched()
+                ? externalNavigation(response, outcome.authorizeRedirectUrl())
+                : status(request, response, outcome.reasonCode(), outcome.supportRef());
     }
 
     /**
@@ -136,11 +97,11 @@ public abstract class OneIdControllerSupport extends PageSupport {
      *
      * @param response    HttpServletResponse servlet response
      * @param externalUrl String server-owned external ONE ID authorize or end-session URL
-     * @return String {@link #NONE}
+     * @return {@code null}: the answer is written
      * @throws IOException if writing the trampoline response fails
      */
     @SuppressFBWarnings(value = "XSS_SERVLET", justification = "externalUrl is a validated server-owned HTTPS URL encoded with SafeEncode.forHtmlAttribute under CSP default-src none")
-    public static String redirectExternalNavigation(
+    public static String externalNavigation(
             HttpServletResponse response, String externalUrl) throws IOException {
         if (externalUrl == null || externalUrl.isBlank()) {
             throw new IllegalArgumentException("externalUrl must not be blank");
@@ -166,23 +127,19 @@ public abstract class OneIdControllerSupport extends PageSupport {
                     + "</body></html>");
             writer.flush();
         }
-        return NONE;
+        return null;
     }
 
     /**
-     * Redirects via {@code 303 See Other} to {@code /oneId/status} with a safe code and support ref.
+     * Sends the browser to the page that explains why ONE ID could not go on.
      *
      * <p>The code travels as {@code reason}: {@code OneIdProtocolBoundaryFilter} removes a parameter
      * named {@code code} from every ONE ID page but the callback.</p>
      *
-     * @param request    HttpServletRequest current request
-     * @param response   HttpServletResponse servlet response
-     * @param code       String allowlisted reason/error code
-     * @param supportRef String optional audit correlation reference
-     * @return String {@link #NONE}
+     * @param code       a reason that the page knows
+     * @param supportRef the reference of the audit row, or {@code null}
      */
-    protected static String redirectToStatus(
-            HttpServletRequest request, HttpServletResponse response, String code, String supportRef) {
+    static String status(HttpServletRequest request, HttpServletResponse response, String code, String supportRef) {
         StringBuilder url = new StringBuilder(
                 OneIdReturnDestination.ONEID_STATUS.resolvePath(request.getContextPath()));
         url.append("?reason=").append(URLEncoder.encode(
@@ -190,40 +147,12 @@ public abstract class OneIdControllerSupport extends PageSupport {
         if (supportRef != null && !supportRef.isBlank()) {
             url.append("&ref=").append(URLEncoder.encode(supportRef, StandardCharsets.UTF_8));
         }
-        return redirectSeeOther(response, url.toString());
+        return seeOther(response, url.toString());
     }
 
-    /**
-     * Enforces an authenticated CARLOS privilege check via {@link SecurityInfoManager#hasPrivilege}.
-     *
-     * @param securityInfoManager SecurityInfoManager security info manager
-     * @param request             HttpServletRequest active request
-     * @param objectName          String required security object
-     * @param privilege           String required privilege level ({@code "r"}, {@code "w"}, etc.)
-     * @return LoggedInInfo verified logged-in info
-     * @throws SecurityException when session or privilege is missing
-     */
-    protected static LoggedInInfo requirePrivilege(
-            SecurityInfoManager securityInfoManager,
-            HttpServletRequest request,
-            String objectName,
-            String privilege) {
-        LoggedInInfo info = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (info == null || securityInfoManager == null
-                || !securityInfoManager.hasPrivilege(info, objectName, privilege, null)) {
-            throw new SecurityException("missing required sec object (" + objectName + ")");
-        }
-        return info;
-    }
-
-    /**
-     * Resolves remote IP safely without trusting untrusted spoofable headers.
-     *
-     * @param request HttpServletRequest current request
-     * @return String remote address
-     */
-    protected static String resolveClientIp(HttpServletRequest request) {
-        String addr = request.getRemoteAddr();
-        return addr != null ? addr : "";
+    /** The address of the connection. No header is believed: anybody can send one. */
+    static String clientIp(HttpServletRequest request) {
+        String address = request.getRemoteAddr();
+        return address != null ? address : "";
     }
 }

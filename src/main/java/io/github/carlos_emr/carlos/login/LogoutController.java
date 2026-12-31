@@ -313,8 +313,9 @@ public class LogoutController extends PageSupport {
                                 oneIdHandleSnapshot, oneIdAdditionalHandleSnapshot, actorSecurityNo,
                                 request, response, request.getRemoteAddr());
                 if (outcome.endSessionRedirectUrl() != null && !outcome.endSessionRedirectUrl().isBlank()) {
-                    return io.github.carlos_emr.carlos.integration.oneid.web.OneIdControllerSupport
-                            .redirectExternalNavigation(response, outcome.endSessionRedirectUrl());
+                    io.github.carlos_emr.carlos.integration.oneid.web.OneIdWebReplies
+                            .externalNavigation(response, outcome.endSessionRedirectUrl());
+                    return NONE;
                 }
                 if (outcome.brokerLogoutDeferred()) {
                     return brokerLogoutDeferred(request);

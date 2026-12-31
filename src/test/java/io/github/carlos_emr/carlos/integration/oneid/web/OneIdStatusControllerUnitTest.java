@@ -22,8 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.oneid.web;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.integration.oneid.filter.OneIdProtocolBoundaryFilter;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdErrorCatalog;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdAccountLinkException;
@@ -108,7 +107,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should name the reason and the support reference when the link page sends a refusal to the status page")
     void shouldNameTheReason_whenTheLinkPageRefuses(OneIdAccountLinkException.Reason reason) throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdControllerSupport.redirectToStatus(
+            OneIdWebReplies.status(
                     scenario.request, scenario.response, reason.name(), "ONEID-0123456789ABCDEF");
 
             followThroughTheBoundaryFilter(scenario, scenario.response.getHeader("Location"));
@@ -150,24 +149,20 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should publish the message key and a well-formed support reference, and drop any other reference")
     void shouldPublishMessageKeyAndReference_forGetRequest() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatusController action = new OneIdStatusController(
-                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
             scenario.request.setParameter("ref", "ONEID-0123456789ABCDEF");
 
-            assertThat(action.execute(scenario.request, scenario.response)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(open(scenario)).isEqualTo("/WEB-INF/jsp/login/oneIdStatus.jsp");
 
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isEqualTo(TOKEN_MISMATCH);
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isEqualTo("ONEID-0123456789ABCDEF");
             assertThat(scenario.response.getHeader("Cache-Control")).contains("no-store");
         }
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatusController action = new OneIdStatusController(
-                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
             scenario.request.setParameter("ref", "ONEID-<b>injected</b>");
 
-            action.execute(scenario.request, scenario.response);
+            open(scenario);
 
             assertThat(scenario.request.getAttribute("oneIdSupportRef")).isNull();
         }
@@ -182,7 +177,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
                 scenario.grantOnly("_oneid.use", "r");
             }
 
-            new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute(scenario.request, scenario.response);
+            open(scenario);
 
             assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(true);
             assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(allowed);
@@ -195,7 +190,7 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
             scenario.withNoSignedInUser();
 
-            new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager).execute(scenario.request, scenario.response);
+            open(scenario);
 
             assertThat(scenario.request.getAttribute("oneIdSessionOpen")).isEqualTo(false);
             assertThat(scenario.request.getAttribute("oneIdAccountPageAllowed")).isEqualTo(false);
@@ -207,11 +202,9 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should refuse a POST with 405 and publish nothing")
     void shouldRefusePost_withMethodNotAllowed() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("POST")) {
-            OneIdStatusController action = new OneIdStatusController(
-                    OneIdActionScenario.ontario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
-            DeclaredMethods.refuse(action, "execute", scenario.request, scenario.response);
+            open(scenario);
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
             assertThat(scenario.response.getHeader("Allow")).isEqualTo("GET, HEAD");
@@ -223,11 +216,10 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should answer as unavailable and publish nothing outside Ontario")
     void shouldAnswerUnavailable_whenDeploymentIsNotOntario() throws Exception {
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdStatusController action = new OneIdStatusController(
-                    OneIdActionScenario.notOntario(), scenario.securityInfoManager);
             scenario.request.setParameter("reason", "UAO_TOKEN_CLAIMS_DISAGREE");
 
-            assertThat(action.execute(scenario.request, scenario.response)).isEqualTo(PageSupport.NONE);
+            scenario.send(OneIdStatusController.class, () -> new OneIdStatusController(
+                    OneIdActionScenario.notOntario(), scenario.securityInfoManager), "/oneId/status");
 
             assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
             assertThat(scenario.request.getAttribute("oneIdStatusMessageKey")).isNull();
@@ -264,33 +256,34 @@ class OneIdStatusControllerUnitTest extends CarlosUnitTestBase {
                 org.mockito.ArgumentMatchers.any(char[].class));
 
         try (OneIdActionScenario scenario = new OneIdActionScenario("GET")) {
-            OneIdJwksController action = new OneIdJwksController(
+            scenario.send(OneIdJwksController.class, () -> new OneIdJwksController(
                     OneIdActionScenario.ontario(), providerOf(loader), providerOf(keystoreAccess),
-                    providerOf(new io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter()));
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(scenario.request, scenario.response))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("FAKE keystore failure");
+                    providerOf(new io.github.carlos_emr.carlos.integration.oneid.service.OneIdRateLimiter())), "/oneId/jwks");
+            assertThat(scenario.response.getStatus()).isEqualTo(500);
         }
 
         assertThat(capturedPass.get()).isNotNull();
         assertThat(new String(capturedPass.get())).isEqualTo("\0".repeat("FAKE-passphrase".length()));
     }
 
-    /** Opens the address as the browser does: the filter wraps the request before the action reads it. */
+    private static String open(OneIdActionScenario scenario) throws Exception {
+        return scenario.send(OneIdStatusController.class,
+                () -> new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager), "/oneId/status");
+    }
+
+    /** Opens the address as the browser does: the filter wraps the request before the page servlet gets it. */
     private static void followThroughTheBoundaryFilter(OneIdActionScenario scenario, String location)
             throws Exception {
         UriComponents address = UriComponentsBuilder.fromUriString(location).build();
         MockHttpServletRequest request = scenario.request;
         request.setRequestURI(address.getPath());
+        request.setServletPath("/oneId/status");
         address.getQueryParams().toSingleValueMap().forEach(request::setParameter);
-        new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(), (wrapped, response) -> {
-            try {
-                assertThat(new OneIdStatusController(
-                    OneIdActionScenario.ontario(), scenario.securityInfoManager).execute((HttpServletRequest) wrapped, scenario.response))
-                        .isEqualTo(PageSupport.SUCCESS);
-            } catch (Exception e) {
-                throw new AssertionError("the status page failed", e);
-            }
-        });
+        try (PageServletFixture pages = PageServletFixture.with(scenario.securityInfoManager, OneIdStatusController.class,
+                () -> new OneIdStatusController(OneIdActionScenario.ontario(), scenario.securityInfoManager))) {
+            new OneIdProtocolBoundaryFilter().doFilter(request, new MockHttpServletResponse(), (wrapped, response) ->
+                    assertThat(pages.send((HttpServletRequest) wrapped).getForwardedUrl())
+                            .isEqualTo("/WEB-INF/jsp/login/oneIdStatus.jsp"));
+        }
     }
 }
