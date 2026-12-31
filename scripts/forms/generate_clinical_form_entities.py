@@ -53,7 +53,6 @@ TABLES: dict[str, tuple[str, str, str, str]] = {
     "formDischargeSummary": ("FormDischargeSummary", "Discharge Summary", "common", "BigIntClinicalForm"),
     "formGrowthChart": ("FormGrowthChart", "Growth Chart", "common", "StandardClinicalForm"),
     "formImmunAllergy": ("FormImmunAllergy", "Immunization / Allergy", "common", "StandardClinicalForm"),
-    "formMentalHealth": ("FormMentalHealth", "Mental Health", "common", "StandardClinicalForm"),
     "formMentalHealthForm1": ("FormMentalHealthForm1", "Ontario Mental Health Form 1", "common", "MentalHealthStatutoryForm"),
     "formMentalHealthForm14": ("FormMentalHealthForm14", "Ontario Mental Health Form 14", "common", "MentalHealthStatutoryForm"),
     "formMentalHealthForm42": ("FormMentalHealthForm42", "Ontario Mental Health Form 42", "common", "MentalHealthStatutoryForm"),

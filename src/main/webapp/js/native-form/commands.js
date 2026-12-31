@@ -672,6 +672,31 @@ export class Commands {
         return true;
     }
 
+    /** A saved page's print alias can name a page with its own report button, repeated above and below the answers.
+     * Only use an unambiguous, unconditional print step. Never run other package commands on a GET. */
+    printAddress(page) {
+        const {record, layout} = this.data;
+        if (record.id && page && page === record.page && page === this.view.pages.activePage) {
+            const reports = new Set();
+            const visit = items => {
+                for (const node of items) {
+                    if (node.when !== undefined || node.enabledWhen !== undefined) continue;
+                    if (node.kind === 'element' && node.items) visit(node.items);
+                    if (node.kind !== 'button' || typeof node.command !== 'string') continue;
+                    const command = this.definitions[node.command];
+                    if (!command?.readOnly || command.steps.length !== 1) continue;
+                    const [step] = command.steps;
+                    if (step.do === 'print' && step.report && step.selection && step.save === 'never' && step.when === undefined) {
+                        reports.add(step);
+                    }
+                }
+            };
+            visit(layout.pages.find(candidate => candidate.id === page).items);
+            if (reports.size === 1) return this.session.printReport([...reports][0]);
+        }
+        return this.printScreen();
+    }
+
     /** The browser's own print of the pages. @param isAsked everything was checked, and the clinician knows which answers cannot be saved */
     async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;

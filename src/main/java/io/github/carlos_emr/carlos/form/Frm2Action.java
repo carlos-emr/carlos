@@ -129,6 +129,12 @@ public final class Frm2Action extends ActionSupport {
         // Issue #3735. This runs before formId / demographic_no are parsed so a malformed
         // request naming an unsupported class is still refused with 400 rather than a 500.
         if (rec == null) {
+            // A page opened before the upgrade can still post to the retired writer.
+            if ("MentalHealth".equals(formClassName)) {
+                PatientRecordAccess.require(securityInfoManager, loggedInInfo,
+                        request.getParameter(PATIENT_PARAMETER), FORM_PRIVILEGE, "w");
+                if (isExplained(formClassName, true)) return NONE;
+            }
             log.warn("Unsupported form class {}", LogSafe.sanitize(formClassName)); // NOSONAR javasecurity:S5145 — sanitized with LogSafe
             // The rejected class name is logged, not echoed: it is attacker-controllable
             // request input and the container renders this message into an error page.
@@ -289,7 +295,7 @@ public final class Frm2Action extends ActionSupport {
             }
 
         } catch (StaleFormRevisionException stale) {
-            if (!isExplained(formClassName)) LegacyFormRefusal.reject(request, response, stale);
+            if (!isExplained(formClassName, false)) LegacyFormRefusal.reject(request, response, stale);
             return NONE;
         } catch (FormStorageUnavailableException unavailable) {
             LegacyFormRefusal.reject(request, response, unavailable);
@@ -365,10 +371,10 @@ public final class Frm2Action extends ActionSupport {
     }
 
     /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
-    private boolean isExplained(String formClassName) {
+    private boolean isExplained(String formClassName, boolean retired) {
         try {
             RemovedForms removed = SpringUtils.getBean(RemovedForms.class);
-            return removed != null && removed.explainUnsaved(request, response, formClassName);
+            return removed != null && removed.explainUnsaved(request, response, formClassName, retired);
         } catch (ServletException | IOException unsent) {
             log.error("Could not explain why a form was not saved", unsent);
             return false;

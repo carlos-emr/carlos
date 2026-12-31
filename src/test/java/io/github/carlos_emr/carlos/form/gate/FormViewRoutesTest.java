@@ -25,6 +25,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 class FormViewRoutesTest {
 
     @Test
+    void shouldRecognizeRetiredAddresses_withoutOfferingABuiltInReader() {
+        for (String view : new String[]{"formmentalhealth", "formmhreferral", "formmhassessment", "formmhoutcome",
+                "formmhreferralprint", "formmhassessmentprint", "formmhoutcomeprint"}) {
+            assertThat(FormViewRoutes.isOriginalView("form/" + view)).isTrue();
+            assertThat(FormViewRoutes.resolveActionPath("../form/" + view + ".jsp?demographic_no=")).isNull();
+            assertThat(FormViewRoutes.isAllowedWildcardFormView(view)).isFalse();
+            assertThat(FormViewRoutes.resolveInternalViewFromFormLink(view)).endsWith("/" + view + ".jsp");
+        }
+    }
+
+    @Test
     void shouldResolveRegisteredLegacySetupFormWithoutChangingItsPatientQuery() {
         assertThat(FormViewRoutes.resolveActionPath("../form/SetupForm.do?formName=VTForm&demographic_no="))
                 .isEqualTo("/form/SetupForm?formName=VTForm&demographic_no=");

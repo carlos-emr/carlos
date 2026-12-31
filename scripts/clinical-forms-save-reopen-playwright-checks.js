@@ -6,8 +6,7 @@
 // E-Chart's saved-forms entry (form/forwardshortcutname?formId=latest) ▸ Print where the form
 // prints server-side. Table-driven over the Ontario encounter forms (Annual Health Review, Mental
 // Health Form 1, Form 14 and Form 42, Discharge Summary, Palliative Care, Peri-Menopausal, MMSE,
-// Annual V2 for a female and for a male patient, Vascular Tracker, and the three-page Mental Health
-// referral / assessment / outcome chain): each form's prose cell carries clinical punctuation, a
+// Annual V2 for a female and for a male patient, and Vascular Tracker). Each form's prose cell carries clinical punctuation, a
 // structured field is set, the save is asserted in the form's own table (one new row, exact values,
 // the signed-in provider), on the redisplayed page, after reopening, and in the print; Palliative Care
 // is also saved a second time from the redisplayed window. The remaining Ontario forms are in
@@ -19,8 +18,7 @@
 // `<form>` or `<form>.<concern>`, forms lower case) choose them, so a broken form gets its own manifest entry
 // pinned on its own finding, the default entry leaves that pair out, and scripts/form-claims.test.js proves
 // the entries together claim every pair exactly once. The concerns are open, validate (Discharge Summary and
-// Mental Health Forms 1, 14 and 42: invalid dates and cancelled confirmations write nothing), save, redisplay, chain (the
-// next Mental Health pages), opener (a Save leaves the E-Chart that opened the form alone), reopen, print, dialogs (Save's
+// Mental Health Forms 1, 14 and 42: invalid dates and cancelled confirmations write nothing), save, redisplay, reopen, print, dialogs (Save's
 // confirmation), resave (Palliative Care) and
 // problems (no JavaScript-layer problem on the form's pages).
 // Fixtures: the owned synthetic patient and marker-named Forms-menu registrations of each form
@@ -46,12 +44,10 @@ const date = name => ({ name, value: DATE.value, stored: DATE.stored });
 // provider: the table records the saving provider; confirm: Save asks before posting;
 // print: 'page' (a server-rendered print popup), 'package' (the printed page
 // travels with the form's package, which this check does not install, so CARLOS has to say that), 'window' (the button calls
-// window.print, stubbed and counted) or 'popup' (a window of its own receives the print page; `pages` lists, for a
-// multi-page form, each page's link, route and print route, and each page is printed from itself), pressed
-// on the reopened form (on the saved page when printOn is 'saved'); resave: Save again from the window the first
+// window.print, stubbed and counted) on the reopened form; resave: Save again from the window the first
 // Save redisplayed; sex: the patient's sex the form needs (the Annual V2 wrapper picks its template by it);
 // reopenNow: reopen straight after the save, because the next row writes the same table and the chart's
-// saved-form entry always opens the latest record of the table; chain: the later pages of a multi-page form;
+// saved-form entry always opens the latest record of the table;
 // dates: the date boxes Save validates (the `validate` concern types invalid dates into each one).
 const FORMS = [
   { key: 'ANN', title: 'Annual Health Review', path: '../form/formannual.jsp', table: 'formAnnual',
@@ -91,18 +87,6 @@ const FORMS = [
   { key: 'AV2M', title: 'Annual V2 (male)', path: '../form/formannualV2.jsp', table: 'formAnnualV2',
     idColumn: 'ID', provider: true, confirm: true, prose: 'impressionPlan', sex: 'M',
     fields: [check('pmhxPshxUpdated'), { name: 'weight', value: '80', stored: '80' }], print: { button: 'Print', kind: 'window' } },
-  // Referral, then Assessment, then Outcome: three Saves of one multi-page record (each Save files a merged
-  // row), each page printed, and reopened from the chart. Referred By is typed on the Referral page and carried,
-  // read-only, by the other two: its quotes, apostrophe, ampersand and angle brackets must survive every
-  // redisplay, every later Save, the reopen and the three prints (#4683).
-  { key: 'MHC', title: 'Mental Health', path: '../form/formmentalhealth.jsp', table: 'formMentalHealth',
-    idColumn: 'ID', provider: true, confirm: true, prose: 'r_refComments', printOn: 'saved',
-    fields: [{ name: 'c_referredBy', value: `Dr "Sam" O'Neil & <Co>`, stored: `Dr "Sam" O'Neil & <Co>` }],
-    chain: [{ link: 'Assessment', prose: 'a_assComments' }, { link: 'Outcome', prose: 'o_outComments' }],
-    print: { button: 'Print', kind: 'popup', pages: [
-      { link: 'Referral', page: '/form/formmhreferral', pathname: '/form/formmhreferralprint' },
-      { link: 'Assessment', page: '/form/formmhassessment', pathname: '/form/formmhassessmentprint' },
-      { link: 'Outcome', page: '/form/formmhoutcome', pathname: '/form/formmhoutcomeprint' }] } },
   // The shipped registration points at the Struts 1 route SetupForm.do. The chart opened it as a raw URL and the
   // application answered 404 (finding 103, fixed in #4667: the route now resolves to SetupForm). That row only opens,
   // so nothing downstream of the open can hold it up; the form behind it is VT2.
@@ -123,7 +107,6 @@ const FORMS = [
   const concerns = ['open'];
   if (form.key === 'DS' || form.dates) concerns.push('validate');
   concerns.push('save', 'redisplay');
-  if (form.chain) concerns.push('chain', 'opener');
   concerns.push('reopen');
   if (form.print) concerns.push('print');
   concerns.push('dialogs');
@@ -150,8 +133,6 @@ function validatePin(env = process.env) {
  * found there. A step's label is `<form title>: <attempt label>`, which is what the console prints.
  * scripts/form-claims.test.js proves each pinned literal equals the label the run generates.
  */
-// No pair is pinned at present: the Mental Health findings 236, 238, 239 and 242 are fixed (#4595, #4596, #4597,
-// #4600), and their manifest entries remain as regression coverage.
 const PINNED = Object.freeze({});
 const stepLabel = (form, concern, attemptLabel) => PINNED[claims.claimKey(form.claim, concern)] || `${form.title}: ${attemptLabel}`;
 
@@ -159,8 +140,6 @@ const labels = form => [`form-${form.key}`, `reopen-${form.key}`, `print-${form.
 
 /** The column an input fills: the Vascular Tracker names its inputs value(Column). */
 const column = name => name.replace(/^value\((.+)\)$/, '$1');
-/** The input that carries the form's text once everything is saved: the last page of a multi-page form. */
-const lastProse = form => (form.chain ? form.chain[form.chain.length - 1].prose : form.prose);
 const VT_EYE_TYPES = ['iDia', 'iHyp', 'iOth', 'iRef'];
 const VT_FOOT_TYPES = ['FTEx', 'FTNe', 'FTIs', 'FTUl', 'FTIn', 'FTOt', 'FTRe'];
 
@@ -209,11 +188,11 @@ async function fieldValue(page, field) {
   return field.check ? (await input.isChecked() ? '1' : '0') : input.inputValue();
 }
 
-async function assertShown(page, form, text, where, proseName = form.prose) {
+async function assertShown(page, form, text, where) {
   if (form.key === 'VT2') await page.waitForLoadState('load');
-  if (proseName) {
-    h.assert(await page.locator(`[name="${proseName}"]`).first().inputValue() === text,
-      `${where} does not show the saved ${proseName}`);
+  if (form.prose) {
+    h.assert(await page.locator(`[name="${form.prose}"]`).first().inputValue() === text,
+      `${where} does not show the saved ${form.prose}`);
   }
   for (const field of form.fields) {
     const shown = await fieldValue(page, field);
@@ -330,9 +309,6 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     sql.execute(`INSERT INTO encounterForm (form_value,form_name,form_table,hidden)
       SELECT ${h.sqlString(value)},${h.sqlString(name)},${h.sqlString(form.table)},COALESCE(MAX(hidden),0)+1 FROM encounterForm`);
   }
-  // FIXTURE, not an assertion: the Mental Health referral warns about a patient who is not rostered. The
-  // warning is the form's behaviour; a rostered fixture lets the check reach the form's own controls.
-  sql.execute(`UPDATE demographic SET roster_status='RO' WHERE demographic_no=${patient} AND last_name=${h.sqlString(marker)}`);
   const chart = await s.chart();
 
   /**
@@ -549,12 +525,6 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       await assertShown(entry.page, form, entry.text, 'The redisplayed form');
     }, ['save']);
 
-    if (form.chain) await mentalHealthChain(entry);
-
-    if (form.printOn === 'saved' && form.print) {
-      await attempt(entry, 'print', 'Print renders the saved page for the owned patient', () => pressPrint(entry, entry.page), ['chain'], [`print-${form.key}`, `form-${form.key}`]);
-    }
-
     // A form that shares its table with the next row is reopened now, while its record is the table's latest.
     if (form.reopenNow) {
       const now = await s.context.newPage();
@@ -564,72 +534,6 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       await reopen(entry, now);
       await now.close();
     }
-  }
-
-  /** Referral is saved; open Assessment and then Outcome from the page's own links and Save each. */
-  async function mentalHealthChain(entry) {
-    const { form } = entry;
-    // The Assessment page reloaded its opener on Save (window.opener.location.reload(), #4600), and the opener is the
-    // E-Chart. Whether the chart stayed put is the `opener` concern, judged from what the chart did while the pages were saved.
-    entry.chartReloads = 0;
-    // Each page prints its own comments, so the print concern needs the text typed on each page.
-    entry.pageTexts = { Referral: entry.text };
-    entry.chartMark = markProblems(s.recorder);
-    const reloaded = frame => { if (frame === chart.mainFrame()) entry.chartReloads++; };
-    chart.on('framenavigated', reloaded);
-    await attempt(entry, 'chain', 'Assessment and Outcome save into the same record and each Save keeps the earlier pages', async () => {
-      const { page } = entry;
-      let expected = entry.before + 1;
-      const carried = [[form.prose, entry.text]];
-      for (const next of form.chain) {
-        await claims.asPrecondition(() => page.getByRole('link', { name: next.link, exact: true }).first().click(), `the ${next.link} link`);
-        await page.waitForURL(url => url.pathname.endsWith(`/form/formmh${next.link.toLowerCase()}`), { waitUntil: 'domcontentloaded' });
-        const text = `${marker} ${next.link} ${PROSE}`;
-        await claims.asPrecondition(async () => {
-          await page.locator(`[name="${next.prose}"]`).first().waitFor({ state: 'visible' });
-          await page.locator(`[name="${next.prose}"]`).first().fill(text);
-        }, `typing into the ${next.link} page`);
-        const posted = page.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/form/formname'));
-        const landed = page.waitForURL(url => url.pathname.endsWith('/form/forwardname'), { waitUntil: 'domcontentloaded' });
-        posted.catch(() => {});
-        landed.catch(() => {});
-        await h.withExpectedDialogs(page, () => page.getByRole('button', { name: 'Save', exact: true }).first().click());
-        h.assert((await posted).status() === 302, `Saving the ${next.link} page was not accepted`);
-        await landed;
-        expected += 1;
-        await expectValue(sql, `SELECT COUNT(*) FROM ${form.table} WHERE demographic_no=${patient}`, String(expected),
-          `Saving the ${next.link} page did not file exactly one new row`);
-        carried.push([next.prose, text]);
-        entry.pageTexts[next.link] = text;
-        const kept = form.fields.map(field => column(field.name));
-        const [row] = sql.rows(`SELECT ${form.idColumn},${[...carried.map(([name]) => name), ...kept].join(',')} FROM ${form.table}
-          WHERE demographic_no=${patient} ORDER BY ${form.idColumn} DESC LIMIT 1`);
-        carried.forEach(([name, value], i) => h.assert(row[1 + i] === value,
-          `After the ${next.link} Save the stored ${name} differs from what was typed`));
-        // A field the page only shows, read-only, is posted back by its Save: a page that cut it short stores the cut value.
-        form.fields.forEach((field, i) => h.assert(row[1 + carried.length + i] === field.stored,
-          `After the ${next.link} Save the stored ${field.name} differs from what was set`));
-        for (const field of form.fields) {
-          h.assert(await fieldValue(page, field) === field.value, `The redisplayed ${next.link} page does not show the saved ${field.name}`);
-        }
-        entry.id = row[0];
-        h.assert(new URL(page.url()).searchParams.get('formId') === entry.id, `Saving the ${next.link} page redisplayed another record`);
-        h.assert(await page.locator(`[name="${next.prose}"]`).first().inputValue() === text,
-          `The redisplayed ${next.link} page does not show the saved ${next.prose}`);
-      }
-      entry.text = carried[carried.length - 1][1];
-    }, ['redisplay']);
-    chart.off('framenavigated', reloaded);
-    await attempt(entry, 'opener', 'Saving a page leaves the E-Chart that opened the form alone', async () => {
-      // The reload's note-lock beacon is reported a moment after the navigation it belongs to.
-      // Waiting for the chart to settle is not the test; only the reload count below is.
-      await claims.asPrecondition(async () => {
-        await chart.waitForLoadState('load');
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        if (entry.chartReloads) await waitForNavbars(chart, 20000);
-      }, 'the E-Chart settling after the Saves');
-      h.assert(!entry.chartReloads, `Saving a page reloaded the E-Chart that opened the form (${entry.chartReloads} reload${entry.chartReloads === 1 ? '' : 's'} during the three Saves)`);
-    }, ['redisplay'], ['echart'], entry.chartMark);
   }
 
   /**
@@ -662,7 +566,6 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     const { form } = entry;
     let page;
     setSex(form.sex || 'F');
-    // A multi-page form's reopen shows its last page's text, so it is not judged (not reached) when the chain did not pass.
     await attempt(entry, 'reopen', 'reopening from the E-Chart restores the saved values', async () => {
       const link = fresh.locator(`#leftNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"], #rightNavBar a[onclick*="${savedFormAddress(sql, entry.form.table)}"]`).first();
       if (foldSavedForms) h.assert(!await link.isVisible(),
@@ -678,8 +581,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       // VT uses the setup route and explicit hidden patient/record fields after its internal forward.
       if (form.idInUrl !== false) h.assert(params.get('demographic_no') === patient, 'The saved-form entry opened another patient');
       if (form.idInUrl !== false) h.assert(params.get('formId') === entry.id, 'The saved-form entry did not open the saved record');
-      // After a multi-page form's last Save the chart opens its last page, so that page's text is what must be there.
-      await assertShown(page, form, entry.text, 'The reopened form', lastProse(form));
+      await assertShown(page, form, entry.text, 'The reopened form');
       if (form.key === 'VT2') {
         h.assert(await page.locator('input[name="demographic_no"]').inputValue() === patient,
           'VT reopened for another patient');
@@ -717,45 +619,11 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
           'VT reopened an older record after Save & Exit');
         await assertShown(page, form, entry.text, 'VT reopened after Save & Exit');
       }
-    }, ['save', 'chain'], [`reopen-${form.key}`]);
+    }, ['save'], [`reopen-${form.key}`]);
     entry.reopened = page;
   }
 
-  /**
-   * Press Print on a page whose button posts the page into a window of its own, and judge that window: it shows the
-   * print view on `pathname`, carrying `text` and every structured value of the form exactly as it was typed.
-   */
-  async function printPopup(entry, page, buttonName, pathname, text) {
-    const { form } = entry;
-    const button = await claims.asPrecondition(async () => {
-      const found = page.getByRole('button', { name: buttonName, exact: true }).first();
-      await found.waitFor({ state: 'visible', timeout: 10000 });
-      return found;
-    }, `the ${buttonName} button`);
-    const opened = [];
-    const onPage = popup => { h.wireStrictPage(popup, `print-${form.key}`, s.recorder); opened.push(popup); };
-    s.context.on('page', onPage);
-    try {
-      await h.withExpectedDialogs(page, () => button.click({ noWaitAfter: true }));
-      const deadline = Date.now() + 20000;
-      const printed = () => opened.find(popup => !popup.isClosed() && popup.url().startsWith('http') && new URL(popup.url()).pathname.endsWith(pathname));
-      while (!printed() && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 150));
-      const print = printed();
-      h.assert(print, `${buttonName} opened no window on ${pathname}`);
-      await print.waitForLoadState('domcontentloaded');
-      await h.assertNotErrorPage(print, `The print window on ${pathname}`);
-      const shown = await print.locator('body').innerText();
-      h.assert(shown.includes(text), `The print window on ${pathname} does not show the saved text`);
-      for (const field of form.fields.filter(item => !item.check)) {
-        h.assert(shown.includes(field.value), `The print window on ${pathname} does not show the saved ${field.name} as typed`);
-      }
-    } finally {
-      s.context.off('page', onPage);
-      for (const popup of opened) if (!popup.isClosed()) await popup.close().catch(() => {});
-    }
-  }
-
-  /** Press Print on the form and judge what comes back; see FORMS for the four kinds. */
+  /** Press Print on the form and judge what comes back; see FORMS for the three kinds. */
   async function pressPrint(entry, page) {
     const { form } = entry;
     const spec = form.print;
@@ -771,18 +639,6 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
       });
       await h.withExpectedDialogs(page, () => button.click());
       h.assert(await page.evaluate(() => window.__prints) === 1, `${spec.button} did not call the browser print exactly once`);
-      return;
-    }
-    if (spec.kind === 'popup') {
-      // A multi-page form prints each page from that page, reached by its own link; the page Print was found on comes last.
-      const pages = spec.pages || [{ pathname: spec.pathname }];
-      for (const target of pages) {
-        if (target.page && !new URL(page.url()).pathname.endsWith(target.page)) {
-          await claims.asPrecondition(() => page.getByRole('link', { name: target.link, exact: true }).first().click(), `the ${target.link} link`);
-          await page.waitForURL(url => url.pathname.endsWith(target.page), { waitUntil: 'domcontentloaded' });
-        }
-        await printPopup(entry, page, spec.button, target.pathname, target.link ? entry.pageTexts[target.link] : entry.text);
-      }
       return;
     }
     if (spec.kind === 'page') {
@@ -826,7 +682,7 @@ async function workflow(s, { forms = FORMS, foldSavedForms = false, select = val
     if (!entry.reopened && !form.reopenNow) await reopen(entry, fresh);
     const page = entry.reopened;
 
-    if (form.print && form.printOn !== 'saved') {
+    if (form.print) {
       await attempt(entry, 'print', form.print.kind === 'package' ? 'Print Pdf says that the printed page is not installed'
         : form.print.kind === 'window' ? 'Print calls the browser print once'
           : 'Print Page renders the saved form for the owned patient', () => pressPrint(entry, page), ['reopen'], [`print-${form.key}`]);
@@ -928,11 +784,8 @@ function concernLabel(form, concern) {
       : 'each real date is validated and cancelling Save and Exit preserves the unsaved form',
     save: 'Save stores exactly the typed prose and structured fields for the signed-in provider',
     redisplay: 'the redisplayed form shows the saved values',
-    chain: 'Assessment and Outcome save into the same record and each Save keeps the earlier pages',
-    opener: 'Saving a page leaves the E-Chart that opened the form alone',
     reopen: 'reopening from the E-Chart restores the saved values',
-    print: form.printOn === 'saved' ? 'Print renders the saved page for the owned patient'
-      : form.print && form.print.kind === 'package' ? 'Print Pdf says that the printed page is not installed'
+    print: form.print && form.print.kind === 'package' ? 'Print Pdf says that the printed page is not installed'
         : form.print && form.print.kind === 'window' ? 'Print calls the browser print once'
           : 'Print Page renders the saved form for the owned patient',
     dialogs: form.confirm ? 'Save asked for confirmation exactly once' : 'Save raised no dialog',

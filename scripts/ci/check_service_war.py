@@ -78,6 +78,8 @@ def check(war_path):
 
     def inspect(origin, name, archive, entry):
         name = VERSIONED.sub("", name)
+        if name.lower().startswith("oscar/form/datafiles/") and not entry.is_dir():
+            raise ValueError(f"Retired form answer list in {origin}: {name}")
         if name in MAIL_DESCRIPTORS:
             lines = [line.strip() for line in archive.read(entry).decode().splitlines()
                      if line.strip() and not line.lstrip().startswith("#")]

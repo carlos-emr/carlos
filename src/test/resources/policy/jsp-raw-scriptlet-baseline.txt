@@ -452,13 +452,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/form/formlatelifedisabilityvisualAid2.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formlatelifefunctionvisualAid1.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formlatelifefunctionvisualAid2.jsp
-4	0	src/main/webapp/WEB-INF/jsp/form/formmentalhealth.jsp
-21	0	src/main/webapp/WEB-INF/jsp/form/formmhassessment.jsp
-2	0	src/main/webapp/WEB-INF/jsp/form/formmhassessmentprint.jsp
-21	0	src/main/webapp/WEB-INF/jsp/form/formmhoutcome.jsp
-2	0	src/main/webapp/WEB-INF/jsp/form/formmhoutcomeprint.jsp
-23	1	src/main/webapp/WEB-INF/jsp/form/formmhreferral.jsp
-2	0	src/main/webapp/WEB-INF/jsp/form/formmhreferralprint.jsp
 11	0	src/main/webapp/WEB-INF/jsp/form/formmmse.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/formpalliativecare.jsp
 104	0	src/main/webapp/WEB-INF/jsp/form/formperimenopausal.jsp

@@ -43,7 +43,7 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Patient-bound load, transactional version save, and helper lookups for the 22 single-table
+ * Patient-bound load, transactional version save, and helper lookups for the 21 single-table
  * clinical forms migrated from JDBC {@code Frm*Record} classes to JPA (issue #5693).
  *
  * <p>Reached through its Spring proxy so every save runs in a transaction and joins an enclosing
@@ -331,23 +331,6 @@ public class ClinicalFormService {
     }
 
     /**
-     * Populates {@code c_referredBy} ({@code "Last, First"}) for {@code formmhreferral.jsp},
-     * {@code formmhassessment.jsp}, and {@code formmhoutcome.jsp}.
-     *
-     * @param props      the target form properties
-     * @param providerNo the referring provider identifier including any leading zeros
-     * @return {@code props}
-     */
-    @Transactional(readOnly = true)
-    public Properties populateMentalHealthReferredBy(Properties props, String providerNo) {
-        ProviderData provider = providerDataDao.findByProviderNo(providerNo);
-        if (provider != null) {
-            props.setProperty("c_referredBy", concatLastFirst(provider.getLastName(), provider.getFirstName()));
-        }
-        return props;
-    }
-
-    /**
      * Populates {@code reqProvName}, {@code provName}, and {@code practitionerNo} for the Ontario
      * Mental Health Act statutory forms (Form 1, Form 14, Form 42), falling back to the patient's
      * provider OHIP number when the selected provider has none.
@@ -622,20 +605,6 @@ public class ClinicalFormService {
                     props.setProperty("formCreated", todayStr);
                 }
             }
-            case "MentalHealth" -> {
-                if (demo != null) {
-                    Date dob = birthDate(demo);
-                    props.setProperty("demographic_no", String.valueOf(patient));
-                    props.setProperty("c_pName", concatLastFirst(demo));
-                    props.setProperty("c_sex", trimOrEmpty(demo.getSex()));
-                    props.setProperty("c_referralDate", todayStr);
-                    props.setProperty("formCreated", todayStr);
-                    props.setProperty("c_address", concatFullAddress(demo, ", "));
-                    props.setProperty("c_birthDate", UtilDateUtilities.DateToString(dob, type.dateFormat()));
-                    props.setProperty("c_homePhone", StringUtils.defaultString(demo.getPhone()));
-                    props.setProperty("demo_roster_status", trimOrEmpty(demo.getRosterStatus()));
-                }
-            }
             case "MentalHealthForm1" -> {
                 if (demo != null) {
                     Date dob = birthDate(demo);
@@ -760,12 +729,6 @@ public class ClinicalFormService {
                     Date dob = birthDate(demo);
                     props.setProperty("patientSex", trimOrEmpty(demo.getSex()));
                     props.setProperty("dateOfBirth", UtilDateUtilities.DateToString(dob, type.dateFormat()));
-                }
-            }
-            case "MentalHealth" -> {
-                Demographic demo = demographics.getDemographic(actor, patient);
-                if (demo != null) {
-                    props.setProperty("demo_roster_status", trimOrEmpty(demo.getRosterStatus()));
                 }
             }
             default -> {
