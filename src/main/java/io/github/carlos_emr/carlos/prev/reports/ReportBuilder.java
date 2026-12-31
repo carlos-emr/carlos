@@ -253,11 +253,11 @@ public class ReportBuilder {
 
             if (!noFutureItem.isEmpty()) {
                 noPreventionsFound = false;
-                hasUnknownStatus |= noFutureItem.stream().anyMatch(event -> event.getRefusedRawValue() < 0);
                 eligibilityReview |= noFutureItem.stream().anyMatch(Prevention::requiresEligibilityReview);
                 // The reader returns oldest first, including both names of a retired vaccine code.
                 hasRefusedPrevention |= noFutureItem.getLast().isRefused();
                 for (Prevention event : noFutureItem) {
+                    hasUnknownStatus |= event.getRefusedRawValue() < 0;
                     if (event.isComplete() && (lastPreventionDate == null || event.getPreventionDate().after(lastPreventionDate))) {
                         lastPreventionDate = event.getPreventionDate();
                     }
@@ -325,7 +325,7 @@ public class ReportBuilder {
         if (noPreventionsFound) {
             //If not preventions were found return No Info
             setNoInfo(item);
-        } else if (hasUnknownStatus && (!requirementsMet || lastPreventionDate == null)) {
+        } else if (hasUnknownStatus && !hasRefusedPrevention && (!requirementsMet || lastPreventionDate == null)) {
             // Uncertain history alone cannot establish either completion or a need for recall.
             item.setState(PreventionReportDisplay.STATE_UNKNOWN_STATUS);
             item.setColor("yellow");

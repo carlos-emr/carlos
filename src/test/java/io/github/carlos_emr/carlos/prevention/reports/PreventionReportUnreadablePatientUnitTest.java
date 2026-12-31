@@ -495,6 +495,11 @@ class PreventionReportUnreadablePatientUnitTest extends CarlosUnitTestBase {
             assertThat(withUnknown.getItems()).filteredOn(i -> i.getDemographicNo() == UP_TO_DATE).singleElement()
                     .satisfies(i -> assertThat(i.getLastDate()).isEqualTo(performed.getPreventionDate()));
 
+            data.when(() -> PreventionData.getExactPrevention(user, "Inf", UNREADABLE)).thenReturn(List.of(unknown, refused));
+            assertThat(new ReportBuilder().runReport(user, "-1", search).getItems())
+                    .filteredOn(i -> i.getDemographicNo() == UNREADABLE).singleElement()
+                    .satisfies(i -> assertThat(i.getState()).isEqualTo("Refused"));
+
             search.setPreventions(List.of());
             var billingOnly = new ReportBuilder().runReport(user, "-1", search);
             assertThat(billingOnly.getUp2date()).isEqualTo(1);
