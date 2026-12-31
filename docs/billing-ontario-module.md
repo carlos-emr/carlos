@@ -43,7 +43,7 @@ claims for Ontario-resident patients. It implements:
   the simulation only showed an error line.
   New and regenerated claim files and legacy extracts end with one Ctrl-Z
   (hex `1A`) after the final trailer's carriage return, as specified in
-  [Ministry §4.2](billing/moh-tech-spec-health-care-systems-manual.md#42-file-naming-convention).
+  [Ministry §4.2](https://files.ontario.ca/moh-tech-spec-health-care-systems-manual-en-2023-06-12.pdf#page=12).
   Group batches meet at a bare carriage return. An empty group placeholder
   contains zero bytes.
   The claim file name (`H`, month letter, group or OHIP number, `.NNN`)
