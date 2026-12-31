@@ -56,8 +56,8 @@ class UnauthenticatedRejectionResolverUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("A download URI already stripped of its context still receives a status response")
     void shouldKeepStatusRoute_whenContextAlreadyStripped() throws Exception {
-        MockHttpServletRequest request = request("/Download/report");
-        request.setRequestURI("/Download/report");
+        MockHttpServletRequest request = request("/servlet/OscarDownload/report");
+        request.setRequestURI("/servlet/OscarDownload/report");
         MockHttpServletResponse response = new MockHttpServletResponse();
 
         UnauthenticatedRejectionResolver.rejectUnauthenticatedRequest(request, response);
