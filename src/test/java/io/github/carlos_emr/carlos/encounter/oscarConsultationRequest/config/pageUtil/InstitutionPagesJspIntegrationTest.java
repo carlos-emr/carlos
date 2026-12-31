@@ -70,7 +70,8 @@ class InstitutionPagesJspIntegrationTest {
                 .jsp(CONFIG + "AddInstitution.jsp", CONFIG + "EditInstitutions.jsp", CONFIG + "AddDepartment.jsp",
                         CONFIG + "EditDepartments.jsp", CONFIG + "DisplayInstitution.jsp")
                 .controller(ConsultationInstitutionController.class, () -> new ConsultationInstitutionController(
-                        institutions, departments, mock(InstitutionDepartmentPersister.class)))
+                        institutions, departments, mock(ConsultationDirectoryPersister.class),
+                        mock(InstitutionDepartmentPersister.class)))
                 .grantRole("admin", "x", rights)
                 .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
                 .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
@@ -131,8 +132,8 @@ class InstitutionPagesJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"Institutions,institutions", "Departments,specialists"})
-    void shouldAskBeforeItDeletes_inEveryLanguage(String list, String boxes) throws Exception {
+    @CsvSource({"Institutions,institutions,Delete Institution", "Departments,specialists,Delete Department"})
+    void shouldAskBeforeItDeletes_inEveryLanguage(String list, String boxes, String label) throws Exception {
         for (String language : List.of("pl", "fr", "en")) {
             Document page = render(server.request(CONFIG + "Edit" + list + ".jsp").header("Accept-Language", language));
 
@@ -141,6 +142,9 @@ class InstitutionPagesJspIntegrationTest {
             Element delete = page.selectFirst("form button[type=submit]");
             assertThat(delete.attr("onclick")).startsWith("return confirm(");
             assertThat(delete.text()).as(language).isNotBlank().doesNotContain("&");
+            if ("en".equals(language)) {
+                assertThat(delete.text()).isEqualTo(label);
+            }
         }
     }
 

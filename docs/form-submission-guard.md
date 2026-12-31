@@ -36,6 +36,11 @@ that also offers the form issues a new token, as Add Service does, so adding ano
 works. The guard identifies repeated submissions of one rendering. It does not deduplicate records
 by content.
 
+The four add forms of the consultation directory (`/encounter/AddService`, `/encounter/AddSpecialist`,
+`/encounter/AddInstitution`, `/encounter/AddDepartment`) have a scope each. `ConsultationDirectorySubmission` claims the
+token before the entries are checked, so a form that is refused can be sent again. A repeat of a stored form shows the
+confirmation again, with the name of the stored entry. An update carries no token: sending it again stores the same values.
+
 The Add pregnancy form uses `PREGNANCY_CREATE`, bound to its authorized patient. Both the first
 successful POST and a saved replay redirect to that patient's pregnancy history. The patient-row
 lock also prevents two different forms from creating concurrent current episodes. The token is

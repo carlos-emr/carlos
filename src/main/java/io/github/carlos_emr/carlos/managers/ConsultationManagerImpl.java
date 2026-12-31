@@ -104,6 +104,7 @@ import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationResponseSea
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
@@ -463,6 +464,7 @@ public class ConsultationManagerImpl implements ConsultationManager {
     }
 
     @Override
+    @Transactional
     public void enableConsultRequestResponse(boolean conRequest, boolean conResponse) {
         Property consultRequestEnabled = new Property(CON_REQUEST_ENABLED);
         Property consultResponseEnabled = new Property(CON_RESPONSE_ENABLED);

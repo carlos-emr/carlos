@@ -342,7 +342,7 @@ legacyHarness.runLegacyCheck('specialist-add-cpso',async({cancellation})=>{
     cancellation?.throwIfCancelled();
     await assertNotErrorPage(servicesPage, 'show all services');
     cancellation?.throwIfCancelled();
-    await servicesPage.locator(`a[href*="/encounter/ShowAllServices?serviceId=${specTypeValue}&"]`).first().click();
+    await servicesPage.locator(`a[href$="/encounter/ShowAllServices?serviceId=${specTypeValue}"]`).first().click();
     cancellation?.throwIfCancelled();
     await servicesPage.waitForLoadState('networkidle', { timeout: 30000 }).catch(() => {});
     cancellation?.throwIfCancelled();

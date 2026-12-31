@@ -356,6 +356,9 @@ Dnew-chart-29. The links to a guideline in the summary of a patient (REST) end a
 Dnew-chart-30. The list of progress notes of the classic chart: "Program" sorts by the program and "Role" by the role. "Program" sorted by the role and "Role" did nothing. On its Search tab the words Summary and Detailed and the choice of the order work: the button of the form had the name `submit`, which hid the function that they call. A search that names only the patient finds all notes; it ended in an error of the server.
 - `CaseManagementViewFilterUnitTest`.
 
+Dnew-chart-31. The consultation directory. A second click on "Add", or a reload of the page that confirms it, no longer adds a specialist, an institution or a department a second time: the page names the stored entry again. The button that deletes departments says "Delete Department"; it said "Delete Specialist". The log has a line for each deleted department, as for institutions and specialists. The specialists of a service are replaced in one transaction: a number that is not readable is answered with 400 and leaves them as they are, where the first part of the change was stored before. A service that does not exist answers 404. `/encounter/ShowAllServices` takes only GET, as every link uses it, and its links no longer carry the name of the service.
+- `ConsultationServiceControllerUnitTest`, `ConsultationInstitutionControllerUnitTest`, `ConsultationSpecialistControllerUnitTest`, `ConsultationDirectoryPersisterIntegrationTest`, `InstitutionPagesJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

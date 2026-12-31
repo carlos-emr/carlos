@@ -840,24 +840,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.report.reportByTemplate.actions.RBTDeleteGroupController",
                         "_report",
-                        "r"),
-                // --- encounter consultation configuration (#4620) ---
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEnableReqRespController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayServiceController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddServiceController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDeleteServicesController",
-                        "_admin,_admin.consult",
-                        "w"));
+                        "r"));
     }
 
     /**

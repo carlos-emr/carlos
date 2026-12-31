@@ -51,6 +51,7 @@
         return;
     }
 %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <fmt:message var="operation" key="${empty id ? 'encounter.oscarConsultationRequest.config.AddDepartment.addOperation' : 'encounter.oscarConsultationRequest.config.AddDepartment.updateOperation'}"/>
 <!DOCTYPE html>
@@ -95,6 +96,12 @@
                 <% } %>
 
                 <form action="${pageContext.request.contextPath}${empty id ? '/encounter/AddDepartment' : '/encounter/UpdateDepartment'}" method="post">
+                    <c:if test="${empty id}">
+                        <%-- One entry for each rendering: a second click, or a reload after an add, ends as the first add did.
+                             The page that confirms an add gets a token of its own, so another entry can follow. --%>
+                        <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                               value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_DEPARTMENT_ADD, null) %>' context="htmlAttribute"/>"/>
+                    </c:if>
                     <c:if test="${not empty id}">
                         <input type="hidden" name="id" id="id" value="<carlos:encode value='${id}' context="htmlAttribute"/>"/>
                     </c:if>

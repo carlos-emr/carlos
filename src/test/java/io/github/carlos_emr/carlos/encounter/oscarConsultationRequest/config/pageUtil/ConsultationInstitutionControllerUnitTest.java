@@ -10,8 +10,10 @@ import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -30,14 +32,19 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.Department;
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 /** The directory holds the FAKE institution 12 and the FAKE department 4. */
 @Tag("unit")
@@ -64,8 +71,11 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         when(departments.find(4)).thenReturn(department);
         when(links.replace(eq(12), any())).thenReturn(true);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        ConsultationDirectoryPersister directory = new ConsultationDirectoryPersister(mock(ConsultationServiceDao.class),
+                mock(ServiceSpecialistsDao.class), mock(ProfessionalSpecialistDao.class),
+                mock(ReferralSpecialistService.class), institutions, departments);
         pages = PageServletFixture.with(rights, ConsultationInstitutionController.class,
-                () -> new ConsultationInstitutionController(institutions, departments, links));
+                () -> new ConsultationInstitutionController(institutions, departments, directory, links));
     }
 
     @AfterEach
@@ -213,6 +223,50 @@ class ConsultationInstitutionControllerUnitTest extends CarlosUnitTestBase {
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "EditDepartments.jsp");
 
         verify(departments).remove(Integer.valueOf(4));
+        logActionMock.verify(() -> LogAction.addLogSynchronous(any(), eq(LogConst.DELETE), eq("department id=4")));
+        logActionMock.verifyNoMoreInteractions();
+    }
+
+    /** A second click, or a reload of the page that the first one answered with. */
+    @ParameterizedTest
+    @CsvSource({"/encounter/AddInstitution,CONSULTATION_INSTITUTION_ADD", "/encounter/AddDepartment,CONSULTATION_DEPARTMENT_ADD"})
+    void shouldAddTheEntryOnce_whenTheSameFormIsSentAgain(String address, FormSubmissionGuard.Scope form) throws Exception {
+        doAnswer(call -> {
+            call.<Institution>getArgument(0).setId(12);
+            return null;
+        }).when(institutions).persist(any());
+        doAnswer(call -> {
+            call.<Department>getArgument(0).setId(4);
+            return null;
+        }).when(departments).persist(any());
+        MockHttpServletRequest first = request("POST", address, "name", "FAKE New");
+        first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(), form, null));
+        MockHttpServletRequest again = request("POST", address, "name", "FAKE Changed");
+        again.setSession(first.getSession());
+        again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+
+        String page = pages.send(first).getForwardedUrl();
+        assertThat(first.getAttribute("Added")).isEqualTo("FAKE New");
+        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(page);
+
+        assertThat(again.getAttribute("Added")).as("what the first one stored").asString().startsWith("FAKE ")
+                .isNotEqualTo("FAKE Changed");
+        verify(address.endsWith("Institution") ? institutions : departments, times(1)).persist(any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/encounter/AddInstitution,CONSULTATION_INSTITUTION_ADD", "/encounter/AddDepartment,CONSULTATION_DEPARTMENT_ADD"})
+    void shouldTakeTheFormAgain_whenTheNameWasMissing(String address, FormSubmissionGuard.Scope form) throws Exception {
+        MockHttpServletRequest first = request("POST", address, "name", "");
+        first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(), form, null));
+        MockHttpServletRequest again = request("POST", address, "name", "FAKE New");
+        again.setSession(first.getSession());
+        again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+
+        pages.send(first);
+        pages.send(again);
+
+        assertThat(again.getAttribute("Added")).isEqualTo("FAKE New");
     }
 
     @Test

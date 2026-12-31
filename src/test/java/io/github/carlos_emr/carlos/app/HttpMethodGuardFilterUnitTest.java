@@ -994,7 +994,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to DelService (EctConDeleteServicesController)")
+        @DisplayName("should block GET to DelService (consultation services)")
         void shouldBlock_forGetToDelService() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/encounter/DelService");

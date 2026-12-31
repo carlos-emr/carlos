@@ -48,12 +48,10 @@ import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.log.LogAction;
-import io.github.carlos_emr.carlos.log.LogConst;
-import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.phone.PhoneColumnForm;
 import io.github.carlos_emr.carlos.phone.PhoneFormResult;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /** The directory of the specialists that consultation requests go to: adding, changing and deleting them. */
@@ -66,12 +64,12 @@ public class ConsultationSpecialistController {
     private static final String LABEL = "encounter.oscarConsultationRequest.config.AddSpecialist.";
 
     private final ProfessionalSpecialistDao professionalSpecialistDao;
-    private final ReferralSpecialistService referralSpecialistService;
+    private final ConsultationDirectoryPersister directory;
 
     public ConsultationSpecialistController(ProfessionalSpecialistDao professionalSpecialistDao,
-            ReferralSpecialistService referralSpecialistService) {
+            ConsultationDirectoryPersister directory) {
         this.professionalSpecialistDao = professionalSpecialistDao;
-        this.referralSpecialistService = referralSpecialistService;
+        this.directory = directory;
     }
 
     @GetMapping(path = "/encounter/EditSpecialists", params = "!delete")
@@ -84,8 +82,23 @@ public class ConsultationSpecialistController {
     @PostMapping(path = "/encounter/AddSpecialist", params = "!whichType")
     public String add(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
                       PageMessages messages, @ModelAttribute ConsultationSpecialistForm form) {
-        String refusal = save(request, response, user, model, messages, form, new ProfessionalSpecialist());
-        return refusal == null ? FORM : refusal;
+        return ConsultationDirectorySubmission.once(request, response,
+                FormSubmissionGuard.Scope.CONSULTATION_SPECIALIST_ADD, claim -> {
+                    ProfessionalSpecialist specialist = new ProfessionalSpecialist();
+                    String refusal = save(request, response, user, model, messages, form, specialist, claim);
+                    if (refusal != null) {
+                        return refusal;
+                    }
+                    ConsultationDirectorySubmission.saved(claim, specialist.getId());
+                    return FORM;
+                }, id -> {
+                    ProfessionalSpecialist added = professionalSpecialistDao.find(id);
+                    if (added == null) {
+                        return null;
+                    }
+                    nameIn(model, added);
+                    return FORM;
+                });
     }
 
     @PostMapping("/encounter/UpdateSpecialist")
@@ -96,21 +109,14 @@ public class ConsultationSpecialistController {
         // Refused values must not reach the database, as changes of a managed object would.
         professionalSpecialistDao.detach(specialist);
         model.addAttribute("specId", specId);
-        String refusal = save(request, response, user, model, messages, form, specialist);
+        String refusal = save(request, response, user, model, messages, form, specialist, null);
         return refusal == null ? LIST : refusal;
     }
 
     /** @param specialists the ticked ones, null if there is none */
     @PostMapping("/encounter/DeleteSpecialists")
     public String delete(LoggedInInfo user, @RequestParam(required = false) List<Integer> specialists) {
-        for (int id : ListUtils.emptyIfNull(specialists)) {
-            ProfessionalSpecialist specialist = professionalSpecialistDao.find(id);
-            if (specialist != null) {
-                specialist.setDeleted(true);
-                professionalSpecialistDao.merge(specialist);
-                LogAction.addLogSynchronous(user, LogConst.DELETE, "specialist id=" + id);
-            }
-        }
+        directory.deleteSpecialists(user, ListUtils.emptyIfNull(specialists));
         return LIST;
     }
 
@@ -124,7 +130,8 @@ public class ConsultationSpecialistController {
 
     /** Stores the values of the form. Returns null, or the page that says why it stored nothing. */
     private String save(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Model model,
-                        PageMessages messages, ConsultationSpecialistForm form, ProfessionalSpecialist specialist) {
+                        PageMessages messages, ConsultationSpecialistForm form, ProfessionalSpecialist specialist,
+                        FormSubmissionGuard.Claim claim) {
         PhoneColumnForm phones = phones(request, specialist);
         PhoneFormResult checked = phones.check();
         if (checked.refused()) {
@@ -137,14 +144,17 @@ public class ConsultationSpecialistController {
             return FORM;
         }
         try {
-            phones.save(checked, () -> referralSpecialistService.saveProfessionalSpecialist(user, specialist),
-                    specialist::getId);
+            phones.save(checked, () -> directory.save(user, specialist, claim), specialist::getId);
         } catch (IllegalArgumentException unknownService) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, null, unknownService);
         }
-        model.addAttribute("Added", StringUtils.trimToEmpty(
-                StringUtils.trimToEmpty(specialist.getFirstName()) + " " + specialist.getLastName()));
+        nameIn(model, specialist);
         return null;
+    }
+
+    private static void nameIn(Model model, ProfessionalSpecialist stored) {
+        model.addAttribute("Added", StringUtils.trimToEmpty(
+                StringUtils.trimToEmpty(stored.getFirstName()) + " " + stored.getLastName()));
     }
 
     /**

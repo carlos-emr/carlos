@@ -8,12 +8,12 @@ package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pa
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.list;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,13 +33,18 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
+import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.consultation.ReferralSpecialistService;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 /** The editor of the consultation directory, which holds the FAKE specialist 7. */
 @Tag("unit")
@@ -59,10 +64,13 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         when(directory.find(7)).thenReturn(stored);
+        when(directory.findForUpdate(7)).thenReturn(stored);
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         pages = PageServletFixture.with(rights, ConsultationSpecialistController.class,
-                () -> new ConsultationSpecialistController(directory, writer));
+                () -> new ConsultationSpecialistController(directory, new ConsultationDirectoryPersister(
+                        mock(ConsultationServiceDao.class), mock(ServiceSpecialistsDao.class), directory, writer,
+                        mock(InstitutionDao.class), mock(DepartmentDao.class))));
     }
 
     @AfterEach
@@ -118,6 +126,28 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("Added")).isEqualTo("FAKE-First FAKE-Last");
         assertThat(request.getAttribute("specialist")).isNull();
         assertThat(saved().getFirstName()).isEqualTo("FAKE-First");
+    }
+
+    /** A second click, or a reload of the page that the first one answered with. */
+    @Test
+    void shouldAddTheSpecialistOnce_whenTheSameFormIsSentAgain() throws Exception {
+        doAnswer(call -> {
+            ReflectionTestUtils.setField(call.<ProfessionalSpecialist>getArgument(1), "id", 7);
+            return null;
+        }).when(writer).saveProfessionalSpecialist(any(), any());
+        MockHttpServletRequest first = filledIn(ADD);
+        first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(),
+                FormSubmissionGuard.Scope.CONSULTATION_SPECIALIST_ADD, null));
+        MockHttpServletRequest again = filledIn(ADD);
+        again.setSession(first.getSession());
+        again.setParameter("lastName", "FAKE-Changed");
+        again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+
+        pages.send(first);
+        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(FORM);
+
+        verify(writer, times(1)).saveProfessionalSpecialist(any(), any());
+        assertThat(again.getAttribute("Added")).as("the specialist that was stored").isEqualTo("FAKE-Last7");
     }
 
     @Test
@@ -311,7 +341,7 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(LIST);
 
-        verify(directory, never()).find(anyInt());
+        verifyNoInteractions(directory);
     }
 
     private static ProfessionalSpecialist specialist(int id) {

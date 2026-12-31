@@ -61,6 +61,7 @@
 <%@page import="io.github.carlos_emr.carlos.commn.model.Department" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.EForm" %>
 <%@ page import="io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConTitlebar" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.FormSubmissionGuard" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.CarlosProperties" %>
 
@@ -375,6 +376,12 @@
                     </script>
                     <% } %>
 
+                    <c:if test="${empty specId}">
+                        <%-- One entry for each rendering: a second click, or a reload after an add, ends as the first add did.
+                             The page that confirms an add gets a token of its own, so another entry can follow. --%>
+                        <input type="hidden" name="<%= FormSubmissionGuard.PARAMETER %>"
+                               value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.CONSULTATION_SPECIALIST_ADD, null) %>' context="htmlAttribute"/>"/>
+                    </c:if>
                     <c:if test="${not empty specId}">
                         <input type="hidden" name="specId" id="specId" value="<carlos:encode value='${specId}' context="htmlAttribute"/>"/>
                     </c:if>

@@ -66,6 +66,9 @@ public interface ProfessionalSpecialistDao extends AbstractDao<ProfessionalSpeci
      */
     List<SpecialistListRow> findListRows();
 
+    /** The specialist with the row locked until the end of the caller's transaction, null if there is none. */
+    ProfessionalSpecialist findForUpdate(int id);
+
     List<ProfessionalSpecialist> findByFullName(String lastName, String firstName);
 
     List<ProfessionalSpecialist> findByLastName(String lastName);

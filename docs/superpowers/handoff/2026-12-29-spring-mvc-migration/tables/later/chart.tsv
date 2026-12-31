@@ -78,3 +78,7 @@ encounter/decisionSupport/guidelineAction	POST	*	. && ^new 405 	Dnew-chart-15	on
 ClientImage	*	*	. && ^new 404 	Dnew-chart-16	saving and clearing a photo have an address each
 encounter/IncomingEncounter	POST	*	. && ^new 405 	Dnew-chart-17	only links open a chart
 encounter/IncomingEncounter	*	*	. && ^status 200->400$	Dnew-chart-17	a provider, an appointment or a length that is wrong
+encounter/ShowAllServices	POST	*	. && ^new 405 	Dnew-chart-31	only links open the list and a service
+encounter/ShowAllServices	*	*	. && ^status 400->404$	Dnew-chart-31	a number below zero
+encounter/UpdateServiceSpecialists	POST	*	. && ^status (?:200|500)->(?:400|404)$	Dnew-chart-31	a service that does not exist, or a number that is not readable
+encounter/DelService	POST	*	. && ^status 500->400$	Dnew-chart-31	a number that is not readable

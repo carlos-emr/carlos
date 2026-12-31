@@ -9576,7 +9576,7 @@
       "timeoutSec": 420,
       "env": [],
       "fixtures": "Marker-named consultation services (FAKE-PW<hex>-<tag>); cleanup deletes the service rows (+serviceSpecialists) and asserts them gone. Touches no clinic-wide flag.",
-      "notes": "Every rapid activation and a reload of the confirmation add exactly one consultation service (#4225): the Add Service page carries a one-time FormSubmissionGuard token and EctConAddServiceController refuses GET/HEAD. Before the fix a slow-response re-click and a reload each added the service twice. double-submit-intentional-adds pins that a later, intentional add still works."
+      "notes": "Every rapid activation and a reload of the confirmation add exactly one consultation service (#4225): the Add Service page carries a one-time FormSubmissionGuard token and ConsultationServiceController refuses GET/HEAD. Before the fix a slow-response re-click and a reload each added the service twice. double-submit-intentional-adds pins that a later, intentional add still works."
     },
     {
       "name": "double-submit-intentional-adds",

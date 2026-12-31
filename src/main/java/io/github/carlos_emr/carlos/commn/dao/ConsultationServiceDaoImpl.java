@@ -37,6 +37,7 @@ package io.github.carlos_emr.carlos.commn.dao;
 import java.util.ArrayList;
 import java.util.List;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.AbstractModel;
@@ -48,6 +49,7 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -94,6 +96,12 @@ public class ConsultationServiceDaoImpl extends AbstractDaoImpl<ConsultationServ
         @SuppressWarnings("unchecked")
         List<ConsultationServices> results = query.getResultList();
         return results;
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public ConsultationServices findForUpdate(int id) {
+        return entityManager.find(ConsultationServices.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 
     @Override

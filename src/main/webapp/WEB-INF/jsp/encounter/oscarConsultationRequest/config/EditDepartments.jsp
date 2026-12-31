@@ -93,7 +93,7 @@
 
                 <form action="${pageContext.request.contextPath}/encounter/DeleteDepartments" method="post">
                     <button type="submit" class="btn btn-danger mb-3"
-                           onclick="return confirm('Are you sure you want to delete the selected departments?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditSpecialists.btnDeleteSpecialist"/></button>
+                           onclick="return confirm('Are you sure you want to delete the selected departments?');"><fmt:message key="encounter.oscarConsultationRequest.config.EditDepartments.btnDeleteDepartment"/></button>
                     <table class="table table-sm table-hover table-bordered">
                         <thead>
                             <tr>
