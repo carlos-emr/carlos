@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form;
 
-import static java.util.stream.Collectors.joining;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -30,6 +29,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Properties;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Tag;
@@ -44,9 +44,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 class NativeQuestionnaireJspRegressionUnitTest {
     private static final Path FORMS = Path.of("src/main/webapp/WEB-INF/jsp/form");
     private static final Pattern CHOICES = Pattern.compile("var choiceFormat = new Array\\(([^)]+)\\)");
-    /** The same on a page that uses js/form/questionnaire.js: first and last box of each question. */
+    /** The same on a page that uses js/form/questionnaire.js: names of the first and the last box of each question. */
     private static final Pattern PARTS = Pattern.compile("data-parts='([^']+)'");
-    private static final Pattern ANSWERS = Pattern.compile("\\[(\\d+), (\\d+)]");
+    private static final Pattern ANSWERS = Pattern.compile("\\[\"(\\w+)\", \"(\\w+)\"]");
 
     private static String page(String stem) throws IOException {
         return Files.readString(FORMS.resolve(stem + ".jsp"));
@@ -61,14 +61,22 @@ class NativeQuestionnaireJspRegressionUnitTest {
         return Jsoup.parse(body).select("form input, form textarea, form select, form button");
     }
 
-    private static List<List<String>> groups(String jsp) {
+    /** The first and the last box of each question, as places among the fields of the form. */
+    private static int[] places(String jsp, List<String> names) {
         var parts = PARTS.matcher(jsp);
-        var matcher = CHOICES.matcher(parts.find() ? ANSWERS.matcher(parts.group(1)).results()
-                .map(answer -> answer.group(1) + "," + answer.group(2)).collect(joining(",", "var choiceFormat = new Array(", ")")) : jsp);
+        if (parts.find()) {
+            return ANSWERS.matcher(parts.group(1)).results()
+                    .flatMapToInt(answer -> IntStream.of(names.indexOf(answer.group(1)), names.indexOf(answer.group(2)))).toArray();
+        }
+        var matcher = CHOICES.matcher(jsp);
         assertThat(matcher.find()).isTrue();
-        int[] pairs = Arrays.stream(matcher.group(1).split(",")).map(String::strip).mapToInt(Integer::parseInt).toArray();
-        assertThat(pairs.length % 2).isZero();
+        return Arrays.stream(matcher.group(1).split(",")).map(String::strip).mapToInt(Integer::parseInt).toArray();
+    }
+
+    private static List<List<String>> groups(String jsp) {
         var fields = controls(jsp);
+        int[] pairs = places(jsp, fields.stream().map(field -> field.attr("name")).toList());
+        assertThat(pairs.length % 2).isZero();
         List<List<String>> result = new ArrayList<>();
         for (int i = 0; i < pairs.length; i += 2) {
             var group = fields.subList(pairs[i], pairs[i + 1] + 1);

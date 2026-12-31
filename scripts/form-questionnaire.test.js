@@ -9,11 +9,11 @@ const {after, before, beforeEach, test} = require('node:test');
 const {launchTestChromium} = require('./lib/test-chromium');
 
 const file = (name) => fs.readFileSync(path.join(__dirname, '../src/main/webapp', name), 'utf8');
-const parts = [{answers: [[1, 2]], end: 3}, {answers: [[4, 5]], end: 6}, {answers: [[7, 8]], end: 9}];
+const parts = [1, 2, 3].map((number) => ({answers: [[`Q${number}Y`, `Q${number}N`]], end: `Q${number}Cmt`}));
 const part = (number) => `<table id="page${number}" ${number > 1 ? 'style="display: none"' : ''}><tr><td>
   <input type="checkbox" name="Q${number}Y"><input type="checkbox" name="Q${number}N"><input type="text" name="Q${number}Cmt">
-  <a id="back${number}" href="#" role="button" data-on-click="questionnaire.previous">Back</a>
-  <a id="next${number}" href="#" role="button" data-on-click="questionnaire.next">Next</a></td></tr></table>`;
+  <button type="button" id="back${number}" data-on-click="questionnaire.previous">Back</button>
+  <button type="button" id="next${number}" data-on-click="questionnaire.next">Next</button></td></tr></table>`;
 const PAGE = `<!DOCTYPE html><form action="/saved" data-start="questionnaire" data-parts='${JSON.stringify(parts)}'>
   <input type="hidden" name="submit" value="exit">${part(1)}${part(2)}${part(3)}
   <input type="submit" id="save" value="Save" data-on-click="questionnaire.save">

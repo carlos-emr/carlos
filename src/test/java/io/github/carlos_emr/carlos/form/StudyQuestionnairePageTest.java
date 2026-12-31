@@ -5,9 +5,12 @@
 package io.github.carlos_emr.carlos.form;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.jsoup.nodes.Document;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -19,6 +22,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.gate.ViewFormController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -58,6 +62,7 @@ class StudyQuestionnairePageTest {
                 .jsp(PAGE)
                 .grantRole("doctor", "x", rights)
                 .bean(RehabStudyFormService.class, forms)
+                .bean(RemovedForms.class, mock(RemovedForms.class))
                 .controller(ViewFormController.class)
                 .start();
     }
@@ -127,15 +132,30 @@ class StudyQuestionnairePageTest {
         assertThat(page("7", "0", "en").assertOk().document().select("input[type=submit]")).hasSize(2);
     }
 
-    /** The scripts of the form know a question by the position of its boxes among the fields of the form. */
+    /** The script of the form finds a question by the names of its first and its last box. */
     @Test
-    void shouldKeepThePlaceOfEachField_inTheForm() throws Exception {
-        List<String> names = page("7", null, "en").assertOk().document()
-                .select("form input, form textarea, form select, form button").eachAttr("name");
+    void shouldNameTheQuestions_inTheOrderOfTheirBoxes() throws Exception {
+        Document page = page("7", null, "en").assertOk().document();
+        List<String> names = page.select("form input, form textarea, form button").eachAttr("name");
 
-        assertThat(names.get(6)).isEqualTo("Q1Ex");
-        assertThat(names.get(18)).isEqualTo("Q3aYesLot");
-        assertThat(names.get(208)).isEqualTo("Q12aMuch");
+        List<String> boxes = new ArrayList<>();
+        for (JsonNode part : new ObjectMapper().readTree(page.selectFirst("form").attr("data-parts"))) {
+            assertThat(names).contains(part.get("end").textValue());
+            for (JsonNode question : part.get("answers")) {
+                boxes.addAll(names.subList(names.indexOf(question.get(0).textValue()), names.indexOf(question.get(1).textValue()) + 1));
+            }
+        }
+        assertThat(boxes).isEqualTo(page.select("input[type=checkbox]").eachAttr("name")).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void shouldGiveEachFieldTheTextsThatStandBesideIt_forAScreenReader() throws Exception {
+        Document page = page("7", null, "en").assertOk().document();
+
+        assertThat(page.select("input[type=checkbox], input[type=text], textarea")).allSatisfy(field ->
+                assertThat(field.attr("aria-labelledby").split(" ")).allSatisfy(id -> assertThat(page.getElementById(id).text()).isNotBlank()));
+        assertThat(page.getElementById("q3-yesLimitedALot").tagName()).isEqualTo("th");
+        assertThat(page.selectFirst("input[name=Q3bYesLot]").attr("aria-labelledby")).isEqualTo("q3b q3-yesLimitedALot");
     }
 
     @ParameterizedTest

@@ -262,6 +262,8 @@ Dnew-page-2. The request with which the Inbox loads this choice (`/oscarMDS/View
 
 Dnew-page-3. The SF-36 questionnaire opened without a `formId` showed a server error. It now shows a new form, as `formId=0` does. A `formId` that is no number is still an error. `FormPageViewModelAssemblerUnitTest` covers both.
 
+Dnew-page-4. The SF-36 questionnaire has a doctype now, so the browser draws it with the usual rules. The rows with a comment box are 4 pixels farther apart. "Next page" and "Previous page" look the same and are buttons, and a screen reader says the question and the answer for each box. `StudyQuestionnairePageTest` covers the names. The names and the order of the posted fields are the same.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
