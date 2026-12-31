@@ -475,7 +475,7 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 15	0	2	0	0	0	8	1	WEB-INF/jsp/eform/partials/import.jsp
 13	0	2	1	0	0	8	1	WEB-INF/jsp/eform/partials/upload.jsp
 7	0	3	0	0	0	8	1	WEB-INF/jsp/eform/partials/upload_image.jsp
-17	252	30	32	0	5	10	1	WEB-INF/jsp/eform/visualEformEditor.jsp
+17	0	30	32	0	5	10	1	WEB-INF/jsp/eform/visualEformEditor.jsp
 0	0	1	1	0	0	0	1	WEB-INF/jsp/email/emailCancelled.jsp
 5	0	2	13	0	0	8	1	WEB-INF/jsp/email/emailCompose.jsp
 0	0	0	1	0	0	1	1	WEB-INF/jsp/email/emailComposeDraftExpired.jsp

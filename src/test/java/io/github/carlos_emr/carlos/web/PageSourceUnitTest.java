@@ -67,7 +67,8 @@ class PageSourceUnitTest {
         "${cookie.x.value}", "${initParam['x']}", "<unknown:tag/>",
         "<%@ taglib uri=\"/WEB-INF/oscar-tag.tld\" prefix=\"o\" %><o:oscarPropertiesCheck property=\"x\" value=\"y\"/>",
         "<%@ taglib uri=\"/WEB-INF/oscar-tag.tld\" prefix=\"c\" %><c:oscarPropertiesCheck property=\"x\" value=\"y\"/>",
-        "<%@ taglib prefix='q' uri='jakarta.tags.sql' %><q:query var=\"r\"/>"})
+        "<%@ taglib prefix='q' uri='jakarta.tags.sql' %><q:query var=\"r\"/>",
+        "<%@ taglib prefix='q' uri='http://java.sun.com/jsp/jstl/sql' %><q:query var=\"r\"/>"})
     void shouldCountAQuestionToTheApplication_inEveryForm(String asked) {
         assertThat(PageSource.ofPage(asked).access()).isEqualTo(1);
     }
@@ -76,7 +77,10 @@ class PageSourceUnitTest {
     @ValueSource(strings = {
         "${pageContext.request.contextPath}", "${pageContext.response.locale.language}", "${carlos:fileAddress(pageContext, '/js/a.js')}",
         "${page.sessionScope}", "${page.Title}", "${row.Date.from}", "${'sessionScope'}", "${PageForm.name}",
-        "<%@ taglib tagdir=\"/WEB-INF/tags/lab\" prefix=\"lab\" %><lab:row id=\"1\"/>"})
+        "<%@ taglib tagdir=\"/WEB-INF/tags/lab\" prefix=\"lab\" %><lab:row id=\"1\"/>",
+        "<%@ taglib uri=\"http://java.sun.com/jsp/jstl/core\" prefix=\"c\" %><c:if test=\"${page.open}\">x</c:if>",
+        "<%@ taglib uri=\"http://java.sun.com/jsp/jstl/fmt\" prefix=\"f\" %><f:message key=\"x\"/>",
+        "<%@ taglib uri=\"http://java.sun.com/jsp/jstl/functions\" prefix=\"fn\" %><fn:x/>"})
     void shouldNotTakeAValueForAQuestion_whenItComesFromThePageModel(String shown) {
         assertThat(PageSource.ofPage(shown)).isEqualTo(PageSource.FINISHED);
     }

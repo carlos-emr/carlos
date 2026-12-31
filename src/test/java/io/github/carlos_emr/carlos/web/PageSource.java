@@ -50,6 +50,7 @@ record PageSource(int java, int access, int inline, int handlers, int addresses,
     private static final Pattern PREFIXED = Pattern.compile("<([A-Za-z]\\w*):\\w+");
     /** The tags that only draw. Every other library asks for a right, a setting or the database. */
     private static final Set<String> DRAWING = Set.of("jakarta.tags.core", "jakarta.tags.fmt", "jakarta.tags.functions",
+            "http://java.sun.com/jsp/jstl/core", "http://java.sun.com/jsp/jstl/fmt", "http://java.sun.com/jsp/jstl/functions",
             "carlos", "https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld");
     /** A part can use the names that the page around it has declared. */
     private static final Set<String> USUAL = Set.of("jsp", "c", "fmt", "fn", "carlos");
