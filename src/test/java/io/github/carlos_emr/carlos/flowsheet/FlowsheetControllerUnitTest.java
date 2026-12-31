@@ -148,6 +148,7 @@ class FlowsheetControllerUnitTest extends FlowsheetUnitTestBase {
         JsonNode items = read("FlowsheetDetails", "id", "7").get("items");
 
         assertThat(items.findValuesAsText("type")).containsExactly("WT", "Flu");
+        assertThat(items.findValuesAsText("kind")).containsExactly("MEASUREMENT", "PREVENTION");
         assertThat(items.at("/0/graphable").asText()).isEqualTo("no");
         assertThat(items.at("/0/measuringInstruction").asText()).isEqualTo("in kg");
         assertThat(items.at("/0/validation").asText()).isEqualTo("FAKE range");

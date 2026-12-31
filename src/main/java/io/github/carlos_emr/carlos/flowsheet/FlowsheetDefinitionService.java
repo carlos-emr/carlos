@@ -39,10 +39,8 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
@@ -130,32 +128,28 @@ public class FlowsheetDefinitionService {
      * Changes the XML of one item and stores it. The rest of the definition keeps its text, also where it holds
      * something that {@link Flowsheet} does not know.
      *
-     * @param type as for {@link #item}
+     * @throws FlowsheetNotFoundException if the flowsheet has no such item
      */
     @Transactional
-    public void changeItemXml(int id, String type, Consumer<XmlElement> change) {
+    public void changeItemXml(int id, FlowsheetItemKind kind, String type, Consumer<XmlElement> change) {
         FlowSheetUserCreated flowsheet = lock(id);
         XmlDocument definition = tree(flowsheet);
         XmlElement root = definition.getRootElement();
-        change.accept(named(type, root.getDescendants("item", root.getNamespace()),
-                item -> item.getAttributeValue("measurement_type"), item -> item.getAttributeValue("prevention_type")));
+        change.accept(first(root.getDescendants("item", root.getNamespace()).stream()
+                .filter(item -> kind.isShownBy(item, type))));
         store(flowsheet, definition.toXml(XmlFormat.raw()));
     }
 
     /**
-     * @param type the code of a measurement or the name of a prevention. If both have it, as with PSA, the measurement
-     *             is meant.
+     * @param type the code of a measurement or the name of a prevention, as the kind says
      * @throws FlowsheetNotFoundException if the flowsheet has no such item
      */
-    public static Item item(Flowsheet flowsheet, String type) {
-        return named(type, items(flowsheet).toList(), Item::getMeasurementType, Item::getPreventionType);
+    public static Item item(Flowsheet flowsheet, FlowsheetItemKind kind, String type) {
+        return first(items(flowsheet).filter(item -> kind.isShownBy(item, type)));
     }
 
-    private static <T> T named(String type, List<T> items, Function<T, String> measurement,
-                               Function<T, String> prevention) {
-        return Stream.of(measurement, prevention)
-                .flatMap(name -> items.stream().filter(item -> type != null && type.equals(name.apply(item))))
-                .findFirst().orElseThrow(() -> new FlowsheetNotFoundException("no such item in the flowsheet"));
+    private static <T> T first(Stream<T> items) {
+        return items.findFirst().orElseThrow(() -> new FlowsheetNotFoundException("no such item in the flowsheet"));
     }
 
     /** The items below the first heading. A definition without a heading has none. */
@@ -180,10 +174,10 @@ public class FlowsheetDefinitionService {
         return item.isSetMeasurementType() ? item.getMeasurementType() : item.getPreventionType();
     }
 
-    /** How a measurement is taken. A definition need not say it for each of its items. */
-    public static Optional<Measurement> measurement(Flowsheet flowsheet, String type) {
+    /** How the measurement of an item is taken. A definition need not say it, and a prevention has none. */
+    public static Optional<Measurement> measurement(Flowsheet flowsheet, Item item) {
         return Arrays.stream(flowsheet.getMeasurementArray())
-                .filter(measurement -> Objects.equals(measurement.getType(), type)).findFirst();
+                .filter(measurement -> FlowsheetItemKind.MEASUREMENT.isShownBy(item, measurement.getType())).findFirst();
     }
 
     /**

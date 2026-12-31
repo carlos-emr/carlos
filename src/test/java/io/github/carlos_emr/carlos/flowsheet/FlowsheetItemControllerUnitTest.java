@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.flowsheet;
 
 import java.util.List;
+import java.util.Objects;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Measur
 import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -74,7 +76,8 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         define(WEIGHT, "<measurement type=\"WT\" measuringInstrc=\"in kg\">"
                 + WEIGHT_RULE.replace("0 to 300", "0 to 10") + "</measurement>");
 
-        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "WT");
+        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "kind", "MEASUREMENT",
+                "measurementType", "WT");
 
         assertThat(item.get("displayName").asText()).isEqualTo("Weight");
         assertThat(item.get("graphable").asText()).isEqualTo("no");
@@ -86,7 +89,8 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldShowAPrevention_whichHasNoMeasurement() throws Exception {
         define(WEIGHT + FLU);
 
-        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "Inf");
+        JsonNode item = read("FlowsheetItemDetails", "flowsheetId", "7", "kind", "PREVENTION",
+                "measurementType", "Inf");
 
         assertThat(item.get("displayName").asText()).isEqualTo("Flu vaccine");
         assertThat(item.get("measuringInstruction").isNull()).isTrue();
@@ -97,9 +101,11 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldAnswer404_whenTheFlowsheetOrTheItemIsUnknown(String flowsheetId, String type) throws Exception {
         define(WEIGHT);
 
-        assertThat(send("GET", "FlowsheetItemDetails", "flowsheetId", flowsheetId, "measurementType", type)
+        assertThat(send("GET", "FlowsheetItemDetails", "flowsheetId", flowsheetId, "kind", "MEASUREMENT",
+                "measurementType", type)
                 .getStatus()).isEqualTo(404);
-        assertThat(send("POST", "FlowsheetItemSave", "flowsheetId", flowsheetId, "measurementType", type)
+        assertThat(send("POST", "FlowsheetItemSave", "flowsheetId", flowsheetId, "kind", "MEASUREMENT",
+                "measurementType", type)
                 .getStatus()).isEqualTo(404);
         verifyNothingStored();
     }
@@ -144,8 +150,9 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         flowsheet.setXmlContent("<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"FAKE\"/>");
 
         assertThat(FlowsheetDefinitionService.items(definitions.definition(7))).isEmpty();
-        assertThat(send("GET", "FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "WT").getStatus()).isEqualTo(404);
-        assertThat(send("POST", "FlowsheetItemRemove", "flowsheetId", "7", "id", "WT").getStatus()).isEqualTo(200);
+        assertThat(send("GET", "FlowsheetItemDetails", "flowsheetId", "7", "kind", "MEASUREMENT",
+                "measurementType", "WT").getStatus()).isEqualTo(404);
+        change("FlowsheetItemRemove", "flowsheetId", "7", "kind", "MEASUREMENT", "id", "WT");
     }
 
     @Test
@@ -193,17 +200,48 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
                 .anyMatch(item -> "PSA".equals(item.getPreventionType()));
     }
 
-    @Test
-    void shouldChangeTheMeasurement_whenAPreventionHasTheSameName() throws Exception {
-        define("<item prevention_type=\"PSA\" display_name=\"FAKE screening\"/>"
-                + "<item measurement_type=\"PSA\" display_name=\"FAKE result\"/>");
+    @ParameterizedTest
+    @CsvSource({"true,MEASUREMENT", "false,MEASUREMENT", "true,PREVENTION", "false,PREVENTION"})
+    void shouldShowAndChangeTheItemOfTheRow_whenBothKindsHaveTheSameName(boolean measurementFirst,
+                                                                         FlowsheetItemKind kind) throws Exception {
+        definePsaTwice(measurementFirst, "");
+        boolean isMeasurement = kind == FlowsheetItemKind.MEASUREMENT;
 
-        assertThat(read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "PSA").get("displayName").asText())
-                .isEqualTo("FAKE result");
-        change("FlowsheetItemSave", "flowsheetId", "7", "measurementType", "PSA", "displayName", "FAKE after");
+        JsonNode shown = read("FlowsheetItemDetails", "flowsheetId", "7", "kind", kind.name(), "measurementType", "PSA");
+        change("FlowsheetItemSave", "flowsheetId", "7", "kind", kind.name(), "measurementType", "PSA",
+                "displayName", "FAKE after", "measuringInstruction", "FAKE unit");
 
-        assertThat(FlowsheetDefinitionService.items(stored())).extracting(Item::getDisplayName)
-                .containsExactly("FAKE screening", "FAKE after");
+        assertThat(shown.get("displayName").asText()).isEqualTo(isMeasurement ? "FAKE result" : "FAKE screening");
+        assertThat(shown.get("measuringInstruction").asText(null)).isEqualTo(isMeasurement ? "in ug/L" : null);
+        assertThat(FlowsheetDefinitionService.items(stored())).extracting(FlowsheetItemKind::of, Item::getDisplayName)
+                .containsExactlyInAnyOrder(
+                        tuple(FlowsheetItemKind.MEASUREMENT, isMeasurement ? "FAKE after" : "FAKE result"),
+                        tuple(FlowsheetItemKind.PREVENTION, isMeasurement ? "FAKE screening" : "FAKE after"));
+        assertThat(stored().getMeasurementArray(0).getMeasuringInstrc())
+                .isEqualTo(isMeasurement ? "FAKE unit" : "in ug/L");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,MEASUREMENT,PREVENTION", "false,MEASUREMENT,PREVENTION", "true,PREVENTION,MEASUREMENT",
+            "false,PREVENTION,MEASUREMENT"})
+    void shouldRemoveTheItemOfTheRow_whenBothKindsHaveTheSameName(boolean measurementFirst, FlowsheetItemKind removed,
+                                                                  FlowsheetItemKind kept) throws Exception {
+        definePsaTwice(measurementFirst, "");
+
+        change("FlowsheetItemRemove", "flowsheetId", "7", "kind", removed.name(), "id", "PSA");
+
+        assertThat(FlowsheetDefinitionService.items(stored())).extracting(FlowsheetItemKind::of).containsExactly(kept);
+    }
+
+    /** Without the kind, the wrong one of two items could be changed or removed. */
+    @ParameterizedTest
+    @CsvSource({"FlowsheetItemSave,measurementType,", "FlowsheetItemRemove,id,", "FlowsheetItemRemove,id,FAKE"})
+    void shouldAnswer400_whenTheKindOfTheItemIsNotNamed(String address, String field, String kind) throws Exception {
+        define(WEIGHT);
+
+        assertThat(send("POST", address, "flowsheetId", "7", "kind", Objects.toString(kind, ""), field, "WT")
+                .getStatus()).isEqualTo(400);
+        verifyNothingStored();
     }
 
     @ParameterizedTest
@@ -213,7 +251,8 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         for (String definition : UNREADABLE) {
             flowsheet.setXmlContent(definition);
 
-            assertThat(send("POST", address, "flowsheetId", "7", field, type).getStatus()).as(definition).isEqualTo(400);
+            assertThat(send("POST", address, "flowsheetId", "7", "kind", "MEASUREMENT", field, type).getStatus())
+                    .as(definition).isEqualTo(400);
         }
         verifyNothingStored();
     }
@@ -228,11 +267,11 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"WT", "Inf"})
-    void shouldRemoveEveryItemOfTheType_andKeepTheOthers(String type) throws Exception {
+    @CsvSource({"MEASUREMENT,WT", "PREVENTION,Inf"})
+    void shouldRemoveEveryItemOfTheType_andKeepTheOthers(String kind, String type) throws Exception {
         define(WEIGHT + FLU + WEIGHT + FLU + "<item measurement_type=\"BP\"/>");
 
-        change("FlowsheetItemRemove", "flowsheetId", "7", "id", type);
+        change("FlowsheetItemRemove", "flowsheetId", "7", "kind", kind, "id", type);
 
         assertThat(types(stored())).hasSize(3).contains("BP").doesNotContain(type);
     }
@@ -297,8 +336,8 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
     }
 
     private void saveWeight(String validation) throws Exception {
-        change("FlowsheetItemSave", "flowsheetId", "7", "measurementType", "WT", "displayName", "FAKE weight",
-                "guideline", "", "graphable", "yes", "measuringInstruction", "in g", "validations", validation);
+        change("FlowsheetItemSave", "flowsheetId", "7", "kind", "MEASUREMENT", "measurementType", "WT",
+                "displayName", "FAKE weight", "guideline", "", "graphable", "yes", "measuringInstruction", "in g", "validations", validation);
     }
 
     private static List<String> types(Flowsheet flowsheet) {

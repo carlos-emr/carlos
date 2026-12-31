@@ -73,7 +73,8 @@ class FlowsheetDefinitionServiceIntegrationTest extends CarlosTestBase {
 
     @Test
     void shouldKeepBothChanges_whenTheXmlOfAnItemIsChangedDuringAnAddition() throws Exception {
-        changeDuring(id -> definitions.changeItemXml(id, "BP", item -> item.setAttribute("display_name", "FAKE changed")));
+        changeDuring(id -> definitions.changeItemXml(id, FlowsheetItemKind.MEASUREMENT, "BP",
+                item -> item.setAttribute("display_name", "FAKE changed")));
 
         assertThat(FlowsheetDefinitionService.items(definitions.definition(flowsheet)).map(Item::getDisplayName))
                 .contains("FAKE changed").hasSize(2);

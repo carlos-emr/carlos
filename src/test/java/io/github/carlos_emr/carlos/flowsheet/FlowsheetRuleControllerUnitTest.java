@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.test.xml.XmlGoldens;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mockConstruction;
 
 @Tag("unit")
@@ -54,7 +55,8 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
                 + "<recommendation strength=\"warning\"><condition type=\"monthrange\" value=\"3 - 6\"/>"
                 + "</recommendation><recommendation strength=\"recommendation\" monthrange=\"&gt;6\"/></rules></item>");
 
-        JsonNode warnings = read("FlowsheetItemWarnings", "flowsheetId", "7", "measurementType", "WT").get("rules");
+        JsonNode warnings = read("FlowsheetItemWarnings", "flowsheetId", "7", "kind", "MEASUREMENT",
+                "measurementType", "WT").get("rules");
 
         assertThat(warnings.findValuesAsText("strength")).containsExactly("warning", "recommendation");
         assertThat(warnings.at("/0/type").asText()).isEqualTo("monthrange");
@@ -67,8 +69,10 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldListNothing_forAnItemWithoutRules(String address) throws Exception {
         define("<item prevention_type=\"Flu\"/>");
 
-        assertThat(read(address, "flowsheetId", "7", "measurementType", "Flu").get("rules").isEmpty()).isTrue();
-        assertThat(send("GET", address, "flowsheetId", "7", "measurementType", "WT").getStatus()).isEqualTo(404);
+        assertThat(read(address, "flowsheetId", "7", "kind", "PREVENTION", "measurementType", "Flu").get("rules"))
+                .isEmpty();
+        assertThat(send("GET", address, "flowsheetId", "7", "kind", "MEASUREMENT", "measurementType", "WT")
+                .getStatus()).isEqualTo(404);
     }
 
     @Test
@@ -112,7 +116,7 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldStoreAWarning_aboutAPrevention() throws Exception {
         define("<item prevention_type=\"Flu\"/>");
 
-        saveWarning("Flu", ">12", "FAKE flu vaccine is due");
+        saveWarning(FlowsheetItemKind.PREVENTION, "Flu", ">12", "FAKE flu vaccine is due");
 
         assertThat(stored().getHeaderArray(0).getItemArray(0).getRules().getRecommendationArray()).hasSize(1);
     }
@@ -124,8 +128,8 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
         define("<item measurement_type=\"WT\"/>");
         String before = flowsheet.getXmlContent();
 
-        assertThat(send("POST", address, "flowsheetId", "7", "measurementType", "WT", "strength", "warning",
-                "message", "FAKE", "indicator", "HIGH", "condition", type, "type", type, "value", value).getStatus())
+        assertThat(send("POST", address, "flowsheetId", "7", "kind", "MEASUREMENT", "measurementType", "WT",
+                "strength", "warning", "message", "FAKE", "indicator", "HIGH", "condition", type, "type", type, "value", value).getStatus())
                 .isEqualTo(400);
         verifyNothingStored();
         assertThat(flowsheet.getXmlContent()).isEqualTo(before);
@@ -136,11 +140,12 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldAnswer404_whenTheFlowsheetOrTheItemIsGone(String flowsheetId, String type) throws Exception {
         define("<item measurement_type=\"WT\"/>");
 
-        assertThat(send("POST", "FlowsheetItemWarningSave", "flowsheetId", flowsheetId, "measurementType", type,
+        assertThat(send("POST", "FlowsheetItemWarningSave", "flowsheetId", flowsheetId, "kind", "MEASUREMENT",
+                "measurementType", type,
                 "strength", "warning", "message", "FAKE", "condition", "monthrange", "value", "3 - 6").getStatus())
                 .isEqualTo(404);
-        assertThat(send("POST", "FlowsheetItemTargetRemove", "flowsheetId", flowsheetId, "type", type, "hash", "x")
-                .getStatus()).isEqualTo(404);
+        assertThat(send("POST", "FlowsheetItemTargetRemove", "flowsheetId", flowsheetId, "kind", "MEASUREMENT",
+                "type", type, "hash", "x").getStatus()).isEqualTo(404);
         verifyNothingStored();
     }
 
@@ -151,8 +156,8 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
         for (String definition : UNREADABLE) {
             flowsheet.setXmlContent(definition);
 
-            assertThat(send("POST", address, "flowsheetId", "7", "measurementType", "WT", "strength", "warning",
-                    "condition", "monthrange", "indicator", "HIGH", "type", "isFemale", "value", "3", "hash", "x")
+            assertThat(send("POST", address, "flowsheetId", "7", "kind", "MEASUREMENT", "measurementType", "WT",
+                    "strength", "warning", "condition", "monthrange", "indicator", "HIGH", "type", "isFemale", "value", "3", "hash", "x")
                     .getStatus()).as(definition).isEqualTo(400);
         }
         verifyNothingStored();
@@ -177,13 +182,42 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
         }
     }
 
-    @Test
-    void shouldAddTheRuleToTheMeasurement_whenAPreventionHasTheSameName() throws Exception {
-        define("<item prevention_type=\"PSA\"/><item measurement_type=\"PSA\"/>");
+    @ParameterizedTest
+    @CsvSource({"true,MEASUREMENT", "false,MEASUREMENT", "true,PREVENTION", "false,PREVENTION"})
+    void shouldAddTheRulesToTheItemOfTheRow_whenBothKindsHaveTheSameName(boolean measurementFirst,
+                                                                         FlowsheetItemKind kind) throws Exception {
+        definePsaTwice(measurementFirst, "");
 
-        saveWarning("PSA", ">12", "FAKE review PSA");
+        saveWarning(kind, "PSA", ">12", "FAKE review PSA");
+        saveTarget(kind, "PSA", "getDataAsDouble", ">4");
 
-        assertThat(FlowsheetDefinitionService.items(stored())).extracting(Item::isSetRules).containsExactly(false, true);
+        assertThat(FlowsheetDefinitionService.items(definitions.definition(7)))
+                .filteredOn(item -> item.isSetRules() || item.isSetRuleset())
+                .extracting(FlowsheetItemKind::of, Item::isSetRules, Item::isSetRuleset)
+                .containsExactly(tuple(kind, true, true));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,MEASUREMENT", "false,MEASUREMENT", "true,PREVENTION", "false,PREVENTION"})
+    void shouldRemoveTheRulesOfTheRowOnly_whenBothKindsHaveTheSameRule(boolean measurementFirst,
+                                                                       FlowsheetItemKind kind) throws Exception {
+        definePsaTwice(measurementFirst, "<rules><recommendation strength=\"warning\">"
+                + "<condition type=\"monthrange\" value=\"3\"/></recommendation></rules>"
+                + "<ruleset>" + rule("<condition type=\"isMale\" value=\"true\"/>") + "</ruleset>");
+        String[] item = {"flowsheetId", "7", "kind", kind.name(), "measurementType", "PSA"};
+        String warning = read("FlowsheetItemWarnings", item).at("/rules/0/hash").asText();
+        String target = read("FlowsheetItemTargets", item).at("/rules/0/hash").asText();
+
+        change("FlowsheetItemWarningRemove", "flowsheetId", "7", "kind", kind.name(), "type", "PSA", "hash", warning);
+        change("FlowsheetItemTargetRemove", "flowsheetId", "7", "kind", kind.name(), "type", "PSA", "hash", target);
+
+        assertThat(read("FlowsheetItemWarnings", item).get("rules").isEmpty()).isTrue();
+        assertThat(read("FlowsheetItemTargets", item).get("rules").isEmpty()).isTrue();
+        String other = kind == FlowsheetItemKind.MEASUREMENT ? "PREVENTION" : "MEASUREMENT";
+        assertThat(read("FlowsheetItemWarnings", "flowsheetId", "7", "kind", other, "measurementType", "PSA")
+                .get("rules")).hasSize(1);
+        assertThat(read("FlowsheetItemTargets", "flowsheetId", "7", "kind", other, "measurementType", "PSA")
+                .get("rules")).hasSize(1);
     }
 
     @ParameterizedTest
@@ -191,7 +225,8 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
     void shouldStoreNothing_whenTheFormNamesNoItem(String address) throws Exception {
         define("<item measurement_type=\"WT\"/>");
 
-        assertThat(send("POST", address, "flowsheetId", "7", "strength", "warning", "condition", "monthrange",
+        assertThat(send("POST", address, "flowsheetId", "7", "kind", "MEASUREMENT", "strength", "warning",
+                "condition", "monthrange",
                 "indicator", "HIGH", "type", "isFemale", "value", "3").getStatus()).isEqualTo(404);
         verifyNothingStored();
     }
@@ -202,10 +237,10 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
                 + "<recommendation strength=\"warning\"><condition type=\"monthrange\" value=\"3\"/></recommendation>"
                 + "<recommendation strength=\"warning\"><condition type=\"monthrange\" value=\"6\"/></recommendation>"
                 + "</rules></item>");
-        String second = read("FlowsheetItemWarnings", "flowsheetId", "7", "measurementType", "WT")
+        String second = read("FlowsheetItemWarnings", "flowsheetId", "7", "kind", "MEASUREMENT", "measurementType", "WT")
                 .at("/rules/1/hash").asText();
 
-        change("FlowsheetItemWarningRemove", "flowsheetId", "7", "type", "WT", "hash", second);
+        change("FlowsheetItemWarningRemove", "flowsheetId", "7", "kind", "MEASUREMENT", "type", "WT", "hash", second);
 
         var kept = stored().getHeaderArray(0).getItemArray(0).getRules().getRecommendationArray();
         assertThat(kept).hasSize(1);
@@ -218,23 +253,31 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
         String above = "<condition type=\"getDataAsDouble\" value=\"&gt;5\"/>";
         define("<item measurement_type=\"WT\"><ruleset>" + rule(male + male) + rule(male) + rule(above + male)
                 + "</ruleset></item>");
-        String hash = read("FlowsheetItemTargets", "flowsheetId", "7", "measurementType", "WT")
+        String hash = read("FlowsheetItemTargets", "flowsheetId", "7", "kind", "MEASUREMENT", "measurementType", "WT")
                 .at("/rules/0/hash").asText();
 
-        change("FlowsheetItemTargetRemove", "flowsheetId", "7", "type", "WT", "hash", hash);
+        change("FlowsheetItemTargetRemove", "flowsheetId", "7", "kind", "MEASUREMENT", "type", "WT", "hash", hash);
 
         assertThat(conditions(stored().getHeaderArray(0).getItemArray(0).getRuleset()))
                 .containsExactly(List.of("getDataAsDouble"));
     }
 
     private void saveWarning(String type, String months, String message) throws Exception {
-        change("FlowsheetItemWarningSave", "flowsheetId", "7", "measurementType", type, "strength", "warning",
-                "condition", "monthrange", "value", months, "message", message);
+        saveWarning(FlowsheetItemKind.MEASUREMENT, type, months, message);
+    }
+
+    private void saveWarning(FlowsheetItemKind kind, String type, String months, String message) throws Exception {
+        change("FlowsheetItemWarningSave", "flowsheetId", "7", "kind", kind.name(), "measurementType", type,
+                "strength", "warning", "condition", "monthrange", "value", months, "message", message);
     }
 
     private void saveTarget(String measurement, String type, String value) throws Exception {
-        change("FlowsheetItemTargetSave", "flowsheetId", "7", "measurementType", measurement, "indicator", "HIGH",
-                "type", type, "value", value);
+        saveTarget(FlowsheetItemKind.MEASUREMENT, measurement, type, value);
+    }
+
+    private void saveTarget(FlowsheetItemKind kind, String item, String type, String value) throws Exception {
+        change("FlowsheetItemTargetSave", "flowsheetId", "7", "kind", kind.name(), "measurementType", item,
+                "indicator", "HIGH", "type", type, "value", value);
     }
 
     private static String rule(String conditions) {

@@ -32,7 +32,6 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -105,11 +104,11 @@ public class FlowsheetItemController {
 
     @GetMapping("/admin/FlowsheetItemDetails")
     @RequiresPrivilege({"_admin", "_admin.flowsheet"})
-    public void show(@RequestParam int flowsheetId, @RequestParam String measurementType, HttpServletResponse response)
-            throws IOException {
+    public void show(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                     @RequestParam String measurementType, HttpServletResponse response) throws IOException {
         Flowsheet flowsheet = definitions.definition(flowsheetId);
-        Item item = FlowsheetDefinitionService.item(flowsheet, measurementType);
-        Optional<Measurement> measurement = FlowsheetDefinitionService.measurement(flowsheet, measurementType);
+        Item item = FlowsheetDefinitionService.item(flowsheet, kind, measurementType);
+        Optional<Measurement> measurement = FlowsheetDefinitionService.measurement(flowsheet, item);
         Integer validationId = measurement.map(Measurement::getValidationRule).map(ValidationRule::getName)
                 .flatMap(name -> validations.findByName(name).stream().findFirst()).map(Validations::getId)
                 .orElse(null);
@@ -126,7 +125,7 @@ public class FlowsheetItemController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         definitions.change(flowsheetId, flowsheet -> {
-            if (has(flowsheet, Item::getMeasurementType, type.getType())) {
+            if (has(flowsheet, FlowsheetItemKind.MEASUREMENT, type.getType())) {
                 return;
             }
             Item item = FlowsheetDefinitionService.header(flowsheet).addNewItem();
@@ -136,7 +135,7 @@ public class FlowsheetItemController {
             item.setGraphable("yes");
             item.setValueName(type.getTypeDescription());
             // An item that was removed has left the description of its measurement behind.
-            if (FlowsheetDefinitionService.measurement(flowsheet, type.getType()).isEmpty()) {
+            if (FlowsheetDefinitionService.measurement(flowsheet, item).isEmpty()) {
                 describe(flowsheet.addNewMeasurement(), type);
             }
         });
@@ -151,7 +150,7 @@ public class FlowsheetItemController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         definitions.change(flowsheetId, flowsheet -> {
-            if (has(flowsheet, Item::getPreventionType, preventionType)) {
+            if (has(flowsheet, FlowsheetItemKind.PREVENTION, preventionType)) {
                 return;
             }
             Item item = FlowsheetDefinitionService.header(flowsheet).addNewItem();
@@ -166,14 +165,14 @@ public class FlowsheetItemController {
 
     @PostMapping("/admin/FlowsheetItemSave")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public void save(@RequestParam int flowsheetId, @ModelAttribute FlowsheetItemForm form,
-                     HttpServletResponse response) throws IOException {
+    public void save(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                     @ModelAttribute FlowsheetItemForm form, HttpServletResponse response) throws IOException {
         definitions.change(flowsheetId, flowsheet -> {
-            Item item = FlowsheetDefinitionService.item(flowsheet, form.measurementType());
+            Item item = FlowsheetDefinitionService.item(flowsheet, kind, form.measurementType());
             item.setDisplayName(form.displayName());
             item.setGuideline(form.guideline());
             item.setGraphable(form.graphable());
-            FlowsheetDefinitionService.measurement(flowsheet, form.measurementType()).ifPresent(measurement -> {
+            FlowsheetDefinitionService.measurement(flowsheet, item).ifPresent(measurement -> {
                 measurement.setMeasuringInstrc(form.measuringInstruction());
                 if (form.validations() != null) {
                     setValidation(measurement, form.validations());
@@ -186,12 +185,12 @@ public class FlowsheetItemController {
     /** @param type the code of the measurement or the name of the prevention */
     @PostMapping("/admin/FlowsheetItemRemove")
     @RequiresPrivilege(value = {"_admin", "_admin.flowsheet"}, level = SecurityInfoManager.WRITE)
-    public void remove(@RequestParam int flowsheetId, @RequestParam("id") String type, HttpServletResponse response)
-            throws IOException {
+    public void remove(@RequestParam int flowsheetId, @RequestParam FlowsheetItemKind kind,
+                       @RequestParam("id") String type, HttpServletResponse response) throws IOException {
         definitions.change(flowsheetId, flowsheet -> {
             Header header = FlowsheetDefinitionService.header(flowsheet);
             for (int position = header.sizeOfItemArray() - 1; position >= 0; position--) {
-                if (type.equals(FlowsheetDefinitionService.typeOf(header.getItemArray(position)))) {
+                if (kind.isShownBy(header.getItemArray(position), type)) {
                     header.removeItem(position);
                 }
             }
@@ -204,9 +203,8 @@ public class FlowsheetItemController {
                 .map(prevention -> prevention.get("name"));
     }
 
-    /** A flowsheet can show a measurement and a prevention of the same name, so only one kind is looked at. */
-    private static boolean has(Flowsheet flowsheet, Function<Item, String> kind, String type) {
-        return FlowsheetDefinitionService.items(flowsheet).map(kind).anyMatch(type::equals);
+    private static boolean has(Flowsheet flowsheet, FlowsheetItemKind kind, String type) {
+        return FlowsheetDefinitionService.items(flowsheet).anyMatch(item -> kind.isShownBy(item, type));
     }
 
     private void describe(Measurement measurement, MeasurementType type) {

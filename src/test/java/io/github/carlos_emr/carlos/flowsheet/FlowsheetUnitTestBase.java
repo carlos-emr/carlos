@@ -67,6 +67,14 @@ abstract class FlowsheetUnitTestBase extends CarlosUnitTestBase {
                 + "<header display_name=\"General\">" + items + "</header>" + measurements + "</flowsheet>");
     }
 
+    /** A flowsheet with the prevention PSA and the measurement PSA, which has a description. */
+    void definePsaTwice(boolean measurementFirst, String rules) {
+        String measurement = "<item measurement_type=\"PSA\" display_name=\"FAKE result\">" + rules + "</item>";
+        String prevention = "<item prevention_type=\"PSA\" display_name=\"FAKE screening\">" + rules + "</item>";
+        define(measurementFirst ? measurement + prevention : prevention + measurement,
+                "<measurement type=\"PSA\" measuringInstrc=\"in ug/L\"/>");
+    }
+
     /** The definition that was stored last. */
     Flowsheet stored() throws Exception {
         verify(flowsheets).merge(flowsheet);
