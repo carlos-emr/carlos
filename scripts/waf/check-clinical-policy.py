@@ -840,6 +840,7 @@ def body_smuggling_targets(repo):
     # names carry a row number, so no route rule names them literally.
     special = {
         "CaseManagementEntry": ("caseNote_note", ()),
+        "CaseManagementEntryPrint": ("caseNote_note", ()),
         "eform/addEForm": ("Letter", ()),
         "form/formname": ("admissionNotes", (("form_class", "DischargeSummary"),)),
         "form/createpdf": ("comments", (("form_class", "Invoice"),)),

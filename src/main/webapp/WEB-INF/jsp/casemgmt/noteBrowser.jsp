@@ -175,9 +175,9 @@
         var noteBrowserPatient = '<%= SafeEncode.forJavaScript(demographicID) %>';
         var noteBrowserChartContext = '<%= SafeEncode.forJavaScript(io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext.token(request)) %>';
 
-        function noteBrowserActionUrl(operation, encList) {
-            return '<%= SafeEncode.forJavaScript(request.getContextPath()) %>/CaseManagementEntry?method='
-                + encodeURIComponent(operation) + '&demographicNo=' + encodeURIComponent(noteBrowserPatient)
+        function noteBrowserActionUrl(address, encList) {
+            return '<%= SafeEncode.forJavaScript(request.getContextPath()) %>' + address
+                + '?demographicNo=' + encodeURIComponent(noteBrowserPatient)
                 + (noteBrowserChartContext ? '&chartContext=' + encodeURIComponent(noteBrowserChartContext) : '')
                 + encList + '&printCPP=false&printRx=false';
         }
@@ -339,7 +339,7 @@
         }
 
         function showEncounter(encList) {
-            var url2 = noteBrowserActionUrl('displayNotes', encList);
+            var url2 = noteBrowserActionUrl('/CaseManagementEntryDisplayNotes', encList);
             var iframe = document.createElement('iframe');
             iframe.src = url2;
             iframe.width = (getWidth() - 40);
@@ -500,7 +500,7 @@
                     }
                 }
 
-                popup(700, 960, noteBrowserActionUrl('print', encList), 'PrintEncounter');
+                popup(700, 960, noteBrowserActionUrl('/CaseManagementEntryPrint', encList), 'PrintEncounter');
             }
         }
 

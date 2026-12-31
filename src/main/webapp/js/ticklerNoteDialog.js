@@ -25,7 +25,7 @@
  * ticklerDemoMain.jsp (Schedule-view tickler popup). Both pages render the same
  * #note-form dialog markup and call these as global functions from onclick attributes.
  *
- * ticklerGetNote returns {} (not null) when a tickler has no note yet, so callers
+ * CaseManagementEntryTicklerNote answers with {} (not null) when a tickler has no note yet, so callers
  * must only assign a DOM field when the corresponding response property is present -
  * otherwise assigning `undefined` stringifies into the literal text "undefined".
  */
@@ -55,7 +55,7 @@ function applyTicklerNoteFields(data, contextPath, keepDraft = false) {
     if (data.noteId != null) {
         document.getElementById('tickler_note_noteId').value = data.noteId;
         document.getElementById('tickler_note_revision_url').setAttribute('onclick',
-            "window.open('" + contextPath + "/CaseManagementEntry?method=notehistory&noteId=" + encodeURIComponent(data.noteId)
+            "window.open('" + contextPath + "/CaseManagementEntryNoteHistory?noteId=" + encodeURIComponent(data.noteId)
             + "&demographicNo=" + encodeURIComponent(document.getElementById('tickler_note_demographicNo').value)
             + "');return false;");
     }
@@ -89,8 +89,8 @@ function reloadTicklerNoteAfterConflict(contextPath, onFailure) {
     clearTicklerNoteComparison();
     jQuery.ajax({
         method: 'GET',
-        url: contextPath + '/CaseManagementEntry',
-        data: {method: 'ticklerGetNote', ticklerNo: requestedTickler, demographicNo: requestedPatient},
+        url: contextPath + '/CaseManagementEntryTicklerNote',
+        data: {ticklerNo: requestedTickler, demographicNo: requestedPatient},
         dataType: 'json',
         success: function (data) {
             if (!sameEditor()) return;

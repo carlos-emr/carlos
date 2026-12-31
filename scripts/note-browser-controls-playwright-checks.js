@@ -234,12 +234,11 @@ async function workflow(s) {
     const order = await listedOrder();
     const pagesBefore = new Set(s.context.pages());
     // Chrome can attribute the download to the opener before the popup is observable.
-    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntry'), { timeout: TIMEOUT });
+    const downloaded = watchChartPrintDownload(s.context, h.appUrl(s.config.baseUrl, '/CaseManagementEntryPrint'), { timeout: TIMEOUT });
     try {
       const [response] = await Promise.all([
         s.context.waitForEvent('response', { predicate: r => r.request().isNavigationRequest()
-          && new URL(r.url()).pathname.endsWith('/CaseManagementEntry')
-          && new URL(r.url()).searchParams.get('method') === 'print', timeout: TIMEOUT }),
+          && new URL(r.url()).pathname.endsWith('/CaseManagementEntryPrint'), timeout: TIMEOUT }),
         notes.locator('#imgPrintEncounter').click(),
       ]);
       const printUrl = new URL(response.url());

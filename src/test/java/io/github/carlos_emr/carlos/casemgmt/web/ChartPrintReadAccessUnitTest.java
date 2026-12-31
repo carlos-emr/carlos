@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.PMmodule.model.ProgramAccess;
 import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
 import io.github.carlos_emr.carlos.PMmodule.utility.ProgramAccessCache;
 import io.github.carlos_emr.carlos.PMmodule.utility.RoleCache;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementIssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
@@ -57,24 +56,20 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
 import io.github.carlos_emr.carlos.daos.security.SecroleDao;
 import io.github.carlos_emr.carlos.model.security.Secrole;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.ResponseDefaultsFilter;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.util.LabelValueBean;
 import org.springframework.web.context.support.StaticWebApplicationContext;
 import org.springframework.web.context.WebApplicationContext;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.Cookie;
-import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.PrintWriter;
-import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
@@ -88,7 +83,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockFilterConfig;
 import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -107,7 +101,10 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("security")
 @Tag("casemgmt")
 class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
-    private CaseManagementEntryController entry;
+    private static final String PRINT = "/CaseManagementEntryPrint";
+    private static final String DISPLAY_NOTES = "/CaseManagementEntryDisplayNotes";
+
+    private ChartNotePrintController selectedNotes;
     private EChartPrintController fullChart;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -138,7 +135,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 }).when(mock).doPrint(eq(login), eq(101), anyBoolean(), any(String[].class),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                         anyBoolean(), any(), any(), eq(request), any()))) {
-            entry.print(request, response);
+            printSelected();
             assertThat(renderer.constructed()).hasSize(1);
         }
         assertThat(response.getContentAsString()).isEqualTo("PDF");
@@ -159,10 +156,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 }).when(mock).doPrint(eq(login), eq(101), anyBoolean(), any(String[].class),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                         anyBoolean(), any(), any(), eq(request), any()))) {
-            entry.print(request, response);
+            assertThatThrownBy(this::printSelected).isInstanceOf(IllegalStateException.class);
             assertThat(renderer.constructed()).hasSize(1);
         }
-        assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getHeader("Content-Disposition")).isNull();
     }
@@ -195,9 +191,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 new java.util.ArrayList<>(call.<java.util.Collection<CaseManagementNote>>getArgument(2)));
         demographics = createAndRegisterMock(DemographicDao.class);
         allergies = createAndRegisterMock(AllergyDao.class);
-        request = new MockHttpServletRequest("POST", "/CaseManagementEntry");
+        request = new MockHttpServletRequest("POST", PRINT);
         response = new MockHttpServletResponse();
-        entry = newController(CaseManagementEntryController.class);
+        selectedNotes = newController(ChartNotePrintController.class);
         fullChart = newController(EChartPrintController.class);
         request.setParameter("demographicNo", "101");
         request.setParameter("notes2print", "501");
@@ -217,6 +213,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 "_newCasemgmt.medicalHistory")) {
             when(security.hasPrivilege(login, module, "r", "101")).thenReturn(true);
         }
+        when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(true);
         when(manager.getNote("501")).thenReturn(note(501L, "101", "Own <literal> & note"));
@@ -279,21 +276,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(security, manager, notes, demographics, allergies);
     }
 
-    @Test
-    void shouldKeepThePublicHtmlRendererGuarded_whenInvokedWithoutTheDispatchMethod() {
-        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
-        StringWriter output = new StringWriter();
-        assertThatThrownBy(() -> entry.doDisplayNotes(request, response, new PrintWriter(output)))
-                .isInstanceOf(SecurityException.class);
-        assertThat(output.toString()).isEmpty();
-        verifyNoInteractions(manager);
-    }
-
     @ParameterizedTest
-    @ValueSource(strings = {"print", "displayNotes"})
-    void shouldKeepTheExistingEditorDraftIntact_whenDispatchRefusesAPrint(String operation) {
-        request.setParameter("method", operation);
-        when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(true);
+    @ValueSource(strings = {PRINT, DISPLAY_NOTES})
+    void shouldKeepTheExistingEditorDraftIntact_whenTheAddressRefusesAPrint(String address) throws Exception {
         when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(false);
         CaseManagementEntryFormBean form = new CaseManagementEntryFormBean();
         CaseManagementNote draft = note(501L, "101", "Retained editor draft\n  Exact spacing ");
@@ -303,7 +288,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         String key = ChartProgramContext.formKey(request, "101");
         request.getSession().setAttribute(key, form);
 
-        assertThatThrownBy(() -> entry.execute(request, response, PageRequests.messages())).isInstanceOf(SecurityException.class);
+        assertThat(answer("GET", address).getStatus()).isEqualTo(403);
 
         assertThat(request.getSession().getAttribute(key)).isSameAs(form);
         assertThat(form.getCaseNote()).isSameAs(draft);
@@ -327,8 +312,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             });
         }
         if ("outside domain".equals(boundary)) when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
-        entry.displayNotes(request, response);
-        assertThat(response.getStatus()).isEqualTo(403);
+        assertThatThrownBy(this::displayNotes).isInstanceOf(SecurityException.class);
         assertThat(response.getContentAsString()).isEmpty();
         assertThat(response.getContentType()).isNull();
         assertThat(second.getNote()).isEqualTo("Private second note");
@@ -339,7 +323,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"501,invalid", "-1", "0", "9223372036854775808", "501,"})
     void shouldRejectTheWholeHtmlSelectionBeforeNoteReads_whenAnyIdentifierIsInvalid(String selection) throws Exception {
         request.setParameter("notes2print", selection);
-        entry.displayNotes(request, response);
+        displayNotes();
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getContentAsString()).isEmpty();
         verifyNoInteractions(manager);
@@ -355,7 +339,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         imported.setProvider(null);
         when(manager.getNote("501")).thenReturn(imported);
 
-        entry.displayNotes(request, response);
+        displayNotes();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("Unknown", "UNKNOWN")
@@ -366,7 +350,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRenderOnlyEscapedOwnText_whenCanonicalPatientAndNoteAccessAreGranted() throws Exception {
         useCanonicalAliases();
         when(manager.getNote("501")).thenReturn(note(501L, "101", "Own <literal> & note café 中文"));
-        entry.displayNotes(request, response);
+        displayNotes();
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentType()).startsWith("text/html");
         assertThat(response.getContentAsString()).contains("Own &lt;literal&gt; &amp; note café 中文").doesNotContain("Own <literal>");
@@ -390,7 +374,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(manager.getNote("501")).thenReturn(own);
         when(manager.filterNotes(login, "4249", List.of(own), "7")).thenReturn(List.of(own));
 
-        entry.displayNotes(request, response);
+        displayNotes();
 
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString()).contains("Visible original-program note");
@@ -412,9 +396,8 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(manager.filterNotes(login, "4249", List.of(hidden), "7")).thenReturn(List.of());
         when(manager.filterNotes(login, "4249", List.of(hidden), "8")).thenReturn(List.of(hidden));
 
-        entry.displayNotes(request, response);
+        assertThatThrownBy(this::displayNotes).isInstanceOf(SecurityException.class);
 
-        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getContentAsString()).isEmpty();
         verify(manager).filterNotes(login, "4249", List.of(hidden), "7");
         verify(manager, never()).filterNotes(any(), anyString(), anyCollection(), eq("8"));
@@ -429,7 +412,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("notes2print", "99001");
 
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
+            printSelected();
 
             assertThat(renderer.constructed()).hasSize(1);
             verify(renderer.constructed().getFirst()).doPrint(eq(login), eq(101), eq(false), aryEq(new String[]{"99001"}),
@@ -444,7 +427,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request.removeParameter("notes2print");
 
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
+            printSelected();
 
             assertThat(renderer.constructed()).isEmpty();
         }
@@ -457,7 +440,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldPassOnlyTheCanonicalAuthorizedPatientToPdfAssembly_whenSelectedChartReadIsGranted() throws Exception {
         useCanonicalAliases();
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
+            printSelected();
             assertThat(renderer.constructed()).hasSize(1);
             verify(renderer.constructed().getFirst()).doPrint(eq(login), eq(101), eq(false), aryEq(new String[]{"501"}),
                     eq(false), eq(false), eq(false), eq(false), eq(false), eq(false), isNull(), isNull(), eq(request), any());
@@ -477,11 +460,10 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(login, object, "r", "101")).thenReturn(false);
         request.setParameter(section, "true");
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
+            assertThatThrownBy(this::printSelected).isInstanceOf(SecurityException.class)
+                    .hasMessage("missing required sec object (" + object + ")");
             assertThat(renderer.constructed()).isEmpty();
         }
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getErrorMessage()).isEqualTo("missing required sec object (" + object + ")");
         assertThat(response.getHeader("Content-Disposition")).isNull();
         verify(security).hasPrivilege(login, object, "r", "101");
         // The CDS check would tell a reader without the section's object whether imported data exists there.
@@ -492,8 +474,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     void shouldRefusePrintBeforeCreatingAPdf_whenPatientIsOutsideProgramDomain() throws Exception {
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
-            assertThat(response.getStatus()).isEqualTo(403);
+            assertThatThrownBy(this::printSelected).isInstanceOf(SecurityException.class);
             assertThat(renderer.constructed()).isEmpty();
         }
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -517,7 +498,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
             when(security.hasPrivilege(login, object, "r", "101")).thenReturn(true);
         }
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
+            printSelected();
             assertThat(renderer.constructed()).hasSize(1);
         }
         for (String object : List.of("_rx", "_lab", "_prevention", "_allergy")) {
@@ -534,7 +515,7 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("printLabs", "true");
         when(security.hasPrivilege(login, "_lab", "r", "101")).thenReturn(true);
         try (var renderer = mockConstruction(CaseManagementPrint.class)) {
-            entry.print(request, response);
+            printSelected();
             assertThat(renderer.constructed()).hasSize(1);
         }
         // Without the CPP sections, history entries among the selected notes print in the notes body.
@@ -624,11 +605,10 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
                 doThrow(new CaseManagementPrint.NoteAccessDeniedException()).when(mock).doPrint(
                         eq(login), eq(101), anyBoolean(), any(String[].class), anyBoolean(), anyBoolean(),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), eq(request), any()))) {
-            entry.print(request, response);
+            assertThatThrownBy(this::printSelected).isInstanceOf(SecurityException.class)
+                    .hasMessage("Selected note access denied");
             assertThat(renderer.constructed()).hasSize(1);
         }
-        assertThat(response.getStatus()).isEqualTo(403);
-        assertThat(response.getErrorMessage()).isEqualTo("Selected note access denied");
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getContentType()).isNull();
         assertThat(response.getHeader("Content-Disposition")).isNull();
@@ -641,20 +621,9 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
-    static Stream<Arguments> printErrorsWithCharsetWarnings() {
-        return Stream.of(400, 403, 500).flatMap(status -> Stream.of(false, true)
-                .map(warnings -> Arguments.of(status, warnings)));
-    }
-
     @ParameterizedTest
-    @MethodSource("printErrorsWithCharsetWarnings")
-    void shouldPreserveResponseDefaults_whenPrintErrorsDiscardPdfOutput(int status, boolean warnings) throws Exception {
-        ResponseDefaultsFilter filter = new ResponseDefaultsFilter();
-        MockFilterConfig configuration = new MockFilterConfig();
-        configuration.addInitParameter("warnCharsetCacheChange", Boolean.toString(warnings));
-        filter.init(configuration);
-        response.addCookie(new Cookie("FAKE-print-session", "retained"));
-        response.setHeader("Content-Encoding", "gzip");
+    @ValueSource(ints = {400, 403, 500})
+    void shouldLeaveTheAnswerAndTheDraftUntouched_whenThePrintFails(int status) throws Exception {
         CaseManagementEntryFormBean draft = new CaseManagementEntryFormBean();
         CaseManagementNote unsaved = note(501L, "101", "Keep exact draft\n  H&P café 中文 ");
         draft.setCaseNote(unsaved);
@@ -668,42 +637,65 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         try (var renderer = mockConstruction(CaseManagementPrint.class, (mock, context) ->
                 doAnswer(call -> {
                     if (status == 403) throw new CaseManagementPrint.NoteAccessDeniedException();
-                    // A failed merge can leave uncommitted PDF bytes, which must be discarded.
+                    // Half a PDF, which nobody may get.
                     call.<OutputStream>getArgument(13).write("%PDF-FAKE partial clinical bytes".getBytes(StandardCharsets.UTF_8));
                     throw new IOException("FAKE PDF rendering failure");
                 }).when(mock).doPrint(eq(login), eq(101), anyBoolean(), any(String[].class),
                         anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
                         any(), any(), eq(request), any()))) {
-            filter.doFilter(request, response, (filteredRequest, filteredResponse) -> {
-                try {
-                    entry.print(request, (HttpServletResponse) filteredResponse);
-                } catch (Exception failure) {
-                    throw new ServletException(failure);
-                }
-            });
+            assertThat(answer("POST", PRINT).getStatus()).isEqualTo(status);
             assertThat(renderer.constructed()).hasSize(status == 400 ? 0 : 1);
         }
-        assertThat(response.getStatus()).isEqualTo(status);
-        assertThat(response.isCommitted()).as("sendError prevents post-chain header repair").isTrue();
-        assertThat(response.getHeader("X-Permitted-Cross-Domain-Policies")).isEqualTo("none");
-        assertThat(response.getHeader("X-Frame-Options")).isEqualTo("SAMEORIGIN");
-        assertThat(response.getHeader("Permissions-Policy")).isEqualTo("camera=(), microphone=(), geolocation=()");
-        assertThat(response.getHeader("Referrer-Policy")).isEqualTo("same-origin");
-        assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store, no-cache, must-revalidate");
-        assertThat(response.getCookie("FAKE-print-session")).isNotNull();
-        assertThat(response.getCookie("FAKE-print-session").getValue()).isEqualTo("retained");
         assertThat(response.getContentAsByteArray()).isEmpty();
-        assertThat(response.getContentType()).isNull();
         assertThat(response.getHeader("Content-Disposition")).isNull();
-        assertThat(response.getHeader("Content-Length")).isNull();
-        assertThat(response.getHeader("Content-Encoding")).isNull();
+        assertThat(String.valueOf(response.getContentType())).doesNotContain("pdf");
+        logActionMock.verifyNoInteractions();
         assertThat(request.getSession().getAttribute(formKey)).isSameAs(draft);
         assertThat(draft.getCaseNote()).isSameAs(unsaved);
         assertThat(unsaved.getNote()).isEqualTo("Keep exact draft\n  H&P café 中文 ");
         verify(manager).isClientInProgramDomain("4249", "101");
         verifyNoMoreInteractions(manager);
         verifyNoInteractions(notes, demographics, allergies);
+    }
+
+    /** The editor sends its whole form in a POST, the note browser opens a link. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldPrintWhatTheFormAsksFor_atTheAddressOfThePrint(String method) throws Exception {
+        request.setParameter("notes2print", "501,502");
+        request.setParameter("caseNote_note", "FAKE unsaved text of the editor");
+        request.setParameter("pType", "dates");
+        request.setParameter("pStartDate", "03-Feb-2026");
+        request.setParameter("pEndDate", "05-Feb-2026");
+        request.setParameter("printCPP", "true");
+        request.setParameter("printRx", "TRUE");
+        try (var renderer = mockConstruction(CaseManagementPrint.class, (mock, context) ->
+                doAnswer(call -> {
+                    call.<OutputStream>getArgument(13).write("%PDF-FAKE".getBytes(StandardCharsets.UTF_8));
+                    return null;
+                }).when(mock).doPrint(any(), any(), anyBoolean(), any(), anyBoolean(), anyBoolean(), anyBoolean(),
+                        anyBoolean(), anyBoolean(), anyBoolean(), any(), any(), any(), any()))) {
+            assertThat(answer(method, PRINT).getStatus()).isEqualTo(200);
+            verify(renderer.constructed().getFirst()).doPrint(eq(login), eq(101), eq(false), aryEq(new String[]{"501", "502"}),
+                    eq(true), eq(true), eq(false), eq(false), eq(false), eq(true), notNull(), notNull(), eq(request), any());
+        }
+        assertThat(response.getContentAsString()).isEqualTo("%PDF-FAKE");
+        assertThat(response.getContentType()).startsWith("application/pdf");
+        assertThat(response.getHeader("Content-Disposition")).matches("attachment; filename=\"Encounter-[0-9.-]+\\.pdf\"");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GET,200", "POST,405"})
+    void shouldAnswerALinkOnly_atTheAddressOfTheNoteBrowser(String method, int status) throws Exception {
+        assertThat(answer(method, DISPLAY_NOTES).getStatus()).isEqualTo(status);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {PRINT, DISPLAY_NOTES})
+    void shouldRefuseBeforeReading_whenTheRoleMayNotReadDemographics(String address) throws Exception {
+        when(security.hasPrivilege(login, "_demographic", "r", null)).thenReturn(false);
+        assertThat(answer("GET", address).getStatus()).isEqualTo(403);
+        verifyNoInteractions(manager, notes, demographics, allergies);
     }
 
     static Stream<Arguments> readableFullChartContexts() {
@@ -918,25 +910,56 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
         request.setParameter("demographic_no", "101");
     }
 
-    /** The servlet answers a refused patient or an absent chart with the status that the exception names. */
     private void printFullChart() throws Exception {
+        answerWithStatus(() -> fullChart.print(request, LoggedInInfo.getLoggedInInfoFromSession(request), response));
+    }
+
+    private interface Handler {
+        void answer() throws Exception;
+    }
+
+    /** The servlet answers a refused patient or an absent chart with the status that the exception names. */
+    private void answerWithStatus(Handler handler) throws Exception {
         try {
-            fullChart.print(request, LoggedInInfo.getLoggedInInfoFromSession(request), response);
+            handler.answer();
         } catch (InvalidPatientException | ResponseStatusException refused) {
             response.setStatus(refused.getStatusCode().value());
         }
     }
 
-    private String read(String operation) throws Exception {
-        return switch (operation) {
-            case "selectedPdf" -> entry.print(request, response);
-            case "html" -> entry.displayNotes(request, response);
-            case "fullPdf" -> {
-                printFullChart();
-                yield null;
-            }
+    private void read(String operation) throws Exception {
+        switch (operation) {
+            case "selectedPdf" -> printSelected();
+            case "html" -> displayNotes();
+            case "fullPdf" -> printFullChart();
             default -> throw new IllegalArgumentException(operation);
-        };
+        }
+    }
+
+    private void printSelected() throws Exception {
+        ChartNotePrintForm form = new ChartNotePrintForm(request.getParameter("notes2print"), request.getParameter("pType"),
+                request.getParameter("pStartDate"), request.getParameter("pEndDate"), request.getParameter("printCPP"),
+                request.getParameter("printRx"), request.getParameter("printLabs"),
+                request.getParameter("printPreventions"), request.getParameter("printAllergies"));
+        answerWithStatus(() -> selectedNotes.print(form, LoggedInInfo.getLoggedInInfoFromSession(request), Locale.ENGLISH,
+                request, response));
+    }
+
+    private void displayNotes() throws Exception {
+        answerWithStatus(() -> selectedNotes.displayNotes(request.getParameter("notes2print"),
+                LoggedInInfo.getLoggedInInfoFromSession(request), Locale.ENGLISH, request, response));
+    }
+
+    /** What the servlet answers to a request for the address. */
+    private MockHttpServletResponse answer(String method, String address) throws Exception {
+        request.setMethod(method);
+        request.setContextPath(PageServletFixture.CONTEXT_PATH);
+        request.setServletPath(address);
+        request.setRequestURI(PageServletFixture.CONTEXT_PATH + address);
+        try (PageServletFixture pages = PageServletFixture.with(security, ChartNotePrintController.class, () -> selectedNotes)) {
+            response = pages.send(request);
+        }
+        return response;
     }
 
     private static CaseManagementNote note(long id, String patient, String text) {

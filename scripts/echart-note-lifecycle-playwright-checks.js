@@ -6,7 +6,7 @@
  *
  * User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ type in the open note ▸ Sign & Save
  * (method=saveAndExit, the chart closes) ▸ E-Chart again ▸ the signed note's Edit link ▸ type ▸
- * Sign & Save ▸ E-Chart again ▸ the note's revision link (method=notehistory popup).
+ * Sign & Save ▸ E-Chart again ▸ the note's revision link (/CaseManagementEntryNoteHistory popup).
  *
  * Asserted:
  *   - Sign & Save stores the typed text signed by the test provider.
@@ -168,7 +168,7 @@ async function workflow(s) {
     h.assert((await rev.innerText()).trim() === second.revision, `The revision link reads "${(await rev.innerText()).trim()}"`);
     const history = await s.popup(chart, rev, 'note-history');
     const url = new URL(history.url());
-    h.assert(url.searchParams.get('method') === 'notehistory' && url.searchParams.get('noteId') === second.id
+    h.assert(url.pathname.endsWith('/CaseManagementEntryNoteHistory') && url.searchParams.get('noteId') === second.id
       && url.searchParams.get('demographicNo') === patient, 'The revision link opened the history of another note or patient');
     await waitVisible(history.locator('h3', { hasText: 'Note Revision History' }), 'Note history: revision heading');
     const body = (await history.locator('body').innerText()).replace(/\s+/g, ' ');

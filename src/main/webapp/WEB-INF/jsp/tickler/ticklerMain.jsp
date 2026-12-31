@@ -595,8 +595,8 @@
                 resetTicklerNoteFields();
 
                 jQuery.ajax({
-                    method: "POST", url: ctx + '/CaseManagementEntry',
-                    data: {method: "ticklerGetNote", ticklerNo: document.getElementById('tickler_note_ticklerNo').value},
+                    url: ctx + '/CaseManagementEntryTicklerNote',
+                    data: {ticklerNo: document.getElementById('tickler_note_ticklerNo').value},
                     async: false,
                     dataType: 'json',
                     success: function (data) {

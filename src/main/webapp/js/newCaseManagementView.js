@@ -5098,7 +5098,7 @@ function autoSave() {
     function showHistory(noteId, event) {
         Event.stop(event);
         var win = "win" + Math.round(Math.random() * 1000);
-        var url = chartActionUrl("/CaseManagementEntry?method=notehistory&noteId=") + encodeURIComponent(noteId)
+        var url = chartActionUrl("/CaseManagementEntryNoteHistory?noteId=") + encodeURIComponent(noteId)
             + "&demographicNo=" + encodeURIComponent(demographicNo);
         window.open(url, win, "scrollbars=yes, location=no, width=647, height=600", "");
         return false;
@@ -5109,7 +5109,7 @@ function autoSave() {
  */
     function showIssueHistory(demoNo, issueIds) {
         var win = "win" + Math.round(Math.random() * 1000);
-        var url = chartActionUrl("/CaseManagementEntry?method=issuehistory&demographicNo=") + demoNo + "&issueIds=" + issueIds;
+        var url = chartActionUrl("/CaseManagementEntryIssueHistory?demographicNo=") + demoNo + "&issueIds=" + issueIds;
         window.open(url, win, "scrollbars=yes, location=no, width=647, height=600", "");
         return false;
     }
@@ -5397,8 +5397,6 @@ function autoSave() {
 
         var frm = document.forms["caseManagementEntryForm"];
 
-        frm.method.value = "print";
-
         frm.pStartDate.value = $F("printStartDate");
         frm.pEndDate.value = $F("printEndDate");
         frm.pType.value = $F("printopDates");
@@ -5408,10 +5406,13 @@ function autoSave() {
         // responses. Use a separate browsing context so errors remain visible there
         // and this editor retains both its lock and its normal close behavior.
         var previousTarget = frm.getAttribute("target");
+        var previousAction = frm.getAttribute("action");
         frm.setAttribute("target", "_blank");
+        frm.setAttribute("action", ctx + "/CaseManagementEntryPrint");
         try {
             frm.submit();
         } finally {
+            frm.setAttribute("action", previousAction);
             if (previousTarget === null) {
                 frm.removeAttribute("target");
             } else {

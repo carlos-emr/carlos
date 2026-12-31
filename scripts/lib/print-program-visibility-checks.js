@@ -290,8 +290,8 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     h.assert(sql.value(`SELECT COUNT(*) FROM program_access WHERE program_id IN (${programs.join(',')})`) === '0',
       `${label}: a program policy was changed`);
   };
-  const address = (extra = {}, route = '/CaseManagementEntry') => h.appUrl(config.baseUrl, `${route}?${new URLSearchParams({
-    ...(route === '/CaseManagementEntry' ? { method: 'print', notes2print: 'ALL_NOTES', printCPP: 'false', printRx: 'false' } : {}),
+  const address = (extra = {}, route = '/CaseManagementEntryPrint') => h.appUrl(config.baseUrl, `${route}?${new URLSearchParams({
+    ...(route === '/CaseManagementEntryPrint' ? { notes2print: 'ALL_NOTES', printCPP: 'false', printRx: 'false' } : {}),
     demographicNo: patient, chartContext: token, ...extra,
   })}`);
   const printArtifactDir = fs.mkdtempSync('/tmp/carlos-role-print-evidence-');

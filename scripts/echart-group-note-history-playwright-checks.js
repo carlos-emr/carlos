@@ -223,7 +223,7 @@ async function workflow(s) {
     await verifyGroupIssueQueryLog(logWindow);
   });
   const address = (id, target = patient) => h.appUrl(config.baseUrl,
-    `/CaseManagementEntry?method=notehistory&demographicNo=${target}&noteId=${id}`);
+    `/CaseManagementEntryNoteHistory?demographicNo=${target}&noteId=${id}`);
   const clinicalTexts = Object.values(texts);
   async function refused(context, id, target = patient) {
     const before = snapshot();

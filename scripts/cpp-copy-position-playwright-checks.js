@@ -145,8 +145,8 @@ async function workflow(s) {
         h.assert(sql.value('SELECT position IS NULL AND archived <=> ? FROM casemgmt_note WHERE note_id=? AND demographic_no=?', [archived, ...parameters]) === '1',
           'The owned note does not contain the intended legacy NULL values');
         const before = snapshot();
-        const query = new URLSearchParams({method:'ticklerGetNote', ticklerNo:ticklerId});
-        const response = await chart.request.get(`${s.config.baseUrl}/CaseManagementEntry?${query}`);
+        const query = new URLSearchParams({ticklerNo:ticklerId});
+        const response = await chart.request.get(`${s.config.baseUrl}/CaseManagementEntryTicklerNote?${query}`);
         h.assert(response.status() === 200, `The server note reader answered HTTP ${response.status()}`);
         const data = await response.json();
         h.assert(data.noteId === parameters[0] && data.note === text('C'), 'The server did not return the owned note');

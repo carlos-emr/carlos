@@ -22,7 +22,6 @@
 package io.github.carlos_emr.carlos.casemgmt.service;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramDao;
@@ -46,7 +45,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.webserv.rest.RecordUxService;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementEntryController;
+import io.github.carlos_emr.carlos.casemgmt.web.ChartNotePrintController;
+import io.github.carlos_emr.carlos.casemgmt.web.ChartNotePrintForm;
 import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.springframework.web.context.support.StaticWebApplicationContext;
@@ -62,6 +62,7 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -380,21 +381,21 @@ class CaseManagementPrintVisibilityIntegrationTest extends CarlosTestBase {
             request.setParameter("printCPP", "false");
             request.setParameter("printRx", "false");
             MockHttpServletResponse response = new MockHttpServletResponse();
-            // The integration context omits these unrelated editor-constructor dependencies.
-            try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
-                beans.when(() -> SpringUtils.getBean(ClientImageManager.class)).thenReturn(mock(ClientImageManager.class));
-                beans.when(() -> SpringUtils.getBean(ProviderManager.class)).thenReturn(mock(ProviderManager.class));
-                // This ordinary-note fixture has no CDS source representation.
-                beans.when(() -> SpringUtils.getBean(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService.class))
-                        .thenReturn(new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
-                                mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
-                CaseManagementEntryController action = newController(CaseManagementEntryController.class, readGrants());
-                try (var clinic = mockConstruction(ClinicData.class)) { action.print(request, response); }
-            }
-            assertThat(response.getStatus()).isEqualTo(selected ? 403 : 200);
-            if (selected) {
-                assertThat(response.getContentType()).isNull();
-                assertThat(response.getHeader("Content-Disposition")).isNull();
+            // This ordinary-note fixture has no CDS source representation.
+            ChartNotePrintController prints = newController(ChartNotePrintController.class, readGrants(),
+                    new io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsLegacyProjectionService(
+                            mock(io.github.carlos_emr.carlos.commn.dao.CdsLegacyProjectionDao.class)));
+            ChartNotePrintForm form = new ChartNotePrintForm(request.getParameter("notes2print"), null, null, null,
+                    "false", "false", null, null, null);
+            try (var clinic = mockConstruction(ClinicData.class)) {
+                if (selected) {
+                    assertThatThrownBy(() -> prints.print(form, login, Locale.ENGLISH, request, response))
+                            .isInstanceOf(SecurityException.class).hasMessage("Selected note access denied");
+                    assertThat(response.getContentType()).isNull();
+                    assertThat(response.getHeader("Content-Disposition")).isNull();
+                } else {
+                    prints.print(form, login, Locale.ENGLISH, request, response);
+                }
             }
             bytes.write(response.getContentAsByteArray());
         } else if (selected) {

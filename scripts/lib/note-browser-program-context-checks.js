@@ -245,11 +245,10 @@ async function checkNoteBrowserProgramContext(s, { context, charts, tokens, prog
     h.assert(fs.existsSync(refiled) && sha(refiled) === sha(refiledDoc.file)
       && status(deletedDoc) === 'A' && status(refiledDoc) === 'A', 'Refile did not preserve its exact PDF/source rows');
     const pagesBefore = new Set(context.pages());
-    const downloaded = watchChartPrintDownload(context, h.appUrl(config.baseUrl, '/CaseManagementEntry'));
+    const downloaded = watchChartPrintDownload(context, h.appUrl(config.baseUrl, '/CaseManagementEntryPrint'));
     const responseWait = context.waitForEvent('response', { predicate: response => {
       const target = new URL(response.url());
-      return response.request().isNavigationRequest() && target.pathname.endsWith('/CaseManagementEntry')
-        && target.searchParams.get('method') === 'print';
+      return response.request().isNavigationRequest() && target.pathname.endsWith('/CaseManagementEntryPrint');
     }, timeout: 30000 });
     responseWait.catch(() => {});
     try {

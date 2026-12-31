@@ -22,8 +22,8 @@ for (const [patient, note] of [['101', '501'], ['101&noteId=999', '501&demograph
     assert.equal(sandbox.showHistory(note, event), false);
     assert.equal(stopped, event);
     const url = new URL(opened, 'https://example.invalid');
-    assert.equal(url.pathname, '/carlos/CaseManagementEntry');
-    assert.deepEqual([...url.searchParams], [['method', 'notehistory'], ['noteId', note], ['demographicNo', patient]]);
+    assert.equal(url.pathname, '/carlos/CaseManagementEntryNoteHistory');
+    assert.deepEqual([...url.searchParams], [['noteId', note], ['demographicNo', patient]]);
   });
 }
 
@@ -43,8 +43,8 @@ for (const [patient, note] of [['101', '501'], ['101&noteId=999', '501&demograph
     assert.equal(elements.tickler_note_noteId.value, note);
     vm.runInContext(`(function() { ${elements.tickler_note_revision_url.onclick} })()`, sandbox);
     const url = new URL(opened, 'https://example.invalid');
-    assert.equal(url.pathname, '/carlos/CaseManagementEntry');
-    assert.deepEqual([...url.searchParams], [['method', 'notehistory'], ['noteId', note], ['demographicNo', patient]]);
+    assert.equal(url.pathname, '/carlos/CaseManagementEntryNoteHistory');
+    assert.deepEqual([...url.searchParams], [['noteId', note], ['demographicNo', patient]]);
   });
 }
 
@@ -70,7 +70,8 @@ for (const changeTickler of [false, true]) {
     const {elements, requests, sandbox} = ticklerConflictFixture();
     sandbox.reloadTicklerNoteAfterConflict('/carlos', () => assert.fail('A valid conflict revision was rejected'));
     const [request] = requests;
-    assert.equal(request.url, '/carlos/CaseManagementEntry');
+    assert.equal(request.url, '/carlos/CaseManagementEntryTicklerNote');
+    assert.equal('method' in request.data, false);
     assert.equal(request.data.ticklerNo, '42');
     assert.equal(request.data.demographicNo, '101');
     if (changeTickler) elements.tickler_note_ticklerNo.value = '43';
