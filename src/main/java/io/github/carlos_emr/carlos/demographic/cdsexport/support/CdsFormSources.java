@@ -34,13 +34,16 @@ import java.util.stream.Collectors;
  * A package may interpret a captured subset through its separately granted inventory.
  */
 public record CdsFormSources(int format, String pinnedRoot, List<String> roots, List<Child> children,
-                             Map<String, List<String>> uniqueKeys, String created, String edited) {
+                             Map<String, List<String>> uniqueKeys, Map<String, List<String>> asciiKeys,
+                             String created, String edited) {
     private static final CdsFormSources REVIEWED = load();
 
     public record Child(String table, List<Join> links, String date, String time, String owner) {
         public Child {
             links = List.copyOf(links);
             if (links.isEmpty() || time != null && date == null) throw invalid();
+            if (date != null) identifier(date);
+            if (time != null) identifier(time);
             if (owner != null) {
                 identifier(owner);
                 Set<String> values = new HashSet<>();
@@ -87,7 +90,12 @@ public record CdsFormSources(int format, String pinnedRoot, List<String> roots, 
                 if (!roots.contains(join.parent()) || pinnedRoot.equals(join.parent())) throw invalid();
             }
         }
-        uniqueKeys = uniqueKeys.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
+        uniqueKeys = columns(names, uniqueKeys);
+        asciiKeys = columns(names, asciiKeys);
+    }
+
+    private static Map<String, List<String>> columns(Set<String> names, Map<String, List<String>> keys) {
+        return keys.entrySet().stream().collect(Collectors.toUnmodifiableMap(Map.Entry::getKey, entry -> {
             var columns = entry.getValue();
             if (!names.contains(entry.getKey()) || columns.isEmpty() || new HashSet<>(columns).size() != columns.size()) throw invalid();
             columns.forEach(CdsFormSources::identifier);

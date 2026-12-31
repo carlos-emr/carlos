@@ -311,7 +311,7 @@ final class Generation {
         for (var line : installations) {
             var decision = decisions.get(line.formId());
             if (decision == null) continue;
-            if (line.canStart() && decision.problem() != null) {
+            if (line.conflict == null && decision.problem() != null) {
                 line.conflict = line.refused(HandlerState.STORAGE_MISMATCH, decision.problem());
             }
             if (decision.generic()) {
@@ -335,6 +335,8 @@ final class Generation {
                 var registration = plan.registration();
                 Stream.concat(registration.aliasNames().stream(), registration.aliasClasses().stream()).forEach(alias -> claims.add("name \"" + alias + '"'));
                 registration.aliasPaths().forEach(alias -> claims.add("address " + alias.path() + (alias.query().isEmpty() ? "" : " " + alias.query())));
+                // Shared revisions use the logical form key in the same address space as historical records.
+                claims.add("source " + plan.id());
                 claimedSources(plan).forEach(source -> claims.add("source " + source));
                 // An attachment holds the number of a record and not its source, so the records of a second form could be taken for the first one's.
                 if (registration.attachableReport() != null) claims.add("right to attach records");

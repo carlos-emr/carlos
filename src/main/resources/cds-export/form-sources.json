@@ -1,5 +1,6 @@
 {
   "format": 1,
+  "asciiKeys": {"native_form_note": ["form_class", "note_key"]},
   "pinnedRoot": "formRourke2009",
   "roots": [
     "form2MinWalk",

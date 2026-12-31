@@ -107,11 +107,12 @@ public class SourceInventory {
     /** Resolve only approved, uncontested plans. CLI capture consumes the durable decisions without writing. */
     public Map<String, WriterBindings.Decision> writers(List<FormPlan> plans, JsonNode inventory, List<String> refused, boolean readOnly) {
         var bindings = new WriterBindings(persistence, tables, this);
-        if (readOnly) return persistence.read(bindings::saved);
-        var decisions = new LinkedHashMap<>(bindings.saved());
+        if (readOnly || plans.isEmpty()) return persistence.read(bindings::saved);
+        var decisions = new LinkedHashMap<>(persistence.read(bindings::saved));
+        var history = persistence.read(bindings::history);
         for (var plan : plans) {
             try {
-                decisions.put(plan.id(), own.execute(status -> persistence.write(() -> bindings.activate(plan, inventory, refused))));
+                decisions.put(plan.id(), own.execute(status -> persistence.write(() -> bindings.activate(plan, inventory, refused, history))));
             } catch (StoreRefusal unavailable) {
                 var prior = decisions.get(plan.id());
                 decisions.put(plan.id(), new WriterBindings.Decision(prior != null && prior.generic(),
@@ -232,6 +233,7 @@ public class SourceInventory {
                 if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
                 String key = source.get("key").asText();
                 NativeFormSource entity = persistence.em.find(NativeFormSource.class, key);
+                if (absentFrozen(entity, source)) continue;
                 if (entity == null || !entity.claimed() || !matches(settings(entity), source)) {
                     problems.add(new Problem(key, "The site has not applied this inventory"));
                 }
@@ -279,8 +281,15 @@ public class SourceInventory {
                 row.counts(), row.listed(), row.writeMode(), row.highWaterId(), row.nextId());
     }
 
+    /** An absent source has no high-water mark to freeze. Never skip a previously registered source. */
+    private boolean absentFrozen(NativeFormSource entity, JsonNode given) {
+        return entity == null && "frozen".equals(given.path("write").asText())
+                && tables.confirmedAbsent(given.at("/relations/record/table").asText());
+    }
+
     private void apply(String key, JsonNode given) throws Refused {
         var entity = persistence.em.find(NativeFormSource.class, key, LockModeType.PESSIMISTIC_WRITE);
+        if (absentFrozen(entity, given)) return;
         Optional<Row> stored = Optional.ofNullable(entity).map(SourceInventory::settings);
         Row old = stored.orElseGet(() -> new Row(null, JSON.createArrayNode(), "carlos", JSON.createObjectNode(), JSON.createObjectNode(), "revisions", "listed", "none", null, null));
         ObjectNode relations = relations(old.relations(), given.get("relations"));

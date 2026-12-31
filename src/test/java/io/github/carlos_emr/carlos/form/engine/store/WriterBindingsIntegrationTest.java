@@ -24,8 +24,12 @@ import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIEN
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.catalog.InstalledForms;
+import io.github.carlos_emr.carlos.form.engine.catalog.SampleGeneration;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -33,8 +37,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Site decisions on a disposable, migrated database. No package bytes are changed. */
 @Tag("integration")
@@ -44,6 +47,8 @@ class WriterBindingsIntegrationTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 8, 8, 10, 30);
     private final FormPlan mapping = SamplePackage.plan("shape-map");
     private StoreDatabase database;
+    @TempDir
+    Path directory;
 
     @BeforeEach
     void open() {
@@ -67,9 +72,17 @@ class WriterBindingsIntegrationTest {
         return database.inventory.writers(List.of(mapping), null, List.of(), false).get(mapping.id());
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldKeepSharedRevisions_whenLegacyTableWasMissingOrEmpty(boolean exists) {
+    @Test
+    void shouldKeepSharedRevisions_whenLegacyTableWasMissing() {
+        sharedRevisions(false);
+    }
+
+    @Test
+    void shouldKeepSharedRevisions_whenLegacyTableWasEmpty() {
+        sharedRevisions(true);
+    }
+
+    private void sharedRevisions(boolean exists) {
         if (exists) database.script(TABLES);
         database.grant(INVENTORY);
         var decision = activate();
@@ -107,6 +120,70 @@ class WriterBindingsIntegrationTest {
         database.sql("DELETE FROM formFakeShapes WHERE demographic_no = ?", OTHER_PATIENT);
         assertThat(activate().problem()).contains("MAPPED");
         assertThat(database.one("SELECT backend FROM native_form_binding WHERE form_key = ?", mapping.id())).isEqualTo("MAPPED");
+    }
+
+    @Test
+    void shouldRejectAnOrphanedChild_whenNoParentCanIdentifyItsPatient() {
+        database.script(TABLES);
+        database.grant(INVENTORY);
+        database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (17, 'Other', 'circle', 1)");
+        var initial = activate();
+        assertThat(initial.problem()).isNull();
+        database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (17, 'FakeShapes', 'circle', 1)");
+        assertThat(activate().problem()).contains("fakeShapes/marks");
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapeMarks")).isEqualTo("2");
+    }
+
+    @Test
+    void shouldReopenAnExactRelease_whenTheReadOnlyCliStartsAfterASave() {
+        SampleGeneration.ofSamples(directory);
+        database.grant(INVENTORY);
+        assertThat(activate().problem()).isNull();
+        var plan = mapping.genericWriter();
+        var answers = new Answers(Map.of("remark", Answer.of("FAKE saved text")), Map.of());
+        var saved = database.save(database.generic, plan, StoreDatabase.revision(null, answers, Map.of(), NOW));
+        var cli = InstalledForms.readOnly(SamplePackage.compiler(), database.inventory, directory.toString(), "ON");
+        var pinned = cli.release(saved.manifest()).orElseThrow();
+        assertThat(pinned.numbering()).isEqualTo(mapping.id());
+        assertThat(cli.reader("fakeShapes").orElseThrow().readerFor("fakeShapes").numbering()).isEqualTo("fakeShapes");
+        assertThat(database.generic.read(pinned, PATIENT, saved.ref()).orElseThrow().answers()).isEqualTo(answers);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ?", PATIENT)).isEqualTo("1");
+    }
+
+    @Test
+    void shouldUseSharedStorage_whenThereIsNoSourceToFreeze() throws Exception {
+        var continued = FakePlans.compile(SamplePackage.of("shape-map").continued(), directory);
+        try (var stream = getClass().getResourceAsStream(INVENTORY)) {
+            var inventory = new com.fasterxml.jackson.databind.ObjectMapper().readTree(stream);
+            ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
+            database.grant(inventory);
+            assertThat(database.inventory.verify(inventory, "ON")).isEmpty();
+            assertThat(database.inventory.writers(List.of(continued), inventory, List.of(), false).get(continued.id()))
+                    .isEqualTo(new WriterBindings.Decision(true, null));
+            assertThat(database.inventory.find("fakeShapes")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldKeepOriginalAndContinuation_whenReactivatingAFrozenReader() throws Exception {
+        database.script(TABLES);
+        int id = database.sql("INSERT INTO formFakeShapes (demographic_no, provider_no, remark) VALUES (?, '7', 'FAKE old')", PATIENT);
+        var continued = FakePlans.compile(SamplePackage.of("shape-map").continued(), directory);
+        try (var stream = getClass().getResourceAsStream(INVENTORY)) {
+            var inventory = new com.fasterxml.jackson.databind.ObjectMapper().readTree(stream);
+            ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
+            database.grant(inventory);
+            assertThat(database.inventory.writers(List.of(continued), inventory, List.of(), false).get(continued.id()))
+                    .isEqualTo(new WriterBindings.Decision(false, null));
+        }
+        var original = database.continued.read(continued, PATIENT, new RecordRef("fakeShapes", id)).orElseThrow();
+        var values = new java.util.LinkedHashMap<>(original.answers().values());
+        values.put("remark", Answer.of("FAKE updated"));
+        var saved = database.save(database.continued, continued, StoreDatabase.revision(original, new Answers(values, Map.of()), Map.of(), NOW));
+        assertThat(database.inventory.writers(List.of(continued), null, List.of(), false).get(continued.id()).problem()).isNull();
+        assertThat(database.one("SELECT remark FROM formFakeShapes WHERE ID = ?", id)).isEqualTo("FAKE old");
+        assertThat(database.continued.read(continued, OTHER_PATIENT, saved.ref())).isEmpty();
+        assertThat(database.one("SELECT backend FROM native_form_binding WHERE form_key = ?", mapping.id())).isEqualTo("CONTINUED");
     }
 
     @Test

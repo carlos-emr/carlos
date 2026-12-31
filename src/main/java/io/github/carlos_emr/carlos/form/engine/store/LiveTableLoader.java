@@ -127,6 +127,20 @@ class LiveTableLoader {
         };
     }
 
+    /** Invisible tables are absent only when the account can see the entire database. */
+    boolean confirmedAbsent(String name) {
+        return persistence.read(() -> {
+            if (!persistence.rows("""
+                    SELECT 1 FROM information_schema.TABLES
+                    WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?) LIMIT 1""", List.of(name)).isEmpty()) return false;
+            return !persistence.rows("""
+                    SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES
+                     WHERE TABLE_SCHEMA = DATABASE() AND BINARY REPLACE(GRANTEE, CHAR(39), '') = BINARY CURRENT_USER() AND PRIVILEGE_TYPE = 'SELECT'
+                    UNION ALL SELECT 1 FROM information_schema.USER_PRIVILEGES
+                     WHERE BINARY REPLACE(GRANTEE, CHAR(39), '') = BINARY CURRENT_USER() AND PRIVILEGE_TYPE = 'SELECT' LIMIT 1""", List.of()).isEmpty();
+        });
+    }
+
     Optional<LiveTable> find(String name) {
         LiveTable cached = known.get(name);
         return cached != null ? Optional.of(cached) : Optional.ofNullable(read(List.of(name)).get(name));

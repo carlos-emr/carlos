@@ -68,6 +68,19 @@ For example, the sample `shape-map` has the historical reader `fakeShapes`. With
 3. To move a mapped source to continued storage, review a release with the same source key and `backend` set to `continued`, and a site inventory that freezes that source. Verify on the copy first. With all writers stopped, activate the frozen inventory and check the recorded high-water mark. After reconciling the binding, the site database administrator can change that single binding from `MAPPED` to `CONTINUED` in a transaction conditioned on the exact old form key, source, backend and manifest. Record the new manifest, operator and approval evidence, preserving the previous decision. Verify exactly one affected row before committing. Restart, verify the first continuation references the original and confirm that the original and its children are unchanged.
 4. Before any new saves, rollback of a freeze requires restoring the matching backup and generation together. After saves, retain every writing release and the frozen source. Roll forward with a compatible reader. An ordinary package rollback can switch `CURRENT` back only if that generation includes every required reader and remains compatible with the binding.
 
+### Rehearse an approved generation
+
+Use a fresh disposable ON or BC database migrated by this build. The integration fixtures create synthetic patients and remove their records during cleanup. Never run these fixtures against a working clinic. Supply a local generation root with `CURRENT`, `generations/<name>/policy.json`, the approved inventory and the exact pinned packages. Use the policy and inventory reviewed for the test site. Never derive clinical grants from package requests.
+
+```sh
+mvn -Dgroups=integration \
+  -Dtest=WriterBindingsIntegrationTest,PackageStorageMatrixIntegrationTest \
+  -Dnative.forms.store.test.url="$DISPOSABLE_MARIADB_URL" \
+  -Dnative.forms.province=ON -Dnative.forms.matrix="$TEST_GENERATION_ROOT" test
+```
+
+Repeat with BC and a separate database. Without the matrix property the release lanes compile a synthetic package that omits the backend. For a supplied generation compare each `MATRIX` line with the approved manifest list. Each line names the province, package, digest, writer, kind of report, outputs and revision mode. The fixture reopens each saved release through a separate read-only catalogue and checks the captured snapshot, author and times. Forms that forbid a second save must reject it and keep two independent records. These checks exercise storage and rendering. Browser authorization, actual CDS file delivery, import rehearsal, visual review, licensing and recipient acceptance require separate evidence.
+
 ### Capture boundaries
 
 The application resource `cds-export/form-sources.json` describes physical ownership for historical data summaries, even without an installed package. Each indirectly owned child uses the same join keys and exact discriminators for patient scope and grouping. The separately pinned root may have no joined children. The shared schema catalogue still decides which tables and columns are eligible. The package selects its report, sheets and recipient mapping through `registration.chartExport`, `reports.json` and `exports.json`. Only relations granted to its historical reader are passed to the renderer. A generic package adds nothing to the physical inventory.

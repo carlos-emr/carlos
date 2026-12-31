@@ -74,6 +74,25 @@ public final class WriterBindings {
         return decisions;
     }
 
+    /** Scan each shared relation once per activation, independent of the number of packages or patients. */
+    record History(Set<String> shared, Map<String, Set<String>> continuations, Map<String, Set<String>> ledger) { }
+
+    History history() {
+        Set<String> shared = new TreeSet<>();
+        Map<String, Set<String>> continued = new HashMap<>();
+        Map<String, Set<String>> ledger = new HashMap<>();
+        for (var row : persistence.rows("SELECT DISTINCT form_key, source_key FROM native_form_instance", List.of())) {
+            String form = row.get(0, String.class);
+            String key = row.get(1, String.class);
+            if (key == null) shared.add(form);
+            else continued.computeIfAbsent(form, _ -> new TreeSet<>()).add(key);
+        }
+        for (var row : persistence.rows("SELECT DISTINCT form_key, native_table FROM native_form_ledger", List.of())) {
+            ledger.computeIfAbsent(row.get(0, String.class), _ -> new TreeSet<>()).add(row.get(1, String.class));
+        }
+        return new History(shared, continued, ledger);
+    }
+
     private static Writer writer(FormPersistence persistence, String form, String lock) {
         var rows = persistence.rows("SELECT backend, source_key FROM native_form_binding WHERE form_key = ?" + lock, List.of(form));
         if (rows.isEmpty()) return null;
@@ -89,58 +108,81 @@ public final class WriterBindings {
         }
     }
 
-    Decision activate(FormPlan plan, JsonNode inventory, List<String> refused) {
+    Decision activate(FormPlan plan, JsonNode inventory, List<String> refused, History history) {
         Writer bound = writer(persistence, plan.id(), " FOR UPDATE");
         var keys = new TreeSet<String>();
         Stream.concat(Stream.of(plan), plan.alternates().values().stream()).forEach(reader -> {
             keys.addAll(reader.registration().historySources());
             if (reader.storage().source() != null) keys.add(reader.storage().source());
         });
-        if (plan.storage().backend() == Backend.GENERIC) keys.remove(plan.id());
-        boolean generic = exists("SELECT 1 FROM native_form_instance WHERE form_key = ? AND source_key IS NULL LIMIT 1", plan.id());
+        boolean generic = history.shared().contains(plan.id());
         Writer prior = bound == null ? generic ? SHARED : Writer.of(plan) : bound;
         var evidence = JSON.createObjectNode().put("generic", generic);
         var records = evidence.putObject("sources");
         var occupied = new TreeSet<String>();
-        Set<String> physical = new TreeSet<>();
+        Set<String> populatedTables = new TreeSet<>();
         if (keys.contains(plan.id()) || keys.stream().anyMatch(refused::contains)) {
             return conflict(prior, keys, "conflicting or refused inventory");
         }
+        if (inventory != null && !SourceGrantValidator.mismatches(plan, inventory, true).isEmpty()) {
+            return conflict(prior, keys, "mapping differs from the approved inventory");
+        }
+        var continuations = history.continuations().getOrDefault(plan.id(), Set.of());
         for (String key : keys) {
             var source = sources.find(key).orElse(null);
             if (source == null) {
                 // A reviewed source may be present only in the other province. This grants no data access.
                 var absent = absentInProvince(inventory, key);
-                if (absent == null || !covers(plan, SourceInventory.access(absent.path("access").toString()))) {
+                if (absent == null || !covers(plan, SourceInventory.access(absent.has("access") ? absent.get("access").toString() : "{}"))) {
                     return conflict(prior, keys, "incomplete inventory or access policy");
                 }
                 records.put(key, "absent");
                 continue;
             }
             var root = source.relations().get("record");
-            physical.add(root.table());
             String state = state(root);
             if ("unknown".equals(state)) return conflict(prior, keys, "cannot verify " + key);
             records.put(key, state);
-            if ("populated".equals(state)) occupied.add(key);
-            else if (!covers(plan, source.access())) return conflict(prior, keys, "shared revisions would lose restrictions");
+            if (continuations.contains(key)) {
+                if (plan.storage().backend() != Backend.CONTINUED || !key.equals(plan.storage().source())
+                        || "absent".equals(state) || source.write() != HistorySource.Write.FROZEN
+                        || "empty".equals(state) && source.firstNewId() > 1) {
+                    return conflict(prior, keys, "unmatched continuation " + key);
+                }
+                evidence.put("continued", key);
+            }
+            if ("populated".equals(state) || continuations.contains(key)) {
+                occupied.add(key);
+                populatedTables.add(root.table());
+            } else {
+                if (!covers(plan, source.access())) return conflict(prior, keys, "shared revisions would lose restrictions");
+                for (var child : source.relations().entrySet()) {
+                    if (child.getKey().equals("record")) continue;
+                    String childState = state(child.getValue());
+                    if ("populated".equals(childState) || "unknown".equals(childState)) {
+                        return conflict(prior, keys, "unverified child rows in " + key + "/" + child.getKey());
+                    }
+                }
+            }
         }
-        for (var row : persistence.rows("SELECT DISTINCT native_table FROM native_form_ledger WHERE form_key = ?", List.of(plan.id()))) {
-            String table = row.get(0, String.class);
-            if (FormLedgerDao.REVISIONS.equals(table) ? !generic : !physical.contains(table) || occupied.isEmpty()) {
+        if (!occupied.containsAll(continuations)) return conflict(prior, keys, "unmatched continuation " + continuations);
+        for (String table : history.ledger().getOrDefault(plan.id(), Set.of())) {
+            if (FormLedgerDao.REVISIONS.equals(table) ? !generic : !populatedTables.contains(table)) {
                 return conflict(prior, keys, "saved identifiers disagree with the inventory");
             }
-        }
-        for (var row : persistence.rows("SELECT DISTINCT source_key FROM native_form_instance WHERE form_key = ? AND source_key IS NOT NULL", List.of(plan.id()))) {
-            String source = row.get(0, String.class);
-            if (!Objects.equals(source, plan.storage().source()) || plan.storage().backend() != Backend.CONTINUED) {
-                return conflict(prior, keys, "unmatched continuation " + source);
-            }
-            occupied.add(source);
         }
         Writer proposed = occupied.isEmpty() ? SHARED : Writer.of(plan);
         if (!occupied.isEmpty() && (generic || occupied.size() != 1 || !occupied.first().equals(proposed.source()))) {
             return conflict(prior, keys, "mixed history or unmatched reader");
+        }
+        if (proposed.backend() != Backend.GENERIC) {
+            try {
+                var source = sources.find(proposed.source()).orElseThrow();
+                MappedLayout.requireWritable(plan.storage(), source.write(), source.key());
+                MappedLayout.resolve(plan, source, tables);
+            } catch (StorageMismatch mismatch) {
+                return conflict(prior, keys, "cannot write " + proposed.source() + " (" + mismatch.reason() + ")");
+            }
         }
         if (bound != null) {
             return bound.equals(proposed) ? bound.decision(null) : conflict(bound, keys, "history differs from " + bound.backend());
@@ -157,26 +199,15 @@ public final class WriterBindings {
         return prior.decision("Reconcile " + keys + " before enabling saves: " + reason + ". Review native_form_binding and the site inventory.");
     }
 
-    private boolean exists(String query, String form) {
-        return !persistence.rows(query, List.of(form)).isEmpty();
-    }
-
-    /** A missing metadata row alone cannot distinguish absence from a restricted database account. */
-    private boolean confirmedAbsent(String table) {
-        if (exists("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND LOWER(TABLE_NAME) = LOWER(?) LIMIT 1", table)) return false;
-        return !persistence.rows("""
-                SELECT 1 FROM information_schema.SCHEMA_PRIVILEGES
-                 WHERE TABLE_SCHEMA = DATABASE() AND REPLACE(GRANTEE, CHAR(39), '') = CURRENT_USER() AND PRIVILEGE_TYPE = 'SELECT'
-                UNION ALL SELECT 1 FROM information_schema.USER_PRIVILEGES
-                 WHERE REPLACE(GRANTEE, CHAR(39), '') = CURRENT_USER() AND PRIVILEGE_TYPE = 'SELECT' LIMIT 1""", List.of()).isEmpty();
-    }
-
     private JsonNode absentInProvince(JsonNode inventory, String key) {
         if (inventory == null) return null;
         JsonNode found = null;
         for (var entry : inventory.path("sources")) {
             if (!key.equals(entry.path("key").asText())) continue;
-            if (found != null || !confirmedAbsent(entry.at("/relations/record/table").asText())) return null;
+            if (found != null || !tables.confirmedAbsent(entry.at("/relations/record/table").asText())) return null;
+            for (var relation : entry.path("relations")) {
+                if (!relation.equals(entry.at("/relations/record")) && !tables.confirmedAbsent(relation.path("table").asText())) return null;
+            }
             found = entry;
         }
         return found;
@@ -184,7 +215,7 @@ public final class WriterBindings {
 
     private String state(HistorySource.Relation root) {
         var table = tables.find(root.table()).orElse(null);
-        if (table == null) return confirmedAbsent(root.table()) ? "absent" : "unknown";
+        if (table == null) return tables.confirmedAbsent(root.table()) ? "absent" : "unknown";
         var values = new ArrayList<Object>();
         var conditions = new ArrayList<String>();
         for (var fixed : root.match().entrySet()) {

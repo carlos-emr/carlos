@@ -23,13 +23,16 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.store.SourceInventory;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.InstantSource;
 import java.util.function.Consumer;
 
 /** Writes the directory layout of an installation below a test directory: packages, policy, inventory and {@code CURRENT}. */
@@ -43,6 +46,11 @@ public final class SampleGeneration {
         this.root = root;
         this.name = "20260101%06d-%012x".formatted(number, number);
         policy.put("generation", name).putArray("packages");
+    }
+
+    /** Load CURRENT synchronously using a test site's root without changing JVM-wide settings. */
+    public static InstalledForms open(Path site, PackageCompiler compiler, SourceInventory inventory, String province) {
+        return new InstalledForms(compiler, inventory, site, () -> province, InstantSource.system(), Runnable::run);
     }
 
     /** Both samples as active forms, with the grants that they need, in use. */
