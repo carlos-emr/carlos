@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import java.util.Map;
 
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.RxManager;
 import io.github.carlos_emr.carlos.managers.RxSubmissionReceiptService;
 import io.github.carlos_emr.carlos.prescript.data.RxDrugData;
 import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
+import io.github.carlos_emr.carlos.prescript.web.PatientSelectionController;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -64,10 +66,10 @@ import static org.mockito.Mockito.when;
  *
  * <p>SearchDrug3's Save posts the drug form, which carries a hidden {@code demographicNo}, and
  * {@code rx-patient-context.js} used to add {@code demographicNo} to the URL as well, so two values
- * arrived. While {@link RxWriteScriptController} took them for an {@code int demographicNo}, every
+ * arrived. When the save took them for an {@code int demographicNo}, every
  * prescription save was refused. The patient is resolved from the request by
  * {@link RxSessionBeanResolver}, which accepts repeated equal values, so the controller must not take
- * {@code demographicNo} itself. The same holds for {@link RxChoosePatientController} and
+ * {@code demographicNo} itself. The same holds for {@link PatientSelectionController} and
  * {@link RxSearchDrugController}, whose String property turned the repeat into "1001, 1001".</p>
  *
  * @since 2026-09-24
@@ -88,7 +90,8 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
         // Collaborators that the controllers resolve; none is used by these requests.
         replaceSpringUtilsBean(RxManager.class, mock(RxManager.class));
         replaceSpringUtilsBean(RxSubmissionReceiptService.class, mock(RxSubmissionReceiptService.class));
-        pages = PageServletFixture.withRegisteredMocks(RxWriteScriptController.class, RxChoosePatientController.class,
+        pages = PageServletFixture.withRegisteredMocks(RxStashController.class, RxSavePrescriptionController.class,
+                RxRetiredEditorController.class, PatientSelectionController.class,
                 RxSearchDrugController.class);
     }
 
@@ -99,7 +102,15 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
 
     /** What the staging page posts. */
     private MockHttpServletRequest post(String address, Map<String, String[]> form) {
-        MockHttpServletRequest request = pages.signedIn("POST", address);
+        return send("POST", address, form);
+    }
+
+    private MockHttpServletRequest get(String address, String... demographicNo) {
+        return send("GET", address, Map.of("demographicNo", demographicNo));
+    }
+
+    private MockHttpServletRequest send(String method, String address, Map<String, String[]> form) {
+        MockHttpServletRequest request = pages.signedIn(method, address);
         request.getServletContext().setAttribute(
                 WebApplicationContext.ROOT_WEB_APPLICATION_CONTEXT_ATTRIBUTE, applicationContext);
         request.setParameters(form);
@@ -137,29 +148,28 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
         assertThat(other.getSpecial()).isEqualTo("Take one capsule daily");
     }
 
-    @Test
-    @DisplayName("should not refuse a request that names its patient in the address and in the form")
-    void shouldReachController_whenDemographicNoIsRepeated() throws Exception {
-        // parameterValue names no operation, so the controller returns before any Rx work: the test is
-        // only about whether the request gets there.
-        MockHttpServletRequest request = post("/rx/writeScript", Map.of(
-                "parameterValue", new String[]{"noSuchOperation"},
-                "demographicNo", new String[]{"1001", "1001"}));
-
-        assertThat(pages.send(request).getStatus()).isEqualTo(200);
-    }
-
-    @Test
-    @DisplayName("should reach the controller when demographicNo arrives once")
-    void shouldReachController_whenDemographicNoIsSingle() throws Exception {
-        MockHttpServletRequest request = post("/rx/writeScript", Map.of(
-                "parameterValue", new String[]{"noSuchOperation"},
-                "demographicNo", new String[]{"1001"}));
+    @ParameterizedTest
+    @ValueSource(strings = {"1001", "1001 1001"})
+    @DisplayName("should show the cards of the patient that the address and the form name")
+    void shouldShowCards_whenDemographicNoIsRepeated(String patients) throws Exception {
+        MockHttpServletRequest request = post("/rx/writeScriptShowStash", Map.of("demographicNo", patients.split(" ")));
+        var card = new RxPrescriptionData.Prescription(0, "999998", 1001);
+        RxSessionBeanResolver.activate(request, 1001, "999998").getStashList().add(card);
 
         MockHttpServletResponse response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(response.getForwardedUrl()).isNull();
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/rx/prescribe.jsp");
+        assertThat(request.getAttribute("listRxDrugs")).asInstanceOf(InstanceOfAssertFactories.LIST).containsExactly(card);
+    }
+
+    /** Without an open chart the save answers 409 itself. A number that cannot be bound would be a 400. */
+    @ParameterizedTest
+    @ValueSource(strings = {"1001", "1001 1001"})
+    void shouldReachTheSave_whenDemographicNoIsRepeated(String patients) throws Exception {
+        MockHttpServletRequest request = post("/rx/writeScriptSaveAllDrugs", Map.of("demographicNo", patients.split(" ")));
+
+        assertThat(pages.send(request).getStatus()).isEqualTo(409);
     }
 
     private void installCharts(MockHttpServletRequest request, int... patientNumbers) {
@@ -176,7 +186,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"/rx/choosePatient", "/carlosrx/prescribe"})
     void shouldOfferPatientSearch_whenNoChartsExist(String address) throws Exception {
-        MockHttpServletRequest request = post(address, Map.of("demographicNo", new String[]{"1"}));
+        MockHttpServletRequest request = get(address, "1");
         installCharts(request);
 
         MockHttpServletResponse response = pages.send(request);
@@ -190,7 +200,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"/rx/choosePatient", "/carlosrx/prescribe"})
     void shouldLeaveOpenChartAlone_whenRequestedChartIsAbsent(String address) throws Exception {
-        MockHttpServletRequest request = post(address, Map.of("demographicNo", new String[]{"1002"}));
+        MockHttpServletRequest request = get(address, "1002");
         installCharts(request, 1001);
         RxSessionBean existing = RxSessionBeanResolver.activate(request, 1001, "999998");
 
@@ -209,7 +219,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     @DisplayName("should open Rx for the patient when choosePatient receives demographicNo twice")
     void shouldOpenRxForPatient_whenChoosePatientReceivesRepeatedDemographicNo(String address, String picker)
             throws Exception {
-        MockHttpServletRequest request = post(address, Map.of("demographicNo", new String[]{"1001", "1001"}));
+        MockHttpServletRequest request = get(address, "1001", "1001");
         installCharts(request, 1001);
 
         MockHttpServletResponse response = pages.send(request);
@@ -224,8 +234,7 @@ class RxRepeatedPatientBindingIntegrationTest extends CarlosWebTestBase {
     @Test
     @DisplayName("should refuse to open Rx when choosePatient receives two different patients")
     void shouldNotOpenRx_whenChoosePatientReceivesConflictingDemographicNo() throws Exception {
-        MockHttpServletRequest request = post("/rx/choosePatient", Map.of(
-                "demographicNo", new String[]{"1001", "1002"}));
+        MockHttpServletRequest request = get("/rx/choosePatient", "1001", "1002");
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
 

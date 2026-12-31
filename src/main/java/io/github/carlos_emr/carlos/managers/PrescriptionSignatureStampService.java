@@ -140,7 +140,7 @@ public class PrescriptionSignatureStampService {
         if (patientId == null) {
             return null;
         }
-        // Patient-scoped authorization. The callers (RxViewScriptController, RxWriteScriptController) hold
+        // Patient-scoped authorization. The caller (RxViewScriptController) holds
         // only a GLOBAL _rx write check (null target), which proves nothing about this chart, and
         // scriptId is request-supplied. The prescriber guard below narrows this to the caller's own
         // scripts, but a clinician who keeps global _rx write after losing access to a particular

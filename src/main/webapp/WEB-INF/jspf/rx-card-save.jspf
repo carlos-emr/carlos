@@ -22,7 +22,7 @@
         var saveFields = new FormData(document.getElementById('drugForm'));
         saveFields.delete('searchString');
         var data=new URLSearchParams(saveFields).toString();
-        var url= ctx + "/${carlos:forJavaScript(rxActionPath)}/WriteScript?parameterValue=updateSaveAllDrugs&rand="+ Math.floor(Math.random()*10001);
+        var url= ctx + "/${carlos:forJavaScript(rxActionPath)}/writeScriptSaveAllDrugs?rand="+ Math.floor(Math.random()*10001);
         CarlosAjax.request(url,
         {method: 'post',postBody:data,synchronous:true,
           requestHeaders: { 'Accept': 'application/json' },
@@ -61,7 +61,7 @@
         var saveFields = new FormData(document.getElementById('drugForm'));
         saveFields.delete('searchString');
         var data=new URLSearchParams(saveFields).toString() + '&clearSaved=true';
-        var url= ctx + "/${carlos:forJavaScript(rxActionPath)}/WriteScript?parameterValue=updateSaveAllDrugs&rand="+ Math.floor(Math.random()*10001);
+        var url= ctx + "/${carlos:forJavaScript(rxActionPath)}/writeScriptSaveAllDrugs?rand="+ Math.floor(Math.random()*10001);
         CarlosAjax.request(url,
         {method: 'post',postBody:data,synchronous:true,
             requestHeaders: { 'Accept': 'application/json' },

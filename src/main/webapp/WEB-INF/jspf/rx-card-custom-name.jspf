@@ -19,11 +19,11 @@ function saveCustomName(element) {
     const submittedName = element.value;
     const quantityAtSubmit = document.getElementById('quantity_' + cardId)?.value;
     const propertyVersions = Object.assign({}, card._rxPropertyVersions);
-    const data = 'parameterValue=saveCustomName&customName=' + encodeURIComponent(submittedName)
+    const data = 'customName=' + encodeURIComponent(submittedName)
         + '&randomId=' + encodeURIComponent(cardId)
         + '&draftRevision=' + encodeURIComponent(document.getElementById('draftRevision_' + cardId)?.value || '')
         + '&calculationAck=' + encodeURIComponent(sequence);
-    CarlosAjax.request(ctx + '/${carlos:forJavaScript(rxActionPath)}/WriteScript', {method: 'post', synchronous: true, parameters: data,
+    CarlosAjax.request(ctx + '/${carlos:forJavaScript(rxActionPath)}/writeScriptSaveCustomName', {method: 'post', synchronous: true, parameters: data,
         onFailure(transport) {
             element.setAttribute('aria-invalid', 'true');
             if (isStaleRxCalculationConflict(transport)) {

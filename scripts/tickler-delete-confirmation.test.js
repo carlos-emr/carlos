@@ -12,6 +12,12 @@ const PAGES = {
   'ticklerMain.jsp': 'tickler.ticklerMain.msgConfirmDelete',
   'ticklerDemoMain.jsp': 'tickler.ticklerDemoMain.msgConfirmDelete',
 };
+/** What the Delete and Complete buttons of each list set as the address of its form. */
+const TARGETS = {
+  'ticklerMain.jsp': { Delete: 'DeleteTicklers', Complete: 'CompleteTicklers' },
+  'ticklerDemoMain.jsp': { Delete: 'DeletePatientTicklers', Complete: 'CompletePatientTicklers' },
+};
+const HANDLERS = /onclick="[^"]*\.action='(?:Delete|Complete)\w*'[^"]*"/g;
 const LOCALES = ['en', 'es', 'fr', 'pl', 'pt_BR'];
 const jsp = name => fs.readFileSync(path.join(ROOT, 'src/main/webapp/WEB-INF/jsp/tickler', name), 'utf8');
 
@@ -23,8 +29,8 @@ function confirmFunction(source, boxes, answer, action) {
   const end = source.indexOf('\n            }', start);
   assert.ok(end > start, 'confirmDeleteSelected() must end at its closing brace');
   const prompts = [];
-  const elements = [{ name: 'submit_form', checked: false }, ...boxes.map(checked => ({ name: 'checkbox', checked }))];
-  const form = { elements, submit_form: { value: 'unchanged' }, submits: 0, submit() { this.submits++; } };
+  const elements = boxes.map(checked => ({ name: 'checkbox', checked }));
+  const form = { elements, action: 'unchanged', submits: 0, submit() { this.submits++; } };
   const context = {
     document: { ticklerform: form, forms: { ticklerform: form } },
     i18nConfirmDelete: 'Delete the selected tasks?',
@@ -32,8 +38,8 @@ function confirmFunction(source, boxes, answer, action) {
   };
   let invoke = 'result = confirmDeleteSelected();';
   if (action) {
-    const handlers = source.match(/onclick="[^"]*submit_form\.value='(?:Delete|Complete)'[^"]*"/g) || [];
-    const handler = handlers.find(value => value.includes(`submit_form.value='${action}'`));
+    const handlers = source.match(HANDLERS) || [];
+    const handler = handlers.find(value => value.includes(`.action='${action}'`));
     assert.ok(handler, `${action} must have a native click handler`);
     invoke = `result = (function () { ${handler.slice('onclick="'.length, -1)} }).call({});`;
   }
@@ -61,46 +67,46 @@ for (const [page, key] of Object.entries(PAGES)) {
   });
 
   test(`${page} native Delete handler preserves the action and selection without submitting on Cancel`, () => {
-    const { prompts, form } = confirmFunction(jsp(page), [true, true, false], false, 'Delete');
+    const { prompts, form } = confirmFunction(jsp(page), [true, true, false], false, TARGETS[page].Delete);
     assert.equal(prompts.length, 1, 'multiple selected tasks still need exactly one prompt');
     assert.equal(form.submits, 0);
-    assert.equal(form.submit_form.value, 'unchanged');
-    assert.deepEqual(form.elements.slice(1).map(e => e.checked), [true, true, false]);
+    assert.equal(form.action, 'unchanged');
+    assert.deepEqual(form.elements.map(e => e.checked), [true, true, false]);
   });
 
   test(`${page} native Delete handler submits Delete exactly once after OK`, () => {
-    const { prompts, form } = confirmFunction(jsp(page), [true, true], true, 'Delete');
+    const { prompts, form } = confirmFunction(jsp(page), [true, true], true, TARGETS[page].Delete);
     assert.equal(prompts.length, 1);
     assert.equal(form.submits, 1);
-    assert.equal(form.submit_form.value, 'Delete');
+    assert.equal(form.action, TARGETS[page].Delete);
   });
 
   test(`${page} native Delete handler submits an empty selection without asking`, () => {
-    const { prompts, form } = confirmFunction(jsp(page), [], false, 'Delete');
+    const { prompts, form } = confirmFunction(jsp(page), [], false, TARGETS[page].Delete);
     assert.deepEqual(prompts, []);
     assert.equal(form.submits, 1);
-    assert.equal(form.submit_form.value, 'Delete');
+    assert.equal(form.action, TARGETS[page].Delete);
   });
 
   test(`${page} native Complete handler submits once without asking`, () => {
-    const { prompts, form } = confirmFunction(jsp(page), [true], false, 'Complete');
+    const { prompts, form } = confirmFunction(jsp(page), [true], false, TARGETS[page].Complete);
     assert.deepEqual(prompts, []);
     assert.equal(form.submits, 1);
-    assert.equal(form.submit_form.value, 'Complete');
+    assert.equal(form.action, TARGETS[page].Complete);
   });
 
   test(`${page} wires the guard into Delete only and keeps the selectors the browser checks use`, () => {
     const source = jsp(page);
     // Match the onclick attribute alone: the tags' value="<fmt:message .../>" contains ">" characters.
-    const handlers = source.match(/onclick="[^"]*submit_form\.value='(?:Delete|Complete)'[^"]*"/g) || [];
-    const del = handlers.filter(handler => handler.includes("submit_form.value='Delete'"));
-    const complete = handlers.filter(handler => handler.includes("submit_form.value='Complete'"));
+    const handlers = source.match(HANDLERS) || [];
+    const del = handlers.filter(handler => handler.includes(`.action='${TARGETS[page].Delete}'`));
+    const complete = handlers.filter(handler => handler.includes(`.action='${TARGETS[page].Complete}'`));
     assert.equal(del.length, 1, 'exactly one Delete control');
     assert.equal(complete.length, 1, 'exactly one Complete control');
     const onclick = del[0].slice('onclick="'.length, -1);
     assert.ok(onclick.startsWith('if (!confirmDeleteSelected()) return false;'), 'the guard must run before anything is submitted');
-    assert.ok(onclick.indexOf('confirmDeleteSelected()') < onclick.indexOf("submit_form.value='Delete'"),
-      'the confirmation must precede setting submit_form');
+    assert.ok(onclick.indexOf('confirmDeleteSelected()') < onclick.indexOf('.action='),
+      'the confirmation must precede setting the address');
     assert.ok(onclick.endsWith("document.forms['ticklerform'].submit();"), 'Delete must still submit the form');
     assert.ok(!complete[0].includes('confirm'), 'Complete must not ask');
   });
@@ -130,7 +136,7 @@ for (const [page, key] of Object.entries(PAGES)) {
 test('every browser check that clicks the task-list Delete control answers the prompt through the shared helper', () => {
   const scriptsDir = __dirname;
   const DRIVES_LIST = /tickler/i;
-  const SELECTS_DELETE = /input\.btn-danger|submit_form\.value='(?:Delete|\$\{)|\[onclick\*="Delete"\]|submit\('Delete'\)/;
+  const SELECTS_DELETE = /input\.btn-danger|action='(?:Delete|\$\{)|\[onclick\*="Delete"\]|submit\('Delete'\)/;
   const offenders = [];
   const covered = [];
   for (const name of fs.readdirSync(scriptsDir).filter(file => /-playwright-checks\.js$/.test(file))) {

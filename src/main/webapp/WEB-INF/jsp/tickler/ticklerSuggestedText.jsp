@@ -160,7 +160,6 @@
     <h3><fmt:message key="global.tickler"/> <fmt:message key="tickler.ticklerTextSuggest.textSuggestTitle"/></h3>
     <form action="${pageContext.request.contextPath}/tickler/EditTicklerTextSuggest" method="post"
           onsubmit="doSelect('activeText'); doSelect('inactiveText');">
-        <input type="hidden" name="method" value="updateTextSuggest">
         <input type="hidden" name="suggestionValueFormat" value="prefixed">
         <table style="display: flex;justify-content: space-evenly;align-items: stretch;">
 

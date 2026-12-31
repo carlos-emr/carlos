@@ -1330,7 +1330,7 @@ test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
     ['ws/rs/eform/json', 'ws/services/eform/json']);
   assert.deepEqual(expandRoutePattern('ws/(?:rs|services)/eform/(?:[0-9]+/)?json').map((route) => route.text).sort(),
     ['ws/rs/eform/0/json', 'ws/rs/eform/json', 'ws/services/eform/0/json', 'ws/services/eform/json']);
-  assert.deepEqual(required('rx/(?:writeScript|WriteScript)').sort(), ['rx/WriteScript', 'rx/writeScript']);
+  assert.deepEqual(required('rx/(?:writeScript|deleteStashCard)').sort(), ['rx/deleteStashCard', 'rx/writeScript']);
   assert.deepEqual(required('a/(?:b|c(?:d)?)/e').sort(), ['a/b/e', 'a/c/e']);
   assert.throws(() => expandRoutePattern('a/(?=b)'), /unsupported group construct/);
 });

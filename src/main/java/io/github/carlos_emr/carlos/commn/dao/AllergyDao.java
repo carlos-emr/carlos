@@ -81,4 +81,13 @@ public interface AllergyDao extends AbstractDao<Allergy>, CdsExportPatientTableR
      * @since 2026-10-08
      */
     public int archiveIfActive(Integer allergyId, Integer demographicNo);
+
+    /**
+     * Puts one archived allergy of one patient back on the active list, as a single conditional UPDATE of
+     * its status. No other column than the date of the last update changes.
+     *
+     * @return the number of rows changed: 1, or 0 when the allergy is missing, belongs to another patient,
+     *         or is active already
+     */
+    int activateIfArchived(Integer allergyId, Integer demographicNo);
 }

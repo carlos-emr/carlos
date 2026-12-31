@@ -47,7 +47,7 @@ import org.springframework.web.util.WebUtils;
  * patient's reprint can never be rendered for another.
  * <p>
  * Writers are {@code RxRePrescribeController.reprint} / {@code reprint2}; the save paths of
- * {@code RxWriteScriptController} and {@code RxViewScriptController} clear the patient's entry; readers
+ * {@code RxSavePrescriptionController} and {@code RxViewScriptController} clear the patient's entry; readers
  * are {@code RxViewScriptController}, ViewScript2.jsp, Preview2.jsp and the fax header binding in
  * {@code FrmCustomedPDFServlet}.
  *

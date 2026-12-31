@@ -135,7 +135,7 @@ class PhoneReviewViewModelAssemblerUnitTest {
         assertThat(model.waiting()).isEqualTo(18);
         assertThat(model.noRun()).isFalse();
         String menu = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/administration/leftNav.jspf"));
-        assertThat(menu).contains("PhoneStorageState.waitingCount()", "/admin/phoneReview?method=view");
+        assertThat(menu).contains("PhoneStorageState.waitingCount()", "/admin/phoneReview\"");
     }
 
     @Test void shouldEncodeAllArchiveTextAndLinks() throws Exception {

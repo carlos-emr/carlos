@@ -15,21 +15,19 @@ async function workflow(s){
   const key=await stageCustomDrug(rx,`${marker} inline`);
   await rx.locator(`#instructions_${key}`).fill(prn?'1 tab PO OD PRN x 30 days':'1 tab PO OD x 30 days');
   const [parsed]=await Promise.all([
-    rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),
+    rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/writeScriptParseInstructions')),
     rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
   ]);
   h.assert(parsed.status()===200,'Initial card instructions were not parsed');
   await rx.waitForLoadState('networkidle');
-  const property=(r,field)=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/WriteScript')
-    &&new URL(r.url()).searchParams.get('parameterValue')==='updateProperty'
+  const property=(r,field)=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/writeScriptUpdateProperty')
     &&new URLSearchParams(r.request().postData()).get('elementId')===`${field}_${key}`;
   if(invalid){
     await s.step('an invalid numeric dose is refused without losing the card or changing a medication',async()=>{
       const el=rx.locator(`#${invalid}_${key}`);
       await rx.locator(`label[for="${invalid}_${key}"]`).click();await el.fill('not-a-number');
       let writes=0;
-      const watch=request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/rx/WriteScript')
-        &&new URL(request.url()).searchParams.get('parameterValue')==='updateProperty'
+      const watch=request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/rx/writeScriptUpdateProperty')
         &&new URLSearchParams(request.postData()).get('elementId')===`${invalid}_${key}`)writes++;};
       rx.on('request',watch);
       let dialogs;
@@ -64,7 +62,7 @@ async function workflow(s){
   }else{
     await s.step('each editable dose field saves its changed value when the clinician leaves the field',async()=>{
       const sent=[];
-      const watch=request=>{if(request.method()==='POST'&&new URL(request.url()).searchParams.get('parameterValue')==='updateProperty')sent.push(new URLSearchParams(request.postData()));};
+      const watch=request=>{if(request.method()==='POST'&&new URL(request.url()).pathname.endsWith('/rx/writeScriptUpdateProperty'))sent.push(new URLSearchParams(request.postData()));};
       rx.on('request',watch);
       try{
       for(const [field,value]of Object.entries({method:'mL',route:'NG',frequency:'BID',minimum:'0.5',maximum:'1',duration:'2',durationUnit:'W'})){

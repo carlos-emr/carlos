@@ -88,7 +88,7 @@
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/rx/styles.css">
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/javascript/carlos-ajax.js"></script>
-        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-NiwFdTkBhy5mrN2x/eX79jpsE+2jxj6fWD+KiSEFbTyxgrnyu/JdnyyBa8Msxavi"></script>
+        <script type="text/javascript" src="${pageContext.request.contextPath}/share/javascript/rx-legacy-sig.js" integrity="sha384-zjS+skTt90J3XTLUJIQDB+JsoaOPg/oNHyKSm4ba5RqhYpylpj4ey2zL2ARLsEKO"></script>
         <base href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/">
 
 <%-- Rx state is per patient (#3875): expose this request's bean where the page's EL expects it. --%>
@@ -1256,8 +1256,7 @@
         <input type="hidden" name="demographicNo" value="<%= bean.getDemographicNo() %>"/>
     </form>
 
-    <form id="RxStashForm" name="RxStashForm" action="${pageContext.request.contextPath}/rx/stash" method="post" style="display:none">
-        <input type="hidden" name="action" value=""/>
+    <form id="RxStashForm" name="RxStashForm" action="${pageContext.request.contextPath}/rx/editStashCard" method="post" style="display:none">
         <input type="hidden" name="demographicNo" value="<%= bean.getDemographicNo() %>"/>
         <input type="hidden" name="randomId"/>
         <input type="hidden" name="draftRevision"/>
@@ -1266,7 +1265,7 @@
     <% for (RxPrescriptionData.Prescription pendingCard : bean.getStash()) { if (pendingCard.getPendingSubmission() != null) { %>
     <p role="alert"><fmt:message key="oscarRx.pendingSubmission"/></p>
     <% break; } } %>
-    <form action="${pageContext.request.contextPath}/rx/writeScript" method="post" id="frm" name="frm" data-qty-label="${carlos:forHtmlAttribute(msgQtyMitte)}" data-repeats-label="${carlos:forHtmlAttribute(msgRepeats)}">
+    <form action="${pageContext.request.contextPath}/rx/writeScript" method="post" id="frm" name="frm" data-preview-url="${pageContext.request.contextPath}/rx/writeScriptPreviewQuantity" data-qty-label="${carlos:forHtmlAttribute(msgQtyMitte)}" data-repeats-label="${carlos:forHtmlAttribute(msgRepeats)}">
 
     <input type="hidden" name="action" id="action"/>
 
@@ -1978,13 +1977,11 @@
                                 ACETAMINOPHEN	inhibits	BENZODIAZEPINE, long acting &nbsp;&nbsp;&nbsp;&nbsp;SIGNIFICANCE = MINOR &nbsp;&nbsp;&nbsp;EVIDENCE = POOR
                                 </div>-->
                             <script language=javascript>
-                                function submitPending(randomId, draftRevision, action) { //calls stash action
-                                    var path = "${carlos:forJavaScript(ctx)}";
-                                    oscarLog("path in submitPending:" + path);
+                                function submitPending(randomId, draftRevision, operation) {
                                     var stashForm = document.forms["RxStashForm"];
                                     stashForm.elements["randomId"].value = randomId;
                                     stashForm.elements["draftRevision"].value = draftRevision;
-                                    stashForm.elements["action"].value = action;
+                                    stashForm.action = "${carlos:forJavaScript(ctx)}/rx/" + operation;
                                     stashForm.submit();
                                 }
                             </script>
@@ -2045,17 +2042,17 @@
                                                     </c:otherwise>
                                                 </c:choose>
                                                 <td>
-                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'edit');">
+                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'editStashCard');">
                                                         <fmt:message key="WriteScript.msgEdit"/>
                                                     </a>
                                                 </td>
                                                 <td>
-                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'delete');">
+                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'deleteStashCard');">
                                                         <fmt:message key="WriteScript.msgDelete"/>
                                                     </a>
                                                 </td>
                                                 <td>
-                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'edit');">
+                                                    <a href="javascript:submitPending('${rx.randomId}', '${carlos:forJavaScript(rx.draftRevision)}', 'editStashCard');">
                                                         ${carlos:forHtml(rx.rxDisplay)}
                                                     </a>
                                                 </td>

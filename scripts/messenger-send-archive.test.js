@@ -31,7 +31,7 @@ test('the actual recipient validator permits the disabled checked control used b
 });
 
 test('the page no longer archives in the background before the reply is accepted', () => {
-  assert.doesNotMatch(jsp, /btnDelete=archive/);
+  assert.doesNotMatch(jsp, /btnDelete=archive|messenger\/(ArchiveMessages|DeleteMessage)/);
   assert.doesNotMatch(jsp, /XMLHttpRequestSendnArch/);
   assert.match(jsp, /id="sendArchive"[^>]*onclick="writeToMessage\(\); sendAndArchive\(\);"/);
 });

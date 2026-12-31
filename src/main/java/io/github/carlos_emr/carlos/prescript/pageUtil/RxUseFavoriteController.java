@@ -182,8 +182,8 @@ public final class RxUseFavoriteController extends PageSupport {
                 rx.setRandomId(RxStashIds.acceptOrNext(bean, randomId, RxStashIds.DEFAULT_BOUND));
 
                 // The page draws the card, or says that the prescription is already staged.
-                var cards = RxWriteScriptController.stageNewCard(request, loggedInInfo, bean, rx);
-                RxWriteScriptController.setRenderedCards(request, bean, cards);
+                var cards = RxStagedCards.stageNewCard(request, loggedInInfo, bean, rx);
+                RxStagedCards.setRenderedCards(request, bean, cards);
                 request.setAttribute("BoxNoFillFirstLoad", "true");
             }
         } catch (Exception e) {

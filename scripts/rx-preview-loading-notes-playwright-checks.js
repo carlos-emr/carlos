@@ -91,7 +91,7 @@ async function workflow(s) {
   const handler=async route=>{await route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><body>Loading preview</body></html>'});};
   await s.context.route('**/rx/ViewPreview2?**',handler);
   try {
-    const [saved]=await Promise.all([rx.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('parameterValue=updateSaveAllDrugs')),rx.locator('#saveButton').click()]);
+    const [saved]=await Promise.all([rx.waitForResponse(r=>r.request().method()==='POST'&&r.url().includes('/rx/writeScriptSaveAllDrugs')),rx.locator('#saveButton').click()]);
     h.assert(saved.status()===200,'The owned prescription was not saved');
     const script=(await saved.json()).scriptId,view=await viewScriptFrame(rx);
     await view.locator('#additionalNotes').waitFor();

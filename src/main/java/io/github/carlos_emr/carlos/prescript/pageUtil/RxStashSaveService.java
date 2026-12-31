@@ -80,7 +80,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * Checks the cards staged in a prescribing window against the page that asks to save them, and saves them
- * as one prescription. {@link RxWriteScriptController} and {@link RxViewScriptController} both save with it.
+ * as one prescription. {@link RxSavePrescriptionController} and {@link RxViewScriptController} both save with it.
  */
 @Service
 class RxStashSaveService {
@@ -95,8 +95,8 @@ class RxStashSaveService {
      */
     private static final Set<String> RECEIPT_TRANSPORT_FIELDS = Set.of("rand", "CSRF-TOKEN", "clearSaved", "searchString");
     /**
-     * SearchDrug3's search-filter radios, posted with its cards but never read by its save. The
-     * legacy form's {@code method} is the drug's own method, so there it stays part of the content.
+     * The radio buttons of the drug search, posted with the cards but never read by their save. In the
+     * retired full-page form {@code method} is the drug's own method, so there it stays part of the content.
      */
     private static final Set<String> SEARCH_FILTER_FIELDS = Set.of("method", "wildcard");
     /** Medication audit-log content prefix, followed by the drug id. */
@@ -123,13 +123,31 @@ class RxStashSaveService {
     }
 
     /**
+     * What identifies the draft that a request saves: its cards and the revisions they were drawn with.
+     *
+     * @return {@code null} if a card is named twice or there are too many
+     */
+    static String submittedDraftToken(HttpServletRequest request) {
+        Map<String, String> versions = new TreeMap<>();
+        Enumeration<String> names = request.getParameterNames();
+        while (names.hasMoreElements()) {
+            String name = names.nextElement();
+            if (!name.startsWith("draftRevision_")) continue;
+            String[] values = request.getParameterValues(name);
+            if (values == null || values.length != 1 || versions.size() >= 1000) return null;
+            versions.put(name.substring("draftRevision_".length()), values[0]);
+        }
+        return RxSubmissionReceiptService.fingerprint(versions);
+    }
+
+    /**
      * Evidence of what this request asks to store, for the draft it names.
      * The receipt token identifies the rendered cards only: a card edited after a lost
      * reply is posted with the same revisions as the save that consumed them, and must not be
      * answered as a replay of that save.
      *
      * @param draftToken the submitted draft's receipt token, possibly {@code null}
-     * @param legacyForm whether the full-page form posted the draft, not the cards of SearchDrug3
+     * @param legacyForm whether a form of the retired full page posted the draft, not the cards
      * @return the content token, or {@code null} without a draft token
      */
     static String submittedContentToken(HttpServletRequest request, String draftToken, boolean legacyForm) {
@@ -144,15 +162,14 @@ class RxStashSaveService {
         return RxSubmissionReceiptService.contentFingerprint(draftToken, fields);
     }
 
-    /** Validates the complete workspace rendered by a legacy save or preview form. Call under its lock. */
-    boolean validateRenderedStash(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean,
-            boolean legacyForm) throws IOException {
+    /** Validates the complete workspace that a page showed. Call under its lock. */
+    boolean validateRenderedStash(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean) throws IOException {
         List<String> keys = renderedDraftKeys(request);
         if (keys.isEmpty()) {
             RxSaveRefusals.refuseStaleStash(response);
             return false;
         }
-        return validateSubmittedStash(request, response, bean, keys, keys.size(), legacyForm);
+        return validateSubmittedStash(request, response, bean, keys, keys.size());
     }
 
     /** The staged cards the submitted page showed, by the revision field each of them carries. */
@@ -169,20 +186,16 @@ class RxStashSaveService {
     }
 
     /**
-     * Validates both workspace revision/acknowledgement and clinical direction save blockers
-     * before direct persistence paths ({@link RxViewScriptController} and
-     * {@link RxWriteScriptController#saveDrug}) write the staged cards without re-parsing submitted form text,
-     * formatting direction blocker refusals as HTML alerts for browser page views or JSON for AJAX callers.
+     * Validates both workspace revision/acknowledgement and clinical direction save blockers before
+     * {@link RxViewScriptController} writes the staged cards without re-parsing submitted form text. A refusal
+     * is shown as a page.
      *
      * @param bean         RxSessionBean the locked patient workspace
-     * @param legacyForm   whether the full-page form asked, not the cards of SearchDrug3
-     * @param htmlResponse boolean {@code true} for HTML page/form responses, {@code false} for JSON responses
      * @return boolean {@code true} when every staged card is safe to persist
      * @throws IOException if writing an error response fails
      */
-    boolean validateStashForDirectPersist(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean,
-            boolean legacyForm, boolean htmlResponse) throws IOException {
-        if (!validateRenderedStash(request, response, bean, legacyForm)) return false;
+    boolean validateStashForDirectPersist(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean) throws IOException {
+        if (!validateRenderedStash(request, response, bean)) return false;
         for (int i = 0; i < bean.getStashSize(); i++) {
             RxPrescriptionData.Prescription card = bean.getStashItem(i);
             if (card == null || card.isCustomNote()) continue;
@@ -194,17 +207,13 @@ class RxStashSaveService {
                 RxSaveRefusals.reportDispensingConflict(response, conflict);
                 return false;
             } catch (Drug.InvalidDoseRangeException invalid) {
-                RxSaveRefusals.reportInvalidDoseRange(request, response, htmlResponse);
+                RxSaveRefusals.reportInvalidDoseRange(request, response, true);
                 return false;
             }
             if (card.isUnchangedIssuedRenewal()) continue;
             String blocker = StagedSigNoticeFormatter.saveBlockerMessage(RxUtil.trimSpecial(card), card, request);
             if (blocker != null) {
-                if (htmlResponse) {
-                    RxSaveRefusals.reportLegacyHtmlError(request, response, HttpServletResponse.SC_BAD_REQUEST, blocker);
-                } else {
-                    RxSaveRefusals.reportDirectionClarification(response, blocker);
-                }
+                RxSaveRefusals.reportLegacyHtmlError(request, response, HttpServletResponse.SC_BAD_REQUEST, blocker);
                 return false;
             }
         }
@@ -218,7 +227,7 @@ class RxStashSaveService {
      * Called while holding the bean monitor, together with the subsequent updates and save.
      */
     boolean validateSubmittedStash(HttpServletRequest request, HttpServletResponse response, RxSessionBean bean,
-            List<String> submittedKeys, int renderedCount, boolean legacyForm) throws IOException {
+            List<String> submittedKeys, int renderedCount) throws IOException {
         for (var card : bean.getStash()) {
             String pending = card.getPendingSubmission();
             if (pending == null) continue;
@@ -230,16 +239,12 @@ class RxStashSaveService {
                 // Retire consumed cards permanently, preserving another window's new drafts.
                 bean.retirePendingCards(pending);
                 response.setStatus(HttpServletResponse.SC_CONFLICT);
-                if (legacyForm) {
-                    RxSaveRefusals.reportLegacyRecovery(request, response, "oscarRx.draftReviewRequired");
-                    return false;
-                }
                 response.setContentType("application/json");
                 OBJECT_MAPPER.writeValue(response.getWriter(), Map.of("error", "RX_DRAFT_REVIEW_REQUIRED"));
                 return false;
             }
             // It waits on a save whose outcome is not yet known.
-            RxSaveRefusals.reportReceipt(request, response, legacyForm,
+            RxSaveRefusals.reportReceipt(response,
                     receipt == null ? new RxSubmissionReceiptService.Receipt(null, "PENDING") : receipt, false, null);
             return false;
         }
@@ -272,7 +277,7 @@ class RxStashSaveService {
         }
         // Each match above consumed one distinct draftRevision field. Check both directions:
         // a card closed in another tab still appears in the submitting tab's rendered set.
-        // Legacy forms can also include leftover drugName fields without a card revision.
+        // A form can also include leftover drugName fields without a card revision.
         if (submittedIndexes.size() != bean.getStashSize() || submittedIndexes.size() != renderedCount) {
             RxSaveRefusals.refuseStaleStash(response);
             return false;
@@ -300,7 +305,7 @@ class RxStashSaveService {
      * Persists the stash as one prescription and settles its re-prescriptions: every staged item
      * is written under the new script, the sources whose replacement was just written are
      * archived as REPRESCRIBED, and the ReRx list is cleared so a later save cannot archive them
-     * again. Every path that writes the stash (updateSaveAllDrugs, updateAndPrint and the
+     * again. Every path that writes the stash (the save of the cards and the
      * write-script fallback in RxViewScriptController) goes through here, so the ReRx invariant -- a
      * source is archived exactly when its replacement is saved -- holds on all of them (#3908).
      * Runs under the bean's monitor: a card closed from another window of the same patient
@@ -309,19 +314,18 @@ class RxStashSaveService {
      * @param request      the save; it receives {@code scriptId}, or what is known about a failed save
      * @param loggedInInfo the prescriber
      * @param bean         the patient's Rx bean, already authorised for write and non-empty
-     * @param legacyForm   whether the full-page form asked, not the cards of SearchDrug3
      * @return the new script id, or null when no staged cards remain
      */
     // The shared session bean is the lock used by all synchronized stash accessors. A separate
     // action-local monitor would not serialize operations from two windows of the same patient.
     @SuppressWarnings("java:S2445")
-    String persistStash(HttpServletRequest request, LoggedInInfo loggedInInfo, RxSessionBean bean, boolean legacyForm) {
+    String persistStash(HttpServletRequest request, LoggedInInfo loggedInInfo, RxSessionBean bean) {
         synchronized (bean) {
             if (bean.getStashSize() == 0) {
                 return null;
             }
             try {
-                return persistStashTransaction(request, loggedInInfo, bean, legacyForm);
+                return persistStashTransaction(request, loggedInInfo, bean);
             } catch (RuntimeException e) {
                 logger.error("Prescription save did not complete ({})", e.getClass().getSimpleName());
                 throw new PrescriptionSaveException(e);
@@ -330,8 +334,7 @@ class RxStashSaveService {
     }
 
     /** Every save, its reasons/dates and archival must commit together, including the staged identities. */
-    private String persistStashTransaction(HttpServletRequest request, LoggedInInfo loggedInInfo, RxSessionBean bean,
-            boolean legacyForm) {
+    private String persistStashTransaction(HttpServletRequest request, LoggedInInfo loggedInInfo, RxSessionBean bean) {
         record PreviousIdentity(RxPrescriptionData.Prescription card, int drugId, String scriptNo, String revision,
                 int calculationSequence, Long sourceVersion, String pendingSubmission) {
             void restore() {
@@ -353,7 +356,7 @@ class RxStashSaveService {
                 ? submittedToken : RxSubmissionReceiptService.fingerprint(receiptVersions);
         // What this request stores, so the same draft posted later with other fields is not
         // mistaken for a replay of this save.
-        String contentToken = submittedContentToken(request, receiptToken, legacyForm);
+        String contentToken = submittedContentToken(request, receiptToken, false);
         String attempt = UUID.randomUUID().toString();
         HashMap previousPairs = new HashMap(bean.getRandomIdDrugIdPair());
         var previousReRx = new CopyOnWriteArrayList<>(bean.getReRxDrugIdList());
@@ -502,7 +505,7 @@ class RxStashSaveService {
                 auditStr.append(i == 0 ? "" : ",").append(rx.getDrugId());
 
                 // save drug reason. Method borrowed from
-                // RxReasonController.
+                // DrugReasonController.
                 int reasonSource = earlierSave > 0 ? earlierSave : rx.getDrugReferenceId();
                 if (reasonSource > 0) {
                     drugDao.copyVersionDetails(reasonSource, rx.getDrugId(), false, false);

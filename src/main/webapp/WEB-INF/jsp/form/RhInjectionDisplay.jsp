@@ -116,7 +116,7 @@
     <fmt:message key="form.rhInjectionDisplay.productNumber"/> <%= SafeEncode.forHtmlContent(hextended.get("product")) %> <fmt:message key="form.rhInjectionDisplay.dosage"/> <%= SafeEncode.forHtmlContent(hextended.get("dosage")) %>
     <% } %>
     <button type="button" class="rh-injection-delete"
-       onclick="deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>', '<%= SafeEncode.forJavaScriptAttribute((String) hdata.get("preventionDate")) %>')"><fmt:message key="form.rhInjectionDisplay.delete"/></button> <br>
+       onclick="deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>')"><fmt:message key="form.rhInjectionDisplay.delete"/></button> <br>
     <fmt:message key="form.rhInjectionDisplay.reason"/> <%= SafeEncode.forHtmlContent(hextended.get("reason")) %>
 </fieldset>
 <% }

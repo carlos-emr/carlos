@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
 public final class PrescriptionDispensingFooter {
 
     // Stored labels include translations emitted by WriteScript.jsp (WriteScript.msgQtyMitte and
-    // WriteScript.msgRepeats) and the fixed English labels emitted by RxWriteScriptController.
+    // WriteScript.msgRepeats) and the fixed English labels of the saves of the prescribing page.
     private static final String QUANTITY_NAMES = "(?:Qty(?:/Mitte)?|Mitte|Qt\u00e9/Mitte|Cant/Mitte|Qtd/Mitte|Ilo\u015b\u0107/Mitte)";
     private static final String REPEAT_NAMES = "(?:Repeats|R\u00e9p\u00e9titions|Repite|Repeti\u00e7\u00f5es|ponownie)";
     private static final Pattern QUANTITY_LABEL = Pattern.compile("(?:^|\\h)" + QUANTITY_NAMES + ":", Pattern.CANON_EQ);

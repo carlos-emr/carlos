@@ -350,6 +350,22 @@ public class AllergyDaoIntegrationTest extends CarlosTestBase {
         void shouldReturnZero_whenAllergyDoesNotExist() {
             assertThat(allergyDao.archiveIfActive(Integer.MAX_VALUE, DEMO_1)).isZero();
         }
+
+        @Test
+        @Tag("update")
+        @DisplayName("should put an archived allergy of the patient back once and leave its text alone")
+        void shouldActivateOnce_whenTheAllergyIsArchived() {
+            Allergy allergy = createAllergy(DEMO_1, true);
+            String description = allergy.getDescription();
+
+            assertThat(allergyDao.activateIfArchived(allergy.getId(), DEMO_2)).isZero();
+            assertThat(allergyDao.activateIfArchived(allergy.getId(), DEMO_1)).isEqualTo(1);
+            assertThat(allergyDao.activateIfArchived(allergy.getId(), DEMO_1)).isZero();
+
+            Allergy reloaded = reload(allergy.getId());
+            assertThat(reloaded.getArchived()).isFalse();
+            assertThat(reloaded.getDescription()).isEqualTo(description);
+        }
     }
 
     /**

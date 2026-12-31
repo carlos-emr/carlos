@@ -84,7 +84,7 @@
 <%@page import="io.github.carlos_emr.carlos.managers.DemographicManager" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService" %>
-<%@ page import="io.github.carlos_emr.carlos.tickler.pageUtil.TicklerEditVersion" %>
+<%@ page import="io.github.carlos_emr.carlos.tickler.service.TicklerEditVersion" %>
 <%@ page import="io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData" %>
 <%
     DemographicManager demographicManager = SpringUtils.getBean(DemographicManager.class);
@@ -510,9 +510,8 @@
     <body onLoad="addQuickPick()">
     <div class="container" style="max-width: 860px;">
         <form name="serviceform" action="<%=request.getContextPath()%>/tickler/EditTickler" method="post">
-            <input type="hidden" name="method" value="editTickler"/>
             <input type="hidden" name="ticklerNo" value="<%=ticklerNo%>"/>
-            <%-- The version of the task this form was rendered from; EditTicklerController refuses a form that
+            <%-- The version of the task this form was rendered from; TicklerEditService refuses a form that
                  another user's change (a completion, a deletion, a comment) has overtaken. --%>
             <input type="hidden" name="<%= TicklerEditVersion.PARAMETER %>" value="<carlos:encode value='<%= TicklerEditVersion.of(t) %>' context="htmlAttribute"/>"/>
             <input type="hidden" name="parentAjaxId" value="<carlos:encode value='<%= request.getParameter("parentAjaxId") != null ? request.getParameter("parentAjaxId") : "" %>' context="htmlAttribute"/>"/><%-- nosemgrep: java.jsp.jsp-scriptlet-xss.jsp-scriptlet-xss --%>

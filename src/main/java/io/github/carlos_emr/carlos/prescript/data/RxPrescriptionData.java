@@ -847,11 +847,6 @@ public class RxPrescriptionData {
         return rx.getId().toString();
     }
 
-    public int setScriptComment(String scriptNo, String comment) {
-        PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
-        return dao.updatePrescriptionsByScriptNo(Integer.parseInt(scriptNo), comment);
-    }
-
     public String getScriptComment(String scriptNo) {
         PrescriptionDao dao = SpringUtils.getBean(PrescriptionDao.class);
         io.github.carlos_emr.carlos.commn.model.Prescription p = dao.find(ConversionUtils.fromIntString(scriptNo));
@@ -2071,6 +2066,12 @@ public class RxPrescriptionData {
             if (course.getRepeat() <= 0 || StringUtils.isBlank(course.duration)) return false;
             Date legacy = course.calculatedCourseEnd(true);
             return legacy != null && org.apache.commons.lang3.time.DateUtils.isSameDay(legacy, end);
+        }
+
+        /** Whether the written course ends after the last year that an end date can be stored in. */
+        public boolean isEndBeyondCalendar() {
+            return getRxDate() != null && StringUtils.isNotBlank(duration) && numericCourse(duration) != null
+                    && RxUtil.findNDays(durationUnit) > 0 && calculatedCourseEnd() == null;
         }
 
         /** End dates have day precision. Include every fill before rounding a partial day upward. */

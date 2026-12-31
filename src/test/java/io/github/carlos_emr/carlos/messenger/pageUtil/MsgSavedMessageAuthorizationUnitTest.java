@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MessageListDao;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
@@ -33,19 +32,23 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 import java.util.Date;
 import java.util.List;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.mockito.MockedStatic;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
+import org.springframework.web.server.ResponseStatusException;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
@@ -70,8 +73,9 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
     private MessengerDemographicManager demographics;
     private LoggedInInfo login;
     private MockHttpServletRequest request;
-    private MockHttpServletResponse response;
-    private MockedStatic<LoggedInInfo> loginContext;
+    private final Model model = new ExtendedModelMap();
+    /** The patient whose chart the request names. */
+    private String chartPatient;
 
     @BeforeEach
     void prepare() {
@@ -99,101 +103,69 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         when(messages.find(100)).thenReturn(message);
 
         request = new MockHttpServletRequest();
-        response = new MockHttpServletResponse();
-        loginContext = mockStatic(LoggedInInfo.class);
-        loginContext.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(login);
-    }
-
-    @AfterEach
-    void closeContexts() {
-        loginContext.close();
     }
 
     @ParameterizedTest
-    @CsvSource({"view,GET", "view,POST", "reply,GET", "reply,POST", "replyAll,GET", "replyAll,POST",
-            "forward,GET", "forward,POST", "delete,POST"})
-    void shouldRefuseSavedMessage_whenProviderIsNeitherSenderNorRecipient(String operation, String method)
-            throws Exception {
-        request.setMethod(method);
-        // A forged patient-link POST must not write or even load the linked patient names.
-        if ("view".equals(operation) && "POST".equals(method)) {
-            request.addParameter("linkMsgDemo", "true");
-            request.addParameter("demographic_no", "42");
-        }
+    @ValueSource(strings = {"view", "link", "reply", "replyAll", "forward", "delete"})
+    void shouldRefuseSavedMessage_whenProviderIsNeitherSenderNorRecipient(String operation) {
+        assertNotFound(() -> execute(operation));
 
-        assertThat(execute(operation)).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo(404);
-        assertThat(request.getAttribute("viewMessageMessage")).isNull();
-        assertThat(request.getAttribute("ReText")).isNull();
-        assertThat(request.getAttribute("attachedDemographics")).isNull();
-        assertThat(request.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)).isNull();
+        assertThat(model.asMap()).as("no text, no patient and no key to the saved attachments").isEmpty();
         verifyNoInteractions(messaging, demographics);
     }
 
     @ParameterizedTest
     @CsvSource({"view,sender", "view,recipient", "reply,sender", "reply,recipient",
             "replyAll,sender", "replyAll,recipient", "forward,sender", "forward,recipient"})
-    void shouldRenderSavedMessage_whenProviderIsLocalSenderOrRecipient(String operation, String role)
-            throws Exception {
-        request.setMethod("GET");
+    void shouldRenderSavedMessage_whenProviderIsLocalSenderOrRecipient(String operation, String role) {
         if ("sender".equals(role)) {
             message.setSentByNo("101");
         } else {
             when(recipients.findByProviderNoAndMessageNo("101", 100L))
                     .thenReturn(List.of(new MessageList()));
         }
-        when(messaging.getMessage(login, 100)).thenReturn(message);
-        var shown = new MsgDisplayMessage();
-        shown.setMessageId("100");
-        shown.setMessageBody(message.getMessage());
-        when(messaging.getInboxMessage(login, 100)).thenReturn(shown);
+        when(messaging.getInboxMessage(login, 100)).thenReturn(MsgDisplayMessage.of(message));
 
-        assertThat(execute(operation)).isEqualTo("view".equals(operation) ? PageSupport.SUCCESS : "reply");
+        assertThat(execute(operation)).isEqualTo(pageOf(operation));
 
-        assertThat(response.getStatus()).isEqualTo(200);
-        assertThat((String) request.getAttribute("view".equals(operation) ? "viewMessageMessage" : "ReText"))
+        assertThat((String) model.getAttribute("view".equals(operation) ? "viewMessageMessage" : "ReText"))
                 .contains("FAKE confidential body");
+        // Only a window that writes a message gets a key to the attachments that were saved with this one.
+        assertThat(MsgAttachmentStaging.isKey((String) model.getAttribute(MsgAttachmentStaging.KEY_ATTRIBUTE)))
+                .isEqualTo(!"view".equals(operation));
     }
 
     @ParameterizedTest
-    @CsvSource({"view", "reply", "replyAll", "forward"})
-    void shouldRenderSelectedPatientOnly_whenSharedMessageIsLinkedToAccessibleChart(String operation) throws Exception {
+    @ValueSource(strings = {"view", "viewFromChart", "reply", "replyAll", "forward"})
+    void shouldRenderSelectedPatientOnly_whenSharedMessageIsLinkedToAccessibleChart(String operation) {
         allowSharedChart();
-        request.setMethod("GET");
-        request.addParameter("chartPatientNo", "42");
-        when(messaging.getMessage(login, 100)).thenReturn(message);
-        var shown = new MsgDisplayMessage();
-        shown.setMessageId("100");
-        shown.setMessageBody(message.getMessage());
-        when(messaging.getInboxMessage(login, 100)).thenReturn(shown);
+        chartPatient = "42";
         var selected = mock(io.github.carlos_emr.carlos.commn.model.Demographic.class);
         when(selected.getFormattedName()).thenReturn("FAKE selected patient");
         when(createAndRegisterMock(io.github.carlos_emr.carlos.managers.DemographicManager.class)
                 .getDemographic(login, 42)).thenReturn(selected);
 
-        assertThat(execute(operation)).isEqualTo("view".equals(operation) ? PageSupport.SUCCESS : "reply");
+        assertThat(execute(operation)).isEqualTo(pageOf(operation));
 
-        assertThat(request.getAttribute("chartPatientNo")).isEqualTo("42");
-        assertThat(request.getAttribute("demographic_no")).isEqualTo("42");
-        if ("view".equals(operation)) {
-            assertThat(request.getAttribute("attachedDemographics"))
+        assertThat(model.getAttribute("chartPatientNo")).isEqualTo("42");
+        assertThat(model.getAttribute("demographic_no")).isEqualTo("42");
+        verifyNoInteractions(demographics);
+        if (operation.startsWith("view")) {
+            assertThat(model.getAttribute("from")).isEqualTo("encounter");
+            assertThat(model.getAttribute("attachedDemographics"))
                     .isEqualTo(java.util.Map.of(42, "FAKE selected patient"));
-            verifyNoInteractions(messaging, demographics);
+            verifyNoInteractions(messaging);
         } else {
-            assertThat((String) request.getAttribute("ReText")).contains("FAKE confidential body");
-            verifyNoInteractions(demographics);
+            assertThat((String) model.getAttribute("ReText")).contains("FAKE confidential body");
         }
     }
 
     @ParameterizedTest
     @CsvSource({"view,unlinked", "reply,unlinked", "forward,record", "view,record",
-            "replyAll,demographic", "view,demographic", "forward,messaging", "view,messaging"})
-    void shouldRefuseSharedMessage_whenPatientContextDoesNotAuthorizeIt(String operation, String denial) throws Exception {
+            "replyAll,demographic", "view,demographic", "forward,messaging", "viewFromChart,messaging"})
+    void shouldRefuseSharedMessage_whenPatientContextDoesNotAuthorizeIt(String operation, String denial) {
         allowSharedChart();
-        request.setMethod("GET");
-        request.addParameter("chartPatientNo", "42");
+        chartPatient = "42";
         switch (denial) {
             case "unlinked" -> when(mappings.findByMessageId(100)).thenReturn(List.of());
             case "record" -> when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
@@ -202,91 +174,67 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
             default -> throw new AssertionError(denial);
         }
 
-        assertThat(execute(operation)).isEqualTo(PageSupport.NONE);
+        assertNotFound(() -> execute(operation));
 
-        assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(messaging, demographics);
     }
 
     @ParameterizedTest
-    @CsvSource({"view", "delete"})
-    void shouldRefuseMutation_whenOnlySharedChartReadIsAuthorized(String operation) throws Exception {
+    @ValueSource(strings = {"link", "delete"})
+    void shouldRefuseMutation_whenOnlySharedChartReadIsAuthorized(String operation) {
         allowSharedChart();
-        request.setMethod("POST");
-        request.addParameter("chartPatientNo", "42");
-        request.addParameter("linkMsgDemo", "true");
-        request.addParameter("demographic_no", "99");
+        chartPatient = "42";
 
-        assertThat(execute(operation)).isEqualTo(PageSupport.NONE);
+        assertNotFound(() -> execute(operation));
 
-        assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(messaging, demographics);
     }
 
+    /** Every handler that answers with the mailbox draws the messages of this patient when the request names one. */
     @ParameterizedTest
-    @CsvSource({"dedicated", "generic"})
-    void shouldRefuseChartList_whenPatientRecordAccessIsDenied(String route) throws Exception {
+    @ValueSource(strings = {"mailbox", "archive", "markRead", "markUnread", "restore", "delete", "patientList", "unlink"})
+    void shouldChangeNothing_whenThePageWouldShowAnUnreadableChart(String operation) {
         allowSharedChart();
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(false);
-        request.addParameter("demographic_no", "42");
+        message.setSentByNo("101");
         request.addParameter("boxType", "3");
-        var bean = new MsgSessionBean();
-        bean.setProviderNo("101");
-        request.getSession().setAttribute("msgSessionBean", bean);
+        request.addParameter("demographic_no", "42");
 
-        String result = "dedicated".equals(route) ? newController(MsgDisplayDemographicMessagesController.class).execute(request, response, null)
-                : newController(MsgDisplayMessagesController.class).execute(request, response, new MsgDisplayMessagesForm());
+        assertNotFound(() -> executeList(operation));
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(404);
         verifyNoInteractions(messaging, demographics);
     }
 
-    @ParameterizedTest
-    @CsvSource({"GET", "HEAD", "POST"})
-    void shouldRefuseUnlinkSelection_whenNotPostedOrAnyMessageIsUnowned(String method) throws Exception {
+    /** The page takes the first of two values, so the check has to take the same one. */
+    @Test
+    void shouldCheckThePatientWhoIsShown_whenAFieldIsSentTwice() {
         allowSharedChart();
-        request.setMethod(method);
-        request.addParameter("demographic_no", "42");
-        when(security.hasPrivilege(login, "_msg", "w", null)).thenReturn(true);
-        message.setSentByNo("101");
-        var bean = new MsgSessionBean();
-        bean.setProviderNo("101");
-        request.getSession().setAttribute("msgSessionBean", bean);
-        var action = newController(MsgDisplayDemographicMessagesController.class);
+        request.setParameter("boxType", "3", "0");
+        request.setParameter("demographic_no", "43", "42");
 
-        assertThat(action.execute(request, response, new String[]{"100", "999"})).isEqualTo(PageSupport.NONE);
-
-        assertThat(response.getStatus()).isEqualTo("POST".equals(method) ? 404 : 405);
-        verifyNoInteractions(messaging, demographics);
-        verify(mappings, never()).remove(anyInt(), anyInt());
+        assertNotFound(() -> executeList("mailbox"));
     }
 
-    @ParameterizedTest
-    @CsvSource({"true", "false"})
-    void shouldRequireWritePrivilege_whenUnlinkingOwnedMessage(boolean writable) throws Exception {
+    @Test
+    void shouldUnlinkNothing_whenAnyMessageIsUnowned() {
         allowSharedChart();
-        var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
-        var status = new org.springframework.transaction.support.SimpleTransactionStatus();
-        request.setMethod("POST");
-        request.addParameter("demographic_no", "42");
-        when(security.hasPrivilege(login, "_msg", "w", null)).thenReturn(writable);
         message.setSentByNo("101");
-        var bean = new MsgSessionBean();
-        bean.setProviderNo("101");
-        request.getSession().setAttribute("msgSessionBean", bean);
-        var action = newController(MsgDisplayDemographicMessagesController.class);
 
-        if (writable) {
-            when(transactions.getTransaction(any())).thenReturn(status);
-            assertThat(action.execute(request, response, new String[]{"100"})).isEqualTo("demoMsg");
-            verify(mappings).remove(100, 42);
-            verify(transactions).commit(status);
-        } else {
-            org.assertj.core.api.Assertions.assertThatThrownBy(() -> action.execute(request, response, new String[]{"100"})).isInstanceOf(SecurityException.class);
-            verify(mappings, never()).remove(anyInt(), anyInt());
-            verifyNoInteractions(transactions);
-        }
+        assertNotFound(() -> newController(MessageListController.class)
+                .unlinkFromPatient("42", List.of(100, 999), request, login));
+
+        verifyNoInteractions(messaging, demographics);
+    }
+
+    @Test
+    void shouldUnlinkOwnedMessages_whenTheChartIsAccessible() {
+        allowSharedChart();
+        message.setSentByNo("101");
+
+        assertThat(newController(MessageListController.class).unlinkFromPatient("42", List.of(100), request, login))
+                .isEqualTo("messenger/DisplayDemographicMessages");
+
+        verify(demographics).detachDemographicFromMessages(login, List.of(100), 42);
     }
 
     private void allowSharedChart() {
@@ -299,15 +247,41 @@ class MsgSavedMessageAuthorizationUnitTest extends CarlosUnitTestBase {
         when(security.isAllowedAccessToPatientRecord(login, 42)).thenReturn(true);
     }
 
-    private String execute(String operation) throws Exception {
-        if ("view".equals(operation)) {
-            request.addParameter("messageID", "100");
-            return newController(MsgViewMessageController.class).execute(request, response);
-        }
-        request.addParameter(operation, "1");
-        var action = newController(MsgHandleMessagesController.class);
-        MsgHandleMessagesForm form = new MsgHandleMessagesForm();
-        form.setMessageNo("100");
-        return action.execute(request, response, form);
+    private String execute(String operation) {
+        var controller = newController(MessageController.class);
+        var answer = new MessageAnswerForm(100, chartPatient, null, null);
+        return switch (operation) {
+            case "view" -> controller.show(new MessageViewForm(100, null, null, chartPatient, null), request, login, model);
+            case "viewFromChart" -> controller.show(new MessageViewForm(100, "encounter", chartPatient, null, null), request, login, model);
+            case "link" -> controller.linkToPatient(100, 42, login);
+            case "reply" -> controller.replyToSender(answer, request, login, model);
+            case "replyAll" -> controller.replyToAll(answer, request, login, model);
+            case "forward" -> controller.forward(answer, request, login, model);
+            default -> executeList(operation);
+        };
+    }
+
+    private String executeList(String operation) {
+        var controller = newController(MessageListController.class);
+        return switch (operation) {
+            case "mailbox" -> controller.showMailbox(request, login, model);
+            case "archive" -> controller.archive(List.of(100L), request, login, model);
+            case "markRead" -> controller.markRead(List.of(100L), request, login, model);
+            case "markUnread" -> controller.markUnread(List.of(100L), request, login, model);
+            case "restore" -> controller.restore(List.of(100L), request, login, model);
+            case "delete" -> controller.archiveOpened(100, request, login, model);
+            case "patientList" -> controller.showForPatient("42", request, login);
+            case "unlink" -> controller.unlinkFromPatient("42", List.of(100), request, login);
+            default -> throw new AssertionError(operation);
+        };
+    }
+
+    private static String pageOf(String operation) {
+        return operation.startsWith("view") ? "messenger/ViewMessage" : "messenger/CreateMessage";
+    }
+
+    private static void assertNotFound(ThrowingCallable call) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
     }
 }

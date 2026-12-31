@@ -5,7 +5,7 @@ const test = require('node:test');
 const { consumeExpectedConflict } = require('./rx-stash-patient-isolation-playwright-checks');
 
 const baseUrl = 'https://example.test/carlos';
-const responseUrl = `${baseUrl}/rx/WriteScript?parameterValue=updateSaveAllDrugs`;
+const responseUrl = `${baseUrl}/rx/writeScriptSaveAllDrugs`;
 const response = { url() { return responseUrl; } };
 function warning(url, text = 'Failed to load resource: the server responded with a status of 409 ()') {
   return { label: 'owned-workflow', type: 'error', text, location: { url } };
@@ -55,11 +55,11 @@ test('one expected failed POST permits at most one native warning', () => {
 });
 
 test('consumes only the exact deliberate staged-card deletion conflict', () => {
-  const url = `${baseUrl}/rx/rxStashDelete?demographicNo=1`;
+  const url = `${baseUrl}/rx/deleteStashCard?demographicNo=1`;
   const log = {
     badResponses: [{label: 'owned-workflow', method: 'POST', status: 409, url}],
     consoleIssues: [warning(url)],
   };
-  consumeExpectedConflict(log, {url() { return url; }}, {responses: 0, console: 0}, baseUrl, '/rx/rxStashDelete');
+  consumeExpectedConflict(log, {url() { return url; }}, {responses: 0, console: 0}, baseUrl, '/rx/deleteStashCard');
   assert.deepEqual(log, {badResponses: [], consoleIssues: []});
 });

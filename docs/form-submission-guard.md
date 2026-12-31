@@ -361,38 +361,36 @@ stores none of its fields and leaves session B's cancellation in place.
 
 ## Stale task (tickler) edits and list actions
 
-Two tickler screens wrote over another user's change in the same way.
+Two tickler screens can write over another user's change in the same way.
 
 **Edit Tickler popup.** The popup posts the status, priority, assignee and service date it showed,
-and `EditTicklerController` wrote each one that differed from the stored row. A popup opened before
-another user completed the task put it back to Active when it only meant to raise the priority.
+and each one that differs from the stored row is written. A popup opened before another user
+completed the task would put it back to Active when it only means to raise the priority.
 
 - `ticklerEdit.jsp` renders `ticklerVersion` (`TicklerEditVersion.of`): a SHA-256 over the fields
   the form writes, the row's `update_date` and the number of comments. `update_date` alone is not
   enough because it is stored to the second.
-- With a version, the action calls `TicklerManager.getTicklerForUpdate()` first in its
+- `TicklerEditService.edit()` calls `TicklerManager.getTicklerForUpdate()` first in its
   transaction. `TicklerDao.findForUpdate()` locks the row and reads it again under the lock, so
   the comparison and every write (attachments, comment, fields, history) see the same tickler.
-- A mismatch writes nothing: HTTP 409 and the `staleRefused` result
-  (`ticklerEditStaleRefused.jsp`, sentinel `#tickler-edit-stale`). The popup shows
+- A mismatch writes nothing: HTTP 409 and the page `ticklerEditStaleRefused.jsp`
+  (sentinel `#tickler-edit-stale`). The popup shows
   `tickler.ticklerEdit.stale.error` in its error banner and in one alert, and leaves the Update
   button disabled: the form can only be reopened.
-- A post with no version is saved without the check. Replay tooling drops `ticklerVersion`.
+- A post with no version is saved without the comparison. Replay tooling drops `ticklerVersion`.
 
-**Task lists.** The lists post only the ticked task numbers, and `updateStatus` applied the
-requested status whatever the row held. A list loaded before another user deleted a task
-brought it back as Completed.
+**Task lists.** A list loaded before another user deleted a task still shows it as Active, and its
+Complete must not bring the task back.
 
 - Each checkbox carries `data-rendered-status`. `ticklerStaleSelection.jspf` (included in the
   bulk form of `ticklerMain.jsp` and `ticklerDemoMain.jsp`) wraps the form's `submit()` and posts
   the ticked rows as `ticklerRendered` (`<tickler_no>:<status>` pairs in one field, so a long list
   does not multiply request parameters).
-- `DbTicklerMainController` and `DbTicklerDemoMainController` call
-  `TicklerManager.updateStatusIfCurrent(..., renderedStatus, status)`. Under the row lock it
+- `TicklerStatusController` hands the ticked tasks to `TicklerStatusService`, which calls
+  `TicklerManager.updateStatusIfCurrent(..., renderedStatus, status)` for each. Under the row lock it
   returns `APPLIED`, `UNCHANGED` (the task already has the requested status) or `STALE` (the
-  status is no longer the one the list showed). Without a rendered status the change is applied
-  as before, except that a Deleted task is never changed to Completed.
-- Stale tasks are left as they are; the other ticked tasks are still applied. The action
+  status is no longer the one the list showed). Without a rendered status the change is applied, except that a Deleted task is never changed to Completed.
+- Stale tasks are left as they are; the other ticked tasks are still applied. The controller
   remembers the refused task numbers in the session (`TicklerRenderedStatus`) and the list it
   redirects to names each one once, with patient, message and current status
   (`#ticklerStaleSelection`). A refused task is not counted in `failCount`.

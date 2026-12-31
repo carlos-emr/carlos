@@ -11,10 +11,10 @@ const name=print?'rx-double-save-print':'rx-double-save-only';
 async function workflow(s){
   const {sql,patient,marker}=s,f=await prepareRx(s),rx=await f.open(),key=await stageCustomDrug(rx,marker+' double');
   await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
-  await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
+  await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/writeScriptParseInstructions')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
   await s.step('a real double click saves exactly one medication and one prescription without an error',async()=>{
     const [response]=await Promise.all([
-      rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/WriteScript')&&new URL(r.url()).searchParams.get('parameterValue')==='updateSaveAllDrugs'),
+      rx.waitForResponse(r=>r.request().method()==='POST'&&new URL(r.url()).pathname.endsWith('/rx/writeScriptSaveAllDrugs')),
       rx.locator(print?'#saveButton':'#saveOnlyButton').dblclick({delay:40}),
     ]);
     h.assert(response.status()===200,'Double-click save was refused');

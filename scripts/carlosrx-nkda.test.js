@@ -34,7 +34,7 @@ test('CARLOS Rx checks active drug reactions before recording or reactivating NK
     assert.match(chooser, /'0', '0', 'No Known Drug Allergies'/);
     assert.match(chooser, /CarlosRxAllergyStatus\.from\(allergies\)\.canRecordNkda\(null\)/);
     assert.match(reaction, /onsubmit="return doSubmit\(this\)"/);
-    assert.match(reaction, /data-nkda-conflict=".*!allergyStatus\.canRecordNkda\(editing/);
+    assert.match(reaction, /data-nkda-conflict=".*!allergyStatus\.canRecordNkda\(allergyToArchive\)/);
     const conflict = editor({count: 0, conflict: true});
     assert.equal(conflict.save(), false);
     assert.equal(conflict.messages.length, 1);
@@ -83,7 +83,7 @@ test('a retry with a non-drug reaction leaves NKDA active and preserves the orig
 });
 
 test('reaction-only amendments can retain an unknown classification on imported rows', () => {
-    assert.match(reaction, /editing && nonDrug == null && \("0".equals\(type\) \|\| "8".equals\(type\)\)[^%]*%>\s*<option value="unchanged">Keep unknown/);
+    assert.match(reaction, /editing && nonDrug == null && \(type == 0 \|\| type == 8\)[^%]*%>\s*<option value="unchanged">Keep unknown/);
     for (const type of [0, 8]) {
         const edit = editor({type, editing: '85', nonDrug: 'unchanged', count: 0});
         assert.equal(edit.save(), true);

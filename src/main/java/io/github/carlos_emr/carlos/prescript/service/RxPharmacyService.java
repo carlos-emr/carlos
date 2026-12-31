@@ -120,6 +120,10 @@ public class RxPharmacyService {
      * last transaction deletes the pharmacy, and takes it from those who have chosen it since the beginning.
      *
      * <p>After a failure the pharmacy is still active, for fewer patients. Deleting it again goes on from there.</p>
+     *
+     * <p>A transaction of the caller is suspended: one around all patients would hold the lock of each of them to the
+     * end, and its rollback does not bring the pharmacy back. The caller must not hold a lock of the pharmacy or of a
+     * patient who uses it, because the deletion would wait for it in vain.</p>
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void deletePharmacy(int id) {

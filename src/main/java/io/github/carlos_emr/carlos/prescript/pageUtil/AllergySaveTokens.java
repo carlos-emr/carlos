@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
  * A token whose save threw is released so the retry can really save.
  *
  * <p>A save, including an edit's archive of the original, commits in one transaction
- * ({@code RxPatientData.Patient#addAllergy} / {@code #amendActiveAllergy}), so a token is either
+ * ({@link io.github.carlos_emr.carlos.prescript.service.RxAllergyService}), so a token is either
  * pending or saved; there is no half-done stage to resume. Each token is also bound to a
  * fingerprint of the submitted values, so a retry whose values were changed after an unknown
  * outcome is refused rather than reported as saved with values that were never written.

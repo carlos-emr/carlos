@@ -115,7 +115,7 @@ async function workflow(s) {
     await editor.locator('[name="given"][value="refused"]').check();
     await editor.locator('#prevDate').fill('2026-01-02');
     await editor.locator('[name="comments"]').fill(`${marker} declined`);
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     if (!editor.isClosed()) await editor.waitForEvent('close');
     await expectValue(sql, `SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient} AND deleted=0`, '1', 'The prevention was not recorded');
     preventionId = sql.value(`SELECT id FROM preventions WHERE demographic_no=${patient} AND deleted=0`);
@@ -125,7 +125,7 @@ async function workflow(s) {
     const link = index.locator(`[onclick*="ViewAddPreventionData"][onclick*="id=${preventionId}"]`).first();
     await link.waitFor({ state: 'visible' });
     editor = await s.popup(index, link, 'prevention-editor');
-    await editor.locator('input[name="delete"]').click();
+    await editor.locator('#deletePrevention').click();
     await expectValue(sql, `SELECT deleted FROM preventions WHERE id=${preventionId}`, '1', 'The prevention was not deleted');
     await judge('Deleting the prevention', mid);
   });
@@ -138,7 +138,7 @@ async function workflow(s) {
     const key = await stageCustomDrug(rx, drugName);
     await rx.locator(`#instructions_${key}`).fill(instructions);
     await rx.locator(`#instructions_${key}`).blur();
-    const saved = rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(r.url()), { timeout: 30000 });
+    const saved = rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(r.url()), { timeout: 30000 });
     await rx.locator('#saveOnlyButton').click();
     h.assert((await saved).status() === 200, 'Save Only was refused');
     await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient} AND customName=${h.sqlString(drugName)}`, '1', 'The drug was not saved');
@@ -153,11 +153,11 @@ async function workflow(s) {
     await rx.locator('#disReason').selectOption('doseChange');
     await rx.locator('#disComment').fill(`${marker} stopped`);
     await Promise.all([
-      rx.waitForResponse(r => r.request().method() === 'POST' && /\/rx\/deleteRx/.test(r.url()) && /parameterValue=Discontinue/.test(r.url())),
+      rx.waitForResponse(r => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/rx/discontinueDrug')),
       panel.locator('input[onclick*="Discontinue2("]').click(),
     ]);
     await expectValue(sql, `SELECT archived FROM drugs WHERE drugid=${drugId}`, '1', 'The drug was not discontinued');
-    // The discontinue row names the drug (RxDeleteRxController logs drug.getId()), not the script the add row names.
+    // The discontinue row names the drug (RxSavedDrugController), not the script the add row names.
     const stopped = await judge('Discontinuing the prescription', mid, { contentId: drugId });
     noText(stopped, [drugName, instructions, `${marker} stopped`], 'Discontinuing the prescription');
   });

@@ -6,7 +6,7 @@
  * User path: E-Chart ▸ Preventions ▸ FOBT ▸ Completed, date, Result Other, an explanation, a comment ▸ Save; the list;
  * the record (reopened); Enable Print ▸ Print; the record ▸ a new explanation, Date cleared ▸ Save (refused) ▸ Date
  * restored ▸ Save; the record ▸ explanation cleared ▸ Save; Print; the record ▸ Result Abnormal, a reason ▸ Save.
- * The form has no required-explanation rule: AddPreventionController stores Other with or without one, and the printout
+ * The form has no required-explanation rule: PreventionRecordController stores Other with or without one, and the printout
  * (PreventionPrintPdf) states "(no reason submitted)" when none was given. The only rule that refuses a save is the
  * required Date, so that is the refused save this check makes.
  * Asserts: Other and its explanation reach preventionsExt exactly; the list shows the record on the Other colour with
@@ -79,7 +79,7 @@ async function workflow(s) {
     editor.on('request', request => {
       if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/prevention/AddPrevention')) posts.push(request.url());
     });
-    await editor.locator('input[type="submit"][name="action"]').first().click();
+    await editor.locator('#savePrevention').click();
     await editor.waitForTimeout(1500);
     h.assert(!editor.isClosed(), 'The form closed although its date was empty');
     h.assert(posts.length === 0, `The form posted ${posts.length} time(s) with an empty date`);

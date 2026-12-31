@@ -394,7 +394,7 @@ public final class UniqueMedicationList {
                     values(gcn(drug), text(drug.getBrandName()), text(drug.getCustomName()),
                             strengthText(drug.getGenericName()), text(drug.getAtc()), text(drug.getRegionalIdentifier()),
                             strengthText(drug.getDosage()), text(drug.getUnit()), text(drug.getDrugForm())),
-                    // Not unitName: RxWriteScriptController stores the quantity's unit (and the Mitte marker) there.
+                    // Not unitName: the prescribing page stores the quantity's unit (and the Mitte marker) there.
                     drug.getTakeMin(), drug.getTakeMax(), freq, text(drug.getRoute()),
                     text(drug.getMethod()), drug.isPrn(), regimen, backfillEvidence,
                     drug.isPrn() ? directions : null);

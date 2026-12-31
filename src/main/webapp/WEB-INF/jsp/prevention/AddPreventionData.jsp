@@ -619,9 +619,8 @@
                     lot.style.display = '';
                     checkCvcLots();
                     var formData = new URLSearchParams();
-                    formData.append('method', 'getLotNumberAndExpiryDates');
                     formData.append('snomedConceptId', snomedId);
-                    fetch('<%=request.getContextPath()%>/cvc', {
+                    fetch('<%=request.getContextPath()%>/prevention/FindVaccineLots', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/x-www-form-urlencoded',
                             'X-Requested-With': 'XMLHttpRequest',
@@ -721,7 +720,7 @@
 
             function handleFormSubmission(event) {
                 if (!validatePreventionDate()) return false;
-                if (event.submitter?.name !== 'delete' && !checkCvcLots()) {
+                if (event.submitter?.id !== 'deletePrevention' && !checkCvcLots()) {
                     const picker = document.getElementById('cvcLot');
                     (picker.style.display === 'none' ? document.getElementById('lot') : picker).focus();
                     return false;
@@ -839,7 +838,7 @@
                     <%-- Startup lot lookup runs before CSRFGuard's asynchronous form injection. --%>
                     <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                     <%-- One rendering saves once (issue #4410): a double click or slow-response re-click
-                         repeats this token and AddPreventionController answers the repeat from the first save. --%>
+                         repeats this token and PreventionRecordController answers the repeat from the first save. --%>
                     <input type="hidden" name="<%= PreventionSubmissionGuard.PARAMETER %>" value="<carlos:encode value='<%= PreventionSubmissionGuard.issue(session, demographic_no, id) %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="prevention" value="<carlos:encode value='<%= prevention != null ? prevention : "" %>' context="htmlAttribute"/>"/>
                     <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demographic_no != null ? demographic_no : "" %>' context="htmlAttribute"/>"/>
@@ -1680,13 +1679,13 @@
                     <fmt:message key="oscarprevention.addpreventiondata.btnsave" var="msgBtnSave"/>
                     <fmt:message key="oscarprevention.addpreventiondata.saveandsubmit" var="msgBtnSaveSubmit"/>
                     <fmt:message key="oscarprevention.addpreventiondata.delete" var="msgBtnDelete"/>
-                    <input type="submit" class="btn btn-primary btn-sm" value="${msgBtnSave}" name="action">
+                    <input type="submit" class="btn btn-primary btn-sm" id="savePrevention" value="${msgBtnSave}">
                     <%
                         ConsentDao consentDao = SpringUtils.getBean(ConsentDao.class);
                         Consent ispaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_ispa_consent");
                         Consent nonIspaConsent = consentDao.findByDemographicAndConsentType(Integer.parseInt(demographic_no), "dhir_non_ispa_consent");
 
-                        // Match AddPreventionController's consent check for the selected vaccine.
+                        // Match the consent check of DhirReviewService for the selected vaccine.
                         CVCImmunization selectedVaccine = StringUtils.isBlank(snomedId) ? null
                                 : cvcImmunizationDao.findBySnomedConceptId(snomedId);
                         boolean ispa = selectedVaccine != null && selectedVaccine.isIspa();
@@ -1698,11 +1697,13 @@
                         if (dhirEnabled && isSSOLoggedIn) {
                             if ((ispa && hasIspaConsent) || (!ispa && hasNonIspaConsent)) {
                     %>
-                    <input type="submit" class="btn btn-primary btn-sm" value="${msgBtnSaveSubmit}" name="action">
+                    <input type="submit" class="btn btn-primary btn-sm" id="savePreventionAndSubmit" value="${msgBtnSaveSubmit}"
+                           formaction="${pageContext.request.contextPath}/prevention/AddPreventionAndSubmit">
                     <% }
                     } %>
                     <% if (id != null) { %>
-                    <input type="submit" class="btn btn-danger btn-sm" name="delete" value="${msgBtnDelete}"/>
+                    <input type="submit" class="btn btn-danger btn-sm" id="deletePrevention" value="${msgBtnDelete}"
+                           formaction="${pageContext.request.contextPath}/prevention/DeletePrevention"/>
                     <% } %>
                     </div><!-- end col-12 -->
                     </div><!-- end row g-2 mt-1 -->

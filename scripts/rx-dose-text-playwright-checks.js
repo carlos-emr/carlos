@@ -54,8 +54,7 @@ async function workflow(s) {
       `The staging card rounded the stored dose: ${await shown('minimum')} to ${await shown('maximum')}`);
     for (const [field, expected] of [['minimum', low], ['maximum', high]]) {
       // Leaving the field posts its text back as the dose, changed or not.
-      const property = response => isPost(response, '/rx/WriteScript')
-        && new URL(response.url()).searchParams.get('parameterValue') === 'updateProperty'
+      const property = response => isPost(response, '/rx/writeScriptUpdateProperty')
         && new URLSearchParams(response.request().postData()).get('elementId') === `${field}_${key}`;
       await rx.locator(`label[for="${field}_${key}"]`).click();
       const [posted] = await Promise.all([rx.waitForResponse(property), rx.locator(`#${field}_${key}`).blur()]);
@@ -76,7 +75,7 @@ async function workflow(s) {
     const key = await stageCustomDrug(rx, `${marker} liquid`);
     await rx.locator(`#instructions_${key}`).fill('0.0000000001 tab po od');
     const [parsed] = await Promise.all([
-      rx.waitForResponse(response => isPost(response, '/rx/UpdateScript')),
+      rx.waitForResponse(response => isPost(response, '/rx/writeScriptParseInstructions')),
       rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
     ]);
     h.assert(parsed.status() === 200, 'The card instructions were not parsed');
@@ -88,7 +87,7 @@ async function workflow(s) {
     h.assert(await minimum.evaluate(input => input === document.activeElement),
       'The minimum dose label did not focus the editable dose');
     const [confirmed] = await Promise.all([
-      rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
+      rx.waitForResponse(response => isPost(response, '/rx/writeScriptUpdateProperty')
         && new URLSearchParams(response.request().postData()).get('elementId') === `minimum_${key}`),
       minimum.press('Enter'),
     ]);
@@ -96,8 +95,7 @@ async function workflow(s) {
     const quantity = rx.locator(`#quantity_${key}`);
     await quantity.fill('2.5 mL');
     const [updated] = await Promise.all([
-      rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
-        && new URLSearchParams(response.request().postData()).get('action') === 'updateQty'),
+      rx.waitForResponse(response => isPost(response, '/rx/writeScriptUpdateQuantity')),
       // A clinician can click Save Only directly from Quantity. That single click
       // must persist both the field edit and the prescription.
       saveOnly(rx),
@@ -129,8 +127,7 @@ async function workflow(s) {
     await option.waitFor({state: 'visible', timeout: 20000});
     const stated = plainDecimalText(/(\d+(?:\.\d+)?)\s?MG\s*$/i.exec(await option.innerText())[1]);
     const [staged] = await Promise.all([
-      rx.waitForResponse(response => isPost(response, '/rx/WriteScript')
-        && new URLSearchParams(response.request().postData() || '').get('parameterValue') === 'createNewRx'),
+      rx.waitForResponse(response => isPost(response, '/rx/writeScriptNewDrug')),
       option.click(),
     ]);
     h.assert(staged.status() === 200, `Staging the product answered HTTP ${staged.status()}`);
@@ -142,7 +139,7 @@ async function workflow(s) {
     await rx.waitForLoadState('networkidle');
     await rx.locator(`#instructions_${key}`).fill('Take as directed');
     const [parsed] = await Promise.all([
-      rx.waitForResponse(response => isPost(response, '/rx/UpdateScript')),
+      rx.waitForResponse(response => isPost(response, '/rx/writeScriptParseInstructions')),
       rx.locator(`label[for="jsonDxSearch_${key}"]`).click(),
     ]);
     h.assert(parsed.status() === 200, 'The card instructions were not parsed');

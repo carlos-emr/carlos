@@ -234,11 +234,11 @@ public class ContactIdentifier implements Serializable {
             this.contactId = theSplit[0].trim();
             this.facilityId = Integer.parseInt(theSplit[1].trim());
             // Optional clinic location number
-            if (theSplit.length == 3) {
+            if (theSplit.length >= 3) {
                 this.clinicLocationNo = Integer.parseInt(theSplit[2].trim());
             }
             // Optional group ID
-            if (theSplit.length == 4) {
+            if (theSplit.length >= 4) {
                 this.groupId = Integer.parseInt(theSplit[3].trim());
             }
         } else {

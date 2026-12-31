@@ -108,6 +108,7 @@ class MsgAttachmentRefusalIntegrationTest {
         context.addFilterMap(brandingMapping);
         Tomcat.addServlet(context, "attachment", new AttachmentServlet());
         context.addServletMapping("/messenger/Doc2PDF", "attachment");
+        context.addServletMapping("/messenger/PreviewChartItem", "attachment");
         context.addServletMapping("/ordinary-bad-request", "attachment");
         tomcat.start();
     }
@@ -124,7 +125,7 @@ class MsgAttachmentRefusalIntegrationTest {
     @ValueSource(booleans = {false, true})
     @Execution(ExecutionMode.SAME_THREAD)
     void shouldShowActionableNotice_forAStaleAttachmentSelection(boolean preview) throws Exception {
-        String route = "/messenger/Doc2PDF?isPreview=" + preview;
+        String route = preview ? "/messenger/PreviewChartItem" : "/messenger/Doc2PDF";
         ATTACHMENT_KEPT.set(false);
         var response = post(route, "en");
         assertThat(response.statusCode()).isEqualTo(400);
@@ -190,16 +191,11 @@ class MsgAttachmentRefusalIntegrationTest {
                     converter,
                     (req, info, patient, limit) -> { throw new AssertionError("A stale attachment reached chart printing"); },
                     (info, patient, preview) -> { throw new AssertionError("A stale attachment wrote a disclosure audit"); });
-            MsgAttachPDFForm form = new MsgAttachPDFForm();
-            form.setDemographic_no(Integer.toString(PATIENT));
-            form.setAttachmentKey(key);
-            if (Boolean.parseBoolean(request.getParameter("isPreview"))) {
-                form.setIsPreview(true);
-                form.setPreviewItem("encounter");
+            if ("/messenger/PreviewChartItem".equals(request.getServletPath())) {
+                action.preview(PATIENT, "encounter", request, response, actor);
             } else {
-                form.setItem(new String[]{"encounter"});
+                action.attach(new MsgAttachPDFForm(PATIENT, key, List.of("encounter")), request, response, actor);
             }
-            action.execute(request, response, form);
             ATTACHMENT_KEPT.set(EARLIER_ATTACHMENT.equals(MsgAttachmentStaging.peek(session, key).pdfAttachment()));
         }
     }

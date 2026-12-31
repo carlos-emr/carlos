@@ -6,7 +6,7 @@
  *
  * User path: Rx for A ▸ Allergies for B in another window ▸ type a product in A's drug search box ▸
  * pick it from the suggestions ▸ Save Only; then the same on A's prescribing page (rx/prescribing)
- * after B's allergies were shown again. Each pick must be staged for A (its createNewRx request
+ * after B's allergies were shown again. Each pick must be staged for A (its writeScriptNewDrug request
  * names A) and saved to A's medications, with nothing for B.
  *
  * Why: the drug page named its patient in the pick request through the EL name demographicNo. On
@@ -103,8 +103,7 @@ async function workflow(s) {
     }
     drugrefAnswered = true;
     const [staged] = await Promise.all([
-      rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/WriteScript') && r.request().method() === 'POST'
-        && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'createNewRx', { timeout: TIMEOUT }),
+      rx.waitForResponse(r => h.pathOnly(r.url()).endsWith('/rx/writeScriptNewDrug') && r.request().method() === 'POST', { timeout: TIMEOUT }),
       suggestion.click(),
     ]);
     h.assert(staged.ok(), `Staging the picked drug answered HTTP ${staged.status()}`);
@@ -119,7 +118,7 @@ async function workflow(s) {
     // click locally while any card is blocked, so no POST can follow it.
     await rx.locator('#drugForm [data-calculation-blocked]').first().waitFor({ state: 'detached', timeout: TIMEOUT });
     const saved = rx.waitForResponse(response => response.request().method() === 'POST'
-      && /\/rx\/WriteScript\?[^#]*parameterValue=updateSaveAllDrugs/.test(response.url()), { timeout: TIMEOUT });
+      && /\/rx\/writeScriptSaveAllDrugs(?:\?|$)/.test(response.url()), { timeout: TIMEOUT });
     await rx.locator('#saveOnlyButton').click();
     h.assert((await saved).status() < 400, 'Save Only failed');
     await expectValue(sql, `SELECT COUNT(*) FROM drugs WHERE demographic_no=${A} AND BN=${q(DRUG_NAME)}`, expected, message);

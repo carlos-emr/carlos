@@ -134,7 +134,7 @@ public class RxSourceVersionValidator {
     }
 
     public static Long originalVersion(String value) {
-        if (value == null) return null; // Compatibility: older clients have no original-version contract.
+        if (value == null) return null; // Notes can be compared by their text instead.
         if (!value.matches("[0-9]{1,18}")) throw new IllegalArgumentException("Invalid original version");
         return Long.valueOf(value);
     }

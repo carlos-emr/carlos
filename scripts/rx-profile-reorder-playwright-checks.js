@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-// The configured Rx module posts reorderDrug method=update to swap two drugs and refresh the profile.
+// The configured Rx module posts reorderDrug to swap two drugs and refresh the profile.
 // User path: Schedule ▸ Search ▸ Master Record ▸ Prescriptions ▸ the drug profile's arrows.
 // The three drugs start in descending position order. Sorting hides the arrows until Current reloads the list.
 // Down and Up swap the same two drugs. Check both sortable lists before and after the profile refresh.

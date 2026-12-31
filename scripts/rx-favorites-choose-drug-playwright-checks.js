@@ -360,13 +360,11 @@ async function workflow(session) {
       form[`draftRevision_${key}`] = await pad.locator(`#draftRevision_${key}`).inputValue();
       form[`calculationAck_${key}`] = await pad.locator(`#calculationAck_${key}`).inputValue();
     }
-    for (const route of ['writeScript', 'WriteScript']) {
-      const response = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/${route}`, {
-        headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'}, form, maxRedirects: 0,
-      });
-      h.assert(response.status() === 409 && (await response.text()).includes('NOT saved'),
-        `rx/${route} did not explicitly refuse a stale legacy submission`);
-    }
+    const response = await session.context.request.post(`${String(config.baseUrl).replace(/\/$/, '')}/rx/writeScript`, {
+      headers: {'CSRF-TOKEN': token, 'X-Requested-With': 'XMLHttpRequest'}, form, maxRedirects: 0,
+    });
+    h.assert(response.status() === 409 && (await response.text()).includes('NOT saved'),
+      'rx/writeScript did not explicitly refuse a stale legacy submission');
     h.assert(sql.value(`SELECT COUNT(*) FROM drugs WHERE demographic_no=${patient}`) === '0',
       'A retired editor submission persisted a medication');
     await h.gotoApp(pad, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
@@ -378,16 +376,16 @@ async function workflow(session) {
     await pad.close();
   });
 
-  await session.step('an old stash bookmark opens the main page and removal keeps its card identity', async () => {
+  await session.step('an old bookmark opens the main page and removal keeps its card identity', async () => {
     const pad = await openRx(session, patient);
     const first = await stageCustomDrugSettled(pad, `${marker}-earlier`);
     const target = await stageCustomDrugSettled(pad, `${marker}-target`);
     const last = await stageCustomDrugSettled(pad, `${marker}-last`);
     const page = await session.context.newPage();
-    await h.gotoApp(page, config.baseUrl, `/rx/stash?parameterValue=setStashIndex&randomId=${target}&demographicNo=${patient}`);
+    await h.gotoApp(page, config.baseUrl, `/rx/writeScript?demographicNo=${patient}`);
     await page.locator(`#drugName_${target}`).waitFor({state: 'attached'});
     h.assert(await page.locator(`#drugName_${target}`).inputValue() === `${marker}-target`,
-      'The former stash link lost the selected card');
+      'The old bookmark lost a staged card');
     await pad.locator(`#set_${first} a[onclick^="removePrescribingDrug"]`).click();
     await pad.locator(`#set_${first}`).waitFor({state: 'detached'});
     await page.locator(`#set_${target} a[onclick^="removePrescribingDrug"]`).click();
@@ -442,14 +440,10 @@ async function workflow(session) {
       page.on('request', interactionStarted);
       page.on('requestfinished', interactionSettled);
       page.on('requestfailed', interactionSettled);
-      const routePattern = '**/rx/WriteScript*';
+      const routePattern = '**/rx/writeScriptShowStash*';
       await page.route(routePattern, async route => {
-        const request = route.request();
-        const params = new URLSearchParams(request.postData() || new URL(request.url()).search);
-        if (params.get('parameterValue') === 'iterateStash') {
-          receivedStash();
-          await stashGate;
-        }
+        receivedStash();
+        await stashGate;
         await route.continue();
       });
       try {

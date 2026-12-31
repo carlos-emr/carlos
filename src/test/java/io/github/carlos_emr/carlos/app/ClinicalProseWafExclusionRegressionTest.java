@@ -68,13 +68,14 @@ class ClinicalProseWafExclusionRegressionTest {
     private static final Path FORM_PROSE_EXCLUSIONS = resolveProjectPath(
             Path.of("debian", "assets", "modsecurity", "REQUEST-901-FORM-PROSE-EXCLUSIONS-BEFORE-CRS.conf"));
     /**
-     * The routes that post the per-row prose fields of {@link #PER_ROW_PROSE_PATTERNS} (the Rx card
-     * fields post to rx/WriteScript, which has its own survey row). Their names carry a row counter,
-     * so they have no route rule of their own, but their bodies carry prose all the same.
+     * The routes that post the per-row prose fields of {@link #PER_ROW_PROSE_PATTERNS} and
+     * {@link #RX_CARD_PROSE_PATTERNS}. Their names carry a row counter, so they have no route rule
+     * of their own, but their bodies carry prose all the same.
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
             "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
+            "rx/writeScriptSaveAllDrugs", "carlosrx/writeScriptSaveAllDrugs",
             "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
     /**
      * The rules that may drop CRS 921110 from the raw body: the two editor uploads, the prose routes, FHIR
@@ -159,21 +160,31 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1106", "/carlos/web/dashboard/display/AssignTickler", "POST",
                         List.of("messageAppend", "comments")),
                 Arguments.of("1107", "/carlos/rx/writeScript", "POST", List.of("special", "customName")),
-                Arguments.of("1108", "/carlos/rx/WriteScript", "POST", List.of("specialInstruction", "customDrugName", "name", "customName")),
-                Arguments.of("1109", "/carlos/rx/UpdateScript", "POST", List.of("instruction")),
-                Arguments.of("1110", "/carlos/rx/deleteRx", "POST", List.of("comment", "reason", "drugSpecial")),
-                Arguments.of("1111", "/carlos/rx/ViewAddRxComment", "POST", List.of("comment")),
+                // One rule for each operation: none lets a name through that another operation reads.
+                Arguments.of("1108", "/carlos/(?:rx/writeScriptUpdateSpecialInstruction|carlosrx/writeScriptUpdateSpecialInstruction)",
+                        "POST", List.of("specialInstruction")),
+                Arguments.of("1194", "/carlos/(?:rx/writeScriptNewCustomDrug|carlosrx/writeScriptNewCustomDrug)", "POST",
+                        List.of("name")),
+                Arguments.of("1195", "/carlos/(?:rx/writeScriptChangeToCustomDrug|carlosrx/writeScriptChangeToCustomDrug)", "POST",
+                        List.of("customDrugName")),
+                Arguments.of("1196", "/carlos/(?:rx/writeScriptSaveCustomName|carlosrx/writeScriptSaveCustomName)", "POST",
+                        List.of("customName")),
+                Arguments.of("1109", "/carlos/(?:rx/writeScriptParseInstructions|carlosrx/writeScriptParseInstructions)", "POST",
+                        List.of("instruction")),
+                Arguments.of("1110", "/carlos/(?:rx/discontinueDrug|carlosrx/discontinueDrug)", "POST", List.of("comment", "reason", "drugSpecial")),
+                Arguments.of("1111", "/carlos/(?:rx/ViewAddRxComment|carlosrx/ViewAddRxComment)", "POST", List.of("comment")),
                 Arguments.of("1146", "/carlos/formBPMH", "POST",
                         List.of("form.note", "bpmhReportedMedication", "bpmhReportedUse", "bpmhInstruction")),
-                Arguments.of("1147", "/carlos/rx/(?:addFavorite2|addFavoriteWriteScript)", "POST", List.of("favoriteName")),
-                Arguments.of("1112", "/carlos/rx/updateFavorite2", "POST",
+                Arguments.of("1147", "/carlos/(?:rx/addFavorite2|rx/addFavoriteWriteScript|carlosrx/addFavorite2|carlosrx/addFavoriteWriteScript)", "POST", List.of("favoriteName")),
+                Arguments.of("1112", "/carlos/(?:rx/updateFavorite2|carlosrx/updateFavorite2)", "POST",
                         List.of("special", "customName", "favoriteName")),
-                Arguments.of("1113", "/carlos/rx/addAllergy2", "POST", List.of("reactionDescription")),
-                Arguments.of("1114", "/carlos/rx/RxReason", "POST", List.of("comments", "archiveReason")),
+                Arguments.of("1113", "/carlos/(?:rx/addAllergy|carlosrx/addAllergy)", "POST", List.of("reactionDescription")),
+                Arguments.of("1114", "/carlos/(?:rx/addDrugReason|carlosrx/addDrugReason)", "POST", List.of("comments")),
+                Arguments.of("1197", "/carlos/(?:rx/archiveDrugReason|carlosrx/archiveDrugReason)", "POST", List.of("archiveReason")),
                 Arguments.of("1115", "/carlos/(?:rx/addPharmacy|rx/savePharmacy|carlosrx/addPharmacy|carlosrx/savePharmacy)", "POST",
                         List.of("pharmacyNotes", "pharmacyName", "pharmacyAddress")),
                 Arguments.of("1116", "/carlos/encounter/MeasurementDataSave", "POST", List.of("instruction")),
-                Arguments.of("1117", "/carlos/prevention/AddPrevention", "POST",
+                Arguments.of("1117", "/carlos/prevention/(?:AddPrevention|AddPreventionAndSubmit|DeletePrevention)", "POST",
                         List.of("comments", "reason", "reasonOtherText", "neverReason", "location2", "providerName")),
                 Arguments.of("1118", "/carlos/documentManager/ManageDocument", "POST", List.of("documentDescription")),
                 Arguments.of("1119", "/carlos/documentManager/ViewIncomingDocs", "POST", List.of("documentDescription")),
@@ -227,8 +238,8 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1189", "/carlos/CaseManagementEntry", "POST", List.of("reason")),
                 // 2026.08.0 second-pass sweep: the clinical pages, then (1169 on) the
                 // preference and administration pages.
-                Arguments.of("1148", "/carlos/form/createcustomedpdf", "POST", List.of("rx", "rx_no_newlines", "additNotes")),
-                Arguments.of("1149", "/carlos/rx/WriteToEncounter", "POST", List.of("body")),
+                Arguments.of("1148", "/carlos/(?:form/createcustomedpdf|carlosrx/createcustomedpdf)", "POST", List.of("rx", "rx_no_newlines", "additNotes")),
+                Arguments.of("1149", "/carlos/(?:rx/WriteToEncounter|carlosrx/WriteToEncounter)", "POST", List.of("body")),
                 Arguments.of("1150", "/carlos/Scratch", "POST", List.of("scratchpad")),
                 Arguments.of("1151", "/carlos/documentManager/addEditDocument", "POST",
                         List.of("docDesc", "docSubClass", "source", "sourceFacility")),

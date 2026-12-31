@@ -21,6 +21,8 @@
  */
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
+import org.springframework.web.server.ResponseStatusException;
+import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
@@ -31,8 +33,6 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -41,12 +41,11 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import org.junit.jupiter.params.provider.NullSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -64,7 +63,6 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -75,9 +73,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 /**
  * Per-patient write isolation for the Rx actions that change a patient's staged prescriptions or
- * chart (#3875): {@link RxClearPendingController}, {@link RxDeleteRxController},
- * {@link RxAddFavoriteController} (staged-card path) and the legacy {@code action=delete} branch of
- * {@link RxStashController}. A request that names no patient must not fall back to the session's
+ * chart (#3875): {@link RxStashController} and
+ * {@link RxAddFavoriteController} (staged-card path). A request that names no patient must not fall back to the session's
  * last-opened Rx patient; a request that names its patient keeps working.
  * The deletion ownership and trusted discontinuation-note scenarios also verify the security
  * findings contributed by Simran Panda in PR #3304 (issue #2463), adapted to per-patient workspaces.
@@ -160,7 +157,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("RxClearPendingController")
+    @DisplayName("RxStashController clears the cards")
     class ClearPending {
 
         @ParameterizedTest(name = "{0}")
@@ -171,11 +168,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             request.setMethod(httpMethod);
             namePatient();
             RxReprintWorkspace.Entry reprint = RxReprintWorkspace.store(request.getSession(), bean, "previous");
-            RxClearPendingController action = newController(RxClearPendingController.class);
 
-            String result = PageRequests.answer(action, mockSecurityInfoManager, request, response, "");
+            assertThat(new PrescribingPage().clearCards(request, response)).isNull();
 
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(405);
             assertThat(response.getHeader("Allow")).isEqualTo("POST");
             assertThat(bean.getStashSize()).isEqualTo(2);
@@ -188,21 +183,17 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
         @Test
         @DisplayName("should keep the stash when the request names no patient")
         void shouldKeepStash_whenRequestNamesNoPatient() throws Exception {
-            RxClearPendingController action = newController(RxClearPendingController.class);
+            assertThat(new PrescribingPage().clearCards(request, response)).isNull();
 
-            String result = action.execute(request, response, "");
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
             assertThat(response.getStatus()).isEqualTo(409);
             assertThat(response.getRedirectedUrl()).isNull();
             assertThat(bean.getStashSize()).isEqualTo(2);
             assertThat(bean.getReRxDrugIdList()).containsExactly("55");
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"", "close"})
+        @Test
         @DisplayName("should discard only the named patient's pending work without writing chart drugs")
-        void shouldClearPendingState_whenRequestNamesPatient(String resultAction) throws Exception {
+        void shouldClearPendingState_whenRequestNamesPatient() throws Exception {
             namePatient();
             RxSessionBean other = new RxSessionBean();
             other.setDemographicNo(DEMOGRAPHIC_NO + 1);
@@ -211,11 +202,9 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), other);
             RxReprintWorkspace.store(request.getSession(), bean, "discarded reprint");
             RxReprintWorkspace.Entry otherReprint = RxReprintWorkspace.store(request.getSession(), other, "other reprint");
-            RxClearPendingController action = newController(RxClearPendingController.class);
 
-            String result = action.execute(request, response, resultAction);
+            assertThat(new PrescribingPage().clearCards(request, response)).isEqualTo("forward:/rx/close.html");
 
-            assertThat(result).isEqualTo("close".equals(resultAction) ? "close" : PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isZero();
             assertThat(bean.getStashIndex()).isEqualTo(-1);
             assertThat(bean.getReRxDrugIdList()).isEmpty();
@@ -243,7 +232,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
                 return null;
             }).when(resetBean).clearStash();
 
-            assertThat(newController(RxClearPendingController.class).execute(request, response, null)).isEqualTo(PageSupport.SUCCESS);
+            assertThat(new PrescribingPage().clearCards(request, response)).isEqualTo("forward:/rx/close.html");
 
             assertThat(resetBean.getStashSize()).isZero();
             assertThat(resetBean.getReRxDrugIdList()).isEmpty();
@@ -280,7 +269,7 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             RxSessionBeanResolver.register(request.getSession(), racingBean);
 
             try {
-                assertThat(newController(RxClearPendingController.class).execute(request, response, null)).isEqualTo(PageSupport.SUCCESS);
+                assertThat(new PrescribingPage().clearCards(request, response)).isEqualTo("forward:/rx/close.html");
             } finally {
                 if (staging.get() != null) {
                     staging.get().join(TimeUnit.SECONDS.toMillis(5));
@@ -296,479 +285,84 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("RxDeleteRxController")
-    class DeleteRx {
+    @DisplayName("Reset of the prescribing page")
+    class ClearShownCards {
 
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"clearStash", "clearReRxDrugList", "Delete2", "Discontinue", ""})
-        @DisplayName("should refuse every write that names no patient without touching the stash or drugs")
-        void shouldRefuseWrite_whenRequestNamesNoPatient(String parameterValue) throws Exception {
-            request.setParameter("parameterValue", parameterValue);
-            request.setParameter("deleteRxId", "prefix_77");
-            request.setParameter("drugId", "77");
-            RxDeleteRxController action = newController(RxDeleteRxController.class);
+        private String clear() throws Exception {
+            return PageRequests.answer(newController(RxStashController.class), "clearShownCards", mockSecurityInfoManager,
+                    request, response);
+        }
 
-            assertThat(action.execute(request, response, "77")).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(bean.getStashSize()).isEqualTo(2);
+        private void expectTheCardsAsBefore(RxPrescriptionData.Prescription second) {
+            assertThat(bean.getStashList()).containsExactly(stagedCard, second);
             assertThat(bean.getReRxDrugIdList()).containsExactly("55");
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldClearNothing_withoutAnOpenPatient(boolean open) {
+            if (!open) {
+                namePatient();
+                request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
+            }
+
+            assertThatThrownBy(this::clear).isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+            expectTheCardsAsBefore(bean.getStashItem(1));
         }
 
         @Test
-        @DisplayName("should answer conflict when an AJAX delete names an expired workspace")
-        void shouldRejectDelete_whenNamedPatientWorkspaceMissing() throws Exception {
+        void shouldClearTheCards_ofTheNamedPatient() throws Exception {
             namePatient();
-            request.getSession().removeAttribute(RxSessionBeanResolver.BEANS_ATTRIBUTE);
-            request.setParameter("deleteRxId", "del_77");
 
-            assertThat(newController(RxDeleteRxController.class).Delete2(request, response)).isEqualTo(PageSupport.NONE);
+            assertThat(clear()).isNull();
 
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(response.getRedirectedUrl()).isNull();
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @Test
-        @DisplayName("should clear the named patient's stash")
-        void shouldClearStash_whenRequestNamesPatient() throws Exception {
-            namePatient();
-            request.setParameter("parameterValue", "clearStash");
-
-            String result = newController(RxDeleteRxController.class).execute(request, response, null);
-
-            assertThat(result).isEqualTo("successClearStash");
             assertThat(bean.getStashSize()).isZero();
             assertThat(bean.getReRxDrugIdList()).isEmpty();
             verifyNoInteractions(mockDrugDao, stagedCard);
             logActionMock.verifyNoInteractions();
         }
 
+        /** The window of CARLOS Rx says which cards the user sees. */
         @ParameterizedTest
         @ValueSource(strings = {"missing", "added", "replaced", "changed", "calculated", "matching"})
-        void shouldClearOnlyDisplayedDrafts_whenClosingTheWorkspace(String scenario) throws Exception {
+        void shouldClearOnlyTheCards_thatTheWindowShows(String scenario) throws Exception {
             namePatient();
-            request.setAttribute(io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter.class.getName(), Boolean.TRUE);
-            request.setParameter("parameterValue", "clearStash");
+            request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
             when(stagedCard.getDraftRevision()).thenReturn("current");
-            var second = bean.getStashItem(1);
+            RxPrescriptionData.Prescription second = bean.getStashItem(1);
             second.setRandomId(222222L);
             if (!"missing".equals(scenario)) {
                 request.setParameter("draftCount", "added".equals(scenario) ? "1" : "2");
                 request.setParameter("draftRevision_111111", "current");
                 request.setParameter("calculationAck_111111", "0");
                 request.setParameter("calculationAck_222222", "0");
-                if ("calculated".equals(scenario)) second.advanceCalculationSequence();
+                if ("calculated".equals(scenario)) {
+                    second.advanceCalculationSequence();
+                }
                 if (!"added".equals(scenario)) {
                     String key = "replaced".equals(scenario) ? "333333" : "222222";
                     request.setParameter("draftRevision_" + key, "changed".equals(scenario) ? "old" : second.getDraftRevision());
                 }
             }
 
-            String result = newController(RxDeleteRxController.class).execute(request, response, null);
             if ("matching".equals(scenario)) {
-                assertThat(result).isEqualTo("successClearStash");
+                assertThat(clear()).isNull();
                 assertThat(bean.getStashSize()).isZero();
                 assertThat(bean.getReRxDrugIdList()).isEmpty();
             } else {
-                assertThat(result).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).isEqualTo(409);
-                assertThat(bean.getStashList()).containsExactly(stagedCard, second);
-                assertThat(bean.getReRxDrugIdList()).containsExactly("55");
+                assertThatThrownBy(this::clear).isInstanceOf(ResponseStatusException.class).hasMessageContaining("409");
+                expectTheCardsAsBefore(second);
             }
         }
 
         @Test
-        @DisplayName("should refuse to clear the stash without the _rx update privilege")
-        void shouldRefuseClearStash_whenRxUpdatePrivilegeMissing() {
+        void shouldClearNothing_withoutTheRightToUpdate() {
             namePatient();
-            request.setParameter("parameterValue", "clearStash");
             when(mockSecurityInfoManager.hasPrivilege(any(), eq("_rx"), eq("u"), isNull())).thenReturn(false);
 
-            assertThatThrownBy(() -> PageRequests.answer(newController(RxDeleteRxController.class), mockSecurityInfoManager, request, response, null))
+            assertThatThrownBy(this::clear).isInstanceOf(SecurityException.class)
                     .hasMessageContaining("missing required sec object (_rx)");
             assertThat(bean.getStashSize()).isEqualTo(2);
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = {"", " "})
-        void shouldLeavePrescriptionsUntouched_whenBulkSelectionIsEmpty(String selection) throws Exception {
-            namePatient();
-            var action = newController(RxDeleteRxController.class);
-
-            assertThat(action.execute(request, response, selection)).isEqualTo(PageSupport.SUCCESS);
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @Test
-        void shouldRefuseMalformedDiscontinuationId_beforeLookingUpADrug() throws Exception {
-            namePatient();
-            request.setParameter("drugId", "77,78");
-            request.setParameter("reason", "allergy");
-
-            assertThat(newController(RxDeleteRxController.class).Discontinue(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @ParameterizedTest(name = "{0}")
-        @ValueSource(strings = {"77,not-an-id", "not-an-id,77", "77,,78", "77,-1", "77,1234567890", "77,", ","})
-        @DisplayName("should refuse the whole bulk delete when any drug id is malformed")
-        void shouldRefuseWholeBulkDelete_whenAnyDrugIdMalformed(String drugList) throws Exception {
-            // A malformed id used to stop validation early and still archive the ids before it (#3908).
-            namePatient();
-            RxDeleteRxController action = newController(RxDeleteRxController.class);
-
-            String result = action.execute(request, response, drugList);
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @ParameterizedTest
-        @org.junit.jupiter.params.provider.CsvSource({
-                "bulk,foreign", "bulk,missing", "bulk,null-owner",
-                "single,foreign", "single,missing", "single,null-owner",
-                "discontinue,foreign", "discontinue,missing", "discontinue,null-owner"})
-        @DisplayName("should refuse every unowned target before any prescription mutation or audit")
-        void shouldRefuseUnownedDrug_whenDeleteTargetDoesNotBelongToNamedPatient(String route, String target) throws Exception {
-            // PR #3304: a valid first item must not be archived before a later foreign row is checked.
-            namePatient();
-            RxSessionBean otherPatient = new RxSessionBean();
-            otherPatient.setDemographicNo(2002);
-            otherPatient.setProviderNo(PROVIDER_NO);
-            RxSessionBeanResolver.register(request.getSession(), otherPatient);
-            var owned = new io.github.carlos_emr.carlos.commn.model.Drug();
-            owned.setId(77);
-            owned.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(owned);
-            var unowned = new io.github.carlos_emr.carlos.commn.model.Drug();
-            unowned.setId(78);
-            unowned.setDemographicId("foreign".equals(target) ? 2002 : null);
-            when(mockDrugDao.find(78)).thenReturn("missing".equals(target) ? null : unowned);
-            request.setParameter("deleteRxId", "del_78");
-            request.setParameter("drugId", "78");
-            request.setParameter("reason", "adverse reaction");
-            RxDeleteRxController action = newController(RxDeleteRxController.class);
-
-            String result = switch (route) {
-                case "bulk" -> action.execute(request, response, "77,78");
-                case "single" -> action.Delete2(request, response);
-                default -> action.Discontinue(request, response);
-            };
-
-            assertThat(result).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(403);
-            assertThat(owned.isArchived()).isFalse();
-            assertThat(unowned.isArchived()).isFalse();
-            verify(mockDrugDao, never()).merge(any(io.github.carlos_emr.carlos.commn.model.Drug.class));
-            logActionMock.verifyNoInteractions();
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = {"", "77", "del_", "del_77_extra", "del_bad", "del_2147483648"})
-        @DisplayName("should reject malformed single-delete ids without reporting success")
-        void shouldRejectSingleDelete_whenIdMalformed(String rawId) throws Exception {
-            namePatient();
-            if (rawId != null) {
-                request.setParameter("deleteRxId", rawId);
-            }
-
-            assertThat(newController(RxDeleteRxController.class).Delete2(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @ParameterizedTest
-        @ValueSource(booleans = {true, false})
-        void shouldPreserveEarlierArchiveAndSkipDeleteAudit_whenAnotherWriterWins(boolean bulk) throws Exception {
-            namePatient();
-            Drug drug = new Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            drug.archive("previous clinical reason", new java.util.Date(1234));
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            request.setParameter("deleteRxId", "del_77");
-            var action = newController(RxDeleteRxController.class);
-            if (bulk) action.execute(request, response, "77");
-            else action.Delete2(request, response);
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
-            verify(mockDrugDao, never()).merge(any());
-            logActionMock.verifyNoInteractions();
-            assertThat(drug.getArchivedReason()).isEqualTo("previous clinical reason");
-        }
-
-        @Test
-        @DisplayName("should archive a valid single-delete target belonging to the requested patient")
-        void shouldArchiveSingleDrug_whenPatientOwnsDrug() throws Exception {
-            namePatient();
-            request.setParameter("deleteRxId", "del_77");
-            io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
-
-            newController(RxDeleteRxController.class).Delete2(request, response);
-
-            assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(booleans = {false, true})
-        @DisplayName("should report failed delete persistence to the browser")
-        void shouldReportFailure_whenDeletePersistenceFails(boolean bulk) throws Exception {
-            namePatient();
-            request.setParameter("deleteRxId", "del_77");
-            io.github.carlos_emr.carlos.commn.model.Drug drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            doThrow(new IllegalStateException("Persistence unavailable"))
-                    .when(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
-
-            RxDeleteRxController action = newController(RxDeleteRxController.class);
-            assertThat(bulk ? action.execute(request, response, "77") : action.Delete2(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(500);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @ParameterizedTest
-        @NullSource
-        @ValueSource(strings = {"", " "})
-        @DisplayName("should reject discontinuation without a reason before archiving")
-        void shouldRejectDiscontinue_whenReasonMissing(String reason) throws Exception {
-            namePatient();
-            request.setParameter("drugId", "77");
-            if (reason != null) {
-                request.setParameter("reason", reason);
-            }
-
-            assertThat(newController(RxDeleteRxController.class).Discontinue(request, response)).isEqualTo(PageSupport.NONE);
-
-            assertThat(response.getStatus()).isEqualTo(400);
-            verifyNoInteractions(mockDrugDao);
-            logActionMock.verifyNoInteractions();
-        }
-
-        @Test
-        void shouldRefuseStaleDiscontinue_withoutWritingANoteOrReplacingTheReason() throws Exception {
-            namePatient();
-            request.setParameter("drugId", "77");
-            request.setParameter("reason", "allergy");
-            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            drug.setArchivedReason("doseChange");
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(0);
-            assertThat(newController(RxDeleteRxController.class).Discontinue(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(409);
-            assertThat(drug.getArchivedReason()).isEqualTo("doseChange");
-            assertThat(response.getContentAsString()).contains("STALE_RX_DISCONTINUE");
-            verify(mockDrugDao, never()).merge(any());
-            logActionMock.verifyNoInteractions();
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"note", "link", "missing-id", "zero-id"})
-        @DisplayName("should roll the discontinuation back when its note or link cannot be saved")
-        void shouldRollBackDiscontinuation_whenNotePersistenceFails(String failure) throws Exception {
-            namePatient();
-            request.setParameter("drugId", "77");
-            request.setParameter("reason", "adverse reaction");
-            request.getSession().setAttribute("user", PROVIDER_NO);
-            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(1);
-            var roleDao = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
-            var role = mock(io.github.carlos_emr.carlos.commn.model.SecRole.class);
-            when(role.getId()).thenReturn(1);
-            when(roleDao.findByName("doctor")).thenReturn(role);
-            registerMock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class, roleDao);
-            var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-            if ("note".equals(failure)) {
-                when(manager.saveNoteSimpleReturnID(any())).thenThrow(new IllegalStateException("Note unavailable"));
-            } else if ("link".equals(failure)) {
-                when(manager.saveNoteSimpleReturnID(any())).thenReturn(123L);
-            } else {
-                Long noteId = "missing-id".equals(failure) ? null : 0L;
-                when(manager.saveNoteSimpleReturnID(any())).thenReturn(noteId);
-            }
-            try (var programs = org.mockito.Mockito.mockConstruction(
-                         io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
-                         (mock, construction) -> when(mock.getProgram(PROVIDER_NO)).thenReturn("1"));
-                 var documents = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
-                if ("link".equals(failure)) {
-                    documents.when(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil
-                            .addCaseMgmtNoteLink(any())).thenThrow(new IllegalStateException("Link unavailable"));
-                }
-
-                assertThat(newController(RxDeleteRxController.class, manager).Discontinue(request, response)).isEqualTo(PageSupport.NONE);
-
-                verify(manager).saveNoteSimpleReturnID(any());
-            }
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
-            verify(mockTransactionManager).rollback(any());
-            verify(mockTransactionManager, never()).commit(any());
-            logActionMock.verifyNoInteractions();
-            assertThat(response.getStatus()).isEqualTo(500);
-            assertThat(response.getContentAsString()).contains("RX_DISCONTINUE_FAILED").doesNotContain("\"id\"");
-        }
-
-        @Test
-        void shouldRefuseDiscontinuation_whenTheChartProgramIsNoLongerAvailable() {
-            namePatient();
-            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-            ChartProgramContext.remember(request, "2");
-            request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
-            request.setParameter("drugId", "77");
-            request.setParameter("reason", "allergy");
-            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            var programs = mock(EctProgramManager.class);
-            when(programs.getProgramBeans(PROVIDER_NO, null)).thenReturn(java.util.List.of());
-            var context = mock(org.springframework.web.context.WebApplicationContext.class);
-            when(context.getBean("ectProgramManager")).thenReturn(programs);
-            var config = mock(CarlosProperties.class);
-            when(config.isProgramsEnabled()).thenReturn(true);
-            try (var properties = mockStatic(CarlosProperties.class);
-                 var contexts = mockStatic(org.springframework.web.context.support.WebApplicationContextUtils.class)) {
-                properties.when(CarlosProperties::getInstance).thenReturn(config);
-                contexts.when(() -> org.springframework.web.context.support.WebApplicationContextUtils
-                        .getWebApplicationContext(any())).thenReturn(context);
-                var action = newController(RxDeleteRxController.class);
-
-                assertThatThrownBy(() -> action.Discontinue(request, response)).isInstanceOf(SecurityException.class)
-                        .hasMessage("Unavailable program");
-                verify(programs).getProgramBeans(PROVIDER_NO, null);
-                verify(mockDrugDao, never()).archiveIfActive(anyInt(), anyInt(), anyString(), any());
-                logActionMock.verifyNoInteractions();
-            }
-        }
-
-        @Test
-        void shouldRejectInvalidChartContext_beforeDiscontinuing() {
-            namePatient();
-            request.setParameter("drugId", "77");
-            request.setParameter("reason", "adverse reaction");
-            request.setParameter(ChartProgramContext.PARAMETER, "invalid");
-            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(drug);
-
-            assertThatThrownBy(() -> newController(RxDeleteRxController.class).Discontinue(request, response)).isInstanceOf(SecurityException.class);
-            verify(mockDrugDao, org.mockito.Mockito.never()).archiveIfActive(anyInt(), anyInt(), anyString(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(booleans = {false, true})
-        @DisplayName("should bind the discontinuation note and link to the verified patient and chart program")
-        void shouldUseVerifiedPatient_whenDiscontinueNoteRequestNamesAnotherChart(boolean fromChart) throws Exception {
-            namePatient();
-            if (fromChart) {
-                ChartProgramContext.remember(request, "2");
-                request.setParameter(ChartProgramContext.PARAMETER, ChartProgramContext.token(request));
-            }
-            request.setParameter("drugId", "77");
-            request.setParameter("demoNo", "2002");
-            when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
-            request.setParameter("drugSpecial", "Unverified browser directions");
-            request.setParameter("reason", "adverse reaction");
-            request.getSession().setAttribute("user", PROVIDER_NO);
-            RxSessionBean otherPatient = new RxSessionBean();
-            otherPatient.setDemographicNo(2002);
-            otherPatient.setProviderNo(PROVIDER_NO);
-            RxSessionBeanResolver.register(request.getSession(), otherPatient);
-            var drug = new io.github.carlos_emr.carlos.commn.model.Drug();
-            drug.setId(77);
-            drug.setSpecial("Recorded directions");
-            drug.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(drug);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any())).thenReturn(1);
-            var roleDao = mock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class);
-            var role = mock(io.github.carlos_emr.carlos.commn.model.SecRole.class);
-            when(role.getId()).thenReturn(1);
-            when(roleDao.findByName("doctor")).thenReturn(role);
-            registerMock(io.github.carlos_emr.carlos.commn.dao.SecRoleDao.class, roleDao);
-            var manager = mock(io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager.class);
-            when(manager.saveNoteSimpleReturnID(any())).thenReturn(123L);
-            var note = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote.class);
-            var link = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink.class);
-            try (var programs = org.mockito.Mockito.mockConstruction(
-                         io.github.carlos_emr.carlos.encounter.data.EctProgram.class,
-                         (mock, construction) -> when(mock.getProgram(PROVIDER_NO)).thenReturn("1"));
-                 var documents = mockStatic(io.github.carlos_emr.carlos.documentManager.EDocUtil.class)) {
-                assertThat(newController(RxDeleteRxController.class, manager).Discontinue(request, response)).isEqualTo(PageSupport.NONE);
-
-                if (fromChart) verify(programs.constructed().getFirst()).requireAvailableProgram(PROVIDER_NO, "2");
-                verify(manager).saveNoteSimpleReturnID(note.capture());
-                documents.verify(() -> io.github.carlos_emr.carlos.documentManager.EDocUtil.addCaseMgmtNoteLink(link.capture()));
-            }
-            assertThat(response.getStatus()).isEqualTo(200);
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), anyString(), any());
-            assertThat(note.getValue().getNote()).contains("Recorded directions").doesNotContain("Unverified browser directions");
-            assertThat(note.getValue().getProgram_no()).isEqualTo(fromChart ? "2" : "1");
-            assertThat(note.getValue().getDemographic_no()).isEqualTo(String.valueOf(DEMOGRAPHIC_NO));
-            assertThat(link.getValue().getTableId()).isEqualTo(77L);
-            assertThat(link.getValue().getNoteId()).isEqualTo(123L);
-            assertThat(link.getValue().getTableName()).isEqualTo(io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNoteLink.DRUGS);
-        }
-
-        @Test
-        @DisplayName("should archive every drug in a well-formed bulk delete")
-        void shouldArchiveEveryDrug_whenBulkDeleteWellFormed() throws Exception {
-            namePatient();
-            // Distinct ids: Drug#equals is field-based, so two blank drugs would be one to Mockito.
-            io.github.carlos_emr.carlos.commn.model.Drug first = new io.github.carlos_emr.carlos.commn.model.Drug();
-            first.setId(77);
-            first.setDemographicId(DEMOGRAPHIC_NO);
-            io.github.carlos_emr.carlos.commn.model.Drug second = new io.github.carlos_emr.carlos.commn.model.Drug();
-            second.setId(78);
-            second.setDemographicId(DEMOGRAPHIC_NO);
-            when(mockDrugDao.find(77)).thenReturn(first);
-            when(mockDrugDao.find(78)).thenReturn(second);
-            when(mockDrugDao.archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
-            when(mockDrugDao.archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any())).thenReturn(1);
-            RxDeleteRxController action = newController(RxDeleteRxController.class);
-
-            String result = action.execute(request, response, "77, 78");
-
-            assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            verify(mockDrugDao).archiveIfActive(eq(77), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
-            verify(mockDrugDao).archiveIfActive(eq(78), eq(DEMOGRAPHIC_NO), eq(Drug.DELETED), any());
-        }
-
-        @Test
-        @DisplayName("should clear the named patient's re-prescribe list")
-        void shouldClearReRxList_whenRequestNamesPatient() throws Exception {
-            namePatient();
-            request.setParameter("parameterValue", "clearReRxDrugList");
-
-            newController(RxDeleteRxController.class).execute(request, response, null);
-
-            assertThat(response.getRedirectedUrl()).isNull();
-            assertThat(bean.getReRxDrugIdList()).isEmpty();
         }
     }
 
@@ -1006,11 +600,12 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
             other.setStashIndex(1);
             // Registering the second bean makes 2002 the active (fallback) patient.
             RxSessionBeanResolver.register(request.getSession(), other);
+            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
             namePatient();
-            request.setParameter("parameterValue", "setStashIndex");
             request.setParameter("randomId", "111111");
+            request.setParameter("draftRevision", "rendered-revision");
 
-            newController(RxStashController.class).execute(request, response, new RxStashForm());
+            new PrescribingPage().editCard(request, response);
 
             assertThat(bean.getStashIndex()).isZero();
             assertThat(other.getStashIndex()).isEqualTo(1);
@@ -1018,32 +613,17 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
 
         @ParameterizedTest(name = "randomId={0}")
         @ValueSource(strings = {"999999", "abc", "-5", ""})
-        @DisplayName("should leave the cursor alone for a stale or malformed card key")
-        void shouldKeepCursor_whenCardKeyStaleOrMalformed(String randomId) throws Exception {
+        @DisplayName("should leave the cursor and the cards alone for a stale or malformed card key")
+        void shouldKeepCursorAndCards_whenCardKeyStaleOrMalformed(String randomId) throws Exception {
             namePatient();
-            request.setParameter("parameterValue", "setStashIndex");
             request.setParameter("randomId", randomId);
 
-            String result = newController(RxStashController.class).execute(request, response, new RxStashForm());
+            for (String operation : List.of("editCard", "deleteCard")) {
+                response = new MockHttpServletResponse();
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
-            assertThat(bean.getStashIndex()).isEqualTo(1);
-            assertThat(bean.getStashSize()).isEqualTo(2);
-        }
+                assertThat(new PrescribingPage().send(operation, request, response)).isNull();
 
-        @ParameterizedTest(name = "stashId={0}")
-        @ValueSource(ints = {2, 99, -1, -7})
-        @DisplayName("should leave the stash alone for an out-of-range legacy edit or delete")
-        void shouldKeepStash_whenLegacyIndexOutOfRange(int stashId) throws Exception {
-            namePatient();
-            for (String legacyAction : new String[]{"edit", "delete"}) {
-                RxStashController action = newController(RxStashController.class);
-                RxStashForm form = new RxStashForm();
-                form.setAction(legacyAction);
-                form.setStashId(stashId);
-
-                assertThat(action.execute(request, response, form)).isEqualTo(PageSupport.NONE);
-                assertThat(response.getStatus()).isEqualTo(409);
+                assertThat(response.getStatus()).isIn(400, 409);
                 assertThat(bean.getStashIndex()).isEqualTo(1);
                 assertThat(bean.getStashSize()).isEqualTo(2);
             }
@@ -1081,57 +661,42 @@ class RxStashWriteIsolationUnitTest extends CarlosUnitTestBase {
     }
 
     @Nested
-    @DisplayName("RxStashController legacy action parameter")
-    class StashLegacyAction {
+    @DisplayName("One card of the page")
+    class OneCard {
+
+        @BeforeEach
+        void nameTheCard() {
+            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
+            request.setParameter("randomId", "111111");
+            request.setParameter("draftRevision", "rendered-revision");
+        }
 
         @Test
-        @DisplayName("should keep the card when action=delete names no patient")
-        void shouldKeepCard_whenLegacyDeleteNamesNoPatient() throws Exception {
-            RxStashController action = newController(RxStashController.class);
-            RxStashForm form = new RxStashForm();
-            form.setAction("delete");
-            form.setStashId(0);
+        @DisplayName("should keep the card when a deletion names no patient")
+        void shouldKeepCard_whenDeletionNamesNoPatient() throws Exception {
+            assertThat(new PrescribingPage().deleteCard(request, response)).isNull();
 
-            action.execute(request, response, form);
-
-            assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
+            assertThat(response.getStatus()).isEqualTo(409);
             assertThat(bean.getStashSize()).isEqualTo(2);
         }
 
         @Test
-        @DisplayName("should remove the card when action=delete names its patient")
-        void shouldRemoveCard_whenLegacyDeleteNamesPatient() throws Exception {
-            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
-            request.setParameter("randomId", "111111");
-            request.setParameter("draftRevision", "rendered-revision");
+        @DisplayName("should remove the card when the deletion names its patient")
+        void shouldRemoveCard_whenDeletionNamesPatient() throws Exception {
             namePatient();
-            RxStashController action = newController(RxStashController.class);
-            RxStashForm form = new RxStashForm();
-            form.setAction("delete");
-            form.setStashId(0);
 
-            String result = action.execute(request, response, form);
+            assertThat(new PrescribingPage().deleteCard(request, response)).isEqualTo("rx/SearchDrug3");
 
-            assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(bean.getStashSize()).isEqualTo(1);
         }
 
         @Test
-        @DisplayName("should refuse action=edit when its request names no patient")
-        void shouldRefuseCursorMove_whenLegacyEditNamesNoPatient() throws Exception {
-            when(stagedCard.getDraftRevision()).thenReturn("rendered-revision");
-            request.setParameter("randomId", "111111");
-            request.setParameter("draftRevision", "rendered-revision");
-            RxStashController action = newController(RxStashController.class);
-            RxStashForm form = new RxStashForm();
-            form.setAction("edit");
-            form.setStashId(0);
-
+        @DisplayName("should refuse to move the cursor when the request names no patient")
+        void shouldRefuseCursorMove_whenRequestNamesNoPatient() throws Exception {
             int originalIndex = bean.getStashIndex();
-            String result = action.execute(request, response, form);
 
-            assertThat(result).isNull();
-            assertThat(response.getRedirectedUrl()).isEqualTo("error.html");
+            assertThat(new PrescribingPage().editCard(request, response)).isEqualTo("redirect:/rx/error.html");
+
             assertThat(bean.getStashIndex()).isEqualTo(originalIndex);
         }
     }

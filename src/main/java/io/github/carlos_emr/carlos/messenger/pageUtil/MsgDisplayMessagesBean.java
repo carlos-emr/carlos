@@ -86,7 +86,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *             modern service-oriented architecture.
  * @version 1.0
  * @since 2003
- * @see MsgDisplayMessagesController
+ * @see MessageListController
  * @see MessageListDao
  * @see MessageTblDao
  */
@@ -462,7 +462,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      */
     public String getOrderBy(String order) {
         String orderBy = null;
-        if (order == null) {
+        if (order == null || order.isEmpty()) {
             orderBy = " m.messageid desc";
         } else {
             String desc = "";
@@ -480,7 +480,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
 
             orderBy = orderTable.get(order);
             if (orderBy == null) {
-                orderBy = "message";
+                orderBy = "m.messageid";
             }
             orderBy += desc + ", m.messageid desc";
         }
@@ -495,7 +495,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
      * type. Parsing the text {@code "null"} threw inside the row loop, and the list stopped at that
      * message, so every later message in the Inbox, Deleted and patient lists was hidden (#6934,
      * {@code BUG-D14-08}). A message without a readable type is listed as an ordinary message,
-     * the same value the message view gives it ({@code MsgViewMessageController}).
+     * the same value the message view gives it ({@code MsgDisplayMessage.of}).
      *
      * @param raw the column value as the native query returned it, possibly {@code null}
      * @return the message type, or {@code 0} when the row has none
@@ -718,6 +718,24 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
         }
 
         return msg;
+    }
+
+    /**
+     * The number of the message at a place in the list that {@link #estDemographicInbox(String, String)} makes.
+     *
+     * @param orderby String the field the list is ordered by
+     * @param demographic_no String the patient whose messages are listed
+     * @param position int the place, counted from 0
+     * @return Integer the message, or {@code null} if the list ends before this place
+     */
+    public Integer findInDemographicInbox(String orderby, String demographic_no, int position) {
+        String sql = "select map.messageID is null as isnull, m.messageid "
+                + "from messagetbl m, msgDemoMap map where map.demographic_no = :demographicNo "
+                + "and m.messageid = map.messageID order by "
+                + getOrderBy(demographicInboxOrder(orderby)) + " limit :position, 1";
+        List<Object[]> found = SpringUtils.getBean(FormsDao.class).runParameterizedNativeQuery(sql,
+                Map.<String, Object>of("demographicNo", demographic_no, "position", position));
+        return found.isEmpty() ? null : ((Number) found.get(0)[1]).intValue();
     }
 
     /**

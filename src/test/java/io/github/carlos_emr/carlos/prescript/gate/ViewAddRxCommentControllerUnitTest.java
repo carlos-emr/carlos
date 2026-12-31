@@ -10,6 +10,7 @@ import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.PrescriptionDao;
 import io.github.carlos_emr.carlos.commn.model.Prescription;
+import io.github.carlos_emr.carlos.managers.RxSourceVersionValidator;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -30,9 +31,9 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
@@ -45,11 +46,13 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     private static final int SCRIPT_NO = 123;
     private static final int DEMOGRAPHIC_NO = 42;
     private static final String PROVIDER_NO = "999998";
+    private static final String DIGEST = RxSourceVersionValidator.commentDigest("FAKE notes before");
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private SecurityInfoManager securityInfoManager;
     private PrescriptionDao prescriptionDao;
+    private RxSourceVersionValidator validator;
     private LoggedInInfo loggedInInfo;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
 
@@ -58,12 +61,14 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         request = new MockHttpServletRequest("POST", "/rx/ViewAddRxComment");
         request.addParameter("scriptNo", String.valueOf(SCRIPT_NO));
         request.addParameter("comment", "Take with food");
+        request.addParameter("originalCommentHash", DIGEST);
         response = new MockHttpServletResponse();
         securityInfoManager = mock(SecurityInfoManager.class);
         prescriptionDao = mock(PrescriptionDao.class);
         loggedInInfo = mock(LoggedInInfo.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(PrescriptionDao.class, prescriptionDao);
+        validator = createAndRegisterMock(RxSourceVersionValidator.class);
 
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn(PROVIDER_NO);
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
@@ -169,7 +174,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NOT_FOUND);
-        verify(prescriptionDao, never()).updatePrescriptionsByScriptNo(any(Integer.class), any());
+        verifyNoInteractions(validator);
     }
 
     @Test
@@ -182,7 +187,7 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
-        verify(prescriptionDao, never()).updatePrescriptionsByScriptNo(any(Integer.class), any());
+        verifyNoInteractions(validator);
     }
 
     @Test
@@ -196,35 +201,55 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_rx)");
 
-        verify(prescriptionDao, never()).updatePrescriptionsByScriptNo(any(Integer.class), any());
+        verifyNoInteractions(validator);
     }
 
-    @Test
-    @DisplayName("should update exactly the caller's prescription and return no content")
-    void shouldUpdateOwnedPrescription_whenAuthorized() throws Exception {
+    private void allowOwnPrescription() {
         when(prescriptionDao.find(SCRIPT_NO)).thenReturn(prescription(PROVIDER_NO));
         when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
                 eq(SecurityInfoManager.WRITE), eq(String.valueOf(DEMOGRAPHIC_NO)))).thenReturn(true);
-        when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food")).thenReturn(1);
+    }
+
+    @Test
+    @DisplayName("should update exactly the caller's prescription and return the new version")
+    void shouldUpdateOwnedPrescription_whenAuthorized() throws Exception {
+        allowOwnPrescription();
+        when(validator.updateCommentDigest(PROVIDER_NO, DEMOGRAPHIC_NO, SCRIPT_NO, null, DIGEST, "Take with food")).thenReturn(4L);
 
         assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
-        verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food");
+        assertThat(response.getHeader("X-Carlos-Rx-Comment")).isEqualTo("written");
+        assertThat(response.getHeader("X-Carlos-Rx-Comment-Version")).isEqualTo("4");
+        assertThat(response.getHeader("X-Carlos-Rx-Comment-Hash"))
+                .isEqualTo(RxSourceVersionValidator.commentDigest("Take with food"));
     }
 
     @Test
-    @DisplayName("should return conflict when the authorized prescription disappears before update")
-    void shouldReturnConflict_whenAuthorizedUpdateAffectsNoRows() throws Exception {
-        when(prescriptionDao.find(SCRIPT_NO)).thenReturn(prescription(PROVIDER_NO));
-        when(securityInfoManager.hasPrivilege(eq(loggedInInfo), eq("_rx"),
-                eq(SecurityInfoManager.WRITE), eq(String.valueOf(DEMOGRAPHIC_NO)))).thenReturn(true);
-        when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food")).thenReturn(0);
+    @DisplayName("should refuse notes that do not say what the user has read")
+    void shouldStoreNothing_withoutTheOriginalNotes() throws Exception {
+        allowOwnPrescription();
+        request.removeParameter("originalCommentHash");
+
+        assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verify(prescriptionDao).find(SCRIPT_NO);
+        verifyNoMoreInteractions(prescriptionDao);
+        verifyNoInteractions(validator);
+    }
+
+    @Test
+    @DisplayName("should return conflict when somebody else has changed the notes")
+    void shouldReturnConflict_whenTheNotesWereChanged() throws Exception {
+        allowOwnPrescription();
+        when(validator.updateCommentDigest(PROVIDER_NO, DEMOGRAPHIC_NO, SCRIPT_NO, null, DIGEST, "Take with food"))
+                .thenThrow(new RxSourceVersionValidator.Conflict());
 
         assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
 
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
-        verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food");
+        assertThat(response.getHeader("X-Carlos-Rx-Comment")).isNull();
     }
 
     private static Prescription prescription(String providerNo) {
@@ -239,13 +264,10 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
     @DisplayName("should preserve literal clinical note text including explicit clearing")
     void shouldPreserveLiteralComment_whenAuthorized(String comment) throws Exception {
         request.setParameter("comment", comment);
-        when(prescriptionDao.find(SCRIPT_NO)).thenReturn(prescription(PROVIDER_NO));
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE,
-                String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
-        when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, comment)).thenReturn(1);
+        allowOwnPrescription();
         assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_NO_CONTENT);
-        verify(prescriptionDao).updatePrescriptionsByScriptNo(SCRIPT_NO, comment);
+        verify(validator).updateCommentDigest(PROVIDER_NO, DEMOGRAPHIC_NO, SCRIPT_NO, null, DIGEST, comment);
     }
 
     @Test
@@ -255,21 +277,5 @@ class ViewAddRxCommentControllerUnitTest extends CarlosUnitTestBase {
         assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
         verifyNoInteractions(prescriptionDao);
-    }
-
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(booleans = {false, true})
-    @DisplayName("should accept a zero-change retry only when the database still contains the exact comment")
-    void shouldCheckCurrentComments_whenDriverReportsZeroChangedRows(boolean exact) throws Exception {
-        Prescription stale = prescription(PROVIDER_NO);
-        stale.setComments("Take with food");
-        when(prescriptionDao.find(SCRIPT_NO)).thenReturn(stale);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_rx", SecurityInfoManager.WRITE,
-                String.valueOf(DEMOGRAPHIC_NO))).thenReturn(true);
-        when(prescriptionDao.updatePrescriptionsByScriptNo(SCRIPT_NO, "Take with food")).thenReturn(0);
-        when(prescriptionDao.hasExactComments(SCRIPT_NO, "Take with food")).thenReturn(exact);
-        assertThat(newController(ViewAddRxCommentController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-        assertThat(response.getStatus()).isEqualTo(exact ? 204 : 409);
-        verify(prescriptionDao).hasExactComments(SCRIPT_NO, "Take with food");
     }
 }

@@ -52,7 +52,7 @@ class RxUpdateFormJspRegressionUnitTest {
     void shouldPostToRealAddress_forCsrfTokenInjection() throws IOException {
         String jsp = Files.readString(UPDATE_FORM_JSP, StandardCharsets.UTF_8);
 
-        assertThat(jsp).contains("<form action=\"<%= request.getContextPath() %>/rx/ViewUpdateForm\" method=\"post\">")
+        assertThat(jsp).contains("<form action=\"<%= request.getContextPath() %>/rx/updateDrugForm\" method=\"post\">")
                 .doesNotContain("<form action=\"\" method=\"post\">");
     }
 
@@ -63,11 +63,10 @@ class RxUpdateFormJspRegressionUnitTest {
 
         // The form posts to a concrete URL without a query string, so the drug id travels as a
         // hidden input; without it the POST had no id and the update failed (#3908). The gate
-        // (ViewUpdateFormController) loads the drug, authorises it against its own patient and
+        // (DrugRecordController) loads the drug, authorises it against its own patient and
         // changes it, so the page never reads the drug by a request id itself.
         assertThat(jsp)
                 .contains("<input type=\"hidden\" name=\"id\" value=\"<carlos:encode value='<%= id %>' context=\"htmlAttribute\"/>\"/>")
-                .contains("<input type=\"hidden\" name=\"action\" value=\"update\"/>")
                 .doesNotContain("drugDao").doesNotContain("DrugDao").doesNotContain("request.getParameter(\"id\")")
                 .contains("request.getAttribute(\"drugId\")").contains("request.getAttribute(\"drugForm\")");
     }

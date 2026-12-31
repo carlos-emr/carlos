@@ -38,6 +38,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 
@@ -148,6 +149,29 @@ public class DrugDaoImpl extends AbstractDaoImpl<Drug> implements DrugDao {
                 .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
         if (changed == 1) entityManager.refresh(entityManager.getReference(Drug.class, drugId));
         return changed;
+    }
+
+    @Override
+    public Drug findForUpdate(int drugId) {
+        return entityManager.find(Drug.class, drugId, LockModeType.PESSIMISTIC_WRITE);
+    }
+
+    @Override
+    public int setHideFromCpp(int drugId, int demographicNo, boolean hide) {
+        // A bulk update bypasses @PreUpdate, so preserve the sync timestamp explicitly.
+        return entityManager.createQuery("update Drug d set d.hideFromCpp = :hide, d.lastUpdateDate = :updated"
+                + " where d.id = :id and d.demographicId = :patient")
+                .setParameter("hide", hide).setParameter("updated", new Date())
+                .setParameter("id", drugId).setParameter("patient", demographicNo).executeUpdate();
+    }
+
+    @Override
+    public int movePosition(int drugId, int demographicNo, int from, int to) {
+        return entityManager.createQuery("update Drug d set d.position = :to, d.lastUpdateDate = :updated"
+                + " where d.id = :id and d.demographicId = :patient and d.position = :from")
+                .setParameter("to", to).setParameter("updated", new Date())
+                .setParameter("id", drugId).setParameter("patient", demographicNo).setParameter("from", from)
+                .executeUpdate();
     }
 
     @Override

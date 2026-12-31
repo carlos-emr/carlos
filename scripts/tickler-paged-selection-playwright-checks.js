@@ -51,9 +51,9 @@ async function workflow(s){
     let response;
     await withTicklerConfirmations(list,all?1:0,async()=>{
       [response]=await Promise.all([
-        list.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/tickler/DbTicklerMain')&&r.request().method()==='POST'),
+        list.waitForResponse(r=>new URL(r.url()).pathname.endsWith(`/tickler/${action}Ticklers`)&&r.request().method()==='POST'),
         list.waitForNavigation({waitUntil:'domcontentloaded'}),
-        list.locator(`input[type="button"][onclick*="submit_form.value='${action}'"]`).click(),
+        list.locator(`input[type="button"][onclick*="action='${action}Ticklers'"]`).click(),
       ]);
     });
     h.assert(response.status()<400,`Paged action answered HTTP ${response.status()}`);

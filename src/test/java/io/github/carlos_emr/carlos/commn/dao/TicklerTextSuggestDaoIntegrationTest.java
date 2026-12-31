@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
 import io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -53,6 +55,9 @@ public class TicklerTextSuggestDaoIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private TicklerTextSuggestDao ticklerTextSuggestDao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private TicklerTextSuggest createSuggest(boolean active, String text) throws Exception {
         TicklerTextSuggest entity = new TicklerTextSuggest();
@@ -125,5 +130,27 @@ public class TicklerTextSuggestDaoIntegrationTest extends CarlosTestBase {
             List<TicklerTextSuggest> result = ticklerTextSuggestDao.getInactiveTicklerTextSuggests();
             assertThat(result).isEmpty();
         }
+    }
+
+    @Test
+    @Tag("update")
+    @DisplayName("should change only whether a stored text is offered, and say whether there is one")
+    void shouldChangeOnlyWhetherATextIsOffered_forStoredTexts() throws Exception {
+        TicklerTextSuggest stored = createSuggest(true, "FAKE suggestion");
+        TicklerTextSuggest other = createSuggest(true, "FAKE other suggestion");
+        hibernateTemplate.flush();
+
+        assertThat(ticklerTextSuggestDao.setActive(stored.getId(), false)).isTrue();
+        assertThat(ticklerTextSuggestDao.setActive(Integer.MAX_VALUE, false)).isFalse();
+
+        hibernateTemplate.clear();
+        entityManager.clear();
+        assertThat(ticklerTextSuggestDao.getInactiveTicklerTextSuggests()).singleElement().satisfies(text -> {
+            assertThat(text.getId()).isEqualTo(stored.getId());
+            assertThat(text.getSuggestedText()).isEqualTo("FAKE suggestion");
+            assertThat(text.getCreator()).isEqualTo(stored.getCreator());
+        });
+        assertThat(ticklerTextSuggestDao.getActiveTicklerTextSuggests()).extracting(TicklerTextSuggest::getId)
+                .containsExactly(other.getId());
     }
 }

@@ -5,6 +5,7 @@
 <%@ page import="io.github.carlos_emr.carlos.prescript.data.AllergyAtcClass" %>
 <%@ page import="io.github.carlos_emr.carlos.commn.model.Allergy" %>
 <%@ page import="jakarta.servlet.http.HttpServletResponse" %>
+<%@ page import="java.util.Objects" %>
 <%@ page import="java.util.UUID" %><%--
     SPDX-License-Identifier: GPL-3.0-or-later
     Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
@@ -97,9 +98,9 @@
                 return;
             }
             String name = (String) request.getAttribute("name");
-            String type = (String) request.getAttribute("type");
+            int type = (Integer) request.getAttribute("type");
             String drugrefId = (String) request.getAttribute("drugrefId");
-            String allergyToArchive = (String) request.getAttribute("allergyToArchive");
+            Integer allergyToArchive = (Integer) request.getAttribute("allergyToArchive");
             // The ATC class an ATC class allergen is filed under (#4576): from the class shortcut
             // that opened this form, or, for an amendment, from the allergy being corrected.
             String atc = (String) request.getAttribute("atc");
@@ -112,10 +113,10 @@
             String onsetOfReaction = "";
             Boolean nonDrug = null;
 
-            boolean isNKDA = "0".equals(type) && CarlosRxAllergyStatus.isNkdaLabel(name);
-            boolean editing = allergyToArchive != null && !allergyToArchive.isEmpty();
+            boolean isNKDA = type == 0 && CarlosRxAllergyStatus.isNkdaLabel(name);
+            boolean editing = allergyToArchive != null;
             if (editing) {
-                Allergy a = patient.getAllergy(Integer.parseInt(allergyToArchive));
+                Allergy a = (Allergy) request.getAttribute("original");
                 if (a != null) {
                     isNKDA = CarlosRxAllergyStatus.isNkda(a);
                     reaction = a.getReaction() != null ? a.getReaction() : "";
@@ -175,13 +176,13 @@
                                 CarlosRxAllergyStatus localStatus = CarlosRxAllergyStatus.from(java.util.Arrays.stream(allergies)
                                         .filter(entry -> entry.getDemographicNo() == ownerNo).toArray(Allergy[]::new));
                             %>
-                            <form action="<%=request.getContextPath()%>/carlosrx/addAllergy2" method="post"
+                            <form action="<%=request.getContextPath()%>/carlosrx/addAllergy" method="post"
                                                                name="RxAddAllergyForm" id="RxAddAllergyForm" focus="reactionDescription"
                                                                onsubmit="return doSubmit(this)"
-                                                               data-edit-id="<carlos:encode value='<%= allergyToArchive %>' context="htmlAttribute"/>"
+                                                               data-edit-id="<carlos:encode value='<%= Objects.toString(allergyToArchive, null) %>' context="htmlAttribute"/>"
                                                                data-nkda-id="<%= localStatus.nkdaId() %>"
                                                                data-nkda-count="<%= localStatus.nkdaCount() %>"
-                                                               data-nkda-conflict="<%= isNKDA && !allergyStatus.canRecordNkda(editing ? Integer.valueOf(allergyToArchive) : null) %>">
+                                                               data-nkda-conflict="<%= isNKDA && !allergyStatus.canRecordNkda(allergyToArchive) %>">
                             <% for (Allergy linked : reviewEntries) {
                                 if (linked.getDemographicNo() != ownerNo && CarlosRxAllergyStatus.isNkda(linked)) { %>
                                 <p class="caution"><fmt:message key="carlosrx.linkedNkda"/>
@@ -196,7 +197,7 @@
                                    value="<carlos:encode value='<%= UUID.randomUUID().toString() %>' context="htmlAttribute"/>"/>
                             <input type="hidden" name="formDemographicNo"
                                    value="<carlos:encode value='<%= String.valueOf(patient.getDemographicNo()) %>' context="htmlAttribute"/>"/>
-                            <%-- The write target: RxAddAllergyController resolves the bean from this and
+                            <%-- The write target: RxAllergyController resolves the bean from this and
                                  requires formDemographicNo to name the same patient (#3875). --%>
                             <input type="hidden" name="demographicNo"
                                    value="<carlos:encode value='<%= String.valueOf(patient.getDemographicNo()) %>' context="htmlAttribute"/>"/>
@@ -243,12 +244,12 @@
                                         <textarea name="reactionDescription" id="reactionDescription" placeholder="Leave blank if the reaction is unknown" cols="40" rows="3"><carlos:encode value='<%= reaction %>' context="html"/></textarea>
                                         <input type="hidden" name="ID" value="<carlos:encode value='<%= drugrefId %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="name" id="name" value="<carlos:encode value='<%= name %>' context="htmlAttribute"/>"/>
-                                        <input type="hidden" name="allergyToArchive" id="allergyToArchive" value="<carlos:encode value='<%= allergyToArchive %>' context="htmlAttribute"/>"/>
+                                        <input type="hidden" name="allergyToArchive" id="allergyToArchive" value="<carlos:encode value='<%= Objects.toString(allergyToArchive, null) %>' context="htmlAttribute"/>"/>
                                         <input type="hidden" name="atc" id="atc" value="<carlos:encode value='<%= atc %>' context="htmlAttribute"/>"/>
                                     </td>
                                 </tr>
 
-                                <input type="hidden" name="type" id="type" value="<carlos:encode value='<%= type %>' context="htmlAttribute"/>"/>
+                                <input type="hidden" name="type" id="type" value="<carlos:encode value='<%= String.valueOf(type) %>' context="htmlAttribute"/>"/>
 
                                 <tr>
                                     <td>
@@ -333,7 +334,7 @@
                                 <tr>
                                     <td><label for="nonDrug" class="label">Non Drug Indicator:</label>
                                         <select name="nonDrug" id="nonDrug">
-                                            <% if (editing && nonDrug == null && ("0".equals(type) || "8".equals(type))) { %>
+                                            <% if (editing && nonDrug == null && (type == 0 || type == 8)) { %>
                                             <option value="unchanged">Keep unknown</option>
                                             <% } else { %>
                                             <option value="">Select Below</option>

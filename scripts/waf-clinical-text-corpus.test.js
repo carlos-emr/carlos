@@ -378,7 +378,7 @@ test('shouldCountOnlyRulesThatNameTheArgument_whenFamiliesAreLookedFor', () => {
   const conf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'waf-families-')), 'before.conf');
   fs.writeFileSync(conf, [
     '# 9000: drugName_ instructions_ rxComment_ are only mentioned in this comment',
-    'SecRule REQUEST_URI "@rx ^/carlos/rx/WriteScript(?:[;?]|$)" \\',
+    'SecRule REQUEST_URI "@rx ^/carlos/rx/writeScriptSaveAllDrugs(?:[;?]|$)" \\',
     '    "id:9001,phase:1,pass,nolog,chain"',
     '    SecRule REQUEST_METHOD "@streq POST" \\',
     '        "t:none,\\',
@@ -397,13 +397,13 @@ test('shouldCountOnlyRulesThatNameTheArgument_whenFamiliesAreLookedFor', () => {
   ].join('\n'));
   const rules = exemptArguments(conf);
   const none = { rules, exemptions: [] };
-  assert.deepEqual([...familiesUnhooked('rx/WriteScript', 'instructions_288452', none)], [], 'a literal prefix is not the box');
-  assert.deepEqual([...familiesUnhooked('rx/WriteScript', 'rxComment_288452', none)], [], 'a comment unhooks nothing');
-  assert.deepEqual([...familiesUnhooked('rx/WriteScript', 'drugName_288452', none)], ['attack-lfi']);
-  assert.deepEqual([...familiesUnhooked('rx/WriteScript', 'customName', none)], ['attack-rfi'], 'an exemption by rule id counts for its family');
-  assert.deepEqual([...familiesUnhooked('rx/writeScript', 'customName', none)], ['attack-rce'], 'route names are case-sensitive');
+  assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', 'instructions_288452', none)], [], 'a literal prefix is not the box');
+  assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', 'rxComment_288452', none)], [], 'a comment unhooks nothing');
+  assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', 'drugName_288452', none)], ['attack-lfi']);
+  assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', 'customName', none)], ['attack-rfi'], 'an exemption by rule id counts for its family');
+  assert.deepEqual([...familiesUnhooked('rx/writeScript', 'customName', none)], ['attack-rce'], 'a name that only begins alike is another route');
   assert.deepEqual([...familiesUnhooked('rx/SingleRule', 'oneRule', none)], ['attack-rfi'], 'an exemption on the head rule itself counts');
-  assert.deepEqual([...familiesUnhooked('rx/WriteScript', 'drugName_1', { rules, exemptions: [{ tag: 'attack-rfi', arg: '/^drugName_[0-9]+$/' }] })].sort(), ['attack-lfi', 'attack-rfi']);
+  assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', 'drugName_1', { rules, exemptions: [{ tag: 'attack-rfi', arg: '/^drugName_[0-9]+$/' }] })].sort(), ['attack-lfi', 'attack-rfi']);
 });
 
 test('shouldUnhookAttackRfiOnLetter_whenTheRichTextLetterIsSaved', () => {
@@ -413,23 +413,23 @@ test('shouldUnhookAttackRfiOnLetter_whenTheRichTextLetterIsSaved', () => {
 
 /**
  * Finding 210's contract: the families the corpus trips on ARGS:customName (931100 attack-rfi and 932110 attack-rce)
- * that must be unhooked on `rx/WriteScript`, the route the page posts the rename to. 1107 covers `rx/writeScript` (a different
- * route: the match is case-sensitive), and unhooking only one family still leaves the other to refuse the name.
+ * that must be unhooked on `rx/writeScriptSaveCustomName`, the route the page posts the rename to. 1107 covers `rx/writeScript`
+ * (another route), and unhooking only one family still leaves the other to refuse the name.
  */
 function missingForCustomName(options) {
-  const families = familiesUnhooked('rx/WriteScript', 'customName', options);
+  const families = familiesUnhooked('rx/writeScriptSaveCustomName', 'customName', options);
   return ['attack-rfi', 'attack-rce'].filter((family) => !families.has(family));
 }
 
 /**
  * Finding 211's contract: for each of the three boxes Save Only posts (`drugName_<n>`, `instructions_<n>`,
  * `rxComment_<n>`, the id changes per card), the families the corpus trips (930100/930110 attack-lfi, 931100 attack-rfi,
- * 932100/932110/932130 attack-rce, 933100 attack-injection-php) that must be unhooked on `rx/WriteScript`.
+ * 932100/932110/932130 attack-rce, 933100 attack-injection-php) that must be unhooked on `rx/writeScriptSaveAllDrugs`.
  */
 function missingForSaveOnlyBoxes(options) {
   const missing = [];
   for (const box of ['drugName_', 'instructions_', 'rxComment_']) {
-    const families = familiesUnhooked('rx/WriteScript', `${box}288452`, options);
+    const families = familiesUnhooked('rx/writeScriptSaveAllDrugs', `${box}288452`, options);
     for (const family of ['attack-lfi', 'attack-rfi', 'attack-rce', 'attack-injection-php']) {
       if (!families.has(family)) missing.push(`ARGS:${box}<n> still inspected for ${family}`);
     }
@@ -446,7 +446,7 @@ test('shouldUnhookTheSaveOnlyBoxes_whenAPrescriptionHoldsProse', () => {
 });
 
 test('shouldKeepOtherArgumentsAndMethodsInspected_forLetterAndCustomName', () => {
-  for (const [route, arg] of [['eform/addEForm', 'Letter'], ['rx/WriteScript', 'customName']]) {
+  for (const [route, arg] of [['eform/addEForm', 'Letter'], ['rx/writeScriptSaveCustomName', 'customName']]) {
     for (const method of ['GET', 'HEAD', 'PUT', 'DELETE']) {
       assert.equal(familiesUnhooked(route, arg, { method }).has('attack-rfi'), false, `${method} ${route}`);
     }
@@ -456,18 +456,30 @@ test('shouldKeepOtherArgumentsAndMethodsInspected_forLetterAndCustomName', () =>
       assert.equal(familiesUnhooked(route, other).has('attack-rfi'), false, `${route} ${other}`);
     }
   }
-  assert.equal(familiesUnhooked('rx/WriteScript', 'customName').has('attack-xss'), false);
+  assert.equal(familiesUnhooked('rx/writeScriptSaveCustomName', 'customName').has('attack-xss'), false);
+  // Each operation of a card or a reason lets the one text through that it reads.
+  const texts = {writeScriptNewCustomDrug: 'name', writeScriptChangeToCustomDrug: 'customDrugName',
+    writeScriptSaveCustomName: 'customName', writeScriptUpdateSpecialInstruction: 'specialInstruction',
+    writeScriptSaveAllDrugs: undefined, addDrugReason: 'comments', archiveDrugReason: 'archiveReason'};
+  for (const workspace of ['rx', 'carlosrx']) {
+    for (const [operation, own] of Object.entries(texts)) {
+      for (const text of Object.values(texts).filter(Boolean)) {
+        const route = `${workspace}/${operation}`;
+        assert.equal(familiesUnhooked(route, text).has('attack-rfi'), text === own, `${route} ${text}`);
+      }
+    }
+  }
 });
 
 test('shouldExcludeOnlyNumericCardNamesAndObservedFamilies_forSaveOnly', () => {
   const expected = ['attack-injection-php', 'attack-lfi', 'attack-rce', 'attack-rfi'];
   for (const field of ['drugName', 'instructions', 'rxComment']) {
     for (const id of ['0', '1', '288452', '2147483647']) {
-      assert.deepEqual([...familiesUnhooked('rx/WriteScript', `${field}_${id}`)].sort(), expected);
+      assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', `${field}_${id}`)].sort(), expected);
     }
     for (const other of [`${field}_`, `${field}_-1`, `${field}_1.5`, `${field}_x`, `${field}_１`,
       `x${field}_1`, `${field}_1extra`, `${field}_1[]`, `${field}_1\n`, `${field.toUpperCase()}_1`]) {
-      assert.deepEqual([...familiesUnhooked('rx/WriteScript', other)], [], other);
+      assert.deepEqual([...familiesUnhooked('rx/writeScriptSaveAllDrugs', other)], [], other);
     }
   }
   // These config-time patterns are intentionally global. A source contract must
@@ -485,7 +497,7 @@ test('shouldKeepGrowthAndLegacyRxCommentNamesInspected_afterRxUsesItsOwnNamespac
   }
   // This is a source contract, not a CRS evaluation. Include the generated
   // form policy so a new literal or regex exemption there cannot hide the gap.
-  for (const route of ['form/formname', 'rx/WriteScript', 'unrelated/Route']) {
+  for (const route of ['form/formname', 'rx/writeScriptSaveAllDrugs', 'unrelated/Route']) {
     for (const method of ['POST', 'GET']) {
       for (const id of ['0', '1', '9', '16', '288452']) {
         assert.deepEqual([...familiesUnhooked(route, `comment_${id}`, { rules, method })], [],
@@ -514,7 +526,7 @@ test('shouldUseTheRxCommentNamespaceOnlyInRxMainSources', () => {
     assert.match(file, /^(?:java\/io\/github\/carlos_emr\/carlos\/prescript\/|webapp\/WEB-INF\/jsp\/rx\/|webapp\/WEB-INF\/jsp\/carlosrx\/prescribe\.jsp$)/,
       `${file}: the global exclusion's Rx namespace must not acquire an unrelated consumer`);
   }
-  assert.ok(consumers.includes('java/io/github/carlos_emr/carlos/prescript/pageUtil/RxWriteScriptController.java'));
+  assert.ok(consumers.includes('java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSubmittedCardsValidator.java'));
   assert.ok(consumers.includes('webapp/WEB-INF/jsp/rx/prescribe.jsp'));
   assert.ok(consumers.includes('webapp/WEB-INF/jsp/carlosrx/prescribe.jsp'));
 });
@@ -627,11 +639,11 @@ test('shouldRestoreTheInitialUriDecode_for930110WithoutResplittingTheDecodedPath
   }
 });
 
-// The two regressions above must not pass on anything short of the fix: a comment, one family, the lower-case
-// route, a literal box name or a single box is not enough, and the full set of rules is. They run against a synthetic
+// The two regressions above must not pass on anything short of the fix: a comment, one family, the route
+// of the retired editor, a literal box name or a single box is not enough, and the full set of rules is. They run against a synthetic
 // conf. Regex ctl targets here test the reader only; libmodsecurity rejects
 // that runtime syntax, so deployed numeric patterns belong AFTER-CRS.
-function confWith(ctls, route = 'rx/WriteScript') {
+function confWith(ctls, route = '(?:rx/writeScriptSaveCustomName|rx/writeScriptSaveAllDrugs)') {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'waf-fix-'));
   const conf = path.join(dir, 'before.conf');
   fs.writeFileSync(conf, [
@@ -646,13 +658,13 @@ function confWith(ctls, route = 'rx/WriteScript') {
   return { rules: exemptArguments(conf), exemptions: [] };
 }
 
-test('shouldNotCallFinding210Fixed_untilBothScoringFamiliesAreUnhookedOnTheUpperCaseRoute', () => {
+test('shouldNotCallFinding210Fixed_untilBothScoringFamiliesAreUnhookedOnTheRouteOfTheRename', () => {
   const rfi = 'ctl:ruleRemoveTargetByTag=attack-rfi;ARGS:customName';
   const rce = 'ctl:ruleRemoveTargetByTag=attack-rce;ARGS:customName';
   assert.deepEqual(missingForCustomName({ rules: new Map(), exemptions: [] }), ['attack-rfi', 'attack-rce'], 'nothing unhooked');
   assert.deepEqual(missingForCustomName(confWith([rfi])), ['attack-rce'], 'attack-rfi alone leaves 932110');
   assert.deepEqual(missingForCustomName(confWith([rce])), ['attack-rfi'], 'attack-rce alone leaves 931100');
-  assert.deepEqual(missingForCustomName(confWith([rfi, rce], 'rx/writeScript')), ['attack-rfi', 'attack-rce'], 'the lower-case route is the other route');
+  assert.deepEqual(missingForCustomName(confWith([rfi, rce], 'rx/writeScript')), ['attack-rfi', 'attack-rce'], 'the route of the retired editor is another one');
   assert.deepEqual(missingForCustomName(confWith([rfi, rce.replace('customName', 'name')])), ['attack-rce'], 'another argument is not customName');
   assert.deepEqual(missingForCustomName(confWith([rfi, rce])), [], 'both families, on the route the page posts to');
   assert.deepEqual(missingForCustomName(confWith(['ctl:ruleRemoveTargetById=931100;ARGS:customName', 'ctl:ruleRemoveTargetById=932110;ARGS:customName'])), [],
@@ -667,7 +679,7 @@ test('shouldNotCallFinding211Fixed_untilEveryBoxIsUnhookedForEveryScoringFamily'
   assert.equal(missingForSaveOnlyBoxes(confWith(all('instructions_'))).length, 12, 'a literal prefix is not the box, whose name carries the card id');
   assert.equal(missingForSaveOnlyBoxes(confWith(all(pattern('instructions')))).length, 8, 'one box of three');
   assert.equal(missingForSaveOnlyBoxes(confWith(['drugName', 'instructions', 'rxComment'].flatMap((box) => all(pattern(box)).slice(0, 3)))).length, 3, 'three families of four');
-  assert.equal(missingForSaveOnlyBoxes(confWith(['drugName', 'instructions', 'rxComment'].flatMap((box) => all(pattern(box))), 'rx/writeScript')).length, 12, 'the lower-case route is the other route');
+  assert.equal(missingForSaveOnlyBoxes(confWith(['drugName', 'instructions', 'rxComment'].flatMap((box) => all(pattern(box))), 'rx/writeScript')).length, 12, 'the route of the retired editor is another one');
   assert.deepEqual(missingForSaveOnlyBoxes(confWith(['drugName', 'instructions', 'rxComment'].flatMap((box) => all(pattern(box))))), []);
   assert.deepEqual(missingForSaveOnlyBoxes(confWith(all('/^(?:drugName|instructions|rxComment)_[0-9]+$/'))), [], 'one pattern for the three boxes');
   assert.deepEqual(missingForSaveOnlyBoxes({ rules: new Map(), exemptions: families.map((tag) => ({ tag, arg: '/^(?:drugName|instructions|rxComment)_[0-9]+$/' })) }), [],

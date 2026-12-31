@@ -39,7 +39,7 @@ async function workflow(s){
     h.assert(JSON.stringify(options)===JSON.stringify(all?[]:[ids[1]]),'Returned Rx shows stale preferred pharmacies');
     const key=await stageCustomDrug(rx,marker+' pharmacy');
     await rx.locator(`#instructions_${key}`).fill('1 tab PO OD x 30 days');
-    await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/UpdateScript')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
+    await Promise.all([rx.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/rx/writeScriptParseInstructions')),rx.locator(`label[for="jsonDxSearch_${key}"]`).click()]);
     await rx.locator('#saveButton').click();const script=await viewScriptFrame(rx);
     h.assert(new URL(script.url()).searchParams.get('pharmacyId')===(all?null:ids[1]),'Preview names a removed pharmacy');
     h.assert(sql.value(`SELECT COALESCE(pharmacyId,0) FROM drugs WHERE demographic_no=${patient}`)===(all?'0':ids[1]),'Saved medication names a removed pharmacy');

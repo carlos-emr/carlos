@@ -631,7 +631,7 @@ test('starting over from the saved preview reopens the patient without clearing 
     state.canLeavePreview = () => true;
     state.startNewPrescription();
     assert.equal(state.reopened, true);
-    assert.doesNotMatch(view, /parameterValue=clearStash|\/carlosrx\/clearPending/);
+    assert.doesNotMatch(view, /\/carlosrx\/clearStash|\/carlosrx\/clearPending/);
 });
 
 test('preview requests read the workspace token independently of the embedded print form', () => {

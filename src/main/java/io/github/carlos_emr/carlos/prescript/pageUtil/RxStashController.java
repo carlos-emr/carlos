@@ -31,213 +31,216 @@
 package io.github.carlos_emr.carlos.prescript.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxFilter;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescription;
 import io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess;
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
-import java.io.IOException;
+import org.apache.logging.log4j.Logger;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-
-import org.springframework.web.bind.annotation.ModelAttribute;
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
 
 /**
- * Moves the stash cursor and removes staged prescription cards from the Rx session.
+ * The cards of the prescribing page: prescriptions of one patient that are staged and not saved yet. A drug, a custom
+ * drug or a note becomes a new card, a card is taken off the page, and all of them are cleared.
  *
- * <p>{@code parameterValue=deletePrescribe} and the legacy {@code action=delete} form both remove
- * a staged card, so they are POST-only (CSRFGuard only checks non-GET methods and the route name
- * {@code rx/rxStashDelete} does not match {@code HttpMethodGuardFilter}'s mutator vocabulary).
- * {@code setStashIndex} and the {@code action=edit} cursor move stay verb-open.</p>
+ * <p>Every change works on the page of the patient that the request names ({@code demographicNo}), never on the one
+ * that was opened last (#3875), and asks for {@code _rx} write for that patient.</p>
  *
  * @since 2004-02-05
  */
-@PageController
-@RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
-public final class RxStashController extends PageSupport {
+@Controller
+public class RxStashController {
 
-    private static final String METHOD_DELETE_PRESCRIBE = "deletePrescribe";
-    private static final String ACTION_DELETE = "delete";
+    private static final Logger logger = MiscUtils.getLogger();
 
     private final SecurityInfoManager securityInfoManager;
+    private final RxCardComposer cards;
 
-    public RxStashController(SecurityInfoManager securityInfoManager) {
+    RxStashController(SecurityInfoManager securityInfoManager, RxCardComposer cards) {
         this.securityInfoManager = securityInfoManager;
+        this.cards = cards;
     }
 
-    @GetOrPostMapping({"/carlosrx/stash", "/carlosrx/rxStashDelete"})
-    @Outcome(view = "/WEB-INF/jsp/carlosrx/SearchDrug.jsp")
-    public String stash(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxStashForm form) throws IOException, ServletException {
-        return execute(request, response, form);
+    /** Fills a card; nothing if the chosen row of the drug database is no product. */
+    @FunctionalInterface
+    private interface NewCard {
+        Optional<Prescription> compose(RxSessionBean bean) throws Exception;
     }
 
-    @GetOrPostMapping({"/rx/stash", "/rx/rxStashDelete"})
-    @Outcome(view = "/WEB-INF/jsp/rx/SearchDrug3.jsp")
-    public String rxStash(HttpServletRequest request, HttpServletResponse response, @ModelAttribute RxStashForm form)
-            throws IOException, ServletException {
-        return execute(request, response, form);
+    /** A drug of the drug database becomes a card. */
+    @PostMapping("/rx/writeScriptNewDrug")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addDrug(@RequestParam(required = false) String randomId, @RequestParam(required = false) String drugId,
+            @RequestParam(required = false) String text, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        return stageDrug(randomId, drugId, text, user, request, response) ? "rx/prescribe" : null;
     }
 
-    /**
-     * Legacy stash dispatch. {@code action=edit} moves the cursor (read, falls back to the active patient);
-     * {@code action=delete} removes a staged card and is POST-only, for the explicitly named patient with
-     * {@code _rx} write for that patient.
-     *
-     * @return the staging view, {@code NONE} after an error response, or {@code null} after a redirect
-     * @throws SecurityException when the caller may not write Rx for the patient
-     */
-    public String execute(HttpServletRequest request, HttpServletResponse response, RxStashForm form)
-            throws IOException, ServletException {
-        String method = request.getParameter("parameterValue");
-        if (removesStashItem(request, form, method) && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
-        }
-
-        if ("setStashIndex".equals(method)) {
-            return setStashIndex(request, response);
-        } else if (METHOD_DELETE_PRESCRIBE.equals(method)) {
-            return deletePrescribe(request, response);
-        }
-
-        // action=delete removes a staged card, so it needs the explicitly named patient's bean; the
-        // action=edit cursor move is a read and may use the active-patient fallback (#3875).
-        RxSessionBean bean = ACTION_DELETE.equals(form.getAction())
-                ? RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w")
-                : RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
-        if (bean == null) {
-            response.sendRedirect("error.html");
-            return null;
-        }
-
-        synchronized (bean) {
-            return applyLegacyAction(request, response, form, bean);
-        }
+    /** The same for the pages of CARLOS Rx. */
+    @PostMapping("/carlosrx/writeScriptNewDrug")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addDrugInCarlosRx(@RequestParam(required = false) String randomId,
+            @RequestParam(required = false) String drugId, @RequestParam(required = false) String text,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return stageDrug(randomId, drugId, text, user, request, response) ? "carlosrx/prescribe" : null;
     }
 
-    /**
-     * Whether this request removes a staged card. The legacy action=delete branch runs for ANY
-     * parameterValue other than the two named dispatches (null, blank or unrelated), so the gate
-     * matches the dispatch in {@link #execute} rather than only {@code method == null}; otherwise a
-     * GET with {@code parameterValue=} could remove a card. Both the raw parameter and the
-     * form are checked since execute() acts on the latter.
-     */
-    private boolean removesStashItem(HttpServletRequest request, RxStashForm form, String method) {
-        boolean legacyDelete = !"setStashIndex".equals(method) && !METHOD_DELETE_PRESCRIBE.equals(method)
-                && (ACTION_DELETE.equals(request.getParameter("action")) || ACTION_DELETE.equals(form.getAction()));
-        return METHOD_DELETE_PRESCRIBE.equals(method) || legacyDelete;
+    private boolean stageDrug(String randomId, String drugId, String text, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return stage(request, response, user,
+                bean -> cards.composeDrug(bean, randomId, drugId, text, cards.defaultQuantity(user)));
     }
 
-    /** Resolves the rendered card by identity, never its position in another window's current stash. */
-    private String applyLegacyAction(HttpServletRequest request, HttpServletResponse response,
-            RxStashForm form, RxSessionBean bean) throws IOException {
-        if (!"edit".equals(form.getAction()) && !ACTION_DELETE.equals(form.getAction())) return SUCCESS;
-        String[] keys = request.getParameterValues("randomId");
-        String[] revisions = request.getParameterValues("draftRevision");
-        RxPrescriptionData.Prescription card = null;
-        if (keys != null && keys.length == 1 && keys[0] != null && keys[0].matches("[0-9]{1,9}")) {
-            card = bean.getStashItem2(Integer.parseInt(keys[0]));
-        }
-        if (card == null || revisions == null || revisions.length != 1
-                || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0])) {
-            return staleStash(response);
-        }
-        int index = bean.getIndexFromRx((int) card.getRandomId());
-        if ("edit".equals(form.getAction())) {
-            request.setAttribute("BoxNoFillFirstLoad", "true");
-            bean.setStashIndex(index);
-        } else {
-            int sourceDrugId = card.getDrugReferenceId();
-            bean.removeStashItem(index);
-            if (sourceDrugId > 0 && !stagesSource(bean, sourceDrugId)) {
-                bean.getReRxDrugIdList().remove(String.valueOf(sourceDrugId));
-            }
-        }
-        return SUCCESS;
+    /** A drug that the prescriber names becomes a card. */
+    @PostMapping("/rx/writeScriptNewCustomDrug")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addCustomDrug(@RequestParam(required = false) String randomId,
+            @RequestParam(required = false) String name, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        return stageCustomDrug(randomId, name, user, request, response) ? "rx/prescribe" : null;
     }
 
-    public String setStashIndex(HttpServletRequest request, HttpServletResponse response) {
+    /** The same for the pages of CARLOS Rx. */
+    @PostMapping("/carlosrx/writeScriptNewCustomDrug")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addCustomDrugInCarlosRx(@RequestParam(required = false) String randomId,
+            @RequestParam(required = false) String name, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        return stageCustomDrug(randomId, name, user, request, response) ? "carlosrx/prescribe" : null;
+    }
 
+    private boolean stageCustomDrug(String randomId, String name, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        return stage(request, response, user,
+                bean -> Optional.of(cards.composeCustomDrug(bean, randomId, name, cards.defaultQuantity(user))));
+    }
 
-        String wp = null;
-        try {
-            wp = request.getParameter("randomId");
+    /** A note in free text becomes a card. */
+    @PostMapping("/rx/writeScriptNewCustomNote")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addNote(@RequestParam(required = false) String randomId, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return stageNote(randomId, user, request, response) ? "rx/prescribe" : null;
+    }
 
-            int randomId;
+    /** The same for the pages of CARLOS Rx. */
+    @PostMapping("/carlosrx/writeScriptNewCustomNote")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String addNoteInCarlosRx(@RequestParam(required = false) String randomId, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return stageNote(randomId, user, request, response) ? "carlosrx/prescribe" : null;
+    }
 
-
-            if (wp != null && !wp.equals("null")) {
-
-                randomId = Integer.parseInt(wp);
-
-            } else {
-
-                randomId = -1;
-            }
-
-
-            // Setup variables
-            RxSessionBean bean = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
-
-            if (bean == null) {
-                response.sendRedirect("error.html");
-                return null;
-            }
-
-
-            //find the stashIndex corresponding to the random number
-            synchronized (bean) {
-                int stashId = bean.getIndexFromRx(randomId);
-                if (stashId >= 0 && stashId < bean.getStashSize()) {
-                    bean.setStashIndex(stashId);
-                }
-            }
-
-
-        } catch (SecurityException e) {
-            // A refused patient is a 403, not a logged-and-ignored error (#3908).
-            throw e;
-        } catch (Exception e) {
-            MiscUtils.getLogger().error("Error", e);
-        }
-
-        return SUCCESS;
+    private boolean stageNote(String randomId, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        return stage(request, response, user, bean -> Optional.of(cards.composeNote(bean, randomId)));
     }
 
     /**
-     * Changes the staged Rx state of the patient the request names ({@code demographicNo}); never the
-     * most recently opened patient. Needs {@code _rx} write, and the same privilege for that patient plus record access
-     * ({@link io.github.carlos_emr.carlos.prescript.gate.RxRequestedPatientAccess#resolveForWrite}).
+     * Puts a new card on the page of the patient, or says there why it could not be done.
      *
-     * POST-only: removes exactly one staged card by its stash key ({@code randomId}) and rendered
-     * {@code draftRevision} and, for a
-     * re-prescribed card, drops its source from the ReRx list unless another staged card still uses it.
-     * A malformed key is a 400; a missing, ambiguous or stale card identity is a 409.
-     *
-     * @return {@code NONE}; a missing patient workspace receives HTTP 409
-     * @throws SecurityException when the caller may not write Rx for the patient
+     * @return {@code false} if the patient has no open page and the request was refused
      */
-    public String deletePrescribe(HttpServletRequest request, HttpServletResponse response)
+    @SuppressWarnings("java:S2445") // The workspace of the patient is the lock of all its windows.
+    private boolean stage(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, NewCard card)
             throws IOException {
-        MiscUtils.getLogger().debug("===========start in deletePrescribe ===========");
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+        if (bean == null) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return false;
+        }
+        synchronized (bean) {
+            try {
+                Optional<Prescription> composed = card.compose(bean);
+                if (composed.isEmpty()) {
+                    request.setAttribute(RxStagedCards.STAGE_ERROR_KEY_ATTRIBUTE, RxStagedCards.STAGE_NOT_PRESCRIBABLE_KEY);
+                } else {
+                    // Last, so that a failure above leaves no card in the draft that the page does not show.
+                    RxStagedCards.setRenderedCards(request, bean,
+                            RxStagedCards.stageNewCard(request, user, bean, composed.get()));
+                }
+            } catch (Exception failure) {
+                logger.error("New prescription card failed ({})", LogSafe.exceptionTrace(failure));
+                // An empty pane would look as if nothing had happened: prescribe.jsp shows this notice in it.
+                request.setAttribute(RxStagedCards.STAGE_ERROR_KEY_ATTRIBUTE, RxStagedCards.STAGE_LOAD_FAILED_KEY);
+            }
+        }
+        return true;
+    }
 
+    /** Draws the cards of the patient again, and nothing if there are none. */
+    @GetOrPostMapping("/rx/writeScriptShowStash")
+    @RequiresPrivilege("_rx")
+    public String showCards(HttpServletRequest request, HttpServletResponse response) {
+        return hasCards(request) ? "rx/prescribe" : null;
+    }
 
-        // Changes staged Rx state: only the explicitly named patient's bean, never the fallback (#3875).
+    /** The same for the pages of CARLOS Rx. */
+    @GetOrPostMapping("/carlosrx/writeScriptShowStash")
+    @RequiresPrivilege("_rx")
+    public String showCardsInCarlosRx(HttpServletRequest request, HttpServletResponse response) {
+        return hasCards(request) ? "carlosrx/prescribe" : null;
+    }
+
+    private boolean hasCards(HttpServletRequest request) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForRead(securityInfoManager, request, "_rx", "r");
+        if (bean == null) {
+            return false;
+        }
+        synchronized (bean) {
+            List<Prescription> staged = List.of(bean.getStash());
+            if (staged.isEmpty()) {
+                return false;
+            }
+            RxStagedCards.setRenderedCards(request, bean, staged);
+        }
+        return true;
+    }
+
+    /** Takes one card off the page. */
+    @PostMapping("/rx/deleteStashCard")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String deleteCard(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return removeCard(request, response) ? "rx/SearchDrug3" : null;
+    }
+
+    /** The same for the pages of CARLOS Rx. */
+    @PostMapping("/carlosrx/deleteStashCard")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String deleteCardInCarlosRx(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        return removeCard(request, response) ? "carlosrx/SearchDrug" : null;
+    }
+
+    /**
+     * Removes exactly one staged card by its key ({@code randomId}) and the {@code draftRevision} it was drawn with.
+     * The source of a card that prescribes a drug again leaves the list of renewals with it, unless another card
+     * still uses that source.
+     *
+     * @return {@code false} after a refusal: 409 without an open page of the patient or for a missing, ambiguous or
+     *         changed card, 400 for a key that is not a number
+     */
+    @SuppressWarnings("java:S2445") // The workspace of the patient is the lock of all its windows.
+    private boolean removeCard(HttpServletRequest request, HttpServletResponse response) throws IOException {
         RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
 
         if (bean == null) {
             response.sendError(HttpServletResponse.SC_CONFLICT);
-            return NONE;
+            return false;
         }
 
         // randomId is the card's stash key (the <rand> in set_<rand>), never a drug id.
@@ -246,7 +249,7 @@ public final class RxStashController extends PageSupport {
             randomId = Integer.parseInt(request.getParameter("randomId"));
         } catch (NumberFormatException _) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+            return false;
         }
         String[] keys = request.getParameterValues("randomId");
         String[] revisions = request.getParameterValues("draftRevision");
@@ -255,23 +258,24 @@ public final class RxStashController extends PageSupport {
         // index onto a different medication. Keep ReRx cleanup in the same critical section.
         synchronized (bean) {
             int stashId = bean.getIndexFromRx(randomId);
-            RxPrescriptionData.Prescription card = stashId < 0 ? null : bean.getStashItem(stashId);
+            Prescription card = stashId < 0 ? null : bean.getStashItem(stashId);
             // A delayed duplicate close must never remove a newer draft that reused the numeric key.
             if (keys == null || keys.length != 1 || card == null || revisions == null || revisions.length != 1
                     || card.getDraftRevision() == null || !card.getDraftRevision().equals(revisions[0])) {
-                return staleStash(response);
+                RxSaveRefusals.refuseStaleStash(response);
+                return false;
             }
             // A clinical edit in another workspace window advances the sequence without
             // replacing the draft. Do not let the older window discard the edited card.
             if (CarlosRxFilter.isWorkspace(request)
                     && !Integer.toString(card.getCalculationSequence()).equals(request.getParameter("calculationAck"))) {
-                return staleStash(response);
+                RxSaveRefusals.refuseStaleStash(response);
+                return false;
             }
             int sourceDrugId = card.getDrugReferenceId();
             bean.removeStashItem(stashId);
-            // Closing a re-prescribed card also un-ticks its source for ReRx. This request is the
-            // card X button's only server call: it used to send removeFromReRxDrugIdList as well,
-            // which removes the first stash entry for that source in a second, unordered request
+            // Closing a re-prescribed card also un-ticks its source for ReRx. The X of a card makes this
+            // request only: a second one to the list of renewals removes the first card of that source
             // and could drop a different draft (#3908). The source stays listed while another
             // staged card still re-prescribes it.
             if (sourceDrugId > 0 && !stagesSource(bean, sourceDrugId)) {
@@ -282,24 +286,59 @@ public final class RxStashController extends PageSupport {
             }
         }
 
-        return SUCCESS;
+        return true;
     }
-
-    private String staleStash(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_CONFLICT);
-        response.setContentType("application/json");
-        response.getWriter().write("{\"error\":\"STALE_RX_STASH\"}");
-        return NONE;
-    }
-
 
     private static boolean stagesSource(RxSessionBean bean, int sourceDrugId) {
         for (int i = 0; i < bean.getStashSize(); i++) {
-            RxPrescriptionData.Prescription item = bean.getStashItem(i);
+            Prescription item = bean.getStashItem(i);
             if (item != null && item.getDrugReferenceId() == sourceDrugId) {
                 return true;
             }
         }
         return false;
+    }
+
+    /**
+     * Clears the cards of the patient and the list of renewals, for the reset of the prescribing page. Saved
+     * prescriptions stay. A window of CARLOS Rx names the cards that it shows, and is refused with 409 if they are
+     * not the ones of the patient any more: the reset must not discard a card that the user has not seen.
+     */
+    @PostMapping({"/rx/clearStash", "/carlosrx/clearStash"})
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.UPDATE)
+    public void clearShownCards(HttpServletRequest request, HttpServletResponse response) {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "u");
+        if (bean == null || !bean.clearStashIf(() -> !CarlosRxFilter.isWorkspace(request) || showsAllCards(request, bean))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        }
+        response.setStatus(HttpServletResponse.SC_NO_CONTENT);
+    }
+
+    private static boolean showsAllCards(HttpServletRequest request, RxSessionBean bean) {
+        return Integer.toString(bean.getStashSize()).equals(request.getParameter("draftCount"))
+                && bean.getStashList().stream().allMatch(card -> card.getDraftRevision() != null
+                        && card.getDraftRevision().equals(request.getParameter("draftRevision_" + card.getRandomId()))
+                        && Integer.toString(card.getCalculationSequence()).equals(
+                                request.getParameter("calculationAck_" + card.getRandomId())));
+    }
+
+    /**
+     * Clears the cards of the patient and the list of renewals. Saved prescriptions stay. The window of the printed
+     * prescription asks for it before it closes.
+     */
+    @PostMapping("/rx/clearPending")
+    @RequiresPrivilege(value = "_rx", level = SecurityInfoManager.WRITE)
+    public String clearCards(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        RxSessionBean bean = RxRequestedPatientAccess.resolveForWrite(securityInfoManager, request, "_rx", "w");
+        if (bean == null) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return null;
+        }
+        RxReprintWorkspace.Entry previousReprint = RxReprintWorkspace.find(request.getSession(), bean.getDemographicNo());
+        bean.clearStash();
+        // End the reprint that belonged to the discarded work, preserving a newer reprint
+        // opened during this reset. Session workspace access stays outside the bean monitor.
+        RxReprintWorkspace.clearIfSame(request.getSession(), bean.getDemographicNo(), previousReprint);
+        return "forward:/rx/close.html";
     }
 }

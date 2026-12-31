@@ -84,7 +84,7 @@ async function workflow(s) {
       const route = /\/prevention\/.*AddPrevention|AddPreventionData/i;
       const posts = watchPosts(editor.context(), route);
       const disarm = mode.key === 'slowResubmit' ? await armSlowServer(s.context, route) : null;
-      await rapid(mode.key, editor.locator('input[type="submit"][name="action"]').first(), { textField: editor.locator('#prevDate') });
+      await rapid(mode.key, editor.locator('#savePrevention'), { textField: editor.locator('#prevDate') });
       const count = await settledCount(sql, `SELECT COUNT(*) FROM preventions WHERE demographic_no=${patient}
         AND prevention_type='Inf' AND deleted=0 AND DATE(prevention_date)=${h.sqlString(date)}`,
       { min: 1 });

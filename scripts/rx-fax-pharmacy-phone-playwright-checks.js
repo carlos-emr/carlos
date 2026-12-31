@@ -134,9 +134,8 @@ async function writeCustomRxThroughUi(page, testCase) {
   await page.locator('#searchString').fill(testCase.drugName);
   const [staged] = await Promise.all([
     page.waitForRequest(request => {
-      if (request.method() !== 'POST' || !pathOnly(request.url()).endsWith('/rx/WriteScript')) return false;
-      const data = new URLSearchParams(request.postData());
-      return data.get('parameterValue') === 'newCustomDrug' && data.get('name') === testCase.drugName;
+      if (request.method() !== 'POST' || !pathOnly(request.url()).endsWith('/rx/writeScriptNewCustomDrug')) return false;
+      return new URLSearchParams(request.postData()).get('name') === testCase.drugName;
     }),
     withExpectedDialogs(page, () => page.locator('#customDrug').click()),
   ]);

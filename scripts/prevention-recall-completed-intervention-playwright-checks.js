@@ -122,7 +122,7 @@ async function workflow(s) {
     await editor.locator('[name="given"][value="given"]').check();
     await editor.locator('#prevDate').fill(ENTERED);
     h.assert(await editor.locator('[name="result"][value="pending"]').isChecked(), 'A new mammogram did not open with Result Pending');
-    await clickAndAwaitClose(editor, editor.locator('input[type="submit"][name="action"]').first());
+    await clickAndAwaitClose(editor, editor.locator('#savePrevention'));
     const live = sql.rows(`SELECT id FROM preventions WHERE demographic_no=${patient} AND prevention_type='MAM' AND deleted=0
       AND DATE(prevention_date)=${q(ENTERED)}`);
     h.assert(live.length === 1, `Expected one entered mammogram, found ${live.length}`);
@@ -137,7 +137,7 @@ async function workflow(s) {
   async function amend(change) {
     const editor = await forms.open(id);
     await change(editor);
-    await clickAndAwaitClose(editor, editor.locator('input[type="submit"][name="action"]').first());
+    await clickAndAwaitClose(editor, editor.locator('#savePrevention'));
     h.assert(sql.value(`SELECT deleted FROM preventions WHERE id=${id}`) === '1', 'The amended mammogram was not archived');
     const replacement = sql.value(`SELECT prevention_id FROM preventionsExt WHERE keyval='previousId' AND val=${q(id)}`);
     h.assert(/^[1-9]\d*$/.test(replacement), 'The amendment stored no replacement');

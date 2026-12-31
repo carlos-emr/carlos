@@ -256,9 +256,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController",
                         "_prevention", "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgReDisplayMessagesController",
-                        "_msg", "w"),
                 // --- login ---
                 // LogoutController is in io.github.carlos_emr.carlos.login, which is not yet in
                 // IN_SCOPE_PACKAGE_PREFIXES, so the discovery scan won't auto-find it.
@@ -531,37 +528,14 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_msg",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController",
-                        "_msg",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.messenger.pageUtil.MsgAdjustAttachmentsController",
                         "_msg",
                         "w"),
                 // --- tickler ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController",
-                        "_tickler",
-                        "u"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController",
                         "_tickler",
                         "w"),
-                // Both dispatches (editTickler, suggested-text maintenance) mutate; the verb is
-                // checked before authorization, so a GET rejects with no hasPrivilege call and the
-                // tuple below is the POST-path bar (#3984).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController",
-                        "_tickler",
-                        "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerMainController",
-                        "_tickler",
-                        "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerDemoMainController",
-                        "_tickler",
-                        "u"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPreventionController",
                         "_form",
@@ -684,27 +658,8 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController", "_form", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController", "_form", "w"),
                 // --- prescription ---
-                // Clears the named patient's staged prescriptions. Unconditional: it rejects
-                // non-POST
-                // before resolving any bean; ViewScript2's form POSTs (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController",
-                        "_rx",
-                        "w"),
-                // Every dispatch (Delete, Delete2, Discontinue, clearStash, clearReRxDrugList)
-                // archives
-                // drugs or clears staged state; all reject non-POST before anything else (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
-                        "_rx",
-                        "u"),
-                // Deleting / re-activating an allergy, staging a favourite, adding a favourite and
-                // editing or deleting one are writes; each rejects non-POST before anything else
-                // (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController",
-                        "_allergy",
-                        "u"),
+                // Staging a favourite, adding a favourite and editing or deleting one are writes; each
+                // rejects non-POST before anything else (#3908).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
                         "_rx",
@@ -721,23 +676,12 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
                         "_rx",
                         "u"),
-                // Hiding a drug from the CPP list and swapping two drugs' display positions change
-                // the
-                // chart; both reject non-POST before anything else (#3908).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.web.RxHideCppController", "_rx", "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.web.RxReorderController", "_rx", "u"),
                 // Choosing a drug stages a card in the patient's stash (#3908).
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
                         "_rx",
                         "w"),
-                // Adding an allergy and writing the script to the encounter note are chart writes.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController",
-                        "_allergy",
-                        "w"),
+                // Writing the script to the encounter note is a chart write.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                         "_rx",
@@ -829,7 +773,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and ProEditColourControllerUnitTest.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
-                    "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     // DashboardManagerControllerUnitTest covers its read-only route and guarded writes.
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
@@ -889,14 +832,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.report.gate.ReportFormCaptionController",
                     "io.github.carlos_emr.carlos.report.gate.ReportFormOrderController",
                     "io.github.carlos_emr.carlos.report.gate.ReportFormRecordController",
-                    // Message view (#4133): viewing permits GET; linkMsgDemo=true writes a
-                    // msgDemoMap row and
-                    // must be a POST. Covered by MsgViewMessageControllerUnitTest.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgViewMessageController",
-                    // A patient's message list permits GET; a selected messageNo array unlinks
-                    // messages
-                    // and requires POST. Covered by MsgDisplayDemographicMessagesControllerUnitTest.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController",
                     "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
                     // Lab display settings (#3977): the view permits GET; dboperation=Save must be
                     // a POST.
@@ -971,31 +906,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // RxPatientWriteAuthorizationUnitTest.shouldRejectStagingOrDrugWrite_whenMethodIsNotPost
                     // and shouldRejectUnsafeMethod_forPrescriptionReprintDispatch below.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    // Drug-form editor gate: GET renders it for a readable patient; action=update
-                    // changes the
-                    // drug and rejects GET/HEAD (#3908). Covered by ViewUpdateFormControllerUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
-                    // Allergy display: the page and allergyData stay GET-compatible; method=reorder
-                    // rewrites
-                    // allergy positions and rejects non-POST with 405 (#3908). Covered by
-                    // RxShowAllergyControllerTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController",
-                    // Prescription stash: deletePrescribe and the legacy action=delete remove a
-                    // staged card and
-                    // are POST-only; setStashIndex / action=edit cursor moves stay verb-open. Issue
-                    // #3871.
-                    // Covered by RxStashControllerUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController",
-                    // Prescription write: updateSaveAllDrugs, the action=update* stash rewrite/save,
-                    // updateReRxDrug and listPreviousInstructions are POST-only; read-only dispatches
-                    // (getInstructionsAutocomplete, searchSpecialInstructions, ...) stay verb-open.
-                    // Covered by RxWriteScriptControllerWriteIsolationUnitTest.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController",
-                    // Drug reasons: the popup view (GET, no method) stays verb-open;
-                    // method=addDrugReason /
-                    // archiveReason write the chart and reject GET/HEAD. Covered by
-                    // RxPatientWriteAuthorizationUnitTest.shouldRejectReasonWrite_whenMethodIsNotPost.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController",
                     // Favourite sharing/copying writes require POST; the selection page permits
                     // GET.
                     // Targeted guard from PR #2478, covered by CopyFavoritesControllerUnitTest.
@@ -1064,13 +974,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // and must be a POST. Covered by DxresearchReportControllerTest
                     // (EditDescMethodGuard).
                     "io.github.carlos_emr.carlos.commn.web.DxresearchReportController",
-                    // Message actions: reply, replyAll and forward open the compose page by GET;
-                    // delete deletes the
-                    // message and must be a POST. Covered by
-                    // MsgDisplayMessagesControllerTest covers the three bulk buttons.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
-                    // MsgHandleMessagesControllerDeleteGuardUnitTest.
-                    "io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
                     // Key Manager Create Key: a GET without `name` opens the form; a request that
                     // names a service creates a key pair and must be a POST (#6321). Covered by
                     // KeygenCreateKeyMethodUnitTest.
@@ -1220,7 +1123,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
                     "io.github.carlos_emr.carlos.provider.web.ProviderRxInteractionWarningLevelController",
                     "io.github.carlos_emr.carlos.commn.web.DemographicExtServiceController",
-                    "io.github.carlos_emr.carlos.phone.review.PhoneReviewController",
                     "io.github.carlos_emr.carlos.dashboard.admin.DashboardManagerController",
                     "io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController",
@@ -1307,42 +1209,17 @@ class MutatorActionGetRejectionContractUnitTest {
                     // package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly.
                     "io.github.carlos_emr.carlos.email.action.EmailSendController",
-                    // prescript slice: RxStashController's stash removal is POST-only; the prescript
-                    // package is not
-                    // in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly (conditional
-                    // mutator). Issue #3871.
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxStashController",
-                    // prescript slice: RxWriteScriptController's save and update dispatches are
-                    // POST-only
-                    // (conditional mutator, #3908).
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteScriptController",
-                    // prescript slice: RxClearPendingController clears the named patient's stash and
-                    // is POST-only
-                    // (unconditional mutator, #3908).
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxClearPendingController",
-                    // prescript slice: RxReasonController's add/archive drug-reason writes are
-                    // POST-only; the popup
-                    // view stays GET (conditional mutator, #3908).
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxReasonController",
                     // commn.web slice: the package is not in IN_SCOPE_PACKAGE_PREFIXES, so
                     // SitesManageController registers
                     // explicitly (conditional mutator, #4700).
                     "io.github.carlos_emr.carlos.commn.web.SitesManageController",
-                    // prescript slice (#3908): re-prescribe staging, drug
-                    // deletion/discontinue/clears are POST-only.
+                    // prescript slice (#3908): re-prescribe staging is POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteRxController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteAllergyController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUseFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxUpdateFavoriteController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxDeleteFavoriteController",
-                    "io.github.carlos_emr.carlos.prescript.gate.ViewUpdateFormController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxShowAllergyController",
-                    "io.github.carlos_emr.carlos.prescript.web.RxHideCppController",
-                    "io.github.carlos_emr.carlos.prescript.web.RxReorderController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxChooseDrugController",
-                    "io.github.carlos_emr.carlos.prescript.pageUtil.RxAddAllergyController",
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxWriteToEncounterController",
                     "io.github.carlos_emr.carlos.prescript.web.CopyFavoritesController",
                     // The form package is not in IN_SCOPE_PACKAGE_PREFIXES; the BPMH form's
@@ -1432,18 +1309,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 "w",
                 httpMethod,
                 Map.of("method", "addIncomingDocument"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
-    @DisplayName("EditTicklerController should reject unsafe methods for the edit dispatch")
-    void shouldRejectUnsafeMethod_forTicklerEditDispatch(String httpMethod) throws Exception {
-        assertRejectsUnsafeMethod(
-                "io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController",
-                "_tickler",
-                "u",
-                httpMethod,
-                Map.of("method", "editTickler"));
     }
 
     @ParameterizedTest
@@ -1574,10 +1439,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.ProviderRoleController",
                             new String[] {"_admin", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayMessagesController",
-                            new String[] {"_msg", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
-                            new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
                             new String[] {"_form", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",

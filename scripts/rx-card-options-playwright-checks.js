@@ -59,15 +59,15 @@ function optionsFor(marker) {
   };
 }
 
-/** Type instructions into a staged card and leave the field so rx/UpdateScript parses them. */
+/** Type instructions into a staged card and leave the field so rx/writeScriptParseInstructions parses them. */
 async function enterInstructions(rx, card, text) {
   await rx.locator(`#instructions_${card}`).fill(text);
   const [parsed] = await Promise.all([
-    rx.waitForResponse(isPost('/rx/UpdateScript')),
+    rx.waitForResponse(isPost('/rx/writeScriptParseInstructions')),
     // Leave for the indication label so parsing does not also trigger Qty/price updates.
     rx.locator(`label[for="jsonDxSearch_${card}"]`).click(),
   ]);
-  h.assert(parsed.status() === 200, `rx/UpdateScript answered HTTP ${parsed.status()}`);
+  h.assert(parsed.status() === 200, `rx/writeScriptParseInstructions answered HTTP ${parsed.status()}`);
 }
 
 /** Open the card's "more" options the way the prescriber does. */
@@ -80,7 +80,7 @@ async function openMore(rx, card) {
 
 async function saveOnly(rx) {
   const [saved] = await Promise.all([
-    rx.waitForResponse(r => isPost('/rx/WriteScript')(r) && new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs'),
+    rx.waitForResponse(r => isPost('/rx/writeScriptSaveAllDrugs')(r)),
     rx.locator('#saveOnlyButton').click(),
   ]);
   h.assert(saved.status() === 200 && /^[1-9]\d*$/.test(String((await saved.json()).scriptId)),
@@ -206,8 +206,7 @@ async function workflow(s) {
     h.assert(/^\d{4}-\d{2}-\d{2}$/.test(written) && written === started && written !== options.written,
       `The restaged card's Written Date is ${written}, not the new script's start date ${started}`);
     const [removed] = await Promise.all([
-      rx.waitForResponse(r => isPost('/rx/rxStashDelete')(r)
-        && new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'deletePrescribe'),
+      rx.waitForResponse(r => isPost('/rx/deleteStashCard')(r)),
       restaged.locator('a[onclick*="removePrescribingDrug("]').click(),
     ]);
     h.assert(removed.ok(), `Removing the restaged card answered HTTP ${removed.status()}`);

@@ -7,3 +7,24 @@ rx/managePharmacy|rx/ViewManagePharmacy2|rx/ViewViewPharmacy|carlosrx/managePhar
 # rx-2, drug database
 rx/updateDrugrefDB|carlosrx/updateDrugrefDB	*	*	. && ^new 404 	rx-2	each question has an address of its own
 *	*	body	S~function getDrugRefStatus\([^)]*\) \{.*?if \(!json \|\| !json\.lastUpdate~(version of the drug database)~	rx-2	the prescribing pages ask for the version with GET
+# rx-3, allergies
+rx/showAllergy|carlosrx/allergies	*	*	. && ^new (?:400 GET|405 POST)$	rx-3	the list is opened by links; the operations that were posted here have addresses of their own
+rx/addAllergy2|rx/addReaction2|rx/searchAllergy2|rx/deleteAllergy2?|carlosrx/addAllergy2|carlosrx/addReaction2|carlosrx/searchAllergy2|carlosrx/deleteAllergy2?	*	*	. && ^new 404 	rx-3	the second names are gone, the status has two addresses
+rx/searchAllergy|carlosrx/searchAllergy	*	*	. && ^new 400 	rx-3	a search needs a text; the JSON text is no field of the form
+*	*	body	(?:add|delete|search)Allergy2?|addReaction2?|(?:in|re)activateAllergy|checkDrugAllergies|data-(?:url|params)|value="true"	rx-3	the pages name the addresses of the operations
+# rx-4, messages
+messenger/HandleMessages|messenger/ImportDemographic	*	*	. && ^new 404 	rx-4	each button of the message page has an address of its own; the second one had nothing left to do
+messenger/ViewMessage	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	a message is opened by a link; linking it to a patient has an address of its own
+messenger/DisplayMessages	*	*	. && ^new 400 POST$	rx-4	the buttons have addresses of their own
+messenger/DisplayDemographicMessages	*	*	. && ^new (?:400 GET|405 POST)$	rx-4	unlinking messages has an address of its own
+*	*	body	formaction="[^"]*/messenger/|name="(?:btnDelete|btnRead|btnUnread|btnUnarchive|reply|replyAll|forward|delete)"|LinkMessageToDemographic|UnlinkDemographicMessages|linkMsgDemo|composeUrl\.searchParams\.set|name="messageNo" id="messageNo"	rx-4	the pages name the addresses of the operations
+messenger/Doc2PDF	*	*	. && ^new 400 POST$	rx-5	the preview of an item has an address of its own
+*	*	body	PreviewChartItem|isPreview|form\.action = 	rx-5	the page that chooses the items names the address of the operation
+tickler/DbTicklerMain|tickler/DbTicklerDemoMain	*	*	. && ^new 404 POST$	rx-7	the buttons have addresses of their own
+tickler/EditTickler|tickler/EditTicklerTextSuggest	*	*	. && ^status 200->400$	rx-7	a form that is refused is answered with 400
+*	*	body	(?:Complete|Delete)(?:Patient)?Ticklers|submit_form|name="method" value="(?:editTickler|updateTextSuggest)"	rx-7	the pages name the addresses of the operations
+prevention/AddPrevention	*	*	. && ^new 400 POST$	rx-8	the buttons "Save & Submit" and "Delete" have addresses of their own
+prevention/ViewPreventionManager|prevention/ViewPreventionListManager	*	*	. && ^new (?:400 GET|405 POST)$	rx-8	the settings are stored at addresses of their own
+cvc	*	*	. && ^new (?:404|405) (?:GET|POST)$	rx-8	the vaccine catalogue has two addresses
+*	*	body	(?:AddPreventionAndSubmit|DeletePrevention|SavePrevention(?:NotificationSwitch|NotificationSelection|List)|FindVaccine(?:s|Lots))|name="formAction"|name="delete"|/cvc	rx-8	the pages name the addresses of the operations
+*	*	body	phoneReviewMarkSeen|phoneReview\?method=view|name="method" value="(?:markSeen|view)"	rx-9	the page names the address of the operation

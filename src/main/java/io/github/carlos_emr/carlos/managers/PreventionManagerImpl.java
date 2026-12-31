@@ -291,6 +291,7 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
     }
 
     @Override
+    @Transactional
     public void addCustomPreventionItems(String items) {
         // One read decides both branches: checkByName answers the row every other reader of
         // this setting uses (the oldest), or null when there is none, so a second lookup could

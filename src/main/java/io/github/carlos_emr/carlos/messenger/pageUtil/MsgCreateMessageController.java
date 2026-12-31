@@ -143,7 +143,7 @@ public class MsgCreateMessageController extends PageSupport {
         String userNo = loggedInInfo.getLoggedInProviderNo();
 
         // Retrieve message session data for non-security fields (attachments, display name).
-        // The session bean must have been initialized by MsgDisplayMessagesController before this
+        // The session bean must have been initialized by MsgSessionBeanResolver before this
         // action is invoked.
         MsgSessionBean bean;
         bean = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");

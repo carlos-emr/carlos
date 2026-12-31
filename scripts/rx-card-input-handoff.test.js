@@ -170,11 +170,11 @@ test('saving the focused pharmacy instruction posts the clinical text once with 
   assert.equal(s.context.validateCardProperties(), true);
   assert.equal(requests.length, 1);
   const {url, options} = requests[0];
-  assert.equal(url, '/carlos/rx/WriteScript');
+  assert.equal(url, '/carlos/rx/writeScriptUpdateSpecialInstruction');
   assert.equal(options.method, 'post');
   assert.equal(options.synchronous, true);
   const body = new URLSearchParams(options.parameters);
-  assert.equal(body.get('parameterValue'), 'updateSpecialInstruction');
+  assert.equal(body.has('parameterValue'), false);
   assert.equal(body.get('randomId'), '5');
   assert.equal(body.get('specialInstruction'), input.value);
   assert.equal(body.get('draftRevision'), 'revision-five');

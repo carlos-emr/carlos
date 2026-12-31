@@ -237,7 +237,7 @@ async function workflow(s) {
   await s.step('Reply preserves literal entity text in the draft, stored reply and received quote', async () => {
     // Send the actual quote back to the same provider. A second Markdown round trip
     // must neither decode the five literal characters nor add a visible backslash.
-    await clickAndLoad(box, box.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    await clickAndLoad(box, box.locator('button[formaction$="/messenger/ReplyToSender"]'), '/messenger/ReplyToSender');
     const editor = box.locator('.toastui-editor-ww-container .ProseMirror').first();
     await editor.waitFor({ state: 'visible' });
     h.assert((await editor.innerText()).replace(/\s+/g, ' ').includes(shown), 'Reply changed the quoted body');

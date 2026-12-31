@@ -68,7 +68,7 @@ function stubPreviewServer(options = {}) {
       requests.push(entry);
       assert.equal(opts.method, 'POST');
       const p = new URLSearchParams(opts.parameters);
-      assert.equal(p.get('parameterValue'), 'previewLegacyQuantity');
+      assert.equal(p.has('parameterValue'), false);
       const finish = override => {
         if (override && override.failStatus) {
           if (typeof opts.onFailure === 'function') opts.onFailure({status: override.failStatus});
@@ -131,9 +131,10 @@ test('legacy editor and stash forms are balanced siblings with distinct action/p
   assert.equal(current, null, 'unclosed editor form');
   assert.deepEqual([...forms.keys()], ['addFavoriteWriteScriptForm', 'RxStashForm', 'frm']);
   for (const name of ['RxStashForm', 'frm']) {
-    assert.equal((forms.get(name).match(/name="action"/g) || []).length, 1);
     assert.equal((forms.get(name).match(/name="demographicNo"/g) || []).length, 1);
   }
+  assert.equal((forms.get('frm').match(/name="action"/g) || []).length, 1);
+  assert.doesNotMatch(forms.get('RxStashForm'), /name="action"/);
   assert.match(forms.get('frm'), /name="randomId"/);
   assert.match(forms.get('frm'), /name="draftRevision"/);
   assert.match(forms.get('frm'), /name="draftRevision_<%= draftCard.getRandomId\(\) %>"/);
@@ -315,16 +316,17 @@ test('legacy favorite keeps its recorded course and asks for an end date when it
   assert.match(endDateBranch[1], /data-staged-quantity="<carlos:encode value='<%= DoseText\.ofNumericText\(stagedDose\.getQuantity\(\)\) %>' context="htmlAttribute"/);
 });
 
-test('stash edit/delete uses its separate named form and preserves the editor action', () => {
+test('stash edit/delete posts its separate named form to the address of the operation', () => {
   const editorAction = {value: 'updateAndPrint'};
   const submitted = [];
-  const form = {elements: {action: {value: ''}, randomId: {value: ''}, draftRevision: {value: ''}},
-    submit() { submitted.push({action: this.elements.action.value, randomId: this.elements.randomId.value, revision: this.elements.draftRevision.value}); }};
+  const form = {elements: {randomId: {value: ''}, draftRevision: {value: ''}},
+    submit() { submitted.push({url: this.action, randomId: this.elements.randomId.value, revision: this.elements.draftRevision.value}); }};
   const context = {document: {forms: {RxStashForm: form, frm: {elements: {action: editorAction}}}}, oscarLog() {}};
-  vm.runInNewContext(functionSource('submitPending', '</script>'), context);
-  context.submitPending('2345', 'draft-b', 'edit');
-  context.submitPending('7890', 'draft-c', 'delete');
-  assert.deepEqual(submitted, [{action: 'edit', randomId: '2345', revision: 'draft-b'}, {action: 'delete', randomId: '7890', revision: 'draft-c'}]);
+  vm.runInNewContext(functionSource('submitPending', '</script>').replace('${carlos:forJavaScript(ctx)}', '/carlos'), context);
+  context.submitPending('2345', 'draft-b', 'editStashCard');
+  context.submitPending('7890', 'draft-c', 'deleteStashCard');
+  assert.deepEqual(submitted, [{url: '/carlos/rx/editStashCard', randomId: '2345', revision: 'draft-b'},
+    {url: '/carlos/rx/deleteStashCard', randomId: '7890', revision: 'draft-c'}]);
   assert.equal(editorAction.value, 'updateAndPrint');
 });
 
@@ -452,7 +454,7 @@ test('compliance controls submit true, false and unknown distinctly', () => {
 
 test('initial suggestions are calculated via server preview without changing stored quantities or instructions', () => {
   const frm = {
-    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    getAttribute: name => name === 'data-preview-url' ? '/carlos/rx/writeScriptPreviewQuantity' : null,
     demographicNo: {value: '1001'}, randomId: {value: '83'}, draftRevision: {value: 'rev-1'},
     frequencyCode: {selectedIndex: 0, value: 'OD'}, durationUnit: {value: 'W'}, duration: {value: '2'},
     takeMin: {value: '1'}, takeMax: {value: '2'}, sugQtyMin: {value: ''}, sugQtyMax: {value: ''},
@@ -473,7 +475,7 @@ test('initial suggestions are calculated via server preview without changing sto
   assert.equal(frm.special.value, 'Keep the written directions');
   assert.equal(labels, 1);
   assert.equal(ajax.requests.length, 1);
-  assert.equal(ajax.requests[0].url, '/carlos/rx/writeScript');
+  assert.equal(ajax.requests[0].url, '/carlos/rx/writeScriptPreviewQuantity');
   frm.frequencyCode.selectedIndex = 9;
   frm.frequencyCode.value = 'UNKNOWN_HISTORICAL';
   context.refreshSuggestedQuantity();
@@ -497,10 +499,10 @@ test('WriteScript.jsp delegates legacy quantity preview to SRI-pinned rx-legacy-
   assert.match(jsp, /id="legacyQuantityNotice"/);
 });
 
-test('RxLegacySig posts previewLegacyQuantity parameters and handles unavailable or failed responses cleanly', () => {
+test('RxLegacySig posts the preview parameters and handles unavailable or failed responses cleanly', () => {
   const ajax = stubPreviewServer({administrationUnit: 'Tabs'});
   const frm = {
-    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    getAttribute: name => name === 'data-preview-url' ? '/carlos/rx/writeScriptPreviewQuantity' : null,
     demographicNo: {value: '42'}, randomId: {value: '99'}, draftRevision: {value: 'r7'},
     takeMin: {value: '0.33', dataset: {recordedDose: '0.33', exactDose: '1/3'}},
     takeMax: {value: '0.33', dataset: {recordedDose: '0.33', exactDose: '1/3'}},
@@ -523,7 +525,6 @@ test('RxLegacySig posts previewLegacyQuantity parameters and handles unavailable
   assert.equal(applied.available, true);
   assert.equal(cleared, 0);
   const posted = Object.fromEntries(new URLSearchParams(ajax.requests[0].options.parameters));
-  assert.equal(posted.parameterValue, 'previewLegacyQuantity');
   assert.equal(posted.demographicNo, '42');
   assert.equal(posted.randomId, '99');
   assert.equal(posted.draftRevision, 'r7');
@@ -717,7 +718,7 @@ function legacyEditorForRedraw(original) {
   const input = value => ({...editorControl(value), style: {}, dataset: {}});
   const submissions = [];
   const frm = {
-    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    getAttribute: name => name === 'data-preview-url' ? '/carlos/rx/writeScriptPreviewQuantity' : null,
     demographicNo: input('1001'), randomId: input('83'), draftRevision: input('rev-1'),
     elements: {action: input('')}, special: input(original), brandName: input('Test Drug'),
     method: select('Take'), unit: select('Tabs'), route: select('PO'), frequencyCode: select('OD'),
@@ -1785,7 +1786,7 @@ test('server-seeded WriteScript.jsp pageLoad makes zero XHRs and useQtyMax reuse
 
 test('RxLegacySig defaults to async POST, coalesces debounced keystrokes, and discards out-of-order responses by seq', () => {
   const frm = {
-    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    getAttribute: name => name === 'data-preview-url' ? '/carlos/rx/writeScriptPreviewQuantity' : null,
     demographicNo: {value: '42'}, randomId: {value: '99'}, draftRevision: {value: 'r7'},
     takeMin: {value: '1'}, takeMax: {value: '1'},
     frequencyCode: {selectedIndex: 0, value: 'OD', options: [{value: 'OD', dataset: {dailyMin: '1', dailyMax: '1'}}]},
@@ -2011,7 +2012,7 @@ test('M2: preview XHR failure surfaces an accessible alert and aborts submitForm
 
 test('M3: invalidatePreview and in-flight unavailability guard discard stale async responses', () => {
   const frm = {
-    getAttribute: name => name === 'action' ? '/carlos/rx/writeScript' : null,
+    getAttribute: name => name === 'data-preview-url' ? '/carlos/rx/writeScriptPreviewQuantity' : null,
     demographicNo: {value: '42'}, randomId: {value: '99'}, draftRevision: {value: 'r7'},
     takeMin: {value: '1'}, takeMax: {value: '1'},
     frequencyCode: {selectedIndex: 0, value: 'OD', options: [{value: 'OD', dataset: {dailyMin: '1', dailyMax: '1'}}]},

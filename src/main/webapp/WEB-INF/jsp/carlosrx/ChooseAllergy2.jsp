@@ -125,7 +125,7 @@
                 if (isEmpty() == true) {
                     name = name.toUpperCase();
                     alert(name);
-                    submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction2', '0', '0', name);
+                    submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', '0', '0', name);
                 }
             }
 
@@ -133,19 +133,19 @@
                  id and the class code. They used to post fixed DrugRef ids, which name other products
                  in current DrugRef data. --%>
             function addPenicillinAllergy() {
-                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction2', '', '8',
+                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', '', '8',
                     '<carlos:encode value='<%= AllergyAtcClass.Shortcut.PENICILLINS.allergen() %>' context="javaScript"/>',
                     '<carlos:encode value='<%= AllergyAtcClass.Shortcut.PENICILLINS.atcClass() %>' context="javaScript"/>');
             }
 
             function addSulfonamideAllergy() {
-                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction2', '', '8',
+                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', '', '8',
                     '<carlos:encode value='<%= AllergyAtcClass.Shortcut.SULFONAMIDES.allergen() %>' context="javaScript"/>',
                     '<carlos:encode value='<%= AllergyAtcClass.Shortcut.SULFONAMIDES.atcClass() %>' context="javaScript"/>');
             }
 
             function addCustomNKDA() {
-                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction2', '0', '0', 'No Known Drug Allergies');
+                submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', '0', '0', 'No Known Drug Allergies');
             }
 
             function toggleSection(typecode) {
@@ -199,7 +199,7 @@
                         </td>
                     </tr>
                     <tr>
-                        <td><form id="RxSearchAllergyForm" name="RxSearchAllergyForm" action="${pageContext.request.contextPath}/carlosrx/searchAllergy2" method="post"
+                        <td><form id="RxSearchAllergyForm" name="RxSearchAllergyForm" action="${pageContext.request.contextPath}/carlosrx/searchAllergy" method="post"
                                        focus="searchString" onsubmit="return isEmpty()">
                             <table role="presentation">
                                 <tr>
@@ -231,10 +231,10 @@
                                         general to specific)</i></td>
                                 </tr>
                                 <tr>
-                                    <td><label><input type="checkbox" name="type4"/> Drug Classes</label></td>
-                                    <td><label><input type="checkbox" name="type3"/> Ingredients</label></td>
-                                    <td><label><input type="checkbox" name="type2"/> Generic Names</label></td>
-                                    <td><label><input type="checkbox" name="type1"/> Brand Names</label></td>
+                                    <td><label><input type="checkbox" name="type4" value="true"/> Drug Classes</label></td>
+                                    <td><label><input type="checkbox" name="type3" value="true"/> Ingredients</label></td>
+                                    <td><label><input type="checkbox" name="type2" value="true"/> Generic Names</label></td>
+                                    <td><label><input type="checkbox" name="type1" value="true"/> Brand Names</label></td>
                                 </tr>
                                 <tr>
                                     <td colspan=4>
@@ -287,30 +287,28 @@
                                              cannot see, so no class link ever appeared (#6915). --%>
                                         <div class="LeftMargin">
                                             <c:choose>
-                                                <c:when test="${requestScope.allergySearchUnavailable}">
+                                                <c:when test="${requestScope.allergens == null}">
                                                     <div role="alert"><fmt:message key="rx.allergyDialog.msgSearchUnavailable"/></div>
                                                 </c:when>
-                                                <c:when test="${empty allergies}">
+                                                <c:when test="${empty allergens.byCategory}">
                                                     Search returned no results. Revise your search and try again.
                                                 </c:when>
                                                 <c:otherwise>
-                                                    <c:if test="${requestScope.allergyClassesUnavailable}">
+                                                    <c:if test="${not allergens.classes.complete}">
                                                         <div role="alert"><fmt:message key="ChooseAllergy.classesUnavailable"/></div>
                                                     </c:if>
-                                                    <c:set var="flatResults" value="${oscarProperties.getProperty('allergies.flat_results', 'false') == 'true'}" />
-
                                                     <!-- 判断是否为平铺结果显示 -->
                                                     <c:if test="${flatResults}">
-                                                        <c:forEach var="allergy" items="${flatMap}">
+                                                        <c:forEach var="allergy" items="${allergens.byName}">
                                                             <button type="button" class="rx-link" data-id="${carlos:forHtmlAttribute(allergy.value.drugrefId)}" data-type="${carlos:forHtmlAttribute(allergy.value.typeCode)}" data-desc="${carlos:forHtmlAttribute(allergy.value.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                     ${carlos:forHtmlContent(allergy.value.description)}
                                                             </button>
 
                                                             <!-- 显示药物分类 -->
-                                                            <c:forEach var="drugClass" items="${drugClasses[allergy.value.drugrefId]}">
+                                                            <c:forEach var="drugClass" items="${allergens.classes.byBrand[allergy.value.drugrefId]}">
                                                                 &nbsp;&nbsp;&nbsp;
-                                                                <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass[0])}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                        <carlos:encode value="${drugClass[1]}" context="html"/>
+                                                                <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass.id)}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass.name)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                        <carlos:encode value="${drugClass.name}" context="html"/>
                                                                 </button>
                                                             </c:forEach>
                                                             <br/>
@@ -320,7 +318,7 @@
                                                     <!-- 分层显示不同类型过敏分类 -->
                                                     <c:if test="${!flatResults}">
                                                         <c:forEach var="type" items="${['8', '10', '13', '11', '12', '14']}">
-                                                            <c:if test="${not empty allergyResults[type]}">
+                                                            <c:if test="${not empty allergens.byCategory[type]}">
                                                                 <div class="DivContentSectionHead">
                                                                     <button type="button" class="rx-link" onclick="toggleSection('${type}');return false;">
                                                                         <img border="0" alt="Toggle section" id="${type}_img" src="<%= request.getContextPath() %>/images/${type == 8 || type == 10 || type == 13 || type == 14 ? 'collapser' : 'expander'}.png"/>
@@ -329,16 +327,16 @@
                                                                 </div>
 
                                                                 <div id="${type}_content" style="display: ${type == 11 || type == 12 ? 'none' : 'block'}">
-                                                                    <c:forEach var="allergy" items="${allergyResults[type]}">
+                                                                    <c:forEach var="allergy" items="${allergens.byCategory[type]}">
                                                                         <button type="button" class="rx-link" data-id="${carlos:forHtmlAttribute(allergy.drugrefId)}" data-type="${carlos:forHtmlAttribute(allergy.typeCode)}" data-desc="${carlos:forHtmlAttribute(allergy.description)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
                                                                                 ${carlos:forHtmlContent(allergy.description)}
                                                                         </button>
 
                                                                         <!-- 显示药物分类 -->
-                                                                        <c:forEach var="drugClass" items="${drugClasses[allergy.drugrefId]}">
+                                                                        <c:forEach var="drugClass" items="${allergens.classes.byBrand[allergy.drugrefId]}">
                                                                             &nbsp;&nbsp;&nbsp;
-                                                                            <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass[0])}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass[1])}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
-                                                                                    <carlos:encode value="${drugClass[1]}" context="html"/>
+                                                                            <button type="button" class="rx-link" style="color: orange" data-id="${carlos:forHtmlAttribute(drugClass.id)}" data-type="10" data-desc="${carlos:forHtmlAttribute(drugClass.name)}" onclick="submitAddReaction('<%= request.getContextPath() %>/carlosrx/addReaction', this.dataset.id, this.dataset.type, this.dataset.desc)">
+                                                                                    <carlos:encode value="${drugClass.name}" context="html"/>
                                                                             </button>
                                                                         </c:forEach>
                                                                         <br/>
@@ -380,83 +378,4 @@
     </table>
 
     </body>
-
-
-<%--							if(allergyResults.get(11).size()>0) {--%>
-<%--								%><div class="DivContentSectionHead"><a href="javascript:void(0)" onclick="toggleSection('11');return false;"><img border="0" id="11_img" src="../images/expander.png"/></a>Generic Name</div><%--%>
-<%--								%><div id="11_content"><%--%>
-<%--								for(Allergy allergy:allergyResults.get(11)) {--%>
-<%--									%>--%>
-<%--									<a href="addReaction?ID=<%= allergy.getDrugrefId() %>&name=<%=java.net.URLEncoder.encode(allergy.getDescription())%>&type=<%=allergy.getTypeCode()%>"><%=allergy.getDescription() %></a>--%>
-<%--									<br/>--%>
-<%--									<%--%>
-<%--								}--%>
-<%--								%></div><%--%>
-<%--							}--%>
-
-<%--							if(allergyResults.get(12).size()>0) {--%>
-<%--								%><div class="DivContentSectionHead"><a href="javascript:void(0)" onclick="toggleSection('12');return false;"><img border="0" id="12_img" src="../images/expander.png"/></a>Compound</div><%--%>
-<%--								%><div id="12_content" style="display:none"><%--%>
-<%--								for(Allergy allergy:allergyResults.get(12)) {--%>
-<%--									%>--%>
-<%--									<a href="addReaction?ID=<%= allergy.getDrugrefId() %>&name=<%=java.net.URLEncoder.encode(allergy.getDescription())%>&type=<%=allergy.getTypeCode()%>"><%=allergy.getDescription() %></a>--%>
-<%--									<br/>--%>
-<%--									<%--%>
-<%--								}--%>
-<%--								%></div><%--%>
-<%--							}--%>
-
-
-<%--							if(allergyResults.get(14).size()>0) {--%>
-<%--								%><div class="DivContentSectionHead"><a href="javascript:void(0)" onclick="toggleSection('14');return false;"><img border="0" id="14_img" src="../images/collapser.png"/></a>Ingredient</div><%--%>
-<%--								%><div id="14_content"><%--%>
-<%--								for(Allergy allergy:allergyResults.get(14)) {--%>
-<%--									%>--%>
-<%--									<a href="addReaction?ID=<%= allergy.getDrugrefId() %>&name=<%=java.net.URLEncoder.encode(allergy.getDescription())%>&type=<%=allergy.getTypeCode()%>"><%=allergy.getDescription() %></a>--%>
-<%--									<br/>--%>
-<%--									<%--%>
-<%--								}--%>
-<%--								%></div><%--%>
-<%--							}--%>
-<%--						%>--%>
-
-<%--						<% } %>--%>
-<%--					</logic:present>--%>
-<%--				</div>--%>
-
-<%--				<%--%>
-<%--                        String sBack="/carlosrx/allergies";--%>
-<%--                      %> <input type=button class="ControlPushButton"--%>
-<%--					onclick="javascript:window.location.href='<%=sBack%>';"--%>
-<%--					value="Back to View Allergies" /></td>--%>
-<%--			</tr>--%>
-<%--			</table>--%>
-<%--			</td>--%>
-<%--			</tr>--%>
-<%--			<!----End new rows here-->--%>
-<%--			<tr height="100%">--%>
-<%--				<td></td>--%>
-<%--			</tr>--%>
-<%--		</table>--%>
-<%--		</td>--%>
-<%--	</tr>--%>
-<%--	<tr>--%>
-<%--		<td height="0%"--%>
-<%--			style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>--%>
-<%--		<td height="0%"--%>
-<%--			style="border-bottom: 2px solid #A9A9A9; border-top: 2px solid #A9A9A9;"></td>--%>
-<%--	</tr>--%>
-<%--	<tr>--%>
-<%--		<td width="100%" height="0%" colspan="2">&nbsp;</td>--%>
-<%--	</tr>--%>
-<%--	<tr>--%>
-<%--		<td width="100%" height="0%" style="padding: 5" bgcolor="#DCDCDC"--%>
-<%--			colspan="2"></td>--%>
-<%--	</tr>--%>
-<%--</table>--%>
-
-<%--</body>--%>
-
-<%--</html:html>--%>
-
 </html>

@@ -525,8 +525,9 @@ function rows(s, ctx) {
   };
 
   // ---- Rx. Writing a prescription is a conversation with a session stash: each box posts to the server
-  // as it loses focus (rx/UpdateScript for the sig, rx/WriteScript updateSpecialInstruction and
-  // saveCustomName), and Save Only posts every card's boxes at once (rx/WriteScript updateSaveAllDrugs).
+  // as it loses focus (rx/writeScriptParseInstructions for the sig,
+  // rx/writeScriptUpdateSpecialInstruction and rx/writeScriptSaveCustomName), and Save Only posts every
+  // card's boxes at once (rx/writeScriptSaveAllDrugs).
   // The Rx rows are therefore driven through the real page throughout, with the corpus TYPED into the
   // box a row is about, and end at the database.
   const rxUi = {
@@ -565,14 +566,14 @@ function rows(s, ctx) {
       this.card = added[0].slice('drugName_'.length);
       if (sig !== null) await this.sig(sig);
     },
-    /** Type the sig and leave the box: the page posts it to rx/UpdateScript. */
+    /** Type the sig and leave the box: the page posts it to rx/writeScriptParseInstructions. */
     async sig(text) {
       const page = this.page;
       await page.locator(`#instructions_${this.card}`).fill(text);
-      return this.ajax('rx/UpdateScript', (r) => /\/rx\/UpdateScript$/.test(new URL(r.url()).pathname),
+      return this.ajax('rx/writeScriptParseInstructions', (r) => /\/rx\/writeScriptParseInstructions$/.test(new URL(r.url()).pathname),
         () => page.locator(`label[for="jsonDxSearch_${this.card}"]`).click());
     },
-    /** Show the card's special-instruction box, type, leave: the page posts rx/WriteScript updateSpecialInstruction. */
+    /** Show the card's special-instruction box, type, leave: the page posts rx/writeScriptUpdateSpecialInstruction. */
     async special(text) {
       const page = this.page;
       const box = page.locator(`#siInput_${this.card}`);
@@ -580,15 +581,15 @@ function rows(s, ctx) {
       await box.waitFor({ state: 'visible', timeout: 15000 });
       await box.click();
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) =>
-        new URLSearchParams(r.request().postData() || '').get('parameterValue') === 'updateSpecialInstruction',
+      return this.ajax('rx/writeScriptUpdateSpecialInstruction', (r) => /\/rx\/writeScriptUpdateSpecialInstruction$/.test(new URL(r.url()).pathname),
         () => page.locator(`#quantity_${this.card}`).click());
     },
-    /** Retype the staged custom drug's name in its own box: leaving the field posts it to rx/WriteScript saveCustomName. */
+    /** Retype the staged custom drug's name in its own box: leaving the field posts it to rx/writeScriptSaveCustomName. */
     async rename(text) {
       const box = this.page.locator(`#drugName_${this.card}`);
       await box.fill(text);
-      return this.ajax('rx/WriteScript', (r) => /parameterValue=saveCustomName/.test(r.request().postData() || ''), () => box.blur());
+      return this.ajax('rx/writeScriptSaveCustomName', (r) => /\/rx\/writeScriptSaveCustomName$/.test(new URL(r.url()).pathname),
+        () => box.blur());
     },
     /** Reveal the card's More panel and type its comment, which Save Only posts as rxComment_<n>. */
     async comment(text) {
@@ -597,10 +598,10 @@ function rows(s, ctx) {
       await box.waitFor({ state: 'visible', timeout: 15000 });
       await box.fill(text);
     },
-    /** Save Only: the page posts every card's boxes to rx/WriteScript updateSaveAllDrugs. */
+    /** Save Only: the page posts every card's boxes to rx/writeScriptSaveAllDrugs. */
     async save() {
       const page = this.page;
-      return this.ajax('rx/WriteScript', (r) => new URL(r.url()).searchParams.get('parameterValue') === 'updateSaveAllDrugs',
+      return this.ajax('rx/writeScriptSaveAllDrugs', (r) => /\/rx\/writeScriptSaveAllDrugs$/.test(new URL(r.url()).pathname),
         () => page.locator('#saveOnlyButton').click());
     },
     /** One page-made request and its answer, with a WAF refusal turned into a row failure naming the rules. */
@@ -622,8 +623,7 @@ function rows(s, ctx) {
       const page = this.page;
       try {
         if (page && !page.isClosed()) {
-          await this.ajax('rx/deleteRx', (response) => new URL(response.url()).pathname === pathOf('rx/deleteRx')
-            && new URL(response.url()).searchParams.get('parameterValue') === 'clearStash',
+          await this.ajax('rx/clearStash', (response) => new URL(response.url()).pathname === pathOf('rx/clearStash'),
           () => page.evaluate(() => resetStash()));
           await page.waitForFunction(() => !document.querySelector('#rxText [id^="drugName_"]'), null, { timeout: 15000 });
         }

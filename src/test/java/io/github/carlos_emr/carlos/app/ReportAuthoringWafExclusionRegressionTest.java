@@ -158,7 +158,7 @@ class ReportAuthoringWafExclusionRegressionTest {
     void shouldNotExemptDoc2Pdf_forMessengerAttachments() throws IOException {
         // The attachment chooser posts item keys and the server renders the pages itself, so the
         // route must stay fully inspected; an exclusion for srcText would reopen #4133's flaw.
-        assertThat(read()).doesNotContain("messenger/Doc2PDF").doesNotContain("ARGS:srcText");
+        assertThat(read()).doesNotContain("messenger/Doc2PDF").doesNotContain("messenger/PreviewChartItem").doesNotContain("ARGS:srcText");
     }
 
     private static String readRule(String ruleId) throws IOException {

@@ -30,418 +30,91 @@
 
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.dao.TicklerTextSuggestDao;
-import io.github.carlos_emr.carlos.commn.model.Tickler;
-import io.github.carlos_emr.carlos.commn.model.TicklerComment;
-import io.github.carlos_emr.carlos.commn.model.TicklerTextSuggest;
-import io.github.carlos_emr.carlos.commn.model.TicklerUpdate;
-import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
-import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.managers.TicklerManager;
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.apache.commons.lang3.time.DateUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
+import java.util.Date;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.util.Date;
+
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
+
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.tickler.service.TicklerEditCommand;
+import io.github.carlos_emr.carlos.tickler.service.TicklerEditRefusedException;
+import io.github.carlos_emr.carlos.tickler.service.TicklerEditService;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * Edits an existing tickler (status, priority, assignee, service date, a new comment and the
- * picker attachments) or maintains the suggested-text list. Both routes mutate, so every verb
- * except POST is rejected with 405 before any privilege check or side effect.
+ * Saves the window to edit a tickler.
  *
- * <p>Attachments are synchronised only when the form carries the picker marker
- * ({@link TicklerAttachmentParameters#SUBMITTED_MARKER}); an edit that never opened the picker
- * leaves the stored set untouched. The form also echoes the stored rows it rendered
- * ({@link TicklerAttachmentParameters#RENDERED_MARKER}), and only those can be detached.</p>
- *
- * <p>The form carries the version of the tickler it was rendered from
- * ({@link TicklerEditVersion}). A form opened before another user changed the task is refused
- * with HTTP 409 and the {@code staleRefused} result, and nothing is written.</p>
+ * <p>The window sends its form into a hidden frame and looks there for the page of the answer. It stays open with
+ * everything that was typed unless that is the page of a success.</p>
  */
-@PageController
-public class EditTicklerController extends PageSupport {
-    private static final Logger logger = MiscUtils.getLogger();
-    private static final String CLOSE_RESULT = "close";
-    /** HTTP 409: the form was rendered from an older version of the tickler ({@link TicklerEditVersion}). */
-    static final String STALE_RESULT = "staleRefused";
-    private final transient TicklerManager ticklerManager;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient TicklerAttachmentService ticklerAttachmentService;
-    private final PlatformTransactionManager platformTransactionManager;
-    private final TicklerTextSuggestDao ticklerTextSuggestDao;
+@Controller
+public class EditTicklerController {
 
-    public EditTicklerController(TicklerManager ticklerManager,
-            SecurityInfoManager securityInfoManager,
-            TicklerAttachmentService ticklerAttachmentService,
-            PlatformTransactionManager platformTransactionManager,
-            TicklerTextSuggestDao ticklerTextSuggestDao) {
-        this.ticklerManager = ticklerManager;
-        this.securityInfoManager = securityInfoManager;
-        this.ticklerAttachmentService = ticklerAttachmentService;
-        this.platformTransactionManager = platformTransactionManager;
-        this.ticklerTextSuggestDao = ticklerTextSuggestDao;
+    private final TicklerEditService ticklerEditService;
+
+    public EditTicklerController(TicklerEditService ticklerEditService) {
+        this.ticklerEditService = ticklerEditService;
     }
 
-    /**
-     * Dispatches POST submissions to the tickler editor or suggested-text updater.
-     * Rejects every other HTTP method with status 405 and an {@code Allow: POST} header
-     * before dispatching or changing data.
-     *
-     * @return String result: {@link #NONE} for a rejected method; otherwise the selected handler's
-     *         result ({@code close} on success, {@code attachmentsRefused} for a refused
-     *         selection, {@code staleRefused} for a form another user's change has overtaken, or
-     *         {@code failure}/{@code error} on other failures)
-     */
+    /** The right to change ticklers of the patient is asked by the service, which knows the patient. */
     @PostMapping("/tickler/EditTickler")
     @RequiresPrivilege(value = "_tickler", level = SecurityInfoManager.UPDATE)
-    @Outcome(name = "close", view = "/WEB-INF/jsp/tickler/ticklerEditSuccess.jsp")
-    @Outcome(name = "attachmentsRefused", view = "/WEB-INF/jsp/tickler/ticklerEditAttachmentsRefused.jsp")
-    @Outcome(name = "staleRefused", view = "/WEB-INF/jsp/tickler/ticklerEditStaleRefused.jsp")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/failure.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response,
-            @RequestParam(required = false) String[] activeText, @RequestParam(required = false) String[] inactiveText,
+    public String editTickler(@ModelAttribute TicklerEditForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, PageMessages messages, Model model) {
+        Date serviceDate = readServiceDate(form);
+        if (form.ticklerNo() == null || form.status() == null || form.priority() == null
+                || StringUtils.isBlank(form.assignedToProviders()) || serviceDate == null) {
+            return refuse(TicklerEditRefusedException.Reason.UNUSABLE, response, messages);
+        }
+        try {
+            // Attachments change only if the user has opened their window: a form without the marker says nothing of them.
+            ticklerEditService.edit(user, new TicklerEditCommand(form.ticklerNo(), form.status(), form.priority(),
+                    form.assignedToProviders(), serviceDate, form.newMessage(), form.ticklerVersion(),
+                    TicklerAttachmentParameters.isSubmitted(request) ? TicklerAttachmentParameters.read(request) : null,
+                    TicklerAttachmentParameters.readRendered(request)));
+        } catch (TicklerEditRefusedException refused) {
+            return refuse(refused.getReason(), response, messages);
+        }
+        model.addAttribute("parentAjaxId", form.parentAjaxId());
+        return "tickler/ticklerEditSuccess";
+    }
+
+    private static Date readServiceDate(TicklerEditForm form) {
+        try {
+            return TicklerFormDate.parse(form.xml_appointment_date());
+        } catch (IllegalArgumentException unreadable) {
+            return null;
+        }
+    }
+
+    private static String refuse(TicklerEditRefusedException.Reason reason, HttpServletResponse response,
             PageMessages messages) {
-        String method = request.getParameter("method");
-        if (suggestedTextRoute() && (method == null || "updateTextSuggest".equals(method))) return updateTextSuggest(request, response, activeText, inactiveText,
-                messages);
-        if (!suggestedTextRoute() && (method == null || "editTickler".equals(method))) return editTickler(request, response, messages);
-        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-        return NONE;
-    }
-
-    /** Route identity comes from the mapped class, never from a request parameter. */
-    protected boolean suggestedTextRoute() { return false; }
-
-    public String editTickler(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        try {
-            return new org.springframework.transaction.support.TransactionTemplate(
-                    platformTransactionManager)
-                    .execute(transaction -> {
-                        String result = editTicklerInTransaction(request, response, messages, loggedInInfo);
-                        if (!CLOSE_RESULT.equals(result)) transaction.setRollbackOnly();
-                        return result;
-                    });
-        } catch (SecurityException denied) {
-            throw denied;
-        } catch (RuntimeException e) {
-            logger.error("Failed to commit tickler edit", e);
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "error";
-        }
-    }
-
-    private String editTicklerInTransaction(HttpServletRequest request, HttpServletResponse response,
-            PageMessages messages, LoggedInInfo loggedInInfo) {
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-
-        String ticklerNoStr = request.getParameter("ticklerNo");
-        if (ticklerNoStr == null || ticklerNoStr.trim().isEmpty()) {
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "failure";
-        }
-        Integer ticklerNo;
-        try {
-            ticklerNo = Integer.parseInt(ticklerNoStr.trim());
-        } catch (NumberFormatException e) {
-            logger.warn("Tickler edit rejected: invalid identifier");
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "failure";
-        }
-
-        String status = request.getParameter("status");
-        String priority = request.getParameter("priority");
-        String assignedTo = request.getParameter("assignedToProviders");
-        String serviceDate = request.getParameter("xml_appointment_date");
-        String parentAjaxId = request.getParameter("parentAjaxId");
-
-        if ((status == null)
-                || (priority == null)
-                || (serviceDate == null)
-                || (assignedTo == null)) {
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "failure";
-        }
-
-        Date parsedServiceDate;
-        Tickler.STATUS parsedStatus;
-        Tickler.PRIORITY parsedPriority;
-        try {
-            parsedServiceDate = TicklerFormDate.parse(serviceDate);
-            parsedStatus = Tickler.STATUS.valueOf(status);
-            parsedPriority = Tickler.PRIORITY.valueOf(priority);
-            if (assignedTo.isBlank()) {
-                throw new IllegalArgumentException("Missing assignee");
+        return switch (reason) {
+            case UNUSABLE -> {
+                messages.addError("tickler.ticklerEdit.arg.error");
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                yield "error/failure";
             }
-        } catch (IllegalArgumentException e) {
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "failure";
-        }
-
-        // The form names the version of the tickler it was rendered from. With one, the row is
-        // locked before it is read, so the comparison and every write below see the same tickler;
-        // without one (an older page, a hand-built request) the edit is applied as before.
-        String renderedVersion = request.getParameter(TicklerEditVersion.PARAMETER);
-        Tickler t = TicklerEditVersion.isPresent(renderedVersion)
-                ? ticklerManager.getTicklerForUpdate(loggedInInfo, ticklerNo)
-                : ticklerManager.getTickler(loggedInInfo, ticklerNo);
-
-        if (t == null || t.getCreator() == null || t.getCreator().isBlank()
-                || t.getDemographicNo() == null || t.getDemographicNo() <= 0) {
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "failure";
-        }
-
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, t.getDemographicNo().toString(), "_tickler", "u");
-        if (TicklerEditVersion.isPresent(renderedVersion) && !renderedVersion.trim().equals(TicklerEditVersion.of(t))) {
-            // Someone else completed, deleted, reassigned or commented on the task after this
-            // popup was opened. Its fields would overwrite that change (a completed task went back
-            // to Active), so nothing is written: no attachment, comment, field or history row.
-            logger.info("Refused a stale tickler edit: ticklerNo={}", LogSafe.sanitize(String.valueOf(ticklerNo)));
-            messages.addError("tickler.ticklerEdit.stale.error");
-            response.setStatus(HttpServletResponse.SC_CONFLICT);
-            response.setHeader("Cache-Control", "no-store");
-            return STALE_RESULT;
-        }
-
-        // A user may change only the attachments. Keep field, comment, history and attachment
-        // writes in one transaction, and synchronise only an explicitly submitted selection.
-        // Attachments are synchronised first, before the tickler is mutated or updateTickler
-        // runs: an attachment refusal (patient, program, queue, deleted document) then returns
-        // before any field, comment or history write is attempted, rather than relying only on
-        // the rollback below. syncAttachments needs only the tickler's id and patient, which
-        // this edit does not change, and it takes the tickler row lock for the whole edit.
-        if (TicklerAttachmentParameters.isSubmitted(request)) {
-            try {
-                // The rendered list (null from a page opened before it existed) limits removals
-                // to rows the form actually showed, so a row hidden at render survives a
-                // permission change made while the page was open.
-                ticklerAttachmentService.syncAttachments(loggedInInfo, t, TicklerAttachmentParameters.read(request),
-                        TicklerAttachmentParameters.readRendered(request));
-            } catch (SecurityException | IllegalArgumentException e) {
-                logger.warn("Refused tickler attachments: ticklerNo={}: {}",
-                        LogSafe.sanitize(String.valueOf(ticklerNo)), LogSafe.sanitize(e.getMessage()));
+            case CHANGED_BY_OTHERS -> {
+                messages.addError("tickler.ticklerEdit.stale.error");
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                response.setHeader("Cache-Control", "no-store");
+                yield "tickler/ticklerEditStaleRefused";
+            }
+            case ATTACHMENTS -> {
                 messages.addError("tickler.ticklerEdit.attachments.error");
                 response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                return "attachmentsRefused";
-            } catch (Exception e) {
-                logger.error("Failed to store tickler attachments: ticklerNo={}",
-                        LogSafe.sanitize(String.valueOf(ticklerNo)), e);
-                messages.addError("tickler.ticklerEdit.attachments.error");
-                return "error";
+                yield "tickler/ticklerEditAttachmentsRefused";
             }
-        }
-
-        Date now = new Date();
-
-        boolean isComment = false;
-        String newMessage = request.getParameter("newMessage");
-
-        /*
-         * Create a new TicklerUpdate
-         */
-        //back fill the original state of the tickler so we don't lose it  
-        TicklerUpdate tuOriginal = new TicklerUpdate();
-
-        if (t.getUpdates().isEmpty()) {
-            tuOriginal.setTicklerNo(t.getId());
-            tuOriginal.setProviderNo(t.getCreator());
-            tuOriginal.setUpdateDate(t.getUpdateDate());
-
-            tuOriginal.copyOriginalState(t);
-            tuOriginal.setAssignedTo(t.getTaskAssignedTo());
-            tuOriginal.setServiceDate(t.getServiceDate());
-        }
-
-        /*
-         * Create a new TicklerComment
-         */
-        if (newMessage != null && !newMessage.isEmpty()) {
-
-            TicklerComment tc = new TicklerComment();
-            tc.setMessage(newMessage);
-            tc.setTicklerNo(ticklerNo);
-            tc.setUpdateDate(now);
-            tc.setProviderNo(providerNo);
-
-            t.getComments().add(tc);
-            t.setUpdateDate(now); //set this explicitly to ensure this value is consistently updated if a comment is added (this might not otherwise happen if no other tickler fields are being updated when a comment is added)
-            isComment = true;
-        }
-
-        TicklerUpdate tu = new TicklerUpdate();
-        tu.setTicklerNo(t.getId());
-        tu.setUpdateDate(now);
-        tu.setProviderNo(providerNo);
-
-        boolean isUpdate = false;
-
-        if (parsedStatus != t.getStatus()) {
-            tu.setStatusAsChar(parsedStatus.name().charAt(0));
-            t.setStatus(parsedStatus);
-            isUpdate = true;
-        }
-
-        if (parsedPriority != t.getPriority()) {
-            tu.setPriority(parsedPriority.name());
-            t.setPriority(parsedPriority);
-            isUpdate = true;
-        }
-
-
-        if (!assignedTo.equals(t.getTaskAssignedTo())) {
-            tu.setAssignedTo(assignedTo);
-            t.setTaskAssignedTo(assignedTo);
-            isUpdate = true;
-        }
-
-        if (t.getServiceDate() == null || !DateUtils.isSameDay(parsedServiceDate, t.getServiceDate())) {
-            tu.setServiceDate(parsedServiceDate);
-            t.setServiceDate(parsedServiceDate);
-            isUpdate = true;
-        }
-
-        if ((isComment || isUpdate) && t.getUpdates().isEmpty()) {
-            t.getUpdates().add(tuOriginal);
-        }
-
-        if (isUpdate) {
-            t.getUpdates().add(tu);
-        }
-
-        if (isComment || isUpdate) {
-            try {
-                if (!ticklerManager.updateTickler(loggedInInfo, t)) {
-                    messages.addError("tickler.ticklerEdit.arg.error");
-                    return "error";
-                }
-            } catch (SecurityException denied) {
-                throw denied;
-            } catch (Exception e) {
-                logger.error("Tickler update failed: {}", e.getClass().getSimpleName());
-                messages.addError("tickler.ticklerEdit.arg.error");
-                return "error";
-            }
-        }
-
-        if (parentAjaxId != null) {
-            request.setAttribute("parentAjaxId", parentAjaxId);
-        }
-
-        return CLOSE_RESULT;
-
-    }
-
-    public String updateTextSuggest(HttpServletRequest request, HttpServletResponse response, String[] activeText,
-            String[] inactiveText, PageMessages messages) {
-
-        LoggedInInfo loggedInInfo = SignedInUser.require(request);
-
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
-
-        if (activeText == null) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            messages.addError("tickler.ticklerEdit.arg.error");
-            return "failure";
-        }
-
-        if (inactiveText == null) {
-            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            messages.addError("tickler.ticklerEdit.arg.error");
-
-            return "failure";
-        }
-
-        // New editors distinguish literal text (including numeric text) from existing row IDs.
-        // Editors already open before an upgrade retain the legacy unprefixed format.
-        boolean prefixedTextValues = "prefixed".equals(request.getParameter("suggestionValueFormat"));
-
-
-        for (String activeTextStr : activeText) {
-            boolean newText = prefixedTextValues && activeTextStr != null && activeTextStr.startsWith("text:");
-            String text = newText ? activeTextStr.substring(5) : activeTextStr;
-            // Accept legacy empty-list markers while preserving prefixed literal "0" text.
-            if (text == null || text.isBlank() || (!newText && "0".equals(text))) {
-                continue;
-            }
-            Integer textSuggestId = null;
-            if (!newText) {
-                try {
-                    textSuggestId = Integer.parseInt(text);
-                } catch (NumberFormatException e) {
-                    // Legacy nonnumeric values are new suggestions. Never log clinical text.
-                }
-            }
-
-            TicklerTextSuggest ts = null;
-            if (textSuggestId != null) {
-                ts = ticklerTextSuggestDao.find(textSuggestId);
-            }
-            if (ts == null) {
-                ts = new TicklerTextSuggest();
-                ts.setActive(true);
-                ts.setCreateDate(new Date());
-                ts.setCreator(providerNo);
-                ts.setSuggestedText(text);
-                ticklerTextSuggestDao.persist(ts);
-            } else {
-                ts.setActive(true);
-                ticklerTextSuggestDao.merge(ts);
-            }
-        }
-
-
-        for (String inactiveTextStr : inactiveText) {
-            boolean newText = prefixedTextValues && inactiveTextStr != null && inactiveTextStr.startsWith("text:");
-            String text = newText ? inactiveTextStr.substring(5) : inactiveTextStr;
-            // Accept legacy empty-list markers while preserving prefixed literal "0" text.
-            if (text == null || text.isBlank() || (!newText && "0".equals(text))) {
-                continue;
-            }
-            Integer textSuggestId = null;
-            if (!newText) {
-                try {
-                    textSuggestId = Integer.parseInt(text);
-                } catch (NumberFormatException e) {
-                    // Legacy nonnumeric values are new suggestions. Never log clinical text.
-                }
-            }
-
-            TicklerTextSuggest ts = null;
-            if (textSuggestId != null) {
-                ts = ticklerTextSuggestDao.find(textSuggestId);
-            }
-            if (ts == null) {
-                ts = new TicklerTextSuggest();
-                ts.setActive(false);
-                ts.setCreateDate(new Date());
-                ts.setCreator(providerNo);
-                ts.setSuggestedText(text);
-                ticklerTextSuggestDao.persist(ts);
-            } else {
-                ts.setActive(false);
-                ticklerTextSuggestDao.merge(ts);
-            }
-
-        }
-
-        return CLOSE_RESULT;
+        };
     }
 }

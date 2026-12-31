@@ -249,7 +249,7 @@ public final class RxViewScriptController extends PageSupport {
                 bean.getDemographicNo(), "_rx", "w");
         if (scriptId == null) {
             // Persisting a prescription and its drugs rows is a write. Every path that normally
-            // feeds this page (updateSaveAllDrugs, updateAndPrint) already requires _rx write, so
+            // feeds this page (updateSaveAllDrugs) already requires _rx write, so
             // only a caller who arrived here with an unsaved stash under read-only privilege can
             // reach this branch, and they must not create a script the write paths would refuse.
             if (!securityInfoManager.hasPrivilege(loggedInInfo, "_rx", "w", null) || !patientWrite) {
@@ -265,13 +265,13 @@ public final class RxViewScriptController extends PageSupport {
                     return null;
                 }
             }
-            // The same persistence as updateSaveAllDrugs / updateAndPrint: it also archives the
+            // The same persistence as updateSaveAllDrugs: it also archives the
             // re-prescribed sources, which this fallback used to leave active (#3908).
-            if (!stashSaves.validateStashForDirectPersist(request, response, bean, false, true)) {
+            if (!stashSaves.validateStashForDirectPersist(request, response, bean)) {
                 return NONE;
             }
             try {
-                scriptId = stashSaves.persistStash(request, loggedInInfo, bean, false);
+                scriptId = stashSaves.persistStash(request, loggedInInfo, bean);
             } catch (RxStashSaveService.PrescriptionSaveException e) {
                 RxSaveRefusals.reportIncompleteSave(request, response);
                 return NONE;

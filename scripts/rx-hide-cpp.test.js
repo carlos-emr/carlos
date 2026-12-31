@@ -34,7 +34,7 @@ test('a stored change keeps the new state and raises nothing', async () => {
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.headers['CSRF-TOKEN'], 'synthetic-csrf');
   assert.equal(request.options.credentials, 'same-origin');
-  assert.deepEqual(Object.fromEntries(new URLSearchParams(request.options.body)), { method: 'update', prescriptId: '42', value: 'true' });
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(request.options.body)), { prescriptId: '42', value: 'true' });
 });
 
 test('unhiding posts false and keeps the box clear', async () => {

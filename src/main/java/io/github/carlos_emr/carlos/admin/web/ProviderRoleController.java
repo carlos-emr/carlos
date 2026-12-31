@@ -112,7 +112,7 @@ public class ProviderRoleController extends PageSupport {
              * sendError forward to errorpage.jsp, and that reset drops headers set here —
              * the 405 reaches the client without Allow. The header is kept because it is
              * the correct contract and matches the sibling gates (ViewAppointmentSelfPostController,
-             * SessionHeartbeatController, AddPreventionController), but making it observable needs
+             * SessionHeartbeatController, PreventionRecordController), but making it observable needs
              * a container/filter-level fix that is out of scope for this change.
              */
             response.setHeader("Allow", "POST");

@@ -123,7 +123,7 @@ async function workflow(s) {
     await settle(inbox);
     await clickAndLoad(inbox, inbox.locator(`a[href*="/messenger/ViewMessage?messageID=${messageId}&"]`).first(), '/messenger/ViewMessage');
     await inbox.locator('#msgSubject').waitFor();
-    await clickAndLoad(inbox, inbox.locator('button[name="reply"]'), '/messenger/HandleMessages');
+    await clickAndLoad(inbox, inbox.locator('button[formaction$="/messenger/ReplyToSender"]'), '/messenger/ReplyToSender');
     await inbox.locator('#subject').waitFor();
     const ticked = (await inbox.locator('input[name="provider"][id^="0-"]:checked').evaluateAll(boxes => boxes.map(box => box.value)))
       .map(value => value.split('-')[0]);

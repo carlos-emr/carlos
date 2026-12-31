@@ -99,6 +99,15 @@ public interface MessengerDemographicManager {
     public Long attachDemographicToMessage(LoggedInInfo loggedInInfo, int messageId, int demographicNo);
 
     /**
+     * Removes the links between messages and one patient, all of them or none.
+     *
+     * @param loggedInInfo the logged in user information
+     * @param messageIds the messages
+     * @param demographicNo the patient
+     */
+    public void detachDemographicFromMessages(LoggedInInfo loggedInInfo, List<Integer> messageIds, int demographicNo);
+
+    /**
      * Gets a list of messages attached to the given demographic number
      *
      * @param loggedInInfo

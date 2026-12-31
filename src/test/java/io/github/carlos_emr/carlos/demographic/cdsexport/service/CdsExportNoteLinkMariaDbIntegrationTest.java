@@ -224,7 +224,7 @@ class CdsExportNoteLinkMariaDbIntegrationTest {
         String revision = UUID.randomUUID().toString();
         // ManageDocumentController.saveDocNote: the system provider files the document's note.
         note(insert, note, patient, "-1", documentNote, UUID.randomUUID().toString());
-        // RxDeleteRxController: the discontinuation reason, then an edit of it (same UUID).
+        // RxSavedDrugService: the discontinuation reason, then an edit of it (same UUID).
         note(insert, note + 1, patient, "999998", "Discontinued: rash", revision);
         note(insert, note + 2, patient, "999998", "Discontinued: rash and hives", revision);
         // EmailManager: the note recording a sent e-mail.
