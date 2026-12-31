@@ -320,7 +320,7 @@ start_database() {
       schema+=(--mount "$(readonly_mount "$patch" "$INITDB_DIR/10-${patch##*/}")")
     fi
   done
-  image=$(database_image) || return 1
+  image=$(database_image "$DATABASE_DOCKERFILE") || return 1
   password=$(database_root_password)
   echo "Starting $image with the $DATABASE_NAME schema..."
   CONTAINERS+=("$container")
