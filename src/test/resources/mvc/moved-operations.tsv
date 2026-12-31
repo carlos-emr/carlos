@@ -72,6 +72,7 @@ old address	parameter=value	new address	old address	firewall
 /oscarMDS/ForwardingRules	operation=clear	/oscarMDS/ForwardingRulesClear	-	-
 /oscarMDS/ForwardingRules	operation=remove	/oscarMDS/ForwardingRulesRemoveProvider	-	-
 /oscarMDS/ForwardingRules	operation=update	/oscarMDS/ForwardingRulesUpdate	-	-
+/oscarMDS/SubmitLab	method=saveManage	/oscarMDS/SaveManualLab	-	rule 1099
 /oscarMDS/UpdateStatus	method=addComment	/oscarMDS/AddReportComment	-	same
 /oscarResearch/oscarDxResearch/dxResearch	forwardTo=codeList	/oscarResearch/oscarDxResearch/dxResearchAddFromQuickCodeList	-	-
 /rx/managePharmacy	method=add	/rx/addPharmacy	-	rule 1115

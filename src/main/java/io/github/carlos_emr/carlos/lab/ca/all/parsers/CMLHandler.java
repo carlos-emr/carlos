@@ -252,7 +252,7 @@ public class CMLHandler implements MessageHandler {
         try{
     		Segment obxSeg = msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX();
     		String subIdent = Terser.get(obxSeg, 3, 0, 1, 2);
-    		if(subIdent != null){ //HACK: for gdml labs generated with SubmitLabByFormAction
+    		if(subIdent != null){ // GDML reports that staff typed in (ManualLabEntryService)
     			return getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue())+"&"+subIdent;
     		}
             return(getString(msg.getRESPONSE().getORDER_OBSERVATION(i).getOBSERVATION(j).getOBX().getObservationIdentifier().getIdentifier().getValue()));

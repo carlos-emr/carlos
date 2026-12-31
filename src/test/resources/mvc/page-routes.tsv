@@ -1059,12 +1059,12 @@
 /oscarMDS/PatientMatch	POST	io.github.carlos_emr.carlos.mds.pageUtil.PatientMatchController#execute	right:_lab:w	-
 /oscarMDS/ReportReassign	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportForwardController#forwardSelection	sign-in	redirect:/lab/ViewDemographicLab
 /oscarMDS/RunMacro	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportMacroController#execute	right:_lab:w	-
+/oscarMDS/SaveManualLab	POST	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#submit	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
 /oscarMDS/SearchPatient	GET,POST	io.github.carlos_emr.carlos.mds.pageUtil.SearchPatientController#execute	right:_lab:r	-
 /oscarMDS/SendMRP	POST	io.github.carlos_emr.carlos.mds.pageUtil.SendMostResponProvController#execute	right:_lab:w	-
-/oscarMDS/SubmitLab	POST	io.github.carlos_emr.carlos.lab.ca.all.web.SubmitLabByFormController#execute	sign-in	manage=view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
 /oscarMDS/UpdateStatus	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController#updateStatus	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/Close.jsp
-/oscarMDS/ViewCreateLab	GET,POST	io.github.carlos_emr.carlos.lab.gate.ViewCreateLabController#execute	right:_lab:w	success=view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
-/oscarMDS/ViewCreateLabTest	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewCreateLabTestController#execute	right:_lab:w	success=view:/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
+/oscarMDS/ViewCreateLab	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#show	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLab.jsp
+/oscarMDS/ViewCreateLabTest	GET	io.github.carlos_emr.carlos.lab.pageUtil.LabEntryController#showTest	right:_lab:w	view:/WEB-INF/jsp/oscarMDS/CreateLabTest.jsp
 /oscarMDS/ViewOpenEChart	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewOpenEChartController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/OpenEChart.jsp
 /oscarMDS/ViewPatientSearch	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewPatientSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/PatientSearch.jsp
 /oscarMDS/ViewSearch	GET,POST	io.github.carlos_emr.carlos.mds.gate.ViewSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/oscarMDS/Search.jsp

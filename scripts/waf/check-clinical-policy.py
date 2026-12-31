@@ -812,7 +812,7 @@ def body_smuggling_targets(repo):
         "form/formmhreferralprint": ("r_refComments", (("form_class", "MentalHealth"),)),
         "form/RHPrevention": ("pmHisBlClDisordersComment", (("form_class", "RhImmuneGlobulin"),)),
         "encounter/Measurements": ("comments-1", ()),
-        "oscarMDS/SubmitLab": ("test_1.labnotes", ()),
+        "oscarMDS/SaveManualLab": ("test_1.labnotes", ()),
         "demographic/Contact": ("contact_1.note", ()),
         "waitinglist/SetupDisplayWaitingList": ("waitingListBean[0].note", ()),
         "documentManager/SaveAnnotatedDocument": ("json.annotations.array_0.text", ()),
@@ -1152,7 +1152,7 @@ def build_cases(phrases, corpus, repo=ROOT):
         # AFTER-CRS file exempts on every route and method (its documented trade-off).
         cases.append(request_case(f"body-smuggling-{slug}-wrong-PUT", 6910, target, field,
                                   SMUGGLING_SHAPES[1][1], "PUT", extra=extra, **smuggling))
-        if route not in ("encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+        if route not in ("encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/Contact",
                          "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
                          "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke"):
             cases.append(request_case(f"body-smuggling-{slug}-wrong-GET", 6910, target, field,

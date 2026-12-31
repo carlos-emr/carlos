@@ -72,7 +72,7 @@ async function workflow(s) {
       await field('refRangeLow').fill('120');
       await field('refRangeHigh').fill('160');
       await field('flag').selectOption('N');
-      const route = /\/oscarMDS\/SubmitLab(?:\?|$)/;
+      const route = /\/oscarMDS\/SaveManualLab(?:\?|$)/;
       const posts = watchPosts(form.context(), route);
       const statuses = [];
       const recordResponse = (response) => {
@@ -102,14 +102,14 @@ async function workflow(s) {
       const count = await settledCount(sql, `SELECT COUNT(*) FROM hl7TextInfo WHERE accessionNum=${h.sqlString(accession)}`,
         { min: 1, quietMs: 3500 });
       if (disarm) await disarm();
-      console.log(`    (${dialogs.length} confirm dialog(s); ${posts.seen.length} SubmitLab POST(s))`);
+      console.log(`    (${dialogs.length} confirm dialog(s); ${posts.seen.length} SaveManualLab POST(s))`);
       v.record(mode.label, count, { exactly: 1 });
       h.assert(new URL(form.url()).pathname.endsWith('/oscarMDS/ViewCreateLab'),
         'Completed lab submission did not redirect to the read-only form');
       h.assert(statuses.length > 0 && statuses.every((status) => status === 303),
         `Completed lab submission must use HTTP 303; received ${statuses.join(', ')}`);
       if (mode.key === 'replay') {
-        h.assert(posts.seen.length === 1, 'Reload sent another SubmitLab POST');
+        h.assert(posts.seen.length === 1, 'Reload sent another SaveManualLab POST');
       } else {
         await assertCompletedNotice(form);
       }

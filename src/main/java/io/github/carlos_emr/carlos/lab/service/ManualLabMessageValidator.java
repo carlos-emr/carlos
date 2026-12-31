@@ -1,5 +1,5 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
-package io.github.carlos_emr.carlos.lab.ca.all.web;
+package io.github.carlos_emr.carlos.lab.service;
 
 import ca.uhn.hl7v2.HL7Exception;
 import io.github.carlos_emr.carlos.commn.model.Lab;

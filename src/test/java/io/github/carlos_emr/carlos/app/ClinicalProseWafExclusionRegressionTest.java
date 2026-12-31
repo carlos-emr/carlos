@@ -73,7 +73,7 @@ class ClinicalProseWafExclusionRegressionTest {
      * so they have no route rule of their own, but their bodies carry prose all the same.
      */
     private static final List<String> PER_ROW_PROSE_ROUTES = List.of(
-            "encounter/Measurements", "oscarMDS/SubmitLab", "demographic/Contact",
+            "encounter/Measurements", "oscarMDS/SaveManualLab", "demographic/Contact",
             "waitinglist/SetupDisplayWaitingList", "documentManager/SaveAnnotatedDocument",
             "form/nativeSave", "form/nativeDraft", "form/nativeReport", "form/nativeInvoke");
     /**
