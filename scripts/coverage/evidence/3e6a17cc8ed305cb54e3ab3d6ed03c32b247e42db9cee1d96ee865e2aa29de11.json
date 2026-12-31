@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "5a0c46ccc36a2a3c3db873e67ba99801de1e32ac",
+  "comparisonSha256": "71de76e040433a67a5fcacdb0bb61de60d4b284f90ac39959d99f7064da0aabf",
+  "baselineCommit": "ed04407a35c31839a5531a92f64c7ddc807fc135",
+  "baselineSourceTree": "5a0c46ccc36a2a3c3db873e67ba99801de1e32ac",
+  "baselineReportSha256": "3b01a4bcd1bc68a73862b1616c41518aaf2720522ba70e92590f6d69fe4c0fdd",
+  "baselineLane": "Focused Ubuntu 26.04 JDK 25 H2 run of OscarAppointmentDao*Test, WallClockTimeIntegrationTest and AppointmentWithoutNameJspIntegrationTest (187 passed, 1 skipped). JaCoCo 0.8.16 covered all findOverlapping instructions. The local build excluded unavailable OpenSAML transitives and skipped the dependency lock. Existing 100% floors retained. This is not the full release lane.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDao.java": {
+      "executableLines": 5,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "dc261748747e1e5dac9192f1a78448d9127d6f71"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "executableLines": 555,
+      "lines": 90.45045045045045,
+      "instructions": 87.69716088328076,
+      "branches": 81.64556962025317,
+      "sourceBlob": "ce7a875fe6f73d17ed95fffa5f7b655ef15cb994"
+    }
+  }
+}
