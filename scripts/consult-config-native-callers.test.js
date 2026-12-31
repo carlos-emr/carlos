@@ -11,8 +11,10 @@ const forms = [
   ['AddService', 'AddService'], ['DeleteServices', 'DelService'],
   ['EnableRequestResponse', 'EnableConRequestResponse'],
   ['DisplayService', 'UpdateServiceSpecialists'], ['DisplayInstitution', 'UpdateInstitutionDepartment'],
-  ['AddSpecialist', 'AddSpecialist'], ['AddSpecialist', 'UpdateSpecialist'], ['AddInstitution', 'AddInstitution'], ['AddDepartment', 'AddDepartment'],
-  ['EditSpecialists', 'DeleteSpecialists'], ['EditInstitutions', 'EditInstitutions'], ['EditDepartments', 'EditDepartments'],
+  ['AddSpecialist', 'AddSpecialist'], ['AddSpecialist', 'UpdateSpecialist'],
+  ['AddInstitution', 'AddInstitution'], ['AddInstitution', 'UpdateInstitution'],
+  ['AddDepartment', 'AddDepartment'], ['AddDepartment', 'UpdateDepartment'],
+  ['EditSpecialists', 'DeleteSpecialists'], ['EditInstitutions', 'DeleteInstitutions'], ['EditDepartments', 'DeleteDepartments'],
 ];
 
 // These are the actual native forms, rather than synthetic request builders. No GET write caller needs migration.

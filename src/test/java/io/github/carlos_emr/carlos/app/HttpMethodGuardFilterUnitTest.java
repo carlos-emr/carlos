@@ -1622,8 +1622,6 @@ class HttpMethodGuardFilterUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/admin/UpdateDemographicProvider?update=UpdateMrp",
-                "/encounter/EditInstitutions?delete=Delete",
-                "/encounter/EditDepartments?delete=Delete",
                 "/lookupListManagerAction?method=order",
                 "/lookupListManagerAction?method=add",
                 "/lookupListManagerAction?method=remove",
@@ -1643,9 +1641,7 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "/admin/UpdateDemographicProvider",
-                "/encounter/EditInstitutions",
-                "/encounter/EditDepartments"
+                "/admin/UpdateDemographicProvider"
         })
         @DisplayName("should pass through bare GET on conditional editor routes without Allow header")
         void shouldPassThrough_onBareGetForConditionalEditors(String route) throws Exception {

@@ -28,48 +28,27 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.commn.model.Institution;
 
-/**
- * The fields of a request to {@link EctConEditInstitutionsController}.
- *
- * @since 2026-12-29
- */
-public class EctConEditInstitutionsForm {
+/** The form for one institution of the consultation directory. */
+public record ConsultationInstitutionForm(String name, String address, String city, String province, String postal,
+        String phone, String fax, String website, String email, String annotation) {
 
-    private String id;
-    private String delete;
-    String institutions[];
-
-    public String getId() {
-        return id;
+    static ConsultationInstitutionForm of(Institution institution) {
+        return new ConsultationInstitutionForm(institution.getName(), institution.getAddress(), institution.getCity(),
+                institution.getProvince(), institution.getPostal(), institution.getPhone(), institution.getFax(),
+                institution.getWebsite(), institution.getEmail(), institution.getAnnotation());
     }
 
-    public void setId(String id) {
-        this.id = id;
-    }
-
-    public String getDelete() {
-        MiscUtils.getLogger().debug("getter delete");
-        if (delete == null)
-            delete = new String();
-        return delete;
-    }
-
-    public void setDelete(String str) {
-        MiscUtils.getLogger().debug("setter delete");
-        delete = str;
-    }
-
-    public String[] getInstitutions() {
-        MiscUtils.getLogger().debug("getter institutions");
-        if (institutions == null)
-            institutions = new String[0];
-        return institutions;
-    }
-
-    public void setInstitutions(String str[]) {
-        MiscUtils.getLogger().debug("setter institutions");
-        institutions = str;
+    /** Everything but the phone numbers, which have checks and a history of their own. */
+    void copyTo(Institution institution) {
+        institution.setName(name);
+        institution.setAddress(address);
+        institution.setCity(city);
+        institution.setProvince(province);
+        institution.setPostal(postal);
+        institution.setWebsite(website);
+        institution.setEmail(email);
+        institution.setAnnotation(annotation);
     }
 }

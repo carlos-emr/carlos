@@ -930,23 +930,11 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin,_admin.consult",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDisplayInstitutionController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddServiceController",
                         "_admin,_admin.consult",
                         "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConDeleteServicesController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddInstitutionController",
-                        "_admin,_admin.consult",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConAddDepartmentController",
                         "_admin,_admin.consult",
                         "w"));
     }
@@ -1250,10 +1238,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.www.ClinicMessageController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramAdminController",
                     "io.github.carlos_emr.carlos.programs.web.ProgramReferralController",
-                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController",
-                    // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController");
+                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController");
 
     /**
      * Actions whose source contains both {@code SC_METHOD_NOT_ALLOWED} and a
@@ -1806,10 +1791,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.UpdateDemographicProviderController",
                             new String[] {"_admin.misc", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
-                    Map.entry("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditDepartmentsController",
-                            new String[] {"_admin,_admin.consult", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormConfigController",
                             new String[] {"_report", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.gate.ReportFormDemoConfigController",

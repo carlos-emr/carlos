@@ -5,8 +5,8 @@
  * directory (ViewShowAllServices) ▸ Edit Institutions / Edit Departments / Edit
  * Specialists ▸ tick a row ▸ Delete (confirm).
  *
- * encounter/EditInstitutions and encounter/EditDepartments delete on
- * `delete=Delete&<checkbox>=<id>`, encounter/DeleteSpecialists on `specialists=<id>`. For each,
+ * encounter/DeleteInstitutions deletes the rows of `institutions=<id>`, encounter/DeleteDepartments and
+ * encounter/DeleteSpecialists those of `specialists=<id>`. For each,
  * the check deletes owned row A through the page (capturing the exact POST), then replays
  * that request as HEAD and GET against owned row B and asserts B survives and the route
  * answered 405. Every probe is asserted in the LAST step.
@@ -33,10 +33,10 @@ async function workflow(s) {
   const navigate = suffix => clickAndAwaitReload(page, page.locator(`a[href$="/${suffix}"]`).first());
 
   const defs = [
-    { table: 'Institution', key: 'id', edit: 'ViewEditInstitutions', route: '/encounter/EditInstitutions', checkbox: 'institutions',
+    { table: 'Institution', key: 'id', edit: 'ViewEditInstitutions', route: '/encounter/DeleteInstitutions', checkbox: 'institutions',
       seed: n => `INSERT INTO Institution(name) VALUES(${q(n)})`, alive: id => `SELECT COUNT(*) FROM Institution WHERE id=${id}`,
       owned: names => `SELECT id FROM Institution WHERE name IN (${names})`, del: names => `DELETE FROM Institution WHERE name IN (${names})` },
-    { table: 'Department', key: 'id', edit: 'ViewEditDepartments', route: '/encounter/EditDepartments', checkbox: 'specialists',
+    { table: 'Department', key: 'id', edit: 'ViewEditDepartments', route: '/encounter/DeleteDepartments', checkbox: 'specialists',
       seed: n => `INSERT INTO Department(name) VALUES(${q(n)})`, alive: id => `SELECT COUNT(*) FROM Department WHERE id=${id}`,
       owned: names => `SELECT id FROM Department WHERE name IN (${names})`, del: names => `DELETE FROM Department WHERE name IN (${names})` },
     { table: 'professionalSpecialists', key: 'specId', edit: 'ViewEditSpecialists', route: '/encounter/DeleteSpecialists', checkbox: 'specialists',

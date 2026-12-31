@@ -25,3 +25,10 @@ encounter/ConsultationLookup2Action	*	*	. && ^new 404 	Dnew-chart-7	each list ha
 # Dnew-chart-8, specialists of the consultation directory
 encounter/AddSpecialist	POST	whichType	. && ^new 400 	Dnew-chart-8	the operations of the editor have addresses of their own
 encounter/EditSpecialists	*	*	. && ^new (400|404|405) 	Dnew-chart-8	opens a specialist by GET only; an unknown one is a 404
+# Dnew-chart-9, institutions and departments of the consultation directory
+encounter/AddInstitution	POST	whichType	. && ^new 400 	Dnew-chart-9	the operations of the editor have addresses of their own
+encounter/AddDepartment	POST	whichType	. && ^new 400 	Dnew-chart-9	the operations of the editor have addresses of their own
+encounter/EditInstitutions	*	*	. && ^new (400|404|405) 	Dnew-chart-9	opens an institution by GET only; an unknown one is a 404
+encounter/EditDepartments	*	*	. && ^new (400|404|405) 	Dnew-chart-9	opens a department by GET only; an unknown one is a 404
+encounter/ShowAllInstitutions	*	*	. && ^new (400|405) 	Dnew-chart-9	opens an institution by GET only
+encounter/UpdateInstitutionDepartment	POST	*	. && ^new (400|404) 	Dnew-chart-9	a number that cannot be read and an unknown institution are refused

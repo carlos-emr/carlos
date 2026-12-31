@@ -278,6 +278,13 @@ Dnew-chart-8. The editor for the specialists of the consultation directory has a
 - An invalid `referral_no.pattern` in `carlos.properties` leads to the error page with an incident number. Before, every billing number was called invalid, and the number was written to the log.
 - `ConsultationSpecialistControllerUnitTest`, `AddSpecialistJspIntegrationTest`.
 
+Dnew-chart-9. The editors for the institutions and the departments of the consultation directory have an address for each operation: `/encounter/EditInstitutions` and `EditDepartments` open an entry (GET), `AddInstitution`, `UpdateInstitution`, `DeleteInstitutions`, `AddDepartment`, `UpdateDepartment` and `DeleteDepartments` change the directory (POST). `whichType`, `transType` and the button value `delete` are gone, and a request that still sends one of them is refused with 400. `/encounter/ShowAllInstitutions` answers GET only.
+- An institution or a department that does not exist, or a number that cannot be read, answers 404 or 400 when it is opened or updated. The general error page came before.
+- A deletion with a number that cannot be read is refused as a whole. Such a number used to be left out, and the others were deleted.
+- An update leaves the country of an institution as it is. The form has no field for the country, and an update used to empty it.
+- The departments of an institution are replaced in one transaction that locks the institution first. Links that stay are not written again; before, every link was removed and added in a transaction of its own, an error in between lost the rest, and two administrators at the same time could store a link twice (the table has no key).
+- `ConsultationInstitutionControllerUnitTest`, `InstitutionDepartmentPersisterUnitTest`, `InstitutionPagesJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

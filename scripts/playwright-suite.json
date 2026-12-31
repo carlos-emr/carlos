@@ -8333,7 +8333,7 @@
         "Institution"
       ],
       "fixtures": "The owned consultant, department and institution are in the clinic-wide consultation directory while the run lasts, so the check must not run concurrently with other checks (live wrapper: EXCLUSIVE=1). Seeds two marker-named Institution, Department and professionalSpecialists rows each; deletes row A of each through the consultation directory and probes row B; cleanup deletes only the marker rows and asserts it.",
-      "notes": "Expected to FAIL at the last step 'every consultation-directory delete refused GET/HEAD and left the owned rows in place' until encounter/EditInstitutions, EditDepartments and EditSpecialists reject GET/HEAD (today each GET deletes the owned row)."
+      "notes": "encounter/DeleteInstitutions, DeleteDepartments and DeleteSpecialists answer POST only; the last step reports every GET or HEAD that was not refused."
     },
     {
       "name": "get-reject-provider-groups",

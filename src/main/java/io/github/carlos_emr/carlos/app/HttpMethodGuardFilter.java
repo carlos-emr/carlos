@@ -240,8 +240,6 @@ public class HttpMethodGuardFilter implements Filter {
             Map.entry("/EditFaxNum", Set.of("faxNumber")),
             Map.entry("/setProviderColour", Set.of("colour")),
             Map.entry("/admin/UpdateDemographicProvider", Set.of("update")),
-            Map.entry("/encounter/EditInstitutions", Set.of("delete")),
-            Map.entry("/encounter/EditDepartments", Set.of("delete")),
             Map.entry("/report/ViewReportFormConfig", Set.of("submit")),
             Map.entry("/report/ViewReportFormDemoConfig", Set.of("submit")),
             Map.entry("/report/ViewReportFormCaption", Set.of("submit")),

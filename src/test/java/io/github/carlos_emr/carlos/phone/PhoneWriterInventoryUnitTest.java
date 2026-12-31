@@ -68,7 +68,7 @@ class PhoneWriterInventoryUnitTest {
             writer("prescript/pageUtil/RxPharmacyControllerUnitTest", java("prescript/pageUtil/RxPharmacyController", "phones.check()"), columns),
             writer(directory + "ClinicManageControllerPhoneUnitTest", java("commn/web/ClinicManageController", "phones.check()"), columns),
             writer(directory + "SitesManageControllerPhoneUnitTest", java("commn/web/SitesManageController", "phones.check()"), columns),
-            writer(directory + "EctConAddInstitutionControllerPhoneUnitTest", java(specialist + "EctConAddInstitutionController", "phones.check()"), columns),
+            writer(specialist + "ConsultationInstitutionControllerUnitTest", java(specialist + "ConsultationInstitutionController", "phones.check()"), columns),
             writer(directory + "AddReferralDocControllerPhoneUnitTest", java("billings/ca/bc/pageUtil/AddReferralDocController", "phones.check()"), columns),
             writer("billings/ca/on/service/ThirdPartyAddressControllerPhoneUnitTest", addressEditor, searchedAddress, thirdParty, columns),
             writer("billings/ca/on/service/BcThirdPartyAddressEditControllerPhoneUnitTest", jsp("billing/CA/BC/onAddEdit3rdAddr", "addrModel.telephone"),

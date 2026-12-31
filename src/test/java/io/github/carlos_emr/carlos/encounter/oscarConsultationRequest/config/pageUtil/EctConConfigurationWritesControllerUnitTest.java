@@ -22,16 +22,10 @@
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
-import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
-import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
-import io.github.carlos_emr.carlos.commn.dao.InstitutitionDepartmentDao;
 import io.github.carlos_emr.carlos.commn.dao.ServiceSpecialistsDao;
 import io.github.carlos_emr.carlos.commn.model.ConsultationServices;
-import io.github.carlos_emr.carlos.commn.model.Department;
-import io.github.carlos_emr.carlos.commn.model.Institution;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialists;
 import io.github.carlos_emr.carlos.commn.model.ServiceSpecialistsPK;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -41,7 +35,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import java.io.FileWriter;
 import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
@@ -52,7 +45,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
-import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -65,7 +57,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -85,8 +76,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * nothing read, and the editors also tried to write {@code encounter/consult.js} relative to the working
  * directory. These tests pin each action to the work its page asks for: no action looks up a bean it does
  * not use (the unit base refuses an unregistered bean, which is how the generator's lookups would show),
- * none calls {@code findActive()}, the editors' open paths only read, and no editor path opens a
- * {@link FileWriter}.
+ * and none calls {@code findActive()}.
  *
  * @since 2026-10-14
  */
@@ -129,21 +119,6 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void tearDown() {
         if (loggedInInfoMock != null) loggedInInfoMock.close();
-    }
-
-    /**
-     * Runs an editor action and fails if it opened a {@link FileWriter}, which is how {@code makeFile()}
-     * wrote {@code encounter/consult.js}. A failed write left no other trace: it was swallowed at DEBUG and
-     * {@code makeFile()} returned null, so asserting the result attribute alone could not see the attempt.
-     */
-    private String executeWithoutFileWrites(PageSupport action, Object form) throws Exception {
-        try (MockedConstruction<FileWriter> writers = mockConstruction(FileWriter.class)) {
-            String result = PageRequests.call(action, "execute", request, response, form);
-            assertThat(writers.constructed())
-                    .as("FileWriters opened by %s", action.getClass().getSimpleName())
-                    .isEmpty();
-            return result;
-        }
     }
 
     @Nested
@@ -288,97 +263,6 @@ class EctConConfigurationWritesControllerUnitTest extends CarlosUnitTestBase {
             assertThat(added.getValue().getId().getServiceId()).isEqualTo(53);
             assertThat(added.getValue().getId().getSpecId()).isEqualTo(9001);
             verify(assignments, never()).findSpecialists(any());
-        }
-
-        @Test
-        @DisplayName("Update Institution Department replaces the institution's departments only")
-        void shouldReplaceInstitutionDepartments_withoutAnyServiceLookup() throws Exception {
-            InstitutitionDepartmentDao links = createAndRegisterMock(InstitutitionDepartmentDao.class);
-            when(links.findByInstitutionId(12)).thenReturn(List.of());
-            EctConDisplayInstitutionController action = newController(EctConDisplayInstitutionController.class);
-            EctConDisplayInstitutionForm form = new EctConDisplayInstitutionForm();
-            form.setId("12");
-            form.setSpecialists(new String[] {"4"});
-
-            assertThat(action.execute(form)).isEqualTo(PageSupport.SUCCESS);
-
-            verify(links).findByInstitutionId(12);
-            verify(links).persist(any());
-            verifyNoMoreInteractions(links);
-        }
-    }
-
-    @Nested
-    @DisplayName("institution and department editors")
-    class DirectoryEditors {
-
-        @Test
-        @DisplayName("opening an institution only reads it and attempts no script file")
-        void shouldOnlyReadTheInstitution_whenOpenedForEditing() throws Exception {
-            InstitutionDao institutions = createAndRegisterMock(InstitutionDao.class);
-            Institution institution = new Institution();
-            institution.setName("FAKE Institution");
-            when(institutions.find(12)).thenReturn(institution);
-            EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class);
-            EctConEditInstitutionsForm form = new EctConEditInstitutionsForm();
-            form.setId("12");
-
-            assertThat(executeWithoutFileWrites(action, form)).isEqualTo(PageSupport.SUCCESS);
-
-            assertThat(request.getAttribute("name")).isEqualTo("FAKE Institution");
-            assertThat(request.getAttribute("verd")).isNull();
-            verify(institutions).find(12);
-            verifyNoMoreInteractions(institutions);
-        }
-
-        @Test
-        @DisplayName("deleting institutions removes each checked one and nothing else")
-        void shouldRemoveCheckedInstitutions_withoutAnyServiceLookup() throws Exception {
-            InstitutionDao institutions = createAndRegisterMock(InstitutionDao.class);
-            EctConEditInstitutionsController action = newController(EctConEditInstitutionsController.class);
-            EctConEditInstitutionsForm form = new EctConEditInstitutionsForm();
-            form.setDelete("Delete");
-            form.setInstitutions(new String[] {"12"});
-
-            assertThat(executeWithoutFileWrites(action, form)).isEqualTo("delete");
-
-            verify(institutions).remove((Object) 12);
-            verifyNoMoreInteractions(institutions);
-        }
-
-        @Test
-        @DisplayName("opening a department only reads it and attempts no script file")
-        void shouldOnlyReadTheDepartment_whenOpenedForEditing() throws Exception {
-            DepartmentDao departments = createAndRegisterMock(DepartmentDao.class);
-            Department department = new Department();
-            department.setName("FAKE Department");
-            when(departments.find(4)).thenReturn(department);
-            EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class);
-            EctConEditDepartmentsForm form = new EctConEditDepartmentsForm();
-            form.setId("4");
-
-            assertThat(executeWithoutFileWrites(action, form)).isEqualTo(PageSupport.SUCCESS);
-
-            assertThat(request.getAttribute("name")).isEqualTo("FAKE Department");
-            assertThat(request.getAttribute("verd")).isNull();
-            verify(departments).find(4);
-            verifyNoMoreInteractions(departments);
-        }
-
-        @Test
-        @DisplayName("deleting departments removes each checked one and nothing else")
-        void shouldRemoveCheckedDepartments_withoutAnyServiceLookup() throws Exception {
-            DepartmentDao departments = createAndRegisterMock(DepartmentDao.class);
-            EctConEditDepartmentsController action = newController(EctConEditDepartmentsController.class);
-            EctConEditDepartmentsForm form = new EctConEditDepartmentsForm();
-            // The department editor's delete button reuses the consultant editor's label (EditDepartments.jsp).
-            form.setDelete("Delete");
-            form.setSpecialists(new String[] {"4"});
-
-            assertThat(executeWithoutFileWrites(action, form)).isEqualTo("delete");
-
-            verify(departments).remove((Object) 4);
-            verifyNoMoreInteractions(departments);
         }
     }
 }
