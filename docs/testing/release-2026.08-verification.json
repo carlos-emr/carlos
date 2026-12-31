@@ -18515,8 +18515,7 @@
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnRaViewModelAssembler.java": {
       "reason": "Remittance advice retains its billing gate and team selection and applies provider-site restrictions in multisite mode.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingReportViewActionsAuthorizedUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/SiblingViewBillingOnActionPrivilegeUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/RemittanceAdviceControllerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnRaViewModelAssemblerUnitTest.java"
       ],
       "checks": [
@@ -18562,23 +18561,6 @@
       "reason": "Ontario simulation uses the same selectable providers for the form and for the requested preview.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingOhipSimulationViewModelAssemblerUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnSiteVisibilityIntegrationTest.java",
-        "scripts/billing-on-single-site-visibility-playwright-checks.js"
-      ],
-      "checks": [
-        "java-all",
-        "java-native-flyway",
-        "packaged-full"
-      ],
-      "workstreams": [
-        "T23",
-        "T34"
-      ]
-    },
-    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingOhipSimulationController.java": {
-      "reason": "The OHIP simulation route retains the billing permission check and supplies the effective team and site restrictions to its preview.",
-      "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingReportViewActionsAuthorizedUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnSiteVisibilityIntegrationTest.java",
         "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
@@ -19009,12 +18991,16 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/OhipClaimFileController.java": {
-      "reason": "The second pass of a hybrid OHIP run must retain the first pass\u2019s failed providers alongside any new failure.",
+      "reason": "The second pass of a hybrid OHIP run must retain the first pass\u2019s failed providers alongside any new failure. The OHIP simulation route retains the billing permission check and supplies the effective team and site restrictions to its preview.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/OhipClaimFileControllerUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/OhipClaimFileControllerUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingOnSiteVisibilityIntegrationTest.java",
+        "scripts/billing-on-single-site-visibility-playwright-checks.js"
       ],
       "checks": [
-        "java-all"
+        "java-all",
+        "java-native-flyway",
+        "packaged-full"
       ],
       "workstreams": [
         "T23",
