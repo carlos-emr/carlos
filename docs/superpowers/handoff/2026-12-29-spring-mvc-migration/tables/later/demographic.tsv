@@ -67,3 +67,6 @@ oscarReport/reportByTemplate/exportTemplateAction	*	*	.	demographic-20	opened by
 RunClinicalReport	*	*	. && ^status 405->200$	demographic-21	a link with a choice opens the form
 report/ViewReportExport	*	*	. && ^status \d+->405$	demographic-21	the counts are downloaded by a link
 report/RemoveClinicalReport	*	*	. && ^status \d+->400$	demographic-21	the whole list is emptied at an address of its own
+# demographic-23, day sheet
+report/ViewReportdaysheet	*	*	. && ^status \d+->(?:400|405)$	demographic-23	acknowledging has an address of its own; a request without a provider
+report/ViewReportdaysheet	*	body	.	demographic-23	the form names its address; no field that chooses the operation

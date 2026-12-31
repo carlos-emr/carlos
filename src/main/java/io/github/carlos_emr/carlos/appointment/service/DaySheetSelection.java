@@ -17,10 +17,10 @@ public final class DaySheetSelection {
     }
 
     /** Missing selections never acknowledge the fresh query's entire result. */
-    public static DaySheetSelection fromParameters(String[] parameters, String displayedCount) {
+    public static DaySheetSelection of(List<String> parameters, String displayedCount) {
         Map<Integer, String> versions = new HashMap<>();
         if (parameters != null) {
-            if (parameters.length > MAX_ROWS) {
+            if (parameters.size() > MAX_ROWS) {
                 throw new IllegalArgumentException("Too many selected appointments");
             }
             for (String parameter : parameters) {

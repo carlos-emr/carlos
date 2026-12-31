@@ -17,6 +17,7 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
 import io.github.carlos_emr.carlos.PMmodule.service.ProviderManager;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentDaySheetService;
+import io.github.carlos_emr.carlos.appointment.service.DaySheetLoader;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentDaySheetRow;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
@@ -30,7 +31,6 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldP
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.gate.ReportDaySheetController;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -111,8 +112,8 @@ class RecordedProviderNamesJspIntegrationTest {
         when(security.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenReturn(true);
 
         List<AppointmentDaySheetRow> rows = List.of(row(NEW), row(GONE));
-        AppointmentDaySheetService daySheet = mock(AppointmentDaySheetService.class);
-        when(daySheet.prepare(any(), any(), any(), anyBoolean())).thenReturn(rows);
+        DaySheetLoader daySheets = mock(DaySheetLoader.class);
+        when(daySheets.load(any(), any())).thenReturn(rows);
 
         OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
         for (Demographic patient : patients) {
@@ -150,7 +151,8 @@ class RecordedProviderNamesJspIntegrationTest {
                 .bean(OscarLogDao.class, mock(OscarLogDao.class))
                 .bean(CaseManagementManager.class, mock(CaseManagementManager.class))
                 .bean(UserPropertyDAO.class, mock(UserPropertyDAO.class))
-                .bean(AppointmentDaySheetService.class, daySheet)
+                .controller(ReportDaySheetController.class, () -> new ReportDaySheetController(daySheets,
+                        mock(AppointmentDaySheetService.class), security))
                 .bean(OscarAppointmentDao.class, appointments)
                 .bean(AppointmentStatusDao.class, statuses)
                 .bean(AppointmentTypeDao.class, mock(AppointmentTypeDao.class))
@@ -160,7 +162,6 @@ class RecordedProviderNamesJspIntegrationTest {
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(MyGroupDao.class, mock(MyGroupDao.class))
                 .bean(ProgramManager.class, mock(ProgramManager.class))
-                .bean(ProviderDataDao.class, mock(ProviderDataDao.class))
                 .bean(ProviderManager.class, mock(ProviderManager.class))
                 .bean(SiteDao.class, mock(SiteDao.class))
                 .start();
@@ -200,7 +201,7 @@ class RecordedProviderNamesJspIntegrationTest {
 
     @Test
     void shouldNameTheProviderOfEachTable_onTheDaySheet() throws Exception {
-        Document page = open(server.request(DAY_SHEET).parameter("provider_no", "*").parameter("dsmode", "all")
+        Document page = open(server.open("/report/ViewReportdaysheet").parameter("provider_no", "*").parameter("dsmode", "all")
                 .parameter("sdate", "2026-12-24").parameter("edate", "2026-12-24"));
 
         assertThat(page.select(".section-header").eachText())

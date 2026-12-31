@@ -92,6 +92,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - demographic-22 `/report/ClinicalReportExportSpreadsheet` (defect of the workbook of a clinical report, older than the migration, in release/2026.08 as well). A phone number that begins with zeros or a plus sign lost them, and one with
   more than 15 digits was rounded, because every text that Java can read as a number became one ("12d" too). The workbook takes the rule of the report templates: only an ordinary number of at most 15 digits is a number, everything
   else keeps its text. Test, seen failing first: `ClinicalReportExportControllerUnitTest#shouldStoreNumbersAsNumbers_andPhoneNumbersAsTheyAreWritten`.
+- demographic-23 `/report/ViewReportdaysheet` (day sheet). Acknowledging the new appointments has an address of its own, `/report/ReportDaySheetAcknowledge` (POST, with the rights as before: `_report` read and `_appointment` write);
+  before, the page itself did it. It always works on the new appointments, and only on those that the page showed. The sheet is GET only (POST: 405) and refuses the old field `acknowledge` with 400. Without a provider it answers 400; before,
+  it listed the appointments of a provider with the number 175. The time at which the sheet was made has two digits for hours and minutes.
+  Tests: `ReportDaySheetControllerUnitTest`, `DaySheetLoaderUnitTest`, `ReportDaySheetJspIntegrationTest`, `AppointmentDaySheetServiceIntegrationTest`, `scripts/report-daysheet-selection-playwright-checks.js`,
+  `scripts/daysheet-write-authz-playwright-checks.js`.
 - demographic-31 `/web/dashboard/display/AssignTicklerSave`, `…/BulkPatientExclude`, `…/BulkPatientAddToDiseaseRegistry`, `…/BulkPatientSetInactive` (what is done with the ticked patients of a drill-down). The ticklers of one form are
   saved for all patients or for none: before, a patient who was refused left the ticklers of those before. A patient who is left out of an indicator gets an entry in the audit log; before, only the server log named patient and
   indicator. A changed status and a new diagnosis are stored together with their audit entry, one patient after the other. Test: `DrilldownPatientsServiceIntegrationTest`, `DrilldownPatientsControllerUnitTest`,
