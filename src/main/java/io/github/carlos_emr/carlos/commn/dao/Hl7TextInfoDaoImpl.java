@@ -510,25 +510,30 @@ public class Hl7TextInfoDaoImpl extends AbstractDaoImpl<Hl7TextInfo> implements 
 
     @Override
     public List<Object[]> findLabsViaMagic(String status, String providerNo, String patientFirstName, String patientLastName, String patientHealthNumber) {
-        String sql = "SELECT info, p FROM Hl7TextInfo info, ProviderLabRoutingModel p WHERE info.labNumber = p.labNo AND p.status like ?1 AND p.providerNo like ?2 AND p.labType = 'HL7' AND info.firstName like ?3 AND info.lastName like ?4";
+        String hql = """
+                SELECT info, p FROM Hl7TextInfo info, ProviderLabRoutingModel p
+                WHERE info.labNumber = p.labNo AND p.labType = 'HL7'
+                  AND p.status IS NOT NULL AND (:status = '' OR p.status = :status)
+                  AND (:provider = '' OR p.providerNo = :provider)
+                  AND COALESCE(info.firstName, '') LIKE :firstName
+                  AND COALESCE(info.lastName, '') LIKE :lastName
+                """;
         if (patientHealthNumber != null) {
-            sql = sql + " AND info.healthNumber like ?5 ";
+            hql += " AND info.healthNumber LIKE :healthNumber";
         }
-        if (CarlosProperties.getInstance().isPropertyActive("abnormal_labs_first")) {
-            sql += "ORDER BY hl7.resultStatus DESC, hl7.obrDate DESC";
-        } else {
-            sql += "ORDER BY info.labNumber DESC";
-        }
+        hql += CarlosProperties.getInstance().isPropertyActive("abnormal_labs_first")
+                ? " ORDER BY CASE WHEN info.resultStatus = 'A' THEN 0 ELSE 1 END, info.obrDate DESC, info.labNumber DESC"
+                : " ORDER BY info.labNumber DESC";
 
-        Query q = entityManager.createQuery(sql);
-        q.setParameter(1, "%" + status + "%");
-        q.setParameter(2, providerNo.equals("") ? "%" : providerNo);
-        q.setParameter(3, patientFirstName + "%");
-        q.setParameter(4, patientLastName + "%");
+        var query = entityManager.createQuery(hql, Object[].class)
+                .setParameter("status", "U".equals(status) ? "" : status)
+                .setParameter("provider", "-1".equals(providerNo) ? "" : providerNo)
+                .setParameter("firstName", patientFirstName + "%")
+                .setParameter("lastName", patientLastName + "%");
         if (patientHealthNumber != null) {
-            q.setParameter(5, "%" + patientHealthNumber + "%");
+            query.setParameter("healthNumber", "%" + patientHealthNumber + "%");
         }
-        return null;
+        return query.getResultList();
     }
 
     @Override

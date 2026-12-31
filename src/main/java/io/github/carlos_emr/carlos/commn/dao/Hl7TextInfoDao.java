@@ -169,6 +169,10 @@ public interface Hl7TextInfoDao extends AbstractDao<Hl7TextInfo>, CdsExportPatie
      */
     public List<Hl7TextInfo> findByLabIdList(List<Integer> labIds);
 
+    /**
+     * Returns pairs of Hl7TextInfo and ProviderLabRoutingModel for the unpaged listing.
+     * As in the paged listing, provider -1 and status U mean no filter on that field.
+     */
     public List<Object[]> findLabsViaMagic(String status, String providerNo, String patientFirstName,
                                            String patientLastName, String patientHealthNumber);
 
