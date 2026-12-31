@@ -8,7 +8,7 @@ pages.
 
 ## Add a page
 
-1. Write [the controller](#the-controller) in the package of its module. Rules and transactions go into a service. See
+1. Write [the controller](#the-controller) in the package of its module. Rules and [all writes](#writes) go into a service. See
    [which work belongs where](architecture/mvc.md) and [how to name the classes](architecture/layer-names.md).
 2. Write [the JSP](#the-jsp) below `src/main/webapp/WEB-INF/jsp/`, in the folder of its module.
 3. Write [the tests](#the-tests).
@@ -483,6 +483,126 @@ itself, before it does anything, and is entered in two places:
 
 Write a test of its own as well: a GET with the parameter gives 405 or a refusal, and nothing is written.
 
+## Writes
+
+A handler stores nothing itself: not through a DAO, an `EntityManager`, a Hibernate `Session` or JDBC, and not through a
+helper that does. It calls one public method of a service with `@Transactional`, also for a single row. What belongs
+together is stored by one such method, so that a failure leaves nothing half done. One simple read through a DAO may stay
+in the handler.
+
+```java
+@Service
+public class ReportProviderListService {
+    …
+    private final ReportProviderDao providers;
+    …
+    @Transactional
+    public void replace(String report, List<Member> members) {
+        providers.removeByAction(report);
+        for (Member member : members) {
+            …
+            providers.persist(provider);
+        }
+    }
+}
+
+@Controller
+public class DbManageProviderController {
+    private final ReportProviderListService lists;
+    …
+    @PostMapping("/oscarReport/DbManageProvider")
+    // An administrator who is also a doctor has "o" on _admin.reporting from the role doctor, so _admin counts too.
+    @RequiresPrivilege(value = {"_admin", "_admin.reporting"}, level = SecurityInfoManager.WRITE)
+    public String save(@ModelAttribute ReportProvidersForm form, Model model) {
+        if (form.action() == null || form.action().isBlank() || form.provider() == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        lists.replace(form.action(), members(form.provider()));
+        model.addAttribute("action", form.action());
+        return "oscarReport/dbManageProvider";
+    }
+    …
+}
+```
+
+The whole example: [the service](../src/main/java/io/github/carlos_emr/carlos/report/service/ReportProviderListService.java),
+[the controller](../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/DbManageProviderController.java) and
+[its form](../src/main/java/io/github/carlos_emr/carlos/report/pageUtil/ReportProvidersForm.java), with the tests of
+[the transactions](../src/test/java/io/github/carlos_emr/carlos/report/service/ReportProviderListDaoTransactionIntegrationTest.java)
+and of [the requests](../src/test/java/io/github/carlos_emr/carlos/report/pageUtil/DbManageProviderControllerUnitTest.java).
+
+- **The transaction belongs to Spring's proxy.** It begins when another bean calls the method. A call from inside the same
+  object, a private, static or final method and an object made with `new` get none, whatever the annotation says.
+- **`@Transactional(readOnly = true)` covers no write.** Hibernate does not flush there, so a change can be lost without an
+  error.
+- **An exception rolls back when it leaves the method.** One that is caught inside does not: what was stored before it is
+  kept. A checked exception needs `rollbackFor = Exception.class`.
+- **Rows that others change too** are locked before they are read, with a method such as `findForUpdate`. Everything that a
+  transaction reads without a lock shows the moment of its first read, so writing such a row back undoes what a colleague has
+  saved in between. Other ways are `@Transactional(isolation = Isolation.READ_COMMITTED)` with each record read at its
+  turn, or an `update` of single columns with a condition. H2 does not show this fault. Test it on MariaDB with two
+  connections, as the example does.
+- **Nothing slow in a transaction**: no other system, no PDF, no upload. Do that before or after it. Where one operation
+  has to consist of several transactions, say in the class why.
+- **An old class that is made with `new` or has only static methods** and fetches its DAO with `SpringUtils.getBean` counts as
+  part of the handler. It becomes a service whose constructor takes the DAO, and the controller takes the service. If installed
+  eForms or another published caller need the static method, it stays as one line that calls the service.
+- The audit log (`LogAction`) is no write in this sense, and a handler may call it.
+
+Test each such method with a rollback: let its last part fail and read what the database has kept. The test has no
+transaction of its own (`@Transactional(propagation = Propagation.NOT_SUPPORTED)`), gets the service with its proxy from
+Spring (`beans.createBean(TheService.class)` with an `AutowireCapableBeanFactory`) and removes its rows afterwards. Choose a
+failure that both databases know: MariaDB cuts a value that is too long for its column, where H2 refuses it. A case that
+needs MariaDB is marked with `@EnabledIfEnvironmentVariable(named = "CARLOS_TEST_MARIADB_DAO", matches = "true")` and
+stands in a class whose name contains `Dao`, because the MariaDB job of the build selects `*Dao*IntegrationTest`.
+
+### The lists of unfinished writes
+
+`ControllerWritesUnitTest` reads the compiled classes and follows every call of every controller through helpers and services
+to the place that stores something. What a method is called does not matter. A new case fails the build. The old ones stand in
+`src/test/resources/mvc/unfinished-writes.txt`:
+
+| Line | What to do |
+|---|---|
+| `no transaction: Class.method DaoOrHelper.method` | The class stores something, itself or through a helper, and no service covers it. Move the write into a `@Transactional` method of a service. If the class is a service already, the annotation is missing |
+| `several transactions: Service.method` | One way through the method stores more than once, each time in a transaction of its own. Make it one. Where the steps are separate on purpose, name the method in `IN_STEPS` of the test with the reason |
+| `no proxy: Class.method Service.method` | The called method declares a transaction that does not begin, because the call stays inside the object. Declare it on the method that is called from outside, or move the inner method to another service |
+
+`BeanLookupsUnitTest` does the same for classes that fetch their beans with `SpringUtils.getBean` or from the servlet context
+(`src/test/resources/mvc/classes-that-fetch-beans.txt`).
+
+**Look for a caller first.** Delete a method that nobody calls, instead of repairing it. Some lines stand for such methods.
+
+After a repair this command takes the lines off that are done. It never adds one: while a line is new it changes nothing, and
+the test fails and names the line.
+
+```bash
+mvn test -Dtest=ControllerWritesUnitTest,BeanLookupsUnitTest -Dcarlos.shortenLists=true
+```
+
+When a class or method on a list only gets another name, repeat the command with `-Dcarlos.renameInLists=true` instead. It
+puts the new lines in the place of the old ones. That run fails and prints both, and the next one passes. Compare them: each
+new one must be an old one with another name. The command refuses if there are more new lines than old ones.
+
+When both sides of a merge have changed a list, keep only the lines that both have, then run the test. It names what is
+missing. Put a line back by hand if one side had only renamed it, and repair everything else in the code:
+
+```bash
+F=src/test/resources/mvc/unfinished-writes.txt
+git show :2:$F | grep -Fxf <(git show :3:$F) > $F
+```
+
+The test does not see everything. Left to the review are:
+
+- writes in a JSP, a servlet, a filter or an interceptor. A controller whose page stores something has no line;
+- work that a transaction gives to another thread, or that runs after its commit (`afterCommit`). It counts as covered,
+  although the transaction does not hold for it. A `TimerTask` and the listener of an application event are not followed;
+- a `TransactionTemplate` that is set to read only. It counts as covering, although it covers no write;
+- an entity that a transaction has read and that is changed without a call to store it;
+- a handler that calls two services one after the other;
+- a second write of the same kind in a method that is on the list, and a new controller that calls a listed service. Neither
+  makes a new line.
+
 ## Errors
 
 A handler does not catch what it cannot handle. The page servlet answers for it, and does the same if a JSP fails while
@@ -619,9 +739,10 @@ needs the 404 for an unknown name. With `JspRenderServer` check that a page show
 read [Clinical workflow browser checks](ui-tests/clinical-workflow-browser-checks.md); `scripts/playwright-suite.json`
 lists them.
 
-Two tests look at all controllers. `PageControllerWiringUnitTest` finds a constructor argument that no bean fits, or
+Three tests look at all controllers. `PageControllerWiringUnitTest` finds a constructor argument that no bean fits, or
 more than one; without it, the page would only fail when somebody opens it. For a bean that may be missing or is made
-anew for each use, take an `ObjectProvider`. `ControllerStateUnitTest` finds a field that can change or be filled.
+anew for each use, take an `ObjectProvider`. `ControllerStateUnitTest` finds a field that can change or be filled, and
+`ControllerWritesUnitTest` a [write](#writes) that no service covers.
 
 ## Families of pages
 
@@ -646,8 +767,8 @@ A medical form that is installed as a package needs no controller. The addresses
   and shared helpers. Even a `static final` array can change. Exercise two simultaneous requests for different users
   and patients.
 - Bind the submitted names to explicit arguments or a dedicated form record. Check the operation's right, province
-  and patient access. Move business rules and related writes into a transactional service. Verify rollback through
-  the Spring bean. Leave the JSP and its includes only the work of rendering the prepared model.
+  and patient access. Move business rules and [writes](#writes) into a transactional service. Verify rollback through
+  its proxy. Leave the JSP and its includes only the work of rendering the prepared model.
 - Move the JSP below `WEB-INF/jsp` and write a handler for it, also if the page is only shown.
 - Change internal links and form actions to the controller address. Check JSPs, scripts, Java code and settings.
   Preserve addresses that installed forms and external callers use. Route historical page addresses through an

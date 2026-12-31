@@ -130,6 +130,7 @@ the text that somebody typed is lost.
 | File | Command |
 |---|---|
 | `mvc/page-routes.tsv`, `mvc/page-data.tsv` | `mvn test -Dtest=PageRouteTableUnitTest,PageDataUnitTest -Dcarlos.updateRouteSnapshot=true` (the run that writes fails, the next one passes) |
+| `mvc/unfinished-writes.txt`, `mvc/classes-that-fetch-beans.txt` | `mvn test -Dtest=ControllerWritesUnitTest,BeanLookupsUnitTest -Dcarlos.shortenLists=true` (takes off what is done; a new line is repaired in the code). Another name for a class or method: `-Dcarlos.renameInLists=true` (that run fails and prints both, the next one passes), and compare them. Merge: keep the lines that both sides have, then run the test (`docs/web-pages.md`, "Writes") |
 | `policy/jsp-raw-scriptlet-baseline.txt` | `mvn test -Dtest=JspOutputEncodingPolicyUnitTest -Dcarlos.jspRawOutput.writeBaseline=true` |
 | owners of the database tables | `java scripts/ci/io/github/carlos_emr/carlos/ci/PersistenceOwnership.java --generate` |
 | integrity values of scripts | `node scripts/chart-script-integrity.js --write`, `node scripts/sync-master-record-integrity.js --write` |
@@ -158,7 +159,7 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - Adapt an old test, never weaken it. One reason to fail for each test. Shared builders instead of copies.
 - For each portion run its own tests and these:
   `PageRouteTableUnitTest PageDataUnitTest PageControllerWiringUnitTest PageControllerConstructionUnitTest PageControllerUsersUnitTest
-  MovedOperationsUnitTest ReturnedOutcomesUnitTest ControllerStateUnitTest DeclaredRightsUnitTest PageRoutesUnitTest
+  MovedOperationsUnitTest ReturnedOutcomesUnitTest ControllerStateUnitTest ControllerWritesUnitTest BeanLookupsUnitTest DeclaredRightsUnitTest PageRoutesUnitTest
   MutatorActionGetRejectionContractUnitTest HttpMethodGuardFilterUnitTest JspOutputEncodingPolicyUnitTest JspMessageListEncodingPolicyUnitTest`,
   Checkstyle, and the Node tests that name a changed file.
 - **A portion that changes a page, a form or a script runs its Playwright checks against a server** (`scripts/playwright-suite.json` names them). `node --check` proves only the
