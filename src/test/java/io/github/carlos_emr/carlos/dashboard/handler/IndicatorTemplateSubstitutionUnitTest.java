@@ -1,4 +1,5 @@
 /**
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
  * This software is published under the GPL GNU General Public License.
@@ -23,25 +24,17 @@ package io.github.carlos_emr.carlos.dashboard.handler;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Stream;
-
-import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-import org.w3c.dom.Document;
+import org.springframework.core.io.ClassPathResource;
 
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.dashboard.query.Column;
@@ -52,20 +45,16 @@ import io.github.carlos_emr.carlos.managers.DashboardManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 /**
- * Regression guard for the placeholder-substitution hardening in {@link AbstractQueryHandler}:
- * every indicator template shipped in {@code src/main/resources/indicatorXMLTemplates} must build
- * exactly the same SQL as the pre-hardening algorithm (raw {@code replaceAll} with unescaped
- * multi-value tokens). Shipped templates contain no {@code $}, backslash or quote inside
- * multi-value tokens, so any difference here means the hardening changed live indicator SQL.
+ * Checks that provider parameters, ranges and multi-value filters in synthetic indicator
+ * templates produce the same SQL as the original substitution algorithm for ordinary inputs.
  *
  * @since 2026-09-24
  */
-@DisplayName("Shipped indicator templates substitution parity")
+@DisplayName("Indicator template substitution parity")
 @Tag("unit")
 @Tag("dashboard")
-class ShippedIndicatorTemplateSubstitutionUnitTest {
+class IndicatorTemplateSubstitutionUnitTest {
 
-    private static final Path TEMPLATE_DIR = Paths.get("src", "main", "resources", "indicatorXMLTemplates");
     private static final String PLACE_HOLDER_PATTERN = "(\\$){1}(\\{){1}( )*##( )*(\\}){1}";
     private static final String PROVIDER_NO = "999998";
 
@@ -87,22 +76,13 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
         }
     }
 
-    static Stream<Path> shippedTemplates() throws Exception {
-        List<Path> templates = new ArrayList<>();
-        try (Stream<Path> files = Files.list(TEMPLATE_DIR)) {
-            files.filter(p -> p.getFileName().toString().endsWith(".xml"))
-                    .sorted()
-                    .forEach(templates::add);
-        }
-        assertThat(templates).as("shipped indicator templates").isNotEmpty();
-        return templates.stream();
-    }
-
     @ParameterizedTest(name = "{0}")
-    @MethodSource("shippedTemplates")
-    @DisplayName("should build the same SQL as the legacy substitution for each shipped template")
-    void shouldBuildIdenticalSql_forShippedTemplate(Path template) throws Exception {
-        IndicatorTemplateXML xml = load(template);
+    @ValueSource(strings = {"synthetic-template.xml", "synthetic-query.xml", "synthetic-shared.xml"})
+    @DisplayName("should match legacy SQL substitution for synthetic templates")
+    void shouldMatchLegacySubstitution_forSyntheticTemplate(String file) throws Exception {
+        byte[] fixture = new ClassPathResource("dashboard/" + file).getContentAsByteArray();
+        IndicatorTemplateXML xml = new IndicatorTemplateHandler(fixture).getIndicatorTemplateXML();
+        xml.setProviderNo(PROVIDER_NO);
 
         List<Parameter> indicatorParameters = xml.getIndicatorParameters();
         List<RangeInterface> indicatorRanges = xml.getIndicatorRanges();
@@ -112,7 +92,8 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
         String indicatorSql = assertParity(xml.getIndicatorQuery(), indicatorParameters, indicatorRanges);
         // Both algorithms could leave the same placeholder unresolved.
         assertThat(indicatorSql).doesNotContain("${");
-        assertParity(xml.getDrilldownQuery(), drilldownParameters, drilldownRanges);
+        String drilldownSql = assertParity(xml.getDrilldownQuery(), drilldownParameters, drilldownRanges);
+        assertThat(drilldownSql).doesNotContain("${");
 
         // Column definitions are substituted too (columns are expanded before parameters).
         StringBuilder columnText = new StringBuilder();
@@ -127,20 +108,6 @@ class ShippedIndicatorTemplateSubstitutionUnitTest {
 
     private static <T> List<T> nullSafe(List<T> list) {
         return list == null ? List.of() : list;
-    }
-
-    private static IndicatorTemplateXML load(Path template) throws Exception {
-        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
-        factory.setNamespaceAware(true);
-        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        Document document;
-        try (InputStream in = Files.newInputStream(template)) {
-            document = factory.newDocumentBuilder().parse(in);
-        }
-        IndicatorTemplateXML xml = new IndicatorTemplateXML(document);
-        // Stands in for the logged-in provider alias so no LoggedInInfo is needed.
-        xml.setProviderNo(PROVIDER_NO);
-        return xml;
     }
 
     private static String assertParity(String query, List<Parameter> parameters, List<RangeInterface> ranges) {

@@ -64,8 +64,7 @@ unprivileged account behind an nginx/ModSecurity front door.
 
 ## What remains here
 
-- Reference and dashboard SQL (`DoBC_dashboard.sql`, `bc_billing_dashboard.sql`,
-  `indicatorTemplatePANEL.sql`, `tallMAN*.sql`, `OfficeCodes.sql`).
+- Reference SQL (`tallMAN*.sql`, `OfficeCodes.sql`).
 - Demo data (`demo.sql`, `unDemo.sql`) — legacy OSCAR demo data, development
   only; never load it on a system that will hold patient information. The
   supported demo dataset for the deb install is the optional
