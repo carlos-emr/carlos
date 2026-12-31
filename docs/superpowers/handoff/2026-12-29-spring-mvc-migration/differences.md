@@ -371,6 +371,8 @@ Dnew-chart-36. The list of consultation requests says when a date was not readab
 
 Dnew-chart-37. Types of measurements (Administration, Customize Measurements). After Delete the browser is at the address of the list, so reloading the page deletes nothing again and asks nothing. A number of a type that cannot be read is answered with 400; it was 500. The form for a new type is shown with its rules after each answer, also when its address is called directly. The confirmation above the forms stands in a list like all other messages. `MeasurementTypeControllerUnitTest`, `MeasurementTypePagesJspIntegrationTest`.
 
+Dnew-chart-38. Deleting one of several measuring instructions of a type leaves the type in its groups. It was taken out of all groups with the first instruction, although the type was still there, so the entry page of a group lost its field. It goes with the last one. `MeasurementTypePersisterIntegrationTest`. release/2026.08 has the same fault.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

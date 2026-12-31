@@ -33,7 +33,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.service;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDeletedDao;
-import io.github.carlos_emr.carlos.commn.model.MeasurementGroup;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementTypeDeleted;
 import org.springframework.stereotype.Service;
@@ -41,13 +40,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Adds and deletes types of measurements. A type has one row for each of its measuring instructions.
  *
- * <p>The table does not refuse a second equal row. So whoever adds one first waits for everybody else who is adding, and
- * only then looks whether it is there.</p>
+ * <p>The table does not refuse a second equal row. So whoever adds or deletes one first waits for everybody else who is
+ * doing that, and only then looks what is there.</p>
  */
 @Service
 @Transactional
@@ -101,16 +102,27 @@ public class MeasurementTypePersister {
         return Outcome.ADDED;
     }
 
-    /** Deletes the types, takes them out of the groups and keeps a copy of each. One that is gone already is passed over. */
+    /**
+     * Deletes the rows and keeps a copy of each. One that is gone already is passed over. A type leaves the groups with
+     * the last of its measuring instructions.
+     */
     public void delete(Collection<Integer> ids) {
+        if (ids.isEmpty()) {
+            return;
+        }
+        types.lockForAddition();
+        Set<String> names = new LinkedHashSet<>();
         for (Integer id : ids) {
             MeasurementType type = types.find(id);
             if (type != null) {
-                for (MeasurementGroup member : groups.findByTypeDisplayName(type.getTypeDisplayName())) {
-                    groups.remove(member.getId());
-                }
+                names.add(type.getTypeDisplayName());
                 deletedTypes.persist(copyOf(type));
                 types.remove(id);
+            }
+        }
+        for (String name : names) {
+            if (types.findByTypeDisplayName(name).isEmpty()) {
+                groups.findByTypeDisplayName(name).forEach(member -> groups.remove(member.getId()));
             }
         }
     }

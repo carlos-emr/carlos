@@ -117,6 +117,23 @@ class MeasurementTypePersisterIntegrationTest extends CarlosTestBase {
                 .containsExactly(tuple(WEIGHT, "FAKE description of " + CODE, "in kg", "1"));
     }
 
+    @Test
+    void shouldKeepATypeInTheGroups_whileItHasAnotherInstruction() {
+        MeasurementType inKg = type(CODE, WEIGHT, "in kg", "1");
+        persister.add(inKg);
+        persister.addInstruction(WEIGHT, "in lbs", "1");
+        persister.addInstruction(WEIGHT, "in stones", "1");
+        putIntoTheGroup(WEIGHT);
+
+        persister.delete(List.of(inKg.getId()));
+        assertThat(namesInTheGroup()).containsExactly(WEIGHT);
+
+        persister.delete(types.findByType(CODE).stream().map(MeasurementType::getId).toList());
+        assertThat(namesInTheGroup()).isEmpty();
+        assertThat(copies()).extracting(MeasurementTypeDeleted::getMeasuringInstruction)
+                .containsExactlyInAnyOrder("in kg", "in lbs", "in stones");
+    }
+
     private List<MeasurementTypeDeleted> copies() {
         return deletedTypes.findAll(0, 100).stream().filter(copy -> CODE.equals(copy.getType())).toList();
     }
