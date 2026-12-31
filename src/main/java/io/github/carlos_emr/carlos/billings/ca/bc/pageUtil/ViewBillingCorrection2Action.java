@@ -80,9 +80,13 @@ public final class ViewBillingCorrection2Action extends ActionSupport {
         // did not record would be checked only from the validation step on.
         Integer billingNo = ViewBillingCorrectionValid2Action.invoiceNumber(request.getParameter("billing_no"));
         if (billingNo != null) {
-            BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService, billingNo);
+            String rowState = submitService.rowState(billingNo);
+            // A mistyped number has no invoice to protect: the page comes back empty, to type it again.
+            if (rowState != null) {
+                BcBillingRequestGuards.requireCorrectionAccess(securityInfoManager, loggedInInfo, submitService, billingNo);
+            }
             request.setAttribute(INVOICE_NUMBER_ATTRIBUTE, billingNo);
-            request.setAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, submitService.rowState(billingNo));
+            request.setAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, rowState);
         }
         return SUCCESS;
     }
