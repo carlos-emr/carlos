@@ -21,6 +21,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecor
 import io.github.carlos_emr.carlos.billings.ca.on.service.ClaimUnbillService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReferralDoctorSuggestionLoader;
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService;
+import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnHistoryViewModel;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -62,7 +63,7 @@ class ClaimUnbillPagesJspIntegrationTest {
                 .controller(ClaimUnbillController.class, () -> unbill)
                 .controller(ReferralDoctorSearchController.class, () -> search)
                 .jsp(PAGES + "billingDeleteNoAppt.jsp", PAGES + "billingDeleteWithoutNo.jsp",
-                        PAGES + "billingCannotDelete.jsp", PAGES + "searchRefDoc.jsp")
+                        PAGES + "billingCannotDelete.jsp", PAGES + "searchRefDoc.jsp", PAGES + "billingONHistory.jsp")
                 .start();
     }
 
@@ -78,9 +79,10 @@ class ClaimUnbillPagesJspIntegrationTest {
             "REFUSED_BILLED_OR_SETTLED, 'Sorry, cannot delete billed items.'",
             "NOT_FOUND, Unable to delete billing record."})
     void shouldSayWhatBecameOfTheBill_afterUnbill(UnbillOutcome outcome, String text) throws Exception {
-        when(bills.unbill(anyInt(), any())).thenReturn(outcome);
+        when(bills.unbill(anyInt(), anyInt(), any())).thenReturn(outcome);
 
         assertThat(server.open("/billing/CA/ON/BillingDeleteNoAppt").post().parameter("billing_no", "42")
+                .parameter("demographic_no", "985562")
                 .render(request -> { }).assertOk().document().select("h1").text()).isEqualTo(text);
     }
 
@@ -93,6 +95,20 @@ class ClaimUnbillPagesJspIntegrationTest {
 
         assertThat(server.open("/billing/CA/ON/BillingDeleteWithoutNo").post().parameter("appointment_no", "456")
                 .render(request -> { }).assertOk().document().select("h1").text()).isEqualTo(text);
+    }
+
+    @Test
+    void shouldSendTheClaimAndThePatientOfThePage_forUnbillInTheHistory() throws Exception {
+        var claim = new BillingOnHistoryViewModel.HistoryRow("42", "FAKE, Doctor", "2026-04-09", "HCP", "A007A", "250", "",
+                false, "33.70", "O", true, true);
+        var history = BillingOnHistoryViewModel.builder().demographicNo("985562").patientDisplayName("FAKE, Patient")
+                .rows(List.of(claim)).build();
+
+        var page = server.render(PAGES + "billingONHistory.jsp", request -> request.setAttribute("historyModel", history))
+                .assertOk().document();
+
+        assertThat(page.select("#billingHistoryTable a:containsOwn(Unbill)").attr("onclick")).startsWith("onUnbilled('42')");
+        assertThat(page.html()).containsPattern("BillingDeleteNoAppt',\\s*\\{billing_no: billingNo, demographic_no: '985562',");
     }
 
     @Test

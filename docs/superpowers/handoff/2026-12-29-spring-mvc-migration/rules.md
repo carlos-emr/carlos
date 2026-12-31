@@ -178,8 +178,8 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - A form of a CARLOS page changes its field names together with its page. Old names are kept only for a proven caller outside, with its contract test.
 - A page that replaces a stored list also sends one empty value of that name. A save without that field is refused with 400, and what is stored stays. A
   single box that is missing still means "off", and for a caller outside CARLOS a missing field keeps the meaning that it has today.
-- `@RequestParam List<…>` is `null` when nothing is sent: `required = false` and a check for `null`. A `List<String>` or `String[]` divides a single value
-  at its commas; where a value may have one, use `request.getParameterValues`.
+- `@RequestParam List<…>` is `null` when nothing is sent: `required = false` and a check for `null`. A `List<String>` or `String[]` has
+  each text of that name as it was sent; a comma does not divide it.
 - Take the language from the argument `Locale`, not from `LocaleContextHolder`.
 - `AbstractDao` has `find(Object)` and `find(int)`. A mock has to stub the one that the code calls.
 - While `HttpMethodGuardFilter` is there, a page that is opened with GET must not have a name that begins with add, save, delete, remove, update, submit,

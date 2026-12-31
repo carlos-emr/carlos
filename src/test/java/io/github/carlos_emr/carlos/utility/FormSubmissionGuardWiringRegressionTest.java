@@ -46,6 +46,7 @@ class FormSubmissionGuardWiringRegressionTest {
 
     private static final Path WEBAPP = Path.of("src", "main", "webapp");
     private static final Path JSP = WEBAPP.resolve(Path.of("WEB-INF", "jsp"));
+    private static final String REFUSED_PAGE = "/WEB-INF/jsp/common/formSubmissionRefused.jsp";
 
     private static String read(Path path) throws IOException {
         return Files.readString(path, StandardCharsets.UTF_8);
@@ -100,7 +101,13 @@ class FormSubmissionGuardWiringRegressionTest {
             "/Pregnancy"
     })
     void shouldShowTheRefusalPage_forEachGuardedAddress(String address) {
-        assertThat(PageRoutes.of(address).pages()).contains("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        PageRoutes.Route route = PageRoutes.of(address);
+        if (route.outcomes().isEmpty()) {
+            // The handler names the page itself; the test of its controller sends a form twice.
+            assertThat(route.pages()).contains(REFUSED_PAGE);
+        } else {
+            assertThat(route.page(FormSubmissionGuard.REFUSED_RESULT)).isEqualTo(REFUSED_PAGE);
+        }
         assertThat(JSP.resolve(Path.of("common", "formSubmissionRefused.jsp"))).exists();
     }
 

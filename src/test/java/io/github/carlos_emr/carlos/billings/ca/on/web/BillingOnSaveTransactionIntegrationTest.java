@@ -14,7 +14,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalSer
 import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
 import io.github.carlos_emr.carlos.commn.dao.BillingDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
@@ -57,7 +56,7 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
         when(user.getLoggedInProviderNo()).thenReturn("999998");
         request.setParameter("demographic_no","101");
         request.setParameter("xml_billtype","HCP");request.setParameter("appointment_no","880");
-        request.setParameter("billNo_old","9");request.setParameter("billStatus_old","O");
+        request.setParameter("billNo_old","9");
         request.setParameter(FormSubmissionGuard.PARAMETER,FormSubmissionGuard.issue(request.getSession(),
                 FormSubmissionGuard.Scope.BILLING_ON_SAVE,"101"));
         when(service.getSubmission(request,Payment.AS_ENTERED)).thenReturn(new BillingClaimSubmissionService.BillingClaimSubmission(
@@ -75,13 +74,6 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             }
             return true;
         });
-        when(bills.findForUpdate(9)).thenAnswer(call->{var bill=new Billing();bill.setStatus("O");return bill;});
-        doAnswer(call->{
-            jdbc.update("update old_bill_state set state='D' where id=9");
-            if(failure.equals("cleanup-exception") && inject.getAndSet(false)) throw new IllegalStateException("Synthetic cleanup failure");
-            return null;
-        }).when(bills).merge(any());
-        if(failure.equals("cleanup-refused")) request.setParameter("billStatus_old","B");
         var claims=mock(BillingCorrectionRecordService.class);
         when(claims.unbillClaim(9,"999998")).thenAnswer(call->{
             jdbc.update("update old_bill_state set state='D' where id=9");
@@ -91,6 +83,7 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             }
             return UnbillOutcome.DELETED;
         });
+        // The replaced bill is a claim with ("claim-") and without ("cleanup-") the Ontario billing.
         var props=mock(CarlosProperties.class);when(props.getProperty("isNewONbilling","")).thenReturn(String.valueOf(failure.startsWith("claim")));
         // With the transaction that Spring puts around it: it has to join the one of the new bill.
         var proxy=new ProxyFactory(new ReplacedBillRemovalService(bills,claims));proxy.setProxyTargetClass(true);
@@ -108,7 +101,6 @@ class BillingOnSaveTransactionIntegrationTest extends CarlosUnitTestBase {
             assertThat(jdbc.queryForObject("select count(*) from claims",Integer.class)).isZero();
             assertThat(jdbc.queryForObject("select state from appointment_state where id=880",String.class)).isEqualTo("t");
             assertThat(jdbc.queryForObject("select state from old_bill_state where id=9",String.class)).isEqualTo("O");
-            request.setParameter("billStatus_old","O");
             for(int press=0;press<2;press++) {
                 var saved=new ExtendedModelMap();
                 assertThat(controller.save(request, response, user, saved)).isEqualTo("billing/CA/ON/billingONSave");

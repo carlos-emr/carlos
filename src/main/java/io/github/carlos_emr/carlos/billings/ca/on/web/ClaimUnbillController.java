@@ -56,8 +56,10 @@ public class ClaimUnbillController {
     /** "Unbill" of the billing history. The status that the page sends as well does not count, only the stored one. */
     @PostMapping("/billing/CA/ON/BillingDeleteNoAppt")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String unbill(@RequestParam("billing_no") int billingNo, LoggedInInfo user, Model model) {
-        return answer(bills.unbill(billingNo, user.getLoggedInProviderNo()), "billing/CA/ON/billingDeleteNoAppt", model);
+    public String unbill(@RequestParam("billing_no") int claimNo, @RequestParam("demographic_no") int demographicNo,
+                         LoggedInInfo user, Model model) {
+        return answer(bills.unbill(claimNo, demographicNo, user.getLoggedInProviderNo()),
+                "billing/CA/ON/billingDeleteNoAppt", model);
     }
 
     /** "-B" of the schedule and "Billing" of the chart. */
@@ -90,11 +92,10 @@ public class ClaimUnbillController {
      */
     @PostMapping("/billing/CA/ON/BillingDeleteWithBillNo")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
-    public String removeReplaced(@RequestParam(name = "billNo_old", required = false) String billNo,
-                                 @RequestParam(name = "billStatus_old", required = false) String shownStatus,
+    public String removeReplaced(@RequestParam(name = "billNo_old", required = false) String claimNo,
                                  @RequestParam(name = "appointment_no", required = false) String appointmentNo,
                                  LoggedInInfo user, Model model) {
-        return switch (replacedBills.remove(billNo, shownStatus, appointmentNo, user.getLoggedInProviderNo())) {
+        return switch (replacedBills.remove(claimNo, appointmentNo, user.getLoggedInProviderNo())) {
             case GONE -> "billing/CA/ON/billingDeleteWithBillNo";
             case REFUSED -> refused(model);
             case FAILED -> REFUSED;

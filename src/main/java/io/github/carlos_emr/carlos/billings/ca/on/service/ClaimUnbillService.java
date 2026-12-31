@@ -65,21 +65,16 @@ public class ClaimUnbillService {
         this.appointmentArchive = appointmentArchive;
     }
 
-    /** @param providerNo who takes the bill back, for the record of the change */
+    /**
+     * Takes back one bill of the billing history. The history lists claims, whatever {@code isNewONbilling} says: the older
+     * table {@code billing} counts its own numbers, so the same number there is a bill of somebody else.
+     *
+     * @param demographicNo the patient whose history it is; a claim of another patient is not found
+     * @param providerNo    who takes the bill back, for the record of the change
+     */
     @Transactional
-    public UnbillOutcome unbill(int billingNo, String providerNo) {
-        if (usesClaims()) {
-            return claims.unbillClaim(billingNo, providerNo);
-        }
-        Billing bill = olderBills.findForUpdate(billingNo);
-        if (bill == null) {
-            return UnbillOutcome.NOT_FOUND;
-        }
-        if (BillingStatus.isSubmittedOrSettled(bill.getStatus())) {
-            return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
-        }
-        delete(bill);
-        return UnbillOutcome.DELETED;
+    public UnbillOutcome unbill(int claimNo, int demographicNo, String providerNo) {
+        return claims.unbillClaimOfPatient(claimNo, demographicNo, providerNo);
     }
 
     /**
@@ -116,9 +111,10 @@ public class ClaimUnbillService {
         if (bills.isEmpty()) {
             return UnbillOutcome.NOT_FOUND;
         }
-        List<Billing> live = bills.stream().filter(bill -> !DELETED.equals(bill.getStatus())).toList();
-        live.forEach(this::delete);
-        return live.isEmpty() ? UnbillOutcome.ALREADY_DELETED : UnbillOutcome.DELETED;
+        bills.stream().filter(bill -> !DELETED.equals(bill.getStatus())).forEach(this::delete);
+        // Also when all of them were deleted before: an appointment can be billed again after that, and the page tells the
+        // user that its bill is removed, so it must not stay billed.
+        return UnbillOutcome.DELETED;
     }
 
     private void delete(Billing locked) {

@@ -366,6 +366,10 @@ public class BillingOnStatusViewModelAssembler {
                 lPat = errorRepImpl.getErrorRecords(providerObjs, startDate, endDate, filename);
             } else {
                 BillingProviderDto providerObj = lookupService.getProviderObj(currentProvider);
+                if (providerObj == null) {
+                    // Not an active provider. The rejected claims are stored by billing number, so there is none to look up.
+                    continue;
+                }
                 lPat = errorRepImpl.getErrorRecords(providerObj, startDate, endDate, filename);
             }
             if (lPat == null) continue;

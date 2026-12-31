@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.aop.framework.ProxyFactory;
@@ -71,6 +72,7 @@ class ClaimUnbillServiceUnitTest {
 
     private static final String PROVIDER = "999998";
     private static final int APPOINTMENT = 456;
+    private static final int PATIENT = 985_562;
 
     private final BillingCorrectionRecordService claims = mock(BillingCorrectionRecordService.class);
     private final BillingDao olderBills = mock(BillingDao.class);
@@ -118,50 +120,31 @@ class ClaimUnbillServiceUnitTest {
     class OneBill {
 
         @ParameterizedTest
-        @ValueSource(strings = {"DELETED", "ALREADY_DELETED", "REFUSED_BILLED_OR_SETTLED", "NOT_FOUND"})
-        void shouldReportWhatBecameOfTheClaim_andLeaveTheOlderBillsAlone(String outcome) {
-            when(claims.unbillClaim(42, PROVIDER)).thenReturn(UnbillOutcome.valueOf(outcome));
+        @CsvSource({"DELETED, true", "ALREADY_DELETED, true", "REFUSED_BILLED_OR_SETTLED, true", "NOT_FOUND, true",
+                "DELETED, false", "ALREADY_DELETED, false", "REFUSED_BILLED_OR_SETTLED, false", "NOT_FOUND, false"})
+        void shouldReportWhatBecameOfTheClaim_whateverTheClinicBillsWith(UnbillOutcome outcome, boolean usesClaims) {
+            useClaims(usesClaims);
+            when(claims.unbillClaimOfPatient(42, PATIENT, PROVIDER)).thenReturn(outcome);
 
-            assertThat(service.unbill(42, PROVIDER)).isEqualTo(UnbillOutcome.valueOf(outcome));
+            assertThat(service.unbill(42, PATIENT, PROVIDER)).isEqualTo(outcome);
 
-            verifyNoInteractions(olderBills);
             assertThat(transactions.commits).isEqualTo(1);
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"B", "S"})
-        void shouldRefuse_whenAnOlderBillIsBilledOrSettled(String status) {
-            useClaims(false);
-            Billing bill = olderBill(status);
-            when(olderBills.findForUpdate(42)).thenReturn(bill);
-
-            assertThat(service.unbill(42, PROVIDER)).isEqualTo(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
-
-            assertThat(bill.getStatus()).isEqualTo(status);
-            verify(olderBills, never()).merge(any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"A", "O", "D"})
-        void shouldDeleteAnOlderBill_whenItWasNotSent(String status) {
-            useClaims(false);
-            Billing bill = olderBill(status);
-            when(olderBills.findForUpdate(42)).thenReturn(bill);
-
-            assertThat(service.unbill(42, PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
-
-            assertThat(bill.getStatus()).isEqualTo("D");
-            verify(olderBills).merge(bill);
-            verifyNoInteractions(claims);
-        }
-
         @Test
-        void shouldFindNothing_whenNoOlderBillHasTheNumber() {
+        @DisplayName("should leave an older bill alone that has the number of the claim: it can be the bill of another patient")
+        void shouldLeaveTheOlderBill_whenItHasTheNumberOfTheClaim() {
             useClaims(false);
+            Billing ofAnotherPatient = olderBill("O");
+            ofAnotherPatient.setDemographicNo(985_563);
+            when(olderBills.findForUpdate(42)).thenReturn(ofAnotherPatient);
+            when(claims.unbillClaimOfPatient(42, PATIENT, PROVIDER)).thenReturn(UnbillOutcome.DELETED);
 
-            assertThat(service.unbill(42, PROVIDER)).isEqualTo(UnbillOutcome.NOT_FOUND);
+            assertThat(service.unbill(42, PATIENT, PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
 
-            verify(olderBills, never()).merge(any());
+            assertThat(ofAnotherPatient.getStatus()).isEqualTo("O");
+            verifyNoInteractions(olderBills);
+            verify(claims).unbillClaimOfPatient(42, PATIENT, PROVIDER);
         }
     }
 
@@ -293,11 +276,25 @@ class ClaimUnbillServiceUnitTest {
         }
 
         @Test
-        void shouldLeaveTheAppointmentAsItIs_whenItsOlderBillsAreDeletedAlready() {
+        @DisplayName("should reopen an appointment that is billed although its older bills are deleted: the page says that the bill is removed")
+        void shouldReopenTheAppointment_whenItsOlderBillsAreDeletedAlready() {
             useClaims(false);
-            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(olderBill("D")));
+            Billing deleted = olderBill("D");
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(deleted));
 
-            assertThat(service.unbillAppointment(APPOINTMENT, "t", PROVIDER)).isEqualTo(UnbillOutcome.ALREADY_DELETED);
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+
+            verify(olderBills, never()).merge(deleted);
+            verify(archive).archiveAppointment(appointment);
+            verify(appointments).merge(appointment);
+        }
+
+        @Test
+        void shouldLeaveTheAppointmentAsItIs_whenItHasNoOlderBill() {
+            useClaims(false);
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of());
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "t", PROVIDER)).isEqualTo(UnbillOutcome.NOT_FOUND);
 
             assertAppointmentLeftAsItWas();
         }

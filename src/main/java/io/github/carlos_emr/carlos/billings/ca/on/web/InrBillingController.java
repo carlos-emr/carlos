@@ -36,6 +36,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -55,7 +56,9 @@ import io.github.carlos_emr.carlos.billings.ca.on.service.InrClaimPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard.Verdict;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
  * The monthly bills for INR management.
@@ -64,6 +67,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  */
 @Controller
 public class InrBillingController {
+
+    private static final Logger logger = MiscUtils.getLogger();
 
     private static final Pattern CHOSEN_ROW = Pattern.compile("inrbilling(\\d+)");
 
@@ -147,13 +152,19 @@ public class InrBillingController {
     @PostMapping("/billing/CA/ON/ViewInrGenINRbilling")
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public String generate(@ModelAttribute InrBatchForm form, LoggedInInfo user, Locale language,
-                           HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
+                           HttpServletRequest request, HttpServletResponse response, Model model) {
         String refusal = generateOnce(request, response, user, language, model, (row, serviceDate) ->
                 bills.persist(row, serviceDate, form.clinic_no(), form.xml_location(), user.getLoggedInProviderNo(),
                         form.curDate()));
         if (refusal == null) {
             response.setContentType("text/html;charset=UTF-8");
-            response.getWriter().print("<script>self.close();</script>");
+            try {
+                response.getWriter().print("<script>self.close();</script>");
+            } catch (IOException notSent) {
+                // The bills are stored: an error page would make the user send them once more.
+                logger.warn("The bills are saved, but the window was not told to close: {}",
+                        LogSafe.exceptionTrace(notSent));
+            }
         }
         return refusal;
     }

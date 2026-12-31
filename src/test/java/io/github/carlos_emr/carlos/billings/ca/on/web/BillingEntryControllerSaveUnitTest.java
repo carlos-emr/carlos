@@ -397,7 +397,6 @@ class BillingEntryControllerSaveUnitTest extends CarlosUnitTestBase {
     @CsvSource({"NOT_FOUND", "REFUSED_BILLED_OR_SETTLED"})
     void shouldSaveNothing_whenTheOldBillCannotBeReplaced(UnbillOutcome outcome) {
         request.setParameter("billNo_old", "9");
-        request.setParameter("billStatus_old", "O");
         when(corrections.unbillClaim(9, "999998")).thenReturn(outcome, UnbillOutcome.DELETED);
         CarlosProperties settings = mock(CarlosProperties.class);
         when(settings.getProperty("isNewONbilling", "")).thenReturn("true");
@@ -418,7 +417,6 @@ class BillingEntryControllerSaveUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldSave_whenTheFormNamesNoOldBill() {
         request.setParameter("billNo_old", "");
-        request.setParameter("billStatus_old", "");
 
         assertSaved(save());
 

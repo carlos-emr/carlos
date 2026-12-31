@@ -41,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** The bill and its appointment change together or not at all, with real commits. */
 @Tag("integration")
@@ -59,6 +60,7 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
     @Autowired private DataSource dataSource;
     @PersistenceContext(unitName = "entityManagerFactory") private EntityManager entityManager;
 
+    private final BillingCorrectionRecordService claims = mock(BillingCorrectionRecordService.class);
     private JdbcTemplate committed;
     private String configured;
     private int appointment;
@@ -104,7 +106,7 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
 
     /** The service as Spring hands it out, with its transactions. */
     private ClaimUnbillService service(AppointmentArchiveDao appointmentArchive) {
-        ProxyFactory factory = new ProxyFactory(new ClaimUnbillService(mock(BillingCorrectionRecordService.class), bills,
+        ProxyFactory factory = new ProxyFactory(new ClaimUnbillService(claims, bills,
                 appointments, appointmentArchive));
         factory.setProxyTargetClass(true);
         factory.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
@@ -145,10 +147,13 @@ class ClaimUnbillTransactionIntegrationTest extends CarlosTestBase {
     }
 
     @Test
-    void shouldDeleteOneBillAndLeaveTheAppointment_fromTheHistory() {
-        assertThat(service(archive).unbill(bill, PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+    @DisplayName("should leave the older bill of a patient, when the claim of another one with the same number is taken back")
+    void shouldLeaveTheOlderBill_whenTheClaimWithItsNumberIsTakenBack() {
+        when(claims.unbillClaimOfPatient(bill, 985_563, PROVIDER)).thenReturn(UnbillOutcome.DELETED);
 
-        assertThat(statusOfTheBill()).isEqualTo("D");
+        assertThat(service(archive).unbill(bill, 985_563, PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+
+        assertThat(statusOfTheBill()).isEqualTo("O");
         assertThat(statusOfTheAppointment()).isEqualTo("BS");
     }
 }

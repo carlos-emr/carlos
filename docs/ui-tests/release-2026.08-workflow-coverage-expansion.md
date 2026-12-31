@@ -269,8 +269,8 @@ live install:
   page, `provider/ViewProviderDefaultDxCode`, `ViewPreferenceAction`, `UserPreference`,
   `PrinterList`, `EditAddress` / `EditFaxNum` / `EditPhoneNum`,
   `appointment/appointmentaddrecordcard` / `appointmentaddrecordprint`.
-- **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ImportOnRA`, `ViewGenRASummary` /
-  `ViewGenRASummaryDetail`, `BillingInvoice`, `ViewBillingON3rdPayments`,
+- **Billing:** `ViewGenReport`, `ViewGenGroupReport`, `ViewGenRASummary` /
+  `ViewGenRASummaryDetail`, `BillingInvoice`,
   `Add3rdPartyPayment`, `BillingEditWithApptNo`, `inr/DbINRbilling`,
   `specialtyBilling/fluBilling/DbAddFluBilling`, `ViewBillingOBECEA`.
 - **Gated off on the packaged default:** everything behind `caisi=on` (System Messages,

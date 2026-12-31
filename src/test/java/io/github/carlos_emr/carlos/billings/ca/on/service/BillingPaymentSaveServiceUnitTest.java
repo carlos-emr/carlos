@@ -206,6 +206,33 @@ class BillingPaymentSaveServiceUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRecordNothing_whenAServiceOfTheFormWasTakenOffTheBill() {
+        BillingONCHeader1 ch1 = headerWithPaidAndDemo(new BigDecimal("20.00"), 7);
+        when(bCh1Dao.findForUpdate(101)).thenReturn(ch1);
+        BillingONItem onTheBill = itemForBill(101);
+        BillingONItem takenOff = itemForBill(101);
+        takenOff.setServiceCode("A007A");
+        takenOff.setStatus(BillingONItem.DELETED);
+        when(bItemDao.find(11)).thenReturn(onTheBill);
+        when(bItemDao.find(12)).thenReturn(takenOff);
+        BillingPaymentSaveService.Command cmd = new BillingPaymentSaveService.Command(
+                101, new Date(), "999998", 1, "1",
+                new BigDecimal("120.00"), BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO,
+                null, List.of(new BillingPaymentSaveService.Line(11, "payment", new BigDecimal("80.00"), BigDecimal.ZERO),
+                        new BillingPaymentSaveService.Line(12, "payment", new BigDecimal("40.00"), BigDecimal.ZERO)));
+
+        assertThatThrownBy(() -> svc.saveThirdPartyPayment(cmd))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("Service A007A is not on bill 101 any more");
+
+        assertThat(ch1.getPaid()).isEqualByComparingTo("20.00");
+        verify(bCh1Dao, never()).merge(any());
+        verify(bPaymentDao, never()).persist(any());
+        verify(bItemPaymentDao, never()).persist(any());
+        verify(bTransactionDao, never()).persist(any());
+    }
+
+    @Test
     void shouldThrowBillingValidationException_whenItemBelongsToDifferentBill() {
         BillingONCHeader1 ch1 = headerWithPaidAndDemo(new BigDecimal("20.00"), 7);
         when(bCh1Dao.findForUpdate(101)).thenReturn(ch1);

@@ -111,6 +111,29 @@ class BillingOhipSimulationViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("should still report the claims of a provider who was made inactive after the list was read, with the reason why no file can be made")
+    void shouldReportTheClaims_whenTheProviderIsNotActiveAnyMore() {
+        BillingReviewLoader reviewLoader = mock(BillingReviewLoader.class);
+        BillingOnLookupService lookupService = mock(BillingOnLookupService.class);
+        OhipClaimFileService claimFileService = mock(OhipClaimFileService.class);
+        LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+        when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
+        when(reviewLoader.getProviderBillingStr()).thenReturn(List.of(
+                new ProviderDropdownEntry("999998", "Last", "First", "123456", "1234", "01")));
+        when(claimFileService.getRecordCount()).thenReturn(1);
+        when(claimFileService.getHtmlValue()).thenReturn("FAKE claim");
+        when(claimFileService.getErrorMsg()).thenReturn("one<br>");
+        when(claimFileService.getErrorFatalMsg()).thenReturn("");
+        when(claimFileService.getBigTotal()).thenReturn(BigDecimal.ONE);
+
+        var preview = new BillingOhipSimulationViewModelAssembler(reviewLoader, lookupService, () -> claimFileService)
+                .simulate(formFor("999998"), loggedInInfo, UNLIMITED, "").getPreview();
+
+        assertThat(preview.bodyMarkup()).isEqualTo("FAKE claim");
+        verify(claimFileService).appendErrorMsg("The provider (999998) is not active, so no claim file can be made.<br>");
+    }
+
+    @Test
     void shouldRefuseUnavailableExplicitProviderAndMultisitePlaceholder_beforeCreatingClaimPreview() {
         var reviews = mock(BillingReviewLoader.class);
         var lookup = mock(BillingOnLookupService.class);
