@@ -5,13 +5,9 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
-import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspAccountRights;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -45,15 +41,7 @@ class ManageTeleplanJspIntegrationTest {
     static void startServer() throws Exception {
         previousSuperuser = CarlosProperties.getInstance().getProperty("BILLING_SUPERUSER");
         CarlosProperties.getInstance().setProperty("BILLING_SUPERUSER", JspAccountRights.PROVIDER_NO);
-        Property username = new Property();
-        username.setName("teleplan_username");
-        username.setValue("fake-user");
-        PropertyDao properties = mock(PropertyDao.class);
-        when(properties.findByName(anyString())).thenReturn(List.of());
-        when(properties.findByName("teleplan_username")).thenReturn(List.of(username));
-        server = ACCOUNT.register(JspRenderServer.builder(directory)).jsp(PAGE)
-                .bean(PropertyDao.class, properties)
-                .start();
+        server = ACCOUNT.register(JspRenderServer.builder(directory)).jsp(PAGE).start();
     }
 
     @AfterAll
@@ -122,15 +110,24 @@ class ManageTeleplanJspIntegrationTest {
                 + condition).eachAttr("name");
     }
 
+    @Test
+    void shouldOfferOnlyTheLogOnAndTheSequence_whenNoUserNameIsStored() throws Exception {
+        ACCOUNT.hold(Map.of("_admin.billing", "w")::get);
+
+        assertThat(formsOffered(render(false, null))).containsExactlyInAnyOrder("SetSequenceNumber", "SetUserNameAndPassword");
+    }
+
+    @Test
+    void shouldShowTheSequenceNumber_ofTheLastClaim() throws Exception {
+        assertThat(render(Map.of("_billing", "r")).select(".alert-info").text()).contains("Last Sequence # = 262112");
+    }
+
     /** A result is shown as one, line by line, and as text: a code's description is Teleplan's, not markup. */
     @Test
     void shouldShowAResultAsLinesOfText_whenTheControllerReportsOne() throws Exception {
         ACCOUNT.hold(Map.of("_billing", "w")::get);
 
-        Document page = server.render(PAGE, request -> {
-            ACCOUNT.signIn(request);
-            request.setAttribute("message", "FAKE RESULT\nZA -- FAKE <b>TEXT</b>");
-        }).assertOk().document();
+        Document page = render(true, "FAKE RESULT\nZA -- FAKE <b>TEXT</b>");
 
         assertThat(page.select(".alert-danger")).isEmpty();
         assertThat(page.select(".alert-success [style*=pre-line]")).singleElement()
@@ -144,6 +141,14 @@ class ManageTeleplanJspIntegrationTest {
 
     private static Document render(Map<String, String> held) throws Exception {
         ACCOUNT.hold(held::get);
-        return server.render(PAGE, ACCOUNT::signIn).assertOk().document();
+        return render(true, null);
+    }
+
+    private static Document render(boolean userNameStored, String message) throws Exception {
+        return server.render(PAGE, request -> {
+            ACCOUNT.signIn(request);
+            request.setAttribute("teleplanAccount", new TeleplanAccountService.Overview(userNameStored, "262112"));
+            request.setAttribute("message", message);
+        }).assertOk().document();
     }
 }

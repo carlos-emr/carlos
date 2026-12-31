@@ -31,8 +31,6 @@
 --%>
 
 <%@page import="java.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO" %>
-<%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
@@ -42,7 +40,7 @@
 
 
 <%@ taglib uri="carlos" prefix="carlos" %>
-<% TeleplanUserPassDAO dao = new TeleplanUserPassDAO();
+<%
     String superUser = (String) session.getAttribute("user");
     String roleName = session.getAttribute("userrole") + "," + superUser;
 %>
@@ -71,10 +69,9 @@
         <div class="alert alert-info">
             Teleplan
             <%
-                TeleplanSequenceDAO seq = new TeleplanSequenceDAO();
                 io.github.carlos_emr.CarlosProperties op = io.github.carlos_emr.CarlosProperties.getInstance();
             %>
-            Last Sequence # = <%=seq.getLastSequenceNumber()%>   Current Datacenter #
+            Last Sequence # = ${carlos:forHtmlContent(teleplanAccount.lastSequenceNumber)}   Current Datacenter #
             = <%=op.getProperty("dataCenterId", "Not Set")%>
         </div>
 
@@ -111,7 +108,7 @@
             </form>
         </oscar:oscarPropertiesCheck>
 
-        <% if (dao.hasUsernamePassword()) { %>
+        <c:if test="${teleplanAccount.userNameStored}">
 
         <oscar:oscarPropertiesCheck property="BILLING_SUPERUSER" value="<%=superUser%>">
             <h4>Get Teleplan Sequence #</h4>
@@ -160,7 +157,7 @@
             <input class="btn btn-secondary" type="submit" value="Get Remittance"/>
         </form>
         </security:oscarSec>
-        <%}%>
+        </c:if>
         </security:oscarSec>
     </div>
     </body>

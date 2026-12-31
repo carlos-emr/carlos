@@ -35,6 +35,7 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -100,6 +101,29 @@ public class BcBillingCodeService {
             found.addAll(diagnoses.searchCode(digits + "%"));
         }
         return found;
+    }
+
+    /**
+     * Adds the codes that CARLOS does not know. The text of a known code stays as the clinic has it.
+     *
+     * @param descriptions the description of each code
+     * @return how many were added
+     */
+    @Transactional
+    public int addUnknownDiagnoses(Map<String, String> descriptions) {
+        int added = 0;
+        for (Map.Entry<String, String> code : descriptions.entrySet()) {
+            if (diagnoses.getByDxCode(code.getKey()).isEmpty()) {
+                DiagnosticCode unknown = new DiagnosticCode();
+                unknown.setDiagnosticCode(code.getKey());
+                unknown.setDescription(code.getValue());
+                unknown.setRegion("BC");
+                unknown.setStatus("A");
+                diagnoses.persist(unknown);
+                added++;
+            }
+        }
+        return added;
     }
 
     /** Takes each field for the beginning of a code or a part of a description. */

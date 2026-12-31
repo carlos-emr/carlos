@@ -28,14 +28,11 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.ui.Model;
 
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanScopeResolver;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.SiteDao;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.providers.data.ProviderData;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -64,17 +61,7 @@ public final class TeleplanSubmissionPage {
      * @return provider names and practitioner numbers for the menu and the writer
      */
     public static ProviderData[] selectedProviders(ProviderDataDao providerDataDao, String selection) {
-        return providerDataDao.findAllBilling("1").stream()
-                .filter(p -> StringUtils.isNotBlank(p.getOhipNo()))
-                .filter(p -> "all".equals(selection) || p.getOhipNo().equals(selection))
-                .map(p -> {
-                    ProviderData provider = new ProviderData();
-                    provider.setProviderNo(p.getId());
-                    provider.setOhip_no(p.getOhipNo());
-                    provider.setFirst_name(p.getFirstName());
-                    provider.setLast_name(p.getLastName());
-                    return provider;
-                }).toArray(ProviderData[]::new);
+        return TeleplanScopeResolver.activePractitioners(providerDataDao, selection);
     }
 
     /**
@@ -82,12 +69,9 @@ public final class TeleplanSubmissionPage {
      * whether All Providers is among them, the files of the batches that it may read, and so which batches it may
      * send. The page offers nothing when one of these attributes is missing.
      */
-    static void publishScopes(Model model, LoggedInInfo user, SecurityInfoManager security,
-            ProviderDataDao providerDataDao, SiteDao siteDao, ProviderDao providerDao) {
-        model.addAttribute(SCOPE_ATTRIBUTE,
-                BcTeleplanAccessValidator.resolveReadScope(security, user, providerDataDao, siteDao, providerDao));
-        model.addAttribute(GENERATE_SCOPE_ATTRIBUTE,
-                BcTeleplanAccessValidator.resolveGenerateScope(security, user, providerDataDao, siteDao, providerDao));
-        model.addAttribute(CAN_GENERATE_ALL_ATTRIBUTE, BcTeleplanAccessValidator.canGenerateAll(security, user));
+    static void publishScopes(Model model, LoggedInInfo user, TeleplanScopeResolver scopes) {
+        model.addAttribute(SCOPE_ATTRIBUTE, scopes.readable(user));
+        model.addAttribute(GENERATE_SCOPE_ATTRIBUTE, scopes.billable(user));
+        model.addAttribute(CAN_GENERATE_ALL_ATTRIBUTE, scopes.mayBillEveryone(user));
     }
 }

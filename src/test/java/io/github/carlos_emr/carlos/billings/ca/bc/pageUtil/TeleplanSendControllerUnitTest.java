@@ -42,13 +42,15 @@ import io.github.carlos_emr.carlos.billing.CA.model.BillActivity;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService.LogOn;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.BatchUpload;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.Outcome;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService.SendResult;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanScopeResolver;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -111,14 +113,14 @@ class TeleplanSendControllerUnitTest {
     private final BillActivityDao activities = mock(BillActivityDao.class);
     private final ProviderDataDao providerData = mock(ProviderDataDao.class);
     private final ProviderDao providers = mock(ProviderDao.class);
+    private final TeleplanAccountService account = mock(TeleplanAccountService.class);
     private final TeleplanSendController controller = new TeleplanSendController(
-            batches, activities, rights, providerData, mock(SiteDao.class), providers);
+            batches, activities, new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), account);
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
 
     private final TeleplanAPI teleplan = mock(TeleplanAPI.class);
     private MockedConstruction<TeleplanAPI> clients;
-    private MockedConstruction<TeleplanUserPassDAO> accounts;
     private MockedConstruction<BillActivityDAO> storedBatches;
 
     @BeforeEach
@@ -135,8 +137,7 @@ class TeleplanSendControllerUnitTest {
         batch.setOhipfilename(CLAIM_FILE);
         storedBatches = mockConstruction(BillActivityDAO.class,
                 (dao, _) -> when(dao.getBillactivityByID(BATCH)).thenReturn(List.of(batch)));
-        accounts = mockConstruction(TeleplanUserPassDAO.class, (account, _) ->
-                when(account.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
+        when(account.logOn()).thenReturn(new LogOn("fake-user", "fake-pass"));
         clients = mockConstruction(TeleplanAPI.class, withSettings().defaultAnswer(delegatesTo(teleplan)));
         answerTheLogOn("SUCCESS", "");
         TeleplanResponse reply = mock(TeleplanResponse.class);
@@ -146,7 +147,6 @@ class TeleplanSendControllerUnitTest {
     @AfterEach
     void tearDown() {
         storedBatches.close();
-        accounts.close();
         clients.close();
         settings.close();
     }
@@ -210,7 +210,7 @@ class TeleplanSendControllerUnitTest {
                 .hasMessage("missing required sec object (_admin.billing)");
 
         verifyNoInteractions(batches);
-        assertThat(accounts.constructed()).isEmpty();
+        verifyNoInteractions(account);
         assertThat(clients.constructed()).isEmpty();
     }
 

@@ -33,13 +33,12 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanResponse;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanSequenceDAO;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcBillingCodeService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeScheduleService.PublishedFee;
-import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService.LogOn;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.support.ClinicSettings;
@@ -47,15 +46,14 @@ import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -73,22 +71,23 @@ class ManageTeleplanControllerUnitTest {
             "Failed to connect to Teleplan. Please try again or contact support.";
     private static final String DOWNLOAD = "teleplan-synthetic-download";
 
+    private static final TeleplanAccountService.Overview OVERVIEW = new TeleplanAccountService.Overview(true, "42");
+
     private final ClinicSettings settings = new ClinicSettings()
             .set("billregion", "BC").set("BILLING_SUPERUSER", "999998").set("dataCenterId", "T0000");
     /** The rights of the user, each as object and level. */
     private final Set<String> held = new HashSet<>(Set.of("_billing:w", "_admin.billing:w"));
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
-    private final DiagnosticCodeDao diagnosticCodes = mock(DiagnosticCodeDao.class);
+    private final TeleplanAccountService account = mock(TeleplanAccountService.class);
+    private final BcBillingCodeService billingCodes = mock(BcBillingCodeService.class);
     private final DemographicManager patients = mock(DemographicManager.class);
     private final BcFeeScheduleService schedule = mock(BcFeeScheduleService.class);
     private final PageServletFixture pages = PageServletFixture.with(rights, ManageTeleplanController.class,
-            () -> new ManageTeleplanController(diagnosticCodes, patients, schedule));
+            () -> new ManageTeleplanController(account, patients, schedule, billingCodes));
 
     /** What Teleplan answers, whichever client asks it. */
     private final TeleplanAPI teleplan = mock(TeleplanAPI.class);
     private MockedConstruction<TeleplanAPI> clients;
-    private MockedConstruction<TeleplanUserPassDAO> accounts;
-    private MockedConstruction<TeleplanSequenceDAO> sequences;
 
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -98,9 +97,8 @@ class ManageTeleplanControllerUnitTest {
         when(rights.hasPrivilege(any(), anyString(), anyString(), nullable(String.class))).thenAnswer(
                 asked -> held.contains(asked.getArgument(1) + ":" + asked.getArgument(2)));
         clients = mockConstruction(TeleplanAPI.class, withSettings().defaultAnswer(delegatesTo(teleplan)));
-        accounts = mockConstruction(TeleplanUserPassDAO.class, (account, _) ->
-                when(account.getUsernamePassword()).thenReturn(new String[] {"fake-user", "fake-pass"}));
-        sequences = mockConstruction(TeleplanSequenceDAO.class);
+        when(account.logOn()).thenReturn(new LogOn("fake-user", "fake-pass"));
+        when(account.overview()).thenReturn(OVERVIEW);
         answerTheLogOn(reply("SUCCESS", null, ""));
     }
 
@@ -108,8 +106,6 @@ class ManageTeleplanControllerUnitTest {
     void tearDown() {
         pages.close();
         clients.close();
-        accounts.close();
-        sequences.close();
         settings.close();
     }
 
@@ -192,8 +188,7 @@ class ManageTeleplanControllerUnitTest {
         private void assertRefused() {
             assertThat(response.getStatus()).isEqualTo(403);
             assertThat(clients.constructed()).isEmpty();
-            assertThat(accounts.constructed()).isEmpty();
-            assertThat(sequences.constructed()).isEmpty();
+            verifyNoInteractions(account);
         }
     }
 
@@ -207,8 +202,7 @@ class ManageTeleplanControllerUnitTest {
             assertPage("teleplan/ManageTeleplan");
             assertThat(message()).isEqualTo("The Teleplan user name and password were saved in CARLOS.");
             assertThat(error()).isNull();
-            verify(account()).saveUpdateUsername("fake-new-user");
-            verify(account()).saveUpdatePasssword("fake-new-pass");
+            verify(account).saveLogOn("fake-new-user", "fake-new-pass");
         }
 
         @Test
@@ -217,7 +211,7 @@ class ManageTeleplanControllerUnitTest {
 
             assertThat(message()).isEqualTo(
                     "The Teleplan password was saved in CARLOS. It was not changed at Teleplan.");
-            verify(account()).saveUpdatePasssword("fake-new-pass");
+            verify(account).savePassword("fake-new-pass");
             verifyNoInteractions(teleplan);
         }
 
@@ -244,7 +238,7 @@ class ManageTeleplanControllerUnitTest {
                     ? "Enter both the Teleplan user name and the password. Nothing was saved."
                     : "Enter the new Teleplan password. Nothing was saved.");
             assertThat(message()).isNull();
-            assertThat(accounts.constructed()).isEmpty();
+            verifyNothingStored();
             assertThat(clients.constructed()).isEmpty();
         }
 
@@ -259,7 +253,7 @@ class ManageTeleplanControllerUnitTest {
 
             assertThat(message()).isEqualTo("The Teleplan password was changed at Teleplan and saved in CARLOS.");
             assertThat(error()).isNull();
-            verify(account()).saveUpdatePasssword("fake-new-pass");
+            verify(account).savePassword("fake-new-pass");
         }
 
         @Test
@@ -267,7 +261,7 @@ class ManageTeleplanControllerUnitTest {
             post("ChangePassword", "newpass", "fake-new-pass", "confpass", "fake-other-pass");
 
             assertThat(error()).isEqualTo("The two new passwords are not the same. The password was not changed.");
-            assertThat(accounts.constructed()).isEmpty();
+            verifyNothingStored();
             assertThat(clients.constructed()).isEmpty();
         }
 
@@ -282,7 +276,7 @@ class ManageTeleplanControllerUnitTest {
             changePassword();
 
             assertThat(error()).isEqualTo(shown);
-            verify(account(), never()).saveUpdatePasssword(anyString());
+            verifyNothingStored();
         }
 
         /** Teleplan may or may not have changed it, and the page says so. */
@@ -293,7 +287,7 @@ class ManageTeleplanControllerUnitTest {
             assertThat(error()).startsWith("Teleplan did not confirm the password change")
                     .contains("Teleplan may still have changed it");
             verify(teleplan).changePassword("fake-user", "fake-pass", "fake-new-pass", "fake-new-pass");
-            verify(account(), never()).saveUpdatePasssword(anyString());
+            verifyNothingStored();
         }
 
         @Test
@@ -335,12 +329,7 @@ class ManageTeleplanControllerUnitTest {
         private void assertNoChange(String reason) {
             assertThat(error()).isEqualTo(reason);
             verify(teleplan, never()).changePassword(anyString(), anyString(), anyString(), anyString());
-            verify(account(), never()).saveUpdatePasssword(anyString());
-        }
-
-        private TeleplanUserPassDAO account() {
-            assertThat(accounts.constructed()).hasSize(1);
-            return accounts.constructed().getFirst();
+            verifyNothingStored();
         }
     }
 
@@ -370,7 +359,7 @@ class ManageTeleplanControllerUnitTest {
             post("SetSequenceNumber", "num", number);
 
             assertThat(error()).isEqualTo(reason);
-            assertThat(sequences.constructed()).isEmpty();
+            verifyNothingStored();
         }
 
         /** Teleplan refuses a file with the highest number and names the last one that it has accepted. */
@@ -400,7 +389,7 @@ class ManageTeleplanControllerUnitTest {
 
             verify(teleplan).putMSPFile(any());
             assertThat(error()).startsWith("Teleplan did not answer, so the sequence number stored here was not changed.");
-            assertThat(sequences.constructed()).isEmpty();
+            verifyNothingStored();
         }
 
         @ParameterizedTest
@@ -414,7 +403,7 @@ class ManageTeleplanControllerUnitTest {
             assertPage("teleplan/ManageTeleplan");
             assertThat(error()).startsWith("CARLOS needs the five-character Teleplan data centre number");
             assertThat(clients.constructed()).isEmpty();
-            assertThat(sequences.constructed()).isEmpty();
+            verifyNothingStored();
         }
 
         private void answerTheProbe(TeleplanResponse reply) throws Exception {
@@ -422,8 +411,7 @@ class ManageTeleplanControllerUnitTest {
         }
 
         private void assertStored(int number) {
-            assertThat(sequences.constructed()).singleElement()
-                    .satisfies(sequence -> verify(sequence).saveUpdateSequence(number));
+            verify(account).saveSequenceNumber(number);
         }
     }
 
@@ -444,7 +432,7 @@ class ManageTeleplanControllerUnitTest {
             } else {
                 verify(teleplan).getAsciiFile(list);
             }
-            verifyNoInteractions(diagnosticCodes);
+            verifyNoInteractions(billingCodes);
         }
 
         /** Teleplan answered, but refused the download or named no file. */
@@ -527,7 +515,7 @@ class ManageTeleplanControllerUnitTest {
             assertThat(error()).isEqualTo(reason);
             verify(teleplan).login("fake-user", "fake-pass");
             verifyNoMoreInteractions(teleplan);
-            assertThat(sequences.constructed()).isEmpty();
+            verifyNothingStored();
         }
     }
 
@@ -585,8 +573,9 @@ class ManageTeleplanControllerUnitTest {
         }
 
         @Test
-        void shouldAddOnlyUnknownDiagnosticCodes_whenTeleplanSendsItsList() throws Exception {
-            when(diagnosticCodes.getByDxCode("250")).thenReturn(List.of(new DiagnosticCode()));
+        void shouldTakeOverTheDiagnosticCodes_whenTeleplanSendsItsList() throws Exception {
+            when(billingCodes.addUnknownDiagnoses(Map.of("250", "FAKE KNOWN", "998", "FAKE NEW CODE WITH A LONG TEXT")))
+                    .thenReturn(1);
             sendFile(List.of("REM FAKE LIST", "", "250  FAKE KNOWN", "998  FAKE NEW CODE WITH A", "998  LONG TEXT",
                     "     FAKE TEXT WITHOUT A CODE", "997", TRAILER));
 
@@ -595,9 +584,6 @@ class ManageTeleplanControllerUnitTest {
             assertPage("teleplan/ManageTeleplan");
             assertThat(message())
                     .isEqualTo("Teleplan's list of diagnostic codes was read. New codes added in CARLOS: 1.");
-            verify(diagnosticCodes, times(1)).persist(argThat((DiagnosticCode code) ->
-                    "998".equals(code.getDiagnosticCode()) && "FAKE NEW CODE WITH A LONG TEXT".equals(code.getDescription())
-                            && "BC".equals(code.getRegion()) && "A".equals(code.getStatus())));
         }
 
         /**
@@ -811,9 +797,17 @@ class ManageTeleplanControllerUnitTest {
         return reply;
     }
 
+    private void verifyNothingStored() {
+        verify(account, never()).saveLogOn(any(), any());
+        verify(account, never()).savePassword(any());
+        verify(account, never()).saveSequenceNumber(anyInt());
+    }
+
     private void assertPage(String page) {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/billing/CA/BC/" + page + ".jsp");
+        assertThat(request.getAttribute("teleplanAccount"))
+                .isEqualTo(page.equals("teleplan/ManageTeleplan") ? OVERVIEW : null);
     }
 
     private String error() {

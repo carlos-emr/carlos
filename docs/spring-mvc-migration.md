@@ -278,6 +278,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-56 | Saving the billing preferences without a readable referral type was a 500; a POST to `/billing/CA/BC/viewBillingPreferencesAction` showed the page | 400; the page is only read |
 | Dnew-bc-commn-57 | "Receive Payment" could be opened with POST; the line, the bill and its status were checked once before the bill was locked and again after that | It is opened with GET, as the receipt does. The checks are made once, while the bill is locked; the messages are the same |
 | Dnew-bc-commn-58 | The bill-to editor of British Columbia took `submit=Search`, `submit=Save` with `action=edit<name>` or `action=add<name>` | `/billing/CA/BC/OnAddEdit3rdAddrSearch`, `...Save` and `...Add`, as in Ontario. The old address opens the editor and refuses these parameters |
+| Dnew-bc-commn-59 | When the Teleplan password could not be encrypted, "Set Teleplan Password" reported success all the same | The user gets the error page, and user name and password stay as they were. User name and password are stored together or not at all |
 
 ## Where things are now
 

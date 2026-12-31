@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValida
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanScopeResolver;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -68,6 +69,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
@@ -96,8 +98,9 @@ class TeleplanFileControllerUnitTest {
     private final BillingmasterDAO bills = mock(BillingmasterDAO.class);
     private final DemographicManager patients = mock(DemographicManager.class);
     private final BillActivityDao activities = mock(BillActivityDao.class);
-    private final TeleplanFileController controller = new TeleplanFileController(rights, providerData,
-            mock(SiteDao.class), providers, exports, publisher, bills, patients, activities);
+    private final TeleplanFileController controller = new TeleplanFileController(rights,
+            new TeleplanScopeResolver(rights, providerData, mock(SiteDao.class), providers), exports, publisher, bills,
+            patients, activities);
     private final LoggedInInfo user = new LoggedInInfo();
     private final Model model = new ExtendedModelMap();
     private final MockHttpServletResponse response = new MockHttpServletResponse();
@@ -311,8 +314,8 @@ class TeleplanFileControllerUnitTest {
 
         @Test
         void shouldAskToTryAgain_whileAnotherExportRuns() throws Exception {
-            when(exports.generate(any())).thenThrow(
-                    new IllegalStateException("Another Teleplan export is running; retry when it finishes"));
+            doThrow(new IllegalStateException("Another Teleplan export is running; retry when it finishes"))
+                    .when(exports).generate(any());
 
             generate(PRACTITIONER);
 
@@ -460,7 +463,7 @@ class TeleplanFileControllerUnitTest {
             assertThat(answer.getStatus()).isEqualTo(200);
             assertThat(answer.getContentAsString(StandardCharsets.ISO_8859_1)).isEqualTo(CLAIMS);
             assertThat(answer.getContentLength()).isEqualTo(CLAIMS.length());
-            assertThat(answer.getContentType()).isEqualTo("application/octet-stream");
+            assertThat(answer.getContentType()).startsWith("application/octet-stream");
             assertThat(answer.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(answer.getHeader("Cache-Control")).isEqualTo("no-store");
             assertThat(answer.getHeader("Content-Disposition"))

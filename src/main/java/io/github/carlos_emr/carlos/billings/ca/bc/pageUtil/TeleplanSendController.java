@@ -25,6 +25,8 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from ManageTeleplan2Action.java and
+ * ViewBillingTeleplanGroupReport2Action.java.
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
@@ -43,7 +45,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -51,12 +52,11 @@ import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanAPI;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanLogOnException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanNotSentException;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanService;
-import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.TeleplanUserPassDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillActivityDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValidator;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanAccountService;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchSendService;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanScopeResolver;
 import io.github.carlos_emr.carlos.entities.Billactivity;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -78,20 +78,15 @@ public class TeleplanSendController {
 
     private final TeleplanBatchSendService batches;
     private final BillActivityDao billActivityDao;
-    private final SecurityInfoManager securityInfoManager;
-    private final ProviderDataDao providerDataDao;
-    private final SiteDao siteDao;
-    private final ProviderDao providerDao;
+    private final TeleplanScopeResolver scopes;
+    private final TeleplanAccountService account;
 
     public TeleplanSendController(TeleplanBatchSendService batches, BillActivityDao billActivityDao,
-            SecurityInfoManager securityInfoManager, ProviderDataDao providerDataDao, SiteDao siteDao,
-            ProviderDao providerDao) {
+            TeleplanScopeResolver scopes, TeleplanAccountService account) {
         this.batches = batches;
         this.billActivityDao = billActivityDao;
-        this.securityInfoManager = securityInfoManager;
-        this.providerDataDao = providerDataDao;
-        this.siteDao = siteDao;
-        this.providerDao = providerDao;
+        this.scopes = scopes;
+        this.account = account;
     }
 
     /**
@@ -111,7 +106,7 @@ public class TeleplanSendController {
         if (problem != null) {
             model.addAttribute("error", problem);
         }
-        TeleplanSubmissionPage.publishScopes(model, user, securityInfoManager, providerDataDao, siteDao, providerDao);
+        TeleplanSubmissionPage.publishScopes(model, user, scopes);
         return "billing/CA/BC/TeleplanSubmission";
     }
 
@@ -159,7 +154,7 @@ public class TeleplanSendController {
                     ? "billing.bc.manageTeleplan.sendOutcomeUnknown"
                     : "billing.bc.manageTeleplan.sendFailedBeforeUpload");
         }
-        logger.debug("sendFile End {}", LogSafe.sanitizeObject(sent.outcome()));
+        logger.debug("sendFile End {}", sent::outcome);
         return messageOf(sent, loginFailure.get(), locale);
     }
 
@@ -196,14 +191,14 @@ public class TeleplanSendController {
      * Login and upload run after the claim commits and before settlement. A failed login sends no claims.
      * Set {@code uploadStarted} just before the claim file goes out so recovery can distinguish these cases.
      */
-    private static TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile,
+    private TeleplanBatchSendService.BatchUpload loginAndUpload(File claimFile,
             AtomicReference<Exception> loginFailure, AtomicBoolean uploadStarted) {
         return () -> {
             TeleplanAPI teleplan;
             try {
-                String[] stored = new TeleplanUserPassDAO().getUsernamePassword();
+                TeleplanAccountService.LogOn stored = account.logOn();
                 // Each request, the log on and the upload, is cancelled after TeleplanAPI.SEND_EXCHANGE_DEADLINE.
-                teleplan = new TeleplanService().getTeleplanAPIForSend(stored[0], stored[1]);
+                teleplan = new TeleplanService().getTeleplanAPIForSend(stored.userName(), stored.password());
             } catch (Exception e) {
                 // The login sends no claims, so nothing of the batch reached Teleplan.
                 loginFailure.set(e);
@@ -267,8 +262,7 @@ public class TeleplanSendController {
      * when TeleplanSubmission.jsp offers Send. An unrestricted caller is not checked.
      */
     private void requireSendScope(LoggedInInfo user, String filename) {
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveGenerateScope(
-                securityInfoManager, user, providerDataDao, siteDao, providerDao);
+        BcTeleplanAccessValidator.Scope scope = scopes.billable(user);
         if (!scope.unrestricted() && !BcTeleplanAccessValidator.permitsDownload(filename,
                 billActivityDao.findCurrentByFilename(filename), BcTeleplanAccessValidator.ReportType.MSP, scope)) {
             throw new SecurityException("missing required sec object (_admin.billing)");

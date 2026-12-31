@@ -25,6 +25,8 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from GenerateTeleplanFile2Action.java,
+ * SimulateTeleplanFile2Action.java and DownloadBilling2Action.java.
  */
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
@@ -52,7 +54,6 @@ import org.springframework.web.server.ResponseStatusException;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.Misc;
-import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.access.OnlyInProvince;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillActivityDao;
@@ -65,8 +66,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.service.BcTeleplanAccessValida
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanBatchPublisher;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportCoordinator;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanExportErrors;
-import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
-import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.TeleplanScopeResolver;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -96,23 +96,19 @@ public class TeleplanFileController {
     private static final String ERROR = "error";
 
     private final SecurityInfoManager securityInfoManager;
-    private final ProviderDataDao providerDataDao;
-    private final SiteDao siteDao;
-    private final ProviderDao providerDao;
+    private final TeleplanScopeResolver scopes;
     private final TeleplanExportCoordinator exportCoordinator;
     private final TeleplanBatchPublisher batchPublisher;
     private final BillingmasterDAO billingmasterDAO;
     private final DemographicManager demographicManager;
     private final BillActivityDao billActivityDao;
 
-    public TeleplanFileController(SecurityInfoManager securityInfoManager, ProviderDataDao providerDataDao,
-            SiteDao siteDao, ProviderDao providerDao, TeleplanExportCoordinator exportCoordinator,
+    public TeleplanFileController(SecurityInfoManager securityInfoManager, TeleplanScopeResolver scopes,
+            TeleplanExportCoordinator exportCoordinator,
             TeleplanBatchPublisher batchPublisher, @Qualifier("billingmasterDAO") BillingmasterDAO billingmasterDAO,
             DemographicManager demographicManager, BillActivityDao billActivityDao) {
         this.securityInfoManager = securityInfoManager;
-        this.providerDataDao = providerDataDao;
-        this.siteDao = siteDao;
-        this.providerDao = providerDao;
+        this.scopes = scopes;
         this.exportCoordinator = exportCoordinator;
         this.batchPublisher = batchPublisher;
         this.billingmasterDAO = billingmasterDAO;
@@ -124,7 +120,7 @@ public class TeleplanFileController {
     @GetMapping({"/billing/CA/BC/GenerateTeleplanFile", "/billing/CA/BC/ViewBillingTeleplanGroupReport"})
     @RequiresPrivilege({"_admin.billing", "_billing"})
     public String show(LoggedInInfo user, Model model) {
-        TeleplanSubmissionPage.publishScopes(model, user, securityInfoManager, providerDataDao, siteDao, providerDao);
+        TeleplanSubmissionPage.publishScopes(model, user, scopes);
         return PAGE;
     }
 
@@ -143,11 +139,8 @@ public class TeleplanFileController {
             return show(user, model);
         }
         // Check both the provider selection and the practitioners on the final claim lines.
-        BcTeleplanAccessValidator.requireGeneratePrivilege(securityInfoManager, user, selection,
-                providerDataDao, siteDao, providerDao);
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveGenerateScope(
-                securityInfoManager, user, providerDataDao, siteDao, providerDao);
-        ProviderData[] providers = TeleplanSubmissionPage.selectedProviders(providerDataDao, selection);
+        BcTeleplanAccessValidator.Scope scope = scopes.requireBillable(user, selection);
+        ProviderData[] providers = scopes.practitioners(selection);
         String directory = CarlosProperties.getInstance().getProperty("HOME_DIR");
         try {
             // One export at a time in the clinic. The publisher locks the selected claims during rendering.
@@ -191,23 +184,25 @@ public class TeleplanFileController {
     public String simulate(@RequestParam(name = "providers", required = false) String selection,
             @RequestParam(name = "xml_vdate", required = false) String from,
             @RequestParam(name = "xml_appointment_date", required = false) String through, LoggedInInfo user,
-            Model model) throws Exception {
+            Model model) {
         if (!securityInfoManager.hasPrivilege(user, "_admin.billing", SecurityInfoManager.WRITE, null)
                 && !securityInfoManager.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_admin.billing or _admin)");
         }
-        if (StringUtils.isBlank(selection)) {
-            return SIMULATION_PAGE;
+        if (StringUtils.isNotBlank(selection)) {
+            model.addAttribute("TeleplanHtmlFile", preview(selection, from, through, user));
         }
+        return SIMULATION_PAGE;
+    }
+
+    private String preview(String selection, String from, String through, LoggedInInfo user) {
         LocalDate first = parseDate(from);
         LocalDate last = parseDate(through);
         if (first != null && last != null && last.isBefore(first)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        TeleplanSubmission submission = new TeleplanFileWriter(billingmasterDAO, demographicManager).preview(user,
-                TeleplanSubmissionPage.selectedProviders(providerDataDao, selection), dataCenterId(), first, last);
-        model.addAttribute("TeleplanHtmlFile", submission.getHtmlFile());
-        return SIMULATION_PAGE;
+        return new TeleplanFileWriter(billingmasterDAO, demographicManager).preview(user,
+                scopes.practitioners(selection), dataCenterId(), first, last).getHtmlFile();
     }
 
     /**
@@ -257,8 +252,7 @@ public class TeleplanFileController {
         if (batches.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        BcTeleplanAccessValidator.Scope scope = BcTeleplanAccessValidator.resolveReadScope(
-                securityInfoManager, user, providerDataDao, siteDao, providerDao);
+        BcTeleplanAccessValidator.Scope scope = scopes.readable(user);
         if (!batches.stream().allMatch(batch -> BcTeleplanAccessValidator.permitsFileInBatch(filename, batch, scope))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }

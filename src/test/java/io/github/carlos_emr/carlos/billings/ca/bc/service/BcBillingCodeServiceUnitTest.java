@@ -6,12 +6,15 @@ package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -125,5 +128,16 @@ class BcBillingCodeServiceUnitTest {
         DiagnosticCode row = new DiagnosticCode();
         row.setDescription(description);
         return row;
+    }
+
+    @Test
+    void shouldAddOnlyTheUnknownCodes_whenMspSendsItsList() {
+        when(diagnoses.getByDxCode("250")).thenReturn(List.of(diagnosis("FAKE KNOWN")));
+
+        assertThat(codes.addUnknownDiagnoses(Map.of("250", "FAKE OTHER TEXT", "998", "FAKE NEW CODE"))).isEqualTo(1);
+
+        verify(diagnoses, times(1)).persist(argThat((DiagnosticCode code) -> "998".equals(code.getDiagnosticCode())
+                && "FAKE NEW CODE".equals(code.getDescription()) && "BC".equals(code.getRegion())
+                && "A".equals(code.getStatus())));
     }
 }
