@@ -37,6 +37,8 @@ const LIST_SELECT = 'select[name="list_id"]';
 const NOTE_INPUT = 'input[name="waiting_list_note"]';
 const DATE_INPUT = 'input[name="waiting_list_referral_date"]';
 const REPORT_ENTRY = '#waitingListReport';
+/** The label of the window that removes an entry and closes itself (see h.excuseAbandonedScriptLoads). */
+const REMOVAL_POPUP = 'waiting-list-removal';
 
 /** The Master Record's Edit toggle reveals the form in place (no request). */
 async function openEditForm(master) {
@@ -348,7 +350,9 @@ async function workflow(s) {
   });
 
   await s.step('confirmed remove posts through the popup, reloads the page and marks every row history', async () => {
-    const popupPromise = s.context.waitForEvent('page', { timeout: 20000 });
+    const since = s.recorder.requestFailures.length;
+    const popupPromise = s.context.waitForEvent('page', { timeout: 20000 })
+      .then(popup => { h.relabelStrictPage(popup, REMOVAL_POPUP); return popup; });
     // The remove link is href="#", so a frame navigation fires on the click itself;
     // only a new document loses the sentinel, which is what proves the reload.
     const sentinel = await ui.markOpener(listPage);
@@ -358,6 +362,7 @@ async function workflow(s) {
     const popup = await popupPromise;
     if (!popup.isClosed()) await popup.waitForEvent('close', { timeout: 20000 }).catch(() => {});
     h.assert(popup.isClosed(), 'The removal popup did not close itself, so the removal never completed');
+    h.excuseAbandonedScriptLoads(s.recorder, since, REMOVAL_POPUP);
     await listPage.waitForFunction(name => window[name] === undefined, sentinel.marker, { timeout: 20000 }); // nosemgrep: javascript.playwright.security.audit.playwright-evaluate-arg-injection.playwright-evaluate-arg-injection -- the sentinel name is a module constant
     await listPage.waitForLoadState('networkidle', { timeout: 20000 }).catch(() => {});
     await h.assertNotErrorPage(listPage, 'the reloaded patient waiting-list page');
