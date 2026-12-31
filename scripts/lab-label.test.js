@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 
+const STORE = '/carlos/lab/CA/ALL/createLabLabel', REMOVE = '/carlos/lab/CA/ALL/RemoveLabLabel';
 const REFUSED_BLANK = 'msgLabelRequired';
 const NOT_SAVED = 'msgLabelNotSaved';
 
@@ -39,12 +40,12 @@ function viewer(page, {stored = 'Wrong', status = 200, confirmed = true} = {}) {
     console: {log() {}, error() {}},
     getCsrfToken: () => 'synthetic token',
     fetch(url, options) {
-      posts.push(new URLSearchParams(options.body));
+      posts.push({url, data: new URLSearchParams(options.body)});
       return Promise.resolve({ok: status >= 200 && status < 300, status});
     },
     CarlosAjax: {
       request(url, options) {
-        posts.push(new URLSearchParams(options.parameters));
+        posts.push({url, data: new URLSearchParams(options.parameters)});
         const answer = status >= 200 && status < 300 ? options.onSuccess : options.onFailure;
         if (answer) answer({status});
       }
@@ -102,8 +103,9 @@ for (const page of ['labDisplay.jsp', 'labDisplayAjax.jsp']) {
     assert.equal(v.removeButton.hidden, true, 'there is no label to remove yet');
     await v.label('FAKE label');
 
-    assert.equal(v.posts[0].get('label'), 'FAKE label');
-    assert.equal(v.posts[0].get('lab_no'), '42');
+    assert.equal(v.posts[0].url, STORE);
+    assert.equal(v.posts[0].data.get('label'), 'FAKE label');
+    assert.equal(v.posts[0].data.get('lab_no'), '42');
     assert.equal(v.shown(), 'FAKE label');
     assert.equal(v.box.value, '');
     assert.equal(v.removeButton.hidden, false);
@@ -113,15 +115,15 @@ for (const page of ['labDisplay.jsp', 'labDisplayAjax.jsp']) {
   test(`${page}: a label of one character is sent as typed`, async () => {
     const v = viewer(page);
     await v.label('Q');
-    assert.equal(v.posts[0].get('label'), 'Q');
+    assert.equal(v.posts[0].data.get('label'), 'Q');
     assert.equal(v.shown(), 'Q');
   });
 
   test(`${page}: an empty box is refused and the stored label stays on the screen`, async () => {
     const v = viewer(page, {status: 400});
     await v.label('');
-    assert.equal(v.posts[0].get('label'), '', 'the old label is not saved again in its place');
-    assert.equal(v.posts[0].has('removeLabel'), false);
+    assert.equal(v.posts[0].url, STORE);
+    assert.equal(v.posts[0].data.get('label'), '', 'the old label is not saved again in its place');
     assert.equal(v.shown(), 'Wrong');
     assert.deepEqual(v.alerts, [REFUSED_BLANK]);
   });
@@ -134,7 +136,7 @@ for (const page of ['labDisplay.jsp', 'labDisplayAjax.jsp']) {
     assert.deepEqual(v.alerts, [NOT_SAVED]);
   });
 
-  test(`${page}: Remove label asks first and sends its own parameter`, async () => {
+  test(`${page}: Remove label asks first and has its own address`, async () => {
     const declined = viewer(page, {confirmed: false});
     await declined.remove();
     assert.equal(declined.confirms.length, 1);
@@ -142,9 +144,8 @@ for (const page of ['labDisplay.jsp', 'labDisplayAjax.jsp']) {
 
     const v = viewer(page);
     await v.remove();
-    assert.equal(v.posts[0].get('removeLabel'), 'true');
-    assert.equal(v.posts[0].get('lab_no'), '42');
-    assert.equal(v.posts[0].has('label'), false);
+    assert.equal(v.posts[0].url, REMOVE);
+    assert.equal(v.posts[0].data.get('lab_no'), '42');
     assert.equal(v.shown(), '(not set)');
     assert.equal(v.removeButton.hidden, true);
     assert.deepEqual(v.alerts, []);

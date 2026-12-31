@@ -102,7 +102,6 @@
     pageContext.setAttribute("searchProviderNo", searchProviderNo);
     pageContext.setAttribute("demographicNo", demographicNo);
     pageContext.setAttribute("hasDemographicNo", demographicNo != null);
-    pageContext.setAttribute("hasFname", request.getParameter("fname") != null);
     pageContext.setAttribute("hasLabsAndNoDemographicNo", demographicNo == null && labs.size() > 0);
 %>
 
@@ -204,15 +203,6 @@
     <form name="reassignForm" method="post" action="${ctx}/oscarMDS/ReportReassign" id="lab_form">
         <input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo %>' context='htmlAttribute'/>">
         <input type="hidden" name="searchProviderNo" value="<carlos:encode value='<%= searchProviderNo %>' context='htmlAttribute'/>">
-        <c:if test="${not empty param.lname}">
-            <input type="hidden" name="lname" value="<carlos:encode value='${param.lname}' context='htmlAttribute'/>">
-        </c:if>
-        <c:if test="${not empty param.fname}">
-            <input type="hidden" name="fname" value="<carlos:encode value='${param.fname}' context='htmlAttribute'/>">
-        </c:if>
-        <c:if test="${not empty param.hnum}">
-            <input type="hidden" name="hnum" value="<carlos:encode value='${param.hnum}' context='htmlAttribute'/>">
-        </c:if>
         <input type="hidden" name="status" value="<carlos:encode value='<%= ackStatus %>' context='htmlAttribute'/>">
         <input type="hidden" name="selectedProviders">
 
@@ -242,11 +232,6 @@
                 <c:if test="${not hasDemographicNo}">
                     <a class="btn btn-outline-secondary btn-sm" href="${ctx}/oscarMDS/ViewSearch?providerNo=<carlos:encode value='<%= providerNo %>' context='uriComponent'/>">
                         <fmt:message key="oscarMDS.index.btnSearch"/>
-                    </a>
-                </c:if>
-                <c:if test="${hasFname}">
-                    <a class="btn btn-outline-secondary btn-sm" href="${ctx}/lab/ViewDemographicLab?providerNo=<carlos:encode value='<%= providerNo %>' context='uriComponent'/>">
-                        <fmt:message key="oscarMDS.index.btnDefaultView"/>
                     </a>
                 </c:if>
                 <c:if test="${hasLabsAndNoDemographicNo}">

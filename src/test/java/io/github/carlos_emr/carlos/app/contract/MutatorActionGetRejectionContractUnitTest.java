@@ -959,7 +959,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.form.engine.web.ExportFormsController",
                     "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
-                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
                     // Provider fax number and colour editors (#7110): a bare GET renders the editor;
                     // faxNumber / colour saves and requires POST. Covered by ProEditFaxNumControllerUnitTest
@@ -1381,7 +1380,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.BillingInvoiceListPrintController",
                     "io.github.carlos_emr.carlos.flowsheet.FlowsheetController",
                     "io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
-                    "io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController",
@@ -1781,8 +1779,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_admin", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.report.ClinicalReports.PageUtil.RunClinicalReportController",
                             new String[] {"_report", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController",
-                            new String[] {"_lab", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditAddressController",
                             new String[] {"_pref", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.providers.pageUtil.ProEditFaxNumController",

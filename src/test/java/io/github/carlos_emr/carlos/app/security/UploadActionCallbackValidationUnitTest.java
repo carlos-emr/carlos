@@ -30,7 +30,6 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTempla
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementStyleSheetController;
 import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
-import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -123,24 +122,6 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         assertThat(action.getFile1().getCanonicalPath()).isEqualTo(upload.toFile().getCanonicalPath());
         assertThat(action.getFile1FileName()).isEqualTo("forms.zip");
         assertThat(action.getFile1ContentType()).isEqualTo("application/zip");
-    }
-
-    @Test
-    @DisplayName("inside lab callback should retain valid files and flag invalid filenames")
-    void shouldFlagInsideLabUpload_whenOneFilenameIsInvalid() throws Exception {
-        Path validUpload = Files.createTempFile(tempDir, "lab-valid", ".hl7");
-        Path hiddenUpload = Files.createTempFile(tempDir, "lab-hidden", ".hl7");
-
-        InsideLabUploadController action = newController(InsideLabUploadController.class);
-        action.withUploadedFiles(List.of(
-                uploadedFile(validUpload.toFile(), "valid.hl7", "text/plain"),
-                uploadedFile(hiddenUpload.toFile(), ".hidden.hl7", "text/plain")
-        ));
-
-        assertThat(action.getImportFiles()).hasSize(2);
-        assertThat(action.getImportFiles().get(0).getCanonicalPath()).isEqualTo(validUpload.toFile().getCanonicalPath());
-        assertThat(action.getImportFilesFileName()).containsExactly("valid.hl7", null);
-        assertThat(action.getImportFilesContentType()).containsExactly("text/plain", "text/plain");
     }
 
     @Test

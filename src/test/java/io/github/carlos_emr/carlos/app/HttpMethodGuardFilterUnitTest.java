@@ -952,7 +952,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to ReportReassign (ReportReassignController)")
+        @DisplayName("should block GET to ReportReassign (ReportForwardController)")
         void shouldBlock_forGetToReportReassign() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/oscarMDS/ReportReassign");
@@ -965,10 +965,10 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to Forward (ReportReassignController lab forwarding)")
+        @DisplayName("should block GET to Forward (ReportForwardController)")
         void shouldBlock_forGetToForward() throws Exception {
             when(request.getMethod()).thenReturn("GET");
-            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ALL/Forward");
+            when(request.getRequestURI()).thenReturn("/carlos/lab/CA/ON/Forward");
             when(request.getParameter("method")).thenReturn(null);
 
             filter.doFilter(request, response, chain);
@@ -1387,16 +1387,12 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @CsvSource({
-                "/oscarMDS/ForwardingRules, operation, update",
-                "/oscarMDS/ForwardingRules, operation, clear",
-                "/admin/ForwardingRules, operation, remove",
-                "/admin/ForwardingRules, operation, ''",
                 "/EditAddress, address, line",
                 "/EditAddress, city, city",
                 "/EditAddress, province, BC",
                 "/EditAddress, postal, postal"
         })
-        void shouldBlockGetAndHead_forForwardingRulesOrAddressWrites(String route, String name, String value)
+        void shouldBlockGetAndHead_forAddressWrites(String route, String name, String value)
                 throws Exception {
             for (String verb : new String[] {"GET", "HEAD"}) {
                 MockHttpServletResponse res = doFilter(verb, route, name, value);
@@ -1408,8 +1404,6 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @CsvSource({
-                "/oscarMDS/ForwardingRules, operation, update",
-                "/admin/ForwardingRules, operation, update",
                 "/EditAddress, address, line"
         })
         void shouldPass_forBareViewOrLegitimatePost(String route, String name, String value) throws Exception {

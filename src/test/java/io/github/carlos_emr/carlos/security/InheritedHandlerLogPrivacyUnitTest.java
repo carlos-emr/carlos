@@ -28,14 +28,11 @@ import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
-import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController;
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController;
-import io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController;
 import io.github.carlos_emr.carlos.login.LoginResourceAction;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -80,7 +77,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     private CaseManagementManager notes;
     private DashboardManager dashboards;
     private ProviderManager2 providers;
-    private IncomingLabRulesDao rules;
     @TempDir Path images;
 
     @BeforeEach
@@ -98,7 +94,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
         notes = createAndRegisterMock(CaseManagementManager.class);
         dashboards = createAndRegisterMock(DashboardManager.class);
         providers = createAndRegisterMock(ProviderManager2.class);
-        rules = createAndRegisterMock(IncomingLabRulesDao.class);
         createAndRegisterMock(ClientImageDAO.class);
     }
 
@@ -240,49 +235,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"stored-rule", "provider-names"})
-    void shouldUpdateForwardingRules_withoutSerializingStoredRuleOrProviderNames(String metadata) throws Exception {
-        request.setParameter("providerNo", "999998");
-        request.setParameter("operation", "update");
-        request.setParameter("providerNums", "999997");
-        request.setParameter("status", "N");
-        IncomingLabRules old = new IncomingLabRules();
-        old.setId(17);
-        old.setProviderNo("999998");
-        old.setFrwdProviderNo("0");
-        old.setStatus(metadata.equals("stored-rule") ? "\n" : "N"); // A persisted one-character status can split a log line.
-        when(rules.findCurrentByProviderNoAndFrwdProvider("999998", "0")).thenReturn(List.of(old));
-        Provider target = new Provider();
-        target.setProviderNo("999997");
-        target.setFirstName(metadata.equals("provider-names") ? PRIVATE + "\r\n" : "Fixture");
-        target.setLastName(metadata.equals("provider-names") ? FORGED : "Fixture");
-        when(rules.findRules("999998")).thenReturn(Collections.singletonList(new Object[]{old, target}));
-        try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo("success");
-            assertThat(old.getArchive()).isEqualTo("1");
-            verify(rules).merge(old);
-            verify(rules).persist(any(IncomingLabRules.class));
-            assertPrivateValuesAbsent(capture);
-            assertThat(capture.messages().stream().filter(message -> message.startsWith("Archived")))
-                    .isNotEmpty().allSatisfy(message -> assertThat(message).doesNotContain("\r", "\n"));
-        }
-    }
-
-    @Test
-    void shouldRetainForwardingFailureResult_withoutLoggingRejectedProviderOrExceptionMessages() throws Exception {
-        request.setParameter("providerNo", "999998");
-        request.setParameter("operation", "remove");
-        request.setParameter("remProviderNum", ATTACK);
-        when(rules.findCurrentByProviderNo("999998")).thenThrow(new IllegalStateException(ATTACK));
-        try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo("failure");
-            verify(rules, never()).merge(any());
-            verify(rules, never()).persist(any());
-            assertPrivateValuesAbsent(capture);
-        }
-    }
-
-    @ParameterizedTest
     @ValueSource(strings = {"blocked-filename", "invalid-encoding"})
     void shouldKeepLoginResourceRefusal_withoutLoggingTheRejectedPathOrException(String invalid) throws Exception {
         request.setMethod("GET");
@@ -316,102 +268,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             assertPrivateValuesAbsent(capture);
         }
     }
-    @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"operation,ascii", "operation,encoded", "providerNo,ascii", "providerNo,encoded",
-            "providerNums,ascii", "providerNums,encoded", "status,ascii", "status,encoded"})
-    void shouldNotEchoAnyRequestField_whenForwardingInputsContainSensitiveText(String field, String encoding) throws Exception {
-        String sensitive = encoding.equals("ascii") ? PRIVATE : "患者秘密诊断";
-        String value = sensitive + "\r\n" + FORGED;
-        request.setParameter("operation", field.equals("operation") ? value : "update");
-        request.setParameter("providerNo", field.equals("providerNo") ? value : "999998");
-        request.setParameter("status", field.equals("providerNo") ? "F" : field.equals("status") ? value : "N");
-        if (field.equals("providerNums")) request.setParameter("providerNums", value);
-        IncomingLabRules existing = new IncomingLabRules();
-        existing.setId(17); existing.setProviderNo("999998"); existing.setFrwdProviderNo("999997"); existing.setStatus("F");
-        if (field.equals("status")) {
-            Provider recipient = new Provider("999997"); recipient.setFirstName("Fixture"); recipient.setLastName("Recipient");
-            when(rules.findRules("999998")).thenReturn(Collections.singletonList(new Object[]{existing, recipient}));
-            when(rules.findCurrentByProviderNo("999998")).thenReturn(List.of(existing));
-        }
-        var inserted = new java.util.concurrent.atomic.AtomicReference<IncomingLabRules>();
-        doAnswer(call -> { IncomingLabRules row = call.getArgument(0); row.setId(81); inserted.set(row); return null; })
-                .when(rules).persist(any(IncomingLabRules.class));
-        try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo("success");
-            if (field.equals("operation")) verifyNoInteractions(rules);
-            if (field.equals("providerNo")) {
-                assertThat(inserted.get().getProviderNo()).isEqualTo(value);
-                assertThat(inserted.get().getStatus()).isEqualTo("F");
-                assertThat(inserted.get().getFrwdProviderNo()).isEqualTo("0");
-            }
-            if (field.equals("providerNums")) assertThat(inserted.get().getFrwdProviderNo()).isEqualTo(value);
-            if (field.equals("status")) {
-                assertThat(existing.getStatus()).isEqualTo(value);
-                verify(rules).merge(existing);
-                verify(rules, never()).persist(any());
-            }
-            assertPrivateValuesAbsent(capture);
-            String logs = capture.messages().stream().reduce("", (a,b) -> a + "\n" + b);
-            assertThat(logs).doesNotContain(sensitive,
-                    io.github.carlos_emr.carlos.utility.LogSafe.sanitize(sensitive));
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"providerNo", "providerNums", "status"})
-    void shouldRetainForwardingUpdateFailure_withoutLoggingRejectedInputsOrExceptionMessages(String field) throws Exception {
-        String sensitive = PRIVATE + "患者秘密诊断";
-        String value = sensitive + "\r\n" + FORGED;
-        String providerNo = field.equals("providerNo") ? value : "999998";
-        request.setParameter("operation", "update");
-        request.setParameter("providerNo", providerNo);
-        request.setParameter("status", field.equals("status") ? value : "N");
-        if (field.equals("providerNums")) {
-            request.setParameter("providerNums", value);
-            when(rules.findCurrentByProviderNoAndFrwdProvider(providerNo, "0"))
-                    .thenThrow(new IllegalStateException(value));
-        } else {
-            when(rules.findRules(providerNo)).thenThrow(new IllegalStateException(value));
-        }
-        try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo("failure");
-            if (field.equals("providerNums")) verify(rules).findCurrentByProviderNoAndFrwdProvider(providerNo, "0");
-            else verify(rules).findRules(providerNo);
-            verify(rules, never()).persist(any());
-            verify(rules, never()).merge(any());
-            assertPrivateValuesAbsent(capture);
-            String logs = capture.messages().stream().reduce("", (a, b) -> a + "\n" + b);
-            assertThat(logs).contains("Could not update forwarding rules").doesNotContain(sensitive,
-                    io.github.carlos_emr.carlos.utility.LogSafe.sanitize(sensitive));
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"F", "N"})
-    void shouldRetainValidForwardingUpdatesAndUsefulDiagnostics_whenFinalOrNewStatusIsSubmitted(String status) throws Exception {
-        request.setParameter("operation", "update"); request.setParameter("providerNo", "999998"); request.setParameter("status", status);
-        IncomingLabRules existing = new IncomingLabRules();
-        existing.setId(17); existing.setProviderNo("999998"); existing.setFrwdProviderNo("999997"); existing.setStatus("F");
-        if (status.equals("N")) {
-            request.setParameter("providerNums", "999997");
-            Provider recipient = new Provider("999997"); recipient.setFirstName("Fixture"); recipient.setLastName("Recipient");
-            when(rules.findRules("999998")).thenReturn(Collections.singletonList(new Object[]{existing, recipient}));
-            when(rules.findCurrentByProviderNo("999998")).thenReturn(List.of(existing));
-        }
-        var inserted = new java.util.concurrent.atomic.AtomicReference<IncomingLabRules>();
-        doAnswer(call -> { IncomingLabRules row = call.getArgument(0); row.setId(81); inserted.set(row); return null; })
-                .when(rules).persist(any(IncomingLabRules.class));
-        try (var capture = LogCapture.forLogger(ForwardingRulesController.class)) {
-            assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo("success");
-            assertThat(inserted.get().getProviderNo()).isEqualTo("999998");
-            assertThat(inserted.get().getFrwdProviderNo()).isEqualTo(status.equals("F") ? "0" : "999997");
-            if (status.equals("F")) assertThat(inserted.get().getStatus()).isEqualTo("F");
-            else { assertThat(existing.getStatus()).isEqualTo("N"); verify(rules).merge(existing); }
-            assertThat(capture.messages()).anyMatch(message -> message.toLowerCase().contains("updat"));
-            assertPrivateValuesAbsent(capture);
-        }
-    }
-
     @ParameterizedTest
     @ValueSource(strings = {"fetchLongTermMedications", "fetchMedications", "fetchAllergies"})
     void shouldDenyClinicalSectionsOutsideTheProvidersProgramDomain(String method) {

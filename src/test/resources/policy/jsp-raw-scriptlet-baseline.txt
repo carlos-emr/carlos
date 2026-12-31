@@ -448,7 +448,7 @@
 26	0	src/main/webapp/WEB-INF/jsp/form/formselfmanagement.jsp
 9	0	src/main/webapp/WEB-INF/jsp/form/formtreatmentpref.jsp
 2	0	src/main/webapp/WEB-INF/jsp/form/pharmaForms/formBPMH.jsp
-100	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
+99	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
 54	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/labDisplayAjax.jsp
 2	0	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/testUploader.jsp
 0	1	src/main/webapp/WEB-INF/jsp/lab/CA/ALL/uploadComplete.jsp
@@ -456,7 +456,7 @@
 14	0	src/main/webapp/WEB-INF/jsp/lab/CA/BC/demo_select.jsp
 10	0	src/main/webapp/WEB-INF/jsp/lab/CA/BC/index.jsp
 27	0	src/main/webapp/WEB-INF/jsp/lab/CA/BC/labDisplay.jsp
-15	1	src/main/webapp/WEB-INF/jsp/lab/CA/BC/report.jsp
+13	0	src/main/webapp/WEB-INF/jsp/lab/CA/BC/report.jsp
 7	6	src/main/webapp/WEB-INF/jsp/lab/CA/BC/searchreports.jsp
 32	0	src/main/webapp/WEB-INF/jsp/lab/CA/ON/CMLDisplay.jsp
 3	0	src/main/webapp/WEB-INF/jsp/lab/CA/ON/labValues.jsp
@@ -466,7 +466,6 @@
 2	0	src/main/webapp/WEB-INF/jsp/lab/CumulativeLabValues3.jsp
 5	0	src/main/webapp/WEB-INF/jsp/lab/DemographicLab.jsp
 9	0	src/main/webapp/WEB-INF/jsp/lab/DisplayLabValue.jsp
-4	0	src/main/webapp/WEB-INF/jsp/lab/LinkReq.jsp
 1	0	src/main/webapp/WEB-INF/jsp/layouts/html_top.jspf
 3	0	src/main/webapp/WEB-INF/jsp/login/forcepasswordreset.jsp
 5	0	src/main/webapp/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp

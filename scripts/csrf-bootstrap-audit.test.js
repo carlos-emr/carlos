@@ -243,7 +243,7 @@ test('a real POST form satisfies the rule, including one built from JSP expressi
   const realWorld = `
     <form name="reassignForm_<carlos:encode value='<%= segmentID %>' context="htmlAttribute"/>"
           method="post"
-          action="<%= request.getContextPath() %>/lab/CA/ALL/Forward">
+          action="<%= request.getContextPath() %>/oscarMDS/Forward">
     </form>
   `;
   assert.equal(hasRealPostForm(realWorld), true);

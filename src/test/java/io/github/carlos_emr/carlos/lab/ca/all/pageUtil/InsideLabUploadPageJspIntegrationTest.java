@@ -4,12 +4,14 @@
  */
 package io.github.carlos_emr.carlos.lab.ca.all.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageAttributes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController.UploadedFile;
+import io.github.carlos_emr.carlos.lab.service.LabFileImportService.Outcome;
 import io.github.carlos_emr.carlos.test.web.FieldNames;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.jsoup.Connection;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.FormElement;
@@ -49,9 +51,9 @@ class InsideLabUploadPageJspIntegrationTest {
         }
     }
 
-    private static Document page() throws Exception {
+    private static Document page(UploadedFile... uploaded) throws Exception {
         return server.render(PAGE, request -> {
-            PageAttributes.publish(new PageSupport(), request);
+            request.setAttribute("uploadedFiles", List.of(uploaded));
             request.getSession().setAttribute("userrole", "doctor");
             request.getSession().setAttribute("user", "999998");
         }).assertOk().document();
@@ -72,5 +74,23 @@ class InsideLabUploadPageJspIntegrationTest {
         List<Connection.KeyVal> sent = ((FormElement) page.getElementById("uploadForm")).formData();
         assertThat(sent).extracting(Connection.KeyVal::key, Connection.KeyVal::value)
                 .contains(tuple("type", "OTHER"), tuple("otherType", "PHS"));
+    }
+
+    @Test
+    void shouldListEveryUploadedFile_withItsNoteAsPlainText() throws Exception {
+        Document page = page(new UploadedFile("fake.hl7", Outcome.COMPLETED, null),
+                new UploadedFile("fake.hl7", Outcome.EXISTS, "First uploaded as \"CML\"</script>"));
+
+        assertThat(page.select("#uploadForm script").stream()
+                .map(script -> decoded(script.data().replaceAll("\\s+", " ").trim())))
+                .containsExactly("addFileNameWithStatus(\"fake.hl7\", \"COMPLETED\", \"\");",
+                        "addFileNameWithStatus(\"fake.hl7\", \"EXISTS\", \"First uploaded as \"CML\"</script>\");");
+    }
+
+    /** The text of a script as JavaScript reads it. */
+    private static String decoded(String script) {
+        return Pattern.compile("\\\\x([0-9a-f]{2})").matcher(script)
+                .replaceAll(code -> Matcher.quoteReplacement(Character.toString(Integer.parseInt(code.group(1), 16))))
+                .replace("\\/", "/");
     }
 }

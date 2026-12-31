@@ -80,12 +80,12 @@ async function main() {
       }
       ownedLinkWhere = `${reportWhere} AND (${requisitions.map((r) => `(request_table='${r.table}' AND request_id=${r.id})`).join(' OR ')})`;
       for (const row of requisitions) {
-        const value = `form:${row.table}:${row.id}`;
+        const value = `${row.table}:${row.id}`;
         const option = request.locator(`select[name="linkReqId"] option[value="${value}"]`);
         assert((await option.innerText()).includes(row.date), 'requisition date is missing or incorrect');
         await request.locator('select[name="linkReqId"]').selectOption(value);
         const [response] = await Promise.all([
-          request.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/lab/ViewLinkReq')),
+          request.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/lab/SaveRequisitionLink')),
           lab.waitForEvent('load', { timeout: 30000 }),
           request.locator('input[type="submit"]').click(),
         ]);
@@ -100,7 +100,7 @@ async function main() {
       }
       await request.locator('select[name="linkReqId"]').selectOption('-1');
       await Promise.all([
-        request.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/lab/ViewLinkReq')),
+        request.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/lab/SaveRequisitionLink')),
         lab.waitForEvent('load', { timeout: 30000 }),
         request.locator('input[type="submit"]').click(),
       ]);

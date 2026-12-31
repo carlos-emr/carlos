@@ -176,6 +176,7 @@ class ClinicalProseWafExclusionRegressionTest {
                 Arguments.of("1120", "/carlos/(?:oscarMDS/UpdateStatus|oscarMDS/AddReportComment|oscarMDS/RunMacro|lab/CA/ALL/PrintPDF)",
                         "POST", List.of("comment")),
                 Arguments.of("1145", "/carlos/oscarMDS/FileLabsOnBehalf", "POST", List.of("comment")),
+                Arguments.of("1190", "/carlos/lab/CA/BC/SavePathnetReportNotes", "POST", List.of("notes")),
                 Arguments.of("1121", "/carlos/lab/CA/ALL/UnlinkDemographic", "POST", List.of("reason")),
                 Arguments.of("1122", "/carlos/hospitalReportManager/Modify", "POST", List.of("comment", "description")),
                 Arguments.of("1123", "/carlos/messenger/CreateMessage", "POST", List.of("message", "subject")),

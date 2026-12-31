@@ -141,7 +141,6 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/UploadController.java",
                 // View gates that render upload forms but do not receive multipart files.
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/MinistryFileUploadController.java",
-                "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewInsideLabUploadController.java",
                 // Form XML import page gate; the sibling FrmXmlUploadController receives multipart data.
                 "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewFormXmlUploadController.java"
         );
@@ -168,9 +167,6 @@ class UploadActionBindingSecurityUnitTest {
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFileContentType", String.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setAddUploadFileFileName", String.class),
                 binding("io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController", "setFileName", String.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFiles", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesContentType", List.class),
-                binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController", "setImportFilesFileName", List.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.bc.PathNet.pageUtil.LabUploadController", "setImportFile", File.class),
                 binding("io.github.carlos_emr.carlos.lab.ca.on.CML.Upload.LabUploadController", "setImportFile", File.class),

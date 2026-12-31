@@ -104,7 +104,7 @@ public class SendMostResponProvController extends PageSupport {
             }
             String mrp = demog.getProviderNo();
             //MiscUtils.getLogger().info(mrp);
-            // A hospital report is routed under the HRM viewer's rules, as in ReportReassignController.
+            // A hospital report is routed under the HRM viewer's rules, as in ReportForwardingService.
             if (LabResultData.HRM.equals(docLabType)) {
                 Integer report = HRMReportAccess.number(docLabId);
                 if (report == null) {
@@ -125,7 +125,7 @@ public class SendMostResponProvController extends PageSupport {
                 // No MRP to send to, or a number on the patient record that names no provider
                 // (imported or typed data). Routing anyway writes a row for no provider and takes
                 // the item out of the unclaimed inbox, so it is then in nobody's. Forward refuses
-                // such a recipient the same way (ReportReassignController). The page shows its
+                // such a recipient the same way (ReportForwardingService). The page shows its
                 // "could not send" marker for any answer that is not a success.
                 response.sendError(HttpServletResponse.SC_CONFLICT);
                 return NONE;

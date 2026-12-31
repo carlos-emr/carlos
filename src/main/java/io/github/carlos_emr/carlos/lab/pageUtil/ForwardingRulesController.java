@@ -27,217 +27,106 @@
  * CARLOS has no affiliation with OSCAR or McMaster University.
  */
 
-
-/*
- * ForwardingRulesController.java
- *
- * Created on July 16, 2007, 10:48 AM
- *
- * To change this template, choose Tools | Template Manager
- * and open the template in the editor.
- */
-
 package io.github.carlos_emr.carlos.lab.pageUtil;
 
-import java.io.IOException;
-import java.util.ArrayList;
+import java.util.List;
 
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.IncomingLabRulesDao;
-import io.github.carlos_emr.carlos.commn.model.IncomingLabRules;
-
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.lab.ForwardingRules;
+import io.github.carlos_emr.carlos.lab.service.ForwardingRulesService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * @author wrighd
+ * The rules by which the incoming reports of a provider are forwarded and filed. Providers change their own in a window
+ * of the inbox, an administrator those of anybody in the administration.
  */
-import io.github.carlos_emr.carlos.utility.LogSafe;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-@PageController
+@Controller
 @RequiresPrivilege(value = "_lab", level = SecurityInfoManager.WRITE)
-public class ForwardingRulesController extends PageSupport {
-    private final SecurityInfoManager securityInfoManager;
+public class ForwardingRulesController {
 
-    Logger logger = MiscUtils.getLogger();
-    private final IncomingLabRulesDao dao;
+    private static final String PAGE = "oscarMDS/ForwardingRules";
+    private static final String ADMINISTRATOR_PAGE = "admin/labforwardingrules";
 
+    private final SecurityInfoManager rights;
+    private final ForwardingRulesService rules;
 
-    public ForwardingRulesController(SecurityInfoManager securityInfoManager, IncomingLabRulesDao dao) {
-        this.securityInfoManager = securityInfoManager;
-        this.dao = dao;
+    public ForwardingRulesController(SecurityInfoManager rights, ForwardingRulesService rules) {
+        this.rights = rights;
+        this.rules = rules;
     }
 
-    @GetOrPostMapping("/oscarMDS/ForwardingRules")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    @Outcome(view = "/WEB-INF/jsp/oscarMDS/ForwardingRules.jsp")
-    public String forwardingRules(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        return execute(request, response);
+    @GetMapping(path = "/oscarMDS/ForwardingRules", params = "!operation")
+    public String show(@RequestParam String providerNo, LoggedInInfo user) {
+        requireRulesOf(providerNo, user);
+        return PAGE;
     }
 
-    @GetOrPostMapping("/admin/ForwardingRules")
-    @Outcome(name = "failure", view = "/WEB-INF/jsp/error/errorpage.jsp")
-    @Outcome(view = "/WEB-INF/jsp/admin/labforwardingrules.jsp")
-    public String adminForwardingRules(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        return execute(request, response);
+    @PostMapping("/oscarMDS/ForwardingRulesUpdate")
+    public String update(@RequestParam String providerNo,
+            @RequestParam(name = "providerNums", required = false) List<String> recipients,
+            @RequestParam String status, LoggedInInfo user) {
+        requireRulesOf(providerNo, user);
+        rules.update(providerNo, recipients == null ? List.of() : recipients, "F".equals(status));
+        return PAGE;
     }
 
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws ServletException, IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    @PostMapping("/oscarMDS/ForwardingRulesRemoveProvider")
+    public String removeRecipient(@RequestParam String providerNo, @RequestParam("remProviderNum") String recipient,
+            LoggedInInfo user) {
+        requireRulesOf(providerNo, user);
+        rules.removeRecipient(providerNo, recipient);
+        return PAGE;
+    }
 
-        String operation = request.getParameter("operation");
-        if (operation != null && !"POST".equals(request.getMethod())) {
-            response.setHeader("Allow", "POST");
-            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            return NONE;
+    @PostMapping("/oscarMDS/ForwardingRulesClear")
+    public String clear(@RequestParam String providerNo, LoggedInInfo user) {
+        requireRulesOf(providerNo, user);
+        rules.clear(providerNo);
+        return PAGE;
+    }
+
+    @GetMapping("/admin/labForwardingRules")
+    public String showForAdministrator(LoggedInInfo user) {
+        requireAdministrator(user);
+        return ADMINISTRATOR_PAGE;
+    }
+
+    @PostMapping("/admin/ForwardingRulesUpdate")
+    public String updateForAdministrator(@RequestParam String providerNo,
+            @RequestParam(name = "providerNums", required = false) List<String> recipients,
+            @RequestParam String status, LoggedInInfo user) {
+        update(providerNo, recipients, status, user);
+        return ADMINISTRATOR_PAGE;
+    }
+
+    @PostMapping("/admin/ForwardingRulesRemoveProvider")
+    public String removeRecipientForAdministrator(@RequestParam String providerNo,
+            @RequestParam("remProviderNum") String recipient, LoggedInInfo user) {
+        removeRecipient(providerNo, recipient, user);
+        return ADMINISTRATOR_PAGE;
+    }
+
+    @PostMapping("/admin/ForwardingRulesClear")
+    public String clearForAdministrator(@RequestParam String providerNo, LoggedInInfo user) {
+        clear(providerNo, user);
+        return ADMINISTRATOR_PAGE;
+    }
+
+    private void requireRulesOf(String providerNo, LoggedInInfo user) {
+        if (!providerNo.equals(user.getLoggedInProviderNo())) {
+            requireAdministrator(user);
         }
+    }
 
-        String providerNo = request.getParameter("providerNo");
-        if ((providerNo == null || !providerNo.equals(loggedInInfo.getLoggedInProviderNo()))
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin", "w", null)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_admin.misc", "w", null)) {
+    private void requireAdministrator(LoggedInInfo user) {
+        if (!rights.hasPrivilege(user, "_admin", SecurityInfoManager.WRITE, null)
+                && !rights.hasPrivilege(user, "_admin.misc", SecurityInfoManager.WRITE, null)) {
             throw new SecurityException("missing required sec object (_admin or _admin.misc)");
         }
-        if (operation == null) {
-            operation = "";
-        }
-
-        logger.info("Forwarding rule operation: {}", LogSafe.sanitize(operationForLog(operation)));
-        if (operation.equals("update")) {
-            String[] providerNums = request.getParameterValues("providerNums");
-            if (providerNums == null) {
-                providerNums = new String[0];
-            }
-            String status = request.getParameter("status");
-
-            logger.info("Updating forwarding rules: recipientCount={}, status={}", LogSafe.sanitizeObject(providerNums.length), LogSafe.sanitize(statusForLog(status)));
-            try {
-                // insert forwarding rules
-                if (providerNums != null && providerNums.length > 0) {
-                    for (IncomingLabRules result : dao.findCurrentByProviderNoAndFrwdProvider(providerNo, "0")) {
-                        result.setArchive("1");
-                        dao.merge(result);
-                        logger.info("Archived forwarding rule id={}", LogSafe.sanitizeObject(result.getId()));
-                    }
-
-                    for (int i = 0; i < providerNums.length; i++) {
-                        IncomingLabRules r = new IncomingLabRules();
-                        r.setProviderNo(providerNo);
-                        r.setFrwdProviderNo(providerNums[i]);
-                        dao.persist(r);
-
-                        logger.info("Added forwarding rule id={}", LogSafe.sanitizeObject(r.getId()));
-                    }
-                }
-
-                ForwardingRules fr = new ForwardingRules();
-                ArrayList<ArrayList<String>> temp = fr.getProviders(providerNo);
-                logger.info("Found {} forwarding recipients", LogSafe.sanitizeObject(temp == null ? 0 : temp.size()));
-
-                // check if there rules are set to forward the labs
-                if (temp == null || temp.size() <= 0) {
-                    // insert a new rule setting the status to final without forwarding
-                    if ("F".equals(status)) {
-                        ensureDirectFiling(providerNo);
-                    } else if (!clearRules(providerNo)) {
-
-                        logger.info("Unable to clear rules...");
-                        return "failure";
-                    }
-                    // if the rules are set to forward the labs update the status of those rules
-                } else {
-                    for (IncomingLabRules result : dao.findCurrentByProviderNo(providerNo)) {
-                        result.setStatus(status);
-                        dao.merge(result);
-
-                        logger.info("Updated forwarding rule id={}, status={}", LogSafe.sanitizeObject(result.getId()), LogSafe.sanitize(statusForLog(status)));
-                    }
-                }
-            } catch (Exception e) {
-                logger.error("Could not update forwarding rules{}", LogSafe.exceptionTrace(e));
-                return "failure";
-            }
-
-        } else if (operation.equals("clear")) {
-            if (!clearRules(providerNo))
-                return "failure";
-        } else if (operation.equals("remove")) {
-            String remProviderNum = request.getParameter("remProviderNum");
-            if (!removeRule(providerNo, remProviderNum))
-                return "failure";
-        }
-
-        return SUCCESS;
-    }
-
-    /** Log labels are constants; unknown request prose never becomes an operator diagnostic. */
-    private static String operationForLog(String operation) {
-        return switch (operation) {
-            case "update" -> "update";
-            case "clear" -> "clear";
-            case "remove" -> "remove";
-            default -> "unrecognized";
-        };
-    }
-
-    private static String statusForLog(String status) {
-        if ("F".equals(status)) return "final";
-        if ("N".equals(status)) return "new";
-        return "unrecognized";
-    }
-
-    private boolean clearRules(String providerNo) {
-        for (IncomingLabRules result : dao.findByProviderNo(providerNo)) {
-            result.setArchive("1");
-            dao.merge(result);
-        }
-        return true;
-    }
-
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
-    private boolean removeRule(String providerNo, String remProviderNum) {
-        try {
-            CarlosProperties props = CarlosProperties.getInstance();
-            String autoFileLabs = props.getProperty("AUTO_FILE_LABS");
-
-            String status = new ForwardingRules().getStatus(providerNo);
-            for (IncomingLabRules result : dao.findByProviderNoAndFrwdProvider(providerNo, remProviderNum)) {
-                result.setArchive("1");
-                dao.merge(result);
-            }
-            if ("yes".equalsIgnoreCase(autoFileLabs) && "F".equals(status)) {
-                ensureDirectFiling(providerNo);
-            }
-        } catch (Exception e) {
-            logger.error("Could not remove a provider from forwarding rules{}", LogSafe.exceptionTrace(e));
-            return false;
-        }
-        return true;
-    }
-
-    private void ensureDirectFiling(String providerNo) {
-        if (!dao.findCurrentByProviderNo(providerNo).isEmpty()) return;
-        IncomingLabRules rule = new IncomingLabRules();
-        rule.setProviderNo(providerNo);
-        rule.setStatus("F");
-        rule.setFrwdProviderNo("0");
-        dao.persist(rule);
     }
 }

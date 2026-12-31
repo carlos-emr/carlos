@@ -57,7 +57,7 @@
         function removeProvider(remProviderNo, providerName) {
             var answer = confirm("Are you sure you would like to stop forwarding labs to " + providerName)
             if (answer) {
-                document.RULES.operation.value = "remove";
+                document.RULES.action = "ForwardingRulesRemoveProvider";
                 document.RULES.remProviderNum.value = remProviderNo;
                 document.RULES.submit();
                 return true;
@@ -70,7 +70,7 @@
         function setActionClear() {
             var answer = confirm("Are you sure you would like to clear the forwarding rules?")
             if (answer) {
-                document.RULES.operation.value = "clear";
+                document.RULES.action = "ForwardingRulesClear";
                 return true;
             } else {
                 return false;
@@ -78,10 +78,7 @@
         }
 
         function confirmUpdate() {
-            <%
-            CarlosProperties props = CarlosProperties.getInstance();
-            String autoFileLabs = props.getProperty("AUTO_FILE_LABS");
-            if (autoFileLabs != null && autoFileLabs.equalsIgnoreCase("yes")){%>
+            <% if (CarlosProperties.getInstance().isPropertyActive("AUTO_FILE_LABS")) { %>
             return confirm("Are you sure you would like to update the forwarding rules?")
             <%}else{%>
             if (document.RULES.providerNums.value == '' && document.RULES.status[1].checked && <%= (frwdProviders.size() == 0)%>) {
@@ -98,9 +95,8 @@
 
 <body>
 <div class="container">
-<form method="post" name="RULES" action="ForwardingRules">
+<form method="post" name="RULES" action="ForwardingRulesUpdate">
     <input type="hidden" name="providerNo" value="<carlos:encode value='<%= providerNo %>' context="htmlAttribute"/>">
-    <input type="hidden" name="operation" value="update">
     <input type="hidden" name="remProviderNum" value="">
 
     <div class="page-header-bar">

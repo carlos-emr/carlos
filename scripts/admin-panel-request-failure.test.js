@@ -49,7 +49,7 @@ function panelShell() {
   const state = {ajax: [], panelHtml: [], notices: [], buttons: [{disabled: false}], events: [], handler: null};
   const formElement = {id: 'ForwardRulesForm'};
   const form = {
-    attr: (name) => ({action: '/carlos/admin/ForwardingRules', method: 'post'})[name],
+    attr: (name) => ({action: '/carlos/admin/ForwardingRulesUpdate', method: 'post'})[name],
     submit: (handler) => { state.handler = handler; return form; },
     prevAll: (selector) => ({
       remove: () => {
@@ -67,7 +67,7 @@ function panelShell() {
   function $(arg) {
     if (arg === '#ForwardRulesForm' || arg === form) return form;
     if (Array.isArray(arg)) return {prop: (name, value) => { arg.forEach((button) => { button[name] = value; }); }};
-    if (arg === formElement) return {serialize: () => 'operation=update'};
+    if (arg === formElement) return {serialize: () => 'status=N'};
     if (arg === '#dynamic-content') return {html: (value) => state.panelHtml.push(value)};
     if (typeof arg === 'string' && arg.startsWith('<div ')) {
       const notice = {markup: arg, textValue: null, scrolled: []};
