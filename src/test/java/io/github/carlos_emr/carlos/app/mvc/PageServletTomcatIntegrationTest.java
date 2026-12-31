@@ -125,6 +125,12 @@ class PageServletTomcatIntegrationTest {
             return "outer";
         }
 
+        @GetMapping("/standard/sentOn")
+        public String sentOn(Model model) {
+            model.addAttribute("text", "outer value");
+            return "forward:/panel";
+        }
+
         @GetMapping("/standard/panel")
         public String panel(HttpServletRequest request, Model model) {
             model.addAttribute("text", "inner value");
@@ -184,7 +190,9 @@ class PageServletTomcatIntegrationTest {
                 throws ServletException, IOException {
             response.setContentType("text/html;charset=UTF-8");
             response.getWriter().write("before " + request.getAttribute("text") + " ");
-            request.getRequestDispatcher(request.getParameter("include")).include(request, response);
+            for (String included : request.getParameterValues("include")) {
+                request.getRequestDispatcher(included).include(request, response);
+            }
             response.getWriter().write(" after " + request.getAttribute("text"));
             if (request.getAttribute("sharedByPanel") != null) {
                 response.getWriter().write(" " + request.getAttribute("address") + " " + request.getAttribute("sharedByPanel"));
@@ -238,11 +246,27 @@ class PageServletTomcatIntegrationTest {
         }
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = {"/around", "/standard/around"})
     @DisplayName("should put the outer page's values back after an include")
-    void shouldRestoreValues_afterInclude() throws Exception {
-        assertThat(get("/around?include=/panel"))
+    void shouldRestoreValues_afterInclude(String around) throws Exception {
+        assertThat(get(around + "?include=/panel"))
                 .startsWith("HTTP/1.1 200").endsWith("before outer value [inner value /panel] after outer value");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/around", "/standard/around"})
+    @DisplayName("should give each of several included pages its own values")
+    void shouldGiveOwnValues_toEachIncludedPage(String around) throws Exception {
+        assertThat(get(around + "?include=/standard/panel&include=/panel&include=/standard/panel"))
+                .contains("before outer value [inner value /standard/panel][inner value /panel]"
+                        + "[inner value /standard/panel] after outer value");
+    }
+
+    @Test
+    @DisplayName("should show the values of the controller to which a standard one passes the request on")
+    void shouldShowOwnValues_afterStandardForward() throws Exception {
+        assertThat(get("/standard/sentOn")).startsWith("HTTP/1.1 200").endsWith("[inner value /panel]");
     }
 
     @ParameterizedTest

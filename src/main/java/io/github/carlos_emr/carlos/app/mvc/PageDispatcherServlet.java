@@ -179,6 +179,7 @@ public final class PageDispatcherServlet extends DispatcherServlet {
         } else if (handler != null && view instanceof OutcomeView outcome && outcome.handsOver()) {
             PageAttributes.publish(handler.getBean(), request);
         }
+        PageAttributes.expose(answer.getModel(), request);
         if (PagePath.isIncluded(request)) {
             renderIncluded(view, answer.getModel(), request, response);
         } else {

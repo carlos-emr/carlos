@@ -139,6 +139,11 @@ public final class PageAttributes {
         }
     }
 
+    /** Takes note of the model that a view is about to hand over. The next controller can then replace its values. */
+    static void expose(Map<String, Object> model, HttpServletRequest request) {
+        of(request).published.putAll(model);
+    }
+
     /** What is published now, to be put back after an include. */
     static Map<String, Object> remember(HttpServletRequest request) {
         return new HashMap<>(of(request).published);
@@ -146,9 +151,11 @@ public final class PageAttributes {
 
     static void restore(HttpServletRequest request, Map<String, Object> before) {
         PageAttributes attributes = of(request);
-        Map<String, Object> now = Map.copyOf(attributes.published);
+        Map<String, Object> now = new HashMap<>(attributes.published);
         now.keySet().forEach(name -> attributes.put(request, name, before.get(name)));
         before.forEach((name, value) -> attributes.put(request, name, value));
+        attributes.published.clear();
+        attributes.published.putAll(before);
     }
 
     /** Form printers write every request attribute into the form's data as text. */

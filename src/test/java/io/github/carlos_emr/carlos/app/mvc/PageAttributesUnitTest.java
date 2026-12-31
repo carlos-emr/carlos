@@ -164,6 +164,37 @@ class PageAttributesUnitTest {
     }
 
     @Test
+    @DisplayName("should let a controller win over the model of the one before it")
+    void shouldReplaceValue_ofEarlierModel() {
+        renderWithModel(Map.of("title", "model title", "actionErrors", List.of(), "count", 3));
+        Inner second = new Inner();
+        second.addActionError("wrong");
+
+        PageAttributes.publish(second, request);
+
+        assertThat(request.getAttribute("title")).isEqualTo("inner title");
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("wrong"));
+        assertThat(request.getAttribute("count")).as("only the model has it").isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("should not replace an attribute the application set instead of the value of a model")
+    void shouldKeepAttribute_setAfterModel() {
+        renderWithModel(Map.of("title", "model title"));
+        request.setAttribute("title", "set by hand");
+
+        PageAttributes.publish(new Outer(), request);
+
+        assertThat(request.getAttribute("title")).isEqualTo("set by hand");
+    }
+
+    /** What the servlet and the view do with the model of a standard controller. */
+    private void renderWithModel(Map<String, Object> model) {
+        PageAttributes.expose(model, request);
+        model.forEach(request::setAttribute);
+    }
+
+    @Test
     @DisplayName("should keep the messages of a controller that forwards to a silent one")
     void shouldKeepMessages_whenForwardedToSilentController() {
         Inner first = new Inner();
@@ -206,6 +237,23 @@ class PageAttributesUnitTest {
         assertThat(request.getAttribute("title")).isEqualTo("outer title");
         assertThat(request.getAttribute("actionErrors")).as("the outer controller has no messages").isNull();
         assertThat(request.getAttribute("status")).as("left for the outer page").isEqualTo("set inside");
+    }
+
+    @Test
+    @DisplayName("should put the values of the outer page back after each of several includes")
+    void shouldRestoreValues_afterEachInclude() {
+        Outer outer = new Outer();
+        PageAttributes.publish(outer, request);
+        Map<String, Object> before = PageAttributes.remember(request);
+        renderWithModel(Map.of("title", "model title"));
+        request.setAttribute("title", "outer title"); // The servlet puts back what the model has replaced.
+        PageAttributes.restore(request, before);
+
+        PageAttributes.publish(new Inner(), request);
+
+        assertThat(request.getAttribute("title")).isEqualTo("inner title");
+        PageAttributes.restore(request, before);
+        assertThat(request.getAttribute("title")).isEqualTo("outer title");
     }
 
     @Test
