@@ -236,11 +236,11 @@ async function workflow(s) {
     const fields = await chart.evaluate(() => Object.fromEntries(new FormData(document.forms.caseManagementEntryForm)));
     const url = h.appUrl(s.config.baseUrl, '/casemgmt/ExtPrintRegistry');
     const registered = await s.context.request.post(url, {
-      form: {...fields, method: 'register', name: 'Measurements', bean: 'extPrintMeasurements'},
+      form: {...fields, name: 'Measurements', bean: 'extPrintMeasurements'},
     });
     h.assert(registered.status() === 200, `Configured extension registration answered HTTP ${registered.status()}`);
     const rejected = await s.context.request.post(url, {
-      form: {...fields, method: 'register', name: 'UnconfiguredAlias', bean: 'extPrintMeasurements'},
+      form: {...fields, name: 'UnconfiguredAlias', bean: 'extPrintMeasurements'},
     });
     h.assert(rejected.status() === 400, 'An arbitrary alias could consume a registry slot');
     const readOnly = await authenticatedProbe(s, url);

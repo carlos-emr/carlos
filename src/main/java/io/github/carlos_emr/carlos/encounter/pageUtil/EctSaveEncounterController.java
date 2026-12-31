@@ -30,49 +30,58 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import java.io.IOException;
-import java.util.Date;
-import java.util.MissingResourceException;
-import java.util.Properties;
-import java.util.ResourceBundle;
-import java.util.Set;
-import java.util.regex.Pattern;
-
-import jakarta.servlet.ServletException;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillStaging;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.AppointmentChange;
-import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Result;
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.commn.model.EncounterWindow;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.encounter.data.EctProviderData;
+import io.github.carlos_emr.carlos.encounter.data.EctSplitChart;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.AppointmentChange;
+import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Result;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.prescript.data.RxPatientData;
+import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.util.StringUtils;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-
+import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
+import org.owasp.encoder.Encode;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.MissingResourceException;
+import java.util.Objects;
+import java.util.Properties;
+import java.util.ResourceBundle;
+import java.util.Set;
+import java.util.Vector;
+import java.util.regex.Pattern;
 
 /**
  * Retired legacy encounter boundary ({@code encounter/Index2.jsp}). The mandatory modern-chart
  * policy (#4793) refuses non-Exit writes with HTTP 410 before clinical or layout changes. Exit
  * keeps its layout-only behavior. The historical save implementation below awaits removal in #5599.
  *
- * <p>Issue #4673: this action used to take the patient, the entry metadata and the revision the
+ * <p>Issue #4673: this address used to take the patient, the entry metadata and the revision the
  * editor was opened from out of the login-wide {@code EctSessionBean} and the session's
  * {@code eChartID}, both rewritten whenever another chart was entered in any window. With two
  * charts open, saving A's editor appended A's text to B's chart and signed B's appointment. The
@@ -91,14 +100,16 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * the unsaved text on the concurrency page (412 for the AJAX form of the request); malformed or
  * conflicting identities answer 400 before anything is written.</p>
  */
-@PageController
-public class EctSaveEncounterController extends PageSupport {
+@Controller
+public class EctSaveEncounterController {
 
     static final int DEFAULT_ROW_ONE_SIZE = 60;
     static final int DEFAULT_ROW_TWO_SIZE = 60;
     static final int DEFAULT_ROW_THREE_SIZE = 378;
     static final int DEFAULT_PRES_BOX_SIZE = 30;
     private static final int MIN_LAYOUT_SIZE = 10;
+
+    private static final String PAGE = "encounter/Index2";
 
     private static final String SAVE = "Save";
     private static final String AUTO_SAVE = "AutoSave";
@@ -111,18 +122,17 @@ public class EctSaveEncounterController extends PageSupport {
             SPLIT_CHART, EXIT);
     private static final Pattern IDENTIFIER = Pattern.compile("\\d{1,9}");
 
-    static Logger log = MiscUtils.getLogger();
+    private static final Logger log = MiscUtils.getLogger();
 
-    // Struts actions are Serializable; these collaborators are per-request Spring lookups, not state.
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient EChartRevisionPersister revisions;
-    private final transient EncounterWindowDao encounterWindowDao;
+    private final SecurityInfoManager securityInfoManager;
+    private final EChartRevisionPersister revisions;
+    private final EncounterLayoutPersister layouts;
 
     public EctSaveEncounterController(SecurityInfoManager securityInfoManager, EChartRevisionPersister revisions,
-                            EncounterWindowDao encounterWindowDao) {
+                            EncounterLayoutPersister layouts) {
         this.securityInfoManager = securityInfoManager;
         this.revisions = revisions;
-        this.encounterWindowDao = encounterWindowDao;
+        this.layouts = layouts;
     }
 
     /**
@@ -148,75 +158,67 @@ public class EctSaveEncounterController extends PageSupport {
      * Non-Exit requests receive HTTP 410 without clinical or layout writes; Exit may persist only
      * the authenticated provider's layout. Historical revision printing uses separate read routes.
      *
-     * @return {@code NONE} for a direct refusal, or {@code close} for an accepted Exit
-     * @throws IOException if the servlet response cannot be written
-     * @throws ServletException if forwarding a retained historical response fails
+     * @param btnPressed the button of the editor; only Exit is not refused
+     * @param eChartId the revision that the editor was opened from
+     * @param appointmentNo the visit that the editor was opened for
+     * @return the page that closes the window, or {@code null} after the refusal
+     * @throws IOException if the refusal cannot be written
      */
     @PostMapping("/encounter/SaveEncounter2")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "saveAndStay", view = "/WEB-INF/jsp/encounter/Index2.jsp?saved=true")
-    @Outcome(view = "/WEB-INF/jsp/encounter/TimeOut.jsp")
-    @Outcome(name = "bill", forward = "/billing")
-    @Outcome(name = "splitchart", view = "/WEB-INF/jsp/encounter/Index2.jsp?saved=true&splitchart=true")
-    @Outcome(name = "close", view = "/WEB-INF/jsp/encounter/close.jsp")
-    @Outcome(name = "concurrencyError", view = "/WEB-INF/jsp/encounter/concurrencyError.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response)
-            throws IOException, ServletException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        String demographicNo;
+    public String save(@RequestParam(required = false) String btnPressed,
+            @RequestParam(required = false) String eChartId,
+            @RequestParam(name = "appointment_no", required = false) String appointmentNo,
+            HttpServletRequest request, HttpServletResponse response, LoggedInInfo user) throws IOException {
+        String patient;
         try {
-            demographicNo = EncounterPatientContext.requireDemographicNo(request);
-        } catch (IllegalArgumentException invalidPatient) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, invalidPatient.getMessage());
-            return NONE;
+            patient = EncounterPatientContext.requireDemographicNo(request);
+        } catch (IllegalArgumentException _) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", demographicNo)
-                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, Integer.valueOf(demographicNo))) {
+        if (!securityInfoManager.hasPrivilege(user, "_demographic", SecurityInfoManager.WRITE, patient)
+                || !securityInfoManager.isAllowedAccessToPatientRecord(user, Integer.valueOf(patient))) {
             throw new SecurityException("missing required sec object (_demographic)");
         }
-        String button = request.getParameter("btnPressed");
-        if (button == null || !BUTTONS.contains(button)) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Unknown encounter action");
-            return NONE;
+        if (btnPressed == null || !BUTTONS.contains(btnPressed)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         // The editor offers its writing buttons only with _eChart write, and Verify and Sign only
         // with _eChart.verifyButton write as well (encounter-row-three.jspf). Exit stores the layout.
-        if (!EXIT.equals(button) && !securityInfoManager.hasPrivilege(loggedInInfo, "_eChart", "w", demographicNo)) {
+        if (!EXIT.equals(btnPressed)
+                && !securityInfoManager.hasPrivilege(user, "_eChart", SecurityInfoManager.WRITE, patient)) {
             throw new SecurityException("missing required sec object (_eChart)");
         }
-        if (VERIFY_SIGN.equals(button)
-                && !securityInfoManager.hasPrivilege(loggedInInfo, "_eChart.verifyButton", "w", demographicNo)) {
+        if (VERIFY_SIGN.equals(btnPressed) && !securityInfoManager.hasPrivilege(user, "_eChart.verifyButton",
+                SecurityInfoManager.WRITE, patient)) {
             throw new SecurityException("missing required sec object (_eChart.verifyButton)");
         }
-        String revisionField = request.getParameter("eChartId");
         Integer baseRevision;
-        Integer appointmentNo;
+        Integer appointment;
         try {
-            baseRevision = optionalIdentifier(revisionField);
-            appointmentNo = optionalIdentifier(request.getParameter("appointment_no"));
+            baseRevision = optionalIdentifier(eChartId);
+            appointment = optionalIdentifier(appointmentNo);
         } catch (IllegalArgumentException _) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid encounter revision or appointment");
-            return NONE;
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
         // This chart's own entry metadata (provider, user name, visit date), never another window's.
-        EctSessionBean entry = EncounterPatientContext.entryOrLoggedIn(request, loggedInInfo, demographicNo);
+        EctSessionBean entry = EncounterPatientContext.entryOrLoggedIn(request, user, patient);
 
-        if (EXIT.equals(button)) {
-            saveLayout(request, entry.providerNo);
-            return "close";
+        if (EXIT.equals(btnPressed)) {
+            layouts.save(layout(request, entry.providerNo));
+            return "encounter/close";
         }
         // The modern chart is mandatory (#4793): every legacy write is refused here, after the
         // authorization, method and identifier checks above and before any clinical or layout
         // change. The historical write below is unreachable until its removal in #5599.
         if (CarlosProperties.getInstance().isPropertyActive("AbandonOldChart")) {
-            io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, response, HttpServletResponse.SC_GONE,
+            RefusalNotice.send(request, response, HttpServletResponse.SC_GONE,
                     "error.refusal.legacyEncounterEditorRetired",
                     "The legacy encounter editor is retired. Use the modern chart to save notes.");
-            return NONE;
+            return null;
         }
-        return writeHistoricalRevision(request, response, loggedInInfo, entry,
-                new Submission(demographicNo, button, revisionField, baseRevision, appointmentNo));
+        return writeHistoricalRevision(request, response, user, entry,
+                new Submission(patient, btnPressed, eChartId, baseRevision, appointment));
     }
 
     /** The validated identities of one legacy editor post, parsed before the retirement gate. */
@@ -245,12 +247,10 @@ public class EctSaveEncounterController extends PageSupport {
                 // The revision is written; the button's result below shows or closes it.
             }
             case PATIENT_NOT_FOUND -> {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Patient not found");
-                return NONE;
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
             case FOREIGN_REVISION -> {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST, "The encounter revision belongs to another chart");
-                return NONE;
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
             }
             case STALE_REVISION, FOREIGN_APPOINTMENT -> {
                 return conflict(request, response, revision);
@@ -263,18 +263,18 @@ public class EctSaveEncounterController extends PageSupport {
         // TimeOut.jsp refreshes the schedule that opened the chart when a visit status changed.
         request.setAttribute("refreshOpener", saved.appointmentUpdated());
 
-        saveLayout(request, entry.providerNo);
+        layouts.save(layout(request, entry.providerNo));
 
         return switch (button) {
             case SIGN_SAVE_BILL -> bill(request, loggedInInfo, entry, submission.demographicNo(), saved);
-            case SIGN_SAVE_EXIT, VERIFY_SIGN -> "success";
+            case SIGN_SAVE_EXIT, VERIFY_SIGN -> "encounter/TimeOut";
             case SAVE, AUTO_SAVE -> {
                 showSavedRevision(request, loggedInInfo, entry, saved.revision(), false);
-                yield "saveAndStay";
+                yield PAGE;
             }
             case SPLIT_CHART -> {
                 showSavedRevision(request, loggedInInfo, entry, saved.revision(), true);
-                yield "splitchart";
+                yield PAGE;
             }
             default -> throw new IllegalStateException("Unhandled encounter button " + button);
         };
@@ -333,7 +333,8 @@ public class EctSaveEncounterController extends PageSupport {
                 }
             }
         } catch (MissingResourceException missing) {
-            log.error("Encounter signature labels are missing; saving without the signature line", missing);
+            log.error("Encounter signature labels are missing; saving without the signature line: {}",
+                    LogSafe.exceptionTrace(missing));
         }
         revision.setEncounter(encounter);
         revision.setSubject(subject);
@@ -353,22 +354,21 @@ public class EctSaveEncounterController extends PageSupport {
         if ("ajax".equals(request.getParameter("submitMethod"))) {
             response.sendError(HttpServletResponse.SC_PRECONDITION_FAILED,
                     "Somebody else is currently modifying this encounter");
-            return NONE;
+            return null;
         }
         response.setStatus(HttpServletResponse.SC_CONFLICT);
         request.setAttribute("unsavedEncounter", unsaved.getEncounter());
-        return "concurrencyError";
+        return "encounter/concurrencyError";
     }
 
-    private void saveLayout(HttpServletRequest request, String providerNo) {
-        encounterWindowDao.remove(providerNo);
-        EncounterWindow ew = new EncounterWindow();
-        ew.setProviderNo(providerNo);
-        ew.setRowOneSize(parseLayoutSize(request.getParameter("rowOneSize"), DEFAULT_ROW_ONE_SIZE));
-        ew.setRowTwoSize(parseLayoutSize(request.getParameter("rowTwoSize"), DEFAULT_ROW_TWO_SIZE));
-        ew.setRowThreeSize(parseLayoutSize(request.getParameter("rowThreeSize"), DEFAULT_ROW_THREE_SIZE));
-        ew.setPresBoxSize(parseLayoutSize(request.getParameter("presBoxSize"), DEFAULT_PRES_BOX_SIZE));
-        encounterWindowDao.persist(ew);
+    private static EncounterWindow layout(HttpServletRequest request, String providerNo) {
+        EncounterWindow layout = new EncounterWindow();
+        layout.setProviderNo(providerNo);
+        layout.setRowOneSize(parseLayoutSize(request.getParameter("rowOneSize"), DEFAULT_ROW_ONE_SIZE));
+        layout.setRowTwoSize(parseLayoutSize(request.getParameter("rowTwoSize"), DEFAULT_ROW_TWO_SIZE));
+        layout.setRowThreeSize(parseLayoutSize(request.getParameter("rowThreeSize"), DEFAULT_ROW_THREE_SIZE));
+        layout.setPresBoxSize(parseLayoutSize(request.getParameter("presBoxSize"), DEFAULT_PRES_BOX_SIZE));
+        return layout;
     }
 
     /**
@@ -389,7 +389,7 @@ public class EctSaveEncounterController extends PageSupport {
         entry.eChartTimeStamp = saved.getTimestamp();
         entry.template = "";
         request.setAttribute("EctSessionBean", entry);
-        EctIncomingEncounterController.setEncounterAttributes(request, entry, loggedInInfo, split, true);
+        setEncounterAttributes(request, entry, loggedInInfo, split, true);
     }
 
     /**
@@ -457,6 +457,163 @@ public class EctSaveEncounterController extends PageSupport {
         // under its own key, which the forward to /billing carries in this request, so another
         // window's bill is never shown or saved in its place (issue #4673).
         BcBillStaging.open(request, bean);
-        return "bill";
+        return "forward:/billing";
+    }
+
+    /**
+     * Sets request attributes needed by Index2.jsp and its includes.
+     *
+     * @param split         render the split-chart continuation of the encounter text
+     * @param savedRevision the bean holds the revision that a save just wrote:
+     *                      the visit continues, so no new visit header is added to the text
+     */
+    private static void setEncounterAttributes(HttpServletRequest request, EctSessionBean bean, LoggedInInfo loggedInInfo,
+                                       boolean split, boolean savedRevision) {
+        CarlosProperties oscarProps = CarlosProperties.getInstance();
+
+        // Patient age as integer string
+        String pAge = Integer.toString(new UtilDateUtilities().calcAge(
+                bean.yearOfBirth, bean.monthOfBirth, bean.dateOfBirth));
+        request.setAttribute("pAge", pAge);
+
+        // Family doctor info
+        if (bean.familyDoctorNo != null && !bean.familyDoctorNo.isEmpty()) {
+            EctProviderData.Provider prov = new EctProviderData().getProvider(bean.familyDoctorNo);
+            if (prov != null) {
+                request.setAttribute("famDocName", prov.getFirstName());
+                request.setAttribute("famDocSurname", prov.getSurname());
+            } else {
+                request.setAttribute("famDocName", "");
+                request.setAttribute("famDocSurname", "");
+            }
+        } else {
+            request.setAttribute("famDocName", "");
+            request.setAttribute("famDocSurname", "");
+        }
+
+        // Window sizes (individual values for EL access)
+        Properties windowSizes = EctWindowSizes.getWindowSizes(bean.providerNo);
+        request.setAttribute("rowOneSize", windowSizes.getProperty("rowOneSize"));
+        request.setAttribute("rowTwoSize", windowSizes.getProperty("rowTwoSize"));
+        request.setAttribute("rowThreeSize", windowSizes.getProperty("rowThreeSize"));
+        request.setAttribute("presBoxSize", windowSizes.getProperty("presBoxSize"));
+
+        // Province
+        request.setAttribute("province", oscarProps.getProperty("billregion", "").trim().toUpperCase());
+
+        // Split chart data
+        Vector splitChart = new EctSplitChart().getSplitCharts(bean.demographicNo);
+        request.setAttribute("splitChart", splitChart);
+        request.setAttribute("hasSplitChart", splitChart != null && !splitChart.isEmpty());
+
+        // Allergies and Prescriptions — guard against non-numeric demographicNo and null patient
+        int demoNoInt = -1;
+        try {
+            demoNoInt = Integer.parseInt(bean.demographicNo);
+        } catch (NumberFormatException e) {
+            log.error("Non-numeric demographicNo in session bean; skipping allergies/prescriptions");
+        }
+
+        Allergy[] allergies = new Allergy[0];
+        RxPrescriptionData.Prescription[] prescriptions = new RxPrescriptionData.Prescription[0];
+        if (demoNoInt >= 0) {
+            RxPatientData.Patient patient = RxPatientData.getPatient(loggedInInfo, demoNoInt);
+            if (patient != null) {
+                allergies = patient.getAllergies(loggedInInfo);
+            }
+            prescriptions = new RxPrescriptionData().getUniquePrescriptionsByPatient(demoNoInt);
+        }
+        request.setAttribute("allergies", allergies);
+        request.setAttribute("prescriptions", prescriptions);
+
+        // Encounter text and consumption
+        boolean bSplit = split;
+        int nEctLen = bean.encounter != null ? bean.encounter.length() : 0;
+        boolean bTruncate = bSplit && nEctLen > 5120;
+        int consumption = (int) ((bTruncate ? 5120 : nEctLen) / (10.24 * 32));
+        consumption = consumption == 0 ? 1 : consumption;
+        String ccolor = consumption >= 70 ? "red" : (consumption >= 50 ? "orange" : "green");
+        request.setAttribute("consumption", consumption);
+        request.setAttribute("consumptionColor", ccolor);
+        request.setAttribute("bSplit", bSplit);
+
+        // Build encounter text
+        String encounterText = buildEncounterText(bean, bSplit, bTruncate, nEctLen, savedRevision);
+        request.setAttribute("encounterText", encounterText);
+
+        // CarlosProperties labels
+        request.setAttribute("otherMedLabel", oscarProps.getProperty("otherMedications", ""));
+        request.setAttribute("medHistLabel", oscarProps.getProperty("medicalHistory", ""));
+        request.setAttribute("ongoingConcernsLabel", oscarProps.getProperty("ongoingConcerns", ""));
+
+        // Popup URL — only allow http/https to prevent javascript: URI injection
+        String rawPopUrl = request.getParameter("popupUrl");
+        if (rawPopUrl != null && (rawPopUrl.startsWith("http://") || rawPopUrl.startsWith("https://"))) {
+            request.setAttribute("popUrl", rawPopUrl);
+        } else {
+            request.setAttribute("popUrl", "");
+        }
+
+        // Template names (escaped for JS)
+        int maxLen = 25;
+        int truncLen = 22;
+        String ellipses = "...";
+        List<String> escapedTemplates = new ArrayList<>();
+        if (bean.templateNames != null) {
+            for (String tmpl : bean.templateNames) {
+                String truncated = StringUtils.maxLenString(tmpl, maxLen, truncLen, ellipses);
+                escapedTemplates.add(Encode.forJavaScript(truncated));
+            }
+        }
+        request.setAttribute("templateNames", escapedTemplates);
+    }
+
+    /**
+     * Assembles the encounter text from the session bean, handling split chart
+     * truncation and date stamp insertion.
+     *
+     * @param savedRevision the text is the revision a save just wrote: no visit header is added,
+     *                      and the entry message is already part of the saved text
+     */
+    private static String buildEncounterText(EctSessionBean bean, boolean bSplit, boolean bTruncate, int nEctLen,
+                                             boolean savedRevision) {
+        StringBuilder sb = new StringBuilder();
+        try {
+            if (!bSplit) {
+                sb.append(bean.encounter != null ? bean.encounter : "");
+            } else if (bTruncate) {
+                sb.append(bean.encounter.substring(nEctLen - 5120));
+                sb.append("\n--------------------------------------------------\n$$SPLIT CHART$$\n");
+            } else {
+                sb.append(bean.encounter != null ? bean.encounter : "");
+                sb.append("\n--------------------------------------------------\n$$SPLIT CHART$$\n");
+            }
+
+            if (savedRevision) {
+                return sb.toString();
+            }
+            UtilDateUtilities dateConvert = new UtilDateUtilities();
+            if (bean.eChartTimeStamp == null) {
+                sb.append("\n[").append(dateConvert.DateToString(bean.currentDate))
+                        .append(" .: ").append(bean.reason != null ? bean.reason : "").append("] \n");
+            } else if (bean.currentDate.compareTo(bean.eChartTimeStamp) > 0) {
+                String apptDate = (bean.appointmentDate == null || bean.appointmentDate.isEmpty())
+                        ? UtilDateUtilities.getToday("yyyy-MM-dd") : bean.appointmentDate;
+                sb.append("\n__________________________________________________\n[")
+                        .append(apptDate).append(" .: ").append(bean.reason != null ? bean.reason : "").append("]\n");
+            } else if ((bean.currentDate.compareTo(bean.eChartTimeStamp) == 0)
+                    && (bean.reason != null || bean.subject != null)
+                    && !Objects.equals(bean.reason, bean.subject)) {
+                sb.append("\n__________________________________________________\n[")
+                        .append(bean.appointmentDate != null ? bean.appointmentDate : "")
+                        .append(" .: ").append(bean.reason != null ? bean.reason : "").append("]\n");
+            }
+            if (bean.oscarMsg != null && !bean.oscarMsg.isEmpty()) {
+                sb.append("\n\n").append(bean.oscarMsg);
+            }
+        } catch (Exception e) {
+            log.error("Error building encounter text: {}", LogSafe.exceptionTrace(e));
+        }
+        return sb.toString();
     }
 }

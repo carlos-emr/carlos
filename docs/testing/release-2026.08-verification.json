@@ -971,7 +971,6 @@
         "scripts/hrm-report-list.test.js",
         "scripts/mutation-families.test.js",
         "scripts/owned-annotation-fixture.test.js",
-        "scripts/pmm-attach-source-context-checks.test.js",
         "scripts/renal-input-fixture.test.js",
         "scripts/throwaway-login-fixture.test.js",
         "scripts/uncertain-server-writes.test.js",

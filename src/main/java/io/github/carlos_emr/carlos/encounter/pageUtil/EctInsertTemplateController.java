@@ -29,51 +29,41 @@
 
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
-import jakarta.servlet.http.HttpServletRequest;
-
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EncounterTemplateDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterTemplate;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
 
-@PageController
-public final class EctInsertTemplateController extends PageSupport {
+import java.util.Objects;
+
+/** Hands the text of an encounter template to the note that is being written. */
+@Controller
+public class EctInsertTemplateController {
     private final EncounterTemplateDao encounterTemplateDao;
 
     public EctInsertTemplateController(EncounterTemplateDao encounterTemplateDao) {
         this.encounterTemplateDao = encounterTemplateDao;
     }
 
+    /**
+     * @param version {@code 2} for the bare text, which the chart asks for; otherwise a page whose script puts the text
+     *                into the window that opened it
+     */
     // The script of the Ocean Toolbar, which CARLOS cannot change, uses the .do address of OSCAR 19.
     @GetOrPostMapping({"/encounter/InsertTemplate", "/oscarEncounter/InsertTemplate.do"})
     @RequiresPrivilege("_newCasemgmt.templates")
-    @Outcome(view = "/WEB-INF/jsp/encounter/InsertTemplate.jsp")
-    @Outcome(name = "success2", view = "/WEB-INF/jsp/encounter/InsertTemplate2.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        String templateName = request.getParameter("templateName");
+    public String show(@RequestParam(required = false) String templateName,
+            @RequestParam(required = false) String version, Model model) {
         if (templateName == null || templateName.isBlank()) {
-            return SUCCESS;
+            return "encounter/InsertTemplate";
         }
-
-        EncounterTemplate t = encounterTemplateDao.find(templateName);
-
-        if (t != null) {
-            String encounterTmpValue = t.getEncounterTemplateValue();
-            if (encounterTmpValue == null) {
-                encounterTmpValue = "";
-            }
-            request.setAttribute("templateValue", encounterTmpValue);
+        EncounterTemplate template = encounterTemplateDao.find(templateName);
+        if (template != null) {
+            model.addAttribute("templateValue", Objects.toString(template.getEncounterTemplateValue(), ""));
         }
-
-        String version = request.getParameter("version");
-        if (version != null && version.equals("2")) {
-            return "success2";
-        } else {
-            return SUCCESS;
-        }
-
+        return "2".equals(version) ? "encounter/InsertTemplate2" : "encounter/InsertTemplate";
     }
 }

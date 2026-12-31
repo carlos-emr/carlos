@@ -314,6 +314,12 @@ Dnew-chart-15. The guideline page answers 400 for a missing or unreadable guidel
 Dnew-chart-16. The popup of the patient photo saves to `/ClientImageSave` and clears at `/ClientImageDelete`. The common address `/ClientImage` with `method` is gone (404); without a known `method` it saved the file. The right for the patient is checked before the file: whoever may not change the patient gets 403 also with a file of a wrong kind, which was 400.
 - `ClientImageControllerTest`, `ClientImageUploadJspIntegrationTest`.
 
+Dnew-chart-17. `/encounter/IncomingEncounter` answers GET only. A provider number or an appointment number that cannot be read, and a value of more than 255 characters, are answered with 400; it was the general error page with status 200. Three branches that no page reaches are gone: `PEAttach=yes` copied a note into the chart of another patient for the popup of the program module that #7238 removed, `demographicSearch` and `splitchart` belonged to pages that are gone. Opening a chart no longer loads the allergies, the prescriptions and the older encounter text, which no page shows.
+- `IncomingEncounterRequestIsolationUnitTest`, `IncomingEncounterAppointmentOwnershipIntegrationTest`.
+
+Dnew-chart-18. The Exit button of the retired encounter editor replaces the sizes of the provider's windows in one step. It deleted them first and stored the new ones after that, so an error between the two lost them.
+- `EncounterLayoutPersisterIntegrationTest`, `EctSaveEncounterPatientIsolationUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

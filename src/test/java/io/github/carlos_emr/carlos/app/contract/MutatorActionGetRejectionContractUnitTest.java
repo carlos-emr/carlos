@@ -474,18 +474,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController", "_form", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
-                // --- encounter / consultation ---
-                // Legacy encounter editor save (#4673): appends an eChart revision and signs or
-                // verifies
-                // the visit; rejects GET/HEAD after the global _demographic write check and before
-                // the
-                // patient, revision or appointment is read. Registered explicitly
-                // (encounter.pageUtil is
-                // not scanned).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController",
-                        "_demographic",
-                        "w"),
                 // --- clinical measurements / flowsheets ---
                 // Health Tracker save endpoint. Unconditional: it rejects non-POST before
                 // it looks at any parameter, so the restored tracker page cannot be made
@@ -1022,12 +1010,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPostController",
                     // Decision: rejects GET when submit param starts with "save".
                     "io.github.carlos_emr.carlos.decision.gate.ViewDecisionController",
-                    // Chart entry (#4673): opening a chart permits GET; PEAttach=yes copies a note
-                    // into the
-                    // chart (the PMM attach popup) and must be a POST. Covered by
-                    // IncomingEncounterRequestIsolationUnitTest
-                    // (shouldRefuseToCopyANote_whenTheAttachIsNotPosted).
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
                     // Login gate: GET renders the selector, but selectedFacilityId is mutation
                     // intent.
                     // Ontario billing: dual-purpose pages reject GET only when mutation-intent
@@ -1431,13 +1413,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // providers
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // encounter slice: EctSaveEncounterController writes the legacy editor's eChart
-                    // revision (#4673).
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController",
-                    // encounter slice: EctIncomingEncounterController copies a note on PEAttach=yes
-                    // (#4673;
-                    // conditional mutator).
-                    "io.github.carlos_emr.carlos.encounter.pageUtil.EctIncomingEncounterController",
                     // security slice: MfaController's resetMfa is a POST-only privileged
                     // mutation; the security
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly
