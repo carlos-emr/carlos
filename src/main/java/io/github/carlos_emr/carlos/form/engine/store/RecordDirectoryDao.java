@@ -109,6 +109,15 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     @Override
+    public boolean confirmedAbsent(HistorySource source) {
+        try {
+            return tables.confirmedAbsent(source.relations().get("record").table());
+        } catch (StoreRefusal unavailable) {
+            return false;
+        }
+    }
+
+    @Override
     public List<RecordSummary> engineRecords(int demographicNo) {
         return persistence.read(() -> revisions.list(demographicNo, List.of()).stream().map(RevisionDao.Listed::summary).toList());
     }

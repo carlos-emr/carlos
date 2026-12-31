@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "8369d18375660a9fcdde2f72c5e49c35e68838d5540bbf642f7b5f96a373f66c",
+ "migration_sha256": "00c2c5d19bcdfea87039efa03523558c79208f019375f054424f653e64156c20",
  "province": "on",
  "schema": {
   "checks": [
@@ -38,6 +38,16 @@
     "native_form_answer",
     "ck_native_answer_state",
     "`answer_state` = 'NULL' and `value_text` is null or `answer_state` = 'BLANK' and `value_text` is not null and octet_length(`value_text`) = 0 or `answer_state` = 'VALUE' and `value_text` is not null and octet_length(`value_text`) > 0 or `answer_state` = 'UNREPRESENTED' and `value_text` is not null"
+   ],
+   [
+    "native_form_binding",
+    "ck_native_binding_evidence",
+    "json_type(`evidence`) = 'OBJECT'"
+   ],
+   [
+    "native_form_binding",
+    "ck_native_binding_writer",
+    "`form_key` <> '' and (`backend` = 'GENERIC' and `source_key` is null or `backend` in ('MAPPED','CONTINUED') and `source_key` is not null and `source_key` <> '')"
    ],
    [
     "native_form_delivery",
@@ -126673,6 +126683,90 @@
     7
    ],
    [
+    "native_form_binding",
+    "backend",
+    "varchar(16)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    2
+   ],
+   [
+    "native_form_binding",
+    "evidence",
+    "text",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    5
+   ],
+   [
+    "native_form_binding",
+    "form_key",
+    "varchar(128)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    1
+   ],
+   [
+    "native_form_binding",
+    "lastUpdateDate",
+    "timestamp",
+    "NO",
+    "current_timestamp()",
+    "on update current_timestamp()",
+    null,
+    null,
+    null,
+    7
+   ],
+   [
+    "native_form_binding",
+    "lastUpdateUser",
+    "varchar(100)",
+    "NO",
+    null,
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    6
+   ],
+   [
+    "native_form_binding",
+    "manifest_sha256",
+    "binary(32)",
+    "NO",
+    null,
+    "",
+    null,
+    null,
+    null,
+    4
+   ],
+   [
+    "native_form_binding",
+    "source_key",
+    "varchar(128)",
+    "YES",
+    "NULL",
+    "",
+    "utf8mb4",
+    "utf8mb4_bin",
+    null,
+    3
+   ],
+   [
     "native_form_delivery",
     "command_sha256",
     "binary(32)",
@@ -153308,6 +153402,17 @@
     "NO"
    ],
    [
+    "native_form_binding",
+    "PRIMARY",
+    0,
+    1,
+    "form_key",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
     "native_form_delivery",
     "PRIMARY",
     0,
@@ -162851,6 +162956,15 @@
     "demographic_no"
    ],
    [
+    "native_form_binding",
+    "PRIMARY",
+    1,
+    "form_key",
+    null,
+    null,
+    null
+   ],
+   [
     "native_form_delivery",
     "PRIMARY",
     1,
@@ -167696,6 +167810,12 @@
    ],
    [
     "native_form_answer",
+    "InnoDB",
+    "Dynamic",
+    "utf8mb4_bin"
+   ],
+   [
+    "native_form_binding",
     "InnoDB",
     "Dynamic",
     "utf8mb4_bin"

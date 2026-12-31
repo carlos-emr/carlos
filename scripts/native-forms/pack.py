@@ -228,6 +228,8 @@ class Build:
         return links
 
     def companions(self, prefix, folder, links):
+        # Emit the explicit v1 spelling for older readers. A supplied {"format": 1} is already
+        # generic and must pass through take() byte for byte, like every signed companion.
         defaults = {'registration': {'format': 1, 'entries': [{'id': self.form['id'], 'label': self.form['title']}]},
                     'behaviour': {'format': 1}, 'storage': {'format': 1, 'backend': 'generic'}}
         for role in COMPANIONS:

@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.cli;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
+import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.SecObjPrivilegeDao;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsCategory;
 import io.github.carlos_emr.carlos.demographic.cds.contract.CdsLogicalProfile;
@@ -259,6 +260,10 @@ class CdsExportCliBootstrapMariaDbIntegrationTest {
                             assertThat(catalogue.readSourceSchema().table())
                                     .isEqualTo("clinical_source_catalogue");
                             catalogue.requireUnclassifiedSourcesEmpty(27, () -> {});
+                            // The foreground CLI has to admit the release join even on a chart with no forms.
+                            assertThat(context.getBean(CdsExportDataSummaryReadDao.class)
+                                            .engineRevisions(27))
+                                    .isEmpty();
                             var reader =
                                     context.getBean(
                                             io.github.carlos_emr.carlos.demographic.cdsexport

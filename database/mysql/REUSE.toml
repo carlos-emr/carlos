@@ -104,6 +104,7 @@ path = [
   "migration/common/V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql",
   "migration/common/V1.0.59.111__widen_chart_copies_of_forms.sql",
   "migration/common/V1.0.59.112__widen_form_texts_to_oscar_19_lengths.sql",
+  "migration/common/V1.0.59.134__native_form_binding.sql",
   "migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql",
 ]
 precedence = "override"

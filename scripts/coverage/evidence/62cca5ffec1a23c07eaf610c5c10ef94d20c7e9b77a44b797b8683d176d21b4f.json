@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "eaca521b21acc4269786a05a8bf099a0a07fe609",
+  "comparisonSha256": "a0814902234ff0eef448eddb3532afcc032e46fc0b0e1e95e8b1ca80bd3bc0eb",
+  "baselineCommit": "e6caff59d0a7c20095e61cce0de5f1bbc74fe033",
+  "baselineSourceTree": "eaca521b21acc4269786a05a8bf099a0a07fe609",
+  "baselineReportSha256": "4e1e63fb76a0d858bc97bb4a97d703a58ae7375c959afbe443448d6ffa464f76",
+  "baselineLane": "PR 7933 reporting access for native form bindings, 3349 passing focused JUnit tests, JaCoCo 0.8.16.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "executableLines": 309,
+      "lines": 94.8220064724919,
+      "instructions": 97.26396917148362,
+      "branches": 81.49606299212599,
+      "sourceBlob": "8de7b38504a77bfc2e65e39007a55c02ecd41520"
+    }
+  }
+}

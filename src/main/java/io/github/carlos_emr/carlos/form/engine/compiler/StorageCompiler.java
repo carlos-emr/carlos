@@ -70,7 +70,7 @@ final class StorageCompiler {
     }
 
     Storage compile() throws SpecException {
-        var backend = Backend.valueOf(storage.text("backend", "").toUpperCase(Locale.ROOT));
+        var backend = Backend.valueOf(storage.text("backend", "generic").toUpperCase(Locale.ROOT));
         if (backend == Backend.GENERIC) {
             return new Storage(backend, null, null, Map.of(), Map.of(), Map.of(), List.of(), false);
         }
@@ -315,7 +315,7 @@ final class StorageCompiler {
         if (codec != Codec.DATE_TEXT || question.type() != Type.DATE || field.text("format", "typed").equals("typed")) {
             throw option.error(Code.SCHEMA, "needs a date question, the codec dateText and a format with the order of day, month and year");
         }
-        if (question.group() != null || !storage.text("backend", "").equals("mapped")) {
+        if (question.group() != null || !storage.text("backend", "generic").equals("mapped")) {
             throw option.error(Code.UNSUPPORTED, "needs a question outside repeating groups and the backend \"mapped\"");
         }
         return true;

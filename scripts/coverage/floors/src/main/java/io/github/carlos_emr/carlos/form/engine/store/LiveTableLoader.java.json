@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/engine/store/LiveTableLoader.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 64,
+    "executableLines": 69,
     "lines": 94.44444444444444,
     "instructions": 96.22641509433963,
     "branches": 86.11111111111111,
-    "sourceBlob": "94f25adf481706bd0e27eafd0b68ff2644d14413"
+    "sourceBlob": "76b367c3f9c3a8cb2797314c6880ac7390be83de"
   },
-  "evidenceSha256": "3d92661bc6d67821b66378025552a8efe44bea375517933588fe315341dbb07f"
+  "evidenceSha256": "d7fa489608f0ccd447539e0c764e83828f6a23b4c706fedf48af282f9b6a1439"
 }
