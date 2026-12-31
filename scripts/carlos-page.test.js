@@ -471,12 +471,12 @@ test('a table is sorted and searched with the options and texts from its attribu
   const library = 'library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js';
   answers.set('/jquery.js', webapp('library/jquery/jquery-3.7.1.min.js'));
   answers.set('/tables.js', webapp(library));
-  answers.set('/carlosTable.js', webapp('js/carlosTable.js'));
+  answers.set('/dataTable.js', webapp('js/dataTable.js'));
   answers.set('/fr.json', '{"zeroRecords": "Aucune ligne"}');
-  answers.set('/page', html(`<table id="t" data-start="carlos.table" data-page-length="25" data-order='[[1, "desc"]]' data-language='{"url": "/fr.json"}'>
+  answers.set('/page', html(`<table id="t" data-start="data-table" data-page-length="25" data-order='[[1, "desc"]]' data-language='{"url": "/fr.json"}'>
     <thead><tr><th>Name</th><th>Number</th></tr></thead>
     <tbody><tr><td>b</td><td>1</td></tr><tr><td>a</td><td>3</td></tr><tr><td>c</td><td>2</td></tr></tbody></table>`,
-    ['jquery', 'tables', 'carlosTable'].map((name) => `<script defer src="/${name}.js"></script>`).join('')));
+    ['jquery', 'tables', 'dataTable'].map((name) => `<script defer src="/${name}.js"></script>`).join('')));
   await page.goto(base + '/page');
   await page.waitForSelector('#t_filter input');
   assert.deepEqual(await page.locator('#t tbody td:first-child').allTextContents(), ['a', 'c', 'b']);

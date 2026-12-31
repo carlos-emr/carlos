@@ -42,8 +42,8 @@
       - Header shows the patient's name, sex and age (age calculated at today's date)
       - Each choice links to /prevention/ViewAddPreventionData with snomedId, prevention,
         demographic_no and prevResultDesc carried forward
-      - About/License footer links are tagged js-popup and opened by popupLink.js in a
-        script-opened window, so the target pages' window.close() still works
+      - About/License footer links open in a small window of their own, so the target
+        pages' window.close() works
 
     Request Parameters:
       - demographic_no  (String) patient demographic identifier
@@ -54,7 +54,7 @@
       - Served through the ViewAddPreventionDataDisambiguateController gate
       - Requires '_prevention' read privilege; redirects to securityError if absent
 
-    @since 2018-06-01 (BIS transfer work), popupLink.js About/License fix 2026-08-31
+    @since 2018-06-01 (BIS transfer work)
 --%>
 
 

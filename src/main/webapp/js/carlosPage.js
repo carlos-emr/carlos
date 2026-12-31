@@ -260,14 +260,16 @@
         'close-window': () => window.close(),
         'print-page': () => window.print(),
         'go-back': () => window.history.back(),
-        // <a href="..." data-on-click="open-window" data-window="labs" data-window-size="900x700">: width x height
+        // <a href="..." data-on-click="open-window" data-window="labs" data-window-size="900x700">: width x height. With
+        // rel="noopener" the window gets no hold of this page.
         'open-window': (link, event) => {
-            // With such a key the browser opens the link where the user wants it.
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            // With another button or such a key the browser opens the link where the user wants it.
+            if (event.defaultPrevented || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             event.preventDefault();
             const [width, height] = (link.dataset.windowSize || '900x700').split('x');
             const opened = window.open(link.href, link.dataset.window || '_blank', 'height=' + height + ',width=' + width
-                + ',location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0');
+                + ',location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=0,left=0'
+                + (link.relList.contains('noopener') ? ',noopener' : ''));
             if (opened) opened.focus();
         }
     });

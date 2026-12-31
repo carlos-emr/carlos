@@ -129,7 +129,7 @@ The script only shows what has happened. The handler decides whether the user ma
 
 | Page | What you can see there |
 | --- | --- |
-| `admin/securitysearchresults.jsp`, `LoginSearchViewModelAssembler` | A list with a search field and `carlosTable.js` |
+| `admin/securitysearchresults.jsp`, `LoginSearchViewModelAssembler` | A list with a search field and `js/dataTable.js` |
 | `oscarMDS/SelectProvider.jsp` and `forwardRecipients.jsp`, `js/mds/forwardRecipients.js` | One page as a window and as a dialog, a window that uses a form of the page behind it, texts for the script |
 | `form/formSF36.jsp`, `FormPageViewModelAssembler`, `js/form/questionnaire.js` | A long medical form with values by the names of their columns, several steps on one page, a script that several forms can use |
 
@@ -296,9 +296,10 @@ name of a finished page in the scripts that the page links.
 | `onclick="window.close()"` | `data-on-click="close-window"` |
 | `onclick="window.print()"` | `data-on-click="print-page"` |
 | `onclick="history.back()"` | `data-on-click="go-back"` |
-| `onclick="window.open('…', 'labs', 'width=900,height=700')"` | `<a href="…" data-on-click="open-window" data-window="labs" data-window-size="900x700">` |
-| `onload="document.forms[0].keyword.focus()"`, also with `select()` | `data-start="focus"` on the field |
-| `$('#t').DataTable({…})` | `data-start="carlos.table"` on the table, with the options as `data-page-length="25"`, `data-order="[]"`. The page links `/js/carlosTable.js` |
+| `onclick="window.open('…', 'labs', 'width=900,height=700')"` | `<a href="…" data-on-click="open-window" data-window="labs" data-window-size="900x700">`. With `rel="noopener"` the window gets no hold of the page |
+| `onload="document.forms[0].keyword.focus()"` | `data-start="focus"` on the field |
+| The same with `select()` | `data-start="focus-and-select"`. The first key then replaces the text |
+| `$('#t').DataTable({…})` | `data-start="data-table"`, see [Tables](#tables) |
 | A code block that loops over controls to bind them | The attribute on each control |
 | `form.onsubmit()`, `button.onclick()` called by a script | `form.requestSubmit()`, `button.click()` |
 
@@ -313,6 +314,17 @@ The listener is on the document. So an action runs after the listeners that a sc
 itself, while an old `on…` attribute ran before them. That matters for a form with a check of its own and another listener for
 `submit`. If the order counts, or if a library stops the event on its way up, bind the function in `carlosPage.start` with
 `addEventListener` on the element itself. Do the same for a widget with events of its own.
+
+### Tables
+
+| Table | What it has |
+| --- | --- |
+| Sorted and searched with DataTables | `data-start="data-table"` and the options as attributes: `data-page-length="25"`, `data-order="[]"`, `data-language`. The page links `/js/dataTable.js` |
+| Sorted and cut into pages as displaytag did it | `/js/carlos-tables.js` and `common/carlosTableAssets.jspf`, without a library |
+| So long that the server gives one page of it at a time | `WEB-INF/jspf/server-table-page.jspf` |
+
+Keep the kind that the old page has.
+
 ## Requests from a script
 
 | What for | Call |
@@ -424,7 +436,8 @@ While only one of the two pages is finished, the contract between them stays as 
 - The page behind is finished, the window is not: [keep the name](#names-that-others-call).
 
 Pages open windows also with `popup`, `popupPage` and `newWindow` of `Oscar.js` and `global.js`. These follow the setting of
-the user for tabs and windows. Keep the call, and make it in the action.
+the user for tabs and windows. Keep the call, and make it in the action. A link that has always opened a small window has the
+action `open-window`.
 
 ## Names that others call
 

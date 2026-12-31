@@ -1,61 +1,61 @@
-// Copyright (c) 2026 CARLOS Contributors. Executes the production js-popup click handler.
+// Copyright (c) 2026 CARLOS Contributors. Clicks a link that opens a small window (open-window of js/carlosPage.js).
 // SPDX-License-Identifier: GPL-3.0-or-later
-const test = require('node:test');
+const {after, before, beforeEach, test} = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
-const source = fs.readFileSync(path.join(__dirname,
-  '../src/main/webapp/share/javascript/popupLink.js'), 'utf8');
-function fixture({ blocked = false } = {}) {
-  const opened = [];
-  let handler;
-  const link = { href: 'https://clinic.test/carlos/encounter/ViewLicense',
-    getAttribute: name => ({ 'data-popup-width': '400', 'data-popup-height': '300' })[name] };
-  const window = {
-    open: (url, name, features) => { opened.push({ url, name, features }); return blocked ? null : { opener: null }; }
-  };
-  const context = vm.createContext({ window,
-    document: { addEventListener: (type, fn) => { if (type === 'click') handler = fn; } } });
-  vm.runInContext(source, context);
-  return { opened, click(modifiers = {}) {
-    const event = { button: 0, defaultPrevented: false, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...modifiers,
-      target: { closest: selector => (selector === 'a.js-popup' ? link : null) },
-      preventDefault() { this.defaultPrevented = true; } };
-    handler(event);
-    return event;
-  } };
+const {launchTestChromium} = require('./lib/test-chromium');
+const address = 'https://clinic.test/carlos/encounter/ViewLicense';
+const link = `<a href="${address}" target="_blank" rel="noopener" data-on-click="open-window" data-window-size="400x300"><b>License</b></a>`;
+let browser, page;
+
+before(async () => { browser = await launchTestChromium(); });
+after(() => browser?.close());
+
+/** Dispatches a click on the link and gives the windows it opened and whether the browser follows the link itself. */
+async function click(event = {}, {body = link, blocked = false} = {}) {
+  await page.setContent(body);
+  await page.addScriptTag({path: path.join(__dirname, '../src/main/webapp/js/carlosPage.js')});
+  return page.evaluate(([options, isBlocked]) => {
+    const opened = [];
+    window.open = (url, name, features) => { opened.push({url, name, features}); return isBlocked ? null : window; };
+    carlosPage.on('click', {handled: (control, seen) => seen.preventDefault()});
+    let isFollowed;
+    window.addEventListener('click', (seen) => { isFollowed = !seen.defaultPrevented; seen.preventDefault(); });
+    document.querySelector('b').dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, ...options}));
+    return {opened, isFollowed};
+  }, [event, blocked]);
 }
-test('plain click opens the popup and stops same-window navigation', () => {
-  const f = fixture(); const event = f.click();
-  assert.equal(f.opened.length, 1);
-  assert.equal(f.opened[0].url, 'https://clinic.test/carlos/encounter/ViewLicense');
-  assert.match(f.opened[0].features, /height=300,width=400/);
-  assert.match(f.opened[0].features, /,noopener$/);
-  assert.equal(f.opened[0].name, '_blank');
-  assert.equal(event.defaultPrevented, true);
-});
-for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
-  test(`${key} click is left to native browser handling`, () => {
-    const f = fixture(); const event = f.click({ [key]: true });
-    assert.equal(f.opened.length, 0);
-    assert.equal(event.defaultPrevented, false);
-  });
-}
-test('blocked popup still stops same-window navigation', () => {
-  const f = fixture({ blocked: true }); const event = f.click();
-  assert.equal(f.opened.length, 1);
-  assert.equal(event.defaultPrevented, true);
+
+beforeEach(async () => {
+  await page?.close();
+  page = await browser.newPage();
 });
 
-for (const button of [1, 2]) {
-  test(`button ${button} preserves native behavior`, () => {
-    const f = fixture(); const event = f.click({ button });
-    assert.equal(f.opened.length, 0);
-    assert.equal(event.defaultPrevented, false);
+test('plain click opens the popup and stops same-window navigation', async () => {
+  const {opened, isFollowed} = await click();
+  assert.equal(opened.length, 1);
+  assert.equal(opened[0].url, address);
+  assert.match(opened[0].features, /height=300,width=400/);
+  assert.match(opened[0].features, /,noopener$/);
+  assert.equal(opened[0].name, '_blank');
+  assert.equal(isFollowed, false);
+});
+for (const key of ['ctrlKey', 'metaKey', 'shiftKey', 'altKey']) {
+  test(`${key} click is left to native browser handling`, async () => {
+    assert.deepEqual(await click({[key]: true}), {opened: [], isFollowed: true});
   });
 }
-test('an already-handled click does not open another window', () => {
-  const f = fixture(); f.click({ defaultPrevented: true });
-  assert.equal(f.opened.length, 0);
+test('blocked popup still stops same-window navigation', async () => {
+  const {opened, isFollowed} = await click({}, {blocked: true});
+  assert.equal(opened.length, 1);
+  assert.equal(isFollowed, false);
+});
+for (const button of [1, 2]) {
+  test(`button ${button} preserves native behavior`, async () => {
+    assert.deepEqual(await click({button}), {opened: [], isFollowed: true});
+  });
+}
+test('an already-handled click does not open another window', async () => {
+  const {opened} = await click({}, {body: link.replace('<b>', '<b data-on-click="handled">')});
+  assert.equal(opened.length, 0);
 });

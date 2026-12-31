@@ -39,7 +39,7 @@
         <carlos:script src="/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js" defer="defer"/>
         <carlos:script src="/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js" defer="defer"/>
         <carlos:script src="/js/carlosPage.js" defer="defer"/>
-        <carlos:script src="/js/carlosTable.js" defer="defer"/>
+        <carlos:script src="/js/dataTable.js" defer="defer"/>
         <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
     </head>
     <body>
@@ -79,7 +79,7 @@
             </td>
         </tr>
     </table>
-    <table style="width:100%" id="tblResults" class="table table-hover table-striped table-sm" data-start="carlos.table"
+    <table style="width:100%" id="tblResults" class="table table-hover table-striped table-sm" data-start="data-table"
            data-language='{"url": "${ctx}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"}'>
         <thead>
         <tr>
