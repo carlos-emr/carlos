@@ -1375,7 +1375,7 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         checkbox.setIssue(issue);
         form.getIssueCheckList().add(checkbox);
         var originalIssues = form.getIssueCheckList();
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
 
         assertThat(action.issueDelete(request, response)).isEqualTo("ajaxStaleSelection".equals(scenario) ? "none" : "windowCloseError");
 

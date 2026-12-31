@@ -727,6 +727,35 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class, isolation = Isolation.READ_COMMITTED)
+    public CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId, boolean renameInCpp) {
+        Integer patient = shown.getDemographic_no();
+        lockIssuesOf(patient);
+        CaseManagementIssue stored = caseManagementIssueDAO.findById(shown.getId());
+        Issue replacement = issueDAO.getIssue(newIssueId);
+        if (stored == null || !patient.equals(stored.getDemographic_no()) || stored.getIssue_id() != shown.getIssue_id()
+                || replacement == null
+                || caseManagementIssueDAO.findCandidatesByDemographicAndIssue(patient, newIssueId).stream()
+                        .anyMatch(other -> !other.getId().equals(stored.getId()))) {
+            throw new PatientIssuesChangedException();
+        }
+        Issue replaced = stored.getIssue();
+        stored.setIssue(replacement);
+        stored.setIssue_id(newIssueId);
+        if (renameInCpp) stored.setType(replacement.getType());
+        caseManagementIssueDAO.saveIssue(stored);
+        if (renameInCpp && replaced.getDescription() != null) {
+            changeIssueInCPP(patient.toString(), replaced.getDescription(), replacement.getDescription());
+        }
+        return stored;
+    }
+
+    /** No constraint keeps a diagnosis unique for a patient, so whoever replaces one does it while holding the patient's row. */
+    private void lockIssuesOf(Integer patient) {
+        if (!demographicDao.lockForMerge(patient)) throw new PatientIssuesChangedException();
+    }
+
+    @Override
     public Issue getIssueInfo(Long l) {
         return issueDAO.getIssue(l);
     }
@@ -851,7 +880,7 @@ public class CaseManagementManagerImpl implements CaseManagementManager {
             logger.error("Cannot change issue: No CPP found for demographic: " + demoNo);
             return;
         }
-        String ongoing = cpp.getOngoingConcerns();
+        String ongoing = Objects.toString(cpp.getOngoingConcerns(), "");
         String newOngoing;
 
         // Escape user input to prevent regex injection attacks

@@ -235,6 +235,10 @@ Dnew-td-1. After a report was acknowledged, the button of the inbox and the macr
 
 Dnew-td-2. On the page of a document with several pages, saving a comment put the status of the comment into the form that Acknowledge sends. If the server refused the comment, Acknowledge then sent a comment again and the document stayed in the inbox. The comment now sends its status without changing the form. `scripts/multi-page-document-comment.test.js` acknowledges after a refused comment.
 
+## Replacing the diagnosis of an issue in a chart that is open twice
+
+Dnew-td-3. A chart keeps the issues of the patient as they were when the note was opened. Whoever replaced a diagnosis last won: the diagnosis that another user had chosen in the meantime was lost, its text stayed in the ongoing concerns, or two issues of the patient got the same diagnosis. The page now names the issue together with the diagnosis that it shows. The server locks the patient and compares it with the stored one, and the new diagnosis must not belong to the patient already. Otherwise nothing is saved, the answer is 409, and the classic page says why. The chart reports it as it reports any other failed change. Deleting an issue and changing its status compare the same way. The ongoing concerns change with the diagnosis or not at all. `ChartIssueTwoEditorsIntegrationTest` changes one patient's issues from two sessions, one after the other and at the same time.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

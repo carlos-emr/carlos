@@ -206,19 +206,21 @@ test('Assign rejects edited suggestions and ignores repeat clicks while an issue
   assert.equal(h.updates.length, 0);
 });
 
-test('Change carries the persisted patient-issue ID from either row to the current form', () => {
+test('Change carries the patient issue and its shown diagnosis from either row to the current form', () => {
   const h = harness();
   const issueList = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/casemgmt/noteIssueList.jsp'), 'utf8');
   h.input.focus = () => {};
-  for (const [name, id] of [['changeDiagnosisResolved', '91'], ['changeDiagnosisUnresolved', '92']]) {
-    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"\n'
+  const click = require('./lib/chart-notes-test').install(h.context);
+  for (const [name, issueId, catalogIssueId] of [['changeDiagnosisResolved', '91', '51'], ['changeDiagnosisUnresolved', '92', '52']]) {
+    assert.ok(issueList.includes('data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"'
+      + ' data-catalog-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.issue_id)}"\n'
       + `                        data-note-action="${name}"`));
-    h.context[name](id);
+    click(name, { dataset: { noteAction: name, issueId, catalogIssueId } });
     h.context.saveIssueId(h.input, { id: 12, textContent: 'Safety' });
     h.context.assignNoteIssue({});
     assert.equal(h.updates.at(-1).div, 'sig31');
     assert.equal(h.updates.at(-1).method, 'ajaxChangeDiagnosis');
-    assert.equal(h.note.elements.changeDiagnosisIssueId.value, id);
+    assert.equal(h.note.elements.changeDiagnosisIssueId.value, `${issueId}:${catalogIssueId}`);
   }
 });
 

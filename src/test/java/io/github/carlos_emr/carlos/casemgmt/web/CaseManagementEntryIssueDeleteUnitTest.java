@@ -76,7 +76,7 @@ class CaseManagementEntryIssueDeleteUnitTest extends CarlosUnitTestBase {
         request.setParameter("noteId", "501");
         request.setParameter("caseNote_note", TYPED);
         request.setParameter("sign", "off");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:81");
         request.setParameter("renderedIssueIdentity", "", "71:81");
         request.getSession().setAttribute("userrole", "doctor");
         ChartProgramContext.remember(request, "7");

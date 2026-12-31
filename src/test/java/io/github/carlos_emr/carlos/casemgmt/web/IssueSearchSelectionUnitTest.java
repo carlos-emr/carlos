@@ -42,8 +42,6 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -106,10 +104,10 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
             call.<List<CaseManagementIssue>>getArgument(0).forEach(added -> saved.add(added.getIssue_id()));
             return null;
         }).when(manager).saveAndUpdateCaseIssues(any());
-        doAnswer(call -> {
-            saved.add(call.<CaseManagementIssue>getArgument(0).getIssue_id());
-            return null;
-        }).when(manager).saveCaseIssue(any());
+        when(manager.changeDiagnosis(any(), any(), eq(true))).thenAnswer(call -> {
+            saved.add(call.getArgument(1));
+            return call.getArgument(0);
+        });
     }
 
     @ParameterizedTest
@@ -217,7 +215,7 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         return send("issueAdd", fields -> {
             if (purpose == Purpose.CHANGE_DIAGNOSIS) {
                 fields.setParameter("change_diagnosis", "true");
-                fields.setParameter("changeDiagnosisIssueId", "91");
+                fields.setParameter("changeDiagnosisIssueId", "91:51");
             }
             Stream.of(ticked).forEach(id -> fields.addParameter("issueId", id));
         });
@@ -244,7 +242,6 @@ class IssueSearchSelectionUnitTest extends CarlosUnitTestBase {
         assertThat(outcome).isEqualTo("IssueSearch");
         assertThat(response.getStatus()).isEqualTo(status);
         assertThat(messages.errors()).containsExactly(reason);
-        verify(manager, never()).changeIssueInCPP(any(), any(), any());
         assertThat(editor.getNewIssueCheckList()).isSameAs(results);
         assertThat(editor.getIssueCheckList()).containsExactly(patientIssue);
         assertThat(patientIssue.getIssue().getIssue_id()).isEqualTo(51L);

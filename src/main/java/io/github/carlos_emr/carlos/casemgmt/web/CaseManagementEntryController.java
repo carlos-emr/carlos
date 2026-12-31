@@ -66,6 +66,7 @@ import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementNoteProgramResolver;
 import io.github.carlos_emr.carlos.casemgmt.service.NoteLockLostException;
+import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.casemgmt.service.StaleNoteRevisionException;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementPrint;
 import io.github.carlos_emr.carlos.casemgmt.service.ChartPrintDateRange;
@@ -428,13 +429,18 @@ public class CaseManagementEntryController extends PageSupport {
         return current;
     }
 
-    /** Match the clicked patient issue against the current chart checklist by persisted identity. */
+    /** How a page names an issue of the patient: the stored row, and the diagnosis that it stands for on the page. */
+    private static String issueIdentity(CaseManagementIssue issue) {
+        return Objects.toString(issue.getId(), "") + ":" + issue.getIssue_id();
+    }
+
+    /** Match the clicked patient issue against the current chart checklist by its row. Its diagnosis can be another by now. */
     private CheckBoxBean findIssueMutationTarget(HttpServletRequest request,
             List<CheckBoxBean> checklist, String parameter) {
         String[] values = request.getParameterValues(parameter);
         if (checklist == null || values == null || values.length != 1) return null;
         try {
-            Long id = Long.valueOf(values[0]);
+            Long id = Long.valueOf(StringUtils.substringBefore(values[0], ":"));
             if (id > 0) {
                 for (CheckBoxBean entry : checklist) {
                     if (entry != null && entry.getIssue() != null && id.equals(entry.getIssue().getId())) {
@@ -2474,9 +2480,7 @@ public class CaseManagementEntryController extends PageSupport {
         int size = checklist == null ? 0 : checklist.size();
         if (rendered.length != size + 1 || !"".equals(rendered[0])) return false;
         for (int index = 0; index < size; index++) {
-            CaseManagementIssue issue = checklist.get(index).getIssue();
-            String identity = Objects.toString(issue.getId(), "") + ":" + Objects.toString(issue.getIssue_id(), "");
-            if (!identity.equals(rendered[index + 1])) return false;
+            if (!issueIdentity(checklist.get(index).getIssue()).equals(rendered[index + 1])) return false;
         }
         return true;
     }
@@ -3418,6 +3422,14 @@ public class CaseManagementEntryController extends PageSupport {
         return ticked.isEmpty() ? issueSearchPage(request) : addIssues(request, response, times, ticked);
     }
 
+    /** Nothing was stored. The search page says so, without the results: they can name issues that cannot be chosen any more. */
+    private String refuseChangedIssues(HttpServletRequest request, HttpServletResponse response, PageMessages messages) {
+        response.setStatus(HttpServletResponse.SC_CONFLICT);
+        messages.addError("casemgmt.issueSearch.msgIssuesChanged");
+        newIssueCheckList = null;
+        return issueSearchPage(request);
+    }
+
     /**
      * The issues ticked on the search page, in the order of the page. The page sends their ids, not their positions: the
      * session holds the results of the last search only, and that can have been made in another tab.
@@ -3586,6 +3598,9 @@ public class CaseManagementEntryController extends PageSupport {
             return NONE;
         }
         CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
+        if (!issueIdentity(currentIssue).equals(request.getParameter(CHANGE_DIAGNOSIS_ISSUE_ID))) {
+            return refuseChangedIssues(request, response, messages);
+        }
 
         List<Issue> ticked = tickedIssues(request, response, messages);
         if (ticked.size() > 1) {
@@ -3601,22 +3616,16 @@ public class CaseManagementEntryController extends PageSupport {
             return NONE;
         }
         requireReplacementIssueWriteAccess(request, currentIssue, newIssue);
-        String origIssueDesc = currentIssue.getIssue().getDescription();
-
-        selected.setIssue(currentIssue);
-        selected.getIssue().setIssue(newIssue);
-        selected.getIssue().setIssue_id(newIssueId);
-        selected.getIssue().setType(newIssue.getType());
+        try {
+            selected.setIssue(caseManagementMgr.changeDiagnosis(currentIssue, newIssueId, true));
+        } catch (PatientIssuesChangedException _) {
+            return refuseChangedIssues(request, response, messages);
+        }
         selected.getIssueDisplay().setCode(newIssue.getCode());
         selected.getIssueDisplay().setCodeType(newIssue.getType());
         selected.getIssueDisplay().setDescription(newIssue.getDescription());
 
-        caseManagementMgr.saveCaseIssue(selected.getIssue());
-
         this.setIssueCheckList(oldList);
-        if (origIssueDesc != null)
-            this.caseManagementMgr.changeIssueInCPP(demono, origIssueDesc, newIssue.getDescription());
-
         return "view";
     }
 
@@ -3641,6 +3650,10 @@ public class CaseManagementEntryController extends PageSupport {
         }
         CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request,
                 selected.getIssue(), getDemographicNo(request));
+        if (!issueIdentity(currentIssue).equals(request.getParameter(CHANGE_DIAGNOSIS_ISSUE_ID))) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
 
         if (substitution != null) {
 
@@ -3650,10 +3663,12 @@ public class CaseManagementEntryController extends PageSupport {
                 return NONE;
             }
             requireReplacementIssueWriteAccess(request, currentIssue, iss);
-            selected.setIssue(currentIssue);
-            currentIssue.setIssue(iss);
-            currentIssue.setIssue_id(iss.getId());
-            this.caseManagementMgr.saveCaseIssue(currentIssue);
+            try {
+                selected.setIssue(caseManagementMgr.changeDiagnosis(currentIssue, iss.getId(), false));
+            } catch (PatientIssuesChangedException _) {
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return NONE;
+            }
 
             // update form with new issue list
             Set<CaseManagementIssue> issueset = new HashSet<CaseManagementIssue>();
@@ -3734,6 +3749,11 @@ public class CaseManagementEntryController extends PageSupport {
             return NONE;
         }
         CaseManagementIssue removedIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
+        if (!issueIdentity(removedIssue).equals(request.getParameter("caseIssueId"))) {
+            response.setStatus(HttpServletResponse.SC_CONFLICT);
+            return Boolean.parseBoolean(request.getParameter("ajax")) ? NONE
+                    : rejectedFullFormSave(request, response, request.getParameter("caseNote_note"), "view");
+        }
         if (savesNote) {
             CaseManagementEntryFormBean staged = new CaseManagementEntryFormBean();
             org.springframework.beans.BeanUtils.copyProperties(sessionFrm, staged);
@@ -3826,6 +3846,10 @@ public class CaseManagementEntryController extends PageSupport {
         // Re-read the issue and its current role/program grants. The rendered
         // IssueDisplay and the session's issue may predate a permission change.
         CaseManagementIssue currentIssue = requireCurrentIssueWriteAccess(request, selected.getIssue(), demono);
+        if (!issueIdentity(currentIssue).equals(request.getParameter("caseIssueId"))) {
+            response.sendError(HttpServletResponse.SC_CONFLICT);
+            return NONE;
+        }
         request.setAttribute("from", sanitizeFromParam(request.getParameter("from")));
         request.setAttribute("change_flag", "true");
         request.setAttribute("issueStatusChanged", "true"); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep

@@ -471,12 +471,12 @@
             <td>
                 <c:if test="${cbb.issueDisplay.location eq 'local'}">
                     <c:if test="${!cbb.used}">
-                        <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}"
+                        <button type="submit" name="caseIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}:${carlos:forHtmlAttribute(cbb.issue.issue_id)}"
                                 onclick="this.form.method.value='issueDelete';">
                             Delete
                         </button>
                     </c:if>
-                    <button type="submit" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}"
+                    <button type="submit" name="changeDiagnosisIssueId" value="${carlos:forHtmlAttribute(cbb.issue.id)}:${carlos:forHtmlAttribute(cbb.issue.issue_id)}"
                             onclick="this.form.method.value='changeDiagnosis';">
                         Change Issue
                     </button>

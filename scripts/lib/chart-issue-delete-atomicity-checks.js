@@ -26,7 +26,7 @@ async function editorFormDelete(s, chart, issueId) {
     const token = globalThis.CarlosAjax?.getCsrfToken();
     if (!body.get('chartContext') || !token) throw new Error('The editor form has no authenticated chart context or CSRF token');
     body.set('method', 'issueDelete');
-    body.set('caseIssueId', issue.dataset.issueId);
+    body.set('caseIssueId', `${issue.dataset.issueId}:${issue.dataset.catalogIssueId}`);
     body.set('ajax', 'true');
     body.set('CSRF-TOKEN', token);
     return { body: body.toString(), token };

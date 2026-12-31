@@ -4709,7 +4709,8 @@ function updateCPPNote() {
     function queueIssueMutation(method, control) {
         var row = control.closest('td');
         var checkbox = row.querySelector('input[type="checkbox"][data-issue-id]');
-        var id = checkbox.getAttribute('data-issue-id');
+        // With the diagnosis on the page: another clinician can have replaced it by now.
+        var id = checkbox.getAttribute('data-issue-id') + ':' + checkbox.getAttribute('data-catalog-issue-id');
         if (pendingIssueDeletes.has(id)) return false;
 
         var mutation = new URLSearchParams({caseIssueId: id});

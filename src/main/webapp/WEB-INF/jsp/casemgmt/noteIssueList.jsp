@@ -303,7 +303,7 @@
                 <c:if test="${writeAccess}">
                 <!-- change diagnosis button -->
                 &nbsp;
-                <button type="button" data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"
+                <button type="button" data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}" data-catalog-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.issue_id)}"
                         data-note-action="changeDiagnosisResolved">Change</button>
 
                 </c:if>
@@ -387,7 +387,7 @@
 
             &nbsp;
             <c:if test="${writeAccess}">
-                <button type="button" data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}"
+                <button type="button" data-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.id)}" data-catalog-issue-id="${carlos:forHtmlAttribute(issueCheckList.issue.issue_id)}"
                         data-note-action="changeDiagnosisUnresolved">Change</button>
             </c:if>
 

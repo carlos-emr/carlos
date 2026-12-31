@@ -6,10 +6,13 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.argThat;
-import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -22,6 +25,7 @@ import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
+import io.github.carlos_emr.carlos.casemgmt.service.PatientIssuesChangedException;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.CasemgmtNoteLockDao;
@@ -62,7 +66,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 /**
  * Renders the three chart pages d69b0160b0f5 (#6297) changed so that an issue is deleted or
- * re-diagnosed by its persisted {@code casemgmt_issue} id instead of its position in the checklist:
+ * re-diagnosed by its persisted {@code casemgmt_issue} id and the diagnosis that the page shows, instead of its position in
+ * the checklist:
  *
  * <ul>
  *   <li>the classic note editor ({@code CaseManagementEntry.jsp}, the {@code view} result of
@@ -70,7 +75,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  *       {@code renderedIssueIdentity} hidden input per checklist issue ({@code <id>:<issue_id>},
  *       after a leading empty one), links each checkbox to its encoded issue description with a
  *       label, and gives each row Delete ({@code caseIssueId}) and Change Issue
- *       ({@code changeDiagnosisIssueId}) submit buttons that carry the row's persisted id, where
+ *       ({@code changeDiagnosisIssueId}) submit buttons that carry the same {@code <id>:<issue_id>}, where
  *       they used to write the row index into {@code deleteId};</li>
  *   <li>the modern chart's note form ({@code ChartNotes.jsp}) carries the
  *       {@code changeDiagnosisIssueId} input the Change button fills, and no longer the
@@ -181,18 +186,18 @@ class ChartIssueIdentityJspIntegrationTest {
         Element form = classicEditor();
 
         Element unused = row(form, 0);
-        assertSubmits(unused.selectFirst("button[name=caseIssueId]"), "5101", "issueDelete");
-        assertSubmits(unused.selectFirst("button[name=changeDiagnosisIssueId]"), "5101", "changeDiagnosis");
+        assertSubmits(unused.selectFirst("button[name=caseIssueId]"), "5101:41", "issueDelete");
+        assertSubmits(unused.selectFirst("button[name=changeDiagnosisIssueId]"), "5101:41", "changeDiagnosis");
         // A local issue a note already uses can be re-diagnosed but not deleted.
         Element used = row(form, 2);
         assertThat(used.select("button[name=caseIssueId]")).isEmpty();
-        assertSubmits(used.selectFirst("button[name=changeDiagnosisIssueId]"), "5103", "changeDiagnosis");
+        assertSubmits(used.selectFirst("button[name=changeDiagnosisIssueId]"), "5103:43", "changeDiagnosis");
         // A community issue offers neither.
         assertThat(row(form, 3).select("button")).isEmpty();
 
-        assertThat(form.select("button[name=caseIssueId]").eachAttr("value")).containsExactly("5101");
+        assertThat(form.select("button[name=caseIssueId]").eachAttr("value")).containsExactly("5101:41");
         assertThat(form.select("button[name=changeDiagnosisIssueId]").eachAttr("value"))
-                .containsExactly("5101", "5103");
+                .containsExactly("5101:41", "5103:43");
         // The buttons no longer write a list index into deleteId.
         assertThat(form.select("[onclick*=deleteId]")).isEmpty();
     }
@@ -440,7 +445,25 @@ class ChartIssueIdentityJspIntegrationTest {
         tickAndSubmit(firstTab, firstRow, editor).assertOk();
 
         assertThat(editor.getIssueCheckList().getFirst().getIssue().getIssue().getDescription()).isEqualTo("FAKE diagnosis 61");
-        verify(CASES).saveCaseIssue(argThat(saved -> saved.getId() == 5101L && saved.getIssue_id() == 61L));
+        verify(CASES).changeDiagnosis(argThat(shown -> shown.getId() == 5101L && shown.getIssue_id() == 41L), eq(61L), eq(true));
+    }
+
+    @Test
+    void shouldSayThatNothingWasSaved_whenAnotherClinicianHasReplacedTheDiagnosis() throws Exception {
+        CaseManagementEntryFormBean editor = editorWithIssue(5101L);
+        Document results = searchForAnotherDiagnosis(editor, 61L, 62L);
+        doThrow(new PatientIssuesChangedException()).when(CASES).changeDiagnosis(any(), any(), anyBoolean());
+
+        JspRenderServer.RenderedPage page = tickAndSubmit(results, results.select(CHOICE).eq(0), editor);
+
+        assertThat(page.status()).isEqualTo(409);
+        Document html = page.document();
+        assertThat(html.select("ul.errorMessage > li").eachText()).containsExactly("This patient\u2019s issues, or the issues you "
+                + "can choose from, have changed since you opened this page. Nothing was saved. Go back to the chart and open the "
+                + "note again to see the current issues, then repeat the change if it is still needed.");
+        assertThat(html.select(CHOICE)).isEmpty();
+        assertThat(html.select("input[type=submit][value='back to notes']")).hasSize(1);
+        assertThat(editor.getIssueCheckList().getFirst().getIssue().getIssue_id()).isEqualTo(41L);
     }
 
     @Test
@@ -459,9 +482,9 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(html.select(CHOICE)).isEmpty();
         // The next search is still for the diagnosis that the user wants to change.
         assertThat(html.select("form input[name=searString]")).hasSize(1);
-        assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
+        assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101:41");
         assertThat(html.select("form input[name=change_diagnosis]").eachAttr("value")).containsExactly("true");
-        verify(CASES, never()).saveCaseIssue(any());
+        verify(CASES, never()).changeDiagnosis(any(), any(), anyBoolean());
     }
 
     @Test
@@ -476,8 +499,8 @@ class ChartIssueIdentityJspIntegrationTest {
         assertThat(html.select("ul.errorMessage > li").eachText()).containsExactly("No issue is selected. Nothing was saved. "
                 + "Select an issue in the list, or go back to the notes.");
         assertThat(html.select("input[type=radio][name=issueId]").eachAttr("value")).containsExactly("61", "62");
-        assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101");
-        verify(CASES, never()).saveCaseIssue(any());
+        assertThat(html.select("form input[name=changeDiagnosisIssueId]").eachAttr("value")).containsExactly("5101:41");
+        verify(CASES, never()).changeDiagnosis(any(), any(), anyBoolean());
     }
 
     @Test
@@ -522,9 +545,14 @@ class ChartIssueIdentityJspIntegrationTest {
         row.getIssue().setDemographic_no(Integer.valueOf(PATIENT));
         CaseManagementEntryFormBean editor = new CaseManagementEntryFormBean();
         editor.setIssueCheckList(new ArrayList<>(List.of(row)));
-        clearInvocations(CASES);
+        reset(CASES);
         when(CASES.canWriteIssue(any(), any(), any())).thenReturn(true);
         when(PATIENT_ISSUES.findById(caseIssueId)).thenReturn(row.getIssue());
+        when(CASES.changeDiagnosis(any(), any(), anyBoolean())).thenAnswer(call -> {
+            CaseManagementIssue changed = new CaseManagementIssue();
+            changed.setIssue(CASES.getIssue(call.getArgument(1).toString()));
+            return changed;
+        });
         return editor;
     }
 
@@ -539,7 +567,7 @@ class ChartIssueIdentityJspIntegrationTest {
                 .parameter("providerNo", PROVIDER)
                 .parameter("searString", "FAKE diagnosis")
                 .parameter("change_diagnosis", "true")
-                .parameter("changeDiagnosisIssueId", "5101")
+                .parameter("changeDiagnosisIssueId", "5101:41")
                 .render(request -> openEditor(request, editor))
                 .assertOk()
                 .document();

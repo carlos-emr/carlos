@@ -23,7 +23,7 @@ function chart(noteId = '501') {
   const add = element => { elements.push(element); return element; };
   const find = id => elements.find(element => element.id === id);
   const drop = id => { const at = elements.findIndex(element => element.id === id); if (at >= 0) elements.splice(at, 1); };
-  const box = (id, checked) => ({ checked, getAttribute: name => name === 'data-issue-id' ? id : '' });
+  const box = (id, checked) => ({ checked, getAttribute: name => ({ 'data-issue-id': id, 'data-catalog-issue-id': `7${id}` })[name] || '' });
   const encounterType = (id, value) => add({ id: `encTypeSelect${id}`, value, tagName: 'SELECT', options: [{ value }],
     add(option) { this.options.push(option); } });
 
@@ -100,7 +100,7 @@ test('deleting an issue keeps the open editor and moves it to the revision the s
   const page = chart();
   page.remove('43');
   assert.equal(page.body(0).get('method'), 'issueDelete');
-  assert.equal(page.body(0).get('caseIssueId'), '43');
+  assert.equal(page.body(0).get('caseIssueId'), '43:743', 'the issue, and the diagnosis that the page shows for it');
   assert.equal(page.body(0).get('preserveEditor'), 'true', 'the answer has to be an editor, not a closed note');
   page.answer(0, '600');
 

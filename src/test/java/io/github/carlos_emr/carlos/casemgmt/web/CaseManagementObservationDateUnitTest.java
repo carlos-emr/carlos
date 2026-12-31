@@ -404,7 +404,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         if ("issueDelete".equals(operation)) note.setId(null);
         postDurationMode(mode);
         action.setObservation_date("15-Oct-2026 19:14");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
         request.setParameter("ajax", "true");
         request.setParameter("issueCertain", "true");
         stubPatientDisplay();
@@ -458,7 +458,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         request.setParameter("issueMajor", "true");
         request.setParameter("issueResolved", "true");
         action.setObservation_date("15-Oct-2026 19:14");
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
 
         assertThat("issueChange".equals(operation) ? action.issueChange(request, response) : action.issueDelete(request, response))
                 .isEqualTo("issueChange".equals(operation) ? "none" : "windowCloseError");
@@ -645,7 +645,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         var entry = new CheckBoxBean();
         entry.setIssue(issue);
         form.getIssueCheckList().add(entry);
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
         action.setObservation_date(posted);
 
         assertThat(action.issueDelete(request, response)).isEqualTo("windowCloseError");
@@ -666,7 +666,7 @@ class CaseManagementObservationDateUnitTest extends CarlosUnitTestBase {
         form.getIssueCheckList().add(entry);
         // Issues can be removed while the editor holds a new, as-yet-unsaved note.
         note.setId(null);
-        request.setParameter("caseIssueId", "71");
+        request.setParameter("caseIssueId", "71:0");
         action.setObservation_date(posted);
         doReturn("").when(action).getDemoName(anyString());
         doReturn("").when(action).getDemoAge(anyString());

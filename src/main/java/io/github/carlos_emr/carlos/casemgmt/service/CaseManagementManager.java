@@ -207,6 +207,17 @@ public interface CaseManagementManager {
 
     public void saveCaseIssue(CaseManagementIssue issue);
 
+    /**
+     * Puts another diagnosis of the catalogue in the place of the one that an issue of a patient stands for.
+     *
+     * @param shown       the issue with the diagnosis that the user has seen and wants to replace
+     * @param renameInCpp also write the type of the new diagnosis, and its name in the ongoing concerns of the patient
+     * @return the issue as it is stored now
+     * @throws PatientIssuesChangedException if the issue is gone or stands for another diagnosis by now, or if the patient has
+     *                                       the new diagnosis already. Nothing is changed then.
+     */
+    CaseManagementIssue changeDiagnosis(CaseManagementIssue shown, Long newIssueId, boolean renameInCpp);
+
     public Issue getIssueInfo(Long l);
 
     public List getAllIssueInfo();
