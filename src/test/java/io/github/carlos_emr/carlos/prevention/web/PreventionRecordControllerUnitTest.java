@@ -10,7 +10,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpSession;
 
 import org.hl7.fhir.dstu3.model.Bundle;
@@ -25,11 +24,17 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
@@ -51,10 +56,10 @@ import io.github.carlos_emr.carlos.prevention.service.PreventionRecordService;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -80,6 +85,9 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
     private static final String DELETE = "/prevention/DeletePrevention";
     private static final String CLOSED = "/WEB-INF/jsp/prevention/close.jsp";
     private static final String WINDOW = "/WEB-INF/jsp/prevention/AddPreventionData.jsp";
+    private static final String REFUSED = "/WEB-INF/jsp/error/securityError.jsp";
+    private static final String NO_RIGHT_TO_FORMS = "missing required sec object (_form)";
+    private static final String CHART_REFUSED = "refusal message withheld";
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final DemographicDao demographic = mock(DemographicDao.class);
@@ -107,18 +115,21 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         fields.putAll(Map.of("demographic_no", "42", "prevention", "Flu", "prevDate", "2026-09", "provider", "999998",
                 "given", "given"));
         when(demographic.clientExists(42)).thenReturn(true);
-        // PreventionData looks for its DAOs when the class is loaded, which may happen in this test.
+        // Both classes with static mocks look for their collaborators when they are loaded, which may happen in this test.
         registerMock(PreventionDao.class, preventions);
         registerMock(PreventionExtDao.class, mock(PreventionExtDao.class));
         registerMock(PartialDateDao.class, mock(PartialDateDao.class));
+        registerMock(CVCImmunizationDao.class, mock(CVCImmunizationDao.class));
+        registerMock(CVCMappingDao.class, mock(CVCMappingDao.class));
+        registerMock(CanadianVaccineCatalogueManager.class, catalogue);
         data = mockStatic(PreventionData.class);
         display = mockStatic(PreventionDisplayConfig.class);
         data.when(() -> PreventionData.storedPreventionDemographicId(anyInt())).thenReturn(42);
         PreventionDisplayConfig config = mock(PreventionDisplayConfig.class);
         when(config.getPrevention("Flu")).thenReturn(new HashMap<>());
         display.when(PreventionDisplayConfig::getInstance).thenReturn(config);
-        controller = new PreventionRecordController(
-                new PreventionRecordService(rights, demographic, preventions, workflows, catalogue), dhirReviews, manager);
+        controller = new PreventionRecordController(inTransactions(
+                new PreventionRecordService(rights, demographic, preventions, workflows, catalogue)), dhirReviews, manager);
         pages = PageServletFixture.with(rights, PreventionRecordController.class, () -> controller);
         session = pages.signedIn("POST", SAVE).getSession();
     }
@@ -130,6 +141,14 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         if (data != null) data.close();
     }
 
+    /** A form may be saved again only after a failure that is known to have stored nothing. */
+    private static PreventionRecordService inTransactions(PreventionRecordService service) {
+        ProxyFactory proxy = new ProxyFactory(service);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(new RecordingTransactionManager(), new AnnotationTransactionAttributeSource()));
+        return (PreventionRecordService) proxy.getProxy();
+    }
+
     /** Sends the fields in the session of the user; the page of the answer, or {@code null} if there is none. */
     private String answer() throws Exception {
         request = pages.request(httpMethod, address);
@@ -139,9 +158,13 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         return response.getForwardedUrl();
     }
 
-    private void assertRefused(String message) {
-        assertThatThrownBy(this::answer).isInstanceOfAny(SecurityException.class, ServletException.class)
-                .hasStackTraceContaining(message);
+    /** @param reason what the log says, which is the only place that tells why */
+    private void assertRefused(String reason) throws Exception {
+        try (LogCapture log = LogCapture.forLogger(IncidentLog.class)) {
+            assertThat(answer()).isEqualTo(REFUSED);
+            assertThat(response.getStatus()).isEqualTo(403);
+            assertThat(log.messages()).singleElement().asString().endsWith(": " + reason);
+        }
     }
 
     private void savesAs(int number) {
@@ -385,10 +408,10 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         assertNothingWritten();
     }
 
-    @Test void shouldRefuseAnRhInjection_withoutTheRightToChangeForms() {
+    @Test void shouldRefuseAnRhInjection_withoutTheRightToChangeForms() throws Exception {
         rhRequest();
         when(rights.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
-        assertRefused("missing required sec object (_form)");
+        assertRefused(NO_RIGHT_TO_FORMS);
         assertNothingWritten();
     }
 
@@ -486,8 +509,20 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
         verify(manager).removePrevention("42");
     }
 
+    /** The question which methods an address has is answered without the handler. */
+    @Test void shouldTouchNoRecord_whenAskedForTheMethodsOfAnAddress() throws Exception {
+        httpMethod = "OPTIONS";
+        fields.put("id", "100");
+        address = DELETE;
+        assertThat(answer()).isNull();
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST, OPTIONS");
+        data.verifyNoInteractions();
+        verifyNoInteractions(manager);
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD", "OPTIONS"})
+    @ValueSource(strings = {"GET", "HEAD"})
     void shouldRejectTypedRhDeleteOnReadMethods_beforeAnyRecordAccess(String method) throws Exception {
         httpMethod = method;
         fields.put("prevention", PreventionCommand.INJECTION);
@@ -704,9 +739,9 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
 
 
     @Test
-    void shouldRefusePreventionWrite_whenTheChartIsRestricted() {
+    void shouldRefusePreventionWrite_whenTheChartIsRestricted() throws Exception {
         when(rights.isAllowedAccessToPatientRecord(any(), eq(42))).thenReturn(false);
-        assertRefused("Patient record access denied");
+        assertRefused(CHART_REFUSED);
         data.verifyNoInteractions();
         verifyNoInteractions(manager);
     }
@@ -729,45 +764,45 @@ class PreventionRecordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRequireFormWritePrivilege_whenDeletingStoredRhInjectionWithoutRhType() {
+    void shouldRequireFormWritePrivilege_whenDeletingStoredRhInjectionWithoutRhType() throws Exception {
         when(rights.hasPrivilege(any(), eq("_form"), eq("w"), any())).thenReturn(false);
         storedInjection();
         address = DELETE;
         fields.remove("prevention");
 
-        assertRefused("missing required sec object (_form)");
+        assertRefused(NO_RIGHT_TO_FORMS);
         assertNothingWritten();
     }
 
     @Test
-    void shouldRefuseEditingMergedChildPrevention_whenMergedChildChartIsBlocked() {
+    void shouldRefuseEditingMergedChildPrevention_whenMergedChildChartIsBlocked() throws Exception {
         fields.put("id", "100");
         data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
         when(rights.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
 
-        assertRefused("Patient record access denied");
+        assertRefused(CHART_REFUSED);
         assertNothingWritten();
     }
 
     @Test
-    void shouldRefuseEditingMergedChildRhInjection_whenMergedChildFormPrivilegeIsDenied() {
+    void shouldRefuseEditingMergedChildRhInjection_whenMergedChildFormPrivilegeIsDenied() throws Exception {
         rhRequest();
         storedInjection();
         data.when(() -> PreventionData.storedPreventionDemographicId(100)).thenReturn(43);
         when(rights.hasPrivilege(any(), eq("_form"), eq("w"), eq("43"))).thenReturn(false);
 
-        assertRefused("missing required sec object (_form)");
+        assertRefused(NO_RIGHT_TO_FORMS);
         assertNothingWritten();
     }
 
     @Test
-    void shouldRefuseRhInjectionOnMergedChildPregnancy_whenMergedChildChartIsBlocked() {
+    void shouldRefuseRhInjectionOnMergedChildPregnancy_whenMergedChildChartIsBlocked() throws Exception {
         WorkFlow pregnancy = rhRequest();
         pregnancy.setDemographicNo("43");
         when(demographic.getMergedDemographics(42)).thenReturn(List.of(43));
         when(rights.isAllowedAccessToPatientRecord(any(), eq(43))).thenReturn(false);
 
-        assertRefused("Patient record access denied");
+        assertRefused(CHART_REFUSED);
         assertNothingWritten();
     }
 

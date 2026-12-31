@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -62,6 +63,7 @@ class PreventionRecordServiceIntegrationTest extends CarlosTestBase {
     private static final int PATIENT = 89_004_177;
 
     @Autowired
+    @Qualifier("preventionDao")
     private PreventionDao preventions;
     @Autowired
     private PreventionExtDao details;

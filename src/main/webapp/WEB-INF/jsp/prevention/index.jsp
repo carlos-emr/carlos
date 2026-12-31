@@ -1463,7 +1463,7 @@
         _vaccineLoadPromise.finally(initVaccineAutocomplete);
 
         /* ---- CVC lot-number autocomplete on #lotNumberToAdd2 ----
-         * Fetches suggestions from the server (cvc?method=query).
+         * Fetches suggestions from the server (prevention/FindVaccines).
          * Mirrors ARIA combobox/listbox pattern from initAutocomplete().
          */
         (function() {

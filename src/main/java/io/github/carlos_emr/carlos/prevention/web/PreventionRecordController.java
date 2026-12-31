@@ -33,6 +33,7 @@ import java.util.ConcurrentModificationException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.ResourceBundle;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -217,13 +218,15 @@ public class PreventionRecordController {
         if (operation != Operation.SAVE_AND_SUBMIT || number == null) {
             return CLOSE;
         }
-        return dhirReviews.prepare(user, command, number).map(bundle -> {
-            remember(request.getSession(), bundle);
-            model.addAttribute("bundle", bundle);
-            model.addAttribute("preventionId", number);
-            model.addAttribute("demographicNo", command.patient());
-            return "prevention/review";
-        }).orElse(CLOSE);
+        Optional<Bundle> bundle = dhirReviews.prepare(user, command, number);
+        if (bundle.isEmpty()) {
+            return CLOSE;
+        }
+        remember(request.getSession(), bundle.get());
+        model.addAttribute("bundle", bundle.get());
+        model.addAttribute("preventionId", number);
+        model.addAttribute("demographicNo", command.patient());
+        return "prevention/review";
     }
 
     @SuppressWarnings("unchecked") // Only this class and the submission of a bundle use the attribute.
