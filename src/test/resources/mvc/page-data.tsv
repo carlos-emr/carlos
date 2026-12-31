@@ -16,11 +16,13 @@ io.github.carlos_emr.carlos.admin.web.FixRolesOnNotesController	fixed:boolean ro
 io.github.carlos_emr.carlos.admin.web.GroupAccessController	chosen:String chosen_group:String data:List	-
 io.github.carlos_emr.carlos.admin.web.HelpLinkController	address:String html:String	-
 io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController	lab_pdf_inline_preview:boolean maxMegabytes:String	-
-io.github.carlos_emr.carlos.admin.web.LabKeyController	name:String otherType:String type:String	-
+io.github.carlos_emr.carlos.admin.web.LabKeyController	id:String name:String otherType:String professionalSpecialistId:Integer type:String	-
 io.github.carlos_emr.carlos.admin.web.LogReportController	content:String endDate:String providerNo:String reportDate:String reportType:String startDate:String	-
 io.github.carlos_emr.carlos.admin.web.LoginRecordController	b_ExpireSet:Integer b_LocalLockSet:Integer b_RemoteLockSet:Integer conPassword:String date_ExpireDate:String enableMfa:String forcePasswordReset:String keyword:String lockFlagsEditable:String password:String pin:String provider_no:String securityVersion:String security_no:String user_name:String	-
 io.github.carlos_emr.carlos.admin.web.LookupListController	listName:String lookupListId:int lookupListItemId:int lookupListItemLabel:String	-
 io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController	flowsheet_file:MultipartFile name:String problem:String	-
+io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController	enabled:String saved:String	-
+io.github.carlos_emr.carlos.admin.web.ProviderRecordController	address:String billcenter:String billing_no:String carlosFormSubmission:String dob:String email:String first_name:String hso_no:String keyword:String last_name:String officialFirstName:String officialLastName:String officialSecondName:String ohip_no:String phone:String practitionerNo:String practitionerNoType:String provider_activity:String provider_no:String provider_type:String rma_no:String sex:String sites:List specialty:String status:String supervisor:String team:String workphone:String xml_p_billinggroup_no:String xml_p_cell:String xml_p_fax:String xml_p_nbr:String xml_p_pager:String xml_p_phone2:String xml_p_slppassword:String xml_p_slpusername:String xml_p_specialty_code:String	-
 io.github.carlos_emr.carlos.admin.web.ProviderRoleController	done:String keyword:String primaryRoleProvider:String primaryRoleRole:String provider:String providerId:String role:String roleId:int roleNew:String roleOld:String scrollPosition:String	-
 io.github.carlos_emr.carlos.admin.web.ProviderTemplateController	name:String value:String	-
 io.github.carlos_emr.carlos.admin.web.RoleController	done:String name:String objectName:String priority:String roleUserGroup1:String roleUserGroup:String role_name:String searchedName:String	-
@@ -240,6 +242,7 @@ io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController	day:Li
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController	providerNo:String provider_name:String provider_no:String start:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController	bookinglimit:Integer code:String color:String confirm:String description:String duration:String	-
 io.github.carlos_emr.carlos.scratch.ScratchController	historyDay:String id:int limit:int offset:int scratchpad:String	-
+io.github.carlos_emr.carlos.signature.action.TabletSignatureController	demographicNo:String moduleType:String signatureRequestId:String	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	activeText:String[] inactiveText:String[]	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:String[] inactiveText:String[]	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-

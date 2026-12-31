@@ -14,8 +14,7 @@
 5	0	src/main/webapp/WEB-INF/jsp/admin/groupPreferences.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/jobTypes.jsp
 7	0	src/main/webapp/WEB-INF/jsp/admin/jobs.jsp
-6	0	src/main/webapp/WEB-INF/jsp/admin/keygen/keyManager.jsp
-2	0	src/main/webapp/WEB-INF/jsp/admin/keygen/updateMatchingProfessionalSpecialist.jsp
+2	0	src/main/webapp/WEB-INF/jsp/admin/keygen/keyManager.jsp
 1	0	src/main/webapp/WEB-INF/jsp/admin/labDisplaySettings.jsp
 8	0	src/main/webapp/WEB-INF/jsp/admin/labforwardingrules.jsp
 4	0	src/main/webapp/WEB-INF/jsp/admin/lotnraddrecord.jsp
@@ -30,12 +29,10 @@
 2	0	src/main/webapp/WEB-INF/jsp/admin/providerAddRole.jsp
 19	3	src/main/webapp/WEB-INF/jsp/admin/providerPrivilege.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/providerRole.jsp
-6	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecord.jsp
 11	0	src/main/webapp/WEB-INF/jsp/admin/provideraddarecordhtm.jsp
 3	0	src/main/webapp/WEB-INF/jsp/admin/providersearchrecordshtm.jsp
 14	1	src/main/webapp/WEB-INF/jsp/admin/providersearchresults.jsp
 5	0	src/main/webapp/WEB-INF/jsp/admin/providertemplate.jsp
-5	0	src/main/webapp/WEB-INF/jsp/admin/providerupdate.jsp
 14	0	src/main/webapp/WEB-INF/jsp/admin/providerupdateprovider.jsp
 8	0	src/main/webapp/WEB-INF/jsp/admin/securityaddarecord.jsp
 2	0	src/main/webapp/WEB-INF/jsp/admin/securityaddsecurity.jsp
