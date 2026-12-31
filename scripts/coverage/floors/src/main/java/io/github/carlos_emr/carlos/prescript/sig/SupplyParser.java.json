@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SupplyParser.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 248,
+    "executableLines": 247,
     "lines": 100.0,
-    "instructions": 99.90566037735849,
-    "branches": 95.1501154734411,
-    "sourceBlob": "65e1dbf61f493c7b54d7adc603525d330d0c41e2"
+    "instructions": 100.0,
+    "branches": 96.03729603729603,
+    "sourceBlob": "76c4f066f25a7ed6d83a00da6aa7e7b106db6e0d"
   },
-  "evidenceSha256": "b0bece8f5894d31239f6a061cc03301cf783d728c40f10ddbd59a289ac8213ed"
+  "evidenceSha256": "35d1ef4fbd6f8593a00e79b1a7fe24174ad4490d7c6115dd27dafb515f6be8b5"
 }

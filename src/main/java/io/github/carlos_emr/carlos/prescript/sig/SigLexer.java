@@ -338,6 +338,21 @@ final class SigLexer {
                 && (Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\u200b' || c == '\ufeff');
     }
 
+    /** Only joined "(all) at once" starts with a separate word. A schedule can start with "once" or "once-". */
+    static boolean isAtOnce(SigToken token) {
+        if (!token.is("once")) {
+            return false;
+        }
+        String text = token.text();
+        for (int i = 0; i < text.length(); i++) {
+            if (isBlank(text.charAt(i))) {
+                String first = text.substring(0, i);
+                return SigText.sameAscii(first, "at") || SigText.sameAscii(first, "all");
+            }
+        }
+        return false;
+    }
+
     private static boolean isDigit(char c) {
         return c >= '0' && c <= '9';
     }

@@ -220,10 +220,8 @@ final class SupplyParser {
         if (tokens.is(i, "per", "each", "/") && tokens.is(i + 1, "dose", "administration", "application", "time")) {
             return i + 2;
         }
-        // The lexer joins "at once" into a single token. A bare "once" still belongs to the schedule.
-        if (tokens.is(i, "once")) {
-            String written = tokens.at(i).text().replace('\t', ' ');
-            return written.equalsIgnoreCase("at once") || written.equalsIgnoreCase("all at once") ? i + 1 : -1;
+        if (SigLexer.isAtOnce(tokens.at(i))) {
+            return i + 1;
         }
         if (!tokens.is(i, "at")) {
             return -1;
