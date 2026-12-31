@@ -24,7 +24,9 @@ package io.github.carlos_emr.carlos.email.admin;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
+import org.apache.logging.log4j.CloseableThreadContext;
 import org.apache.logging.log4j.core.LogEvent;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -34,6 +36,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.tracing.RequestNumber;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailLog;
@@ -76,7 +79,8 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @DisplayName("ManageEmailsController resend")
 class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
 
-    private static final String UUID_PATTERN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+    /** The number of the request. */
+    private static final String REFERENCE = UUID.randomUUID().toString();
 
     private EmailComposeManager emailComposeManager;
     private DocumentAttachmentManager documentAttachmentManager;
@@ -121,7 +125,8 @@ class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
 
     /** Runs the resend, returning its result and the action's log lines (and whether any had an exception). */
     private String resend(List<String> log, boolean[] anyThrowableLogged) {
-        try (LogCapture capture = LogCapture.forLogger(ManageEmailsController.class)) {
+        try (LogCapture capture = LogCapture.forLogger(ManageEmailsController.class);
+             var _ = CloseableThreadContext.put(RequestNumber.KEY, REFERENCE)) {
             try {
                 return newController(ManageEmailsController.class).resendEmail(request, response);
             } finally {
@@ -187,12 +192,11 @@ class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("isEmailError")).isEqualTo(true);
         // In the reader's language (French here), ending with the reference.
         assertThat(message).startsWith("Ce courriel d\u00e9j\u00e0 envoy\u00e9 ne peut pas \u00eatre rouvert")
-                .doesNotContain("FAKE").matches("(?s).*: " + UUID_PATTERN);
-        String reference = message.substring(message.lastIndexOf(' ') + 1);
+                .doesNotContain("FAKE").endsWith(": " + REFERENCE);
         assertThat(log).noneSatisfy(line -> assertThat(line).contains("FAKE"));
         assertThat(log).anySatisfy(line -> assertThat(line)
                 .contains("causeType=" + causeType.getName())
-                .contains("reference=" + reference));
+                .contains("reference=" + REFERENCE));
         assertThat(anyThrowableLogged).as("no exception attached to the log line").isFalse();
     }
 
@@ -259,7 +263,8 @@ class ManageEmailsControllerResendUnitTest extends CarlosUnitTestBase {
     void shouldRefuse_whenEmailReadPrivilegeMissing() {
         prepareResend(false);
         request.setParameter("method", "resendEmail");
-        assertThatThrownBy(() -> PageRequests.answer(newController(ManageEmailsController.class), "execute", securityInfoManager, request, response))
+        ManageEmailsController controller = newController(ManageEmailsController.class);
+        assertThatThrownBy(() -> PageRequests.answer(controller, "execute", securityInfoManager, request, response))
                 .isInstanceOf(SecurityException.class);
         assertThat(request.getAttribute("emailErrorMessage")).isNull();
     }
