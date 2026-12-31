@@ -14,6 +14,7 @@ import java.util.List;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -58,5 +59,30 @@ class EctDisplayContactsPhoneUnitTest extends CarlosUnitTestBase {
         assertThat(panel.getItem(0).getTitle()).contains("N/A");
         assertThat(panel.getItem(1).getTitle()).endsWith(display);
         assertThat(panel.getItem(1).getLinkTitle()).contains(display + " Ok to contact");
+    }
+
+    /** Somebody typed the role. */
+    @Test
+    void shouldKeepTheRoleInsideTheAddress_whateverItHolds() {
+        createAndRegisterMock(SecurityInfoManager.class);
+        createAndRegisterMock(ContactDao.class);
+        createAndRegisterMock(ProviderDao.class);
+        createAndRegisterMock(ProfessionalSpecialistDao.class);
+        var link = new DemographicContact();
+        ReflectionTestUtils.setField(link, "id", 31);
+        link.setCategory(DemographicContact.CATEGORY_PROFESSIONAL);
+        link.setType(DemographicContact.TYPE_PROFESSIONALSPECIALIST);
+        link.setContactId("7");
+        link.setRole("FAKE's \"role\" & more");
+        when(createAndRegisterMock(DemographicContactDao.class).findActiveByDemographicNo(42)).thenReturn(List.of(link));
+        var bean = mock(EctSessionBean.class);
+        bean.demographicNo = "42";
+        var panel = new NavBarDisplayDAO();
+
+        newController(EctDisplayContactsController.class)
+                .getInfo(bean, new MockHttpServletRequest(), PageRequests.messages(), panel);
+
+        assertThat(panel.getItem(0).getURL())
+                .endsWith("&contactId=31&role=FAKE%27s%20%22role%22%20%26%20more'); return false;");
     }
 }

@@ -144,7 +144,7 @@ public class HealthTrackerMeasurementPersister {
         measurement.setDataField(entry.value());
         measurement.setMeasuringInstruction(entry.measuringInstruction());
         // Stored exactly as entered, empty string included. Every other writer on
-        // this table (EctMeasurementsController, WriteNewMeasurements) stores the raw
+        // this table (MeasurementEntryController, WriteNewMeasurements) stores the raw
         // parameter, and MeasurementDao.findMatching compares comments with exact
         // equality -- so normalizing "" to " " here would both introduce a
         // representation nothing else uses and make the duplicate check below miss

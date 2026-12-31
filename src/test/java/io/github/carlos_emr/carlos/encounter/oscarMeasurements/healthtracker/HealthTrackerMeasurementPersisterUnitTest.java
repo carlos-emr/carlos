@@ -103,7 +103,7 @@ class HealthTrackerMeasurementPersisterUnitTest {
     @Test
     @DisplayName("should store an empty comment the way every other writer stores it")
     void shouldStoreEmptyComment_whenCommentEmpty() {
-        // Not " ": EctMeasurementsController and WriteNewMeasurements both store the
+        // Not " ": MeasurementEntryController and WriteNewMeasurements both store the
         // raw parameter, and findMatching compares comments with exact equality, so
         // a private representation here would miss a row the Add Measurement path
         // wrote and duplicate it.

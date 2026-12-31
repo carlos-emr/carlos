@@ -137,8 +137,6 @@
         %>
             <form action="${pageContext.request.contextPath}/encounter/immunization/saveConfig" method="post">
                 <input type="hidden" name="demographic_no" value="<carlos:encode value='<%= demoNo %>' context="htmlAttribute"/>">
-                <input type="hidden" name="xmlDoc" value="<%--= UtilMisc.encode64(UtilXML.toXML(cfgDoc)) --%>"/>
-
                 <%
                     //for(int i=0; i<cfgSets.getLength(); i++) {    Element cfgSet = (Element)cfgSets.item(i);
                     for (int i = 0; i < cfgSet.size(); i++) {

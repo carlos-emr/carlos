@@ -100,7 +100,7 @@ async function workflow(s) {
     await form.waitForFunction(() => !document.getElementById('fax_button').disabled, null, { timeout: 20000 });
     await clickAndAwaitReload(form, form.locator('#fax_button'), { label: 'the fax button' });
     await form.locator('#coverPageForm').waitFor({ state: 'attached', timeout: TIMEOUT });
-    h.assert((await form.locator('#coverPageForm').getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFax'),
+    h.assert((await form.locator('#coverPageForm').getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFaxQueue'),
       'The cover page does not post to the address that sends the consultation fax');
     return {
       selected: await form.locator('#senderFaxAccount').inputValue(),

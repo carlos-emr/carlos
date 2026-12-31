@@ -22,8 +22,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.commn.dao.EncounterWindowDao;
 import io.github.carlos_emr.carlos.commn.model.EChart;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Outcome;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EChartRevisionPersister.Result;
@@ -41,6 +39,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Calendar;
 import java.util.Date;
@@ -51,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
@@ -67,7 +67,7 @@ import static org.mockito.Mockito.when;
  * editor after opening B appended A's text to B's chart and signed B's appointment.
  *
  * <p>Each refusal is checked to happen before any write: the revision persister and the layout
- * DAO are never touched and the shared bean keeps its contents. The database behaviour of an
+ * are never touched and the shared bean keeps its contents. The database behaviour of an
  * historical persister is covered by {@link EChartRevisionPersisterIntegrationTest}. Modern mode
  * refuses all legacy write buttons with 410; Exit still stores its own entry provider's layout.</p>
  *
@@ -82,7 +82,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
 
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final EChartRevisionPersister persister = mock(EChartRevisionPersister.class);
-    private final EncounterWindowDao windows = mock(EncounterWindowDao.class);
+    private final EncounterLayoutPersister layouts = mock(EncounterLayoutPersister.class);
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
@@ -135,7 +135,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectGet_beforeAnyWrite() throws Exception {
         request.setMethod("GET");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(405);
         assertRefusedWithoutWrites();
@@ -159,7 +159,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
             }
         }
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -217,10 +217,11 @@ class EctSaveEncounterPatientIsolationUnitTest {
         request.setParameter("btnPressed", "Exit");
         when(security.hasPrivilege(login, "_eChart", "w", A)).thenReturn(false);
 
-        assertThat(execute()).isEqualTo("close");
+        assertThat(execute()).isEqualTo("encounter/close");
 
         verifyNoInteractions(persister);
-        verify(windows).remove("111111");
+        verify(layouts).save(argThat(layout -> "111111".equals(layout.getProviderNo())
+                && layout.getRowThreeSize() == 378));
     }
 
     @ParameterizedTest(name = "btnPressed={0}")
@@ -229,7 +230,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectButton_whenUnknown(String button) throws Exception {
         request.setParameter("btnPressed", button);
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -240,7 +241,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectButton_whenMissing() throws Exception {
         request.removeParameter("btnPressed");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -252,7 +253,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
     void shouldRejectIdentifier_whenMalformed(String parameter, String value) throws Exception {
         request.setParameter(parameter, value);
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertRefusedWithoutWrites();
@@ -268,7 +269,7 @@ class EctSaveEncounterPatientIsolationUnitTest {
         else request.setParameter("eChartId", revision);
         if (ajax) request.setParameter("submitMethod", "ajax");
 
-        assertThat(execute()).isEqualTo(PageSupport.NONE);
+        assertThat(execute()).isNull();
 
         assertThat(response.getStatus()).isEqualTo(410);
         assertThat(response.getErrorMessage()).contains("modern chart");
@@ -290,10 +291,11 @@ class EctSaveEncounterPatientIsolationUnitTest {
         request.setParameter("btnPressed", "Exit");
         request.removeParameter("eChartId");
 
-        assertThat(execute()).isEqualTo("close");
+        assertThat(execute()).isEqualTo("encounter/close");
 
         verifyNoInteractions(persister);
-        verify(windows).remove("111111");
+        verify(layouts).save(argThat(layout -> "111111".equals(layout.getProviderNo())
+                && layout.getRowThreeSize() == 378));
         assertSharedBeanUnchanged();
     }
 
@@ -348,12 +350,16 @@ class EctSaveEncounterPatientIsolationUnitTest {
 
     private String execute() throws Exception {
         try (var _ = mockStatic(LogAction.class)) {
-            return PageRequests.answer(new EctSaveEncounterController(security, persister, windows), "execute", security, request, response);
+            return PageRequests.answer(new EctSaveEncounterController(security, persister, layouts), "save", security,
+                    request, response);
+        } catch (ResponseStatusException refused) {
+            response.setStatus(refused.getStatusCode().value());
+            return null;
         }
     }
 
     private void assertRefusedWithoutWrites() {
-        verifyNoInteractions(persister, windows);
+        verifyNoInteractions(persister, layouts);
         assertSharedBeanUnchanged();
     }
 

@@ -41,8 +41,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctViewConsultationRequestsUtil;
@@ -50,19 +48,20 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.util.StringUtils;
+import org.springframework.stereotype.Controller;
 
 
 /**
  * Retrieves consultation requests for demographic
  */
-
-@PageController
+@Controller
 public class EctDisplayConsultController extends EctDisplayController {
     private static final String CMD = "consultation";
     private final UserPropertyDAO userPropertyDAO;
@@ -148,7 +147,7 @@ public class EctDisplayConsultController extends EctDisplayController {
                         item.setColour(red);
                     }
                 } catch (ParseException ex) {
-                    MiscUtils.getLogger().debug("EctDisplayConsultationAction: Error creating date " + ex.getMessage());
+                    MiscUtils.getLogger().debug("A consultation request has no date that can be read: {}", LogSafe.exceptionTrace(ex));
                     serviceDateStr = "Error";
                     date = null;
                 }
@@ -196,10 +195,8 @@ public class EctDisplayConsultController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayConsultation")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayConsultation(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

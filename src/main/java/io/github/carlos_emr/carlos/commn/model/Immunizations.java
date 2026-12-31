@@ -55,6 +55,7 @@ public class Immunizations extends AbstractModel<Integer> {
     @Column(name = "provider_no")
     private String providerNo;
 
+    @Column(columnDefinition = "TEXT")
     private String immunizations;
 
     @Column(name = "save_date")

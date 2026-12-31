@@ -90,7 +90,7 @@ async function workflow(s) {
     await editor.waitForLoadState('load');
     await editor.locator('#selectedGroupName').selectOption(gA);
     const landed = editor.waitForEvent('framenavigated', {timeout: 20000,
-      predicate: f => f === editor.mainFrame() && /EditMeasurementGroupStyle|SelectMeasurementGroup/.test(new URL(f.url()).pathname)});
+      predicate: f => f === editor.mainFrame() && /\/SelectMeasurementGroupStyle$/.test(new URL(f.url()).pathname)});
     landed.catch(() => {});
     await editor.getByRole('button', {name: 'Modify Measurement Style', exact: true}).click();
     await landed;
@@ -105,7 +105,7 @@ async function workflow(s) {
   await s.step('OK posts the chosen style sheet and returns to the group list without an error', async () => {
     await editor.locator('select[name="styleSheet"]').selectOption(String(css));
     const post = editor.waitForResponse(r => r.request().method() === 'POST' && /\/oscarMeasurements\/EditMeasurementStyle$/.test(new URL(r.url()).pathname), {timeout: 20000});
-    await editor.locator('input[type="button"][value="OK"]').click();
+    await editor.locator('input[type="submit"][value="OK"]').click();
     const response = await post;
     h.assert(response.status() < 400, `Modify Measurement Style answered HTTP ${response.status()}`);
     const params = new URLSearchParams(response.request().postData() || '');

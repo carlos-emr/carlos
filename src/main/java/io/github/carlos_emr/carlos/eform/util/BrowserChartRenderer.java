@@ -30,8 +30,8 @@ public final class BrowserChartRenderer {
 
     private static volatile String bundledScripts;
     /**
-     * The tallest image: ChartMeds grows 30px per drug past twenty (#6165), and JFreeChart drew any count, so allow
-     * hundreds of rows while staying inside Chromium's canvas limits.
+     * The tallest image: the medication chart grows 30px per drug past twenty (#6165), so allow hundreds of
+     * rows while staying inside Chromium's canvas limits.
      */
     static final int MAX_HEIGHT = 16_000;
 

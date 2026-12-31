@@ -26,8 +26,8 @@
  * - stale date, last because it fails today: "1 months" stores cme_note_date=-1, and the chart then
  *   shortens the old note to one line (full=false, at most 50 characters, its tail missing) while the
  *   recent one stays in full; clicking the shortened note loads its whole text. "All" stores A, and
- *   both notes show in full again. The eChart loads its notes through CaseManagementView
- *   method=viewNotesOpt, which never passes cme_note_date to ChartNotesAjax.jsp, so the chart always
+ *   both notes show in full again. The eChart loads its notes through
+ *   CaseManagementViewNotesPage, which never passes cme_note_date to ChartNotesAjax.jsp, so the chart always
  *   applies the one-year default and the "1 months" step fails while that defect stands.
  *
  * Fixtures: the throwaway login with the test provider's program rows (so the chart opens for it), and

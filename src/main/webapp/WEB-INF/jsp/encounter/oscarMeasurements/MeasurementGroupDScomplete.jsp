@@ -52,8 +52,7 @@
 
 
 <%
-    // Shows the result only: the add or remove is done by encounter/oscarMeasurements/MeasurementGroupDecisionSupport,
-    // which the Add and Remove pages post to and which forwards here with "added" or "removed".
+    // "added" or "removed"
     String state = (String) request.getAttribute("dsState");
 %>
 <!DOCTYPE html>

@@ -816,7 +816,7 @@
                 <oscar:oscarPropertiesCheck property="IMMUNIZATION_IN_PREVENTION"
                                             value="yes">
                     <a href="javascript: function myFunction() {return false; }"
-                       onclick="javascript:popup(700,960,'<%=request.getContextPath()%>/encounter/immunization/initSchedule?demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','oldImms')">Old
+                       onclick="javascript:popup(700,960,'<%=request.getContextPath()%>/encounter/immunization/loadSchedule?demographic_no=<carlos:encode value='<%= demographic_no %>' context="javaScriptAttribute"/>','oldImms')">Old
                         <fmt:message key="global.immunizations"/></a>
                     <br>
                 </oscar:oscarPropertiesCheck></td>

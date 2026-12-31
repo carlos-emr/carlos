@@ -19,10 +19,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramProviderService;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
-import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
-import io.github.carlos_emr.carlos.commn.dao.DepartmentDao;
-import io.github.carlos_emr.carlos.commn.dao.InstitutionDao;
-import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.dao.RecycleBinDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
@@ -42,7 +38,6 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
-import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,10 +56,6 @@ import org.springframework.web.context.WebApplicationContext;
 @Tag("integration")
 @Tag("web")
 class FixedButtonValuesJspIntegrationTest {
-    private static final String CONFIG = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/";
-    private static final String SPECIALISTS = CONFIG + "EditSpecialists.jsp";
-    private static final String INSTITUTIONS = CONFIG + "EditInstitutions.jsp";
-    private static final String DEPARTMENTS = CONFIG + "EditDepartments.jsp";
     private static final String SCHEDULE_DATE = "/WEB-INF/jsp/schedule/scheduledatepopup.jsp";
     private static final String TEMPLATE = "/WEB-INF/jsp/schedule/scheduleedittemplate.jsp";
     private static final String HOLIDAYS = "/WEB-INF/jsp/schedule/scheduleholidaysetting.jsp";
@@ -94,12 +85,8 @@ class FixedButtonValuesJspIntegrationTest {
         when(ROLES.assignableRoleNames(any())).thenReturn(List.of("doctor", "nurse"));
         when(ROLES.changeStaffRole(any(), any(), any(), any(), any())).thenReturn("FAKE changed");
         server = JspRenderServer.builder(directory)
-                .jsp(SPECIALISTS, INSTITUTIONS, DEPARTMENTS, SCHEDULE_DATE, TEMPLATE, HOLIDAYS, PROVIDER_ROLE)
+                .jsp(SCHEDULE_DATE, TEMPLATE, HOLIDAYS, PROVIDER_ROLE)
                 .grantRole("admin", "x")
-                .bean(ConsultationServiceDao.class, mock(ConsultationServiceDao.class))
-                .bean(ProfessionalSpecialistDao.class, mock(ProfessionalSpecialistDao.class))
-                .bean(InstitutionDao.class, mock(InstitutionDao.class))
-                .bean(DepartmentDao.class, mock(DepartmentDao.class))
                 .bean(ScheduleTemplateDao.class, TEMPLATES)
                 .bean(ScheduleHolidayDao.class, HOLIDAY_ROWS)
                 .bean(ScheduleTemplateCodeDao.class, mock(ScheduleTemplateCodeDao.class))
@@ -145,19 +132,6 @@ class FixedButtonValuesJspIntegrationTest {
         Pattern assignment = Pattern.compile("\\." + field + "\\.value='([^']*)'");
         return html.select("input[onclick]").eachAttr("onclick").stream().map(assignment::matcher)
                 .filter(Matcher::find).map(match -> match.group(1)).toList();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {SPECIALISTS, INSTITUTIONS, DEPARTMENTS})
-    void shouldPostDelete_fromEveryConsultationEditor(String jsp) throws Exception {
-        for (String language : new String[]{"pl", "fr", "en"}) {
-            Element delete = render(page(jsp, language)).selectFirst("form [name=delete]");
-
-            assertThat(delete.val()).as(language).isEqualTo("Delete");
-            assertThat(delete.attr("type")).isEqualTo("submit");
-            assertThat(delete.attr("onclick")).startsWith("return confirm(");
-            assertThat(delete.text()).as("label").isNotBlank().doesNotContain("&");
-        }
     }
 
     @ParameterizedTest

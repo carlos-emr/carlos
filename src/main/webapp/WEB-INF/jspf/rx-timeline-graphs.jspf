@@ -16,6 +16,6 @@
     <% for (int index = 0; index < imageQueries.size(); index++) { %>
         <img <% if (index == 0) { %>id="measurementGraph"<% } %> style="display: block; max-width: 100%; height: auto"
              alt="${carlos:forHtmlAttribute(graphAlt)}"
-             src="<%= request.getContextPath() %>/encounter/GraphMeasurements?method=ChartMeds&amp;demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/><carlos:encode value='<%= imageQueries.get(index) %>' context="htmlAttribute"/>"/>
+             src="<%= request.getContextPath() %>/encounter/GraphMeasurementsMedications?demographic_no=<carlos:encode value='<%= demographicNo %>' context="uriComponent"/><carlos:encode value='<%= imageQueries.get(index) %>' context="htmlAttribute"/>"/>
     <% } %>
 </div>

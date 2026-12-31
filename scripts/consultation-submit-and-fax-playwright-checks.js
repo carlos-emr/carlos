@@ -11,11 +11,11 @@
  *
  * User path: the patient's consultation list (ViewDisplayDemographicConsultationRequests) ▸ New Consultation ▸ the owned
  * service and consultant through their pickers ▸ reason ▸ Letterhead (expand) ▸ Additional Fax Recipients: name + fax ▸
- * Add Recipient ▸ Submit And Fax (encounter/RequestConsultation) ▸ the fax cover page ▸ Send.
+ * Add Recipient ▸ Submit And Fax (encounter/RequestConsultationCreateAndFax) ▸ the fax cover page ▸ Send.
  * Asserted:
  *   1. Add Recipient refuses a number that isn't a fax number (its alert, no row) and lists a valid one with its name.
  *   2. Submit And Fax saves exactly one request for the owned patient with the chosen service, consultant and reason, and
- *      opens the cover page posting to ConsultationFormFax, addressed to the consultant's fax, with the added recipient
+ *      opens the cover page posting to ConsultationFormFaxQueue, addressed to the consultant's fax, with the added recipient
  *      among its copy recipients and no fax job.
  *   3. With no active fax sender account, Send is refused with an alert and queues no fax job (nothing leaves the host).
  *      Where an active sender account exists this step SKIPs before pressing Send, as consultation-edit-status does.
@@ -124,7 +124,7 @@ async function workflow(s) {
       `Submit And Fax stored ${JSON.stringify(saved)}, not one request with the owned service and consultant`);
     await expectValue(sql, `SELECT COUNT(*) FROM consultationRequests WHERE requestId=${saved[0][0]} AND reason=${q(reason)}`, '1',
       'The saved request does not carry the typed reason');
-    h.assert((await cover.getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFax'),
+    h.assert((await cover.getAttribute('action')).endsWith('/encounter/oscarConsultationRequest/ConsultationFormFaxQueue'),
       'The fax cover page does not post to the address that sends the consultation fax');
     h.assert(await form.locator('#searchProfessionalSpecialist_fax').inputValue() === CONSULTANT_FAX,
       'The cover page is not addressed to the consultant\'s fax number');

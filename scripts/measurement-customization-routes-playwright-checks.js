@@ -14,9 +14,9 @@
  * parameters; and View Mapping threw `ReferenceError: stripe`. This check opens every link and
  * asserts the page it lands on is the intended form, answered 200, with no console error; then
  * that the continuation SetupAddMeasurementGroup renders by GET without storing a group; then
- * that every write of the page, sent with its write parameters, refuses GET and HEAD and leaves
- * the rows it owns unchanged (the mutation routes require POST). Probes are asserted together
- * in the LAST step.
+ * that every write of the page, sent with its write parameters by GET and HEAD, leaves the rows
+ * it owns unchanged and is refused, except on AddMeasurementMap and RemoveMeasurementMap, which
+ * show their page. Probes are asserted together in the LAST step.
  *
  * Fixtures: one FAKEPW measurement type, one FAKEPW group (style row and member), one owned
  * X<hex> LOINC mapping row and one FAKEPW style-sheet row, all seeded by SQL; cleanup deletes
@@ -137,27 +137,28 @@ async function workflow(s) {
   const base = `${s.config.baseUrl.pathname.replace(/\/$/, '')}${ROUTE}`;
   const probes = [
     ['DefineNewMeasurementGroup', {groupName: newGroup, styleSheet: '0'}, groupRows(newGroup)],
-    ['AddMeasurementGroup', {groupName: newGroup, styleSheet: '0', forward: 'add', selectedAddTypes: type.display}, groupRows(newGroup)],
-    ['EditMeasurementGroup', {groupName: group, forward: 'delete', selectedDeleteTypes: type.display}, groupRows(group)],
+    ['AddMeasurementGroup', {groupName: newGroup, styleSheet: '0', selectedAddTypes: type.display}, groupRows(newGroup)],
+    ['EditMeasurementGroupAddTypes', {groupName: group, selectedAddTypes: newType.display}, groupRows(group)],
+    ['EditMeasurementGroupRemoveTypes', {groupName: group, selectedDeleteTypes: type.display}, groupRows(group)],
     ['EditMeasurementStyle', {groupName: group, styleSheet: String(cssId)}, groupRows(group)],
-    ['SelectMeasurementGroup', {selectedGroupName: group, forward: 'delete'}, groupRows(group)],
+    ['DeleteMeasurementGroup', {selectedGroupName: group}, groupRows(group)],
     ['AddMeasurementType', {type: newType.type, typeDesc: 'FAKEPW routes', typeDisplayName: newType.display,
       measuringInstrc: 'FAKEPW routes', validation: '5'}, typeRows],
     ['AddMeasuringInstruction', {typeDisplayName: type.display, measuringInstrc: 'FAKEPW routes second', validation: '5'}, typeRows],
     ['DeleteMeasurementTypes', {deleteCheckbox: typeId}, typeRows],
-    ['AddMeasurementMap', {identifier: `${type.type},FLOWSHEET,${type.display}`, loinc_code: loinc2}, mapRows],
+    ['AddMeasurementMap', {identifier: `${type.type},FLOWSHEET,${type.display}`, loinc_code: loinc2}, mapRows, {requireStatus: false}],
     ['NewMeasurementMap', {identifier: `${loinc2},PATHL7,${marker}`, loinc_code: loinc2, name: marker}, mapRows],
-    ['RemoveMeasurementMap', {id: mapId}, mapRows],
+    ['RemoveMeasurementMap', {id: mapId}, mapRows, {requireStatus: false}],
     ['RemapMeasurementMap', {id: mapId, identifier: type.type, name: type.display, type: 'FLOWSHEET', loinc_code: loinc2}, mapRows],
     ['DeleteMeasurementStyleSheet', {deleteCheckbox: cssId}, cssRows],
   ];
-  for (const [route, params, snapshot] of probes) {
+  for (const [route, params, snapshot, options] of probes) {
     await s.step(`GET and HEAD to ${route} are recorded`, async () => {
-      await ledger.probe(s, {label: route, path: base + route, params: new URLSearchParams(params), snapshot});
+      await ledger.probe(s, {label: route, path: base + route, params: new URLSearchParams(params), snapshot, ...options});
     });
   }
 
-  await s.step('every Customize Measurements write refused GET and HEAD and changed no owned row', async () => {
+  await s.step('every Customize Measurements write changed no owned row on GET and HEAD', async () => {
     ledger.assertAllRefused();
   });
 }

@@ -23,7 +23,7 @@ async function chart() {
   opened.summary = opened.page.locator('#filteredresults');
   opened.tick = (name, value) => opened.page.locator(`#filter input[name="${name}"][value="${value}"]`).check();
   opened.press = async label => {
-    const loads = () => opened.requests.filter(request => request.params.get('method') === 'viewNotesOpt').length;
+    const loads = () => opened.requests.filter(request => request.path === '/CaseManagementViewNotesPage').length;
     const before = loads();
     await opened.page.locator('#filter').getByRole('button', {name: label, exact: true}).click();
     await opened.page.locator('#caseNote_note0').waitFor();

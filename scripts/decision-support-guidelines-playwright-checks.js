@@ -137,7 +137,7 @@ async function workflow(s) {
   };
   let chart = await throwawayChart(session.master);
   const moduleIn = page => page.locator('#Guidelines');
-  const alertIn = page => moduleIn(page).locator(`a.links[onclick*="method=detail&guidelineId=${guideline}&"]`);
+  const alertIn = page => moduleIn(page).locator(`a.links[onclick*="/guidelineDetail?guidelineId=${guideline}&"]`);
   const headingIn = page => moduleIn(page).locator('.nav-menu-title a');
   const alert = () => alertIn(chart);
   const heading = () => headingIn(chart);
@@ -158,8 +158,9 @@ async function workflow(s) {
   let detail;
   await s.step('warning opens the guideline detail evaluating each condition for the owned patient', async () => {
     detail = await popup(chart, alert(), 'guideline-detail');
-    const params = new URL(detail.url()).searchParams;
-    h.assert(params.get('method') === 'detail' && params.get('guidelineId') === guideline
+    const address = new URL(detail.url());
+    const params = address.searchParams;
+    h.assert(address.pathname.endsWith('/encounter/decisionSupport/guidelineDetail') && params.get('guidelineId') === guideline
       && params.get('demographic_no') === patient, 'The warning opened another guideline or patient');
     h.assert((await detail.locator('body').innerText()).includes(`GUIDELINE PASSED: ${warning}`),
       'Guideline detail does not report the passed guideline consequence');

@@ -22,8 +22,6 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
@@ -37,6 +35,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.stereotype.Controller;
 
 /**
  * The eChart's Referring Doctor panel at the top of the left navigation column (OSCAR 19's "rDoc" widget),
@@ -44,7 +43,7 @@ import java.io.IOException;
  *
  * @since 2026-10-16
  */
-@PageController
+@Controller
 public class EctDisplayReferringDoctorController extends EctDisplayPatientDoctorController {
 
     static final String CMD = "rDoc";
@@ -71,10 +70,8 @@ public class EctDisplayReferringDoctorController extends EctDisplayPatientDoctor
 
     @GetOrPostMapping("/encounter/displayReferringDoctor")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayReferringDoctor(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

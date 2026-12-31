@@ -8,15 +8,16 @@
  */
 package io.github.carlos_emr.carlos.utility;
 
-import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
-import java.util.Arrays;
-
-import static org.assertj.core.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * Unit tests for {@link CppUtils} clinical practice guideline code management.
+ * Unit tests for {@link CppUtils}.
  *
  * @since 2026-03-31
  */
@@ -25,66 +26,26 @@ import static org.assertj.core.api.Assertions.*;
 @Tag("fast")
 @Tag("utility")
 @Tag("clinical")
-@ResourceLock("CppUtils.cppCodes")
-@org.junit.jupiter.api.parallel.Isolated("Mutates shared legacy state")
 class CppUtilsUnitTest {
 
-    private static final String[] DEFAULT_CPP_CODES = {
-            "OMeds", "SocHistory", "MedHistory", "Concerns",
-            "FamHistory", "Reminders", "RiskFactors",
-            "OcularMedication", "TicklerNote", "ExternalNote"
-    };
-
-    @BeforeEach
-    void setUp() {
-        CppUtils.cppCodes = Arrays.copyOf(DEFAULT_CPP_CODES, DEFAULT_CPP_CODES.length);
+    @ParameterizedTest
+    @ValueSource(strings = {"OMeds", "SocHistory", "MedHistory", "Concerns", "FamHistory", "Reminders", "RiskFactors",
+            "OcularMedication", "TicklerNote", "ExternalNote", "CurrentHistory", "DiagnosticNotes", "PastOcularHistory"})
+    @DisplayName("should know the code of an issue that files notes under a section")
+    void shouldKnowTheCode_ofASectionOfTheChart(String code) {
+        assertThat(CppUtils.isCppCode(code)).isTrue();
     }
 
-    @AfterEach
-    void tearDown() {
-        CppUtils.cppCodes = Arrays.copyOf(DEFAULT_CPP_CODES, DEFAULT_CPP_CODES.length);
+    @ParameterizedTest
+    @ValueSource(strings = {"250", "omeds", ""})
+    @DisplayName("should take every other code for a problem of the patient")
+    void shouldRefuse_everyOtherCode(String code) {
+        assertThat(CppUtils.isCppCode(code)).isFalse();
     }
 
-    @Nested
-    @DisplayName("cppCodes default values")
-    class DefaultValues {
-
-        @Test
-        @DisplayName("should contain OMeds code")
-        void shouldContainOMeds_forDefaultCodes() {
-            assertThat(Arrays.asList(CppUtils.cppCodes)).contains("OMeds");
-        }
-
-        @Test
-        @DisplayName("should contain SocHistory code")
-        void shouldContainSocHistory_forDefaultCodes() {
-            assertThat(Arrays.asList(CppUtils.cppCodes)).contains("SocHistory");
-        }
-
-        @Test
-        @DisplayName("should contain MedHistory code")
-        void shouldContainMedHistory_forDefaultCodes() {
-            assertThat(Arrays.asList(CppUtils.cppCodes)).contains("MedHistory");
-        }
-
-        @Test
-        @DisplayName("should contain all 10 default CPP codes")
-        void shouldContainAllDefaultCodes_forDefaultCodes() {
-            assertThat(CppUtils.cppCodes).contains(DEFAULT_CPP_CODES);
-        }
-    }
-
-    @Nested
-    @DisplayName("addCppCode")
-    class AddCppCode {
-
-        @Test
-        @DisplayName("should append new code to array")
-        void shouldAppendNewCode_toArray() {
-            int originalLength = CppUtils.cppCodes.length;
-            CppUtils.addCppCode("TestCode");
-            assertThat(CppUtils.cppCodes).hasSize(originalLength + 1);
-            assertThat(CppUtils.cppCodes[CppUtils.cppCodes.length - 1]).isEqualTo("TestCode");
-        }
+    @Test
+    @DisplayName("should take an issue without a code for a problem of the patient")
+    void shouldRefuse_anIssueWithoutACode() {
+        assertThat(CppUtils.isCppCode(null)).isFalse();
     }
 }

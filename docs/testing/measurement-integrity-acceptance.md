@@ -73,7 +73,7 @@ All application fixtures are synthetic. Relevant maintained checks include:
 | CML ordering and filing | `CmlVersionPolicyUnitTest`, `CmlVersionFilingIntegrationTest`, actual packaged `lab-version-ingestion` workflow |
 | Acknowledgement and inbox | `LabAcknowledgementAuditIntegrationTest`, report action tests, inbox notification and Node client regressions |
 | Unlink archive and re-match | `LabPatientUnlinkServiceUnitTest`, `LabPatientUnlinkServiceIntegrationTest`, `UnlinkDemographicControllerUnitTest`, `scripts/lab-unlink-archive-notice.test.js`, `scripts/lab-unlink-retry.test.js` |
-| Numeric/date/chart behavior | `MeasurementGraphControllerUnitTest`, `MeasurementChartDataUnitTest`, graph error tests, `chart-draw-playwright-checks.js` |
+| Numeric/date/chart behavior | `MeasurementGraphControllerUnitTest`, `MeasurementChartLoaderUnitTest`, `ResultNumberUnitTest`, `MeasurementChartDataUnitTest`, `chart-draw-playwright-checks.js` |
 | Renderer admission and cleanup | `RenderAdmissionUnitTest`, chart/PDF service unit and browser smoke tests |
 | CDM isolation and recovery | context/action unit tests, installed `report-cdm` and `cdm-measurement-report` browser workflows |
 | Packaging and release | dependency-locked Debian build, Ubuntu 26.04 ON/BC installed smoke, Java/Node suites, coverage freshness and floors |

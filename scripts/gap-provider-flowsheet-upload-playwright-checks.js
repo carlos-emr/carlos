@@ -19,7 +19,7 @@
  * Fixtures: one flowsheet definition, one measurement type and one validation, each named with the
  * run marker; cleanup deletes those rows and asserts they are gone. The upload loaded the flowsheet and its
  * measurement type into two in-memory registries (MeasurementTemplateFlowSheetConfig, MeasurementTypes), so
- * after the SQL delete the check asks the application to reload both (POST admin/Flowsheet method=reload; POST
+ * after the SQL delete the check asks the application to reload both (POST admin/FlowsheetReload; POST
  * DeleteMeasurementTypes with nothing ticked, which only re-reads the table) and asserts the flowsheet is no
  * longer listed; the dx trigger matches no patient so nothing else sees the rows in the meantime.
  */
@@ -73,7 +73,7 @@ async function body(s, state) {
         headers: { 'CSRF-TOKEN': state.token }, form: { ...form, 'CSRF-TOKEN': state.token }, maxRedirects: 0, timeout: 30000 });
       h.assert(answer.status() < 400, `Reloading the registries through ${route} answered HTTP ${answer.status()}`);
     };
-    await post('/admin/Flowsheet', { method: 'reload' });
+    await post('/admin/FlowsheetReload', {});
     await post('/encounter/oscarMeasurements/DeleteMeasurementTypes', {});
     const listing = await s.context.request.get(`${s.config.baseUrl}/admin/ManageFlowsheets`);
     h.assert(listing.status() === 200 && !(await listing.text()).includes(display), 'The reloaded flowsheet registry still lists the removed flowsheet');

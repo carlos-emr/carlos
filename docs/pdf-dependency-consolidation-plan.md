@@ -86,7 +86,7 @@ These use `PdfReader` and `PdfStamper` for reading, stamping, or merging.
 | File | Feature | Risk |
 |------|---------|------|
 | `encounter/.../ConsultationAttachDocs2Action.java` | Consultation document attachment | Low |
-| `encounter/.../EctConsultationFormRequestController.java` | Consultation form controller | Low |
+| `encounter/.../ConsultationRequestController.java` | Consultation form controller | Low |
 | `encounter/.../EctConsultationFormFax2Action.java` | Fax consultation form | Low |
 | `encounter/.../EctConsultationFormRequestPrintAction22Action.java` | Print consultation controller | Low |
 | `fax/core/FaxImporter.java` | Fax import PDF reading | Medium |
@@ -366,7 +366,7 @@ import java.awt.Color;
 2. `encounter/.../EctConsultationFormRequestPrintPdf.java`
 3. `encounter/.../ImagePDFCreator.java`
 4. `encounter/.../ConsultationAttachDocs2Action.java`
-5. `encounter/.../EctConsultationFormRequestController.java` + `EctConsultationFormFax2Action.java` + `EctConsultationFormRequestPrintAction22Action.java`
+5. `encounter/.../ConsultationRequestController.java` + `EctConsultationFormFax2Action.java` + `EctConsultationFormRequestPrintAction22Action.java`
 
 **Key change pattern**:
 ```java

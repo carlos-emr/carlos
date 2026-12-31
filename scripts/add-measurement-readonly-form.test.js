@@ -31,6 +31,15 @@ function readOnlyScript() {
   return match[1];
 }
 
+/** The opening tag of the form, as the page writes it for a new entry or for a saved reading. */
+function formTag({ savedReading }) {
+  const match = /<form action="[^"]*"\s+id="measurementForm"(?:<%[\s\S]*?%>|[^>])*>/.exec(source);
+  assert.ok(match, 'AddMeasurementData.jsp has no measurement form');
+  const tag = match[0].replace(/<%\s*if\s*\(id == null\)\s*\{\s*%>([\s\S]*?)<%\s*\}\s*%>/g, savedReading ? '' : '$1');
+  assert.ok(!tag.includes('<% '), 'the form tag has a scriptlet that this test does not evaluate');
+  return tag;
+}
+
 function control(tagName, type, name, id = '') {
   return { tagName: tagName.toUpperCase(), type, name, id, disabled: false };
 }
@@ -107,7 +116,27 @@ test('a page without the form does not throw', () => {
 
 test('the script is emitted only for a saved reading, and the page still posts the identity Delete needs', () => {
   assert.match(source, /<%\s*if\s*\(\s*id\s*!=\s*null\s*\)\s*\{\s*%>\s*\(function/);
-  assert.match(source, /<form action="[^"]*"\s+id="measurementForm"\s+method="post">/);
+  assert.match(formTag({ savedReading: true }), /^<form action="[^"]*"\s+id="measurementForm"\s+method="post">$/);
   assert.match(source, /<input type="hidden" name="deleteCheckbox" id="deleteCheck"/);
   assert.match(source, /<input type="hidden" name="demographicNo"/);
+});
+
+// With a list of values the date is the only text field, and Enter in it submits the form without the Save button.
+// Only the script reloads the flowsheet behind the window, so that submission has to take the same way.
+test('Enter in the date field of a new entry saves by the script, and Delete still posts the form', () => {
+  assert.match(formTag({ savedReading: false }), /\sonsubmit="return doSubmit\(\)"/);
+  assert.doesNotMatch(formTag({ savedReading: true }), /onsubmit/);
+
+  const sent = [];
+  const button = { disabled: false };
+  const form = { action: '/carlos/encounter/Measurements' };
+  const page = vm.createContext({
+    document: { getElementById: (id) => (id === 'measurementForm' ? form : button) },
+    opener: null, URLSearchParams, FormData: function () { return new URLSearchParams('date-0=2026-10-15 10:00'); },
+    fetch: (url) => { sent.push(url); return new Promise(() => {}); },
+  });
+  vm.runInContext(source.slice(source.indexOf('function doSubmit()'), source.indexOf('</script>', source.indexOf('function doSubmit()'))), page);
+  assert.equal(vm.runInContext('doSubmit()', page), false, 'the browser must not post the form as well');
+  assert.equal(vm.runInContext('doSubmit()', page), false, 'a second Enter while the first is under way');
+  assert.deepEqual(sent, ['/carlos/encounter/Measurements?ajax=true']);
 });

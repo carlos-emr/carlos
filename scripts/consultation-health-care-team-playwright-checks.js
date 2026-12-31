@@ -87,7 +87,7 @@ async function workflow(s) {
     h.assert(await form.locator('#hctService').inputValue() === service, 'HCT service fallback or exact match was lost');
     const [response] = await Promise.all([
       form.waitForResponse(answer => answer.request().method() === 'POST'
-        && new URL(answer.url()).pathname.endsWith('/encounter/RequestConsultation'), {timeout: 90000}),
+        && new URL(answer.url()).pathname.endsWith('/encounter/RequestConsultationCreate'), {timeout: 90000}),
       form.locator('[name="submitSaveOnly"]').click({noWaitAfter: true}),
     ]);
     h.assert(response.status() === 302, 'HCT consultation did not return its save-confirmation redirect');

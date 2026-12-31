@@ -267,8 +267,8 @@ async function cleanupCreatedRowsThroughApplication() {
   }
   for (const row of rows) {
     sql(`DELETE FROM flowsheet_customization WHERE flowsheet='${escapeSql(row.name)}'`);
-    const response = await browserContext.request.post(appUrl('/admin/Flowsheet'), {
-      form: { method: 'deleteFlowsheet', id: row.id, 'CSRF-TOKEN': csrfToken },
+    const response = await browserContext.request.post(appUrl('/admin/FlowsheetDelete'), {
+      form: { id: row.id, 'CSRF-TOKEN': csrfToken },
       timeout: 30000,
     });
     if (!response.ok()) {

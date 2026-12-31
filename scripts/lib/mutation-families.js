@@ -824,7 +824,7 @@ function consultationRequest(s) {
     await page.waitForTimeout(250);
   }
   return {
-    key: 'consultation-request', label: 'consultation request (encounter/RequestConsultation)', route: /\/encounter\/RequestConsultation$/,
+    key: 'consultation-request', label: 'consultation request (encounter/RequestConsultationCreate)', route: /\/encounter\/RequestConsultationCreate$/,
     kind: 'create', table: 'consultationRequests', where: (tag) => `demographicNo=${s.patient} AND reason=${q(prefix + tag)}`,
     cleanup() {
       const list = ids();

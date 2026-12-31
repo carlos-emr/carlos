@@ -32,10 +32,13 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import java.util.List;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.Query;
 
 import io.github.carlos_emr.carlos.commn.model.Institution;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 @Repository
 public class InstitutionDaoImpl extends AbstractDaoImpl<Institution> implements InstitutionDao {
@@ -49,5 +52,11 @@ public class InstitutionDaoImpl extends AbstractDaoImpl<Institution> implements 
         
         Query query = createQuery("x", null);
         return query.getResultList();
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Institution findForUpdate(int id) {
+        return entityManager.find(Institution.class, id, LockModeType.PESSIMISTIC_WRITE);
     }
 }

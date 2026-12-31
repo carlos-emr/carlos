@@ -125,9 +125,9 @@
                 $(".clinicalData").click(function () {
                     var data = new Object();
                     var target = "#" + this.id.split("|")[1];
-                    data.method = this.id.split("|")[0];
                     data.demographicNo = document.getElementById('demographicNo').value;
-                    getClinicalData(data, target)
+                    // The id is "fetch", the kind of data and the field: fetchAllergies|mt_attAllergies
+                    getClinicalData(this.id.split("|")[0].slice("fetch".length), data, target)
                 });
 
                 $('form').areYouSure({'addRemoveFieldsMarksDirty': true});
@@ -167,13 +167,13 @@
                 $('form').trigger('checkform.areYouSure');
             }
 
-            function getClinicalData(data, target) {
+            function getClinicalData(kind, data, target) {
                 const field = $(target)[0];
-                const expected = data.issueType || data.method.slice('fetch'.length);
+                const expected = data.issueType || kind;
                 const unavailable = () => window.alert('Chart information could not be imported. Check your access and try again.');
                 $.ajax({
                     method: "POST",
-                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData",
+                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData" + kind,
                     data: data,
                     dataType: 'JSON',
                     timeout: 60000,
@@ -204,7 +204,7 @@
                     MedicalHistory: 'MEDHISTORY', ongoingConcerns: 'CONCERNS', FamilyHistory: 'FAMHISTORY',
                     SocialHistory: 'SOCHISTORY', OtherMeds: 'OMEDS', Reminders: 'REMINDERS'
                 };
-                getClinicalData({method: 'fetchIssueNote', issueType: sections[section],
+                getClinicalData('IssueNote', {issueType: sections[section],
                     demographicNo: document.getElementById('demographicNo').value}, field);
             }
         </script>

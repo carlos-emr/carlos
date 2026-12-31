@@ -74,14 +74,12 @@ test('the parser fails loudly if the contract block is renamed', () => {
 });
 
 test('a mutator registered through a String constant is driven like a quoted one', () => {
-  // The contract names the two ChartSpace mutators once, as constants. Reading only
-  // quoted names dropped both routes while the count assertions above still passed.
+  // The contract names the schedule's status controller once, as a constant. Reading only
+  // quoted names dropped its route while the count assertions above still passed.
   const classes = unconditionalMutatorClasses();
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutController'));
-  assert.ok(classes.includes('io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoController'));
+  assert.ok(classes.includes('io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController'));
   const routes = mutatorRoutes().routes.map((entry) => entry.route);
-  assert.ok(routes.includes('encounter/chartspace/layout'));
-  assert.ok(routes.includes('encounter/chartspace/photo'));
+  assert.ok(routes.includes('schedule/workspace/status'));
 
   const synthetic = [
     'private static final String SAVE = "io.example.SaveController";',
@@ -163,7 +161,7 @@ test('405 is what the contract actually does, not a guess', () => {
   assert.match(CONTRACT, /SC_METHOD_NOT_ALLOWED|405/);
   // And the addresses really answer that way rather than throwing: the page servlet refuses a method that an
   // address does not declare. Only these declare GET as well, and refuse it in the handler.
-  const refusingThemselves = ['/encounter/oscarConsultationRequest/ConsultationFormFax', '/oscarMDS/FileLabsOnBehalf'];
+  const refusingThemselves = ['/oscarMDS/FileLabsOnBehalf'];
   const mutators = new Set(unconditionalMutatorClasses());
   const alsoGet = pageRoutes()
     .filter(({ controller, methods }) => mutators.has(controller) && methods.join() !== 'POST')

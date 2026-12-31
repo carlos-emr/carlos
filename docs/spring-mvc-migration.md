@@ -55,12 +55,15 @@ For example, Spring accepts `/library/eforms/signatureControl.jsp` for installed
 `WEB-INF`. The [compatibility checks](architecture/mvc.md#preserve-the-contract-during-a-refactor) cover the
 rendered page, saved data and client response separately.
 
-Two special cases in the address list are worth noting.
+These cases in the address list are worth noting.
 
 | Address | Before | Now |
 |---|---|---|
 | `/administration/` | 404 | The administration page, as at `/administration` |
 | `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before, except that the claim files of Ontario have an address of their own (difference Dnew-on-billing-15) |
+| `/encounter/Measurements2`, `/encounter/oscarMeasurements/DeleteData2` | Second names of the addresses that save and delete measurements | 404. Use `/encounter/Measurements` and `/encounter/oscarMeasurements/DeleteData` |
+| `/encounter/ConsultationLookup2Action` | The lists of the consultation form, chosen by `method` | 404. The lists are `/encounter/ConsultationLookupServices`, `…Specialists` and `…AllSpecialists` |
+| `/Download`, `/report/reportDownload` | Listed in `web.xml`, but answered 404 because Struts came first | No longer listed, still 404. Without a session the login page comes, no longer a 401. `/servlet/OscarDownload` and `/servlet/BackupDownload` work as before |
 
 ### Operations with an address of their own
 
@@ -133,6 +136,9 @@ refer to the 1,284 of the old version.
 | 60 | A user without the right for a page got the refusal in different forms: a JSON text, an empty page, a second address or, on the pages of the waiting list, the error page | It is the same page everywhere, with status 403 |
 | 61 | In the contacts panel of the chart, a click on a provider of the clinic opened the record of the contact above it, or did nothing. This happened only where the health care team is switched off (`DEMOGRAPHIC_PATIENT_HEALTH_CARE_TEAM=false`) | An administrator gets the record of the provider. Everybody else reads "Cannot Edit" |
 | 62 | A flowsheet whose creator is not known could not be opened in the editor, and one of them could make the whole list fail | Both work, and the name stays empty |
+| Dnew-chart-6 | In the editor for the flowsheets of a clinic, Remove and Edit did nothing for a prevention, and one damaged entry could empty a whole list | Both work, and the list shows the other entries |
+| Dnew-chart-8 | When a new specialist for consultations was refused, for example because the billing number is in use, the form lost the institution and the department | It keeps them |
+| Dnew-chart-20 | A reload of the page after immunization sets were added to the schedule of a patient added them again, and after a new set of the clinic it stored a second one | A reload only shows the schedule or the list again |
 | 63 | When the server could not delete a claim file of the MCEDT mailbox, the file stayed in the list without a word | The page names the files that could not be deleted |
 | 68 | The message after a new measurement type or a new measuring instruction ended with the characters `{0}` | It ends as intended |
 | 69 | A blood pressure that was typed wrongly was answered with the word `error.bloodPressure`, on the older page for measurements and in two reports on chronic diseases | The page says what is wrong |
@@ -289,7 +295,6 @@ Some old names stay, because something outside the code knows them:
 |---|---|
 | `Login2Action` and its test | The tests of `carlos-ctl` open the file by its name |
 | Names in stored records, such as `TicklerList2Action` in the audit log and `InsideLabUpload2Action` in imported laboratory results | Older records have the same text, so a search finds both |
-| The address `/encounter/ConsultationLookup2Action` | It is an address, not a class |
 | Names in the comments of Flyway migrations | A published migration is never edited |
 
 Seven classes that no address reached were removed: `EctDisplayDxAction`, `LookupCodeEdit2Action`, `LookupCodeList2Action`,

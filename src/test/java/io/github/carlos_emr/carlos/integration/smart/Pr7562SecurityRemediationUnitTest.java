@@ -50,6 +50,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
@@ -1445,19 +1446,19 @@ class Pr7562SecurityRemediationUnitTest {
 
         // EConsultController CAISI denial and non-positive demographicNo 400.
         var launchServiceMock = mock(io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService.class);
-        MockHttpServletRequest ecReq = new MockHttpServletRequest("POST", "/carlos/econsult");
+        MockHttpServletRequest ecReq = new MockHttpServletRequest("GET", "/carlos/econsult");
         ecReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-        MockHttpServletResponse ecBadResp = new MockHttpServletResponse();
-        {
-            var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
-                    detailSec, launchServiceMock, cm, onAvail);
-            ecAction.execute(ecReq, ecBadResp, "0", null, null);
-        }
-        assertThat(ecBadResp.getStatus()).isEqualTo(400);
         assertThatThrownBy(() -> {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     detailSec, launchServiceMock, cm, onAvail);
-            ecAction.execute(ecReq, new MockHttpServletResponse(), "1001", null, null);
+            ecReq.setParameter("demographicNo", "0");
+            PageRequests.call(ecAction, "launch", ecReq, new MockHttpServletResponse());
+        }).hasMessageStartingWith("400");
+        assertThatThrownBy(() -> {
+            var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
+                    detailSec, launchServiceMock, cm, onAvail);
+            ecReq.setParameter("demographicNo", "1001");
+            PageRequests.call(ecAction, "launch", ecReq, new MockHttpServletResponse());
         }).isInstanceOf(SecurityException.class);
 
         // SendEReferralMessageController with entered-in-error returns 409 and honors setTransactionManager/setCaseManagementManager.
@@ -1710,13 +1711,14 @@ class Pr7562SecurityRemediationUnitTest {
         for (String badDemo : new String[] { "abc", "0", " ", null }) {
             MockHttpServletRequest ecGetReq = new MockHttpServletRequest("GET", "/carlos/econsult");
             ecGetReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
-            MockHttpServletResponse ecNanResp = new MockHttpServletResponse();
-            {
+            if (badDemo != null) {
+                ecGetReq.setParameter("demographicNo", badDemo);
+            }
+            assertThatThrownBy(() -> {
                 var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                         erefOnlySec, launchServiceMock, onAvail);
-                ecAction.execute(ecGetReq, ecNanResp, badDemo, null, null);
-            }
-            assertThat(ecNanResp.getStatus()).isEqualTo(400);
+                PageRequests.call(ecAction, "launch", ecGetReq, new MockHttpServletResponse());
+            }).hasMessageStartingWith("400");
         }
         when(launchServiceMock.prepareLaunch(any(), eq(staff), any())).thenReturn(
                 io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.authorityPending(
@@ -1728,8 +1730,10 @@ class Pr7562SecurityRemediationUnitTest {
         {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     erefOnlySec, launchServiceMock, cm, onAvail, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-            assertThat(ecAction.execute(ecRootReq, ecRootResp, "1001", null, null)).isEqualTo("chooseOrganisation");
+            ecRootReq.setParameter("demographicNo", "1001");
+            assertThat(PageRequests.call(ecAction, "launch", ecRootReq, ecRootResp)).isEqualTo("launch/econsultResume");
         }
+        assertThat(ecRootReq.getAttribute("econsultResumeStatus")).isEqualTo("AUTHORITY_PENDING");
         assertThat(ecRootResp.getRedirectedUrl()).isNull();
         when(launchServiceMock.prepareLaunch(any(), eq(staff), any())).thenReturn(
                 io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult.stepUpRequired(
@@ -1740,8 +1744,10 @@ class Pr7562SecurityRemediationUnitTest {
         {
             var ecAction = newController(io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController.class,
                     erefOnlySec, launchServiceMock, cm, onAvail, mock(io.github.carlos_emr.carlos.commn.dao.DemographicDao.class));
-            assertThat(ecAction.execute(ecSuReq, new MockHttpServletResponse(), "1001", null, null)).isEqualTo("stepUp");
+            ecSuReq.setParameter("demographicNo", "1001");
+            assertThat(PageRequests.call(ecAction, "launch", ecSuReq, new MockHttpServletResponse())).isEqualTo("launch/econsultResume");
         }
+        assertThat(ecSuReq.getAttribute("econsultStepUpDestination")).isEqualTo("ECONSULT_RESUME");
 
         // Successful launch audit shares the launch transaction. Denials are written separately.
         SmartAuditService launchAudit = mock(SmartAuditService.class);

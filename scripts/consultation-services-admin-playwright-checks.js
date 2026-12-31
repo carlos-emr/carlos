@@ -203,7 +203,7 @@ async function workflow(s) {
     h.assert(await config.locator('#specId').inputValue() === specId, 'The consultant editor did not open the owned consultant');
     h.assert(await config.locator('#phone').inputValue() === '613-555-0150', 'The consultant editor did not load the stored phone');
     await config.locator('#phone').fill('613-555-0152');
-    await clickAndAwaitReload(config, config.locator('form[action$="/encounter/AddSpecialist"] input[name="transType"]'));
+    await clickAndAwaitReload(config, config.locator('form[action$="/encounter/UpdateSpecialist"] input[type="submit"]'));
     await config.locator('.alert-success').waitFor({ state: 'visible' });
     await expectValue(sql, `SELECT phone FROM professionalSpecialists WHERE specId=${specId}`, '+16135550152',
       'The consultant edit did not persist');
@@ -222,7 +222,7 @@ async function workflow(s) {
     const remove = async (view, box, what) => {
       await menu(view);
       await config.locator(box).check();
-      const dialogs = await h.withExpectedDialogs(config, () => clickAndAwaitReload(config, config.locator('button[name="delete"]')));
+      const dialogs = await h.withExpectedDialogs(config, () => clickAndAwaitReload(config, config.locator('button.btn-danger[type="submit"]')));
       h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm', `Deleting the ${what} bypassed its confirmation`);
     };
     await remove('ViewEditSpecialists', `input[name="specialists"][value="${specId}"]`, 'consultant');

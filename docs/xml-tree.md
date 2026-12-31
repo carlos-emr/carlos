@@ -142,8 +142,8 @@ The complete set of cases is in `XmlTreeWriterUnitTest` and the golden files.
 - `setAttribute(name, value)` replaces in place when the name exists and appends
   otherwise.
 - A refused name, namespace or character throws `IllegalArgumentException`; a
-  `null` attribute name or value throws `NullPointerException`. `saveRule` in
-  `FlowsheetController` answers the first with HTTP 400, and that behaviour is kept.
+  `null` attribute name or value throws `NullPointerException`.
+  `FlowsheetRuleController` answers the first with HTTP 400.
 - An element that already has a parent cannot be added elsewhere until it is
   `detach()`ed.
 - A document with no root throws `IllegalStateException("Root element not set")`
@@ -187,7 +187,7 @@ before any caller was ported, and then checked a second way.
    encodings), `XmlTreeParserSecurityUnitTest` (the protections above),
    `XmlElementUnitTest`, `XmlDocumentUnitTest` and `XmlCharactersUnitTest`, plus the
    caller tests that compare against the goldens (`FlowsheetXmlTextUnitTest`,
-   `FlowsheetControllerRuleSaveXmlIntegrationTest`, `ReportTemplateStoredXmlUnitTest`).
+   `FlowsheetRuleControllerUnitTest`, `ReportTemplateStoredXmlUnitTest`).
    `ArchiveDeletedRecordsXmlUnitTest` pins the archived row XML byte for byte.
 
 Output that is allowed to differ from JDOM's is limited to server log lines that

@@ -21,50 +21,30 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import java.io.IOException;
-import java.util.Collections;
-import java.util.List;
-
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
-import io.github.carlos_emr.carlos.consultation.dto.ConsultantOptionDto;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * Read-only JSON endpoint behind the Consultant type-ahead on the Consultations list
- * ({@code encounter/consultation/searchConsultants}).
+ * Suggests consultants while a name is typed into the filter of the list of consultations.
  *
- * <p>Returns {@code [{"label": "Last, First", "value": specId}, ...]}: at most
- * {@value #MAX_RESULTS} specialists that at least one consultation request was sent to, whose
- * name contains every whitespace/comma separated token of {@code keyword}. Keywords shorter than
- * {@value #MIN_KEYWORD_LENGTH} characters (after trimming) or longer than
- * {@value #MAX_KEYWORD_LENGTH} return an empty array without querying.</p>
- *
- * <p>The response is specialist directory data, not PHI, so it is safe to serve over GET; the
- * action changes nothing and is not a mutator for the GET-rejection contract. It writes the body
- * directly and returns {@code NONE} (direct-response rule). The keyword is never logged.</p>
+ * <p>Only specialists that at least one request was sent to are suggested, and only when their name contains every
+ * part of the keyword. The keyword is never logged.</p>
  *
  * @since 2026-09-30
  */
-@PageController
-public class ConsultantSearchController extends PageSupport {
+@Controller
+public class ConsultantSearchController {
 
     static final int MAX_RESULTS = 20;
     static final int MIN_KEYWORD_LENGTH = 2;
     static final int MAX_KEYWORD_LENGTH = 100;
-
-    private static final ObjectMapper JSON_MAPPER = new ObjectMapper();
 
     private final ConsultationRequestDao consultationRequestDao;
 
@@ -72,38 +52,21 @@ public class ConsultantSearchController extends PageSupport {
         this.consultationRequestDao = consultationRequestDao;
     }
 
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
     @GetOrPostMapping("/encounter/consultation/searchConsultants")
     @RequiresPrivilege("_con")
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        String keyword = request.getParameter("keyword");
-        keyword = keyword == null ? "" : keyword.trim();
+    public void search(@RequestParam(defaultValue = "") String keyword, HttpServletResponse response) throws IOException {
+        JsonResponseWriter.write(response, consultants(keyword.trim()));
+    }
 
-        List<ConsultantOptionDto> consultants = Collections.emptyList();
-        if (keyword.length() >= MIN_KEYWORD_LENGTH && keyword.length() <= MAX_KEYWORD_LENGTH) {
-            consultants = consultationRequestDao.searchDistinctConsultants(keyword, MAX_RESULTS);
+    private List<Suggestion> consultants(String keyword) {
+        if (keyword.length() < MIN_KEYWORD_LENGTH || keyword.length() > MAX_KEYWORD_LENGTH) {
+            return List.of();
         }
+        return consultationRequestDao.searchDistinctConsultants(keyword, MAX_RESULTS).stream().limit(MAX_RESULTS)
+                .map(consultant -> new Suggestion(consultant.label(), consultant.id())).toList();
+    }
 
-        ArrayNode array = JSON_MAPPER.createArrayNode();
-        int count = 0;
-        for (ConsultantOptionDto consultant : consultants) {
-            if (count++ >= MAX_RESULTS) {
-                break;
-            }
-            array.addObject()
-                    .put("label", consultant.label())
-                    .put("value", consultant.id());
-        }
-
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        try {
-            response.getWriter().print(array.toString());
-        } catch (IOException e) {
-            MiscUtils.getLogger().warn("Failed to write consultant search response ({})", e.getClass().getSimpleName());
-        }
-        return NONE;
+    /** The names are those that the script of the list reads. */
+    private record Suggestion(String label, Integer value) {
     }
 }

@@ -51,25 +51,13 @@
 %>
 
 <%
-    String setName = null;
-    String co = (String) request.getAttribute("cols");
-    String ro = (String) request.getAttribute("rows");
-    int cols = 0;
-    int rows = 0;
-    try {
-        cols = Integer.parseInt(co);
-        rows = Integer.parseInt(ro);
-        rows++;
-        cols++;
-    } catch (Exception e) {
-        MiscUtils.getLogger().error("there was a boo-boo co=" + co + " ro=" + ro, e);
-    }
-
-    setName = ((String) request.getAttribute("name"));
+    // One column more for the names of the immunizations, and one row more for the headings.
+    int cols = (Integer) request.getAttribute("cols") + 1;
+    int rows = (Integer) request.getAttribute("rows") + 1;
+    String setName = (String) request.getAttribute("name");
 %>
 
 
-<%@page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <html>
 
 
@@ -97,11 +85,6 @@
     <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/css/encounterStyles.css">
     <body topmargin="0" leftmargin="0" vlink="#0000FF"
           onload="window.focus();">
-    <c:if test="${not empty actionErrors}">
-        <div class="action-errors">
-            <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-        </div>
-    </c:if>
     <table border="0" cellpadding="0" cellspacing="0"
            style="border-collapse: collapse" bordercolor="#111111" width="100%"
            id="AutoNumber1" height="100%">

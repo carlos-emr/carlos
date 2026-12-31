@@ -43,7 +43,7 @@ for (const modern of [false, true]) {
         addEventListener(name, callback) { this.listeners.set(name, callback); },
         removeEventListener(name, callback) { if (this.listeners.get(name) === callback) this.listeners.delete(name); },
       }]));
-      const elements = {...images, formslist: {getElementsByTagName: () => items, getAttribute: () => null}};
+      const elements = {...images, formslist: {getElementsByTagName: () => items, dataset: {}}};
       const paths = {transparent: '/carlos/images/clear.gif', expand: '/carlos/encounter/graphics/expand.gif',
         collapse: '/carlos/messenger/img/collapse.gif'};
       const context = {document: {getElementById: id => elements[id]},

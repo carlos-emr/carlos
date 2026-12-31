@@ -72,7 +72,6 @@
             <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
         </div>
     </c:if>
-    <form action="${pageContext.request.contextPath}/encounter/oscarMeasurements/DeleteData2" method="post">
         <table>
             <tr>
                 <td>
@@ -146,14 +145,10 @@
                                        onClick="window.print()"></td>
                             <td><input type="button" name="Button" value="<fmt:message key="global.btnClose"/>"
                                        onClick="window.close()"></td>
-                            <c:if test="${not empty type}">
-                                <input type="hidden" name="type" value="${carlos:forHtmlAttribute(type)}"/>
-                            </c:if>
                         </tr>
                     </table>
                 </td>
             </tr>
         </table>
-    </form>
     </body>
 </html>

@@ -40,12 +40,12 @@ function setup(history = null, saveResult = {success:true}, DateImpl = Date, typ
   const requests = [];
   const jQuery = { each(data, callback) { for (const value of Object.values(data)) callback.call(value); }, ajax(options) {
     requests.push(options);
-    if (options.url.includes('saveMeasurement') && saveResult === 'network-error') {
+    if (options.url.includes('MeasurementDataSave') && saveResult === 'network-error') {
       if (options.error) options.error();
-    } else if (options.url.includes('saveMeasurement') && saveResult?.status === 400) {
+    } else if (options.url.includes('MeasurementDataSave') && saveResult?.status === 400) {
       options.error(saveResult);
     } else {
-      options.success(options.url.includes('saveMeasurement') ? saveResult : (history || {'-1':'No Results Found'}));
+      options.success(options.url.includes('MeasurementDataSave') ? saveResult : (history || {'-1':'No Results Found'}));
     }
   }};
   const context = vm.createContext({ document, jQuery, Date: DateImpl, Event,
@@ -84,7 +84,7 @@ test('Save posts exact measurement values and updates the form after dialog remo
   assert.equal(f.requests.length, 2);
   const saved = f.requests[1];
   assert.equal(saved.type, 'POST');
-  assert.equal(saved.url, '/carlos/encounter/MeasurementData?action=saveMeasurement&demographicNo=17&appointmentNo=42&type=WT');
+  assert.equal(saved.url, '/carlos/encounter/MeasurementDataSave?demographicNo=17&appointmentNo=42&type=WT');
   assert.deepEqual(JSON.parse(JSON.stringify(saved.data)), {value:'3.75', instruction:'in kg', dateObserved:'2026-01-08'});
   assert.equal(f.target.value, '3.75');
   closed(f);
@@ -282,7 +282,7 @@ test('Head circumference saves HEAD in centimetres and imports the value', () =>
   const f = setup(null, {success: true}, Date, 'HEAD');
   f.document.getElementById('currentMeasurementValue').value = '35.5';
   f.click('meas-btn-save');
-  assert.equal(f.requests[1].url, '/carlos/encounter/MeasurementData?action=saveMeasurement&demographicNo=17&appointmentNo=42&type=HEAD');
+  assert.equal(f.requests[1].url, '/carlos/encounter/MeasurementDataSave?demographicNo=17&appointmentNo=42&type=HEAD');
   assert.deepEqual(JSON.parse(JSON.stringify(f.requests[1].data)), {value: '35.5', instruction: 'in cm', dateObserved: '2026-01-08'});
   assert.equal(f.target.value, '35.5');
   assertTrackedImport(f, '35.5');

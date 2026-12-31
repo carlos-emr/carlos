@@ -28,7 +28,6 @@ import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementNote;
 import io.github.carlos_emr.carlos.casemgmt.service.CaseManagementManager;
 import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
-import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
 import io.github.carlos_emr.carlos.commn.dao.GroupNoteDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -36,30 +35,27 @@ import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
 import io.github.carlos_emr.carlos.commn.model.SystemPreferences;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.ui.ExtendedModelMap;
+import org.springframework.ui.Model;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * Every save of a chart note stores a new revision while the group links stay on the revision that was open when
@@ -85,9 +81,8 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     private final LoggedInInfo login = mock(LoggedInInfo.class);
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    private MockedStatic<SpringUtils> beans;
-    private Object oldGroups;
-    private Object oldDemographics;
+    private final Model model = new ExtendedModelMap();
+    private GroupNoteSelectController controller;
     private CaseManagementNote shared;
     private CaseManagementNote signed;
     private CaseManagementNote unrelated;
@@ -129,27 +124,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         form.setCaseNote(signed);
         request.getSession().setAttribute(ChartProgramContext.formKey(request, "1"), form);
 
-        beans = mockStatic(SpringUtils.class);
-        beans.when(() -> SpringUtils.getBean(PlatformTransactionManager.class)).thenReturn(transactions);
-        beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
-        beans.when(() -> SpringUtils.getBean(CaseManagementManager.class)).thenReturn(manager);
-        beans.when(() -> SpringUtils.getBean(DemographicDao.class)).thenReturn(demographics);
-        beans.when(() -> SpringUtils.getBean(SystemPreferencesDao.class)).thenReturn(preferences);
-        beans.when(() -> SpringUtils.getBean(GroupNoteDao.class)).thenReturn(groups);
-        // The save's static collaborators may already hold another test's beans; they are put back afterwards.
-        oldGroups = ReflectionTestUtils.getField(GroupNoteAction.class, "groupNoteDao");
-        oldDemographics = ReflectionTestUtils.getField(GroupNoteAction.class, "demographicDao");
-        ReflectionTestUtils.setField(GroupNoteAction.class, "groupNoteDao", groups);
-        ReflectionTestUtils.setField(GroupNoteAction.class, "demographicDao", demographics);
-    }
-
-    @AfterEach
-    void restoreStatics() {
-        if (beans != null) {
-            ReflectionTestUtils.setField(GroupNoteAction.class, "groupNoteDao", oldGroups);
-            ReflectionTestUtils.setField(GroupNoteAction.class, "demographicDao", oldDemographics);
-            beans.close();
-        }
+        controller = GroupNotePages.controller(transactions, security, manager, demographics, groups, preferences);
     }
 
     @Test
@@ -158,7 +133,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(newController(GroupNoteSelectController.class).execute(request, response)).isEqualTo("success");
+        controller.show(request, login, model);
 
         assertThat(currentMembers()).extracting(GroupNoteMember::id).containsExactlyInAnyOrder("202", "203");
     }
@@ -168,7 +143,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         link(signed, RIGHT);
         request.setMethod("GET");
 
-        assertThat(newController(GroupNoteSelectController.class).execute(request, response)).isEqualTo("success");
+        controller.show(request, login, model);
 
         assertThat(currentMembers()).filteredOn(GroupNoteMember::earlierVersion)
                 .extracting(GroupNoteMember::id).containsExactly("203");
@@ -179,22 +154,19 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
     void shouldReportHowManyChartsHoldTheNote_whenTheSelectionIsSaved() throws Exception {
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
-        GroupNoteSelectController action = newController(GroupNoteSelectController.class);
 
-        assertThat(action.save(request, response)).isEqualTo("none");
+        controller.save(request, response, login);
 
         assertThat(response.getStatus()).isEqualTo(303);
         assertThat(response.getHeader("Location")).contains("/casemgmt/ViewGroupNoteSelectAction?")
                 .endsWith("&groupNoteId=" + signed.getId() + "&groupNoteCharts=1");
-        assertThat(action.getGroupNoteCharts()).isEqualTo(1);
-        assertThat(action.getGroupNoteId()).isEqualTo(signed.getId().toString());
     }
 
     @Test
     void shouldWithdrawEveryRecipient_whenTheGroupIsClearedAfterTheNoteWasSavedAgain() throws Exception {
         request.setMethod("POST");
 
-        assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");
+        controller.save(request, response, login);
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -207,7 +179,7 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");
+        controller.save(request, response, login);
         assertThat(response.getStatus()).isEqualTo(303);
 
         assertThat(activeRecipients(shared)).isEmpty();
@@ -221,16 +193,15 @@ class GroupNoteSelectionEarlierRevisionIntegrationTest extends CaseManagementNot
         request.setMethod("POST");
         request.setParameter("group_client_id", String.valueOf(RIGHT));
 
-        assertThat(newController(GroupNoteSelectController.class).save(request, response)).isEqualTo("none");
+        assertThatThrownBy(() -> controller.save(request, response, login)).isInstanceOf(SecurityException.class);
 
-        assertThat(response.getStatus()).isEqualTo(403);
         assertThat(activeRecipients(shared)).containsExactlyInAnyOrder(RIGHT, WRONG);
         assertThat(activeRecipients(signed)).isEmpty();
     }
 
     @SuppressWarnings("unchecked")
     private List<GroupNoteMember> currentMembers() {
-        return (List<GroupNoteMember>) request.getAttribute("groupNoteCurrentMembers");
+        return (List<GroupNoteMember>) model.getAttribute("groupNoteCurrentMembers");
     }
 
     private CaseManagementNote revisionOf(CaseManagementNote note, String text) {

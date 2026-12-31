@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProgramAccessDAO;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProgramProviderDAO;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.billings.ca.bc.administration.GstReport;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteLinkDAO;
@@ -55,6 +54,7 @@ import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
 import io.github.carlos_emr.carlos.commn.model.EReferAttachmentDataCompositeKey;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentService;
 import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentUtil;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
@@ -90,7 +90,7 @@ import org.springframework.transaction.PlatformTransactionManager;
  * {@link GstReport}, {@link FormValuePK},
  * {@link FormRourke2017Constants}, {@link FormRourke2020Constants},
  * {@link EReferAttachment}, {@link EReferAttachmentData}, {@link EReferAttachmentDataCompositeKey},
- * {@link EReferAttachmentDao}, {@link OceanEReferralAttachmentUtil}, {@code encounter/eRefer},
+ * {@link EReferAttachmentDao}, {@link OceanEReferralAttachmentUtil}, {@code encounter/eReferAttach},
  * {@link NoteManager}, and classpath {@code diabetesQueensFlowsheet.xml}.
  *
  * @since 2026-12-19
@@ -100,7 +100,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 @DisplayName("Batch 8b2 BC GST, Rourke, Ocean eReferral, NoteManager, and flowsheet characterization")
 class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
 
-    private static final String EREFER_ACTION = "encounter/eRefer";
+    private static final String EREFER_ACTION = "encounter/eReferAttach";
     private static final String DIABETES_QUEENS_FLOWSHEET =
             "/oscar/encounter/oscarMeasurements/flowsheets/diabetesQueensFlowsheet.xml";
 
@@ -211,13 +211,13 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
             ctx.registerBean(EReferAttachmentDataDao.class, () -> eReferAttachmentDataDao);
             ctx.registerBean(AttachmentOwnershipService.class, () -> ownershipService);
             ctx.registerBean(PlatformTransactionManager.class, () -> mock(PlatformTransactionManager.class));
-            ctx.register(route.controllerType());
+            ctx.register(OceanEReferralAttachmentService.class, route.controllerType());
             ctx.refresh();
 
             // 1. Non-POST rejected with 405 + Allow: POST before privilege checks
             MockHttpServletRequest getReq = new MockHttpServletRequest("GET", "/" + EREFER_ACTION);
             MockHttpServletResponse getResp = new MockHttpServletResponse();
-            assertThat(PageRequests.answer(ctx.getBean(route.controllerType()), route.handler(), securityInfoManager, getReq, getResp)).isEqualTo(PageSupport.NONE);
+            assertThat(PageRequests.answer(ctx.getBean(route.controllerType()), route.handler(), securityInfoManager, getReq, getResp)).isNull();
             assertThat(getResp.getStatus()).isEqualTo(405);
             assertThat(getResp.getHeader("Allow")).isEqualTo("POST");
             verifyNoInteractions(securityInfoManager);

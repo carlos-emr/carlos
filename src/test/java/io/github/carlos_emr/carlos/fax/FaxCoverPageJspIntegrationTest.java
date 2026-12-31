@@ -104,7 +104,8 @@ class FaxCoverPageJspIntegrationTest {
     @CsvSource({
             "EFORM,        /fax/faxAction, /fax/faxAction",
             "DOCUMENT,     /fax/faxAction, /fax/faxAction",
-            "CONSULTATION, /encounter/oscarConsultationRequest/ConsultationFormFax, /encounter/oscarConsultationRequest/ConsultationFormFax"})
+            "CONSULTATION, /encounter/oscarConsultationRequest/ConsultationFormFaxQueue, "
+                    + "/encounter/oscarConsultationRequest/ConsultationFormFaxCancel"})
     void shouldSendAndCancel_atTheAddressesOfTheKind(String type, String send, String cancel) throws Exception {
         var form = server.render(PAGE, request -> prepareFax(request, type)).assertOk().document().getElementById("coverPageForm");
 

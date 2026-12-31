@@ -85,7 +85,7 @@
             });
 
             function saveItem() {
-                jQuery.post('<%=request.getContextPath()%>/admin/Flowsheet?method=saveFlowsheetItemWarning',
+                jQuery.post('<%=request.getContextPath()%>/admin/FlowsheetItemWarningSave',
                     jQuery('#theForm').serialize(),
                     function (data) {
                         <c:set var="__enc_1"><carlos:encode value='<%= flowsheetId %>' context="uriComponent"/></c:set>

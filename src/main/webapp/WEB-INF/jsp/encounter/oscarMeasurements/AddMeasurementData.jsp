@@ -33,8 +33,8 @@
 
     Purpose:
       Renders one input row per requested measurement type for a patient, opened from the
-      encounter flowsheets. Posts to encounter/Measurements2 to save, or to
-      encounter/oscarMeasurements/DeleteData2 when an existing reading (id) is being deleted.
+      encounter flowsheets. Posts to encounter/Measurements to save, or to
+      encounter/oscarMeasurements/DeleteData when an existing reading (id) is being deleted.
 
     Features:
       - Master observation date/time that applies to every row on the page.
@@ -424,11 +424,11 @@
                     </div>
                 </c:if>
                 <% String val = "";
-                    String saveAction = "encounter/Measurements2";
+                    String saveAction = "encounter/Measurements";
                     String comment = "";
                     Measurement saved = null;
                     if (id != null) {
-                        saveAction = "encounter/oscarMeasurements/DeleteData2";
+                        saveAction = "encounter/oscarMeasurements/DeleteData";
                         if (measurements != null && measurements.length == 1) {
                             saved = EctMeasurementsDataBeanHandler.getSavedReading(
                                     id, Integer.parseInt(demographic_no), measurements[0]);
@@ -478,7 +478,8 @@
                 <!-- END of Master Calendar Input -->
 
                 <% if (showForm) { %>
-                <form action="${pageContext.request.contextPath}/<%=saveAction%>" id="measurementForm" method="post">
+                <%-- Enter in a text field submits the form too; a new reading is saved by the script in every case. --%>
+                <form action="${pageContext.request.contextPath}/<%=saveAction%>" id="measurementForm" method="post"<% if (id == null) { %> onsubmit="return doSubmit()"<% } %>>
                     <% if (id == null) { %>
                     <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='<%= FormSubmissionGuard.issue(session, FormSubmissionGuard.Scope.ENCOUNTER_MEASUREMENTS, String.valueOf(Integer.parseInt(demographic_no))) %>' context="htmlAttribute"/>">
                     <% } %>
@@ -569,14 +570,14 @@
                                         //
                                         // Being disabled, it is deliberately NOT submitted, and nothing depends on it:
                                         //  - viewing a saved reading (id set): every visible data control is disabled
-                                        //    and only Delete posts, with the form's hidden inputs (to DeleteData2,
+                                        //    and only Delete posts, with the form's hidden inputs (to DeleteData,
                                         //    which reads deleteCheckbox, not the value);
                                         //  - a value bounced back after validation errors: a legacy value can only
                                         //    arrive by bypassing this dropdown, and the server already rejected it
                                         //    against the current rule, so re-submitting it would fail again.
                                         // Re-saving it would also duplicate an old reading as new data, so no hidden
                                         // inputValue-* carries it. An empty inputValue-* is skipped by
-                                        // EctMeasurementsController, so nothing is saved unless a current option is chosen.
+                                        // MeasurementEntryController, so nothing is saved unless a current option is chosen.
                                         if (legacyValue) { %>
                                     <option value="<carlos:encode value='<%= val %>' context="htmlAttribute"/>" selected disabled><carlos:encode value='<%= val %>' context="html"/>
                                     </option>
@@ -642,8 +643,8 @@
         <%-- A saved reading opens read-only: Delete is its only action. Disable only the visible data
              controls. Never touch a hidden input: a disabled control is left out of the submission,
              and the hidden inputs carry what Delete needs -- CSRFGuard's CSRF-TOKEN (without it
-             DeleteData2 answers 403, issue #4715), deleteCheckbox (the reading) and demographicNo
-             (which makes EctDeleteDataController check the reading belongs to this chart's patient).
+             DeleteData answers 403, issue #4715), deleteCheckbox (the reading) and demographicNo
+             (which makes MeasurementHistoryController check the reading belongs to this chart's patient).
              CSRFGuard's observer adds CSRF-TOKEN as soon as a script after the form has run, so it
              may or may not exist yet when this block runs; sparing every hidden input does not
              depend on that order. Fieldsets are skipped as well: disabling one disables every

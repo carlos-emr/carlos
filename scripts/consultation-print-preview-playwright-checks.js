@@ -74,8 +74,9 @@ const { clickOpensPopupOrNavigates } = require('./lib/playwright-ui');
 const { CONSULTATION_ROWS, createOwnedPatient, newOwnedMarker, removeOwnedPatient } = require('./lib/owned-patient');
 const { openMasterRecord } = require('./master-record-tabs-playwright-checks');
 
-/** The action every consultation button posts to. */
-const CONSULT_POST = /\/encounter\/RequestConsultation(\?|$)/;
+/** The addresses the Submit button of a new request and the Print button post to. */
+const CREATE = /\/encounter\/RequestConsultationCreate(\?|$)/;
+const PRINT_PREVIEW = /\/encounter\/RequestConsultationPrintPreview(\?|$)/;
 /** A service has to be picked before the form will submit at all. */
 const SERVICE_SEARCH = 'Cardio';
 
@@ -262,7 +263,7 @@ async function main() {
     // nothing to do with what this check is testing.
     await Promise.all([
       newPage.waitForResponse(
-        (response) => CONSULT_POST.test(response.url()) && response.request().method() === 'POST',
+        (response) => CREATE.test(response.url()) && response.request().method() === 'POST',
         { timeout: 60000 },
       ),
       newPage.locator('input[name="submitSaveOnly"]').click({ timeout }),
@@ -293,7 +294,7 @@ async function main() {
     // an async 'response' listener, is what keeps this race-free: a listener that still has to run
     // response.json() can lose to the assertion below, a race the old fixed wait papered over.
     const previewArrived = editPage.waitForResponse(
-      (response) => CONSULT_POST.test(response.url()) && response.request().method() === 'POST'
+      (response) => PRINT_PREVIEW.test(response.url()) && response.request().method() === 'POST'
         && (response.headers()['content-type'] || '').includes('json'),
       { timeout: 60000 },
     );
@@ -333,4 +334,4 @@ if (require.main === module) {
   runCheck({ name: 'consultation-print-preview', run: main, cleanup });
 }
 
-module.exports = { CONSULT_POST, cleanup, fixture, main, pdfText };
+module.exports = { cleanup, fixture, main, pdfText };

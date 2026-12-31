@@ -26,10 +26,6 @@ public final class MeasurementChart {
     private static final String ITEM_LABELS = "itemLabels";
     private static final String FONT_SIZE = "fontSize";
     private static final String FORMAT = "format";
-    /** The start of JFreeChart's default series paint sequence; the renderer holds the full sequence. */
-    static final String[] PAINT_SEQUENCE = {"#ff5555", "#5555ff", "#55ff55", "#ffff55", "#ff55ff", "#55ffff"};
-    static final String FIRST_SERIES_PAINT = PAINT_SEQUENCE[0];
-    static final String GREEN = "#00ff00";
 
     private final String title;
     private final String xLabel;
@@ -51,7 +47,6 @@ public final class MeasurementChart {
         style.put(RANGE_MARGINS, List.of(0.05, 0.05));
         style.put(RANGE_INCLUDES_ZERO, false);
         style.put("domainIncludesZero", false);
-        style.put("rangeAxisPaint", null);
         style.put(ITEM_LABELS, null);
     }
 
@@ -59,30 +54,6 @@ public final class MeasurementChart {
     static MeasurementChart lines(String title, String xLabel, String yLabel, SeriesCollection series) {
         MeasurementChart chart = new MeasurementChart(title, xLabel, yLabel);
         chart.addSeries(series, "y", null, true, false);
-        return chart;
-    }
-
-    /**
-     * {@code ChartFactory.createHighLowChart} as the reference range chart used it: the range
-     * dataset first, in the first series paint, zero on the value axis with a 20% top margin, 90%
-     * date margins and a white plot. The series itself went through the high-low renderer, which
-     * drew it as a plain line without shapes or labels.
-     */
-    static MeasurementChart highLow(String title, String xLabel, String yLabel, SeriesCollection series,
-                                    String rangesLabel, List<ReferenceRange> ranges) {
-        MeasurementChart chart = new MeasurementChart(title, xLabel, yLabel);
-        chart.style.put(PLOT_BACKGROUND, "#ffffff");
-        chart.style.put(DOMAIN_MARGINS, List.of(0.9, 0.9));
-        chart.style.put(RANGE_MARGINS, List.of(0.05, 0.2));
-        chart.style.put(RANGE_INCLUDES_ZERO, true);
-        chart.datasets.add(rangeDataset(rangesLabel, FIRST_SERIES_PAINT, ranges, true));
-        // One renderer drew both datasets, so series i of the measurement reused its paint i, and
-        // its legend item carried the high-low renderer's square.
-        int index = 0;
-        for (Series value : series.series) {
-            chart.addSeries(value, "y", PAINT_SEQUENCE[Math.min(index++, PAINT_SEQUENCE.length - 1)], true, false);
-            chart.datasets.getLast().put("highLow", true);
-        }
         return chart;
     }
 
@@ -116,18 +87,7 @@ public final class MeasurementChart {
      * plot's paint sequence colours them after the series, and their bounds widen the axis.
      */
     MeasurementChart withReferenceRanges(String label, List<ReferenceRange> ranges) {
-        if (!ranges.isEmpty()) datasets.add(rangeDataset(label, null, ranges, true));
-        return this;
-    }
-
-    /**
-     * Reference ranges in green, mapped to a second index of the same axis object: the former
-     * chart painted that axis green as a side effect, and did not widen it to the range bounds.
-     */
-    MeasurementChart withGreenReferenceRanges(String label, List<ReferenceRange> ranges) {
-        if (ranges.isEmpty()) return this;
-        datasets.add(rangeDataset(label, GREEN, ranges, false));
-        style.put("rangeAxisPaint", GREEN);
+        if (!ranges.isEmpty()) datasets.add(rangeDataset(label, ranges));
         return this;
     }
 
@@ -158,28 +118,16 @@ public final class MeasurementChart {
     /**
      * Item labels above the points of the first series: {@code format} is JFreeChart's
      * {@code "{1} \n {2}"} (date yyyy.MM.dd and value) or {@code "{2}"}, {@code decimals} its
-     * DecimalFormat pattern, in a font of {@code fontSize} pixels.
+     * DecimalFormat pattern, in a font of {@code fontSize} pixels. An empty map means no labels.
      */
-    MeasurementChart withItemLabels(String format, String decimals, int fontSize) {
-        Map<String, Object> labels = new LinkedHashMap<>();
-        labels.put(FORMAT, format); labels.put("decimals", decimals); labels.put(FONT_SIZE, fontSize);
-        style.put(ITEM_LABELS, labels);
-        return this;
-    }
-
     MeasurementChart withItemLabels(Map<String, Object> labels) {
         style.put(ITEM_LABELS, labels == null || labels.isEmpty() ? null : new LinkedHashMap<>(labels));
         return this;
     }
 
-    /** The actual-lab chart's label rule by tens of points: date and value, value, value in 8pt, none. */
-    static Map<String, Object> labItemLabels(int count) {
-        return labItemLabels(count, 10);
-    }
-
     /**
-     * The actual-lab label rule in bands of {@code perBand} points: the lab-only chart counted in tens
-     * and the lab-plus-medication chart in sixes.
+     * The labels of the lab charts in bands of {@code perBand} points: date and value, value, value in 8pt, none.
+     * The lab-only chart counts in tens and the lab-plus-medication chart in sixes.
      */
     static Map<String, Object> labItemLabels(int count, int perBand) {
         Map<String, Object> labels = new LinkedHashMap<>();
@@ -210,13 +158,12 @@ public final class MeasurementChart {
         datasets.add(dataset);
     }
 
-    private static Map<String, Object> rangeDataset(String label, String paint, List<ReferenceRange> ranges, boolean widensAxis) {
+    private static Map<String, Object> rangeDataset(String label, List<ReferenceRange> ranges) {
         Map<String, Object> dataset = new LinkedHashMap<>();
         dataset.put("label", label);
         dataset.put("kind", "range");
         dataset.put("yAxisID", "y");
-        dataset.put("paint", paint);
-        dataset.put("widensAxis", widensAxis);
+        dataset.put("widensAxis", true);
         dataset.put("data", ranges.stream().map(range -> Map.<String, Object>of("x", range.date().toEpochMilli(), "low", range.low(), "high", range.high())).toList());
         return dataset;
     }

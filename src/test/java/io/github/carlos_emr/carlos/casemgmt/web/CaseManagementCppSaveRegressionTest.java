@@ -219,7 +219,7 @@ class CaseManagementCppSaveRegressionTest {
 
         assertThat(js)
                 .contains("function escapeNoteText(text)")
-                .contains("note = escapeNoteText(note).replace(/\\n/g, \"<br>\");")
+                .contains("note = escapeNoteText(note).replaceAll(\"\\n\", \"<br>\");")
                 .doesNotContain("note = note.replace(/\\n/g, \"<br>\");");
     }
 

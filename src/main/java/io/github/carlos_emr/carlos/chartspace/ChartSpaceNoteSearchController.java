@@ -21,22 +21,24 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
-import io.github.carlos_emr.carlos.casemgmt.web.CaseManagementViewController;
+import io.github.carlos_emr.carlos.casemgmt.web.ActiveRoleNames;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.util.Optional;
 
 /**
  * {@code POST encounter/chartspace/noteSearch}: the patient's encounter notes that contain the
@@ -46,23 +48,21 @@ import java.util.Optional;
  * access logs; CSRFGuard checks its token. It makes the legacy note list's checks: ChartSpace's
  * patient checks ({@link ChartSpaceRequestValidator}: {@code _eChart}, {@code _demographic}, record
  * access, and the program domain whatever {@code program_domain.show_echart} says) and
- * {@code _casemgmt.notes r}, as {@code CaseManagementViewController.viewNotesOpt} does, and filters the notes by the same live active roles and provider number. The
+ * {@code _casemgmt.notes r}, as {@code ChartNotesPageController} does, and filters the notes by the same live active roles and provider number. The
  * words are never logged or echoed. {@code fresh=1} (sent by the page when a
  * new search starts) reloads the notes rather than using the ones kept from the last search.</p>
  *
  * @since 2026-12-04
  */
-@PageController
-public class ChartSpaceNoteSearchController extends PageSupport {
+@Controller
+public class ChartSpaceNoteSearchController {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
-
-    private final transient ChartSpaceRequestValidator validator;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ChartSpaceNoteSearchLoader loader;
+    private final ChartSpaceRequestValidator validator;
+    private final SecurityInfoManager securityInfoManager;
+    private final ChartSpaceNoteSearchLoader loader;
 
     public ChartSpaceNoteSearchController(ChartSpaceRequestValidator validator, SecurityInfoManager securityInfoManager,
-                                       ChartSpaceNoteSearchLoader loader) {
+            ChartSpaceNoteSearchLoader loader) {
         this.validator = validator;
         this.securityInfoManager = securityInfoManager;
         this.loader = loader;
@@ -75,51 +75,33 @@ public class ChartSpaceNoteSearchController extends PageSupport {
 
     @PostMapping("/encounter/chartspace/noteSearch")
     @RequiresSignIn("checks _eChart, _demographic and _casemgmt.notes for the patient")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        Optional<ChartSpaceRequestValidator.Validated> validated = validator.validatePostedRead(request, response);
-        if (validated.isEmpty()) {
-            return NONE;
-        }
+    public void search(@RequestParam(required = false) String demographicNo, @RequestParam(required = false) String q,
+            @RequestParam(required = false) String fresh, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        ChartSpaceRequestValidator.Validated validated = validator.validate(user, demographicNo);
         // The notes are refused outside the program domain even where program_domain.show_echart
         // lets the chart open, as the legacy note list refuses them.
-        validator.requireNotesInProgramDomain(validated.get());
-        String patient = String.valueOf(validated.get().demographicNo());
-        PatientRecordAccess.require(securityInfoManager, validated.get().loggedInInfo(), patient,
-                "_casemgmt.notes", "r");
+        validator.requireNotesInProgramDomain(validated);
+        int patient = validated.demographicNo();
+        PatientRecordAccess.require(securityInfoManager, user, String.valueOf(patient), "_casemgmt.notes", "r");
 
         // As the legacy note list: a session without sign-in roles has expired, and the notes are
         // filtered by the login's live active roles and provider number, not the names the session
         // stored at sign-in (#6958).
         HttpSession session = request.getSession(false);
-        String user = validated.get().loggedInInfo().getLoggedInProviderNo();
-        if (session == null || session.getAttribute("userrole") == null || user == null || user.isBlank()) {
-            response.sendError(HttpServletResponse.SC_UNAUTHORIZED);
-            return NONE;
+        String provider = user.getLoggedInProviderNo();
+        if (session == null || session.getAttribute("userrole") == null || StringUtils.isBlank(provider)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED);
         }
-        String role = CaseManagementViewController.resolveLiveRoleCsv(securityInfoManager, validated.get().loggedInInfo());
-
-        Optional<String> query = ChartSpaceNoteSearchLoader.normalize(request.getParameter("q"));
-        if (query.isEmpty()) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
-        }
+        String role = ActiveRoleNames.of(securityInfoManager, user);
+        String words = ChartSpaceNoteSearchLoader.normalize(q)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
 
         // The chart's program, read as the block endpoint reads it; never issued or widened here.
-        String programId = chartProgram(request, validated.get().loggedInInfo());
-        if ("1".equals(request.getParameter("fresh"))) {
-            loader.forget(validated.get().demographicNo());
+        String program = chartProgram(request, user);
+        if ("1".equals(fresh)) {
+            loader.forget(patient);
         }
-        ChartSpaceNoteSearchLoader.Result result = loader.search(validated.get().loggedInInfo(),
-                validated.get().demographicNo(), role, user, programId, query.get());
-        return write(response, result);
-    }
-
-    private String write(HttpServletResponse response, ChartSpaceNoteSearchLoader.Result result) throws IOException {
-        // Serialize before touching the response so a failure still yields a clean error, not half a body.
-        byte[] body = JSON.writeValueAsBytes(result);
-        response.setContentType("application/json;charset=UTF-8");
-        response.setHeader("Cache-Control", "no-store");
-        response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json body serialized by Jackson
-        return NONE;
+        JsonResponseWriter.write(response, loader.search(user, patient, role, provider, program, words));
     }
 }

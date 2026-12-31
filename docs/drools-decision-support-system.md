@@ -834,9 +834,9 @@ and inspect the resulting diff. Review changes to rule generation and compilatio
 entry points against `DrlGeneratorManifestUnitTest`.
 
 Opening Clinical Reports uses GET with no report selected. Running a report requires
-`_report` read access and POST. The `/admin/Flowsheet` editor action requires
-`_admin` or `_admin.flowsheet` read access. Writes require POST and write access
-to either object. The separate management and upload actions also accept
+`_report` read access and POST. The flowsheet editor requires `_admin` or
+`_admin.flowsheet` read access. Its changes require POST and write access to
+either object. The separate management and upload actions also accept
 `_admin.misc` at their corresponding access levels. Invalid rules are refused
 before saving a customization or importing an uploaded flowsheet.
 

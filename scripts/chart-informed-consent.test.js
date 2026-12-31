@@ -6,11 +6,11 @@ const path = require('node:path');
 const test = require('node:test');
 const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../src/main/webapp/js/newCaseManagementView.js'), 'utf8');
-const start = source.indexOf('    function doInformedConsent(');
+const start = source.indexOf('    function doStudentParticipationCheck(');
 const end = source.indexOf('    window.addEventListener("message"', start);
 assert.ok(start > 0 && end > start, 'The deployed consent handler must be exercised');
 
-function chart({checked = true, attribute, confirm = true} = {}) {
+function chart({checked = true, attribute, confirm = true, box = '#informedConsentCheck', handler = 'doInformedConsent'} = {}) {
   const state = {checked, attribute, confirmations: 0, posts: [], removed: false, disabled: false, alerts: []};
   const checkbox = {
     is(selector) { assert.equal(selector, ':checked'); return state.checked; },
@@ -27,7 +27,7 @@ function chart({checked = true, attribute, confirm = true} = {}) {
     },
   };
   function jQuery(selector) {
-    if (selector === '#informedConsentCheck') return checkbox;
+    if (selector === box) return checkbox;
     assert.equal(selector, '#informedConsentDiv');
     return {remove() { state.removed = true; }};
   }
@@ -44,7 +44,7 @@ function chart({checked = true, attribute, confirm = true} = {}) {
   }}};
   vm.createContext(context);
   vm.runInContext(source.slice(start, end), context);
-  return {state, record: () => context.doInformedConsent('123')};
+  return {state, record: () => context[handler]('123')};
 }
 
 test('a checked box without a checked attribute confirms and posts the originating patient once', () => {
@@ -126,4 +126,33 @@ test('a pending consent write stays unchecked and cannot submit a second attempt
   assert.equal(c.state.disabled, true);
   c.state.checked = true; c.record();
   assert.equal(c.state.posts.length, 1);
+});
+
+// Clinics with STUDENT_PARTICIPATION_CONSENT have another box with another question for the same record.
+const students = {box: '#studentParticipationConsentCheck', handler: 'doStudentParticipationCheck'};
+
+test('cancelling the question about students takes the tick away', () => {
+  const c = chart({...students, confirm: false}); c.record();
+  assert.equal(c.state.confirmations, 1);
+  assert.equal(c.state.checked, false);
+  assert.equal(c.state.posts.length, 0);
+});
+
+test('a lost response to the consent about students blocks another save until the chart is reopened', () => {
+  const c = chart(students); c.record();
+  assert.deepEqual(JSON.parse(JSON.stringify(c.state.posts[0].data)), {
+    method: 'saveNewValue', demographicNo: '123', key: 'informedConsent', value: 'yes',
+  });
+  c.state.posts[0].failure?.({status: 0});
+  c.state.checked = true; c.record();
+  assert.equal(c.state.posts.length, 1);
+  assert.equal(c.state.disabled, true);
+  assert.match(c.state.alerts[0], /could not be confirmed.*reopen the chart/i);
+});
+
+test('a confirmed consent about students removes the banner', () => {
+  const c = chart(students); c.record();
+  c.state.posts[0].callback({value: '7'}, 'success');
+  assert.equal(c.state.removed, true);
+  assert.equal(c.state.alerts.length, 0);
 });

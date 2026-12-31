@@ -22,7 +22,6 @@
  */
 package io.github.carlos_emr.carlos.app;
 
-import io.github.carlos_emr.carlos.flowsheet.FlowsheetOperations;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -30,7 +29,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -996,7 +994,7 @@ class HttpMethodGuardFilterUnitTest {
         }
 
         @Test
-        @DisplayName("should block GET to DelService (EctConDeleteServicesController)")
+        @DisplayName("should block GET to DelService (consultation services)")
         void shouldBlock_forGetToDelService() throws Exception {
             when(request.getMethod()).thenReturn("GET");
             when(request.getRequestURI()).thenReturn("/carlos/encounter/DelService");
@@ -1245,8 +1243,8 @@ class HttpMethodGuardFilterUnitTest {
     /**
      * Customize Measurements (issue #3335). The Setup* routes only load lists into the
      * session and render a form, so GET must reach them. AddMeasurementMap and
-     * RemoveMeasurementMap render their page on a GET without write parameters and reject a
-     * non-POST write themselves; the other write routes stay POST-only here.
+     * RemoveMeasurementMap show their page on GET and write on POST; the other write routes
+     * stay POST-only here.
      */
     @Nested
     @DisplayName("Customize Measurements routes")
@@ -1362,26 +1360,6 @@ class HttpMethodGuardFilterUnitTest {
         @Test
         void shouldAllowGet_whenOpeningTheClinicalReportForm() throws Exception {
             assertThat(doFilter("GET", "/RunClinicalReport").getStatus()).isEqualTo(200);
-            verify(chain).doFilter(any(), any());
-        }
-
-        static java.util.stream.Stream<String> flowsheetWrites() {
-            return FlowsheetOperations.MUTATING_METHODS.stream().sorted();
-        }
-
-        @ParameterizedTest
-        @MethodSource("flowsheetWrites")
-        void shouldRequirePost_forFlowsheetAdminWrites(String method) throws Exception {
-            var response = doFilter("GET", "/admin/Flowsheet", "method", method);
-            assertThat(response.getStatus()).isEqualTo(405);
-            assertThat(response.getHeader("Allow")).isEqualTo("POST");
-            verify(chain, never()).doFilter(any(), any());
-        }
-
-        @ParameterizedTest
-        @ValueSource(strings = {"list", "getTemplateDetails", "getWarnings"})
-        void shouldAllowGet_forFlowsheetAdminReads(String method) throws Exception {
-            assertThat(doFilter("GET", "/admin/Flowsheet", "method", method).getStatus()).isEqualTo(200);
             verify(chain).doFilter(any(), any());
         }
 
@@ -1628,8 +1606,7 @@ class HttpMethodGuardFilterUnitTest {
                 "/eform/restoreEForm",
                 "/eform/unRemoveEForm",
                 "/admin/MergeRecords",
-                "/lab/CA/ALL/UnlinkDemographic",
-                "/ClientImage"
+                "/lab/CA/ALL/UnlinkDemographic"
         })
         @DisplayName("should block newly enrolled unconditional mutator routes on GET and HEAD")
         void shouldBlockNewlyEnrolledMutatorRoutes_onGetAndHead(String route) throws Exception {
@@ -1644,9 +1621,6 @@ class HttpMethodGuardFilterUnitTest {
         @ParameterizedTest
         @ValueSource(strings = {
                 "/admin/UpdateDemographicProvider?update=UpdateMrp",
-                "/encounter/EditSpecialists?delete=Delete",
-                "/encounter/EditInstitutions?delete=Delete",
-                "/encounter/EditDepartments?delete=Delete",
                 "/lookupListManagerAction?method=order",
                 "/lookupListManagerAction?method=add",
                 "/lookupListManagerAction?method=remove",
@@ -1666,10 +1640,7 @@ class HttpMethodGuardFilterUnitTest {
 
         @ParameterizedTest
         @ValueSource(strings = {
-                "/admin/UpdateDemographicProvider",
-                "/encounter/EditSpecialists",
-                "/encounter/EditInstitutions",
-                "/encounter/EditDepartments"
+                "/admin/UpdateDemographicProvider"
         })
         @DisplayName("should pass through bare GET on conditional editor routes without Allow header")
         void shouldPassThrough_onBareGetForConditionalEditors(String route) throws Exception {

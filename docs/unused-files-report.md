@@ -328,7 +328,7 @@ casemgmt/header.jsp                         # No references (not an include targ
 casemgmt/newCaseManagement.jsp              # Only self-referencing form action
 casemgmt/newCaseManagementEnable.jsp        # Only self-referencing form action
 casemgmt/newNavigationFloatCols.jsp         # Live layout uses newNavigation.jsp instead
-casemgmt/ongoing_concerns.jsp              # Not in CaseManagementViewFormBean.tabs array
+casemgmt/ongoing_concerns.jsp              # Not in ChartViewForm.TABS
 casemgmt/rightColumnFloatCols.jsp           # Live layout uses rightColumn.jsp instead
 casemgmt/siteLayout.jsp                     # No references
 casemgmt/tripsearch.jsp                     # Tabs use "Search" -> search.jsp, not tripsearch.jsp

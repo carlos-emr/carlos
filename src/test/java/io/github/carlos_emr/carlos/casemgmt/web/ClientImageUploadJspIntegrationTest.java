@@ -4,7 +4,6 @@
  */
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -24,7 +23,6 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -77,7 +75,7 @@ class ClientImageUploadJspIntegrationTest {
     }
 
     private static JspRenderServer.Request form() {
-        return server.open("/ClientImage").parameter("method", "saveImage").parameter("demographicNo", PATIENT);
+        return server.open("/ClientImageSave").parameter("demographicNo", PATIENT);
     }
 
     private static JspRenderServer.RenderedPage send(JspRenderServer.Request form) throws Exception {
@@ -122,11 +120,7 @@ class ClientImageUploadJspIntegrationTest {
 
     private static void assertStored(JspRenderServer.RenderedPage answer) {
         Document page = answer.assertOk().document();
-        ArgumentCaptor<ClientImage> photo = ArgumentCaptor.forClass(ClientImage.class);
-        verify(IMAGES).saveClientImage(photo.capture());
-        assertThat(photo.getValue().getDemographic_no()).isEqualTo(Integer.parseInt(PATIENT));
-        assertThat(photo.getValue().getImage_type()).isEqualTo("jpeg");
-        assertThat(photo.getValue().getImage_data()).isEqualTo("FAKE photo".getBytes(StandardCharsets.UTF_8));
+        verify(IMAGES).saveClientImage(PATIENT, "FAKE photo".getBytes(StandardCharsets.UTF_8), "jpeg");
         assertThat(page.select(".alert-danger")).isEmpty();
         assertThat(page.select("script").html()).containsSubsequence("opener.location.reload();", "self.close();");
     }

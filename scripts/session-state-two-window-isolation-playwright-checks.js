@@ -77,8 +77,7 @@
  * Cleanup removes every owned row by key and asserts it gone.
  *
  * Not driven here: the BC bill and invoice receipt (BC installs only; billing-bc-two-window-isolation
- * drives them), the PMM "attach note to client" popup (pmm-attach-note-two-window-isolation drives
- * it) and the prescription pages (rx-drug-pick-patient-isolation, rx-stash-patient-isolation and the
+ * drives them) and the prescription pages (rx-drug-pick-patient-isolation, rx-stash-patient-isolation and the
  * other Rx checks with DrugRef; rx-preview-visit-site-isolation, the multisite print window, without).
  */
 const { authenticatedProbe } = require('./lib/authenticated-probe');

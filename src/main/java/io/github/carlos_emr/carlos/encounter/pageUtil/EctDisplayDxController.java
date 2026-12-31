@@ -31,14 +31,13 @@
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean;
 import io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler;
@@ -56,8 +55,9 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Vector;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.stereotype.Controller;
 
-@PageController
+@Controller
 public class EctDisplayDxController extends EctDisplayController {
     private static final String CMD = "Dx";
 
@@ -124,7 +124,7 @@ public class EctDisplayDxController extends EctDisplayController {
                     }
                     item.setDate(date);
                 } catch (ParseException ex) {
-                    MiscUtils.getLogger().debug("EctDisplayDxAction: Error creating date " + ex.getMessage());
+                    MiscUtils.getLogger().debug("An entry of the disease registry has no date that can be read: {}", LogSafe.exceptionTrace(ex));
                     serviceDateStr = startDate;
                     //date = new Date(System.currentTimeMillis());
                     date = null;
@@ -149,10 +149,8 @@ public class EctDisplayDxController extends EctDisplayController {
 
     @GetOrPostMapping("/encounter/displayDisease")
     @RequiresSignIn("checks _eChart for the patient; a box that needs a right the user lacks stays empty")
-    @Outcome(view = "/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp")
-    @Outcome(name = "error", view = "/WEB-INF/jsp/encounter/LeftNavBarError.jsp", onFailure = true)
     public String displayDisease(HttpServletRequest request, HttpServletResponse response, PageMessages messages)
             throws IOException, ServletException {
-        return execute(request, response, messages);
+        return show(request, response, messages);
     }
 }

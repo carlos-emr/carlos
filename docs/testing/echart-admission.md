@@ -93,7 +93,7 @@ or upstream HTTP request. First and next pages bypass the queue entirely.
 Each cell uses 21 separate doctor logins and one synthetic chart with 300 or
 2,890 signed notes, each a day apart. The first page is 20 notes. Load All
 requests the remainder from offset 20 with a limit of 1,000,000. This exercises
-the integrated `CaseManagementView` / `viewNotesOpt` read and JSP, including
+the integrated `CaseManagementViewNotesPage` read and JSP, including
 the batching in #7711. These are short, unlinked notes. The driver verifies
 the batch count, offset and exact sequence of saved IDs against the database.
 It times retrieval through reading and checking the response, excluding

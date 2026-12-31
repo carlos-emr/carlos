@@ -47,7 +47,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
             "(?:empty css|not empty css|not empty groupName|not empty actionErrors|not empty measurementType\\.lastData"
                     + "|fn:split\\(measurementType\\.measuringInstrc\\.substring\\(12\\), ','\\)"
                     + "|measurementType\\.measuringInstrc\\.startsWith\\('Choose radio'\\)"
-                    + "|measurementTypes\\.measurementTypeVector|sessionScope\\[attributeName]\\.measuringInstructionList)");
+                    + "|measurementTypes\\.measurementTypeVector)");
     private static final Pattern SAFE_RENDERED_EXPRESSION = Pattern.compile(
             "(?:ctr\\.index|instructionStatus\\.index|optionStatus\\.index"
                     + "|fn:length\\(measurementTypes\\.measurementTypeVector\\))");
@@ -131,8 +131,6 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
         assertThat(jsp)
                 .doesNotContain("<oscar:nameage")
                 .doesNotContain("request.getServerName()")
-                .doesNotContain("elements[\"value(parentChanged)\"]")
-                .contains("elements[\"parentChanged\"].value = \"true\";")
                 .contains("<fmt:param value=\"${patientNameAge}\"/>")
                 .contains("${carlos:forHtmlAttribute(carlos:forUriComponent(demo))}")
                 .contains("${carlos:forJavaScriptAttribute(carlos:forUriComponent(measurementType.type))}")
@@ -142,9 +140,9 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
     }
 
     @Test
-    @DisplayName("should exempt the request-scoped instruction collection only as a forEach items binding")
+    @DisplayName("should exempt the instruction collection only as a forEach items binding")
     void shouldRecognizeInstructionCollection_onlyWithinForEachItems() {
-        String expression = "requestScope[attributeName].measuringInstructionList";
+        String expression = "measurementTypes.measuringInstrcHdVector[ctr.index].measuringInstructionList";
         String binding = "${" + expression + "}";
         String loop = "<c:forEach var=\"mInstrc\" items=\"" + binding + "\">";
 
@@ -157,7 +155,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
             assertThat(isNonRenderingExpression(sink, sink.indexOf(binding), expression))
                     .as("rendered or non-collection use: %s", sink).isFalse();
         }
-        String otherExpression = "requestScope[attributeName].unencodedValue";
+        String otherExpression = "measurementTypes.measuringInstrcHdVector[ctr.index].unencodedValue";
         String otherLoop = "<c:forEach items=\"${" + otherExpression + "}\">";
         assertThat(isNonRenderingExpression(otherLoop, otherLoop.indexOf("${"), otherExpression)).isFalse();
     }
@@ -219,9 +217,9 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
                 .contains("opener.opener.postMessage(data, window.location.origin)")
                 .doesNotContain("postMessage(data, \"*\")");
         assertThat(receiver)
-                .contains("page.indexOf(\"/encounter/oscarMeasurements/SetupMeasurements\")")
-                .contains("page.indexOf(\"/encounter/oscarMeasurements/ViewTemplateFlowSheet\")")
-                .contains("page.indexOf(\"/encounter/oscarMeasurements/ViewAddMeasurementData\")")
+                .contains("page.includes(\"/encounter/oscarMeasurements/SetupMeasurements\")")
+                .contains("page.includes(\"/encounter/oscarMeasurements/ViewTemplateFlowSheet\")")
+                .contains("page.includes(\"/encounter/oscarMeasurements/ViewAddMeasurementData\")")
                 .contains("if (!isExpectedMeasurementSource(parentWindow))")
                 .contains("if (event.origin !== window.location.origin)")
                 .contains("if (!isExpectedMeasurementSource(event.source))")
@@ -286,7 +284,7 @@ class MeasurementsJspEncodingRegressionTest extends io.github.carlos_emr.carlos.
         int tagStart = jsp.lastIndexOf('<', expressionStart);
         int tagEnd = jsp.indexOf('>', tagStart);
         if (tagStart >= 0 && tagEnd >= expressionStart
-                && expression.equals("requestScope[attributeName].measuringInstructionList")) {
+                && expression.equals("measurementTypes.measuringInstrcHdVector[ctr.index].measuringInstructionList")) {
             String tagPrefix = jsp.substring(tagStart, expressionStart);
             // JSTL consumes this collection as data; its rendered child values still require encoders.
             if (tagPrefix.startsWith("<c:forEach ")

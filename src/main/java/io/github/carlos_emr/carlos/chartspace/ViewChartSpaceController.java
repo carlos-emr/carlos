@@ -21,36 +21,34 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
 import io.github.carlos_emr.carlos.casemgmt.common.ChartProgramContext;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.carlosrx.RxPageResolver;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Optional;
+import java.io.IOException;
 
 /**
- * Gate action for the read-only ChartSpace page ({@code encounter/chartspace}).
+ * The read-only ChartSpace page ({@code encounter/chartspace}) and the values that its layout editor adds to the
+ * header of the page.
  *
- * <p>Protects the page with the {@code _eChart} read privilege checked against
- * the requested patient, after validating the {@code demographicNo} parameter.
- * Check order is the contract: HTTP method, logged-in session, parameter
- * validity (400), privilege, then request attribute and view result.</p>
- *
- * <p>After the checks pass it loads the patient through {@code DemographicManager} (a missing
- * patient is a 404) and exposes the full name and localized age for the page title and heading.</p>
- *
- * <p>GET/HEAD only: the page is a pure view and must never mutate state, so
- * every other method is rejected with 405 before any other work.</p>
+ * <p>{@link ChartSpaceRequestValidator} checks the patient first: 400 for a request without a usable
+ * {@code demographicNo}, {@code _eChart r} and {@code _demographic r} for the patient, the record and the program
+ * domain. Only then is the patient loaded; one that does not exist is a 404.</p>
  *
  * <p>Deliberately does not touch {@code EctSessionBean} or any other
  * per-session "current chart" state: ChartSpace reads the id from the request
@@ -59,83 +57,65 @@ import java.util.Optional;
  *
  * @since 2026-10-08
  */
-@PageController
-public class ViewChartSpaceController extends PageSupport {
+@Controller
+public class ViewChartSpaceController {
 
-    private static final com.fasterxml.jackson.databind.ObjectMapper HEADER_JSON = new com.fasterxml.jackson.databind.ObjectMapper();
-
-    private final transient ChartSpaceRequestValidator validator;
-    private final transient DemographicManager demographicManager;
-    private final transient ChartSpaceLayoutService layoutService;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ChartSpaceViewModelAssembler pages;
+    private final ChartSpaceRequestValidator validator;
+    private final DemographicManager demographicManager;
+    private final ChartSpaceLayoutService layoutService;
+    private final ChartSpaceViewModelAssembler pages;
 
     public ViewChartSpaceController(ChartSpaceRequestValidator validator, DemographicManager demographicManager,
-                                 ChartSpaceLayoutService layouts, SecurityInfoManager security,
-                                 ChartSpaceViewModelAssembler pages) {
+            ChartSpaceLayoutService layoutService, ChartSpaceViewModelAssembler pages) {
         this.validator = validator;
         this.demographicManager = demographicManager;
-        this.layoutService = layouts;
-        this.securityInfoManager = security;
+        this.layoutService = layoutService;
         this.pages = pages;
     }
 
-    @GetMapping("/encounter/chartspace")
-    @RequiresSignIn("which right it needs depends on the request: _pref")
-    @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        Optional<ChartSpaceRequestValidator.Validated> validated = validator.validate(request, response);
-        if (validated.isEmpty()) {
-            return NONE;
-        }
-
-        // Only after the validator has passed: the lookup re-checks _demographic r per patient. With
-        // its extensions, MRP and next appointment, for the header's details (as the legacy header).
-        Demographic patient = demographicManager.getDemographicWithExt(validated.get().loggedInInfo(),
-                validated.get().demographicNo());
-        if (patient == null) {
-            // Direct response: own the error and end Struts processing. No identifiers in the message.
-            response.sendError(HttpServletResponse.SC_NOT_FOUND);
-            return NONE;
-        }
-
-        // This window's chart program, chosen and checked as the legacy chart chooses its own
-        // (Index2.jsp): a program queue's programId, else the provider's default, which must be one of
-        // their programs; or the window's signed chartContext, carried back from the legacy chart.
-        // Every box and the note search send it, and the notes frame and the legacy link carry it, so
-        // they read under this window's program, not whichever chart window chose a program last.
-        String chartContext;
-        try {
-            chartContext = issueChartContext(request, validated.get().loggedInInfo());
-        } catch (SecurityException unavailableProgram) {
-            response.sendError(HttpServletResponse.SC_FORBIDDEN, "Unavailable chart program selection");
-            return NONE;
-        }
-        LoggedInInfo loggedIn = validated.get().loggedInInfo();
-        String provider = loggedIn.getLoggedInProviderNo();
-        String requested = request.getParameter("headerItems");
-        if (requested != null) {
-            if (!securityInfoManager.hasPrivilege(loggedIn, "_pref", "w", null)) {
-                response.sendError(HttpServletResponse.SC_FORBIDDEN);
-                return NONE;
-            }
-            var values = pages.headerItems(request, provider, patient, requested);
-            response.setHeader("Cache-Control", "no-store");
-            response.setContentType("application/json;charset=UTF-8");
-            HEADER_JSON.writeValue(response.getOutputStream(), values);
-            return NONE;
-        }
-        var resolved = layoutService.resolve(provider);
+    @GetMapping(path = "/encounter/chartspace", params = "!headerItems")
+    @RequiresSignIn("checks _eChart and _demographic for the patient")
+    public String show(@RequestParam(required = false) String demographicNo, LoggedInInfo user,
+            HttpServletRequest request, Model model) throws IOException {
+        ChartSpaceRequestValidator.Validated validated = validator.validate(user, demographicNo);
+        Demographic patient = patient(validated);
+        String chartContext = issueChartContext(request, user);
+        ChartSpaceLayoutService.Resolved resolved = layoutService.resolve(user.getLoggedInProviderNo());
         var keys = ChartSpaceIssuedWidgets.issue(request.getSession(), resolved.layout());
-        request.setAttribute("csCarlosRx", RxPageResolver.enabled(loggedIn));
-        request.setAttribute(ChartSpaceViewModel.ATTRIBUTE,
-                pages.chart(request, validated.get(), patient, chartContext, resolved, keys));
-        return SUCCESS;
+        model.addAttribute("csCarlosRx", RxPageResolver.enabled(user));
+        model.addAttribute(ChartSpaceViewModel.ATTRIBUTE,
+                pages.chart(request, validated, patient, chartContext, resolved, keys));
+        return "chartspace/chartSpace";
+    }
+
+    /** The values of the patient's details that a provider adds to the header while editing their layout, as JSON. */
+    @GetMapping("/encounter/chartspaceHeaderItems")
+    @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
+    public void headerItems(@RequestParam(required = false) String demographicNo, @RequestParam String headerItems,
+            LoggedInInfo user, HttpServletRequest request, HttpServletResponse response) throws IOException {
+        Demographic patient = patient(validator.validate(user, demographicNo));
+        // Refuses a request that carries the context of another login, patient or program, as the page does.
+        issueChartContext(request, user);
+        JsonResponseWriter.write(response,
+                pages.headerItems(request, user.getLoggedInProviderNo(), patient, headerItems));
+    }
+
+    /** The patient with the extensions, the MRP and the next appointment, which the header of the page shows. */
+    private Demographic patient(ChartSpaceRequestValidator.Validated validated) {
+        Demographic patient = demographicManager.getDemographicWithExt(validated.loggedInInfo(), validated.demographicNo());
+        if (patient == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+        return patient;
     }
 
     /**
      * Issues (or, for a request that carries one, checks) this chart window's signed program context,
-     * as the legacy chart does before it opens (Index2.jsp).
+     * as the legacy chart does before it opens (Index2.jsp): a program queue's programId, else the
+     * provider's default, which must be one of their programs; or the window's own context, carried
+     * back from the legacy chart. Every box and the note search send it, and the notes frame and the
+     * legacy link carry it, so they read under this window's program, not whichever chart window
+     * chose a program last.
      *
      * @param request  the ChartSpace page request, its patient already validated
      * @param loggedIn the provider opening the chart

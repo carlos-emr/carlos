@@ -276,7 +276,6 @@ class GroupNoteVersionsJspIntegrationTest {
     /** The controller supplies the selected slice and marks a subsequent page with moreNotes. */
     private static Document renderNextBatch(int offset, List<NoteDisplay> selected) throws Exception {
         var response = server.request(NOTES)
-                .parameter("method", "viewNotesOpt")
                 .parameter("demographicNo", PATIENT)
                 .parameter("providerNo", PROVIDER)
                 .parameter("offset", String.valueOf(offset))

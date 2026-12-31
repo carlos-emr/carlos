@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.casemgmt.web;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -31,9 +32,10 @@ import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -47,11 +49,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.PMmodule.service.ProgramManager;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.casemgmt.dao.IssueDAO;
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
 import io.github.carlos_emr.carlos.casemgmt.model.Issue;
@@ -66,9 +68,9 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
- * The chart view action's program-domain refusals for its note lists, its Search tab's program
- * options, the issue list's write access and the group-notes switch: paths of
- * {@link CaseManagementViewController} that the patient-isolation tests do not take.
+ * The refusals of the chart and its notes for a patient outside the provider's programs, the program options of the
+ * Search tab, the write access of the issue list and the clinic's switch for group notes: what the tests of the
+ * patient isolation leave out.
  *
  * @since 2026-12-17
  */
@@ -106,7 +108,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         when(security.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), nullable(String.class)))
                 .thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), anyInt())).thenReturn(true);
-        action = spy(newController(CaseManagementViewController.class, manager, images, security));
+        action = newController(CaseManagementViewController.class, manager, images, security);
     }
 
     @Test
@@ -115,11 +117,14 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         request.setParameter("demographicNo", "101");
         when(manager.isClientInProgramDomain("4249", "101")).thenReturn(false);
 
-        assertThat(action.viewNotes(request, response)).isEqualTo("domain-error");
-        assertThat(action.viewNotesOpt(request, response)).isEqualTo("domain-error");
+        ChartNotesPageController notesPage = newController(ChartNotesPageController.class, manager, security);
+        assertThat(PageRequests.call(notesPage, "notesPage", request, response)).isEqualTo("casemgmt/domain-error");
+        assertThat(PageRequests.call(action, "view", request, response)).isEqualTo("casemgmt/domain-error");
+        assertThat(PageRequests.call(action, "previewClientHistory", request, response)).isEqualTo("casemgmt/domain-error");
+        assertThatThrownBy(() -> PageRequests.call(action, "search", request, response)).isInstanceOf(SecurityException.class);
 
-        verify(manager, org.mockito.Mockito.times(2)).isClientInProgramDomain("4249", "101");
-        verify(manager, never()).getNotesWithLimit(anyString(), anyInt(), anyInt());
+        verify(manager, times(4)).isClientInProgramDomain("4249", "101");
+        verifyNoMoreInteractions(manager);
         assertThat(request.getAttribute("notesToDisplay")).isNull();
         verifyNoInteractions(images);
     }
@@ -131,7 +136,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         Program program = new Program();
         when(programs.getProgramDomain("4249")).thenReturn(List.of(program));
 
-        assertThat(viewWithPrograms(true)).isEqualTo("page.casemgmt.view");
+        assertThat(viewWithPrograms(true)).isEqualTo("casemgmt/encounterLayout");
 
         assertThat(request.getAttribute("program_domain")).isEqualTo(List.of(program));
         assertThat(request.getAttribute("roles")).isEqualTo(List.of());
@@ -143,7 +148,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
     void shouldOfferNoPrograms_onSearchTabWhenProgramsDisabled() throws Exception {
         ProgramManager programs = searchTab();
 
-        assertThat(viewWithPrograms(false)).isEqualTo("page.casemgmt.view");
+        assertThat(viewWithPrograms(false)).isEqualTo("casemgmt/encounterLayout");
 
         assertThat(request.getAttribute("program_domain")).isEqualTo(List.of());
         verifyNoInteractions(programs);
@@ -169,7 +174,7 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         when(properties.isProgramsEnabled()).thenReturn(enabled);
         try (var config = mockStatic(CarlosProperties.class)) {
             config.when(CarlosProperties::getInstance).thenReturn(properties);
-            return action.view(request, response);
+            return PageRequests.call(action, "view", request, response);
         }
     }
 
@@ -233,8 +238,6 @@ class CaseManagementViewControllerChartPathsUnitTest extends CarlosUnitTestBase 
         SystemPreferencesDao settings = createAndRegisterMock(SystemPreferencesDao.class);
         when(settings.isReadBooleanPreference(SystemPreferences.CLINIC_SETTINGS_KEYS.enable_group_notes)).thenReturn(turnedOn);
 
-        Boolean enabled = ReflectionTestUtils.invokeMethod(action, "isGroupNotesEnabled");
-
-        assertThat(enabled).isEqualTo(turnedOn);
+        assertThat(newController(GroupNoteLoader.class).isEnabled()).isEqualTo(turnedOn);
     }
 }

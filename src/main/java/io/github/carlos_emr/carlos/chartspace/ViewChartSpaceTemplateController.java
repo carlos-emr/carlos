@@ -21,27 +21,25 @@
  */
 package io.github.carlos_emr.carlos.chartspace;
 
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import java.util.Optional;
-
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.io.IOException;
 
 /**
- * Gate action for the ChartSpace template editor ({@code encounter/chartspace/template}, #4349): the
+ * The ChartSpace template editor ({@code encounter/chartspace/template}, #4349): the
  * ChartSpace page drawn for a made-up patient ({@link ChartSpaceSamplePatient}), where a provider
  * edits their layout without opening anyone's health record.
  *
- * <p>Check order is the contract: HTTP method (GET or HEAD, else 405), a logged-in session (else
- * {@link SecurityException}), {@code _pref w} (editing one's own layout; else
- * {@link SecurityException}), then the parameters (400). The page reads no patient: it takes no
+ * <p>It needs {@code _pref w}, the right to edit one's own layout. The page reads no patient: it takes no
  * patient id, and its boxes are filled in the browser with invented rows
  * ({@code chartspace-samples.js}). Its layout is the provider's own, which the layout endpoint saves
  * with its own checks.</p>
@@ -52,39 +50,39 @@ import org.springframework.web.bind.annotation.GetMapping;
  *
  * @since 2026-12-09
  */
-@PageController
-public class ViewChartSpaceTemplateController extends PageSupport {
+@Controller
+public class ViewChartSpaceTemplateController {
 
     /** Where the editor was opened from. */
     static final String FROM_PREFERENCES = "preferences";
     static final String FROM_ECHART = "echart";
 
-    private final transient ChartSpaceLayoutService layoutService;
-    private final transient ChartSpaceViewModelAssembler pages;
+    private final ChartSpaceLayoutService layoutService;
+    private final ChartSpaceViewModelAssembler pages;
 
     public ViewChartSpaceTemplateController(ChartSpaceLayoutService layoutService,
-                                        ChartSpaceViewModelAssembler pages) {
+            ChartSpaceViewModelAssembler pages) {
         this.layoutService = layoutService;
         this.pages = pages;
     }
 
     @GetMapping("/encounter/chartspace/template")
     @RequiresPrivilege(value = "_pref", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/chartspace/chartSpace.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedIn = LoggedInInfo.getLoggedInInfoFromSession(request);
-        String sampleParam = request.getParameter("sample");
-        Optional<ChartSpaceSamplePatient.Sample> sample = sampleParam == null
-                ? Optional.of(ChartSpaceSamplePatient.Sample.SOME) : ChartSpaceSamplePatient.Sample.fromId(sampleParam);
-        String from = request.getParameter("from") == null ? FROM_PREFERENCES : request.getParameter("from");
-        if (sample.isEmpty() || !(FROM_PREFERENCES.equals(from) || FROM_ECHART.equals(from))) {
-            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-            return NONE;
+    public String show(@RequestParam(required = false) String sample,
+            @RequestParam(required = false) String from, LoggedInInfo user, HttpServletRequest request, Model model)
+            throws IOException {
+        ChartSpaceSamplePatient.Sample patient = sample == null ? ChartSpaceSamplePatient.Sample.SOME
+                : ChartSpaceSamplePatient.Sample.fromId(sample).orElseThrow(ViewChartSpaceTemplateController::unknown);
+        String origin = from == null ? FROM_PREFERENCES : from;
+        if (!FROM_PREFERENCES.equals(origin) && !FROM_ECHART.equals(origin)) {
+            throw unknown();
         }
+        model.addAttribute(ChartSpaceViewModel.ATTRIBUTE, pages.template(request, user,
+                layoutService.resolve(user.getLoggedInProviderNo()), patient, origin));
+        return "chartspace/chartSpace";
+    }
 
-        var resolved = layoutService.resolve(loggedIn.getLoggedInProviderNo());
-        request.setAttribute(ChartSpaceViewModel.ATTRIBUTE,
-                pages.template(request, loggedIn, resolved, sample.get(), from));
-        return SUCCESS;
+    private static ResponseStatusException unknown() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST);
     }
 }

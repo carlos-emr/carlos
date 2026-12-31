@@ -30,8 +30,6 @@
 --%>
 
 <%@ page import="org.w3c.dom.*, io.github.carlos_emr.carlos.util.*" %>
-<%@ page import="io.github.carlos_emr.carlos.encounter.immunization.config.data.EctImmImmunizationSetData" %>
-<%@ page import="io.github.carlos_emr.carlos.util.UtilXML" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
@@ -129,12 +127,7 @@
 
     <form name="schedule">
         <%
-            String setId = (String) request.getAttribute("setId");
-            EctImmImmunizationSetData setData = new EctImmImmunizationSetData();
-            String xmlString = setData.getSetXMLDoc(setId);
-
-            Document xmlDoc = UtilXML.parseXML(xmlString);
-            Element set = xmlDoc.getDocumentElement();
+            Element set = ((Document) request.getAttribute("immunizationSet")).getDocumentElement();
             String setNamed = set.getAttribute("name");
 
             int i = 0;
@@ -160,7 +153,7 @@
                         Element column = (Element) columns.item(j);
 
                 %>
-                <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="html"/>&nbsp;</td>
+                <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="htmlWithBreakMarkers"/>&nbsp;</td>
                 <%
 
                         colCount = j + 2;

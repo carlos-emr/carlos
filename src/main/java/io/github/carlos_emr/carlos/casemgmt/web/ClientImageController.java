@@ -27,55 +27,47 @@
 
 package io.github.carlos_emr.carlos.casemgmt.web;
 
-
-import org.apache.logging.log4j.Logger;
-import org.springframework.dao.DataAccessException;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.upload.ContentType;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import org.springframework.web.bind.annotation.PostMapping;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
 import io.github.carlos_emr.carlos.casemgmt.model.ClientImage;
 import io.github.carlos_emr.carlos.casemgmt.service.ClientImageManager;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.persistence.PersistenceException;
-import java.io.File;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.logging.log4j.Logger;
+import org.springframework.dao.DataAccessException;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+
 import java.io.IOException;
-import java.nio.file.Files;
 import java.util.List;
 import java.util.Set;
 
 /**
  * Saves and clears a patient's photo for the Client Image Manager popup ({@code uploadimage.jsp}).
  *
- * <p>The patient is the {@code demographicNo} the popup's forms post, and the login's write access to
- * that patient is checked before anything else touches it. The session's {@code clientId} is never
- * read: it held whichever popup was opened last, so with two patients' popups open Clear Photo in the
- * first cleared the second patient's photo (issue #4546).</p>
+ * <p>The patient is the one {@code demographicNo} that the forms of the popup post, never a value of the session: with
+ * the popups of two patients open, a photo has to go to the patient whose popup sends it (issue #4546).</p>
  */
-@PageController
-public class ClientImageController extends PageSupport implements UploadReceiver {
-    private static final String PHOTO_ERROR = "photoError";
+@Controller
+@RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
+public class ClientImageController {
+    private static final Logger LOG = MiscUtils.getLogger();
+    private static final String PAGE = "casemgmt/uploadimage";
+    private static final String NO_PATIENT = "No client selected.";
     private static final String WRONG_IMAGE_TYPE = "Only GIF and JPG image types are allowed for the client photo.";
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/gif");
-
-    private File clientImage;
-    private String clientImageFileName;
-
-    private static Logger log = MiscUtils.getLogger();
 
     private final ClientImageManager clientImageManager;
     private final SecurityInfoManager securityInfoManager;
@@ -85,209 +77,80 @@ public class ClientImageController extends PageSupport implements UploadReceiver
         this.securityInfoManager = securityInfoManager;
     }
 
-    // Execute on struts action call — routes to saveImage or deleteImage based on method parameter
-    @PostMapping("/ClientImage")
-    @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "photoError", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
-    @Outcome(name = "input", view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
-    @Outcome(view = "/WEB-INF/jsp/casemgmt/uploadimage.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        String method = request.getParameter("method");
-        if ("deleteImage".equals(method)) {
-            return doDeleteImage(request, response);
+    @PostMapping("/ClientImageSave")
+    public String save(@RequestParam(required = false) List<String> demographicNo,
+            @RequestParam(required = false) MultipartFile clientImage, LoggedInInfo user, PageMessages messages,
+            HttpServletResponse response, Model model) {
+        String patient = patient(demographicNo, user);
+        if (patient == null) {
+            return refuse(NO_PATIENT, HttpServletResponse.SC_BAD_REQUEST, messages, response);
         }
-        return doSaveImage(request, response);
-    }
-
-    public String saveImage(HttpServletRequest request, HttpServletResponse response) {
-        validateWritePrivilege(request);
-        if (!isPostRequest(request, response)) return NONE;
-        return doSaveImage(request, response);
-    }
-
-    private String doSaveImage(HttpServletRequest request, HttpServletResponse response) {
-        Integer demographicNo = postedDemographicNo(request);
-
-        log.info("client image upload requested");
-
-        if (demographicNo == null) {
-            return imageError(response, "No client selected.", HttpServletResponse.SC_BAD_REQUEST);
+        if (clientImage == null) {
+            return refuse("Please select an image to upload.", HttpServletResponse.SC_BAD_REQUEST, messages, response);
         }
-        validatePatientWriteAccess(request, demographicNo);
-
-        if (clientImage == null || clientImageFileName == null || clientImageFileName.isBlank()) {
-            return imageError(response, "Please select an image to upload.", HttpServletResponse.SC_BAD_REQUEST);
+        String type = imageType(clientImage);
+        if (type == null) {
+            return refuse(WRONG_IMAGE_TYPE, HttpServletResponse.SC_BAD_REQUEST, messages, response);
         }
-
-        // Get file extension from original filename
-        String type = null;
-        if (clientImageFileName.contains(".")) {
-            type = ClientImage.getRenderableImageType(clientImageFileName.substring(clientImageFileName.lastIndexOf('.') + 1));
-        }
-
-        log.info("extension = " + type);
-
-        if (!"jpeg".equals(type) && !"gif".equals(type)) {
-            return imageError(response, WRONG_IMAGE_TYPE, HttpServletResponse.SC_BAD_REQUEST);
-        }
-
-        File validatedImage;
         try {
-            if (!PathValidationUtils.isInAllowedTempDirectory(clientImage)) {
-                return uploadPathError(response);
-            }
-            validatedImage = PathValidationUtils.validateUpload(clientImage);
-        } catch (SecurityException e) {
-            return uploadPathError(response);
+            clientImageManager.saveClientImage(patient, clientImage.getBytes(), type);
+        } catch (IOException | DataAccessException | PersistenceException failure) {
+            LOG.error("Error saving image: {}", LogSafe.exceptionTrace(failure));
+            return refuse("Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR, messages, response);
         }
+        model.addAttribute("success", true);
+        return PAGE;
+    }
 
+    @PostMapping("/ClientImageDelete")
+    public String delete(@RequestParam(required = false) List<String> demographicNo, LoggedInInfo user,
+            PageMessages messages, HttpServletResponse response, Model model) {
+        String patient = patient(demographicNo, user);
+        if (patient == null) {
+            return refuse(NO_PATIENT, HttpServletResponse.SC_BAD_REQUEST, messages, response);
+        }
         try {
-            byte[] imageData = Files.readAllBytes(validatedImage.toPath());
-
-            ClientImage clientImageObj = new ClientImage();
-            clientImageObj.setDemographic_no(demographicNo);
-            clientImageObj.setImage_data(imageData);
-            clientImageObj.setImage_type(type);
-
-            clientImageManager.saveClientImage(clientImageObj);
-
-        } catch (IOException | DataAccessException | PersistenceException e) {
-            log.error("Error saving image", e);
-            return imageError(response, "Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            clientImageManager.deleteClientImage(Integer.valueOf(patient));
+        } catch (DataAccessException | PersistenceException failure) {
+            LOG.error("Error deleting image: {}", LogSafe.exceptionTrace(failure));
+            return refuse("Error deleting image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR, messages, response);
         }
-
-        request.setAttribute("success", true);
-        return SUCCESS;
+        // A failure of the audit is not caught: the photo is gone, so the page must not say that it could not be deleted.
+        // The name of the operation is the one that older entries of the audit log have.
+        LogAction.addLogSynchronous(user, "ClientImage2Action.deleteImage", "clientId=" + patient);
+        model.addAttribute("success", true);
+        return PAGE;
     }
 
-    public String deleteImage(HttpServletRequest request, HttpServletResponse response) {
-        validateWritePrivilege(request);
-        if (!isPostRequest(request, response)) return NONE;
-        return doDeleteImage(request, response);
+    /** A file that is empty, too large or did not arrive whole. The page stays with its patient. */
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, PageMessages messages, HttpServletResponse response) {
+        messages.addErrors(refused);
+        response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+        return PAGE;
     }
 
-    private String doDeleteImage(HttpServletRequest request, HttpServletResponse response) {
-        Integer demographicNo = postedDemographicNo(request);
-
-        log.info("client image delete requested");
-
-        if (demographicNo == null) {
-            log.warn("client image delete requested without a valid patient number");
-            return imageError(response, "No client selected.", HttpServletResponse.SC_BAD_REQUEST);
-        }
-        validatePatientWriteAccess(request, demographicNo);
-
-        try {
-            clientImageManager.deleteClientImage(demographicNo);
-        } catch (DataAccessException | PersistenceException e) {
-            log.error("Error deleting image", e);
-            return imageError(response, "Error deleting image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-        }
-
-        // An unexpected audit failure belongs on the standard incident page, rather than
-        // reporting that storage failed after the photo has already been deleted.
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        LogAction.addLogSynchronous(loggedInInfo, "ClientImage2Action.deleteImage", "clientId=" + demographicNo);
-
-        request.setAttribute("success", true);
-        return SUCCESS;
-    }
-
-    /** Renders the photo manager's error message with the appropriate HTTP failure status. */
-    private String imageError(HttpServletResponse response, String message, int status) {
-        addActionError(message);
+    private static String refuse(String message, int status, PageMessages messages, HttpServletResponse response) {
+        messages.addErrorText(message);
         response.setStatus(status);
-        return PHOTO_ERROR;
+        return PAGE;
     }
 
-    /** CARLOS itself puts an upload where it is, so one outside the configured temp roots is a server failure. */
-    private String uploadPathError(HttpServletResponse response) {
-        log.error("framework client image upload failed temp-file validation; check upload temp configuration");
-        return imageError(response, "Error saving image.", HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    /** The one patient that the form names, whose record the user may change, or null if it names none or several. */
+    private String patient(List<String> sent, LoggedInInfo user) {
+        String patient = sent == null || sent.size() != 1 ? null
+                : PatientRecordAccess.canonicalizePositiveDemographicNo(sent.getFirst());
+        if (patient != null) {
+            PatientRecordAccess.require(securityInfoManager, user, patient, "_demographic", SecurityInfoManager.WRITE);
+        }
+        return patient;
     }
 
-    /** Refuses photo mutations from safe-method requests, including direct action entry points. */
-    private boolean isPostRequest(HttpServletRequest request, HttpServletResponse response) {
-        if ("POST".equals(request.getMethod())) return true;
-        response.setHeader("Allow", "POST");
-        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        return false;
-    }
-
-    /**
-     * Validates that the current session has demographic write access before
-     * allowing client photo changes.
-     *
-     * @throws SecurityException if the user session is invalid or lacks
-     *                           {@code _demographic} write privileges
-     */
-    private void validateWritePrivilege(HttpServletRequest request) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (loggedInInfo == null) {
-            throw new SecurityException("User session is not valid");
-        }
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", null)) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-    }
-
-    /**
-     * Reads the patient the Client Image Manager was opened for, which both of its forms post as
-     * {@code demographicNo}. A missing, repeated or non-numeric value names no patient: the action
-     * must not guess one, and the session's {@code clientId} is deliberately not a fallback.
-     *
-     * @return the posted demographic number, or {@code null} when the request does not name exactly
-     *         one positive integer patient number
-     */
-    private Integer postedDemographicNo(HttpServletRequest request) {
-        String[] values = request.getParameterValues("demographicNo");
-        if (values == null || values.length != 1 || values[0] == null || !values[0].matches("[1-9]\\d{0,9}")) {
-            return null;
-        }
-        try {
-            return Integer.valueOf(values[0]);
-        } catch (NumberFormatException _) {
-            // Ten digits above Integer.MAX_VALUE.
-            return null;
-        }
-    }
-
-    /**
-     * Checks the login may change this patient's record: {@code _demographic} write evaluated for the
-     * patient (a patient-specific override takes priority over the role's general right) and the
-     * patient-record access check that honours patient locks. Runs before the photo is read or written.
-     *
-     * @param demographicNo the posted patient number
-     * @throws SecurityException if either check refuses
-     */
-    private void validatePatientWriteAccess(HttpServletRequest request, Integer demographicNo) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "w", String.valueOf(demographicNo))) {
-            throw new SecurityException("missing required sec object (_demographic)");
-        }
-        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
-            throw new SecurityException("Unauthorized access to patient record");
-        }
-    }
-
-    /**
-     * Receives uploaded files from the Struts 7 multipart upload lifecycle and
-     * stores the first uploaded file reference for later validation and processing.
-     *
-     * @param uploadedFiles List<UploadedFile> the uploaded files supplied by Struts
-     */
-    // FindSecBugs PATH_TRAVERSAL_IN: path derived from trusted configuration/constant/DB value, not user-controllable input
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path derived from trusted configuration/constant/DB value, not user-controllable input")
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles != null && !uploadedFiles.isEmpty()) {
-            if (!uploadedFiles.stream().allMatch(file -> ContentType.isOneOf(file.getContentType(), IMAGE_TYPES))) {
-                addActionError(WRONG_IMAGE_TYPE);
-                return;
-            }
-            UploadedFile uploaded = uploadedFiles.get(0);
-            this.clientImage = new File(uploaded.getAbsolutePath());
-            this.clientImageFileName = uploaded.getOriginalName();
-        }
+    /** The kind of picture, by the content type and the name that the browser sent, or null for another file. */
+    private static String imageType(MultipartFile file) {
+        String name = file.getOriginalFilename();
+        int dot = name == null ? -1 : name.lastIndexOf('.');
+        return dot < 0 || !ContentType.isOneOf(file.getContentType(), IMAGE_TYPES) ? null
+                : ClientImage.getRenderableImageType(name.substring(dot + 1));
     }
 }

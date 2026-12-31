@@ -207,7 +207,6 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
             assertThat(ok).isTrue();
             verify(oscarLogDao).findReadContentIds("999998", "hrm", Set.of("55"));
             assertThat(action.getCmd()).isEqualTo("HRM");
-            assertThat(dao.getMap()).isNotNull();
             assertThat(dao.numItems()).isEqualTo(1);
             NavBarDisplayDAO.Item item = dao.getItem(0);
             assertThat(item.getTitle()).isNotBlank().doesNotContain("<script>");

@@ -32,8 +32,8 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 const { insertId } = h;
 
-/** The action every consultation button posts to. */
-const CONSULT_POST = /\/encounter\/RequestConsultation(\?|$)/;
+/** The address the Print button posts to. */
+const PRINT_PREVIEW = /\/encounter\/RequestConsultationPrintPreview(\?|$)/;
 const POSITIVE = /^[1-9]\d*$/;
 // The same person's name in Chinese, Japanese and Korean, and record text in all three scripts.
 const FIRST_NAME = '小明 さくら 민준';
@@ -146,7 +146,7 @@ async function workflow(s) {
     await page.locator('#EctConsultationFormRequest2Form').waitFor({ state: 'attached' });
     h.assert(await page.locator('[name="reasonForConsultation"]').inputValue() === reason,
       'The edit screen opened a referral other than the owned one, or lost the CJK reason');
-    const previewArrived = page.waitForResponse(response => CONSULT_POST.test(response.url())
+    const previewArrived = page.waitForResponse(response => PRINT_PREVIEW.test(response.url())
       && response.request().method() === 'POST' && (response.headers()['content-type'] || '').includes('json'),
     { timeout: 60000 });
     const download = page.waitForEvent('download', { timeout: 60000 });

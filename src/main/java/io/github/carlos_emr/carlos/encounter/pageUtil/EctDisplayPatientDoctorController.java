@@ -71,7 +71,7 @@ public abstract class EctDisplayPatientDoctorController extends EctDisplayContro
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, PageMessages messages,
             NavBarDisplayDAO dao) {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        LoggedInInfo loggedInInfo = getLoggedInInfo(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", bean.demographicNo)) {
             return true; // no panel content without access to the master record
         }

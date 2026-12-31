@@ -242,7 +242,7 @@ function addPrintOption(name, bean) {
     jQuery.ajax({
         type: 'POST',
         url: ctx + "/casemgmt/ExtPrintRegistry",
-        data: {method: 'register', name: name, bean: bean},
+        data: {name: name, bean: bean},
         success: function () {
             var fieldId = "extPrint" + name;
             if (document.getElementById(fieldId)) return;

@@ -32,7 +32,6 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean;
 import java.util.Collection;
 import java.util.Vector;
 
-import io.github.carlos_emr.carlos.commn.dao.MeasurementGroupDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -44,51 +43,12 @@ public class EctTypeDisplayNameBeanHandler {
         init();
     }
 
-    public EctTypeDisplayNameBeanHandler(String groupName, boolean excludeGroupName) {
-        initGroupTypes(groupName, excludeGroupName);
-    }
-
     public boolean init() {
         MeasurementTypeDao dao = SpringUtils.getBean(MeasurementTypeDao.class);
         for (Object name : dao.findUniqueTypeDisplayNames()) {
             EctTypeDisplayNameBean typeDisplayName = new EctTypeDisplayNameBean(String.valueOf(name));
             typeDisplayNameVector.add(typeDisplayName);
         }
-        return true;
-    }
-
-    public boolean initGroupTypes(String groupName, boolean excludeGroupName) {
-        MeasurementTypeDao tDao = SpringUtils.getBean(MeasurementTypeDao.class);
-        MeasurementGroupDao gDao = SpringUtils.getBean(MeasurementGroupDao.class);
-
-        if (excludeGroupName) {
-            for (Object tdnMt : tDao.findUniqueTypeDisplayNames()) {
-                boolean foundInGroup = false;
-                String typeDisplayNameFromMeasurementType = String.valueOf(tdnMt);
-
-                for (Object tdnMg : gDao.findUniqueTypeDisplayNamesByGroupName(groupName)) {
-                    String typeDisplayNameFromMeasurmentGroup = String.valueOf(tdnMg);
-
-                    if (typeDisplayNameFromMeasurementType.equals(typeDisplayNameFromMeasurmentGroup)) {
-                        foundInGroup = true;
-                        break;
-                    } else {
-                        foundInGroup = false;
-                    }
-                }
-
-                if (!foundInGroup) {
-                    EctTypeDisplayNameBean typeDisplayName = new EctTypeDisplayNameBean(typeDisplayNameFromMeasurementType);
-                    typeDisplayNameVector.add(typeDisplayName);
-                }
-            }
-        } else {
-            for (Object tdnMg : gDao.findUniqueTypeDisplayNamesByGroupName(groupName)) {
-                EctTypeDisplayNameBean typeDisplayName = new EctTypeDisplayNameBean(String.valueOf(tdnMg));
-                typeDisplayNameVector.add(typeDisplayName);
-            }
-        }
-
         return true;
     }
 

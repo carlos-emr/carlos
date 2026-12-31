@@ -892,7 +892,7 @@ note, a discontinued prescription or a shared group note was held (the ON demo d
   data repair case.
 - `GroupNoteLink` is `OPERATIONAL` (rule `GROUP_NOTE_RECIPIENT_LINK`; its patient scope is
   removed). A group note is written in one chart and shown read-only in each recipient chart
-  a row names (`GroupNoteAction`, `GroupNoteSelectController`; `CaseManagementViewController`
+  a row names (`GroupNotePersister`, `GroupNoteSelectController`; `GroupNoteLoader`
   shows it only when the facility enables group notes, to every provider who may open the
   recipient chart; with programs on, only to one with the note's reporter role). A row names
   one saved revision. Saving the note again leaves it there, unless the user answers that the
@@ -937,7 +937,7 @@ state no single unit, so the observation gets no standard element and both rows 
 The CARLOS importer keeps the supporting record as retained source and does not interpret it.
 Deleted measurements are not exported. A
 `measurementsDeleted` row is either a clinician's deletion of an erroneous entry
-(`EctDeleteDataController`) or an HL7 result version superseded by a newer report
+(`MeasurementHistoryController`) or an HL7 result version superseded by a newer report
 (`Hl7textResultsData`); neither is a current fact, and the legacy exporter, which read
 `MeasurementDao.findByDemographicId`, never exported them. Deleting a measurement moves its row
 but leaves its `measurementsExt` rows keyed by the original id, so capture follows

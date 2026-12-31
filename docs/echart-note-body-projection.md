@@ -154,7 +154,7 @@ one demo role. It does not cover every role, write workflow or legacy date.
 
 ## What the timeline reads
 
-`CaseManagementView2Action.viewNotesOpt` checks patient access to both
+`ChartNotesPageController.notesPage` checks patient access to both
 `_eChart` and `_casemgmt.notes`, program domain and live roles.
 `DefaultNoteService.findNotes` reads headers in update time and ID order,
 keeps the latest per nonblank UUID, mixes in other entry types, sorts,
@@ -187,7 +187,7 @@ exact, superseded revision. REST `NotesService` and
 Use a disposable instance with synthetic data only. Build the pinned WAR,
 then use two paths in a private test deployment. Keep the same DAO transaction
 boundary. A calls `CaseManagementNoteDAOImpl.getNotes(localNoteIds)`.
-For B, replace just that call for `viewNotesOpt` with the following HQL,
+For B, replace just that call for the notes page with the following HQL,
 binding the same list and returning an empty list for no IDs.
 
 ```sql
@@ -223,9 +223,9 @@ or expose them through the shared service to other callers.
   IDs. Keep the original link targets. This stresses the body fetch with
   repeated content and a small author set.
 - Open the chart with Playwright in eight separate sessions of the demo
-  doctor. Replay each session's authenticated `CaseManagementView` POST on
+  doctor. Replay each session's authenticated `CaseManagementViewNotesPage` POST on
   loopback, omitting the one-use `formOpening`. Keep chart context and
-  request verification intact. Use `method=viewNotesOpt` with
+  request verification intact. Use
   `(offset, numToReturn)` of `(0, 20)`, `(20, 20)` and `(0, 1000000)`.
   The last measures a whole history starting at zero. A browser that already
   appended a page can request a smaller remainder.

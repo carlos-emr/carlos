@@ -16,6 +16,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
@@ -214,8 +215,7 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
     }
 
     private MockHttpServletResponse change(String documents) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/encounter/eRefer");
-        request.setParameter("method", "editOceanEReferralConsult");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/encounter/eReferEdit");
         request.setParameter("demographicNo", String.valueOf(patient));
         request.setParameter("requestId", String.valueOf(referral));
         request.setParameter("documents", documents);
@@ -228,7 +228,8 @@ class OceanEReferralAttachmentEditIntegrationTest extends CarlosTestBase {
                 applicationContext.getBean(HRMDocumentToDemographicDao.class), mock(FormsManager.class));
         try (var beans = mockStatic(SpringUtils.class, CALLS_REAL_METHODS)) {
             beans.when(() -> SpringUtils.getBean(AttachmentSelectionAccess.class)).thenReturn(access);
-            new OceanEReferralAttachmentController(security, manager, batches, ownership, transactions).execute(request, response);
+            PageRequests.call(new OceanEReferralAttachmentController(security, ownership,
+                    new OceanEReferralAttachmentService(manager, batches, transactions)), "edit", request, response);
         }
         return response;
     }
