@@ -25,6 +25,9 @@
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: rewritten from ShowServiceCodeAssocs2Action.java,
+ * EditServiceCodeAssoc2Action.java, SaveAssoc2Action.java, DeleteServiceCodeAssoc2Action.java,
+ * AssociateCodes2Action.java and SupServiceCodeAssoc2Action.java.
  */
 
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
@@ -157,6 +160,8 @@ public class ServiceCodeAssociationController {
         requireAdministration(user);
         boolean procedureKnown = isKnown(primaryCode, messages);
         if (!isKnown(secondaryCode, messages) || !procedureKnown) {
+            model.addAttribute("primaryCode", primaryCode);
+            model.addAttribute("secondaryCode", secondaryCode);
             return trayFees(request, model);
         }
         associations.saveTrayFee(primaryCode, secondaryCode);

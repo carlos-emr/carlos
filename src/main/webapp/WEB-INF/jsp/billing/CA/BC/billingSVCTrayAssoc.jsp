@@ -113,14 +113,14 @@
                 Associations
             </legend>
             <p><label for="primaryCode"> Procedure Fee Code: </label>
-                <input type="text" name="primaryCode" id="primaryCode"/> <a href="#"
+                <input type="text" name="primaryCode" id="primaryCode" value="${carlos:forHtmlAttribute(primaryCode)}"/> <a href="#"
                                                                       onClick="popFeeItemList('supServiceCodeAssocActionForm','primaryCode'); return false;">Search</a>
             </p>
             <p><label for="secondaryCode"> Tray Fee Code: </label>
-                <input type="text" name="secondaryCode" id="secondaryCode"/> <a href="#"
+                <input type="text" name="secondaryCode" id="secondaryCode" value="${carlos:forHtmlAttribute(secondaryCode)}"/> <a href="#"
                                                                           onClick="popFeeItemList('supServiceCodeAssocActionForm','secondaryCode'); return false;">Search</a>
             </p>
-            <input type="submit" name="submitButton" value="Save Association"/> <input type="reset" value="Clear"/></fieldset>
+            <input type="submit" name="submitButton" value="Save Association"/> <button type="button" onclick="editAssociation('', '');">Clear</button></fieldset>
     </form>
     <%-- Navigation replaces results only, preserving unsaved fee codes. Sorting remains within each page. --%>
     <div id="serverTableRegion" data-server-page-region>

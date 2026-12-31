@@ -300,6 +300,8 @@ class ServiceCodeAssociationControllerUnitTest {
         assertPage("billingSVCTrayAssoc");
         assertErrors(message);
         assertThat(request.getAttribute("list")).isEqualTo(List.of(Map.of("id", "7")));
+        assertThat(request.getAttribute("primaryCode")).isEqualTo(procedure);
+        assertThat(request.getAttribute("secondaryCode")).isEqualTo(trayFee);
         assertNothingSaved();
     }
 
