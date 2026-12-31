@@ -40,6 +40,7 @@ class SigInterpretationUnitTest {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String course = "1 drop per eye BID x 1 day";
         for (String cap : List.of("Maximum 2 drops at once", "Max 2 drops all at once",
+                "Max 2 drops at\u00a0once", "Max 2 drops ALL\u202fAT\u00a0ONCE",
                 "Max 1 drop per eye AT\tONCE", "Max 2 drops per eye per day, 2 at once")) {
             assertCompatible(course, cap, drops);
         }
@@ -49,6 +50,9 @@ class SigInterpretationUnitTest {
                 .isEqualTo(NoQuantityReason.OVER_MAXIMUM);
         assertThat(SigParser.parse("2 tablets at once BID x 1 day", ProductContext.EMPTY)
                 .suggestedQuantity()).isEqualTo(4);
+        SigTokens tokens = SigLexer.tokenize("Max 2 tablets ONCE");
+        var limit = new SigPhraseScan(tokens, ProductForm.of("TABLET")).supplies.maximum(0);
+        assertThat(tokens.at(limit.next()).word()).isEqualTo("once");
     }
 
     @Test
