@@ -171,8 +171,8 @@ lines and keep the order. Never edit `database/mysql/migration/**`.
 - A number in a form record is an `Integer`; if it is missing or unreadable it is `null`. A number that is required is a `@RequestParam int`: then
   the answer is 400.
 - A flag is true only for the text `true`: a box to tick needs `value="true"`.
-- `@RequestParam List<…>` is `null` when nothing is sent: `required = false` and a check for `null`. A `List<String>` or `String[]` divides a single value
-  at its commas; where a value may have one, use `request.getParameterValues`.
+- `@RequestParam List<…>` is `null` when nothing is sent: `required = false` and a check for `null`. A `List<String>` or `String[]` has
+  each text of that name as it was sent; a comma does not divide it.
 - Take the language from the argument `Locale`, not from `LocaleContextHolder`.
 - `AbstractDao` has `find(Object)` and `find(int)`. A mock has to stub the one that the code calls.
 - While `HttpMethodGuardFilter` is there, a page that is opened with GET must not have a name that begins with add, save, delete, remove, update, submit,

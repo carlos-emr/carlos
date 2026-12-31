@@ -267,7 +267,8 @@ async function workflow(s) {
     h.assert(billedBefore === `B|${money(fee)}|B`, 'The billed bill fixture is not in status B');
     const token = await ui.csrfTokenPresent(s.master);
     const billed = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/ON/BillingDeleteNoAppt'), {
-      form: { 'CSRF-TOKEN': token, billing_no: billedBill.headerId, billCode: 'B', dboperation: 'delete_bill', hotclick: '0' },
+      form: { 'CSRF-TOKEN': token, billing_no: billedBill.headerId, demographic_no: patient, billCode: 'B',
+        dboperation: 'delete_bill', hotclick: '0' },
       headers: { 'CSRF-TOKEN': token },
       maxRedirects: 0,
     });
@@ -298,7 +299,7 @@ async function workflow(s) {
       // empty and absent.
       for (const forged of ['O', 'W', 'D', '', undefined]) {
         const posted = forged === undefined ? 'no billCode' : `billCode=${forged || '(empty)'}`;
-        const form = { 'CSRF-TOKEN': token, billing_no: bill.headerId, dboperation: 'delete_bill', hotclick: '0' };
+        const form = { 'CSRF-TOKEN': token, billing_no: bill.headerId, demographic_no: patient, dboperation: 'delete_bill', hotclick: '0' };
         if (forged !== undefined) form.billCode = forged;
         const refused = await s.context.request.post(h.appUrl(s.config.baseUrl, '/billing/CA/ON/BillingDeleteNoAppt'), {
           form, headers: { 'CSRF-TOKEN': token }, maxRedirects: 0,
@@ -359,10 +360,11 @@ async function workflow(s) {
     h.assert(dialogs.length === 1 && dialogs[0].type === 'confirm' && dialogs[0].text === UNBILL_CONFIRM,
       'Unbill must ask the bundle\'s confirmation question exactly once');
     h.assert(response.status() === 200, `Unbill answered HTTP ${response.status()}`);
-    // The server decides from the stored status (#4538), so the page posts the bill id only.
+    // The server decides from the stored status (#4538), so the page posts the bill and its patient only.
     const unbillBody = response.request().postData() || '';
-    h.assert(new URLSearchParams(unbillBody).get('billing_no') === headerId && !unbillBody.includes('billCode'),
-      'The Unbill click must post the bill id and no status');
+    const unbillFields = new URLSearchParams(unbillBody);
+    h.assert(unbillFields.get('billing_no') === headerId && unbillFields.get('demographic_no') === String(patient)
+      && !unbillBody.includes('billCode'), 'The Unbill click must post the bill id, the patient and no status');
     await expectValue(sql, `SELECT CONCAT_WS('|', status, pay_program, total) FROM billing_on_cheader1 WHERE id=${headerId}`,
       `D|HCP|${feeTimesTwo}`, 'Unbill did not mark the header deleted');
     h.assert(sql.value(`SELECT GROUP_CONCAT(status) FROM billing_on_item WHERE ch1_id=${headerId}`) === 'D',

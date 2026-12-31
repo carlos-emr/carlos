@@ -297,7 +297,7 @@ Use `share/javascript/carlosCsrfForm.js` for both:
 // the click handler, so the popup blocker sees the user gesture.
 window.open('', 'unbill_popup', 'width=720,height=700');
 carlosPostForm(ctx + '/billing/CA/ON/BillingDeleteNoAppt',
-    {billing_no: billingNo, dboperation: 'delete_bill'}, {target: 'unbill_popup'});
+    {billing_no: billingNo, demographic_no: patientNo, dboperation: 'delete_bill'}, {target: 'unbill_popup'});
 
 // Or tokenise and submit a form you built yourself:
 carlosSubmitForm(form);

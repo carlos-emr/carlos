@@ -27,6 +27,9 @@ import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.CarlosProperties;
@@ -43,6 +46,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -58,27 +62,28 @@ class ReplacedBillRemovalServiceUnitTest {
     private final BillingDao olderBills = mock(BillingDao.class);
     private final BillingCorrectionRecordService claims = mock(BillingCorrectionRecordService.class);
 
-    @Test
-    @DisplayName("older bills: a posted billed status refuses the replacement")
-    void shouldRefuse_whenTheOlderBillWasShownAsBilled() {
-        assertThat(removeOlderBill("42", "B001", null)).isEqualTo(Outcome.REFUSED);
-        verify(olderBills, never()).merge(any());
-    }
+    @ParameterizedTest
+    @DisplayName("a bill that the form names is a claim, whatever the clinic bills with: an older bill with its number stays")
+    @CsvSource({"true, DELETED, GONE", "true, ALREADY_DELETED, GONE", "true, REFUSED_BILLED_OR_SETTLED, REFUSED",
+            "true, NOT_FOUND, FAILED", "false, DELETED, GONE", "false, ALREADY_DELETED, GONE",
+            "false, REFUSED_BILLED_OR_SETTLED, REFUSED", "false, NOT_FOUND, FAILED"})
+    void shouldTakeTheClaim_whenTheFormNamesABill(String ontarioBilling, UnbillOutcome claim, Outcome outcome) {
+        Billing ofAnotherPatient = legacyBill(42, "O");
+        when(olderBills.findForUpdate(42)).thenReturn(ofAnotherPatient);
+        when(claims.unbillClaim(42, "999")).thenReturn(claim);
 
-    @Test
-    @DisplayName("new billing: a stale posted billed status does not decide; the stored status does")
-    void shouldUnbillTheNamedClaim_whenOnlyThePostedStatusIsBilled() {
-        when(claims.unbillClaim(42, "999")).thenReturn(UnbillOutcome.DELETED);
+        assertThat(remove(ontarioBilling, "42", "880")).isEqualTo(outcome);
 
-        assertThat(removeClaim("42", "B", null)).isEqualTo(Outcome.GONE);
         verify(claims).unbillClaim(42, "999");
+        verify(ofAnotherPatient, never()).setStatus(any());
+        verifyNoInteractions(olderBills);
     }
 
     @Test
     @DisplayName("a new bill's empty old-bill fields leave nothing to replace, not a refusal")
     void shouldRemoveNothing_whenNoBillIsNamed() {
         // What billingON.jsp posts for a bill with no predecessor: both hidden fields present and empty.
-        assertThat(removeClaim("", "", null)).isEqualTo(Outcome.GONE);
+        assertThat(removeClaim("", null)).isEqualTo(Outcome.GONE);
         verify(olderBills, never()).merge(any());
         verify(claims, never()).deleteBilling(any(), any(), any());
     }
@@ -88,17 +93,18 @@ class ReplacedBillRemovalServiceUnitTest {
     void shouldRemoveNothing_whenTheAppointmentHasNoOlderBill() {
         when(olderBills.findForUpdateByAppointmentNo(880)).thenReturn(List.of());
 
-        assertThat(removeOlderBill("", "", "880")).isEqualTo(Outcome.GONE);
+        assertThat(removeOlderBill("880")).isEqualTo(Outcome.GONE);
         verify(olderBills, never()).merge(any());
     }
 
-    @Test
-    @DisplayName("older bills: an earlier bill that has already been billed still blocks the replacement")
-    void shouldRefuse_whenTheOlderBillOfTheAppointmentIsBilled() {
-        Billing billed = legacyBill(42, "B");
+    @ParameterizedTest
+    @DisplayName("older bills: an earlier bill that is billed or settled still blocks the replacement")
+    @ValueSource(strings = {"B", "B001", "S"})
+    void shouldRefuse_whenTheOlderBillOfTheAppointmentIsBilled(String status) {
+        Billing billed = legacyBill(42, status);
         when(olderBills.findForUpdateByAppointmentNo(880)).thenReturn(List.of(billed));
 
-        assertThat(removeOlderBill("", "", "880")).isEqualTo(Outcome.REFUSED);
+        assertThat(removeOlderBill("880")).isEqualTo(Outcome.REFUSED);
         verify(olderBills, never()).merge(any());
     }
 
@@ -109,18 +115,8 @@ class ReplacedBillRemovalServiceUnitTest {
         when(olderBills.findForUpdateByAppointmentNo(0)).thenReturn(List.of(earlier));
         when(olderBills.findForUpdate(42)).thenReturn(earlier);
 
-        assertThat(removeOlderBill("", "", "0")).isEqualTo(Outcome.GONE);
+        assertThat(removeOlderBill("0")).isEqualTo(Outcome.GONE);
         verify(olderBills, never()).findForUpdateByAppointmentNo(anyInt());
-        verify(olderBills, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("older bills: a settled bill named by the form is not replaced")
-    void shouldRefuseToReplace_whenTheLegacyBillIsSettled() {
-        Billing settled = legacyBill(42, "S");
-        when(olderBills.findForUpdate(42)).thenReturn(settled);
-
-        assertThat(removeOlderBill("42", "O", null)).isEqualTo(Outcome.REFUSED);
         verify(olderBills, never()).merge(any());
     }
 
@@ -133,7 +129,7 @@ class ReplacedBillRemovalServiceUnitTest {
         when(claims.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
         when(claims.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
 
-        assertThat(removeClaim("", "", "0")).isEqualTo(Outcome.GONE);
+        assertThat(removeClaim("", "0")).isEqualTo(Outcome.GONE);
         verify(olderBills, never()).findForUpdateByAppointmentNo(anyInt());
         verify(claims, never()).deleteBilling(any(), any(), any());
         verify(claims, never()).unbillClaim(anyInt(), any());
@@ -147,7 +143,7 @@ class ReplacedBillRemovalServiceUnitTest {
         when(claims.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
         when(claims.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
 
-        assertThat(removeClaim("", "", "880")).isEqualTo(Outcome.GONE);
+        assertThat(removeClaim("", "880")).isEqualTo(Outcome.GONE);
         verify(claims, never()).deleteBilling(any(), any(), any());
         verify(claims, never()).unbillClaim(anyInt(), any());
     }
@@ -157,7 +153,7 @@ class ReplacedBillRemovalServiceUnitTest {
     void shouldUnbillTheNamedClaim_whenItIsOpen() {
         when(claims.unbillClaim(42, "999")).thenReturn(UnbillOutcome.DELETED);
 
-        assertThat(removeClaim("42", "O", null)).isEqualTo(Outcome.GONE);
+        assertThat(removeClaim("42", null)).isEqualTo(Outcome.GONE);
         verify(claims).unbillClaim(42, "999");
     }
 
@@ -167,7 +163,7 @@ class ReplacedBillRemovalServiceUnitTest {
         when(claims.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
         when(claims.unbillClaim(42, "999")).thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
 
-        assertThat(removeClaim("42", "O", null)).isEqualTo(Outcome.REFUSED);
+        assertThat(removeClaim("42", null)).isEqualTo(Outcome.REFUSED);
         verify(claims, never()).deleteBilling(any(), any(), any());
     }
 
@@ -176,7 +172,7 @@ class ReplacedBillRemovalServiceUnitTest {
     void shouldRemoveNothing_whenTheNamedClaimIsAlreadyDeleted() {
         when(claims.unbillClaim(42, "999")).thenReturn(UnbillOutcome.ALREADY_DELETED);
 
-        assertThat(removeClaim("42", "O", null)).isEqualTo(Outcome.GONE);
+        assertThat(removeClaim("42", null)).isEqualTo(Outcome.GONE);
         verify(claims).unbillClaim(42, "999");
         verify(claims, never()).getBillingNoStatusByBillNo(any());
         verify(claims, never()).deleteBilling(any(), any(), any());
@@ -187,23 +183,15 @@ class ReplacedBillRemovalServiceUnitTest {
     void shouldFail_whenTheNamedClaimDoesNotExist() {
         when(claims.unbillClaim(42, "999")).thenReturn(UnbillOutcome.NOT_FOUND);
 
-        assertThat(removeClaim("42", "O", null)).isEqualTo(Outcome.FAILED);
+        assertThat(removeClaim("42", null)).isEqualTo(Outcome.FAILED);
         verify(claims, never()).deleteBilling(any(), any(), any());
     }
 
     @Test
     @DisplayName("new billing: a non-numeric claim number is an error and unbills nothing")
     void shouldFail_whenTheNumberOfTheClaimIsNoNumber() {
-        assertThat(removeClaim("4x2", "O", null)).isEqualTo(Outcome.FAILED);
+        assertThat(removeClaim("4x2", null)).isEqualTo(Outcome.FAILED);
         verify(claims, never()).unbillClaim(anyInt(), any());
-    }
-
-    @Test
-    @DisplayName("older bills: a named bill posted with an empty status is not replaced")
-    void shouldRefuse_whenTheOlderBillWasShownWithoutAStatus() {
-        assertThat(removeOlderBill("42", "", null)).isEqualTo(Outcome.REFUSED);
-        verify(olderBills, never()).findForUpdate(anyInt());
-        verify(olderBills, never()).merge(any());
     }
 
     @Test
@@ -212,37 +200,8 @@ class ReplacedBillRemovalServiceUnitTest {
         Billing unknown = legacyBill(42, null);
         when(olderBills.findForUpdateByAppointmentNo(880)).thenReturn(List.of(unknown));
 
-        assertThat(removeOlderBill("", "", "880")).isEqualTo(Outcome.REFUSED);
+        assertThat(removeOlderBill("880")).isEqualTo(Outcome.REFUSED);
         verify(olderBills, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("older bills: a form naming no stored bill is an error and deletes nothing")
-    void shouldFail_whenTheOlderBillDoesNotExist() {
-        when(olderBills.findForUpdate(42)).thenReturn(null);
-
-        assertThat(removeOlderBill("42", "O", null)).isEqualTo(Outcome.FAILED);
-        verify(olderBills, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("older bills: a non-numeric bill number is an error and deletes nothing")
-    void shouldFail_whenTheNumberOfTheOlderBillIsNoNumber() {
-        assertThat(removeOlderBill("4x2", "O", null)).isEqualTo(Outcome.FAILED);
-        verify(olderBills, never()).findForUpdate(anyInt());
-        verify(olderBills, never()).merge(any());
-    }
-
-    @Test
-    void shouldDeleteTheOlderBill_whichTheFormNames() {
-        Billing open = new Billing();
-        open.setStatus("O");
-        when(olderBills.findForUpdate(42)).thenReturn(open);
-
-        assertThat(removeOlderBill("42", "O", "880")).isEqualTo(Outcome.GONE);
-
-        assertThat(open.getStatus()).isEqualTo("D");
-        verify(olderBills).merge(open);
     }
 
     @Test
@@ -252,26 +211,27 @@ class ReplacedBillRemovalServiceUnitTest {
         last.setStatus("O");
         when(olderBills.findForUpdateByAppointmentNo(880)).thenReturn(List.of(earlier, last));
 
-        assertThat(removeOlderBill("", "", "880")).isEqualTo(Outcome.GONE);
+        assertThat(removeOlderBill("880")).isEqualTo(Outcome.GONE);
 
         assertThat(last.getStatus()).isEqualTo("D");
         verify(olderBills).merge(last);
     }
 
-    private Outcome removeClaim(String billNo, String shownStatus, String appointmentNo) {
-        return remove("true", billNo, shownStatus, appointmentNo);
+    private Outcome removeClaim(String claimNo, String appointmentNo) {
+        return remove("true", claimNo, appointmentNo);
     }
 
-    private Outcome removeOlderBill(String billNo, String shownStatus, String appointmentNo) {
-        return remove("false", billNo, shownStatus, appointmentNo);
+    /** Without the Ontario billing, for a form that names no bill. */
+    private Outcome removeOlderBill(String appointmentNo) {
+        return remove("false", "", appointmentNo);
     }
 
-    private Outcome remove(String ontarioBilling, String billNo, String shownStatus, String appointmentNo) {
+    private Outcome remove(String ontarioBilling, String claimNo, String appointmentNo) {
         CarlosProperties settings = mock(CarlosProperties.class);
         when(settings.getProperty("isNewONbilling", "")).thenReturn(ontarioBilling);
         try (MockedStatic<CarlosProperties> clinic = mockStatic(CarlosProperties.class)) {
             clinic.when(CarlosProperties::getInstance).thenReturn(settings);
-            return new ReplacedBillRemovalService(olderBills, claims).remove(billNo, shownStatus, appointmentNo, "999");
+            return new ReplacedBillRemovalService(olderBills, claims).remove(claimNo, appointmentNo, "999");
         }
     }
 

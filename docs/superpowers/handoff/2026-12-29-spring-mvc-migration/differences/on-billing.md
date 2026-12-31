@@ -25,8 +25,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Addresses: `/billing/CA/ON/BillingONFavourite{Search,Save,Add,Delete}`. Test: `BillingFavouriteControllerUnitTest`, `BillingFavouriteServiceUnitTest`, `BillingOnFavouriteViewModelAssemblerUnitTest`,
   `BillingFavouritePageJspIntegrationTest`. Recordings: the window (names of the fields and buttons).
 - on-billing-6 `/billing/CA/ON/billingON3rdPayments` (payments window of a third-party invoice). Amounts carry `$` whatever language the server runs in; before, the currency sign of the server's own language. An invoice with a
-  stored fee that is no number shows that row with "Amount unreadable"; before, the whole window was a failure page. A row whose service somebody has removed since is refused and nothing is recorded; before, the row was
-  left out without a word and the rest of the payment recorded. The same goes for a row with an unknown kind of payment. A payment number that cannot be read: before the empty payments page with status 200, now 400; a payment
+  stored fee that is no number shows that row with "Amount unreadable"; before, the whole window was a failure page. A row whose service a correction has taken off the bill since the window was opened is refused and nothing is
+  recorded; before, its payment counted in the total of the invoice, although the window did not list the service any more. A row with an unknown kind of payment is refused as well; before, it was left out without a word and the rest of the
+  payment recorded. A payment number that cannot be read: before the empty payments page with status 200, now 400; a payment
   that does not exist: before the same, now 404. A deletion ends with a redirect to the window, so a reload does not send it again. The list answers only GET.
   Addresses: `/billing/CA/ON/billingON3rdPayments{Save,View,Delete}`. Test: `BillingOnPaymentsControllerUnitTest`, `BillingPaymentSaveServiceUnitTest`, `BillingOnThirdPartyPaymentsViewModelAssemblerUnitTest`,
   `BillingOnThirdPartyPaymentDetailsViewModelAssemblerUnitTest`, `BillingOnPaymentsPagesJspIntegrationTest`. Recordings: the window (names of the fields), the window of one payment.
@@ -40,7 +41,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Addresses: `/billing/CA/ON/BatchBill{Generate,Remove,Add}`. Test: `BatchBillingControllerUnitTest`, `BatchBillingSubmissionServiceUnitTest`, `BatchBillingRemovalServiceUnitTest`, `BatchBillingEntryPersisterUnitTest`,
   `BatchBillingRowUnitTest`, `BatchBillingViewModelAssemblerUnitTest`, `BatchBillingPageJspIntegrationTest`. Recordings: the page (script, date, form, buttons).
 - on-billing-8 `/billing/CA/ON/BillingONSave` (save of the bill on the review page). Each button sends the form to an address of its own, so "Back to Edit" opens the billing form itself. A request without the field `billingAction` is the
-  plain Save; before 500, and with an unknown value the page "Save Failed!". No page sends either. The amounts, the status and the rows of a bill are the same as before for each button. While the replaced bill is deleted, it is read as
+  plain Save, before 500. One with the field, whatever its value, answers 400 and saves nothing: only a review page that was open during the update sends it. The amounts, the status and the rows of a bill are the same as before for each button. While the replaced bill is deleted, it is read as
   it is at that moment (`READ_COMMITTED`): before, a correction that a colleague had saved in the same second could be written over.
   Addresses: `/billing/CA/ON/BillingONSave`, `BillingONSaveAddAnother`, `BillingONSavePrint`, `BillingONSettlePrint`. Test: `BillingEntryControllerSaveUnitTest`, `BillingOnSaveTransactionIntegrationTest`,
   `ReplacedBillRemovalServiceUnitTest`, `BillingClaimSubmissionServiceUnitTest`, `BillingOnClaimPersisterIntegrationTest`. Recordings: the review page (buttons, one hidden field).
@@ -100,11 +101,12 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `BillingDocumentErrorReportUploadControllerUnitTest`, `ClaimUnbillControllerUnitTest`, `ReferralDoctorSuggestionLoaderUnitTest`, `scripts/ontario-billing-form-regressions.test.js`. Recordings: a script of three pages, the
   answers of the payment types without a name, the page "cannot delete".
 - on-billing-21 Numbers that are missing or cannot be read answer 400 instead of 500: the number of the claim file on `ViewOnregenreport`, of the line on `BillingONStatusERUpdateStatus`, of the patient on the bill history and the
-  bill review. The report at the end of the year no longer fails for a provider who does not exist. Test: `OhipClaimFileControllerUnitTest`, `InvoiceStatusControllerUnitTest`, `BillingHistoryControllerUnitTest`,
-  `BillingPatientContextUnitTest`, `BillingOnLookupServiceUnitTest`. Recordings: the status of these requests.
+  bill review. For a provider who does not exist or is not active, creating a claim file says that the provider is not billable, the simulation shows the claims with the reason why no file can be made, and the list of rejected claims
+  leaves the provider out; all three ended on the failure page. Test: `OhipClaimFileControllerUnitTest`, `InvoiceStatusControllerUnitTest`, `BillingHistoryControllerUnitTest`, `BillingPatientNameLoaderUnitTest`,
+  `BillingOnLookupServiceUnitTest`, `BillingOhipSimulationViewModelAssemblerUnitTest`, `BillingOnStatusViewModelAssemblerRoutingUnitTest`. Recordings: the status of these requests.
 - on-billing-22 The dates and refusals of a correction, of the payments and of the invoice follow the language of the page, no longer the first language of the browser. The refusal of a date after today names the right date field
   in every language. Test: `BillingCorrectionServiceValidationThrowsUnitTest`, `BillingOnPaymentViewModelAssemblerUnitTest`. Recordings: none, they ask for English.
-- on-billing-23 `/billing/CA/ON/BillingDeleteNoAppt` (taking back the bill of an appointment) with the older bills of the table `billing`. All open bills of the appointment are taken back, as with the claims; before, only the last one.
+- on-billing-23 `/billing/CA/ON/BillingDeleteWithoutNo` (taking back the bill of an appointment) with the older bills of the table `billing`. All open bills of the appointment are taken back, as with the claims; before, only the last one.
   The number 0, with which every bill without an appointment is stored, takes back nothing. Test: `ClaimUnbillServiceUnitTest`. Recordings: none.
 - on-billing-24 Upload of a remittance advice. The page "Upload MOH files" sends it to `/billing/CA/ON/RaUpload`, and the page of the Ministry files opens one from the inbox with `/billing/CA/ON/RaImportFromInbox`. The rights are
   the ones from before, `_admin.billing` w and `_billing` w, and both are asked before the file is stored. A file name with `%` or `+` is found. When the directories of the Ministry files are not set, the page says that the import
@@ -114,6 +116,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   the audit log are the same. The page no longer has to be opened first in the session. A missing directory is a 404 like a missing file, no longer a 400 or 403. A file that is refused because its sites are not confirmed is no longer
   entered in the audit log as read. Test: `OhipFileDownloadControllerUnitTest`, `OhipFileDownloadServiceUnitTest`, `StoredFileDownloadUnitTest`, `BillingOnSiteVisibilityIntegrationTest`. Recordings: four links of
   `ViewBillingONMRI`.
+- on-billing-26 `/billing/CA/ON/BillingDeleteNoAppt` ("Unbill" in the billing history) and the bill that a new one replaces (`BillingONSave`, "Edit bill" of an appointment), where `isNewONbilling` is not `true`. Both pages send the
+  number of a claim. It was looked up in the older table `billing`, which counts its own numbers: a bill of another patient with the same number was deleted, and the claim stayed. Now the claim is taken, whatever the setting says.
+  "Unbill" also sends the patient of the page (`demographic_no`), and a claim of another patient is refused with "Unable to delete billing record."; a history page that was open during the update has no such field and gets 400.
+  `billStatus_old` is no longer read: the stored status decides. Test: `ClaimUnbillServiceUnitTest`, `ClaimUnbillTransactionIntegrationTest`, `BillingCorrectionRecordServiceUnbillIntegrationTest`, `ReplacedBillRemovalServiceUnitTest`,
+  `ClaimUnbillControllerUnitTest`, `ClaimUnbillPagesJspIntegrationTest`. Recordings: the script of the billing history (the new field).
 
 ## Nothing reaches it
 

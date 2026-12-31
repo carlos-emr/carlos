@@ -75,9 +75,9 @@ class ClaimUnbillControllerUnitTest {
     @CsvSource({"DELETED, billing/CA/ON/billingDeleteNoAppt,", "ALREADY_DELETED, billing/CA/ON/billingDeleteNoAppt,",
             "REFUSED_BILLED_OR_SETTLED, " + REFUSED + ", true", "NOT_FOUND, " + REFUSED + ","})
     void shouldShowThePage_forWhatBecameOfTheBill(UnbillOutcome outcome, String page, Boolean cannotDelete) {
-        when(bills.unbill(42, "999998")).thenReturn(outcome);
+        when(bills.unbill(42, 985_562, "999998")).thenReturn(outcome);
 
-        assertThat(controller.unbill(42, user, model)).isEqualTo(page);
+        assertThat(controller.unbill(42, 985_562, user, model)).isEqualTo(page);
 
         assertThat(model.getAttribute("cannotDelete")).isEqualTo(cannotDelete);
     }
@@ -96,20 +96,20 @@ class ClaimUnbillControllerUnitTest {
     @ParameterizedTest
     @CsvSource({"GONE, billing/CA/ON/billingDeleteWithBillNo,", "REFUSED, " + REFUSED + ", true", "FAILED, " + REFUSED + ","})
     void shouldShowThePage_forWhatBecameOfTheReplacedBill(Outcome outcome, String page, Boolean cannotDelete) {
-        when(replacedBills.remove("42", "O", "880", "999998")).thenReturn(outcome);
+        when(replacedBills.remove("42", "880", "999998")).thenReturn(outcome);
 
-        assertThat(controller.removeReplaced("42", "O", "880", user, model)).isEqualTo(page);
+        assertThat(controller.removeReplaced("42", "880", user, model)).isEqualTo(page);
 
         assertThat(model.getAttribute("cannotDelete")).isEqualTo(cannotDelete);
     }
 
-    private MockHttpServletResponse send(String method, String address, String name, String value) throws Exception {
+    private MockHttpServletResponse send(String method, String address, String... parameters) throws Exception {
         SecurityInfoManager rights = mock(SecurityInfoManager.class);
         when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
         try (PageServletFixture pages = PageServletFixture.with(rights, ClaimUnbillController.class, () -> controller)) {
             var request = pages.signedIn(method, "/billing/CA/ON/" + address);
-            if (value != null) {
-                request.setParameter(name, value);
+            for (int i = 0; i < parameters.length; i += 2) {
+                request.setParameter(parameters[i], parameters[i + 1]);
             }
             return pages.send(request);
         }
@@ -118,7 +118,8 @@ class ClaimUnbillControllerUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"", "abc", "4 2", "42; DROP TABLE billing_on_cheader1", "42\r\nFORGED ENTRY"})
     void shouldAnswer400WithoutReadingAnyBill_whenTheNumberIsNone(String number) throws Exception {
-        assertThat(send("POST", "BillingDeleteNoAppt", "billing_no", number).getStatus()).isEqualTo(400);
+        assertThat(send("POST", "BillingDeleteNoAppt", "billing_no", number, "demographic_no", "985562").getStatus()).isEqualTo(400);
+        assertThat(send("POST", "BillingDeleteNoAppt", "billing_no", "42", "demographic_no", number).getStatus()).isEqualTo(400);
         assertThat(send("POST", "BillingDeleteWithoutNo", "appointment_no", number).getStatus()).isEqualTo(400);
 
         verifyNoInteractions(bills);
@@ -126,8 +127,9 @@ class ClaimUnbillControllerUnitTest {
 
     @Test
     void shouldAnswer400_whenTheNumberIsMissing() throws Exception {
-        assertThat(send("POST", "BillingDeleteNoAppt", "billing_no", null).getStatus()).isEqualTo(400);
-        assertThat(send("POST", "BillingDeleteWithoutNo", "appointment_no", null).getStatus()).isEqualTo(400);
+        assertThat(send("POST", "BillingDeleteNoAppt", "demographic_no", "985562").getStatus()).isEqualTo(400);
+        assertThat(send("POST", "BillingDeleteNoAppt", "billing_no", "42").getStatus()).isEqualTo(400);
+        assertThat(send("POST", "BillingDeleteWithoutNo").getStatus()).isEqualTo(400);
 
         verifyNoInteractions(bills);
     }

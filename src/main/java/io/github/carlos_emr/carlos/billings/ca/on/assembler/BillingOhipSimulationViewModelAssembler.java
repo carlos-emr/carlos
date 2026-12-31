@@ -31,6 +31,7 @@ import java.util.Objects;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.BillingMoney;
 import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingBatchHeaderDto;
+import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingProviderDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants;
 import io.github.carlos_emr.carlos.billings.ca.on.support.OhipProviderFields;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOhipSimulationViewModel;
@@ -175,7 +176,12 @@ public class BillingOhipSimulationViewModelAssembler {
      */
     private OhipClaimFileService newDryRun(OhipSimulationForm form, String contextPath, String provider) {
         StringBuilder errorMsg = new StringBuilder();
-        var proObj = lookupService.getProviderObj(provider);
+        BillingProviderDto proObj = lookupService.getProviderObj(provider);
+        if (proObj == null) {
+            // Made inactive after the list was read. The claims are still shown, and why no file can be made of them.
+            errorMsg.append(formatErrorLine("The provider (" + provider + ") is not active, so no claim file can be made."));
+            proObj = unknownProvider();
+        }
         // Same rule generation enforces before allocating a disk (OhipProviderFields).
         if (!OhipProviderFields.isWellFormedBillingNumber(proObj.getOhipNo())) {
             errorMsg.append(formatErrorLine("The billing code (" + proObj.getOhipNo()
@@ -213,6 +219,15 @@ public class BillingOhipSimulationViewModelAssembler {
         dbObj.setBatchHeaderObj(bhObj);
         dbObj.appendErrorMsg(errorMsg.toString());
         return dbObj;
+    }
+
+    /** Fields of the right length for the header of the report, so that the reason above is the only problem. */
+    private static BillingProviderDto unknownProvider() {
+        BillingProviderDto unknown = new BillingProviderDto();
+        unknown.setOhipNo("000000");
+        unknown.setBillingGroupNo("0000");
+        unknown.setSpecialtyCode("00");
+        return unknown;
     }
 
     private static int countErrors(OhipClaimFileService dbObj) {

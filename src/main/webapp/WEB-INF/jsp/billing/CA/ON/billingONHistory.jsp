@@ -66,11 +66,13 @@
                 // Open the popup inside the click handler (popup blockers), then
                 // post into it. carlosPostForm attaches the CSRF token: a
                 // runtime-built form leaves before CSRFGuard can inject one (#4130).
-                // Only the bill id is posted: the server decides from the claim's stored
-                // status whether it may still be unbilled (#4538), so no status is sent.
+                // The server decides from the claim's stored status whether it may still
+                // be unbilled (#4538), so no status is sent. The patient is sent, so that
+                // only a bill of this history can be deleted.
                 var popup = window.open('', 'unbill_popup', 'height=700,width=720,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes');
                 carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/billing/CA/ON/BillingDeleteNoAppt',
-                    {billing_no: billingNo, dboperation: 'delete_bill', hotclick: '0'},
+                    {billing_no: billingNo, demographic_no: '${carlos:forJavaScript(historyModel.demographicNo)}',
+                        dboperation: 'delete_bill', hotclick: '0'},
                     {target: 'unbill_popup', popup: popup});
             }
         }
