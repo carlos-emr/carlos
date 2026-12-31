@@ -74,7 +74,7 @@ class LabPatientControllerUnitTest {
     private final LabPatientController controller = new LabPatientController(routings,
             mock(LabAssignmentReviewService.class), mrpRouting, mock(LabPatientUnlinkService.class));
     private final LoggedInInfo user = new LoggedInInfo();
-    private final IntegrationPages pages = IntegrationPages.of(controller, security).as(user);
+    private final IntegrationPages pages = IntegrationPages.around(controller, security).as(user);
     private final MockHttpServletRequest request = new MockHttpServletRequest("POST", "/oscarMDS/PatientMatch");
     private final MockHttpServletResponse response = new MockHttpServletResponse();
 

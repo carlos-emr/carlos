@@ -93,7 +93,7 @@ class LabPatientSearchUnitTest {
     }
 
     private int open(String number, String type) throws Exception {
-        return IntegrationPages.of(controller, security).as(actor)
+        return IntegrationPages.around(controller, security).as(actor)
                 .get("/oscarMDS/ViewPatientSearch", "labNo", number, "labType", type).getStatus();
     }
 

@@ -115,6 +115,6 @@ class LabDisplayControllerUnitTest extends CarlosUnitTestBase {
     private IntegrationPages signedIn() {
         when(rights.hasPrivilege(any(), eq("_lab"), eq("r"), any())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(false);
-        return IntegrationPages.of(controller, rights);
+        return IntegrationPages.around(controller, rights);
     }
 }

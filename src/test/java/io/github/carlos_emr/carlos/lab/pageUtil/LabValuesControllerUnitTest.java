@@ -53,7 +53,7 @@ class LabValuesControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final LabValuesController controller = new LabValuesController(rights);
-    private final IntegrationPages pages = IntegrationPages.of(controller, rights);
+    private final IntegrationPages pages = IntegrationPages.around(controller, rights);
 
     @BeforeEach
     void openEveryRecord() {

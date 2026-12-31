@@ -105,7 +105,7 @@ class EmbeddedLabDocumentDownloadUnitTest extends CarlosUnitTestBase {
 
     /** Asks through the page servlet, which also answers what the controller refuses. */
     private void send() throws Exception {
-        response = IntegrationPages.of(controller(), securityInfoManager).send(ADDRESS, request);
+        response = IntegrationPages.around(controller(), securityInfoManager).send(ADDRESS, request);
     }
 
     /** Asks for the right and calls the handler, so that a refusal of a right is an exception. */

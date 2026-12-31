@@ -137,7 +137,7 @@ class MrpDeliveryServiceUnitTest extends CarlosUnitTestBase {
 
     /** The answer of the page servlet, which reads the values and knows what to do with an exception. */
     private int statusOfServlet() throws Exception {
-        return IntegrationPages.of(controller, security).send("/oscarMDS/SendMRP", request).getStatus();
+        return IntegrationPages.around(controller, security).send("/oscarMDS/SendMRP", request).getStatus();
     }
 
     @ParameterizedTest

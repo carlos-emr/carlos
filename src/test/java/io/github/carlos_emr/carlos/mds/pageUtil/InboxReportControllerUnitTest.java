@@ -94,7 +94,7 @@ class InboxReportControllerUnitTest extends CarlosUnitTestBase {
                 .thenReturn(List.of(link(10), link(20)));
         when(security.isAllowedAccessToPatientRecord(any(), eq(10))).thenReturn(true);
 
-        IntegrationPages pages = IntegrationPages.of(action, security);
+        IntegrationPages pages = IntegrationPages.around(action, security);
         MockHttpServletResponse refusal = pages.get("/oscarMDS/ViewSplit", "document", "42", "demoNo", "10");
 
         assertThat(refusal.getStatus()).isEqualTo(403);

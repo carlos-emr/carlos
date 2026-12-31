@@ -83,7 +83,7 @@ class LabPatientUnlinkUnitTest {
 
     /** The answer of the page servlet, which knows what to do with an exception. */
     private MockHttpServletResponse sendToServlet() throws Exception {
-        return IntegrationPages.of(controller, securityInfoManager).send("/lab/CA/ALL/UnlinkDemographic", request);
+        return IntegrationPages.around(controller, securityInfoManager).send("/lab/CA/ALL/UnlinkDemographic", request);
     }
 
     private JsonNode answer() throws Exception {
