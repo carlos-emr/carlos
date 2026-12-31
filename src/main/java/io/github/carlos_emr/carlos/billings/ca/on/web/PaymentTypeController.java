@@ -54,6 +54,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 @Controller
 public class PaymentTypeController {
 
+    /** What the script of the page says before it sends an empty name. */
+    private static final String NAME_MISSING = "Payment type can not be empty!";
+
     private final PaymentTypeService paymentTypes;
     private final EditBillingPaymentTypeViewModelAssembler editForm;
 
@@ -81,9 +84,8 @@ public class PaymentTypeController {
     @RequiresPrivilege(value = "_billing", level = SecurityInfoManager.WRITE)
     public void create(@RequestParam(name = "paymentType", required = false) String name, HttpServletResponse response)
             throws IOException {
-        if (!StringUtils.isEmpty(name)) {
-            answer(response, refusalOf("create", () -> paymentTypes.create(name)));
-        }
+        answer(response, StringUtils.isEmpty(name) ? NAME_MISSING
+                : refusalOf("create", () -> paymentTypes.create(name)));
     }
 
     @PostMapping("/billing/CA/ON/updatePaymentType")
@@ -91,9 +93,8 @@ public class PaymentTypeController {
     public void update(@RequestParam(name = "oldPaymentType", required = false) String oldName,
                        @RequestParam(name = "paymentType", required = false) String name, HttpServletResponse response)
             throws IOException {
-        if (!StringUtils.isAnyEmpty(oldName, name)) {
-            answer(response, refusalOf("update", () -> paymentTypes.rename(oldName, name)));
-        }
+        answer(response, StringUtils.isAnyEmpty(oldName, name) ? NAME_MISSING
+                : refusalOf("update", () -> paymentTypes.rename(oldName, name)));
     }
 
     /** The form can only show what stands in this answer, so that a failure is told the same way as a refusal. */

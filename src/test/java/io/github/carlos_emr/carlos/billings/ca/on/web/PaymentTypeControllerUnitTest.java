@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -121,13 +122,22 @@ class PaymentTypeControllerUnitTest {
         assertAnswer("{\"ret\":\"1\",\"reason\":\"Failed to create payment type; see server logs.\"}");
     }
 
-    @Test
-    void shouldDoNothing_whenANameIsMissing() throws Exception {
-        controller.create(null, response);
-        controller.update("CHEQUE", "", response);
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldAnswerThatNothingIsSaved_whenANewTypeHasNoName(String name) throws Exception {
+        controller.create(name, response);
 
         verifyNoInteractions(paymentTypes);
-        assertThat(response.getContentAsString()).isEmpty();
+        assertAnswer("{\"ret\":\"1\",\"reason\":\"Payment type can not be empty!\"}");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"CHEQUE, ''", "CHEQUE,", "'', CASH", ", CASH"})
+    void shouldAnswerThatNothingIsSaved_whenANameOfAChangeIsMissing(String oldName, String name) throws Exception {
+        controller.update(oldName, name, response);
+
+        verifyNoInteractions(paymentTypes);
+        assertAnswer("{\"ret\":\"1\",\"reason\":\"Payment type can not be empty!\"}");
     }
 
     @ParameterizedTest
