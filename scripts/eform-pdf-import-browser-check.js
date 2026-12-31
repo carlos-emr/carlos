@@ -699,12 +699,19 @@ async function run() {
         await page.selectOption('#inputForm .pdf-choice', 'Two');
         // First POST fails to verify create retry preserves identical date-prefixed names and bytes.
         await page.evaluate(() => {
+            const token = document.createElement('input');
+            token.type = 'hidden';
+            token.name = 'CSRF-TOKEN';
+            token.value = 'synthetic-editor-token';
+            document.querySelector('#inputForm').appendChild(token);
             window.custom_alert = () => {};
             eformName = 'Synthetic';
             saveToOscarEforms(false);
         });
         await page.waitForFunction(() => !eformSavePending);
         assert.equal(creates.length, 1);
+        assert.doesNotMatch(creates[0].formHtml, /CSRF-TOKEN|synthetic-editor-token/i);
+        assert.equal(await page.inputValue('#inputForm input[name="CSRF-TOKEN"]'), 'synthetic-editor-token');
         assert.equal(await page.locator('#inputForm img[src^="data:"]').count(), 3);
 
         // Hold the retried POST to verify async save disables double-submit and snapshots savedName.
@@ -738,6 +745,7 @@ async function run() {
             assert.match(pageName, new RegExp('^pdf-' + pageDate + '-[0-9a-f]{32}\\.png$'));
         }
         assert.equal(saved.pdfPages.pngs.split(',').length, 3);
+        assert.doesNotMatch(saved.formHtml, /CSRF-TOKEN|synthetic-editor-token/i);
         assert.doesNotMatch(saved.formHtml, /data:image\/png;base64,|pdfEditor|tesseract/);
         assert.equal(await page.evaluate((html) => isVisualEditorAuthored(html), saved.formHtml), true);
         await reopenSavedForm(page);

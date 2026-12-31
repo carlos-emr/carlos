@@ -52,8 +52,10 @@ export function initPdfEditor(host, deps = {}) {
     // Keep the editable canvas intact if save fails. The JSP adds the path placeholder
     // and fingerprint to the finished markup, including these final filenames.
     const api = {
-        serialize(root, payload) {
-            const images = pendingImages(root);
+        serialize(root, payload, liveRoot = root) {
+            // Pending uploads are keyed by live image elements. Only emit markup from
+            // the template supplied by the editor, which has had session tokens removed.
+            const images = pendingImages(liveRoot);
             if (!images.length && !root.querySelector(componentPicker)) return root.innerHTML;
             const copy = root.cloneNode(true);
             // Older templates can already have a calendar on a single DOB part.
