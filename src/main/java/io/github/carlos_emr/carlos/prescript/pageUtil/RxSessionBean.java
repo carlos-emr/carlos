@@ -443,7 +443,7 @@ public class RxSessionBean implements java.io.Serializable {
             Allergy[] allergies = RxPatientData.getPatient(loggedInInfo, getDemographicNo()).getActiveAllergies();
             RxAllergyWarningWorker worker = new RxAllergyWarningWorker(this, atccode, allergies);
             addToWorkingAllergyWarnings(atccode, worker);
-            worker.start();
+            if (!RxPreloads.submit(worker)) worker.cancel(false);
         } catch (Exception e) {
             // The demographic number is a PHI-correlating identifier; log only the failure.
             logger.error("Allergy warning check failed ({})", e.getClass().getSimpleName());
@@ -524,7 +524,9 @@ public class RxSessionBean implements java.io.Serializable {
                 RxAllergyWarningWorker worker = (RxAllergyWarningWorker) workingAllergyWarnings.get(atccode);
                 if (worker != null) {
                     try {
-                        worker.join();
+                        worker.get();
+                    } catch (java.util.concurrent.CancellationException | java.util.concurrent.ExecutionException unavailable) {
+                        return null;
                     } catch (InterruptedException interrupted) {
                         Thread.currentThread().interrupt();
                         return null;

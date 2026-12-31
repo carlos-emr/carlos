@@ -817,6 +817,8 @@ class PreventionPageDataUnitTest extends CarlosUnitTestBase {
             // Classic view enumerates a configured set and resolves each name.
             String[] classic = (String[]) config.getConfigurationSets().getFirst().get("prevList");
             assertThat(classic).containsOnlyOnce("Inf", "Generic influenza");
+            String[] otherChart = (String[]) config.getConfigurationSets().getFirst().get("prevList");
+            assertThat(otherChart).isNotSameAs(classic).containsExactly(classic);
             assertThat(java.util.Arrays.stream(classic)
                     .flatMap(name -> page.getPreventionData(config.getPrevention(name).get("name")).stream())
                     .map(row -> row.get("id")).toList()).containsExactlyInAnyOrder("11", "12");

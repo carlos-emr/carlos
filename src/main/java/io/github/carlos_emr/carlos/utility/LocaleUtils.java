@@ -34,14 +34,12 @@ import org.apache.logging.log4j.Logger;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Enumeration;
-import java.util.HashMap;
-import java.util.Iterator;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.Locale;
 import java.util.MissingResourceException;
 import java.util.Properties;
 import java.util.ResourceBundle;
 import java.util.TreeMap;
-import java.util.Map.Entry;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -49,7 +47,7 @@ public final class LocaleUtils {
     private static Logger logger = MiscUtils.getLogger();
     private static final Locale DEFAULT_LOCALE;
     public static String BASE_NAME;
-    private static HashMap<String, TreeMap<String, String>> provinceCache;
+    private static final ConcurrentHashMap<String, TreeMap<String, String>> provinceCache = new ConcurrentHashMap<>();
 
     /**
      * Bundle lookup that does not fall back to the JVM default locale, so "no bundle for this
@@ -163,28 +161,19 @@ public final class LocaleUtils {
     }
 
     public static TreeMap<String, String> getProvinceStateList(String countryCode) throws IOException {
-        TreeMap<String, String> result = (TreeMap) provinceCache.get(countryCode);
-        if (result != null) {
-            return result;
-        } else {
-            InputStream is = LocaleUtils.class.getResourceAsStream("/geo/" + countryCode + ".properties");
-            if (is == null) {
-                return null;
-            } else {
-                Properties p = new Properties();
-                p.load(is);
-                result = new TreeMap();
-                Iterator i$ = p.entrySet().iterator();
-
-                while (i$.hasNext()) {
-                    Entry<Object, Object> entry = (Entry) i$.next();
-                    result.put((String) entry.getKey(), (String) entry.getValue());
-                }
-
-                provinceCache.put(countryCode, result);
-                return result;
+        if (countryCode == null) return null;
+        TreeMap<String, String> cached = provinceCache.get(countryCode);
+        if (cached == null) {
+            try (InputStream is = LocaleUtils.class.getResourceAsStream("/geo/" + countryCode + ".properties")) {
+                if (is == null) return null;
+                Properties properties = new Properties();
+                properties.load(is);
+                TreeMap<String, String> loaded = new TreeMap<>();
+                properties.forEach((key, value) -> loaded.put((String) key, (String) value));
+                cached = provinceCache.computeIfAbsent(countryCode, _ -> loaded);
             }
         }
+        return new TreeMap<>(cached);
     }
 
     static {
@@ -194,6 +183,5 @@ public final class LocaleUtils {
         // ContextStartupListener replaced it, so any lookup made without that listener (unit tests,
         // code running before the web context starts) silently returned the key itself.
         BASE_NAME = "oscarResources";
-        provinceCache = new HashMap();
     }
 }
