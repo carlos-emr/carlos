@@ -294,6 +294,19 @@ class EctDisplayHRM2ActionUnitTest {
         verifyNoMoreInteractions(log);
     }
 
+    @Test
+    @DisplayName("should keep fallback report titles neutral when the read log is unavailable")
+    void shouldKeepFallbackTitlesNeutral_whenReadLogIsUnavailable() {
+        var typeOnly = report(7, "  ", "2026-01-02", null);
+        var untitled = report(8, null, "2026-01-01", null);
+        untitled.remove("report_type");
+
+        NavBarDisplayDAO panel = render(List.of(typeOnly, untitled), "999998", null);
+        assertThat(panel.getItem(0).getTitle()).isEqualTo("FAKE-TYPE");
+        assertThat(panel.getItem(1).getTitle()).isEqualTo("HRM");
+        assertThat(panel.getAutoCompleteItems()).allSatisfy(item -> assertThat(item.bgColour()).isEqualTo("#FFFFFF"));
+    }
+
     private static void assertNeutral(NavBarDisplayDAO panel) {
         assertThat(panel.getItem(0).getTitle()).isEqualTo("FAKE unavailable");
         assertThat(panel.getItem(0).getBgColour()).isEqualTo("#FFFFFF");
