@@ -231,6 +231,8 @@ async function workflow(s) {
     ['1 tablet daily x 2 days then 2 tablets daily x 1 day. Max 2 tablets per phase', 1, 1, '4', 'OD', '3'],
     ['1 tablet daily x 2 days then 2 on day 3. Max 2 tablets per course', 1, 1, '', 'OD', '3'],
     ['Max 2 comprimés par phase. 1 tablet daily x 2 days then 2 on day 3', 1, 1, '4', 'OD', '3'],
+    ['1 tablet q4 x 7 days', 1, 1, '', ''],
+    ['1 tablet q4h x 7 days', 1, 1, '42', 'Q4H'],
     ['1 sachet le soir 1 mois à renouveler 1 fois', 1, 1, '30', 'QPM', '1', 'M'],
     ['Corvasal Coversyl 5 mg 1 comprimé le matin pendant 3 mois', 0, 0, '', '', '3', 'M'],
     ['Lasix Norvasc 1 tablet daily x 7 days', 0, 0, '', '', '7'],

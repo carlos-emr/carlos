@@ -181,6 +181,23 @@ class SigInterpretationUnitTest {
     }
 
     @Test
+    void shouldKeepThePrescribedSites_whenOnlyTheLimitNamesASideOrAnExtraWindow() {
+        ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+        String course = "1 drop per eye BID x 1 day";
+        for (String cap : List.of("Max 2 drops per right eye per day", "Max 2 drops per day per left eye",
+                "Maximum 2 gouttes par œil droit par jour", "Max 2 drops per eye per hour",
+                "Max 2 drops per eye per day per phase")) {
+            for (String text : List.of(course + ". " + cap, cap + ". " + course)) {
+                ParsedSig answer = SigParser.parse(text, drops);
+                assertThat(answer.unreadText()).as(text).isEqualTo(cap);
+                assertThat(answer.action()).as(text).isEqualTo(ParsedSig.Action.REVIEW);
+                assertThat(answer.route()).as(text).isEqualTo("OU");
+                assertThat(answer.suggestedQuantityText()).as(text).isEmpty();
+            }
+        }
+    }
+
+    @Test
     void shouldQuoteTheLimit_whenItsScopeCannotBeAssigned() {
         ProductContext drops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
         String cap = "Maximum 2 gouttes par œil\tpar jour";

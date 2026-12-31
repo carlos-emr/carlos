@@ -462,16 +462,14 @@ final class SigPhraseParser {
      * of the drug, unless it is known to be about the dose, as in {@code commencer par 1 co die}.
      */
     private static void addUnknownWord(SigPhraseScan scan, int started) {
-        // A phase label is meaningful only inside the maximum that consumed it.
-        List<SigText.Span> phases = scan.phraseSnapshot().stream()
-                .filter(phrase -> phrase instanceof SigPhrase.Maximum limit && limit.perPhase())
-                .map(phrase -> ((SigPhrase.Maximum) phrase).scope().source()).toList();
         for (int i = 0; !scan.tokens.isEnd(i); i++) {
             String word = scan.tokens.at(i).word();
             boolean translated = !word.equals(SigText.lowerLetters(scan.tokens.at(i).text()));
             if (word.equals("phase")) {
+                // A phase label is meaningful only inside the maximum that consumed it.
                 int start = scan.tokens.span(i, i + 1).start();
-                if (phases.stream().anyMatch(span -> span.start() <= start && start < span.end())) {
+                if (scan.phrases().stream().anyMatch(phrase -> phrase instanceof SigPhrase.Maximum limit
+                        && limit.perPhase() && limit.scope().source().start() <= start && start < limit.scope().source().end())) {
                     continue;
                 }
             }

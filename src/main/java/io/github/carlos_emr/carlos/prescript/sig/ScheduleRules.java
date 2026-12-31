@@ -495,6 +495,11 @@ final class ScheduleRules {
         if (maximum == null) {
             return NOT_MINE;
         }
+        int unresolved = unresolvedScopeEnd(scan, maximum);
+        if (unresolved > maximum.next()) {
+            scan.doubt(SigDoubt.UNCONFIRMED_AMOUNT, i, unresolved);
+            return unresolved;
+        }
         if (scan.tokens.is(i, "up") && allowsMore(scan, maximum.phrase())) {
             scan.doubt(SigDoubt.EXTRA_DOSE, i);
         }
@@ -504,6 +509,28 @@ final class ScheduleRules {
         }
         scan.enterDosingUnlessNote();
         return maximum.next();
+    }
+
+    /** A side named only in the limit must never become the site of the prescribed dose. */
+    private static int unresolvedScopeEnd(SigPhraseScan scan, PhraseMatch<SigPhrase.Maximum> limit) {
+        int next = limit.next();
+        int end;
+        if (limit.phrase().perSite() != null && scan.tokens.is(next, "left", "right")) {
+            end = next + 1;                                                        // "par œil droit"
+        } else if (scan.tokens.is(next, "per", "each", "/")) {
+            PhraseMatch<Site> site = scan.sites.site(next);
+            if (site != null) {
+                end = site.next();                                                 // "per right eye"
+            } else if (limit.phrase().scope() != null && scan.tokens.isWord(next + 1)) {
+                end = next + 2;                                                    // an extra or unsupported window
+            } else {
+                return next;
+            }
+        } else {
+            return next;
+        }
+        ScheduleParser.Period period = scan.schedules.period(end);
+        return period == null ? end : period.next();
     }
 
     /** {@code 1 tab daily, up to 2 tabs daily}: the second amount is a limit, or what may be used. */
