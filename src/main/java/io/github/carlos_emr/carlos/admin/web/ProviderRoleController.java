@@ -33,9 +33,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.admin.service.PrimaryRoleProgramResolver;
+import io.github.carlos_emr.carlos.admin.service.PrivilegeChangeNotificationService;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
-import io.github.carlos_emr.carlos.app.mvc.ChangesProvider;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -47,10 +47,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * The roles of the providers: the list, and giving, changing and taking away a role. Whether this administrator may change
  * this provider and this role is decided in {@link ProviderRoleUpdateService}, under the lock of the change.
  *
- * <p>ONE ID and SMART hear about a change after it is stored, through {@link OneIdProviderChangeInterceptor}.</p>
+ * <p>ONE ID and SMART hear about a change after it is stored.</p>
  */
 @Controller
-@ChangesProvider
 public class ProviderRoleController {
 
     /** What the list of roles holds instead of a role. */
@@ -67,12 +66,14 @@ public class ProviderRoleController {
     private final ProviderRoleListLoader list;
     private final ProviderRoleUpdateService changes;
     private final PrimaryRoleProgramResolver programs;
+    private final PrivilegeChangeNotificationService notices;
 
     public ProviderRoleController(ProviderRoleListLoader list, ProviderRoleUpdateService changes,
-            PrimaryRoleProgramResolver programs) {
+            PrimaryRoleProgramResolver programs, PrivilegeChangeNotificationService notices) {
         this.list = list;
         this.changes = changes;
         this.programs = programs;
+        this.notices = notices;
     }
 
     /**
@@ -102,7 +103,7 @@ public class ProviderRoleController {
             return listAfter("notAdded", roleNew, providerId, keyword, scrollPosition);
         }
         changes.add(user, providerId, roleNew, programs.resolve(request.getServletContext()), request.getRemoteAddr());
-        OneIdProviderChangeInterceptor.schedule(request, user, providerId);
+        notices.providerChanged(providerId, user, request.getRemoteAddr());
         return listAfter("added", roleNew, providerId, keyword, scrollPosition);
     }
 
@@ -115,7 +116,7 @@ public class ProviderRoleController {
         boolean changed = !NO_ROLE.equals(roleNew) && changes.replace(user, providerId, roleId, roleOld, roleNew,
                 programs.resolve(request.getServletContext()), request.getRemoteAddr());
         if (changed) {
-            OneIdProviderChangeInterceptor.schedule(request, user, providerId);
+            notices.providerChanged(providerId, user, request.getRemoteAddr());
         }
         return listAfter(changed ? "updated" : "notUpdated", roleNew, providerId, keyword, scrollPosition);
     }
@@ -129,7 +130,7 @@ public class ProviderRoleController {
         boolean deleted = changes.delete(user, providerId, roleId, roleOld,
                 programs.resolve(request.getServletContext()), request.getRemoteAddr());
         if (deleted) {
-            OneIdProviderChangeInterceptor.schedule(request, user, providerId);
+            notices.providerChanged(providerId, user, request.getRemoteAddr());
         }
         return listAfter(deleted ? "deleted" : "notDeleted", roleOld, providerId, keyword, scrollPosition);
     }
@@ -145,7 +146,7 @@ public class ProviderRoleController {
         }
         boolean changed = changes.setPrimary(user, primaryRoleProvider, primaryRoleRole, program, request.getRemoteAddr());
         if (changed) {
-            OneIdProviderChangeInterceptor.schedule(request, user, primaryRoleProvider);
+            notices.providerChanged(primaryRoleProvider, user, request.getRemoteAddr());
         }
         return listAfter(changed ? "updated" : "notUpdated", primaryRoleRole, primaryRoleProvider, keyword, scrollPosition);
     }

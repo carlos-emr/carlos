@@ -27,7 +27,6 @@ import org.springframework.web.servlet.ViewResolver;
 import io.github.carlos_emr.carlos.app.mvc.access.AccessInterceptor;
 import io.github.carlos_emr.carlos.app.mvc.access.PublicPage;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BcBillingProvinceInterceptor;
-import io.github.carlos_emr.carlos.admin.web.OneIdProviderChangeInterceptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -40,8 +39,7 @@ class PageServletConfigurationUnitTest {
     /** The order is part of the behaviour: who may ask comes before anything that reads the request. */
     private static final List<Class<? extends HandlerInterceptor>> INTERCEPTORS = List.of(
             BcBillingProvinceInterceptor.class, BrowserPolicyInterceptor.class, AccessInterceptor.class,
-            RetiredParameterInterceptor.class, LanguageInterceptor.class, FormInterceptor.class,
-            OneIdProviderChangeInterceptor.class);
+            RetiredParameterInterceptor.class, LanguageInterceptor.class, FormInterceptor.class);
 
     /** Does nothing. */
     @PageController

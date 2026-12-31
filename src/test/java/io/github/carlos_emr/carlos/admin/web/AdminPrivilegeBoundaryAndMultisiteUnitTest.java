@@ -33,15 +33,19 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.admin.gate.ViewProviderUpdateProviderController;
+import io.github.carlos_emr.carlos.admin.service.ProviderRecordService;
 import io.github.carlos_emr.carlos.admin.service.UserAdminTargetValidator;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -125,25 +129,29 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
     @DisplayName("Provider, site, group, view-gate, and MFA scope checks")
     class TargetAndSiteBoundaries {
 
-        @Test
-        void shouldRefuseCrossSiteSites_inProviderAddAndProviderUpdate() {
-            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
-            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
+        /** The two forms of a provider record with their real checks. Nothing is stored. */
+        private ProviderRecordController forms(ProviderRecordService records) {
+            ProviderNumberValidator numbers = createAndRegisterMock(ProviderNumberValidator.class);
+            when(numbers.isValid("200")).thenReturn(true);
+            when(numbers.isValidExisting("200")).thenReturn(true);
+            when(createAndRegisterMock(ProviderDao.class).getProvider("200")).thenAnswer(call -> new Provider("200"));
             when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
-            when(targetValidator.mayAssignSites(actor, List.of(1, 2))).thenReturn(false);
-
             request.setParameter("provider_no", "200");
-            request.setParameter("sites", new String[]{"1", "2"});
+            return newController(ProviderRecordController.class, records);
+        }
 
-            ProviderAddARecordController addAction = new ProviderAddARecordController(targetValidator);
-            ProviderUpdateController updateAction = new ProviderUpdateController(targetValidator);
+        @ParameterizedTest
+        @ValueSource(strings = {"add", "update"})
+        void shouldRefuseCrossSiteSites_inProviderAddAndProviderUpdate(String handler) {
+            ProviderRecordService records = mock(ProviderRecordService.class);
+            ProviderRecordController controller = forms(records);
+            when(targetValidator.mayAssignSites(actor, List.of(1, 2))).thenReturn(false);
+            request.setParameter("sites", "1", "2");
 
-            assertThatThrownBy(() -> addAction.execute(request, response))
+            assertThatThrownBy(() -> PageRequests.call(controller, handler, request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
-            assertThatThrownBy(() -> updateAction.execute(request, response))
-                    .isInstanceOf(SecurityException.class)
-                    .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verifyNoInteractions(records);
         }
 
         @Test
@@ -154,7 +162,8 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
 
             request.setMethod("GET");
             request.setParameter("keyword", "999998");
-            assertThatThrownBy(() -> newController(ViewProviderUpdateProviderController.class).execute(request))
+            assertThatThrownBy(() -> PageRequests.call(newController(ProviderRecordController.class,
+                    mock(ProviderRecordService.class)), "showEditForm", request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
 
@@ -178,64 +187,50 @@ class AdminPrivilegeBoundaryAndMultisiteUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        void shouldCoverProviderAddAndUpdateSiteBranches_whenMultisiteToggledOrSitesInvalid() throws Exception {
-            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
-            when(targetValidator.isSiteScoped(actor)).thenReturn(true);
-            when(targetValidator.mayAdministerProvider(actor, "200")).thenReturn(true);
+        void shouldRefuseOutOfScopeProvider_inProviderUpdate() {
+            ProviderRecordService records = mock(ProviderRecordService.class);
+            ProviderRecordController controller = forms(records);
             when(targetValidator.mayAdministerProvider(actor, "999")).thenReturn(false);
-            when(targetValidator.mayAssignSites(actor, List.of(1))).thenReturn(true);
-
-            // ProviderUpdate out-of-scope target provider -> SecurityException
             request.setParameter("provider_no", "999");
-            ProviderUpdateController outOfScopeUpdate = new ProviderUpdateController(targetValidator);
-            assertThatThrownBy(() -> outOfScopeUpdate.execute(request, response))
+
+            assertThatThrownBy(() -> PageRequests.call(controller, "update", request, response))
                     .isInstanceOf(SecurityException.class)
                     .hasMessage(UserAdminTargetValidator.OUT_OF_SCOPE);
+            verifyNoInteractions(records);
+        }
 
-            // Invalid site identifier -> 400 on both ProviderAdd and ProviderUpdate
-            request.setParameter("provider_no", "200");
-            request.setParameter("sites", new String[]{"not-a-number"});
-            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        @ParameterizedTest
+        @ValueSource(strings = {"/admin/ProviderAddARecord", "/admin/ProviderUpdate"})
+        void shouldAnswerBadRequest_forASiteThatIsNoNumber(String address) throws Exception {
+            when(securityInfoManager.hasPrivilege(actor, "_admin.userAdmin", "w", null)).thenReturn(true);
+            ProviderRecordService records = mock(ProviderRecordService.class);
+            ProviderRecordController controller = forms(records);
+            try (PageServletFixture servlet =
+                         PageServletFixture.with(securityInfoManager, ProviderRecordController.class, () -> controller)) {
+                MockHttpServletRequest sent = servlet.signedIn("POST", address);
+                sent.setParameter("provider_no", "200");
+                sent.setParameter("sites", "not-a-number");
 
-            response = new MockHttpServletResponse();
-            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+                assertThat(servlet.send(sent).getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+            }
+            verifyNoInteractions(records);
+        }
 
-            // Valid in-scope site -> SUCCESS on both
-            var numbers = createAndRegisterMock(ProviderNumberValidator.class);
-            when(numbers.isValid("200")).thenReturn(true);
-            when(numbers.isValidExisting("200")).thenReturn(true);
-            when(createAndRegisterMock(ProviderDao.class).getProvider("200")).thenReturn(new Provider("200"));
-            response = new MockHttpServletResponse();
-            request.setParameter("sites", new String[]{"1"});
-            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
+        @Test
+        void shouldAcceptTheOwnSites_inProviderAddAndProviderUpdate() throws Exception {
+            ProviderRecordService records = mock(ProviderRecordService.class);
+            ProviderRecordController controller = forms(records);
+            when(targetValidator.mayAssignSites(actor, List.of(1))).thenReturn(true);
+            request.setParameter("sites", "", "1");
 
-            // Null sites under site-scoped multisite -> SUCCESS on both
-            request.removeParameter("sites");
-            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
+            assertThat(PageRequests.call(controller, "add", request, response)).isEqualTo("admin/providerAddRecordSaved");
+            assertThat(PageRequests.call(controller, "update", request, response)).isEqualTo("admin/providerupdate");
 
-            // Multisite enabled + non-site-scoped actor -> skips site validation on both
-            when(targetValidator.isSiteScoped(actor)).thenReturn(false);
-            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
-
-            // Multisite disabled -> skips site validation on both
-            CarlosProperties.getInstance().setProperty("multisites", "off");
-            assertThat(new ProviderAddARecordController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
-            assertThat(new ProviderUpdateController(targetValidator).execute(request, response))
-                    .isEqualTo(PageSupport.SUCCESS);
+            // No box is ticked.
+            when(targetValidator.mayAssignSites(actor, List.of())).thenReturn(true);
+            request.setParameter("sites", "");
+            assertThat(PageRequests.call(controller, "add", request, response)).isEqualTo("admin/providerAddRecordSaved");
+            assertThat(PageRequests.call(controller, "update", request, response)).isEqualTo("admin/providerupdate");
         }
 
         @Test

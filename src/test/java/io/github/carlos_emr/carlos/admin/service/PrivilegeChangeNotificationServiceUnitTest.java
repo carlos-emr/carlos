@@ -17,33 +17,38 @@ import io.github.carlos_emr.carlos.PMmodule.dao.SecUserRoleDao;
 import io.github.carlos_emr.carlos.PMmodule.model.SecUserRole;
 import io.github.carlos_emr.carlos.integration.oneid.config.OneIdFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLifecycleInvalidationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.providerOf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * A privilege row belongs to one provider or to a role. ONE ID must hear about the provider, or about every holder of the
- * role, so that their ONE ID grants are checked again.
+ * ONE ID and SMART must hear when a provider was changed, so that the grants of this provider are checked again. A privilege
+ * row belongs to one provider or to a role: ONE ID must hear about the provider, or about every holder of the role.
  */
 @Tag("unit")
 @Tag("security")
 @Tag("admin")
 @Tag("oneid")
-@DisplayName("ONE ID hears about a changed privilege")
+@DisplayName("ONE ID and SMART hear about a changed provider or privilege")
 class PrivilegeChangeNotificationServiceUnitTest {
 
     private static final String ADMIN_NO = "999998";
     private static final String IP = "192.0.2.10";
 
     private final OneIdLifecycleInvalidationService lifecycle = mock(OneIdLifecycleInvalidationService.class);
+    private final SmartGrantRevocationCollaborator smart = mock(SmartGrantRevocationCollaborator.class);
     private final SecUserRoleDao roles = mock(SecUserRoleDao.class);
     private final LoggedInInfo admin = mock(LoggedInInfo.class);
     private final List<SecUserRole> holders = new ArrayList<>();
@@ -59,8 +64,14 @@ class PrivilegeChangeNotificationServiceUnitTest {
     }
 
     private void change(String owner, String region, ObjectProvider<OneIdLifecycleInvalidationService> service) {
-        new PrivilegeChangeNotificationService(new OneIdFeatureAvailability(() -> region), service, roles)
+        new PrivilegeChangeNotificationService(new OneIdFeatureAvailability(() -> region), service, providerOf(smart), roles)
                 .privilegesChanged(owner, admin, IP);
+    }
+
+    private void changeProvider(String region, ObjectProvider<OneIdLifecycleInvalidationService> service,
+                                ObjectProvider<SmartGrantRevocationCollaborator> grants) {
+        new PrivilegeChangeNotificationService(new OneIdFeatureAvailability(() -> region), service, grants, roles)
+                .providerChanged("101", admin, IP);
     }
 
     private void holder(String providerNo) {
@@ -76,6 +87,47 @@ class PrivilegeChangeNotificationServiceUnitTest {
             verify(lifecycle).onProviderOrRoleChanged(provider, ADMIN_NO, IP);
         }
         verifyNoMoreInteractions(lifecycle);
+    }
+
+    @Test
+    void shouldTellBoth_whenAProviderWasChanged() {
+        changeProvider("ON", providerOf(lifecycle), providerOf(smart));
+
+        verifyTold("101");
+        verify(smart).revokeByProviderNo("101", "PROVIDER_OR_ROLE_CHANGED");
+        verifyNoInteractions(roles);
+    }
+
+    @Test
+    void shouldTellSmartInEveryProvince_whereOneIdIsNotInUse() {
+        ObjectProvider<OneIdLifecycleInvalidationService> service = mock();
+
+        changeProvider("BC", service, providerOf(smart));
+        changeProvider("ON", providerOf(null), providerOf(smart));
+
+        verify(smart, times(2)).revokeByProviderNo("101", "PROVIDER_OR_ROLE_CHANGED");
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void shouldTellNobody_whereNeitherIsWired() {
+        assertThatCode(() -> changeProvider("ON", providerOf(null), providerOf(null))).doesNotThrowAnyException();
+    }
+
+    /** The change is stored. A failure here must neither hide that nor keep the notice from the other one. */
+    @Test
+    void shouldLogEachFailureWithoutItsText_whenBothFail() {
+        doThrow(new IllegalStateException("FAKE text about 101")).when(smart).revokeByProviderNo(any(), any());
+        doThrow(new IllegalStateException("FAKE text about 101")).when(lifecycle).onProviderOrRoleChanged(any(), any(), any());
+
+        try (LogCapture logs = LogCapture.forLogger(PrivilegeChangeNotificationService.class)) {
+            changeProvider("ON", providerOf(lifecycle), providerOf(smart));
+
+            assertThat(logs.messages()).hasSize(2).allMatch(line -> line.contains(IllegalStateException.class.getName())
+                    && !line.contains("FAKE text"));
+        }
+        verifyTold("101");
+        verify(smart).revokeByProviderNo("101", "PROVIDER_OR_ROLE_CHANGED");
     }
 
     @ParameterizedTest

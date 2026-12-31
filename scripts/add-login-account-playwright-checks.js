@@ -145,9 +145,9 @@ function assert(condition, message) {
 }
 
 // Rows the application writes for the fixture provider without being asked to: the add form
-// files a bill-centre row (provideraddarecord.jsp) and the first page that needs preferences
+// files a bill-centre row (ProviderRecordPersister) and the first page that needs preferences
 // creates them (ProviderPreferencesUIBean.getProviderPreference). Cleanup must remove them too:
-// a bill-centre row left behind makes a later add of that provider number fail on its primary key.
+// rows left behind would belong to the next provider with that number.
 const BILL_CENTRE_TABLE = 'providerbillcenter';
 const PROVIDER_PREFERENCE_TABLES = ['ProviderPreferenceAppointmentScreenEForm', 'ProviderPreferenceAppointmentScreenForm',
   'ProviderPreferenceAppointmentScreenQuickLink', 'ProviderPreference'];

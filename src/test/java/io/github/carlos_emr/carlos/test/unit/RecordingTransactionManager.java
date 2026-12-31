@@ -28,6 +28,8 @@ import org.springframework.transaction.TransactionSystemException;
 import org.springframework.transaction.support.AbstractPlatformTransactionManager;
 import org.springframework.transaction.support.DefaultTransactionStatus;
 
+import io.github.carlos_emr.carlos.test.support.TransactionalServices;
+
 /**
  * Runs Spring's real transaction lifecycle, including synchronization and the "actual transaction
  * active" flag, with no database, and counts what happened.
@@ -35,7 +37,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
  * <p>Register it as the {@code PlatformTransactionManager} bean for code that opens its own
  * {@code TransactionTemplate}. {@link #failBegin}, {@link #failCommit} and {@link #rollBackOnCommit} simulate
  * a transaction that cannot start, a commit whose outcome is unknown, and a commit that fails with
- * a confirmed rollback.</p>
+ * a confirmed rollback. A service with {@code @Transactional} methods is wrapped with {@link #around}.</p>
  *
  * @since 2026-09-24
  */
@@ -62,6 +64,11 @@ public final class RecordingTransactionManager extends AbstractPlatformTransacti
 
     private static final class Resource {
         private boolean rollbackOnly;
+    }
+
+    /** The service as Spring hands it out: its {@code @Transactional} methods run in transactions of this manager. */
+    public <T> T around(T service) {
+        return TransactionalServices.around(service, this);
     }
 
     @Override
