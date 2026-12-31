@@ -13,13 +13,12 @@ import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.locks.Lock;
 
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
@@ -45,8 +44,8 @@ import jakarta.servlet.http.HttpSession;
  *
  * @since 2026-12-21
  */
-@PageController
-public class ViewScheduleWorkspaceController extends PageSupport {
+@Controller
+public class ViewScheduleWorkspaceController {
 
     /** The request attribute {@code csrf-token.jspf} and {@code LogoutBroadcastFilter} read the nonce from. */
     static final String NONCE_ATTRIBUTE = "cspNonce";
@@ -73,12 +72,12 @@ public class ViewScheduleWorkspaceController extends PageSupport {
     private static final int NONCE_BYTES = 18;
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    private final transient ScheduleWorkspaceRequestValidator validator;
-    private final transient ScheduleWorkspaceViewModelAssembler assembler;
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient SiteDao siteDao;
-    private final transient ScheduleViewContextLoader viewContextLoader;
-    private final transient ProviderDao providerDao;
+    private final ScheduleWorkspaceRequestValidator validator;
+    private final ScheduleWorkspaceViewModelAssembler assembler;
+    private final SecurityInfoManager securityInfoManager;
+    private final SiteDao siteDao;
+    private final ScheduleViewContextLoader viewContextLoader;
+    private final ProviderDao providerDao;
 
     /**
      * @param validator           checks the page request and the caller's read privileges
@@ -110,18 +109,17 @@ public class ViewScheduleWorkspaceController extends PageSupport {
      * booking pages read ({@link #PROGRAM_VIEW}), and forwards to the page under its own
      * Content-Security-Policy.
      *
-     * @return {@link #SUCCESS} to render the page, or {@link #NONE} when an error status was written
+     * @return the page, or {@code null} when the validator has answered
      * @throws SecurityException without a session, a required read privilege, or access to the
      *                           provider the request names
      * @throws IOException       if writing an error status fails
      */
     @GetMapping("/schedule/workspace")
     @RequiresSignIn("which right it needs depends on the request: _appointment, _site_access_privacy or _team_access_privacy")
-    @Outcome(view = "/WEB-INF/jsp/schedule/workspace.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    public String show(HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
         Optional<ScheduleWorkspaceRequest> validated = validator.validatePage(request, response);
         if (validated.isEmpty()) {
-            return NONE;
+            return null;
         }
         ScheduleWorkspaceRequest page = validated.get();
         HttpSession session = request.getSession(false);
@@ -145,7 +143,7 @@ public class ViewScheduleWorkspaceController extends PageSupport {
         String contextPath = request.getContextPath();
         // Built with the chosen site; a page refused for it (a provider that site does not offer)
         // throws here and leaves the session's site as it was.
-        ScheduleWorkspaceViewModel model = assembler.assemble(page, view,
+        ScheduleWorkspaceViewModel schedule = assembler.assemble(page, view,
                 new ScheduleWorkspaceViewModelAssembler.PageContext(contextPath,
                         ScheduleViewRoute.legacyUrl(contextPath, request, page.start()), session.getCreationTime()));
         if (siteChosen && remember) {
@@ -160,12 +158,13 @@ public class ViewScheduleWorkspaceController extends PageSupport {
         }
 
         String nonce = nonce();
+        // Not only for the page: the filter for the sign-out broadcast reads it too.
         request.setAttribute(NONCE_ATTRIBUTE, nonce);
-        request.setAttribute(PAGE_ATTRIBUTE, model);
+        model.addAttribute(PAGE_ATTRIBUTE, schedule);
         response.addHeader("Content-Security-Policy", policy(nonce));
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("X-Content-Type-Options", "nosniff");
-        return SUCCESS;
+        return "schedule/workspace";
     }
 
     /**

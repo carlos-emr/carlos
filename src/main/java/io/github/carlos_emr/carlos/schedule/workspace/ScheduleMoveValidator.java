@@ -22,7 +22,6 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * Checks a drag or resize from the Schedule Workspace before it is stored (#7452).
@@ -66,9 +65,11 @@ import jakarta.servlet.http.HttpServletRequest;
 public class ScheduleMoveValidator {
 
     private static final Pattern APPOINTMENT_NO = Pattern.compile("[1-9]\\d{0,9}");
-    private static final Pattern PROVIDER_NO = Pattern.compile("[A-Za-z0-9._-]{1,32}");
+    static final String PROVIDER_NO_RULE = "[A-Za-z0-9._-]{1,32}";
+    private static final Pattern PROVIDER_NO = Pattern.compile(PROVIDER_NO_RULE);
     /** The version of an appointment a page drew ({@code Appointment.getEditVersion}), as a change sends it back. */
-    static final Pattern VERSION = Pattern.compile("[A-Za-z0-9:._+-]{1,64}");
+    static final String VERSION_RULE = "[A-Za-z0-9:._+-]{1,64}";
+    private static final Pattern VERSION = Pattern.compile(VERSION_RULE);
     private static final Pattern LOCAL_DATE_TIME = Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
     static final int PRECONDITION_REQUIRED = 428;
     /** The midnight that ends 2999, the last year a visit may be in. */
@@ -124,19 +125,19 @@ public class ScheduleMoveValidator {
     }
 
     /**
-     * @param request      the move request
+     * @param form         the move as the page sent it
      * @param loggedInInfo the caller
      * @param view         the session state the caller's selector depends on
      * @return the move to store, or why it is refused
      */
-    public Result validate(HttpServletRequest request, LoggedInInfo loggedInInfo,
+    public Result validate(ScheduleMoveForm form, LoggedInInfo loggedInInfo,
                            ScheduleRangeComposer.ViewContext view) {
-        String appointmentNo = request.getParameter("appointmentNo");
-        String version = request.getParameter("editVersion");
-        String providerNo = request.getParameter("providerNo");
-        LocalDateTime start = dateTime(request.getParameter("start"));
-        LocalDateTime end = dateTime(request.getParameter("end"));
-        Set<String> acknowledged = acknowledged(request.getParameter("acknowledged"));
+        String appointmentNo = form.appointmentNo();
+        String version = form.editVersion();
+        String providerNo = form.providerNo();
+        LocalDateTime start = dateTime(form.start());
+        LocalDateTime end = dateTime(form.end());
+        Set<String> acknowledged = acknowledged(form.acknowledged());
         // Ten digits fit the pattern but not always an int: past Integer.MAX_VALUE is malformed
         // (400), never a NumberFormatException from the parse below.
         if (appointmentNo == null || !APPOINTMENT_NO.matcher(appointmentNo).matches()

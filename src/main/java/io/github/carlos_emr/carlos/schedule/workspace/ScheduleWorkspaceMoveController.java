@@ -7,10 +7,10 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.io.IOException;
 
 import org.apache.logging.log4j.Logger;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
@@ -39,15 +39,15 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-21
  */
-@PageController
-public class ScheduleWorkspaceMoveController extends PageSupport {
+@Controller
+public class ScheduleWorkspaceMoveController {
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ScheduleMoveValidator moveValidator;
-    private final transient ScheduleMovePersister movePersister;
-    private final transient ScheduleViewContextLoader viewContextLoader;
+    private final SecurityInfoManager securityInfoManager;
+    private final ScheduleMoveValidator moveValidator;
+    private final ScheduleMovePersister movePersister;
+    private final ScheduleViewContextLoader viewContextLoader;
 
     /**
      * @param securityInfoManager the {@code _appointment} write check
@@ -66,52 +66,50 @@ public class ScheduleWorkspaceMoveController extends PageSupport {
     /**
      * Checks and stores one move, writing the JSON answer itself.
      *
-     * @return {@link #NONE}: the response is complete
      * @throws IOException when the response cannot be written
      * @throws SecurityException without a session or {@code _appointment} write, and for an ER clerk
      */
     @PostMapping("/schedule/workspace/move")
     @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+    public void move(@ModelAttribute ScheduleMoveForm form, LoggedInInfo loggedInInfo, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
         ScheduleViewRoute.refuseErClerk(securityInfoManager, loggedInInfo);
 
-        ScheduleMoveValidator.Result result = moveValidator.validate(request, loggedInInfo,
+        ScheduleMoveValidator.Result result = moveValidator.validate(form, loggedInInfo,
                 viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo()));
         if (!result.accepted()) {
             ScheduleJson.write(response, result.status(), new ScheduleJson.ErrorDto(result.error(), result.confirm()));
-            return NONE;
+            return;
         }
         ScheduleMovePersister.Outcome outcome;
         try {
             outcome = store(loggedInInfo, result.move());
-        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException denied) {
+        } catch (SecurityException | io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException _) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
-            return NONE;
+            return;
         } catch (AppointmentUpdateException refused) {
             switch (refused.getReason()) {
                 case NOT_FOUND -> ScheduleJson.error(response, HttpServletResponse.SC_NOT_FOUND, "notFound");
                 case STALE_VERSION -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
                 default -> ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
             }
-            return NONE;
+            return;
         }
         if (outcome.forbidden()) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
-            return NONE;
+            return;
         }
         if (outcome.rule() != null) {
             ScheduleJson.error(response, 422, outcome.rule());
-            return NONE;
+            return;
         }
         if (outcome.moved() == null) {
             ScheduleJson.write(response, ScheduleMoveValidator.PRECONDITION_REQUIRED,
                     new ScheduleJson.ErrorDto("confirm", outcome.confirm()));
-            return NONE;
+            return;
         }
         Appointment moved = outcome.moved();
         ScheduleJson.write(response, HttpServletResponse.SC_OK, new MovedDto(moved.getId(), moved.getEditVersion()));
-        return NONE;
     }
 
     /**

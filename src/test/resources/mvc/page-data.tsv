@@ -351,6 +351,9 @@ io.github.carlos_emr.carlos.schedule.web.ScheduleFlipViewController	provider_no:
 io.github.carlos_emr.carlos.schedule.web.ScheduleHolidaySettingController	day:List delta:int holiday_name:String month:Integer year:Integer	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateApplyingController	providerNo:String provider_name:String provider_no:String start:String	-
 io.github.carlos_emr.carlos.schedule.web.ScheduleTemplateCodeSettingController	bookinglimit:Integer code:String color:String confirm:String description:String duration:String	-
+io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContextController	group:String site:String	-
+io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveController	acknowledged:String appointmentNo:String editVersion:String end:String providerNo:String start:String	-
+io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController	appointmentNo:Integer currentStatus:String editVersion:String nextStatus:String providerNo:String	-
 io.github.carlos_emr.carlos.scratch.ScratchController	historyDay:String id:int limit:int offset:int scratchpad:String	-
 io.github.carlos_emr.carlos.security.MfaController	securityId:int	-
 io.github.carlos_emr.carlos.signature.action.TabletSignatureController	demographicNo:String moduleType:String signatureRequestId:String	-
