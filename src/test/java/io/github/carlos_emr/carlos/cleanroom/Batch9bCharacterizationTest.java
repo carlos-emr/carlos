@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.cleanroom;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -64,8 +65,10 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Pure black-box characterization tests for Track 2 Batch 9b external contracts:
@@ -190,15 +193,17 @@ class Batch9bCharacterizationTest extends CarlosUnitTestBase {
             when(securityInfoManager.hasPrivilege(any(), eq("_hrm"), eq("r"), nullable(String.class)))
                     .thenReturn(true);
 
-            answer(HRM_DOWNLOAD_ACTION);
-            assertThat(response.getStatus()).isEqualTo(400);
+            assertRefused(HttpStatus.BAD_REQUEST);
 
-            response = new MockHttpServletResponse();
             request.setParameter("hash", "deadbeef000000000000000000000000");
             when(hrmDocumentDao.findByHash("deadbeef000000000000000000000000")).thenReturn(List.of());
 
-            answer(HRM_DOWNLOAD_ACTION);
-            assertThat(response.getStatus()).isEqualTo(404);
+            assertRefused(HttpStatus.NOT_FOUND);
+        }
+
+        private void assertRefused(HttpStatus status) {
+            assertThatThrownBy(() -> answer(HRM_DOWNLOAD_ACTION)).isInstanceOfSatisfying(ResponseStatusException.class,
+                    refusal -> assertThat(refusal.getStatusCode()).isEqualTo(status));
         }
 
         @Test

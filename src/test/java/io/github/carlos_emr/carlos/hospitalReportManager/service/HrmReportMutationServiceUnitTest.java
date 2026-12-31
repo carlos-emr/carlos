@@ -370,11 +370,14 @@ class HrmReportMutationServiceUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("a change reads what others have committed while it waited for the lock")
     void shouldReadCommittedRows_whileTheReportIsLocked() {
+        when(providers.getProvider("999999")).thenReturn(new Provider("999999"));
+
         service.setDescription(user, "77", "FAKE", Locale.CANADA);
         service.makeIndependent(user, "77");
+        service.signOff(user, new String[] {"77"}, new String[] {"1"});
+        service.assignProvider(user, "77", "999999");
 
-        assertThat(isolations).containsExactly(
-                TransactionDefinition.ISOLATION_READ_COMMITTED, TransactionDefinition.ISOLATION_READ_COMMITTED);
+        assertThat(isolations).hasSize(4).containsOnly(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     private HRMDocument stored(int id) {

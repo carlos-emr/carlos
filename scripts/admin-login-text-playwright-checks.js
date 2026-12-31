@@ -68,14 +68,16 @@ async function workflow(s) {
     h.assert(JSON.stringify(s.sql.rows(`SELECT id,name,value FROM property WHERE ${condition} ORDER BY id`)) === JSON.stringify(before),
       'Rejected upload changed agreement validity');
   });
-  await s.step('reject mutation by GET without changing validity', async () => {
+  await s.step('a GET carrying the save changes neither the text nor the validity', async () => {
     const url = new URL(page.url());
     url.searchParams.set('validDurationNumber', '17');
     url.searchParams.set('validDurationPeriod', 'days');
     const response = await authenticatedProbe(s, url.toString());
-    h.assert(response.status() === 405 && response.headers().allow === 'POST', 'Agreement mutation by GET was accepted');
+    const current = fs.existsSync(target) ? fs.readFileSync(target) : null;
+    h.assert(original ? current && current.equals(original) : current === null, 'A GET changed the agreement text');
     h.assert(JSON.stringify(s.sql.rows(`SELECT id,name,value FROM property WHERE ${condition} ORDER BY id`)) === JSON.stringify(before),
-      'Rejected GET changed agreement validity');
+      'A GET changed the validity of the agreement');
+    h.assert(response.status() === 200, `A GET with the fields of the form answered ${response.status()}, not 200`);
   });
   await s.step('reject invalid agreement date visibly before writing text or validity', async () => {
     await page.locator('[name="validForever"]').check();

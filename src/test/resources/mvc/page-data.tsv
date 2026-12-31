@@ -121,21 +121,25 @@ io.github.carlos_emr.carlos.fax.action.FaxController	comments:String copyToRecip
 io.github.carlos_emr.carlos.fax.admin.ManageFaxesController	comments:String copyToRecipients:String[] coverpage:String demographicNo:Integer faxFilePath:String letterheadFax:String recipient:String recipientFaxNumber:String senderFaxNumber:String transactionId:Integer transactionType:String	-
 io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController	forward:String groupName:String selectedAddTypes:String[] selectedDeleteTypes:String[]	-
 io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.web.BpmhFormRetrieveController	form.allergiesString:String form.confirm:boolean form.demographicNo:String form.familyDrContactId:String form.familyDrFax:String form.familyDrName:String form.familyDrPhone:String form.formId:String form.note:String form.reviewToken:String	-
+io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController	demographic_no:String hrmReportId:List orderAsc:boolean orderBy:String	-
+io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController	categoryId:String comment:String commentId:String demographicNo:String description:String providerMappingId:String providerNo:String reportId:String signedOff:String[] subClassId:String	-
 io.github.carlos_emr.carlos.inboxhub.display.ManageInboxhubController	query.abnormal:String query.acknowledgedToday:Boolean query.clearFilters:Boolean query.demographicNo:String query.doc:Boolean query.endDate:String query.hrm:Boolean query.lab:Boolean query.page:int query.pageSize:int query.patientFirstName:String query.patientHealthNumber:String query.patientLastName:String query.searchAll:String query.searchProviderName:String query.searchProviderNo:String query.startDate:String query.status:String query.unmatched:Boolean query.viewMode:Boolean	query
-io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController	serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController	serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController	serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController	contentApplied:String correctionReceived:String correctionVersion:String decision:String serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController	messageLogId:Long	-
-io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController	serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController	allowedPartnerOrigins:String contextualLaunchEnabled:boolean directMessagingEnabled:boolean enabled:boolean fhirBaseUrl:String maxRetryAttempts:Integer otnhubLaunchUrl:String partnerCredential:String pccgEndpointUrl:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController	messageText:String serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralAuditLogController	after:String demographicNo:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController	serviceRequestId:String	-
-io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController	after:String demographicNo:String includeClosed:boolean	-
+io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController	data:String[]	-
+io.github.carlos_emr.carlos.integration.dhdr.web.DhdrAuditController	cmsPage:String demographicNo:String dhdrPage:String from:String lastName:String outcome:String page:String providerNo:String reference:String to:String	-
+io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController	attemptNo:String blockedOrigin:String decision:String dropped:String ending:String endpoint:String errorCode:String[] overrideRef:String reason:String searchRef:String status:String successCode:String[] takeOver:String takeOverRef:String utilityCode:String[]	-
+io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSearchController	days:String from:String mode:String printToken:String to:String	-
+io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSettingsController	allEventsFromDate:String cmsToolbarKey:String consentTargets:String defaultRangeFromDaysAgo:String defaultRangeToDaysAgo:String defaultSearchDays:String defaultSearchMode:String disclaimerInfoUrl:String eapUrl:String enabled:String endpointValue:String fhirIssuerToolbarKey:String maxEvents:String minTokenSecondsForOverride:String odbFormularyUrl:String outcome:String pageSize:String pcoiToolbarKey:String queryProfile:String searchDeadlineSeconds:String serviceLabel:String version:String	-
+io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController	uuid:String	-
+io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController	allowedPartnerOrigins:String contextualLaunchEnabled:boolean directMessagingEnabled:boolean enabled:boolean fhirBaseUrl:String maxRetryAttempts:Integer messageLogId:Long otnhubLaunchUrl:String partnerCredential:String pccgEndpointUrl:String requeued:String saved:String	-
+io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAuditLogController	after:Long demographicNo:String	-
+io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController	serviceRequestId:String	-
+io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController	contentApplied:String correctionReceived:String correctionVersion:String decision:String messageText:String serviceRequestId:String	-
+io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController	after:String demographicNo:Integer includeClosed:boolean	-
+io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController	disposition:String hash:String hrmDocumentId:Integer	-
 io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController	categoryId:Integer categoryName:String className:String hrmCategoryId:Integer mappingId:Integer outcome:Outcome sendingFacilityId:String subClassDescription:String subClassMnemonic:String subClassName:String subClassNameMnemonic:String	-
 io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController	aesDecryptionKeyHex:String alertId:Long alertsPage:Long clearKnownHosts:boolean clearSshPassphrase:boolean deleteRemoteAfterCommit:boolean demoMatchingMode:String enabled:boolean hostKeyFingerprint:String knownHostsEntry:String maxFileSizeBytes:Integer outageAlertThreshold:Integer outcome:Outcome pollIntervalMinutes:Integer pollStatus:RunStatus remoteDirectory:String sftpHost:String sftpPort:Integer sftpUsername:String sshPassphrase:String sshPrivateKeyPem:String	-
 io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController	failed:boolean run:Long	-
+io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController	categoryId:String demographicUnmatched:boolean draw:Integer eNotificationOnly:boolean hrmDocumentId:String length:Integer noSignOff:boolean providerNo:String providerUnmatched:boolean query:String reportClass:String start:Integer	-
 io.github.carlos_emr.carlos.integration.mcedt.ResourceController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
 io.github.carlos_emr.carlos.integration.mcedt.UpdateController	content:MultipartFile	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadController	pageNo:Integer serviceId:String	-
@@ -143,20 +147,28 @@ io.github.carlos_emr.carlos.integration.mcedt.mailbox.PasswordController	conPass
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.SentFilesController	pageNo:Integer resourceType:String serviceId:String status:ResourceStatus	-
 io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController	addUploadFile:MultipartFile fileName:String resourceType:String	-
 io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController	magneticStripe:String	-
-io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinueController	ct:String	-
-io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnectController	returnDestination:String uao:String	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController	demographicNo:String limit:Integer patientLastName:String	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController	blockType:String consentBasis:String decision:String dropped:Integer ending:String error:String[] reason:String status:String success:String[] transactionLogId:Long transport:String utility:String[]	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisQueryController	abnormalFlag:String birthDate:String consentBasis:String consentOverride:boolean consentReason:String dateAxis:String emergencyRisk:String endDate:String hin:String placerGroupAuthority:String placerGroupNumber:String profile:String requestCodes:String resultCodes:String sdmFirstName:String sdmLastName:String startDate:String status:String transport:String	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisReportController	labNo:Integer overrideApplied:boolean patientConfirmed:boolean reportIndex:Integer resultHandle:String	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisSearchController	query:String table:String	-
+io.github.carlos_emr.carlos.integration.olis.web.OlisSettingsController	alertId:long clearCustomClientSecret:boolean connectTimeoutSeconds:String customClientSecret:String enabled:boolean fhirEnabled:boolean fhirEndpointPath:String fhirIssuerToolbarKey:String fhirServiceCode:String hicId:String hicName:String hl7SoapEnabled:boolean loaded:int maxResponseBytes:String mtlsKeystoreBase64:String mtlsPassword:String nomenclatureFile:MultipartFile nomenclatureVersion:String outageAlertThreshold:String outcome:String pcoiToolbarKey:String pollIntervalMinutes:String pollTarget:Long pollTargetEnabled:boolean pollTargetId:String pollTargetLicenseNumber:String pollTargetLicenseType:String pollTargetProviderNo:String pollTargetScopeType:String pollTargetStart:String readTimeoutSeconds:String sendingApplication:String sendingFacility:String skipped:int soapEndpointUrl:String tableType:String truststorePem:String wssKeystoreBase64:String wssPassword:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController	confirmUnlink:String localPassword:String returnDestination:String uao:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminLogController	demographicNo:String eventType:String fromDate:String outcomeCategory:String page:String providerNo:String ref:String securityNo:String serviceCode:String supportRef:String toDate:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController	attemptId:Long checkCode:String notificationEmail:String outboxId:Long ownOneIdSeen:boolean reason:String targetSecurityNo:Integer	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController	confirmIssuerMigration:boolean confirmWithdrawKey:boolean directLoginEnabled:boolean gatewayEnabled:boolean stepUpEnabled:boolean validateGateway:boolean withdrawKeyAlias:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUaoController	defaultAuthority:boolean friendlyName:String providerNo:String uaoUpi:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackController	ct:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController	auaAccepted:String confirmNewPassword:String localPassword:String mfaCode:String mobileOptimized:boolean newPassword:String pin:String submitType:String	-
-io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController	decision:String	-
-io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStartController	localPassword:String mfaCode:String pin:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkController	carlosFormSubmission:String localPassword:String mfaCode:String pin:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController	oneIdLaunchToken:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutController	state:String	-
+io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController	reason:String ref:String	-
 io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController	selectedUaoUpi:String	-
-io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController	clientId:String demographicNo:Integer	-
-io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController	scope:String targetClientId:String targetProviderNo:String	-
-io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController	actionMode:String algorithm:String deactivateKid:String	-
-io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController	actionMode:String allowedScopes:String authMethod:String clientId:String clientSecret:String displayName:String enabled:Boolean jwksJson:String jwksUri:String redirectUris:String	-
-io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController	fhirBaseUrl:String smartEnabled:boolean	-
-io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController	clientId:String enabled:boolean	-
-io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController	kid:String	-
+io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController	algorithm:String allowedScopes:String authMethod:String clientId:String clientSecret:String displayName:String enabled:boolean fhirBaseUrl:String jwksJson:String jwksUri:String kid:String redirectUris:String revoked:String rotated:String saved:String smartEnabled:boolean targetClientId:String targetProviderNo:String withdrawn:String	-
+io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController	clientId:String demographicNo:Integer	-
 io.github.carlos_emr.carlos.login.Login2Action	code:String confirmPassword:String mfaRegistrationFlow:boolean newPassword:String oldPassword:String password:String pin:String propname:String username:String	-
+io.github.carlos_emr.carlos.login.UploadLoginTextController	foreverFrom:String importFile:MultipartFile validDurationNumber:String validDurationPeriod:String validForever:String	-
 io.github.carlos_emr.carlos.mds.pageUtil.ReportStatusUpdateController	ajaxcall:String comment:String labType:String multiID:String segmentID:Integer status:String	-
 io.github.carlos_emr.carlos.messenger.config.pageUtil.MessengerGroupController	group:int groupName:String member:String parentId:int	-
 io.github.carlos_emr.carlos.messenger.pageUtil.MsgAttachPDFController	attachmentKey:String demographic_no:String isPreview:boolean item:String[] previewItem:String	-
@@ -203,6 +215,7 @@ io.github.carlos_emr.carlos.report.pageUtil.RptByExampleController	sql:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptByExamplesFavoriteController	favoriteName:String id:String newName:String newQuery:String query:String toDelete:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptFluBillingController	requestId:String	-
 io.github.carlos_emr.carlos.report.pageUtil.RptViewAllQueryByExamplesController	endDate:String sql:String startDate:String	-
+io.github.carlos_emr.carlos.security.MfaController	securityId:int	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerController	activeText:String[] inactiveText:String[]	-
 io.github.carlos_emr.carlos.tickler.pageUtil.EditTicklerTextSuggestController	activeText:String[] inactiveText:String[]	-
 io.github.carlos_emr.carlos.waitinglist.pageUtil.WLEditWaitingListNameController	message:String selectedWL2:String selectedWL:String wlChangedName:String wlNewName:String	-

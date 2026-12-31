@@ -33,7 +33,6 @@ import static org.mockito.Mockito.when;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayHRMController;
@@ -229,7 +228,12 @@ class Batch7CharacterizationTest extends CarlosUnitTestBase {
         request.setParameter("id", "99");
         request.setAttribute(RequestDispatcher.INCLUDE_REQUEST_URI, "/carlos/oscarMDS/Page");
         when(securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)).thenReturn(false);
-        assertThat(answer(DISPLAY_HRM_ACTION)).isEqualTo(PageSupport.NONE);
+
+        assertThat(answer(DISPLAY_HRM_ACTION)).isNull();
+
+        // An error here would replace the whole page of the inbox that includes the report.
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getContentAsString()).isEmpty();
     }
 
     @Test

@@ -14518,7 +14518,7 @@
       "env": [
         "BASE_DOCUMENT_DIR"
       ],
-      "notes": "Administration > Upload Agreement (admin/uploadEntryText): the upload stores the validity as a new aua_valid_duration property and writes the uploaded bytes to BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt, the file the login page reads; the preview keeps the agreement's formatting and drops its script, image and event handler, none of which runs; the page shows the saved validity again; a GET carrying the fields is refused with 405. SKIP without BASE_DOCUMENT_DIR, or when the menu has no entry (shown only with LOGINTEST=yes).",
+      "notes": "Administration > Upload Agreement (admin/uploadEntryText): the upload stores the validity as a new aua_valid_duration property and writes the uploaded bytes to BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt, the file the login page reads; the preview keeps the agreement's formatting and drops its script, image and event handler, none of which runs; the page shows the saved validity again; a GET carrying the fields shows the page and changes neither a property nor the file. SKIP without BASE_DOCUMENT_DIR, or when the menu has no entry (shown only with LOGINTEST=yes).",
       "fixtures": "No rows created by the check itself; the aua_* property rows are snapshotted and restored and the agreement file is put back as it was, with its owner and mode (or removed, with a login/ directory the upload created). The agreement settings are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "property:aua_valid_duration",
@@ -17643,7 +17643,7 @@
         "BASE_DOCUMENT_DIR",
         "PLAYWRIGHT_ALLOW_LOGIN_TEXT_WRITE"
       ],
-      "notes": "Administration > Upload Agreement, opt-in (PLAYWRIGHT_ALLOW_LOGIN_TEXT_WRITE=true): an empty upload and an invalid agreement date are refused visibly without changing the agreement or its validity; a GET carrying the fields is refused with 405 and Allow: POST; a valid upload stores the exact bytes in BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt and reopens with its text and the 17-days validity. SKIP when the menu has no entry (shown only with LOGINTEST=yes).",
+      "notes": "Administration > Upload Agreement, opt-in (PLAYWRIGHT_ALLOW_LOGIN_TEXT_WRITE=true): an empty upload and an invalid agreement date are refused visibly without changing the agreement or its validity; a GET carrying the fields shows the page and changes neither the text nor the validity; a valid upload stores the exact bytes in BASE_DOCUMENT_DIR/login/AcceptableUseAgreement.txt and reopens with its text and the 17-days validity. SKIP when the menu has no entry (shown only with LOGINTEST=yes).",
       "fixtures": "No rows created beyond its own aua_valid_duration '17 days' rows, which it deletes; the original agreement bytes, owner and mode are restored (or the file removed), and a change made by someone else during the run is left in place and fails the cleanup. The agreement settings are clinic-wide, so it must not run concurrently with other checks (live wrapper: EXCLUSIVE=1).",
       "mutates": [
         "property:aua_valid_duration",

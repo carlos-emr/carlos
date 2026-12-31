@@ -112,40 +112,57 @@
 /admin/ViewUsageReport	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewUsageReportController#execute	right:_admin,_admin.reporting:r	success=view:/WEB-INF/jsp/admin/UsageReport.jsp
 /admin/api/clientManage	GET,POST	io.github.carlos_emr.carlos.admin.web.ClientManageController#execute	right:_admin:r	-
 /admin/clinicNbrManage	POST	io.github.carlos_emr.carlos.admin.web.ClinicNbrManageController#execute	right:_admin:w	-
-/admin/dhdr/consentReport	GET,POST	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReportController#execute	right:_admin.dhdr.audit:r	success=view:/WEB-INF/jsp/admin/dhdr/consentReport.jsp
-/admin/dhdr/settings	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrSettingsController#execute	right:_admin.dhdr.config:r	success=view:/WEB-INF/jsp/admin/dhdr/settings.jsp
-/admin/dhdr/settings/save	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettingsController#execute	right:_admin.dhdr.config:w	success=view:/WEB-INF/jsp/admin/dhdr/settings.jsp
-/admin/dhdr/transactionLog	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrTransactionLogController#execute	right:_admin.dhdr.audit:r	success=view:/WEB-INF/jsp/admin/dhdr/transactionLog.jsp
-/admin/ereferral/requeueMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessageController#execute	right:_admin.ereferral:w	-
-/admin/ereferral/saveSettings	POST	io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettingsController#execute	right:_admin.ereferral:w	invalid=view:/WEB-INF/jsp/integration/ereferral/adminSettings.jsp
-/admin/ereferral/viewAuditLog	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralAuditLogController#execute	right:_admin.ereferral,_admin.smart:r	success=view:/WEB-INF/jsp/integration/ereferral/auditLog.jsp
-/admin/ereferral/viewSettings	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettingsController#execute	right:_admin.ereferral:r	success=view:/WEB-INF/jsp/integration/ereferral/adminSettings.jsp
+/admin/dhdr/consentReport	GET	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrAuditController#showConsentReport	right:_admin.dhdr.audit:r only:ONTARIO	view:/WEB-INF/jsp/admin/dhdr/consentReport.jsp
+/admin/dhdr/consentReport	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrAuditController#searchConsentReport	right:_admin.dhdr.audit:r only:ONTARIO	view:/WEB-INF/jsp/admin/dhdr/consentReport.jsp
+/admin/dhdr/settings	GET	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSettingsController#show	right:_admin.dhdr.config:r only:ONTARIO	view:/WEB-INF/jsp/admin/dhdr/settings.jsp
+/admin/dhdr/settings/save	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSettingsController#save	right:_admin.dhdr.config:w only:ONTARIO	redirect:/admin/dhdr/settings view:/WEB-INF/jsp/admin/dhdr/settings.jsp
+/admin/dhdr/transactionLog	GET	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrAuditController#showTransactionLog	right:_admin.dhdr.audit:r only:ONTARIO	view:/WEB-INF/jsp/admin/dhdr/transactionLog.jsp
+/admin/ereferral/requeueMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController#requeueMessage	right:_admin.ereferral:w only:ONTARIO	redirect:/admin/ereferral/viewSettings
+/admin/ereferral/saveSettings	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController#saveSettings	right:_admin.ereferral:w only:ONTARIO	redirect:/admin/ereferral/viewSettings?saved=1 view:/WEB-INF/jsp/integration/ereferral/adminSettings.jsp
+/admin/ereferral/viewAuditLog	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAuditLogController#showAuditLog	right:_admin.ereferral,_admin.smart:r only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/auditLog.jsp
+/admin/ereferral/viewSettings	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralAdministrationController#showSettings	right:_admin.ereferral:r only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/adminSettings.jsp
 /admin/keygen/getPublicKey	GET,POST	io.github.carlos_emr.carlos.admin.web.GetPublicKeyController#execute	right:_admin:w	-
 /admin/labForwardingRules	GET	io.github.carlos_emr.carlos.admin.gate.ViewLabForwardingRulesController#execute	right:_lab:w	success=view:/WEB-INF/jsp/admin/labforwardingrules.jsp
 /admin/manageCSSStyles	GET,POST	io.github.carlos_emr.carlos.billings.ca.on.web.ManageCssController#execute	right:_admin:r	init=view:/WEB-INF/jsp/admin/manageCSSStyles.jsp
-/admin/olis/alert/acknowledge	POST	io.github.carlos_emr.carlos.integration.olis.web.AcknowledgeOlisAlertController#execute	right:_admin.olis:w	-
-/admin/olis/consentReport	GET,POST	io.github.carlos_emr.carlos.integration.olis.web.ViewOlisConsentReportController#execute	right:_admin.olis:r	success=view:/WEB-INF/jsp/admin/olis/consentReport.jsp
-/admin/olis/nomenclature/upload	POST	io.github.carlos_emr.carlos.integration.olis.web.UploadOlisNomenclatureController#execute	right:_admin.olis:w uploads	input=view:/WEB-INF/jsp/common/uploadRejected.jsp
-/admin/olis/pollNow	POST	io.github.carlos_emr.carlos.integration.olis.web.TriggerOlisPollController#execute	right:_admin.olis:w	-
-/admin/olis/settings	GET	io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSettingsController#execute	right:_admin.olis:r	success=view:/WEB-INF/jsp/admin/olis/settings.jsp
-/admin/olis/settings/save	POST	io.github.carlos_emr.carlos.integration.olis.web.SaveOlisSettingsController#execute	right:_admin.olis:w	-
-/admin/olis/transactionLog	GET	io.github.carlos_emr.carlos.integration.olis.web.ViewOlisTransactionLogController#execute	right:_admin.olis:r	success=view:/WEB-INF/jsp/admin/olis/transactionLog.jsp
-/admin/oneId/audit	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminAuditController#execute	right:_admin.oneid.audit:r	success=view:/WEB-INF/jsp/admin/oneid/audit.jsp
-/admin/oneId/gatewayLog	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLogController#execute	right:_admin.oneid.audit:r	success=view:/WEB-INF/jsp/admin/oneid/gatewayLog.jsp
-/admin/oneId/recovery	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#execute	right:_admin.oneid.recovery:w	success=view:/WEB-INF/jsp/admin/oneid/recovery.jsp
-/admin/oneId/settings	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#execute	right:_admin.oneid.config:r	success=view:/WEB-INF/jsp/admin/oneid/settings.jsp
-/admin/oneId/uao	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUaoController#execute	right:_admin.oneid.config:r	success=view:/WEB-INF/jsp/admin/oneid/uao.jsp
+/admin/olis/alert/acknowledge	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisSettingsController#acknowledgeAlert	right:_admin.olis:w only:ONTARIO	redirect:/admin/olis/settings
+/admin/olis/consentReport	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController#showConsentReport	right:_admin.olis:r only:ONTARIO	view:/WEB-INF/jsp/admin/olis/consentReport.jsp
+/admin/olis/consentReport	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController#searchConsentReport	right:_admin.olis:r only:ONTARIO	view:/WEB-INF/jsp/admin/olis/consentReport.jsp
+/admin/olis/nomenclature/upload	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisSettingsController#uploadCodeList	right:_admin.olis:w only:ONTARIO uploads	redirect:/admin/olis/settings
+/admin/olis/pollNow	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisSettingsController#poll	right:_admin.olis:w only:ONTARIO	redirect:/admin/olis/settings
+/admin/olis/settings	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisSettingsController#show	right:_admin.olis:r only:ONTARIO	view:/WEB-INF/jsp/admin/olis/settings.jsp
+/admin/olis/settings/save	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisSettingsController#save	right:_admin.olis:w only:ONTARIO	redirect:/admin/olis/settings
+/admin/olis/transactionLog	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisAuditController#showTransactionLog	right:_admin.olis:r only:ONTARIO	view:/WEB-INF/jsp/admin/olis/transactionLog.jsp
+/admin/oneId/audit	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminLogController#audit	right:_admin.oneid.audit:r only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/audit.jsp
+/admin/oneId/gatewayLog	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminLogController#gatewayLog	right:_admin.oneid.audit:r only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/gatewayLog.jsp
+/admin/oneId/recovery	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#show	right:_admin.oneid.recovery:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/recovery.jsp
+/admin/oneId/recoveryConfirmLink	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#confirmLink	right:_admin.oneid.recovery:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/recovery.jsp
+/admin/oneId/recoveryDisableAndReconcile	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#disableAndReconcile	right:_admin.oneid.recovery:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/recovery.jsp
+/admin/oneId/recoveryEmergencyUnlink	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#emergencyUnlink	right:_admin.oneid.recovery:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/recovery.jsp
+/admin/oneId/recoveryRetryNotification	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecoveryController#retryNotification	right:_admin.oneid.recovery:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/recovery.jsp
+/admin/oneId/settings	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#show	right:_admin.oneid.config:r only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/settings.jsp
+/admin/oneId/settingsActivate	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#activate	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/settings.jsp
+/admin/oneId/settingsSaveDraft	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#saveDraft	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/settings.jsp
+/admin/oneId/settingsUpdateModes	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#updateModes	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/settings.jsp
+/admin/oneId/settingsValidate	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#validate	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/settings.jsp
+/admin/oneId/settingsWithdrawKey	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettingsController#withdrawKey	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/settings.jsp
+/admin/oneId/uao	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUaoController#show	right:_admin.oneid.config:r only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/uao.jsp
+/admin/oneId/uaoDeactivate	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUaoController#deactivate	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/uao.jsp
+/admin/oneId/uaoSave	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUaoController#save	right:_admin.oneid.config:w only:ONTARIO	view:/WEB-INF/jsp/admin/oneid/uao.jsp
 /admin/phoneReview	GET,POST	io.github.carlos_emr.carlos.phone.review.PhoneReviewController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/phoneReview.jsp
 /admin/providerLinkingRules	GET	io.github.carlos_emr.carlos.admin.web.ProviderLinkingRulesController#execute	right:_admin:r	success=view:/WEB-INF/jsp/admin/providerLinkingRules.jsp
 /admin/saveProviderLinkingRules	POST	io.github.carlos_emr.carlos.admin.web.SaveProviderLinkingRulesController#execute	right:_admin:w	-
-/admin/smart/revokeGrants	POST	io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController#execute	right:_admin.smart:w	-
-/admin/smart/rotateKey	POST	io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController#execute	right:_admin.smart:w	-
-/admin/smart/saveClient	POST	io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController#execute	right:_admin.smart:w	invalid=view:/WEB-INF/jsp/integration/smart/adminClients.jsp
-/admin/smart/saveConfig	POST	io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController#execute	right:_admin.smart:w	-
-/admin/smart/setClientEnabled	POST	io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController#execute	right:_admin.smart:w	-
-/admin/smart/viewClients	GET	io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClientsController#execute	right:_admin.smart:r	success=view:/WEB-INF/jsp/integration/smart/adminClients.jsp
-/admin/smart/withdrawKey	POST	io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController#execute	right:_admin.smart:w	-
-/admin/uploadEntryText	GET,POST	io.github.carlos_emr.carlos.login.UploadLoginTextController#execute	right:_admin:w uploads	input=view:/WEB-INF/jsp/admin/uploadEntryText.jsp success=view:/WEB-INF/jsp/admin/uploadEntryText.jsp
+/admin/smart/revokeGrantsAll	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#revokeGrantsAll	right:_admin.smart:w	redirect:/admin/smart/viewClients
+/admin/smart/revokeGrantsFromOneId	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#revokeGrantsFromOneId	right:_admin.smart:w	redirect:/admin/smart/viewClients
+/admin/smart/revokeGrantsOfClient	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#revokeGrantsOfClient	right:_admin.smart:w	redirect:/admin/smart/viewClients
+/admin/smart/revokeGrantsOfProvider	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#revokeGrantsOfProvider	right:_admin.smart:w	redirect:/admin/smart/viewClients
+/admin/smart/rotateKey	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#rotateKey	right:_admin.smart:w	redirect:/admin/smart/viewClients?rotated=1
+/admin/smart/saveClient	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#saveClient	right:_admin.smart:w	redirect:/admin/smart/viewClients?saved=1 view:/WEB-INF/jsp/integration/smart/adminClients.jsp
+/admin/smart/saveConfig	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#saveConfig	right:_admin.smart:w	redirect:/admin/smart/viewClients?saved=1
+/admin/smart/setClientEnabled	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#setClientEnabled	right:_admin.smart:w	redirect:/admin/smart/viewClients?saved=1
+/admin/smart/viewClients	GET	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#show	right:_admin.smart:r	view:/WEB-INF/jsp/integration/smart/adminClients.jsp
+/admin/smart/withdrawKey	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartAdminController#withdrawKey	right:_admin.smart:w	redirect:/admin/smart/viewClients?withdrawn=1
+/admin/uploadEntryText	GET	io.github.carlos_emr.carlos.login.UploadLoginTextController#show	right:_admin:w	view:/WEB-INF/jsp/admin/uploadEntryText.jsp
+/admin/uploadEntryText	POST	io.github.carlos_emr.carlos.login.UploadLoginTextController#save	right:_admin:w uploads	view:/WEB-INF/jsp/admin/uploadEntryText.jsp
 /administration	GET	io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndexController#execute	right:_admin,_admin.userAdmin,_admin.schedule,_admin.billing,_admin.resource,_admin.reporting,_admin.misc,_admin.flowsheet,_admin.systemMessage,_admin.issueEditor,_admin.programs,_admin.oneid.recovery:r	success=view:/WEB-INF/jsp/administration/index.jsp
 /administration/	GET	io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndexController#execute	right:_admin,_admin.userAdmin,_admin.schedule,_admin.billing,_admin.resource,_admin.reporting,_admin.misc,_admin.flowsheet,_admin.systemMessage,_admin.issueEditor,_admin.programs,_admin.oneid.recovery:r	success=view:/WEB-INF/jsp/administration/index.jsp
 /administration/index	GET	io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndexController#execute	right:_admin,_admin.userAdmin,_admin.schedule,_admin.billing,_admin.resource,_admin.reporting,_admin.misc,_admin.flowsheet,_admin.systemMessage,_admin.issueEditor,_admin.programs,_admin.oneid.recovery:r	success=view:/WEB-INF/jsp/administration/index.jsp
@@ -496,7 +513,6 @@
 /casemgmt/ViewTicklers	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewTicklers	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/ticklers.jsp
 /casemgmt/ViewUploadimage	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewUploadimage	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/uploadimage.jsp
 /casemgmt/ViewViewNotes	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewViewNotes	right:_eChart:r	success=view:/WEB-INF/jsp/casemgmt/viewNotes.jsp
-/closenreload	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#closenreload	sign-in	success=view:/WEB-INF/jsp/common/closenreload.jsp
 /common/OntarioMDRedirect	GET	io.github.carlos_emr.carlos.common.gate.ViewOntarioMDRedirectController#execute	right:_admin:r	success=view:/WEB-INF/jsp/common/OntarioMDRedirect.jsp
 /common/omdDiseaseList	GET	io.github.carlos_emr.carlos.common.gate.ViewOmdDiseaseListController#execute	right:_eChart:r	success=view:/WEB-INF/jsp/common/omdDiseaseList.jsp
 /cvc	POST	io.github.carlos_emr.carlos.prevention.web.VaccineCatalogueController#execute	right:_prevention:r	-
@@ -526,7 +542,7 @@
 /demographic/FindNextAvailableSlot	GET,POST	io.github.carlos_emr.carlos.commn.web.FindNextAvailableSlotController#execute	right:_appointment:r	-
 /demographic/MasterRecordAddress	POST	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordAddressController#execute	right:_demographic:w	-
 /demographic/SearchDemographic	GET,POST	io.github.carlos_emr.carlos.commn.web.SearchDemographicAutoCompleteController#execute	right:_demographic:r	-
-/demographic/ValidateSwipeCard	POST	io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicswipe.jsp
+/demographic/ValidateSwipeCard	POST	io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController#validate	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicswipe.jsp
 /demographic/ViewAddDemoToPatientSet	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewAddDemoToPatientSetController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/addDemoToPatientSet.jsp
 /demographic/ViewAddNewDemographicSwipe	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewAddNewDemographicSwipeController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/addnewdemographicswipe.jsp
 /demographic/ViewContact	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewContactController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/contact.jsp
@@ -561,18 +577,18 @@
 /demographic/printDemoChartLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoChartLabelController#execute	right:_demographic:r	-
 /demographic/printDemoLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoLabelController#execute	right:_demographic:r	-
 /demographicSupport	GET,POST	io.github.carlos_emr.carlos.commn.web.DemographicController#execute	sign-in	-
-/dhdr/consentContext	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContextController#execute	sign-in	-
-/dhdr/consentDecision	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecisionController#execute	sign-in	-
-/dhdr/consentSession	POST	io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSessionController#execute	sign-in	-
-/dhdr/history	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrHistoryController#execute	sign-in	success=view:/WEB-INF/jsp/dhdr/history.jsp
-/dhdr/print	POST	io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistoryController#execute	sign-in	-
-/dhdr/resume	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ResumeDhdrSearchController#execute	right:_rx:r	success=view:/WEB-INF/jsp/dhdr/resume.jsp
-/dhdr/rxLinks	GET	io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinksController#execute	sign-in	success=view:/WEB-INF/jsp/dhdr/rxLinks.jsp
-/dhdr/search	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdrController#execute	sign-in	-
-/dhdr/searchDefault	POST	io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefaultController#execute	right:_rx:r	-
-/dhdr/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttemptController#execute	sign-in	-
-/dhdr/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcomeController#execute	sign-in	-
-/dhir/submit	POST	io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController#execute	right:_prevention:w	success=view:/WEB-INF/jsp/prevention/dhirSubmission.jsp
+/dhdr/consentContext	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#continueContext	sign-in only:ONTARIO	-
+/dhdr/consentDecision	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#decide	sign-in only:ONTARIO	-
+/dhdr/consentSession	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#checkSession	sign-in only:ONTARIO	-
+/dhdr/history	GET	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrPageController#showHistory	sign-in only:ONTARIO	view:/WEB-INF/jsp/dhdr/history.jsp
+/dhdr/print	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSearchController#print	sign-in only:ONTARIO	-
+/dhdr/resume	GET	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrPageController#resume	right:_rx:r only:ONTARIO	view:/WEB-INF/jsp/dhdr/resume.jsp
+/dhdr/rxLinks	GET	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrPageController#showRxLinks	sign-in only:ONTARIO	view:/WEB-INF/jsp/dhdr/rxLinks.jsp
+/dhdr/search	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSearchController#search	sign-in only:ONTARIO	-
+/dhdr/searchDefault	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrSearchController#saveDefault	right:_rx:r only:ONTARIO	-
+/dhdr/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#recordAttempt	sign-in only:ONTARIO	-
+/dhdr/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#recordOutcome	sign-in only:ONTARIO	-
+/dhir/submit	POST	io.github.carlos_emr.carlos.integration.dhir.SubmitImmunizationController#submit	right:_prevention:w	view:/WEB-INF/jsp/prevention/dhirSubmission.jsp
 /documentManager/AnnotateDocument	GET,POST	io.github.carlos_emr.carlos.documentManager.actions.AnnotateDocumentController#execute	right:_edoc:w	noAnnotate=view:/WEB-INF/jsp/documentManager/faxNotAvailable.jsp success=view:/WEB-INF/jsp/documentManager/annotateDocument.jsp
 /documentManager/DocumentDelete	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentDeleteController#execute	right:_edoc:w	closePopup=view:/WEB-INF/jsp/common/closenreload.jsp
 /documentManager/DocumentRefile	POST	io.github.carlos_emr.carlos.documentManager.actions.DocumentRefileController#execute	right:_edoc:w	-
@@ -604,7 +620,7 @@
 /dxCodeSearchMSPJSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#searchMSP	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-
 /dxCodeValidateJSON	GET,POST	io.github.carlos_emr.carlos.dxresearch.pageUtil.DxCodeSearchJsonController#validateCode	right:_dxresearch,_rx,_billing,_report,_admin.reporting:r	-
 /econsult	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController#execute	right:_con,_ereferral:r	chooseOrganisation=view:/WEB-INF/jsp/launch/econsultResume.jsp continueLaunch=view:/WEB-INF/jsp/launch/econsultResume.jsp notLaunched=view:/WEB-INF/jsp/launch/econsultResume.jsp stepUp=view:/WEB-INF/jsp/launch/econsultResume.jsp
-/econsult/resume	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ResumeEConsultLaunchController#resume	right:_ereferral,_con:r	success=view:/WEB-INF/jsp/launch/econsultResume.jsp
+/econsult/resume	GET	io.github.carlos_emr.carlos.integration.launch.web.EConsultLaunchController#resume	right:_ereferral,_con:r only:ONTARIO	view:/WEB-INF/jsp/launch/econsultResume.jsp
 /eform/Eform_dbtags	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
 /eform/addEForm	POST	io.github.carlos_emr.carlos.eform.actions.AddEFormController#execute	right:_eform:w	close=view:/WEB-INF/jsp/eform/efmshowform_data.jsp download=view:/WEB-INF/jsp/eform/efmshowform_data.jsp error=view:/WEB-INF/jsp/eform/efmshowform_data.jsp faxPreparation=view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp followUpNotice=view:/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp missingContent=view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
 /eform/addGroup	POST	io.github.carlos_emr.carlos.eform.actions.AddGroupController#execute	right:_admin.eform,_admin:w	-
@@ -852,19 +868,19 @@
 /encounter/oscarMeasurements/adminFlowsheet/ViewFlowsheetManager	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewFlowsheetManager	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/FlowsheetManager.jsp
 /encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#newFlowsheet	right:_admin,_admin.flowsheet:w	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/NewFlowsheet.jsp
 /encounter/oscarMeasurements/adminFlowsheet/ViewUpdateFlowsheet	GET	io.github.carlos_emr.carlos.clinical.gate.ViewClinicalController#viewUpdateFlowsheet	right:_eChart:r	success=view:/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/UpdateFlowsheet.jsp
-/ereferral/convertToReferral	POST	io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferralController#execute	right:_con,_ereferral:w	-
-/ereferral/downloadPdf	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownloadController#execute	sign-in	-
-/ereferral/printPacket	GET	io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacketController#execute	sign-in	-
-/ereferral/reconcileCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrectionController#execute	right:_con,_ereferral:w	-
-/ereferral/revokeRequest	POST	io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequestController#execute	right:_con,_ereferral:w	-
-/ereferral/sendMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessageController#execute	sign-in	-
-/ereferral/viewDetail	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController#execute	sign-in	success=view:/WEB-INF/jsp/integration/ereferral/detail.jsp
-/ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController#execute	sign-in	success=view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
-/errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#errorpage	sign-in	success=view:/WEB-INF/jsp/error/errorpage.jsp
-/failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#failure	sign-in	success=view:/WEB-INF/jsp/error/failure.jsp
+/ereferral/convertToReferral	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#convertToReferral	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/decideOnCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#decideOnCorrection	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/printPacket	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController#print	sign-in only:ONTARIO	-
+/ereferral/reconcileCorrection	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#reconcileCorrection	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/revokeRequest	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#revoke	right:_con,_ereferral:w only:ONTARIO	redirect:/ereferral/viewDetail redirect:/ereferral/viewWorkqueue
+/ereferral/sendMessage	POST	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkflowController#sendMessage	sign-in only:ONTARIO	redirect:/ereferral/viewDetail
+/ereferral/viewDetail	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/detail.jsp
+/ereferral/viewWorkqueue	GET	io.github.carlos_emr.carlos.integration.ereferral.web.EReferralWorkqueueController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/integration/ereferral/workqueue.jsp
+/errorpage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showError	sign-in	view:/WEB-INF/jsp/error/errorpage.jsp
+/failure	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailure	sign-in	view:/WEB-INF/jsp/error/failure.jsp
 /fax/SearchFaxRecipient	GET	io.github.carlos_emr.carlos.fax.action.FaxRecipientSearchController#execute	sign-in	-
 /fax/faxAction	GET,POST	io.github.carlos_emr.carlos.fax.action.FaxController#execute	sign-in	eFormError=view:/WEB-INF/jsp/fax/EFormFaxError.jsp eFormMissingContent=view:/WEB-INF/jsp/fax/EFormMissingContent.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp faxUncertain=view:/WEB-INF/jsp/fax/FaxSubmissionUncertain.jsp preview=view:/WEB-INF/jsp/fax/CoverPage.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
-/forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#execute	public	success=view:/WEB-INF/jsp/login/forcepasswordreset.jsp
+/forcepasswordreset	GET	io.github.carlos_emr.carlos.login.gate.ViewForcePasswordResetController#show	public	redirect:/loginfailed?errorCode=* view:/WEB-INF/jsp/login/forcepasswordreset.jsp
 /forcepasswordresetSubmit	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
 /form/*	GET,POST	io.github.carlos_emr.carlos.form.gate.ViewFormController#execute	sign-in	-
 /form/AddRHWorkFlow	POST	io.github.carlos_emr.carlos.form.pageUtil.FrmFormAddRHWorkFlowController#execute	right:_form:w	success=view:/WEB-INF/jsp/form/formRhImmuneGlobulin.jsp
@@ -911,7 +927,7 @@
 /getProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#get	right:_con:r	-
 /hospitalReportManager/Display	GET,POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportController#show	sign-in	view:/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 /hospitalReportManager/FetchReports	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmFetchController#fetch	right:_hrm:r only:ONTARIO	redirect:/hospitalReportManager/ViewFetchReports redirect:/hospitalReportManager/ViewFetchReports?failed=true
-/hospitalReportManager/HRMDownloadFile	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController#execute	right:_hrm:r	-
+/hospitalReportManager/HRMDownloadFile	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownloadController#send	right:_hrm:r	-
 /hospitalReportManager/ModifyAddComment	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#addComment	right:_hrm:w	-
 /hospitalReportManager/ModifyAssignDemographic	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#assignDemographic	right:_hrm:w	-
 /hospitalReportManager/ModifyAssignProvider	POST	io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModifyController#assignProvider	right:_hrm:w	-
@@ -930,7 +946,7 @@
 /hospitalReportManager/hrm	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#list	right:_hrm:r	-
 /hospitalReportManager/hrmSaveCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#saveCategory	right:_hrm:w	-
 /hospitalReportManager/hrmSearchCategory	GET,POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategoryController#searchCategory	right:_hrm:r	-
-/index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#index	public	success=view:/WEB-INF/jsp/login/index.jsp
+/index	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showSignIn	public	view:/WEB-INF/jsp/login/index.jsp
 /issueAdmin	GET,POST	io.github.carlos_emr.carlos.www.IssueAdminController#execute	right:_admin,_admin.issueEditor:r	edit=view:/WEB-INF/jsp/admin/issues/issueAdminForm.jsp input=status:400 list=view:/WEB-INF/jsp/admin/issues/issueAdminList.jsp
 /lab/CA/ALL/Forward	POST	io.github.carlos_emr.carlos.mds.pageUtil.ReportReassignController#execute	sign-in	-
 /lab/CA/ALL/PrintPDF	GET,POST	io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabsController#execute	right:_lab:r on-failure:error	error=view:/WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp
@@ -963,9 +979,10 @@
 /library/eforms/signatureControl	GET	io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController#execute	right:_eform:w	success=view:/WEB-INF/jsp/library/eforms/signatureControl.jsp
 /library/eforms/signatureControl.jsp	GET	io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControlController#execute	right:_eform:w	success=view:/WEB-INF/jsp/library/eforms/signatureControl.jsp
 /login	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
-/loginfailed	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#loginfailed	public	success=view:/WEB-INF/jsp/login/loginfailed.jsp
-/logout	POST	io.github.carlos_emr.carlos.login.LogoutController#execute	public	brokerLogoutDeferred=view:/WEB-INF/jsp/login/logout.jsp success=redirect:/index
-/logoutPage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#logoutPage	public	success=view:/WEB-INF/jsp/login/logout.jsp
+/loginResource/**	GET	io.github.carlos_emr.carlos.login.LoginResourceController#send	public bare	-
+/loginfailed	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailedSignIn	public	view:/WEB-INF/jsp/login/loginfailed.jsp
+/logout	POST	io.github.carlos_emr.carlos.login.LogoutController#logout	public	redirect:/index view:/WEB-INF/jsp/login/logout.jsp
+/logoutPage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showSignOut	public	view:/WEB-INF/jsp/login/logout.jsp
 /lookupListManagerAction	GET,POST	io.github.carlos_emr.carlos.admin.lookUpLists.LookupListManagerController#execute	right:_admin:w	success=view:/WEB-INF/jsp/admin/lookUpLists/index.jsp
 /mcedt/addUploadFile	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.UploadController#add	right:_admin.billing:w uploads	view:/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp view:/WEB-INF/jsp/mcedt/mailbox/index.jsp
 /mcedt/autoUpload	POST	io.github.carlos_emr.carlos.integration.mcedt.mailbox.AutomaticUploadController#start	right:_admin.billing:r	view:/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp
@@ -1032,30 +1049,36 @@
 /messenger/attachmentFrameset	GET	io.github.carlos_emr.carlos.messenger.gate.ViewAttachmentFramesetController#execute	right:_msg:r	success=view:/WEB-INF/jsp/messenger/attachmentFrameset.jsp
 /mfa/loginMfa	GET,POST	io.github.carlos_emr.carlos.login.Login2Action#execute	public	error=view:/WEB-INF/jsp/login/loginfailed.jsp mfaHandler=view:/WEB-INF/jsp/mfa/mfa_handler.jsp provider=redirect:/provider/providercontrol
 /notification/create	POST	io.github.carlos_emr.carlos.commn.web.ProviderNotificationController#execute	right:_pref:w	-
-/olis/codes	GET	io.github.carlos_emr.carlos.integration.olis.web.SearchOlisCodesController#execute	right:_lab:r	-
-/olis/consentContext	POST	io.github.carlos_emr.carlos.integration.olis.web.SubmitOlisConsentContextController#execute	sign-in	-
-/olis/consentDecision	POST	io.github.carlos_emr.carlos.integration.olis.web.RecordOlisConsentDecisionController#execute	sign-in	-
-/olis/import	POST	io.github.carlos_emr.carlos.integration.olis.web.ImportOlisResultController#execute	sign-in	-
-/olis/pdf	GET,POST	io.github.carlos_emr.carlos.integration.olis.web.PrintOlisReportController#execute	sign-in	-
-/olis/query	POST	io.github.carlos_emr.carlos.integration.olis.web.ExecuteOlisQueryController#execute	sign-in	-
-/olis/resume	GET	io.github.carlos_emr.carlos.integration.olis.web.ResumeOlisSearchController#execute	right:_lab:r	success=view:/WEB-INF/jsp/olis/resume.jsp
-/olis/search	GET	io.github.carlos_emr.carlos.integration.olis.web.ViewOlisSearchController#execute	sign-in	success=view:/WEB-INF/jsp/olis/search.jsp
-/olis/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletAttemptController#execute	sign-in	-
-/olis/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.olis.web.RecordOlisViewletOutcomeController#execute	sign-in	-
-/oneId/backchannelLogout	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdBackchannelLogoutController#execute	public bare	-
-/oneId/callback	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackController#execute	public bare	-
-/oneId/callbackContinue	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinueController#execute	public	-
-/oneId/connect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnectController#execute	right:_oneid.use:r	-
-/oneId/directChallenge	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController#execute	public	success=view:/WEB-INF/jsp/login/oneIdDirectChallenge.jsp
-/oneId/disconnect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdDisconnectController#execute	right:_oneid.use:r	-
-/oneId/jwks	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwksController#execute	public bare	-
-/oneId/linkConfirm	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirmController#execute	right:_oneid.use:w	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp
-/oneId/linkStart	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStartController#execute	right:_oneid.use:w	-
-/oneId/login	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController#execute	public	-
-/oneId/logoutReturn	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutReturnController#execute	public bare	success=view:/WEB-INF/jsp/login/oneIdLogoutReturn.jsp
-/oneId/status	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController#execute	public bare	success=view:/WEB-INF/jsp/login/oneIdStatus.jsp
-/oneId/uaoSelect	GET,POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController#execute	public	success=view:/WEB-INF/jsp/provider/oneIdUaoSelect.jsp
-/oneId/unlink	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUnlinkController#execute	right:_oneid.use:r	-
+/olis/codes	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisSearchController#findCodes	right:_lab:r only:ONTARIO	-
+/olis/consentContext	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController#openViewlet	sign-in only:ONTARIO	-
+/olis/consentDecision	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController#decide	sign-in only:ONTARIO	-
+/olis/import	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisReportController#store	sign-in only:ONTARIO	-
+/olis/pdf	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisReportController#printStored	sign-in only:ONTARIO	-
+/olis/pdf	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisReportController#printFound	sign-in only:ONTARIO	-
+/olis/query	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisQueryController#query	sign-in only:ONTARIO	-
+/olis/resume	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisSearchController#resume	right:_lab:r only:ONTARIO	view:/WEB-INF/jsp/olis/resume.jsp
+/olis/search	GET	io.github.carlos_emr.carlos.integration.olis.web.OlisSearchController#show	sign-in only:ONTARIO	view:/WEB-INF/jsp/olis/search.jsp
+/olis/viewletAttempt	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController#recordAttempt	sign-in only:ONTARIO	-
+/olis/viewletOutcome	POST	io.github.carlos_emr.carlos.integration.olis.web.OlisConsentController#recordOutcome	sign-in only:ONTARIO	-
+/oneId/backchannelLogout	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutController#receiveNotice	public bare	-
+/oneId/callback	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackController#receive	public bare no-head	-
+/oneId/callback	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackController#receiveForm	public bare	-
+/oneId/callbackContinue	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackController#goOn	public no-head	-
+/oneId/connect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#connect	right:_oneid.use:r only:ONTARIO	-
+/oneId/directChallenge	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController#show	public	view:/WEB-INF/jsp/login/oneIdDirectChallenge.jsp
+/oneId/directChallenge	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallengeController#submit	public	view:/WEB-INF/jsp/login/oneIdDirectChallenge.jsp
+/oneId/disconnect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#disconnect	right:_oneid.use:r only:ONTARIO	-
+/oneId/jwks	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwksController#publish	public bare	-
+/oneId/linkCancel	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkController#cancel	right:_oneid.use:w only:ONTARIO	-
+/oneId/linkConfirm	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkController#show	right:_oneid.use:w only:ONTARIO	view:/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp
+/oneId/linkConfirm	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkController#confirm	right:_oneid.use:w only:ONTARIO	view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
+/oneId/linkStart	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkController#start	right:_oneid.use:w only:ONTARIO	-
+/oneId/login	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLoginController#start	public	-
+/oneId/logoutReturn	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutController#show	public bare	view:/WEB-INF/jsp/login/oneIdLogoutReturn.jsp
+/oneId/status	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatusController#show	public bare	view:/WEB-INF/jsp/login/oneIdStatus.jsp
+/oneId/uaoSelect	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController#show	public	view:/WEB-INF/jsp/provider/oneIdUaoSelect.jsp
+/oneId/uaoSelect	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelectController#choose	public	-
+/oneId/unlink	POST	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#unlink	right:_oneid.use:r only:ONTARIO	-
 /oscarBilling/DocumentErrorReportUpload	POST	io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUploadController#execute	right:_billing:w uploads	error=view:/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp input=view:/WEB-INF/jsp/billing/CA/ON/billingOBECEA.jsp outside=forward:/billing/CA/ON/billingLreport success=view:/WEB-INF/jsp/billing/CA/ON/billingEAreport.jsp
 /oscarConsultationRequest/consultationClinicalData	GET,POST	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationClinicalDataController#execute	sign-in	-
 /oscarEncounter/InsertTemplate.do	GET,POST	io.github.carlos_emr.carlos.encounter.pageUtil.EctInsertTemplateController#execute	right:_newCasemgmt.templates:r	success2=view:/WEB-INF/jsp/encounter/InsertTemplate2.jsp success=view:/WEB-INF/jsp/encounter/InsertTemplate.jsp
@@ -1192,7 +1215,7 @@
 /provider/ViewSchedulePageJs	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewSchedulePageJsController#viewSchedulePageJs	right:_appointment:r	success=view:/WEB-INF/jsp/provider/schedulePage.js.jsp
 /provider/ViewStoreApptInSession	POST	io.github.carlos_emr.carlos.providers.gate.ViewStoreApptInSessionController#viewStoreApptInSession	right:_appointment:r	-
 /provider/ViewTabAlertsRefresh	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewTabAlertsRefreshController#viewTabAlertsRefresh	right:_appointment:r	success=view:/WEB-INF/jsp/provider/tabAlertsRefresh.jsp
-/provider/oneIdAccount	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#execute	right:_oneid.use:r	success=view:/WEB-INF/jsp/provider/oneIdAccount.jsp
+/provider/oneIdAccount	GET	io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccountController#show	right:_oneid.use:r only:ONTARIO	view:/WEB-INF/jsp/provider/oneIdAccount.jsp
 /provider/providerSignatureImage	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderSignatureImageController#execute	sign-in	-
 /provider/providerSignatureStamp	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController#execute	sign-in uploads	input=status:400
 /provider/providercontrol	GET,POST	io.github.carlos_emr.carlos.providers.gate.ViewProviderControlController#providercontrol	sign-in	noScheduleAccess=view:/WEB-INF/jsp/provider/noScheduleAccess.jsp success=view:/WEB-INF/jsp/provider/providercontrol.jsp
@@ -1330,15 +1353,15 @@
 /schedule/workspace/poll	GET	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceEventsController#execute	right:_appointment:r	-
 /schedule/workspace/status	POST	io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusController#execute	right:_appointment:w	-
 /searchProfessionalSpecialist	GET,POST	io.github.carlos_emr.carlos.contactRegistry.ReferralSpecialistController#search	right:_admin:r	-
-/securityError	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#securityError	sign-in	success=view:/WEB-INF/jsp/error/securityError.jsp
-/securityRecord/mfa	GET,POST	io.github.carlos_emr.carlos.security.MfaController#execute	sign-in	-
+/securityError	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showMissingRight	sign-in	view:/WEB-INF/jsp/error/securityError.jsp
+/securityRecord/mfaReset	POST	io.github.carlos_emr.carlos.security.MfaController#reset	right:_admin,_admin.userAdmin:w	-
 /setProviderColour	GET,POST	io.github.carlos_emr.carlos.providers.pageUtil.ProEditColourController#execute	right:_pref:w	error=view:/WEB-INF/jsp/provider/providerColourErr.jsp success=view:/WEB-INF/jsp/provider/providerColourPicker.jsp
 /setProviderStaleDate	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderPropertyController#setProviderStaleDate	right:_pref:r	gen=view:/WEB-INF/jsp/provider/setGenProperty.jsp genAckCommentLab=view:/WEB-INF/jsp/provider/setLabAckComment.jsp genAppointmentCardPrefs=view:/WEB-INF/jsp/provider/setAppointmentCardPrefs.jsp genCppSingleLine=view:/WEB-INF/jsp/provider/setCppSingleLine.jsp genDashboardPrefs=view:/WEB-INF/jsp/provider/setDashboardPrefs.jsp genDefaultDocQueue=view:/WEB-INF/jsp/provider/setDocDefaultQueue.jsp genDisplayDocumentAs=view:/WEB-INF/jsp/provider/setDisplayDocumentAs.jsp genEDocBrowserInDocumentReport=view:/WEB-INF/jsp/provider/setEDocBrowserInDocumentReport.jsp genEDocBrowserInMasterFile=view:/WEB-INF/jsp/provider/setEDocBrowserInMasterFile.jsp genEncounterWindowSize=view:/WEB-INF/jsp/provider/setEncounterWindowSize.jsp genHl7LabResultPrefs=view:/WEB-INF/jsp/provider/setHl7LabResultPrefs.jsp genLabMacroPrefs=view:/WEB-INF/jsp/provider/setLabMacroPrefs.jsp genLabRecallPrefs=view:/WEB-INF/jsp/provider/setLabRecallPrefs.jsp genPatientNameLength=view:/WEB-INF/jsp/provider/setPatientNameLength.jsp genPreventionPrefs=view:/WEB-INF/jsp/provider/setPreventionPrefs.jsp genQuickChartSize=view:/WEB-INF/jsp/provider/setQuickChartSize.jsp genRxDefaultQuantity=view:/WEB-INF/jsp/provider/setGenRxDefaultQuantityProperty.jsp genRxPageSize=view:/WEB-INF/jsp/provider/setGenRxPageSizeProperty.jsp genRxProfileView=view:/WEB-INF/jsp/provider/setGenRxProfileViewProperty.jsp genShowPatientDOB=view:/WEB-INF/jsp/provider/setShowPatientDOB.jsp phoneError=view:/WEB-INF/jsp/common/phoneFormError.jsp success=view:/WEB-INF/jsp/provider/setNoteStaleDate.jsp
 /setTicklerPreferences	GET,POST	io.github.carlos_emr.carlos.provider.web.ProviderPropertyController#setTicklerPreferences	right:_pref:r	complete=view:/WEB-INF/jsp/provider/setTicklerPreferences.jsp error=view:/WEB-INF/jsp/provider/setTicklerPreferences.jsp?error success=view:/WEB-INF/jsp/provider/setTicklerPreferences.jsp
 /share/CalendarPopup	GET	io.github.carlos_emr.carlos.share.gate.ViewShareCalendarPopupController#execute	right:_appointment,_report,_admin.reporting,_billing,_admin.billing,_admin:r	success=view:/WEB-INF/jsp/share/CalendarPopup.jsp
 /signature_pad/SaveSignatureUpload	POST	io.github.carlos_emr.carlos.signature.action.SaveSignatureUploadController#execute	right:_con,_rx,_eform:w	-
 /signature_pad/tabletSignature	GET	io.github.carlos_emr.carlos.signature.gate.ViewTabletSignatureController#execute	sign-in	success=view:/WEB-INF/jsp/signature_pad/tabletSignature.jsp
-/smart/launch	POST	io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController#execute	right:_demographic:r	input=error:400
+/smart/launch	POST	io.github.carlos_emr.carlos.integration.smart.web.SmartLaunchController#launch	right:_demographic:r	-
 /status/SessionHeartbeat	GET	io.github.carlos_emr.carlos.status.action.SessionHeartbeatController#execute	public	-
 /tickler/AddTickler	POST	io.github.carlos_emr.carlos.tickler.pageUtil.AddTicklerController#execute	right:_tickler:w	close=view:/close.html
 /tickler/DbTicklerAdd	POST	io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerAddController#execute	right:_tickler:w	recipientRefused=view:/WEB-INF/jsp/tickler/ticklerRecipientRefused.jsp success=view:/WEB-INF/jsp/tickler/dbTicklerAdd.jsp
