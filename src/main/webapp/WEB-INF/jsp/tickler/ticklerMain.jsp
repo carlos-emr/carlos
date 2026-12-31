@@ -1039,7 +1039,9 @@
              hides the search box, printed an empty tickler list (#6945). --%>
         </div>
 
-        <form name="ticklerform" method="post" action="CompleteTicklers">
+        <%-- Firefox sends a form without a submit button by itself, for example for Enter on a ticked box. Then
+             nothing may happen: only the two buttons give the form an address that changes tasks. --%>
+        <form name="ticklerform" method="post" action="ViewTicklerMain" onsubmit="return false;">
             <input type="hidden" name="parentAjaxId" value="${carlos:forHtmlAttribute(param.parentAjaxId)}"/>
             <% if (showScheduleNav) { %>
             <%-- Complete/delete posts also reload this view, so preserve the schedule shell flag there too. --%>

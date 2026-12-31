@@ -14502,7 +14502,7 @@
       "timeoutSec": 240,
       "env": [],
       "fixtures": "Owned synthetic patient with four ticklers carrying the run marker; every tickler, comment, link, attachment and tickler_update row is removed and asserted gone.",
-      "notes": "Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993: the footer follows the status filter in place (Deleted has no Complete, Delete or erase action, and Active gets Complete and Delete back); a popup edit that reactivates a Completed task refreshes the opener through the carlos_tickler_refresh_all channel without Create Report; the erase form of old pages finds no address, and the deleted tasks and their tickler_update history stay."
+      "notes": "Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993: Enter on a ticked task sends no POST and changes nothing; the footer follows the status filter in place (Deleted has no Complete, Delete or erase action, and Active gets Complete and Delete back); a popup edit that reactivates a Completed task refreshes the opener through the carlos_tickler_refresh_all channel without Create Report; the erase form of old pages finds no address, and the deleted tasks and their tickler_update history stay."
     },
     {
       "name": "admin-login-agreement-upload",

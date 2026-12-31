@@ -845,7 +845,8 @@
         </table>
     </form>
 
-    <form name="ticklerform" method="post" action="CompletePatientTicklers">
+    <%-- Only the two buttons give the form an address that changes tasks, and they send it by script. --%>
+    <form name="ticklerform" method="post" action="ViewTicklerDemoMain" onsubmit="return false;">
         <%@ include file="/WEB-INF/jsp/tickler/ticklerStaleSelection.jspf" %>
         <table bgcolor=#666699 border=0 cellspacing=0 width=100%>
 

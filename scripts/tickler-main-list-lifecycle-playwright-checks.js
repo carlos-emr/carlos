@@ -2,6 +2,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993:
+ *   0. Enter on a ticked task sends no POST: only the buttons change tasks.
  *   1. The footer follows the status filter in place. Active and Completed offer Complete and
  *      Delete; Deleted offers neither and has no erase action. The filter only reloads the DataTable,
  *      so the page cannot choose the buttons at render time.
@@ -135,6 +136,27 @@ async function workflow(s) {
     await openList();
     await lists({ first: true, second: true, third: true, fourth: true });
     await offers({ complete: true, delete: true, erase: false });
+  });
+
+  await s.step('Enter on a ticked task changes nothing', async () => {
+    await box('first').check();
+    const sent = [];
+    const watch = (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.includes('/tickler/')) sent.push(request.url());
+    };
+    list.on('request', watch);
+    try {
+      await box('first').press('Enter');
+      // Firefox sends the form for this key, because it has no submit button and one text box. This is the same send.
+      await list.evaluate(() => document.forms.ticklerform.requestSubmit());
+      // A send of the form would have left the page, or its request would have been seen, before this answer.
+      await list.evaluate(() => fetch(location.href).then((response) => response.text()));
+    } finally {
+      list.off('request', watch);
+    }
+    h.assert(sent.length === 0, `Enter on a ticked task sent ${sent.join(', ')}`);
+    h.assert(await box('first').isChecked(), 'Enter on a ticked task left the list');
+    h.assert(statuses() === 'AAAA', `Enter on a ticked task left first..fourth as ${statuses()}`);
   });
 
   await s.step('Complete with two tasks ticked completes only those', async () => {

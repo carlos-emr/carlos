@@ -268,7 +268,7 @@
             </button>
         </div>
 
-        <form id="attachForm" action="${pageContext.request.contextPath}/messenger/Doc2PDF" method="post">
+        <form id="attachForm" action="${pageContext.request.contextPath}/messenger/Doc2PDF" method="post" onsubmit="return false;">
 
             <table class="table table-sm table-bordered">
 
