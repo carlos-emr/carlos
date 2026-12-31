@@ -1850,8 +1850,12 @@ public class CaseManagementEntryController extends PageSupport {
         String[] params = reloadUrl.split("&");
         String cppStrIssue = new String();
         for (int p = 0; p < params.length; ++p) {
-            String[] keyVal = params[p].split("=");
+            String[] keyVal = params[p].split("=", 2);
             if (keyVal[0].equalsIgnoreCase("issue_code")) {
+                if (keyVal.length < 2 || keyVal[1].isEmpty()) {
+                    response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                    return NONE;
+                }
                 cppStrIssue = keyVal[1];
                 break;
             }

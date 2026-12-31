@@ -1268,6 +1268,19 @@ class CaseManagementNoteRevisionConflictUnitTest extends CarlosUnitTestBase {
         assertThat(response.getContentAsString()).isEmpty();
     }
 
+    /** The code says which box the item belongs to; without it the item could only be stored in none of them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"issue_code=", "issue_code", "issue_code=&title=Social+History", "demographicNo=101&issue_code="})
+    void shouldRefuseTheCppItem_whenItsListNamesNoIssue(String list) throws Exception {
+        prepareCppSave();
+        request.setParameter("reloadUrl", list);
+
+        assertThat(action.issueNoteSave(request, response)).isEqualTo("none");
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verify(manager, never()).saveCppNoteRevision(any(), any(), any(), any(), any());
+    }
+
     private CaseManagementNote prepareCppSave() {
         Provider provider = new Provider();
         provider.setProviderNo("999998");
