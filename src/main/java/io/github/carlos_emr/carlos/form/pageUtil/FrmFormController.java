@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
 import java.sql.SQLException;
 import java.util.*;
-import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -51,10 +50,8 @@ import org.apache.commons.validator.GenericValidator;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
 import io.github.carlos_emr.carlos.form.StaleFormRevisionException;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
-import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -90,9 +87,6 @@ public class FrmFormController extends PageSupport {
     private static Logger logger = MiscUtils.getLogger();
     private final SecurityInfoManager securityInfoManager;
 
-    // Pattern to validate form names - only alphanumeric characters and underscores allowed
-    private static final Pattern VALID_FORM_NAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_]+$");
-
     /**
      * To create a new form which can write to measurement, you need to ...
      * Create a xml file with all the measurement types named <formName>.xml (check
@@ -106,16 +100,16 @@ public class FrmFormController extends PageSupport {
     private static final String DATE_FORMAT = "yyyy/MM/dd";
     private final PlatformTransactionManager platformTransactionManager;
     private final MeasurementDao measurementDao;
-    private final EncounterFormDao encounterFormDao;
+    private final SetupFormNameResolver names;
     private final SetupFormPageService setupForms;
 
     public FrmFormController(SecurityInfoManager securityInfoManager,
             PlatformTransactionManager platformTransactionManager, MeasurementDao measurementDao,
-            EncounterFormDao encounterFormDao, SetupFormPageService setupForms) {
+            SetupFormNameResolver names, SetupFormPageService setupForms) {
         this.securityInfoManager = securityInfoManager;
         this.platformTransactionManager = platformTransactionManager;
         this.measurementDao = measurementDao;
-        this.encounterFormDao = encounterFormDao;
+        this.names = names;
         this.setupForms = setupForms;
     }
 
@@ -125,7 +119,7 @@ public class FrmFormController extends PageSupport {
      * read as a web resource rather than through {@code getRealPath}, which is null on a packaged
      * deployment.
      *
-     * @param trustedFormName a form name already passed through {@link #validateSetupFormName}
+     * @param trustedFormName a name that {@link SetupFormNameResolver#registeredName} has returned
      *                        (letters, digits and underscores only, so it cannot leave /form/)
      * @throws IOException           when the definition is not deployed, or parses with no
      *                               measurements (a measurement form must declare some)
@@ -174,7 +168,7 @@ public class FrmFormController extends PageSupport {
         final String formId;
         try {
             demographicNo = EncounterPatientContext.requireDemographicNo(request);
-            formId = FrmSetupFormController.requireFormId(request);
+            formId = SetupFormNameResolver.requireFormId(request);
         } catch (IllegalArgumentException invalidContext) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form patient or record");
             return NONE;
@@ -192,7 +186,7 @@ public class FrmFormController extends PageSupport {
         String formName = this.getValue(request, "formName");
         logger.debug("formNme Top " + formName);
 
-        String trustedFormName = validateSetupFormName(formName);
+        String trustedFormName = names.registeredName(formName).orElse(null);
         if (trustedFormName == null) {
             logger.warn("Invalid form name attempted: {}", formName != null ? formName.replaceAll("[\\r\\n\\t]", "_") : "null");
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid form name");
@@ -521,8 +515,10 @@ public class FrmFormController extends PageSupport {
             PageMessages messages, String trustedFormName, String formId, String demographicNo,
                             Map<String, String> submitted) throws ServletException, IOException {
         request.setAttribute("actionErrors", messages.errors());
-        return setupForms.show(request, response, LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo,
+        String page = setupForms.show(request, LoggedInInfo.getLoggedInInfoFromSession(request), demographicNo,
                 formId, trustedFormName, submitted);
+        request.getRequestDispatcher("/WEB-INF/jsp/" + page + ".jsp").forward(request, response);
+        return NONE;
     }
 
     /** Adds a validation message for the clinician. */
@@ -669,78 +665,6 @@ public class FrmFormController extends PageSupport {
     /** What the page sent for one of its fields: the form pages name them {@code value(name)}. */
     public String getValue(HttpServletRequest request, String key) {
         return request.getParameter("value(" + key + ")");
-    }
-
-    /**
-     * Validates that a form name contains only safe characters to prevent path traversal attacks.
-     * Only allows alphanumeric characters and underscores.
-     *
-     * @param formName The form name to validate
-     * @return true if the form name is valid, false otherwise
-     */
-    private boolean isValidFormName(String formName) {
-        if (formName == null || formName.isEmpty()) {
-            return false;
-        }
-
-        // Check for path traversal attempts
-        if (formName.contains("..") || formName.contains("/") || formName.contains("\\")) {
-            return false;
-        }
-
-        // Only allow alphanumeric characters and underscores
-        return VALID_FORM_NAME_PATTERN.matcher(formName).matches();
-    }
-
-    private String validateSetupFormName(String formName) {
-        if (!isValidFormName(formName)) {
-            return null;
-        }
-
-        String expectedTable = "form" + formName;
-        List<EncounterForm> configuredForms = encounterFormDao.findByFormTable(expectedTable);
-        for (EncounterForm configuredForm : configuredForms) {
-            String formValue = configuredForm.getFormValue();
-            if (isSetupFormEndpoint(formValue) && containsFormNameParameter(formValue, formName)) {
-                return formName;
-            }
-        }
-        return null;
-    }
-
-    private boolean isSetupFormEndpoint(String formValue) {
-        if (formValue == null) {
-            return false;
-        }
-
-        int index = formValue.indexOf("SetupForm");
-        while (index >= 0) {
-            boolean hasRoutePrefix = index == 0 || formValue.charAt(index - 1) == '/';
-            int next = index + "SetupForm".length();
-            if (formValue.startsWith(".do", next)) next += 3;
-            boolean hasRouteSuffix = next == formValue.length()
-                    || formValue.charAt(next) == '?'
-                    || formValue.charAt(next) == '&'
-                    || formValue.charAt(next) == '#';
-            if (hasRoutePrefix && hasRouteSuffix) {
-                return true;
-            }
-            index = formValue.indexOf("SetupForm", next);
-        }
-        return false;
-    }
-
-    private boolean containsFormNameParameter(String formValue, String formName) {
-        String marker = "formName=" + formName;
-        int index = formValue.indexOf(marker);
-        if (index < 0) {
-            return false;
-        }
-        if (index > 0 && formValue.charAt(index - 1) != '?' && formValue.charAt(index - 1) != '&') {
-            return false;
-        }
-        int endIndex = index + marker.length();
-        return endIndex == formValue.length() || formValue.charAt(endIndex) == '&' || formValue.charAt(endIndex) == '#';
     }
 
     private String setupFormSaveSql(String trustedFormName) {

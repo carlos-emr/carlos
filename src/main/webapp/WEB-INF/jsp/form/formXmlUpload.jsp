@@ -35,8 +35,7 @@
  *
  * Administrative page that lets an authorized admin upload a zip archive of
  * form/eForm XML data for import into the CARLOS database. The upload form
- * posts to /form/xmlUpload (FrmXmlUploadController); ViewFormXmlUploadController
- * shows this page.
+ * posts to /form/xmlUpload. FrmXmlUploadController shows this page and takes the file.
  *
  * Main Features:
  * - CSRF-protected multipart file upload form (zip archive, field name "file1")

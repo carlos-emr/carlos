@@ -4430,7 +4430,8 @@
     "Reviewed BpmhForm2Handler for #7896. The family physician lookup now uses the contact type and preserves provider numbers. Medication selection, dispensing units and the CDS field mappings are unchanged.",
     "Reviewed BpmhForm2Handler for #7912. The change is confined to setFormBeanFamilyDoctor, which fills the family doctor heading of the form by the type of the contact. The medication rows, their archived import evidence, the decoded calendar values and the CDS projections are unchanged.",
     "Reviewed EctDisplayRxController. The name of its box is now a constant of the class. The medications it reads, their order, dates, dose text, dispensing footer and titles are unchanged.",
-    "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged."
+    "Reviewed CaseManagementIssueDAO and its implementation for the issue list of the note editor. Of an issue that is stored already, the editor's save writes only the status that it changed; the new findForUpdate reads one row under a lock. The methods that the CDS import and export call, and the columns they read and write, are unchanged.",
+    "Reviewed SetupFormPageService after it was divided into smaller methods. The medications and allergies that it reads, the order and text of their lines and the medication line with its date precision are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "4b2828c1a38d1eb9fcda236f7bc533977a1390d4d5b860a7abd82d8136121295",
@@ -4562,7 +4563,7 @@
     "src/main/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/MeasurementInfo.java": "6bc2800d7e373f64ffd02e34052adb1ae3b0618f4afc5cfa03605d12193896b2",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/ChartMedications.java": "ea25e896fd2543196e4a9d375c09691a100fdc3ab0f20e671646a449b71fdcc1",
     "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayRxController.java": "0ab9854e6159b835827bfac35c6f5e4f37debe4d28ae52df04b7c43157056e21",
-    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "a9f5965ea02b1ec567d8506a4e2314dada3e6391bcd2ca42b42cd779ca024a7f",
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/SetupFormPageService.java": "a5408225d92fb039b86716288a530dd9327a8ed135de5b12bd73feb5e87b412d",
     "src/main/java/io/github/carlos_emr/carlos/form/pharmaForms/formBPMH/business/BpmhForm2Handler.java": "d0d176075c044b9cca6f0c12d099d3f07acce1d33749fb1d7858bf9344eabd9e",
     "src/main/java/io/github/carlos_emr/carlos/managers/AllergyManagerImpl.java": "9b51947262b1021a9b2d46fed4e98b39f4037b4540dd22dc25cbd0b91cbe931b",
     "src/main/java/io/github/carlos_emr/carlos/managers/RxManagerImpl.java": "697cf3a0ba12dd7cd8d316fa4ee06e1895a764c7ca4643086c4a85b58388d3c2",

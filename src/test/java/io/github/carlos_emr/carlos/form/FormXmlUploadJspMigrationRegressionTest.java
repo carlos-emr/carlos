@@ -31,7 +31,6 @@ import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import io.github.carlos_emr.carlos.form.gate.ViewFormController;
-import io.github.carlos_emr.carlos.form.gate.ViewFormXmlUploadController;
 import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
@@ -125,9 +124,8 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     void shouldConfirmSuccessfulImport_andReturnToAdministration() throws IOException {
         String jsp = Files.readString(FORM_XML_UPLOAD_SUCCESS_JSP, StandardCharsets.UTF_8);
 
-        PageRoutes.Route xmlUpload = PageRoutes.of("/form/xmlUpload");
-        assertThat(xmlUpload.page("success")).isEqualTo("/WEB-INF/jsp/form/formXmlUploadSuccess.jsp");
-        assertThat(xmlUpload.page("error")).isEqualTo("/WEB-INF/jsp/form/formXmlUpload.jsp");
+        assertThat(PageRoutes.of("/form/xmlUpload").pages()).containsExactlyInAnyOrder(
+                "/WEB-INF/jsp/form/formXmlUploadSuccess.jsp", "/WEB-INF/jsp/form/formXmlUpload.jsp");
         assertThat(jsp).contains("fmt:setBundle basename=\"oscarResources\"")
                 .contains("fmt:message key=\"form.xmlUploadSuccess.heading\"")
                 .contains("href=\"${carlos:forHtmlAttribute(pageContext.request.contextPath)}/administration\"")
@@ -164,7 +162,7 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
     }
 
     private static PageServletFixture importPageAndFormPages() {
-        return PageServletFixture.withRegisteredMocks(ViewFormController.class, ViewFormXmlUploadController.class);
+        return PageServletFixture.withRegisteredMocks(ViewFormController.class, FrmXmlUploadController.class);
     }
 
     @Test
@@ -173,6 +171,6 @@ class FormXmlUploadJspMigrationRegressionTest extends CarlosUnitTestBase {
         PageRoutes.Route xmlUpload = PageRoutes.of("/form/xmlUpload");
 
         assertThat(xmlUpload.controllerType()).isEqualTo(FrmXmlUploadController.class);
-        assertThat(xmlUpload.page("input")).isEqualTo("/WEB-INF/jsp/form/formXmlUpload.jsp");
+        assertThat(xmlUpload.pages()).contains("/WEB-INF/jsp/form/formXmlUpload.jsp");
     }
 }

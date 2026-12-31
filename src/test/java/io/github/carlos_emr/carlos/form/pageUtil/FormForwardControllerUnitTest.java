@@ -6,17 +6,21 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.data.FrmData;
 import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
-import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-
+import jakarta.servlet.http.HttpServletResponse;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -28,118 +32,103 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
 @Tag("unit")
 @Tag("security")
 @DisplayName("FormForwardController")
 class FormForwardControllerUnitTest extends CarlosUnitTestBase {
 
-    @Test
-    @DisplayName("should return bad request when form name is missing")
-    void shouldReturnBadRequest_whenFormNameIsMissing() throws Exception {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
-        registerMock(RemovedForms.class, mock(RemovedForms.class));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forward");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        request.setContextPath("/carlos");
-        request.addParameter("demographic_no", "123");
-        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
-                .thenReturn(true);
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final RemovedForms removed = mock(RemovedForms.class);
+    private PageServletFixture pages;
 
-        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
-            FormForwardController action = newController(FormForwardController.class);
+    @BeforeEach
+    void setUp() {
+        when(rights.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123"))).thenReturn(true);
+        pages = PageServletFixture.with(rights, FormForwardController.class,
+                () -> new FormForwardController(rights, removed));
+    }
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(frmDataConstruction.constructed()).isEmpty();
+    @AfterEach
+    void stop() {
+        pages.close();
+    }
+
+    private MockHttpServletRequest shortcut(String name) {
+        MockHttpServletRequest request = pages.signedIn("GET", "/form/forwardshortcutname");
+        request.setParameter("demographic_no", "123");
+        if (name != null) {
+            request.setParameter("formname", name);
+        }
+        return request;
+    }
+
+    /** The list of forms of the clinic, with one form in it. */
+    private static MockedConstruction<FrmData> formOfTheClinic(String name, String... stored) {
+        return mockConstruction(FrmData.class,
+                (forms, _) -> when(forms.getShortcutFormValue("123", name)).thenReturn(stored));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE annual & more", "FAKE%20annual%20%26%20more", "FAKE+annual+%26+more"})
+    void shouldOpenTheForm_byItsName(String name) throws Exception {
+        try (var _ = formOfTheClinic("FAKE annual & more", "../form/formannual.jsp?demographic_no=", "9")) {
+            MockHttpServletRequest request = shortcut(name);
+            request.setParameter("appointmentNo", "55");
+            request.setParameter("provNo", "999998");
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(302);
+            assertThat(response.getRedirectedUrl()).isEqualTo(
+                    "/carlos/form/formannual?demographic_no=123&formId=9&appointmentNo=55&provNo=999998");
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "%"})
+    void shouldReturnBadRequest_whenTheNameIsMissingOrMalformed(String name) throws Exception {
+        try (var forms = formOfTheClinic("FAKE")) {
+            assertThat(pages.send(shortcut(name)).getStatus()).isEqualTo(400);
+            assertThat(forms.constructed()).isEmpty();
         }
     }
 
     @Test
-    @DisplayName("should return bad request when form name encoding is malformed")
-    void shouldReturnBadRequest_whenFormNameEncodingIsMalformed() throws Exception {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
-        registerMock(RemovedForms.class, mock(RemovedForms.class));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forward");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        request.setContextPath("/carlos");
-        request.addParameter("demographic_no", "123");
-        request.addParameter("formname", "%");
-        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
-                .thenReturn(true);
-
-        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class)) {
-            FormForwardController action = newController(FormForwardController.class);
-
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(frmDataConstruction.constructed()).isEmpty();
-        }
-    }
-
-    @Test
-    @DisplayName("should omit form name when action path cannot be resolved")
     void shouldOmitFormName_whenActionPathCannotBeResolved() throws Exception {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
-        registerMock(RemovedForms.class, mock(RemovedForms.class));
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forward");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        request.setContextPath("/carlos");
-        request.addParameter("demographic_no", "123");
-        request.addParameter("formname", "bad%0D%0Aform");
-        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123")))
-                .thenReturn(true);
-
-        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
-                     (frmData, context) -> when(frmData.getShortcutFormValue("123", "bad\r\nform"))
-                             .thenReturn(new String[]{"/unknown-form"}));
+        try (var forms = formOfTheClinic("bad\r\nform", "/unknown-form");
              LogCapture capture = LogCapture.forLogger(FormForwardController.class)) {
-            FormForwardController action = newController(FormForwardController.class);
+            assertThat(pages.send(shortcut("bad%0D%0Aform")).getStatus()).isEqualTo(400);
 
-            assertThat(action.execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(frmDataConstruction.constructed()).hasSize(1);
-            String logged = capture.messages().stream()
-                    .filter(message -> message.startsWith("Invalid form shortcut path requested"))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(logged).doesNotContain("\r").doesNotContain("\n");
-            assertThat(logged).doesNotContain("bad\r\nform", "bad\\r\\nform");
+            assertThat(forms.constructed()).hasSize(1);
+            assertThat(capture.messages()).containsExactly("Invalid form shortcut path requested");
         }
     }
 
     @Test
-    @DisplayName("should explain a known form that nothing opens any more")
     void shouldExplainTheForm_whenOnlyItsNameIsStillKnown() throws Exception {
-        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        registerMock(EncounterFormDao.class, mock(EncounterFormDao.class));
-        RemovedForms removed = mock(RemovedForms.class);
-        registerMock(RemovedForms.class, removed);
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/form/forwardshortcutname");
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        request.addParameter("demographic_no", "123");
-        request.addParameter("formname", "FAKE+old+form");
-        when(securityInfoManager.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123"))).thenReturn(true);
-        when(removed.explainName(request, response, "FAKE+old+form")).thenAnswer(call -> {
-            response.setStatus(503);
+        MockHttpServletRequest request = shortcut("FAKE+old+form");
+        when(removed.explainName(any(), any(), eq("FAKE+old+form"))).thenAnswer(call -> {
+            call.getArgument(1, HttpServletResponse.class).setStatus(503);
             return true;
         });
 
-        try (MockedConstruction<FrmData> frmDataConstruction = mockConstruction(FrmData.class,
-                     (frmData, context) -> when(frmData.getShortcutFormValue("123", "FAKE old form")).thenReturn(new String[] {"", "0"}))) {
-            assertThat(newController(FormForwardController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
+        try (var forms = formOfTheClinic("FAKE old form", "", "0")) {
+            MockHttpServletResponse response = pages.send(request);
 
-            assertThat(frmDataConstruction.constructed()).hasSize(1);
+            assertThat(forms.constructed()).hasSize(1);
             assertThat(response.getStatus()).isEqualTo(503);
             assertThat(response.getErrorMessage()).isNull();
+        }
+    }
+
+    @Test
+    void shouldRefuse_withoutTheRightForThePatient() throws Exception {
+        when(rights.hasPrivilege(any(), eq("_form"), eq(SecurityInfoManager.READ), eq("123"))).thenReturn(false);
+
+        try (var forms = formOfTheClinic("FAKE")) {
+            assertThat(pages.send(shortcut("FAKE")).getStatus()).isEqualTo(403);
+            assertThat(forms.constructed()).isEmpty();
         }
     }
 }

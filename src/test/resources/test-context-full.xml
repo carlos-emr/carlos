@@ -325,6 +325,7 @@
                 <value>io.github.carlos_emr.carlos.commn.model.DesAnnualReviewPlan</value>
                 <value>io.github.carlos_emr.carlos.commn.model.Desaprisk</value>
                 <value>io.github.carlos_emr.carlos.commn.model.EncounterForm</value>
+                <value>io.github.carlos_emr.carlos.commn.model.WorkFlow</value>
                 <value>io.github.carlos_emr.carlos.commn.model.FileUploadCheck</value>
                 <value>io.github.carlos_emr.carlos.commn.model.FlowSheetDrug</value>
                 <value>io.github.carlos_emr.carlos.commn.model.FlowSheetUserCreated</value>
@@ -658,6 +659,7 @@
     <bean id="flowsheetDefinitionService" class="io.github.carlos_emr.carlos.flowsheet.FlowsheetDefinitionService" autowire="constructor" />
     <bean id="measurementGroupPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupPersister" autowire="constructor" />
     <bean id="measurementTypePersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementTypePersister" autowire="constructor" />
+    <bean id="rhImmuneGlobulinPersister" class="io.github.carlos_emr.carlos.form.service.RhImmuneGlobulinPersister" autowire="constructor" />
     <bean id="measurementStyleSheetPersister" class="io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementStyleSheetPersister" autowire="constructor" />
     <!-- Real FaxManagerImpl so @Transactional gets a genuine tx proxy (tx:annotation-driven above);
          FaxManagerImplTransactionIntegrationTest exercises real per-recipient persist rollback.

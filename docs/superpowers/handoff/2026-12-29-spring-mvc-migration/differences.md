@@ -379,6 +379,20 @@ Dnew-chart-40. Style sheets of the groups of measurements (Administration, Custo
 
 Dnew-chart-41. Administration report on the installed forms: the CSV file has an address of its own, `/form/nativeHandlersExport`, with the same rights and the same choice of lines. `format=csv` at the address of the page is answered with 400; the link on the page was its only sender, so only a page that was open during the upgrade has to be loaded again. `AvailabilityPageUnitTest`, `NativeFormListsJspIntegrationTest`.
 
+Dnew-chart-42. Administration, Select Forms: hiding a form that is hidden already changes nothing. Every shown form lost one place, so the first form disappeared from the menu of the chart too. The panel of a second administrator, or one that had been open for a while, still offers such a form. `SelectFormsSharedOrderUnitTest`. release/2026.08 has the same fault.
+
+Dnew-chart-43. Administration, Select Forms. Add, Delete, Move Up and Move Down have an address each: `/form/ShowForms`, `/form/HideForms`, `/form/MoveFormsUp`, `/form/MoveFormsDown`. `/form/select` answers nothing any more, and `/form/setupSelect`, the panel, answers GET only; only the panel itself sent there. All that a button changes is stored together or not at all, and two administrators who press at the same time change the list one after the other. The panel works on a page of its own as well, where its buttons did nothing. A form whose name has a comma stays selected after a move. `SelectFormsPanelIntegrationTest`, `EncounterFormMenuPersisterIntegrationTest`.
+
+Dnew-chart-44. RH immune globulin. A form or a change that names a pregnancy which somebody has closed meanwhile is refused like any other pregnancy that is not open; it was opened again. The answers, their texts and the entries in the log of the clinic are the same. `RhImmuneGlobulinControllerUnitTest`, `RhImmuneGlobulinPersisterIntegrationTest`.
+
+Dnew-chart-45. Administration, Import Form Data. A file that is no ZIP archive shows the message that the archive could not be imported and the form; it was an error page. The form answers GET only. `FrmXmlUploadControllerSecurityUnitTest`.
+
+Dnew-chart-46. The Vascular Tracker and the other forms with a list of measurements find that list also when CARLOS runs from the packed WAR. A stored record that cannot be read gives the error page with an incident number, which the log has as well; the log had nothing. `FrmFormPatientIsolationUnitTest`.
+
+Dnew-chart-47. `/form/forwardshortcutname`, which opens a form by its name, answers GET only. All links to it are links. `FormForwardControllerUnitTest`.
+
+Dnew-chart-48. Dashboards: the export of the rows behind an indicator answers POST only, as the page sends it, and its file is always called `indicator_data-` and the time; no page sent another name for it. `ExportResultsControllerUnitTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

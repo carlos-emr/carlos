@@ -448,14 +448,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_admin",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
-                        "_admin.eform",
-                        "w"),
-                // Every forward value (add/delete/up/down) reorders encounter forms; the
-                // Select Forms panel itself is rendered by the separate form/setupSelect route.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController", "_form", "w"),
-                Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
                 // --- clinical measurements / flowsheets ---
                 Arguments.of(
@@ -562,14 +554,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.tickler.pageUtil.DbTicklerDemoMainController",
                         "_tickler",
                         "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmFormRHPreventionController",
-                        "_form",
-                        "w"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.form.pageUtil.FrmFormAddRHWorkFlowController",
-                        "_form",
-                        "w"),
                 // --- schedule ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.schedule.web.ScheduleDateSaveController",
@@ -1297,8 +1281,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ManageBillingFormAddController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetCustomController",
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
-                    "io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
-                    "io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController",
                     "io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
@@ -1606,8 +1588,6 @@ class MutatorActionGetRejectionContractUnitTest {
                             new String[] {"_msg", "r"}),
                     Map.entry("io.github.carlos_emr.carlos.messenger.pageUtil.MsgHandleMessagesController",
                             new String[] {"_msg", "r"}),
-                    Map.entry("io.github.carlos_emr.carlos.form.pageUtil.FrmSelectController",
-                            new String[] {"_form", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.GenerateTeleplanFileController",
                             new String[] {"_billing", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.admin.gate.ViewKeygenCreateKeyController",

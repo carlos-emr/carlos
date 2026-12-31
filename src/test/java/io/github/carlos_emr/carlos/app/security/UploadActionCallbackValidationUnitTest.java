@@ -27,7 +27,6 @@ import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig.UploadResult;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.form.pageUtil.FrmXmlUploadController;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.InsideLabUploadController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.provider.web.ProviderSignatureStampController;
@@ -79,21 +78,6 @@ class UploadActionCallbackValidationUnitTest extends CarlosUnitTestBase {
         securityInfoManager = mock(SecurityInfoManager.class);
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(UserPropertyDAO.class, mock(UserPropertyDAO.class));
-    }
-
-    @Test
-    @DisplayName("form XML callback should capture valid upload content type and filename")
-    void shouldCaptureFormXmlUpload_whenCallbackReceivesValidFile() throws Exception {
-        Path upload = Files.createTempFile(tempDir, "forms", ".zip");
-        UploadedFile uploadedFile = uploadedFile(upload.toFile(), "forms.zip", "application/zip");
-
-        FrmXmlUploadController action = newController(FrmXmlUploadController.class);
-        action.withUploadedFiles(List.of(uploadedFile));
-
-        assertThat(action.getFile1()).isNotNull();
-        assertThat(action.getFile1().getCanonicalPath()).isEqualTo(upload.toFile().getCanonicalPath());
-        assertThat(action.getFile1FileName()).isEqualTo("forms.zip");
-        assertThat(action.getFile1ContentType()).isEqualTo("application/zip");
     }
 
     @Test

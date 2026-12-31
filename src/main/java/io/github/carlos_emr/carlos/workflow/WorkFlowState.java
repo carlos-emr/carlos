@@ -31,7 +31,6 @@
 package io.github.carlos_emr.carlos.workflow;
 
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Hashtable;
 import java.util.List;
 
@@ -51,38 +50,6 @@ public class WorkFlowState {
 
     public WorkFlowState() {
     }
-
-    //TODO: need to add which providers added it  OR i could just logg it as well
-    public int addToWorkFlow(String workflowType, String providerNo, String demographicNo, Date endDate, String current_state) {
-        WorkFlow wf = new WorkFlow();
-        wf.setWorkflowType(workflowType);
-        wf.setProviderNo(providerNo);
-        wf.setDemographicNo(demographicNo);
-        wf.setCompletionDate(endDate);
-        wf.setCurrentState(current_state);
-        wf.setCreateDateTime(new Date());
-        dao.persist(wf);
-
-        return wf.getId();
-    }
-
-    public void updateWorkFlowState(String workflowId, String state) {
-        WorkFlow wf = dao.find(Integer.parseInt(workflowId));
-        if (wf != null) {
-            wf.setCurrentState(state);
-            dao.merge(wf);
-        }
-    }
-
-    public void updateWorkFlowState(String workflowId, String state, Date date) {
-        WorkFlow wf = dao.find(Integer.parseInt(workflowId));
-        if (wf != null) {
-            wf.setCurrentState(state);
-            wf.setCompletionDate(date);
-            dao.merge(wf);
-        }
-    }
-
 
     public ArrayList getWorkFlowList(String workflowType) {
         ArrayList list = new ArrayList();

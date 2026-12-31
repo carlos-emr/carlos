@@ -13,16 +13,8 @@
  */
 package io.github.carlos_emr.carlos.form.gate;
 
-import java.io.ByteArrayInputStream;
-
-import jakarta.servlet.DispatcherType;
-import jakarta.servlet.RequestDispatcher;
-import jakarta.servlet.ServletException;
-import jakarta.servlet.ServletContext;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.form.ClinicalFormService;
 import io.github.carlos_emr.carlos.form.ClinicalForms;
 import io.github.carlos_emr.carlos.form.Growth0To36FormService;
@@ -32,7 +24,8 @@ import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.junit.jupiter.api.AfterEach;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -40,173 +33,151 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.net.MalformedURLException;
+import java.net.URI;
+import java.net.URL;
+import java.util.HashSet;
+import java.util.Set;
+
+import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-import static org.mockito.Mockito.mock;
-
-@DisplayName("ViewFormController Tests")
+/**
+ * Who may open the pages of the forms, and what an address without a page answers. What happens when a page refuses while
+ * it is drawn is in {@link ViewFormControllerIntegrationTest}.
+ *
+ * @since 2026-04-15
+ */
 @Tag("unit")
 @Tag("form")
+@DisplayName("Pages of the forms")
 class ViewFormControllerTest extends CarlosUnitTestBase {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private AutoCloseable mocks;
-
-    @Mock
-    private SecurityInfoManager mockSecurityInfoManager;
-    @Mock
-    private LoggedInInfo mockLoggedInInfo;
-    @Mock
-    private HttpServletRequest mockRequest;
-    @Mock
-    private HttpServletResponse mockResponse;
-    @Mock
-    private ServletContext mockServletContext;
-    @Mock
-    private RequestDispatcher mockDispatcher;
-    @Mock
-    private RemovedForms removedForms;
-    @Mock
-    private RehabStudyFormService questionnaires;
-    @Mock
-    private ClinicalFormService clinicalForms;
-
-    private ViewFormController action;
+    private final LoggedInInfo user = new LoggedInInfo();
+    private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
+    private final RemovedForms removedForms = mock(RemovedForms.class);
+    private final RehabStudyFormService questionnaires = mock(RehabStudyFormService.class);
+    private final ClinicalFormService clinicalForms = mock(ClinicalFormService.class);
+    /** The pages that CARLOS is packaged with here. */
+    private final Set<String> packaged = new HashSet<>(Set.of("formannual"));
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private MockHttpServletRequest request;
+    private ViewFormController controller;
 
     @BeforeEach
     void setUp() {
-        mocks = MockitoAnnotations.openMocks(this);
-        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        registerMock(SecurityInfoManager.class, rights);
         registerMock(RemovedForms.class, removedForms);
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
-
-        when(mockRequest.getServletContext()).thenReturn(mockServletContext);
-        when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(mockLoggedInInfo, 123)).thenReturn(true);
-        when(mockRequest.getParameter("demographic_no")).thenReturn("123");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123")))
-                .thenReturn(true);
-        when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/formannual.jsp"))
-                .thenReturn(new ByteArrayInputStream(new byte[0]));
-        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formannual.jsp"))
-                .thenReturn(mockDispatcher);
-
-        action = newController(ViewFormController.class,
+        when(rights.isAllowedAccessToPatientRecord(user, 123)).thenReturn(true);
+        when(rights.hasPrivilege(user, "_form", "r", "123")).thenReturn(true);
+        controller = newController(ViewFormController.class,
                 new FormViewVersionValidator(questionnaires, mock(Growth0To36FormService.class), clinicalForms));
+        open("formannual");
     }
 
-    @AfterEach
-    void tearDown() throws Exception {
-        if (loggedInInfoMock != null) {
-            loggedInInfoMock.close();
-        }
-        if (mocks != null) {
-            mocks.close();
-        }
+    private void open(String view) {
+        MockServletContext application = new MockServletContext() {
+            @Override
+            public URL getResource(String path) throws MalformedURLException {
+                return packaged.stream().anyMatch(page -> path.equals("/WEB-INF/jsp/form/" + page + ".jsp"))
+                        ? URI.create("file:" + path).toURL() : null;
+            }
+        };
+        request = new MockHttpServletRequest(application, "GET", "/form/" + view);
+        request.setServletPath("/form/" + view);
+        request.setParameter("demographic_no", "123");
     }
 
-    private void openedAt(String address) {
-        when(mockRequest.getServletPath()).thenReturn(address);
+    private String show() throws Exception {
+        return controller.show(request, response, user);
     }
 
-    /** The request of an include keeps the address of the page around it. */
-    private void includedAs(String address) {
-        openedAt("/WEB-INF/jsp/encounter/FAKE.jsp");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.INCLUDE);
-        when(mockRequest.getAttribute(RequestDispatcher.INCLUDE_SERVLET_PATH)).thenReturn(address);
+    private void assertRefused(int status) {
+        assertThatThrownBy(this::show).isInstanceOfSatisfying(ResponseStatusException.class,
+                refusal -> assertThat(refusal.getStatusCode().value()).isEqualTo(status));
     }
 
-    @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"formbcarpg1namepopup", "formRourke2006intro",
+    @ParameterizedTest
+    @ValueSource(strings = {"formbcarpg1namepopup", "formRourke2006intro",
             "formlatelifedisabilityvisualAid1", "formlatelifedisabilityvisualAid2",
             "formlatelifefunctionvisualAid1", "formlatelifefunctionvisualAid2"})
     void shouldRequireGeneralFormReadOnlyForPatientFreeViews_withoutPatientParameters(String view) throws Exception {
-        openedAt("/form/" + view);
-        String path = "/WEB-INF/jsp/form/" + view + ".jsp";
-        when(mockServletContext.getResourceAsStream(path)).thenReturn(new ByteArrayInputStream(new byte[0]));
-        when(mockRequest.getRequestDispatcher(path)).thenReturn(mockDispatcher);
-        when(mockRequest.getParameter("demographic_no")).thenReturn(null);
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
-        when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_form", "r", null)).thenReturn(true);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        verify(mockDispatcher).forward(mockRequest, mockResponse);
-        when(mockRequest.getParameter("demographicNo")).thenReturn("124");
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
-        verify(mockSecurityInfoManager).hasPrivilege(mockLoggedInInfo, "_form", "r", "124");
+        packaged.add(view);
+        open(view);
+        request.removeParameter("demographic_no");
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
+
+        when(rights.hasPrivilege(user, "_form", "r", null)).thenReturn(true);
+        assertThat(show()).isEqualTo("form/" + view);
+
+        request.setParameter("demographicNo", "124");
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
+        verify(rights).hasPrivilege(user, "_form", "r", "124");
     }
 
     @Test
-    void shouldRefusePatientFormWithoutPatient() throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getParameter("demographic_no")).thenReturn(null);
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-        verify(mockResponse).sendError(400);
+    void shouldRefuseThePageOfAPatient_withoutAPatient() {
+        request.removeParameter("demographic_no");
+
+        assertRefused(400);
     }
 
     @Test
-    void shouldForwardResolvedView() throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+    void shouldRefuseTwoPatients_inOneRequest() {
+        request.setParameter("demographicNo", "124");
 
-        String result = action.execute(mockRequest, mockResponse);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        verify(mockDispatcher).forward(mockRequest, mockResponse);
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
     }
 
     @Test
-    void shouldIncludeResolvedViewWhenCalledFromInclude() throws Exception {
-        includedAs("/form/formannual");
-
-        String result = action.execute(mockRequest, mockResponse);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        verify(mockDispatcher).include(mockRequest, mockResponse);
+    void shouldShowThePage_ofTheAddress() throws Exception {
+        assertThat(show()).isEqualTo("form/formannual");
     }
 
+    /** The request of an include keeps the address of the page around it. */
     @Test
-    void shouldReturn404WhenViewDoesNotExist() throws Exception {
-        openedAt("/form/doesNotExist");
+    void shouldShowThePageOfTheIncludedAddress_insideAnotherPage() throws Exception {
+        request.setServletPath("/WEB-INF/jsp/encounter/FAKE.jsp");
+        request.setDispatcherType(DispatcherType.INCLUDE);
+        request.setAttribute(RequestDispatcher.INCLUDE_SERVLET_PATH, "/form/formannual");
 
-        String result = action.execute(mockRequest, mockResponse);
+        assertThat(show()).isEqualTo("form/formannual");
+    }
 
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
+    @ParameterizedTest
+    @ValueSource(strings = {"doesNotExist", "eCARES/sections/info", "formchf"})
+    void shouldAnswer404_withoutAPage(String view) {
+        open(view);
+
+        assertRefused(404);
     }
 
     @Test
     void shouldExplainInsteadOf404_whenTheOriginalPageOfAKnownFormWasRemoved() throws Exception {
-        openedAt("/form/formchf");
-        when(removedForms.explainPage(mockRequest, mockResponse, "/form/formchf", true)).thenReturn(true);
+        open("formchf");
+        when(removedForms.explainPage(request, response, "/form/formchf", true)).thenReturn(true);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
-
-        verify(mockResponse, never()).sendError(anyInt());
+        assertThat(show()).isNull();
     }
 
     @Test
-    void shouldCheckTheAccess_beforeExplainingARemovedPage() throws Exception {
-        openedAt("/form/formchf");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123"))).thenReturn(false);
+    void shouldCheckTheAccess_beforeExplainingARemovedPage() {
+        open("formchf");
+        when(rights.hasPrivilege(user, "_form", "r", "123")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isInstanceOf(SecurityException.class);
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class);
 
         verifyNoInteractions(removedForms);
     }
@@ -214,100 +185,28 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @NullSource
     @ValueSource(strings = {"", "0", "FAKE"})
-    void shouldReturn404WithoutAnExplanation_whenARemovedPageNamesNoPatient(String patient) throws Exception {
-        openedAt("/form/formchf");
-        when(mockRequest.getParameter("demographic_no")).thenReturn(patient);
+    void shouldReturn404WithoutAnExplanation_whenARemovedPageNamesNoPatient(String patient) {
+        open("formchf");
+        request.removeParameter("demographic_no");
+        if (patient != null) {
+            request.setParameter("demographic_no", patient);
+        }
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertRefused(404);
 
-        verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
         verifyNoInteractions(removedForms);
     }
 
     @Test
-    void shouldReturn404WhenActionNameIsOutsideAllowlist() throws Exception {
-        openedAt("/form/eCARES/sections/info");
-
-        String result = action.execute(mockRequest, mockResponse);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        verify(mockResponse).sendError(HttpServletResponse.SC_NOT_FOUND);
-    }
-
-    @Test
-    void shouldHandTheRefusalToTheSecurityMapping_whenTheForwardedFormRefusesTheRecord() throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+    void shouldRefuseBeforeRendering_whenATypedFormPageNamesAnotherPatientsVersion() {
+        packaged.add("formSF36");
+        open("formSF36");
+        request.setParameter("formId", "44");
         SecurityException refusal = new SecurityException("missing required sec object (_form)");
-        // Jasper wraps an exception a page throws while rendering.
-        doThrow(new ServletException(new RuntimeException(refusal))).when(mockDispatcher).forward(mockRequest, mockResponse);
-
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(refusal);
-        verify(mockResponse).resetBuffer();
-    }
-
-    @Test
-    void shouldKeepTheOriginalFailure_whenTheRefusalArrivesAfterTheResponseWasCommitted() throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        when(mockResponse.isCommitted()).thenReturn(true);
-        ServletException failure = new ServletException(new SecurityException("missing required sec object (_form)"));
-        doThrow(failure).when(mockDispatcher).forward(mockRequest, mockResponse);
-
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
-        verify(mockResponse, never()).resetBuffer();
-    }
-
-    @Test
-    void shouldKeepOtherForwardFailures_unchanged() throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        ServletException failure = new ServletException(new IllegalStateException("render failure"));
-        doThrow(failure).when(mockDispatcher).forward(mockRequest, mockResponse);
-
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
-        verify(mockResponse, never()).resetBuffer();
-    }
-
-    @Test
-    void shouldStopLookingForARefusal_atACyclicOrTooDeepCauseChain() {
-        IllegalStateException first = new IllegalStateException("render failure");
-        IllegalStateException second = new IllegalStateException("render failure", first);
-        first.initCause(second);
-        assertThat(ViewFormController.securityRefusal(first)).isNull();
-
-        // Sixteen wrappers put the refusal one level past the bounded walk; fifteen leave it in reach.
-        Throwable deep = new SecurityException("missing required sec object (_form)");
-        for (int level = 0; level < 16; level++) {
-            deep = new RuntimeException(deep);
-        }
-        assertThat(ViewFormController.securityRefusal(deep)).isNull();
-        assertThat(ViewFormController.securityRefusal(deep.getCause())).isInstanceOf(SecurityException.class);
-    }
-
-    @Test
-    void shouldKeepTheIncludeFailure_whenAnIncludedFormRefusesTheRecord() throws Exception {
-        includedAs("/form/formannual");
-        ServletException failure = new ServletException(new SecurityException("missing required sec object (_form)"));
-        doThrow(failure).when(mockDispatcher).include(mockRequest, mockResponse);
-
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(failure);
-    }
-
-    @Test
-    void shouldRefuseBeforeRendering_whenATypedFormPageNamesAnotherPatientsVersion() throws Exception {
-        openedAt("/form/formSF36");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        when(mockRequest.getParameter("formId")).thenReturn("44");
-        when(mockServletContext.getResourceAsStream("/WEB-INF/jsp/form/formSF36.jsp"))
-                .thenReturn(new ByteArrayInputStream(new byte[0]));
-        when(mockRequest.getRequestDispatcher("/WEB-INF/jsp/form/formSF36.jsp")).thenReturn(mockDispatcher);
-        SecurityException refusal = new SecurityException("missing required sec object (_form)");
-        doThrow(refusal).when(questionnaires).requireReadable(mockLoggedInInfo,
+        doThrow(refusal).when(questionnaires).requireReadable(user,
                 RehabStudyForms.forFormClass("SF36").orElseThrow(), 123, 44);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse)).isSameAs(refusal);
-        verify(mockDispatcher, never()).forward(any(), any());
+        assertThatThrownBy(this::show).isSameAs(refusal);
     }
 
     /** The original writer would refuse the answers, so an empty page must not ask for them. */
@@ -315,43 +214,50 @@ class ViewFormControllerTest extends CarlosUnitTestBase {
     @NullSource
     @ValueSource(strings = {"", "0", " 0 "})
     void shouldNotOfferAnEmptyOriginalPage_afterItsInstalledFormWasRemoved(String record) throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getParameter("formId")).thenReturn(record);
-        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
+        if (record != null) {
+            request.setParameter("formId", record);
+        }
+        when(removedForms.explainUninstalled(request, response, "/form/formannual")).thenReturn(true);
 
-        assertThat(action.execute(mockRequest, mockResponse)).isEqualTo(PageSupport.NONE);
+        assertThat(show()).isNull();
 
-        verify(removedForms).explainUninstalled(mockRequest, mockResponse, "/form/formannual");
+        verify(removedForms).explainUninstalled(request, response, "/form/formannual");
         if ("0".equals(record)) {
-            verify(clinicalForms).requireReadable(mockLoggedInInfo, ClinicalForms.forView("formannual").orElseThrow(), 123, 0);
+            verify(clinicalForms).requireReadable(user, ClinicalForms.forView("formannual").orElseThrow(), 123, 0);
         } else {
             verifyNoInteractions(clinicalForms);
         }
-        verifyNoInteractions(mockDispatcher);
     }
 
     @Test
     void shouldStillShowASavedRecordInItsOriginalPage_afterTheInstalledFormWasRemoved() throws Exception {
-        openedAt("/form/formannual");
-        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
-        when(mockRequest.getParameter("formId")).thenReturn("44");
-        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
+        request.setParameter("formId", "44");
+        when(removedForms.explainUninstalled(any(), any(), any())).thenReturn(true);
 
-        action.execute(mockRequest, mockResponse);
+        assertThat(show()).isEqualTo("form/formannual");
 
-        verify(clinicalForms).requireReadable(mockLoggedInInfo, ClinicalForms.forView("formannual").orElseThrow(), 123, 44);
-        verify(mockDispatcher).forward(mockRequest, mockResponse);
+        verify(clinicalForms).requireReadable(user, ClinicalForms.forView("formannual").orElseThrow(), 123, 44);
         verifyNoInteractions(removedForms);
     }
 
     @Test
-    void shouldThrowWhenFormReadPrivilegeDenied() {
-        openedAt("/form/formannual");
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_form"), eq("r"), eq("123")))
-                .thenReturn(false);
+    void shouldRefuse_withoutTheRightToReadForms() {
+        when(rights.hasPrivilege(user, "_form", "r", "123")).thenReturn(false);
 
-        assertThatThrownBy(() -> action.execute(mockRequest, mockResponse))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_form");
+        assertThatThrownBy(this::show).isInstanceOf(SecurityException.class).hasMessageContaining("_form");
+    }
+
+    /** The print of a chart includes the pages while it answers a POST. */
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    void shouldAnswerBothMethods_forAPage(String method) throws Exception {
+        packaged.clear();
+        try (PageServletFixture pages = PageServletFixture.with(rights, ViewFormController.class, () -> controller)) {
+            MockHttpServletRequest asked = pages.signedIn(method, "/form/formannual");
+
+            assertThat(pages.send(asked).getStatus()).isEqualTo(404);
+        }
+        assertThat(ViewFormController.class.getDeclaredMethods())
+                .anyMatch(handler -> handler.isAnnotationPresent(GetOrPostMapping.class));
     }
 }

@@ -38,8 +38,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * A page can hand its request over to another page, as {@code /form/select} does to {@code /form/setupSelect}, and
- * that one draws the JSP. Each step is a forward of the container, and {@link CsrfGuardScriptInjectionFilter} holds
+ * A page can hand its request over to another page, and that one draws the JSP. Each step is a forward of the container, and {@link CsrfGuardScriptInjectionFilter} holds
  * the answer back on every forward. Such a chain used to answer with status 200 and no content (#3377, #3394).
  *
  * @since 2026-12-29
@@ -234,7 +233,7 @@ class NestedForwardIntegrationTest {
         Map<String, Set<String>> next = PageRoutes.all().stream().collect(Collectors.toMap(PageRoutes.Route::address,
                 NestedForwardIntegrationTest::forwards, (get, post) -> Stream.of(get, post).flatMap(Set::stream).collect(Collectors.toSet())));
 
-        assertThat(pagesAfter(List.of("/form/select"), next)).isEqualTo(1);
+        assertThat(pagesAfter(List.of("/a"), Map.of("/a", Set.of("/b"), "/b", Set.of()))).isEqualTo(1);
         assertThat(next.keySet()).allSatisfy(address ->
                 assertThat(pagesAfter(List.of(address), next)).as(address).isLessThanOrEqualTo(LONGEST_CHAIN));
     }

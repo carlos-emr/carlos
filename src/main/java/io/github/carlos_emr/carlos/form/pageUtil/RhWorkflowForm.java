@@ -20,57 +20,23 @@
  * McMaster University
  * Hamilton
  * Ontario, Canada
- 
  * <p>
  * Now maintained by the CARLOS EMR Project (2026+).
  * https://github.com/carlos-emr/carlos
  * CARLOS has no affiliation with OSCAR or McMaster University.
+ * Modifications by CARLOS Contributors, 2026: from FrmFormRHPreventionController and FrmFormAddRHWorkFlowController.
  */
-
-
 package io.github.carlos_emr.carlos.form.pageUtil;
 
 /**
- * The fields of a request to {@link FrmSelectController}.
+ * The RH workflow of a pregnancy, without its form.
  *
- * @since 2026-12-29
+ * @param workflowId   the pregnancy, or nothing to start one
+ * @param state        the new state of the named pregnancy
+ * @param end_date     when a new pregnancy is due
+ * @param motherABO    a new reading of the blood group, or nothing
+ * @param motherRHtype a new reading of the RH type, or nothing
  */
-public class FrmSelectForm {
-
-    private String[] selectedAddTypes;
-    private String[] selectedDeleteTypes;
-    private String forward;
-    private String groupName;
-
-    public String[] getSelectedAddTypes() {
-        return selectedAddTypes;
-    }
-
-    public void setSelectedAddTypes(String[] selectedAddTypes) {
-        this.selectedAddTypes = selectedAddTypes;
-    }
-
-    public String[] getSelectedDeleteTypes() {
-        return selectedDeleteTypes;
-    }
-
-    public void setSelectedDeleteTypes(String[] selectedDeleteTypes) {
-        this.selectedDeleteTypes = selectedDeleteTypes;
-    }
-
-    public String getForward() {
-        return forward;
-    }
-
-    public void setForward(String forward) {
-        this.forward = forward;
-    }
-
-    public String getGroupName() {
-        return groupName;
-    }
-
-    public void setGroupName(String groupName) {
-        this.groupName = groupName;
-    }
+public record RhWorkflowForm(String demographic_no, String workflowId, String state, String end_date, String motherABO,
+        String motherRHtype) {
 }

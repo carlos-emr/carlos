@@ -57,8 +57,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.w3c.dom.Document;
 
@@ -494,11 +496,11 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
 
         // ExportResultsController
         MockHttpServletRequest req4 = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
-        MockHttpServletResponse resp4 = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(req4.getSession(), loggedInInfo);
         req4.setParameter("indicatorId", "1");
-        assertThat(newController(ExportResultsController.class).execute(req4, resp4)).isEqualTo(PageSupport.NONE);
-        assertThat(resp4.getStatus()).isEqualTo(400);
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "export", security, req4,
+                new MockHttpServletResponse())).isInstanceOfSatisfying(ResponseStatusException.class,
+                        refused -> assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST));
     }
 
     @Test
@@ -513,7 +515,7 @@ class DashboardQuerySecurityUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest req = new MockHttpServletRequest("POST", "/web/dashboard/display/ExportResults");
         MockHttpServletResponse resp = new MockHttpServletResponse();
         LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "execute", security, req, resp))
+        assertThatThrownBy(() -> PageRequests.answer(newController(ExportResultsController.class), "export", security, req, resp))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_demographic)");
     }

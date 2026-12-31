@@ -222,7 +222,7 @@ class DashboardTemplateProviderDefaultUnitTest extends CarlosUnitTestBase {
         export.setParameter("dashboardProviderNo", (String) request.getAttribute("dashboardProviderNo"));
         var response = new MockHttpServletResponse();
         PageRequests.open(export, response);
-        assertEquals("none", newController(ExportResultsController.class).execute(export, response));
+        PageRequests.answer(newController(ExportResultsController.class), "export", security, export, response);
         assertEquals(csv, response.getContentAsString());
         verify(manager).exportDrilldownQueryResultsToCSV(actor, selectedProvider, 19);
         verify(manager, never()).exportDrilldownQueryResultsToCSV(actor, 19);
