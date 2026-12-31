@@ -325,7 +325,6 @@ class AdministrationNavigationRegressionTest {
     @ParameterizedTest(name = "{0}")
     @CsvSource({
             "securitysearchrecordshtm.jsp, /admin/ViewSecuritySearchRecordsHtm",
-            "securitysearchresults.jsp, /admin/SecuritySearchResults",
             "providersearchrecordshtm.jsp, /admin/ViewProviderSearchRecordsHtm",
             "providersearchresults.jsp, /admin/ViewProviderSearchResults"})
     @DisplayName("User search pages should admit the same read grants as their actions")
@@ -347,6 +346,18 @@ class AdministrationNavigationRegressionTest {
 
         assertThat(PageRoutes.of(address).flags())
                 .as(address + " should admit read on either object, the grants its page repeats")
+                .contains("right:_admin,_admin.userAdmin:r");
+    }
+
+    /** A page that only draws has no check of its own, so nothing in it can be narrower than its action. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("securitysearchresults.jsp, /admin/SecuritySearchResults")
+    @DisplayName("User search pages that only draw should leave the check to their actions")
+    void shouldLeaveTheCheckToTheAction_onAUserSearchPageThatOnlyDraws(String page, String address) throws IOException {
+        assertThat(Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/admin/" + page)))
+                .doesNotContain("oscarSec", "securityError", "hasPrivilege");
+        assertThat(PageRoutes.of(address).flags())
+                .as(address + " should admit read on either object")
                 .contains("right:_admin,_admin.userAdmin:r");
     }
 
