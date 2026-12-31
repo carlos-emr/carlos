@@ -100,8 +100,8 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     private String preventionType = null;
 
     private char deleted = '0';
-    private char refused = '0';
-    private char never = '0';
+    private Character refused = '0';
+    private Character never = '0';
 
     @Column(name = "next_date")
     @Temporal(TemporalType.DATE)
@@ -171,15 +171,15 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     }
 
     public boolean isRefused() {
-        return refused == '1';
+        return refused != null && refused == '1';
     }
 
     public boolean isIneligible() {
-        return refused == '2';
+        return refused != null && refused == '2';
     }
 
     public boolean isCompletedExternally() {
-        return refused == '3';
+        return refused != null && refused == '3';
     }
 
     public void setRefused(boolean refused) {
@@ -203,7 +203,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     }
 
     public boolean isNever() {
-        return never == '1';
+        return never != null && never == '1';
     }
 
     public void setNever(boolean never) {
@@ -268,7 +268,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
      * @since 2026-03-14
      */
     public int getRefusedRawValue() {
-        if (refused >= '0' && refused <= '3') {
+        if (refused != null && refused >= '0' && refused <= '3') {
             return refused - '0';
         }
         return -1;
@@ -576,7 +576,7 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     @Override
     public boolean isComplete() {
         // The Smoking assessment uses code 2 for a former smoker, not for ineligibility.
-        return !isNever() && !isRefused() && !requiresEligibilityReview();
+        return getRefusedRawValue() >= 0 && !isNever() && !isRefused() && !requiresEligibilityReview();
     }
 
     public boolean requiresEligibilityReview() {

@@ -511,6 +511,10 @@ public class PreventionData {
             String preventionType, Integer demographicId) {
         ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
         requireExactDateMaps(rows);
+        // Reports that assume a known status must not count an unclassified import as a dose.
+        if (rows.stream().anyMatch(row -> "-1".equals(row.get("refused")))) {
+            throw new PreventionSourceUnavailableException(new IllegalStateException("Unknown prevention status"));
+        }
         return rows;
     }
 
@@ -602,7 +606,7 @@ public class PreventionData {
         for (Prevention prevention : preventions) {
             Map<String, Object> h = new HashMap<String, Object>();
             h.put("id", prevention.getId().toString());
-            h.put("refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+            h.put("refused", String.valueOf(prevention.getRefusedRawValue()));
             h.put("type", prevention.getPreventionType());
             h.put("provider_no", prevention.getProviderNo());
             if (!StringUtils.isEmpty(prevention.getProviderNo())) {
@@ -818,7 +822,7 @@ public class PreventionData {
                 h.put("cds_imported", imported);
                 addToHashIfNotNull(h, "preventionType", prevention.getPreventionType());
                 addToHashIfNotNull(h, "deleted", prevention.isDeleted() ? "1" : "0");
-                addToHashIfNotNull(h, "refused", prevention.isRefused() ? "1" : prevention.isIneligible() ? "2" : prevention.isCompletedExternally() ? "3" : "0");
+                addToHashIfNotNull(h, "refused", String.valueOf(prevention.getRefusedRawValue()));
                 addToHashIfNotNull(h, "next_date", UtilDateUtilities.DateToString(prevention.getNextDate(), "yyyy-MM-dd"));
                 addToHashIfNotNull(h, "never", prevention.isNever() ? "1" : "0");
                 addToHashIfNotNull(h, "creator", prevention.getCreatorProviderNo());

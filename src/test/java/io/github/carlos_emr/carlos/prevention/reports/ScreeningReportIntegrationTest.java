@@ -31,6 +31,8 @@ class ScreeningReportIntegrationTest extends CarlosTestBase {
     @CsvSource({
         "MAM,2025-09-01,0,normal,Up to date,green,Y,----",
         "PAP,2025-09-01,0,normal,Up to date,green,Y,----",
+        "HPV-CERVIX,2025-09-01,0,pending,HPV recorded - review,yellow,N,----",
+        "HPV-CERVIX,2027-01-01,0,normal,No Info,Magenta,N,L1",
         "MAM,2024-09-19,0,normal,Up to date,green,Y,----",
         "PAP,2023-09-19,0,normal,Up to date,green,Y,----",
         "MAM,2024-08-01,0,normal,due,yellow,Y,L1",
@@ -145,7 +147,7 @@ class ScreeningReportIntegrationTest extends CarlosTestBase {
             data.when(() -> PreventionData.getExactPreventionData(info, "COLONOSCOPY", 770001)).thenReturn(new ArrayList<>());
             PreventionReport report = switch (type) {
                 case "MAM" -> new MammogramReport();
-                case "PAP" -> new PapReport();
+                case "PAP", "HPV-CERVIX" -> new PapReport();
                 case "Flu" -> new FluReport();
                 case "FOBT" -> new FOBTReport();
                 default -> throw new IllegalArgumentException(type);

@@ -40,6 +40,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.Hashtable;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 
 import org.apache.logging.log4j.Logger;
@@ -77,8 +78,10 @@ public class PapReport implements PreventionReport {
             Integer demo = Integer.valueOf(fieldList.get(0));
             //search   prevention_date prevention_type  deleted   refused
             ArrayList<Map<String, Object>> prevs;
+            ArrayList<Map<String, Object>> hpv;
             try {
                 prevs = PreventionData.getExactPreventionData(loggedInInfo, "PAP", demo);
+                hpv = PreventionData.getExactPreventionData(loggedInInfo, "HPV-CERVIX", demo);
             } catch (PreventionSourceUnavailableException unavailable) {
                 // One unreadable chart must neither abort the report nor vanish from it: the
                 // patient is listed as "could not be read" and counted for the page's notice.
@@ -194,6 +197,11 @@ public class PapReport implements PreventionReport {
                     prd.color = "green";
                 }
             }
+            // Surface newer HPV history for review without assuming a result, a screening
+            // interval or bonus eligibility. Those decisions await clinical sign-off (#7517).
+            if (prd.rank != 5) {
+                showLatestHpv(prd, noFutureItems, removeFutureItems(hpv, asofDate));
+            }
             letterProcessing(prd, "PAPF", asofDate);
             returnReport.add(prd);
 
@@ -222,6 +230,24 @@ public class PapReport implements PreventionReport {
         h.put("followUpType", "PAPF");
         h.put("BillCode", "Q001A");
         return h;
+    }
+
+    private static void showLatestHpv(PreventionReportDisplay row, List<Map<String, Object>> pap,
+                                      List<Map<String, Object>> hpv) {
+        if (hpv.isEmpty()) return;
+        Map<String, Object> latest = hpv.getLast();
+        String date = (String) latest.get("prevention_date");
+        if (!pap.isEmpty() && date.compareTo((String) pap.getLast().get("prevention_date")) < 0) return;
+        row.rank = 2;
+        row.state = switch ((String) latest.get("refused")) {
+            case "1" -> "HPV refused";
+            case "2" -> "HPV ineligible";
+            default -> "HPV recorded - review";
+        };
+        row.color = "yellow";
+        row.lastDate = date;
+        row.numMonths = "------";
+        row.papResultPending = false;
     }
 
     boolean ineligible(Map<String, Object> h) {
