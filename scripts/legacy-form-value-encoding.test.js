@@ -67,7 +67,7 @@ test('a script text that a custom tag encodes is not encoded twice', () => {
 
 test('no original form page prints a saved value without the encoder of its place', () => {
   const pages = fs.readdirSync(lib.FORM_DIR).filter(name => name.endsWith('.jsp'));
-  assert.ok(pages.length > 100, `${pages.length} pages`);
+  assert.ok(pages.length >= 99, `${pages.length} pages`);
   const open = pages.map((page) => {
     const { encode, unhandled } = lib.classify(read(page));
     return [page, encode.length + unhandled.length];

@@ -70,6 +70,20 @@ class LegacyPageRedirectFilterUnitTest {
         verifyNoInteractions(chain);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"formmentalhealth", "formmhreferral", "formmhassessment", "formmhoutcome",
+            "formmhreferralprint", "formmhassessmentprint", "formmhoutcomeprint"})
+    void shouldKeepThePatientAndVersion_whenFollowingARetiredFormBookmark(String view) throws Exception {
+        MockHttpServletRequest request = request("GET", "/form/" + view + ".jsp");
+        request.addParameter("demographic_no", "72");
+        request.addParameter("formId", "19");
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/form/" + view + "?demographic_no=72&formId=19");
+        verifyNoInteractions(chain);
+    }
+
     @Test
     @DisplayName("should carry the Rourke form's query parameters across in order")
     void shouldCarryQueryParametersAcross_whenLegacyPageHasQuery() throws Exception {
@@ -165,6 +179,9 @@ class LegacyPageRedirectFilterUnitTest {
     @ParameterizedTest(name = "{0}")
     @ValueSource(strings = {
             // Not listed: there is no rewrite from ".jsp" to a guessed route.
+            "/form/formOther.jsp",
+            "/form/formmentalhealth",
+            "/form/formmentalhealth.jsp/extra",
             "/oscarPrevention/AddPreventionData.jsp",
             "/eform/efmshowform_data.jsp",
             "/oscarRx/choosePatient.jsp",

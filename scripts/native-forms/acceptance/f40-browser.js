@@ -18,12 +18,21 @@ async function run() {
         const faults = [];
         page.on('pageerror', error => faults.push(error.message));
         page.setDefaultTimeout(10000);
+        assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
+        async function visit(address, parameters = {}) {
+            const url = new URL(address, origin);
+            assert.equal(url.origin, origin);
+            assert.equal(url.pathname, '/carlos/form/native');
+            for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value);
+            // nosemgrep: javascript.playwright.security.audit.playwright-goto-injection.playwright-goto-injection -- only the fixture's checked loopback origin and form path, with URL-encoded parameters
+            await page.goto(url.href);
+        }
         const aliases = JSON.parse(readFileSync(join(directory, 'registration.json'), 'utf8')).aliases.paths;
         for (const region of ['ON', 'BC']) {
             const facts = {'patient.province': region, 'patient.rosterStatus': 'TE'};
             const data = pageData(directory, {facts});
-            const url = origin + backend.add(data);
-            await page.goto(url);
+            const address = backend.add(data);
+            await visit(address);
             await page.waitForSelector('#native-form[data-state="open"]');
             const button = name => page.getByRole('button', {name, exact: true}).first();
             const field = id => page.locator('[data-item="' + id + '"]').first();
@@ -42,7 +51,7 @@ async function run() {
                 await page.locator('dialog[open] button').last().click();
                 assert.equal((await saved).status(), 200);
             }
-            await page.goto(url.replace('formId=new', 'formId=latest'));
+            await visit(address, {formId: 'latest'});
             assert.equal(await field('o_outComments').inputValue(), 'FAKE o_outComments');
             await button('Assessment').click();
             assert.equal(await field('a_assComments').inputValue(), 'FAKE a_assComments');
@@ -51,16 +60,17 @@ async function run() {
             assert.equal(await field('c_referredBy').inputValue(), by);
             assert.equal(await field('r_rpi2').inputValue(), '31');
             const rostered = pageData(directory, {facts: {...facts, 'patient.rosterStatus': 'RO'}});
-            await page.goto(origin + backend.add(rostered));
+            await visit(backend.add(rostered));
             await page.waitForSelector('#native-form[data-state="open"]');
             assert.equal(await page.getByText('Only rostered patients can be referred to Social Worker.').isVisible(), false);
             const prints = aliases.filter(alias => alias.view === 'print');
             assert.equal(prints.length, 3);
             for (const [index, alias] of prints.entries()) {
+                assert.equal(alias.page, 'page-' + (index + 1));
                 const saved = pageData(directory, {facts, view: 'print', editor: {token: null},
                     record: {id: '41', isNew: false, isReadOnly: true, page: alias.page}});
                 const printed = page.waitForResponse(response => response.url().includes('/nativeReport?'));
-                await page.goto(origin + backend.add(saved) + '&page=' + alias.page + '&view=print');
+                await visit(backend.add(saved), {page: alias.page, view: 'print'});
                 const response = await printed;
                 assert.equal(response.status(), 200);
                 const request = response.request().postDataJSON();

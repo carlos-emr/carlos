@@ -118,6 +118,32 @@ class Frm2ActionMethodGuardUnitTest extends CarlosUnitTestBase {
         logActionMock.verifyNoInteractions();
     }
 
+    @Test
+    void shouldRefuseTheRetiredWriter_whenTheExplanationCannotBeSent() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        request.setParameter("form_class", "MentalHealth");
+        when(removedForms.explainUnsaved(request, response, "MentalHealth", true)).thenThrow(new IOException("FAKE unavailable"));
+
+        assertThat(new Frm2Action().execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(record);
+        logActionMock.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldCheckPatientAccess_beforeExplainingARetiredWriter() {
+        request.setMethod("POST");
+        request.setParameter("submit", "save");
+        request.setParameter("form_class", "MentalHealth");
+        when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(1373))).thenReturn(false);
+
+        assertThatThrownBy(() -> new Frm2Action().execute()).isInstanceOf(SecurityException.class);
+        verifyNoInteractions(record, removedForms);
+        logActionMock.verifyNoInteractions();
+    }
+
     @AfterEach
     void tearDown() {
         if (factories != null) factories.close();
