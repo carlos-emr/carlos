@@ -42,7 +42,6 @@
 --%>
 
 <%@ page import="java.util.List" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Contact" %>
 <%@page import="io.github.carlos_emr.carlos.commn.model.DemographicContact" %>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
 
