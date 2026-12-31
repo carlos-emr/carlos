@@ -36,10 +36,12 @@ import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnFormViewMod
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingOnReviewViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.assembler.BillingShortcutPg1ViewModelAssembler;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnReviewDiagPersister;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReviewedBillService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingEditWithApptNoViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnFormViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnReviewViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingShortcutPg1ViewModel;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -64,7 +66,8 @@ class BillingEntryControllerUnitTest extends CarlosUnitTestBase {
     private final BillingOnReviewDiagPersister diagnoses = mock(BillingOnReviewDiagPersister.class);
     private final BillingOnReviewViewModelAssembler review = mock(BillingOnReviewViewModelAssembler.class);
     private final BillingEntryController controller =
-            new BillingEntryController(form, billOfAppointment, hospitalBill, diagnoses, review);
+            new BillingEntryController(form, billOfAppointment, hospitalBill, diagnoses, review,
+                    mock(ReviewedBillService.class), mock(UserPropertyDAO.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final Model model = new ExtendedModelMap();
 

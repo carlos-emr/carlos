@@ -86,7 +86,7 @@ class BillingOnPaymentsPagesJspIntegrationTest {
                         "/WEB-INF/jsp/billing/CA/ON/billingON3rdViewPayment.jsp")
                 .controller(BillingOnPaymentsController.class, () -> new BillingOnPaymentsController(payments, details,
                         mock(BillingPaymentSaveService.class), deletion,
-                        new BillingOnSaveControllerUnitTest.RecordingTransactionManager()))
+                        new RecordingTransactionManager()))
                 .grantRole("doctor", "x", security)
                 .start();
     }

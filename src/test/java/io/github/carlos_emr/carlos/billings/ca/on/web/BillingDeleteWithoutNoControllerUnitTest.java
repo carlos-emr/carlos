@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.AfterEach;
@@ -254,8 +255,8 @@ class BillingDeleteWithoutNoControllerUnitTest extends CarlosUnitTestBase {
         assertAppointmentLeftAsItWas();
     }
 
-    private final BillingOnSaveControllerUnitTest.RecordingTransactionManager transactions =
-            new BillingOnSaveControllerUnitTest.RecordingTransactionManager();
+    private final RecordingTransactionManager transactions =
+            new RecordingTransactionManager();
 
     private BillingDeleteWithoutNoController newAction() {
         return new BillingDeleteWithoutNoController(

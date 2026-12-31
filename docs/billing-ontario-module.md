@@ -211,7 +211,7 @@ Class and member names use Java-style acronym casing:
 
 | Official/domain term | Identifier form | Example |
 |---|---|---|
-| Ontario / ON | `On` | `BillingOnSaveController` |
+| Ontario / ON | `On` | `BillingOnClaimLoader` |
 | OHIP | `Ohip` | `OhipClaimFileService` |
 | RA / remittance advice | `Ra` | `BillingOnRaService` |
 | MOH | `Moh` | `OnMohFilesController` |
@@ -497,7 +497,7 @@ posts (issue #4538). Its three callers:
   database returns an appointment's claims in no set order, so checking only
   the last one is not enough).
 - The replace step when a corrected bill is saved
-  (`BillingDeleteWithBillNoController`) — `unbillClaim` on the claim the form
+  (`ReplacedBillRemovalService`) — `unbillClaim` on the claim the form
   names in `billNo_old`, and only that claim. Under new Ontario billing the
   legacy `billing` table is never searched by appointment for a claim to
   replace: its ids are not claim ids, and appointment `0` (a bill made without
@@ -666,9 +666,11 @@ them when changing the code around them.
   `StyledReportText.escapeKeepingBreaks` escapes `&`, `<` and `>` and keeps only
   those breaks, so "Forms & letters" prints as typed and a stored tag is
   printed, never applied. A custom `billing_template_file` is not changed.
-- **A private bill saved from the review page records its typed payment.**
-  The payment is recorded when `billingAction` is `SAVE`, `SAVE_ADD_ANOTHER` or
-  `SAVE_PRINT`, or when the post carries a legacy submit label
+- **A bill saved from the review page records its payment.** The review page has
+  one address for each way to save: `BillingONSave`, `BillingONSaveAddAnother`
+  and `BillingONSavePrint` record the payment that was typed
+  (`Payment.AS_ENTERED`), `BillingONSettlePrint` records that a third-party bill
+  is paid in full (`Payment.IN_FULL`), and the amounts then come from the items
   (`BillingClaimSubmissionService`).
 - **The payments window accepts payments on active third-party bills.** Saving
   or deleting a payment on a Ministry or deleted bill returns a refusal.
@@ -848,7 +850,7 @@ known operation.
 | `BatchBillingSubmissionService` | Service | Transactional batch-billing submission |
 | `BillingAdmissionDateLoader` | Loader | Admission-date lookup for inpatient billing defaults |
 | `BillingClaimBatchAcknowledgementReportParser` | Parser | Fixed-width batch acknowledgement report parsing |
-| `BillingClaimSubmissionService` | Service | Save-side orchestration (legacy; mixed) |
+| `BillingClaimSubmissionService` | Service | Builds a claim from the posted bill and stores its rows (legacy; mixed) |
 | `BillingClaimsErrorReportImportService` | Import service | Claims error report upload/import workflow |
 | `BillingClaimsErrorReportParser` | Parser | Fixed-width claims error report parsing |
 | `BillingCodeLookupService` | Service | Legacy billing-code search and admin edit facade |
@@ -907,6 +909,8 @@ known operation.
 | `RaAlreadyImportedException` | Exception | Renamed copy of an imported RA; rolls the import back |
 | `RaDescriptionFileParser` | Parser | Fixed-width OHIP RA description file parsing and RA content XML fragment generation |
 | `RaHeaderTotalsPersister` | Persister | RA header totals/content writes and lazy RA premium population for RA description/summary pages |
+| `ReplacedBillRemovalService` | Service | Marks the bill as deleted that a new bill replaces |
+| `ReviewedBillService` | Service | Transaction of a bill saved from the review page: claim, appointment status, replaced bill |
 | `ServiceCodeLoader` | Loader | `billing_service` table reads (code attrs, dropdown desc) |
 | `ServiceCodePersister` | Persister | `billing_service` writes: the dated entries of the OHIP codes, the private codes of the clinic |
 

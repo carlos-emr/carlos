@@ -26,7 +26,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
 import java.util.Map;
 import java.util.ArrayList;
 import jakarta.servlet.http.HttpServletRequest;
@@ -46,7 +45,6 @@ import io.github.carlos_emr.carlos.billings.ca.on.dto.BillingClaimItemDto;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingReviewServiceParam;
 import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException;
 import io.github.carlos_emr.carlos.util.UtilDateUtilities;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 /**
  * Orchestrates the save side of OHIP claim entry: turns a request payload into
  * a {@code BillingONCHeader1} + {@code BillingONItem} graph, persists it via
@@ -63,15 +61,23 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @org.springframework.stereotype.Service
 @org.springframework.transaction.annotation.Transactional
 public class BillingClaimSubmissionService {
+
+    private static final String SERVICE_DATE_PARAMETER = "service_date";
+    private static final String BILL_TYPE_PARAMETER = "xml_billtype";
+    private static final String HEALTH_CARD_TYPE_PARAMETER = "hc_type";
+    private static final String LOCATION_PARAMETER = "xml_location";
+    private static final String VISIT_DATE_PARAMETER = "xml_vdate";
+    private static final String SLI_CODE_PARAMETER = "xml_slicode";
+    private static final String PATIENT_PARAMETER = "demographic_no";
+    private static final String PROVIDER_PARAMETER = "xml_provider";
+    private static final String START_TIME_PARAMETER = "start_time";
+    private static final String COMMENT_PARAMETER = "comment";
+    private static final String VISIT_TYPE_PARAMETER = "xml_visittype";
+    private static final String REFUND_PARAMETER = "refund";
+
     private static final String PAYMENT_METHOD_PARAMETER = "payMethod";
     private static final String DISCOUNT_PARAMETER = "discount";
     private static final String TOTAL_PAYMENT_PARAMETER = "total_payment";
-    /**
-     * Review-page saves ({@code billingAction}) whose header records the payment typed on the
-     * page, the amount its payment row records. Settle & Print derives its own paid amount from
-     * the items ({@code settlePrivateInvoice}).
-     */
-    private static final Set<String> PAYMENT_RECORDING_ACTIONS = Set.of("SAVE", "SAVE_ADD_ANOTHER", "SAVE_PRINT");
     private static final String TOTAL_DISCOUNT_PARAMETER = "total_discount";
     private static final String TOTAL_PARAMETER = "total";
 
@@ -89,6 +95,14 @@ public class BillingClaimSubmissionService {
 
     public record SaveResult(boolean saved, int billingId) {}
 
+    /** What is paid of a bill when it is saved from the review page. */
+    public enum Payment {
+        /** The amounts that the user has typed. */
+        AS_ENTERED,
+        /** The whole third-party bill after its discounts; the amounts come from its items. */
+        IN_FULL
+    }
+
     /**
      * Typed wrapper around the {@code [BillingClaimHeaderDto, List<BillingClaimItemDto>]}
      * 2-tuple this service has historically passed around as {@code ArrayList}. Defends
@@ -97,7 +111,7 @@ public class BillingClaimSubmissionService {
      * <p>The legacy {@code ArrayList}-shaped methods remain on this service for
      * back-compat with existing callers; new code should construct a
      * {@code BillingClaimSubmission} directly via
-     * {@link #getSubmission(jakarta.servlet.http.HttpServletRequest)} and call the
+     * {@link #getSubmission(HttpServletRequest, Payment)} and call the
      * record-typed overloads.</p>
      */
     public record BillingClaimSubmission(BillingClaimHeaderDto header,
@@ -126,8 +140,8 @@ public class BillingClaimSubmissionService {
     }
 
     /** Typed-record alternative to {@link #getBillingClaimObj}; preferred for new code. */
-    public BillingClaimSubmission getSubmission(HttpServletRequest requestData) {
-        return BillingClaimSubmission.fromLegacy(getBillingClaimObj(requestData));
+    public BillingClaimSubmission getSubmission(HttpServletRequest requestData, Payment payment) {
+        return BillingClaimSubmission.fromLegacy(getBillingClaimObj(requestData, payment));
     }
 
     /** Typed-record alternative to {@link #getBillingClaimHospObj}; preferred for new code. */
@@ -206,7 +220,7 @@ public class BillingClaimSubmissionService {
             if (program == null || !program.matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
                 throw new BillingValidationException("Save rejected: private service codes require a private billing program.");
             }
-            String serviceDate = normalizeRequiredDateParam(item.serviceDate(), "service_date");
+            String serviceDate = normalizeRequiredDateParam(item.serviceDate(), SERVICE_DATE_PARAMETER);
             if (billingServiceDao.findBillingCodesByCodeAndTerminationDate(
                     code.trim(), java.sql.Date.valueOf(serviceDate)).isEmpty()) {
                 throw new BillingValidationException("Save rejected: a private service code is not active on the service date. Return to edit the bill.");
@@ -235,11 +249,12 @@ public class BillingClaimSubmissionService {
      * claim envelope with private billing values required by downstream
      * callers.
      */
-    boolean addPrivateBillExtRecord(HttpServletRequest requestData, ArrayList claimEnvelope, int billingId) {
+    boolean addPrivateBillExtRecord(HttpServletRequest requestData, ArrayList claimEnvelope, int billingId,
+                                    Payment payment) {
         boolean ret = false;
 
         Map<String, String> val = getPrivateBillExtObj(requestData);
-        if (isSettlePrint(requestData)) {
+        if (payment == Payment.IN_FULL) {
             BillingClaimSubmission submission = BillingClaimSubmission.fromLegacy(claimEnvelope);
             BigDecimal discount = submission.items().stream()
                     .map(item -> BillingMoney.parseNonNegativeAmount(item.discount(), DISCOUNT_PARAMETER))
@@ -275,9 +290,10 @@ public class BillingClaimSubmissionService {
     public SaveResult saveBillingWithExtAndPayee(BillingClaimSubmission submission,
                                                  HttpServletRequest requestData,
                                                  String xmlBillType,
-                                                 String payeeValue) {
+                                                 String payeeValue,
+                                                 Payment payment) {
         return saveBillingWithExtAndPayee(submission.toLegacyArrayList(),
-                requestData, xmlBillType, payeeValue);
+                requestData, xmlBillType, payeeValue, payment);
     }
 
     /**
@@ -290,6 +306,7 @@ public class BillingClaimSubmissionService {
      * @param requestData live request — needed by the third-party-ext path
      * @param xmlBillType raw {@code xml_billtype} param; selects 3rd-party vs OHIP path
      * @param payeeValue  user-entered payee name (may be empty)
+     * @param payment     what the third-party record says about the payment
      * @return SaveResult mirroring {@link #addABillingRecord}'s contract
      * @throws BillingValidationException if any sub-write fails — entire tx rolls back
      */
@@ -297,7 +314,8 @@ public class BillingClaimSubmissionService {
     SaveResult saveBillingWithExtAndPayee(ArrayList claimEnvelope,
                                           HttpServletRequest requestData,
                                           String xmlBillType,
-                                          String payeeValue) {
+                                          String payeeValue,
+                                          Payment payment) {
         SaveResult headerResult = addABillingRecord(claimEnvelope);
         if (!headerResult.saved()) {
             return headerResult;
@@ -307,7 +325,7 @@ public class BillingClaimSubmissionService {
         if (xmlBillType != null
                 && xmlBillType.length() >= 3
                 && xmlBillType.substring(0, 3).matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
-            boolean extOk = addPrivateBillExtRecord(requestData, claimEnvelope, billingNo);
+            boolean extOk = addPrivateBillExtRecord(requestData, claimEnvelope, billingNo, payment);
             if (!extOk) {
                 throw new io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationException(
                         "Save rejected: third-party ext write failed; transaction rolled back");
@@ -350,18 +368,14 @@ public class BillingClaimSubmissionService {
     }
 
     // ret - ArrayList claimheader1data, itemdata
-    ArrayList getBillingClaimObj(HttpServletRequest requestData) {
+    ArrayList getBillingClaimObj(HttpServletRequest requestData, Payment payment) {
         BillingClaimHeaderDto claim1Header = getClaimHeader1Obj(requestData);
         BillingClaimItemDto[] itemData = getItemObj(requestData);
         BillingClaimSubmission submission = new BillingClaimSubmission(claim1Header, List.of(itemData));
-        if (isSettlePrint(requestData)) {
+        if (payment == Payment.IN_FULL) {
             submission = settlePrivateInvoice(submission);
         }
         return submission.toLegacyArrayList();
-    }
-
-    private boolean isSettlePrint(HttpServletRequest request) {
-        return "SETTLE_PRINT".equals(request.getParameter("billingAction"));
     }
 
     /** Derive full settlement from the reviewed item amounts before any writes occur. */
@@ -394,7 +408,7 @@ public class BillingClaimSubmissionService {
     ArrayList getBillingClaimHospObj(HttpServletRequest requestData, String service_date, String total,
                                      List<BillingServiceLine> lines) {
         ArrayList ret = new ArrayList();
-        String normalizedServiceDate = normalizeRequiredDateParam(service_date, "service_date");
+        String normalizedServiceDate = normalizeRequiredDateParam(service_date, SERVICE_DATE_PARAMETER);
         BillingClaimHeaderDto claim1Header = getClaimHeader1HospObj(requestData, normalizedServiceDate, total);
         ret.add(claim1Header);
         BillingClaimItemDto[] itemData = getItemHospObj(requestData, lines, normalizedServiceDate);
@@ -408,28 +422,26 @@ public class BillingClaimSubmissionService {
     }
 
 
-    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. See docs/static-analysis-workflows.md
-    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     private BillingClaimHeaderDto getClaimHeader1Obj(HttpServletRequest val) {
-        String billtype = requiredParam(val, "xml_billtype");
+        String billtype = requiredParam(val, BILL_TYPE_PARAMETER);
 
         BillingClaimHeaderDto claim1Header = new BillingClaimHeaderDto();
 
         claim1Header = claim1Header.withTransactionId(BillingOnConstants.CLAIMHEADER1_TRANSACTIONIDENTIFIER);
         claim1Header = claim1Header.withRecordId(BillingOnConstants.CLAIMHEADER1_REORDIDENTIFICATION);
 
-        if (!prefix(billtype, "xml_billtype", 3).equals("BON")) {
+        if (!prefix(billtype, BILL_TYPE_PARAMETER, 3).equals("BON")) {
             claim1Header = claim1Header.withHin(val.getParameter("hin"));
             claim1Header = claim1Header.withVer(val.getParameter("ver"));
             claim1Header = claim1Header.withDob(val.getParameter("demographic_dob"));
             claim1Header = claim1Header.withAppointmentNo(val.getParameter("appointment_no"));
             String patientName = io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.requiredName(val);
             claim1Header = claim1Header.withDemographicName(patientName);
-            String temp[] = getPatientLF(patientName);
+            String[] temp = getPatientLF(patientName);
             claim1Header = claim1Header.withLastName(temp[0]);
             claim1Header = claim1Header.withFirstName(temp[1]);
             claim1Header = claim1Header.withSex(val.getParameter("sex"));
-            claim1Header = claim1Header.withProvince(val.getParameter("hc_type"));
+            claim1Header = claim1Header.withProvince(val.getParameter(HEALTH_CARD_TYPE_PARAMETER));
         } else {
             claim1Header = claim1Header.withHin("");
             claim1Header = claim1Header.withVer("");
@@ -443,53 +455,37 @@ public class BillingClaimSubmissionService {
         }
 
         // acc_num - billing no
-        claim1Header = claim1Header.withPayProgram(getPayProgram(val.getParameter("xml_billtype"), val.getParameter("hc_type")));
+        claim1Header = claim1Header.withPayProgram(getPayProgram(val.getParameter(BILL_TYPE_PARAMETER), val.getParameter(HEALTH_CARD_TYPE_PARAMETER)));
         // Claim payee is the MOH recipient code; payment-method IDs belong to payment/ext records.
         claim1Header = claim1Header.withPayee(BillingOnConstants.CLAIMHEADER1_PAYEE);
         claim1Header = claim1Header.withReferralNumber(val.getParameter("referralCode"));
 
-        claim1Header = claim1Header.withFacilityNumber(prefix(requiredParam(val, "xml_location"), "xml_location", 4));
+        claim1Header = claim1Header.withFacilityNumber(prefix(requiredParam(val, LOCATION_PARAMETER), LOCATION_PARAMETER, 4));
         claim1Header = claim1Header.withAdmissionDate(
-                normalizeOptionalDateParam(val.getParameter("xml_vdate"), "xml_vdate"));
+                normalizeOptionalDateParam(val.getParameter(VISIT_DATE_PARAMETER), VISIT_DATE_PARAMETER));
 
         claim1Header = claim1Header.withReferringLabNumber("");
         claim1Header = claim1Header.withManualReview(val.getParameter("m_review") != null ? val.getParameter("m_review") : "");
 
-        if (val.getParameter("xml_slicode") != null) {
-            claim1Header = claim1Header.withLocation(val.getParameter("xml_slicode").trim());
+        if (val.getParameter(SLI_CODE_PARAMETER) != null) {
+            claim1Header = claim1Header.withLocation(val.getParameter(SLI_CODE_PARAMETER).trim());
         }
 
-        claim1Header = claim1Header.withDemographicNo(val.getParameter("demographic_no"));
-        claim1Header = claim1Header.withProviderNo(beforePipe(requiredParam(val, "xml_provider"), "xml_provider"));
+        claim1Header = claim1Header.withDemographicNo(val.getParameter(PATIENT_PARAMETER));
+        claim1Header = claim1Header.withProviderNo(beforePipe(requiredParam(val, PROVIDER_PARAMETER), PROVIDER_PARAMETER));
 
-        String serviceDate = normalizeRequiredDateParam(val.getParameter("service_date"), "service_date");
+        String serviceDate = normalizeRequiredDateParam(val.getParameter(SERVICE_DATE_PARAMETER), SERVICE_DATE_PARAMETER);
         claim1Header = claim1Header.withBillingDate(serviceDate);
         claim1Header = claim1Header.withBillingTime(
-                normalizeOptionalTimeParam(val.getParameter("start_time"), "start_time"));
+                normalizeOptionalTimeParam(val.getParameter(START_TIME_PARAMETER), START_TIME_PARAMETER));
         claim1Header = claim1Header.withUpdateDateTime(UtilDateUtilities.getToday("yyyy-MM-dd HH:mm:ss"));
         claim1Header = claim1Header.withTotal(val.getParameter(TOTAL_PARAMETER));
-        String submit = getDefaultSpace(val.getParameter("submit"));
-        // Set.of(...).contains(null) throws, and billingAction is absent outside the review page.
-        String billingAction = getDefaultSpace(val.getParameter("billingAction"));
-        String paid = "";
-        if (submit.equalsIgnoreCase("Settle")) {
-            paid = val.getParameter(TOTAL_PARAMETER);
-        } else if (PAYMENT_RECORDING_ACTIONS.contains(billingAction)
-                || submit.equalsIgnoreCase("Save & Print Invoice")
-                || submit.equalsIgnoreCase("Settle & Print Invoice")
-                || submit.equalsIgnoreCase("Save")
-                || submit.equalsIgnoreCase("Save & Add Another Bill")) {
-            // The review page names the save in billingAction. Its "submit" parameter is page 1's
-            // "Next" button echoed back, so the button labels alone never matched from the page,
-            // and a private bill saved with a payment stored paid 0.00 on its header while its
-            // payment row held the amount (issue #7028).
-            paid = val.getParameter(TOTAL_PAYMENT_PARAMETER);
-        }
-        claim1Header = claim1Header.withPaid(paid);
-        claim1Header = claim1Header.withStatus(getStatus(submit, val.getParameter("xml_billtype")));
-        claim1Header = claim1Header.withComment(val.getParameter("comment") != null ? val.getParameter("comment") : "");
-        claim1Header = claim1Header.withVisitType(prefix(requiredParam(val, "xml_visittype"), "xml_visittype", 2));
-        claim1Header = claim1Header.withProviderOhipNo(afterPipe(requiredParam(val, "xml_provider"), "xml_provider"));
+        // The amount that the row for the payment records as well (#7028).
+        claim1Header = claim1Header.withPaid(val.getParameter(TOTAL_PAYMENT_PARAMETER));
+        claim1Header = claim1Header.withStatus(getStatus(val.getParameter(BILL_TYPE_PARAMETER)));
+        claim1Header = claim1Header.withComment(val.getParameter(COMMENT_PARAMETER) != null ? val.getParameter(COMMENT_PARAMETER) : "");
+        claim1Header = claim1Header.withVisitType(prefix(requiredParam(val, VISIT_TYPE_PARAMETER), VISIT_TYPE_PARAMETER, 2));
+        claim1Header = claim1Header.withProviderOhipNo(afterPipe(requiredParam(val, PROVIDER_PARAMETER), PROVIDER_PARAMETER));
         claim1Header = claim1Header.withProviderRmaNo("");
         claim1Header = claim1Header.withAppointmentProviderNo(val.getParameter("apptProvider_no"));
         claim1Header = claim1Header.withAssistantProviderNo("");
@@ -508,8 +504,8 @@ public class BillingClaimSubmissionService {
     private BillingClaimItemDto[] getItemObj(HttpServletRequest val) {
         int itemNum = parseRequiredIntParam(val, "totalItem");
         BillingClaimItemDto[] claimItem = new BillingClaimItemDto[itemNum];
-        String serviceDate = normalizeRequiredDateParam(val.getParameter("service_date"), "service_date");
-        String billtype = requiredParam(val, "xml_billtype");
+        String serviceDate = normalizeRequiredDateParam(val.getParameter(SERVICE_DATE_PARAMETER), SERVICE_DATE_PARAMETER);
+        String billtype = requiredParam(val, BILL_TYPE_PARAMETER);
         // _logger.info("No billing item for billing # " + itemNum);
 
         for (int i = 0; i < itemNum; i++) {
@@ -537,7 +533,7 @@ public class BillingClaimSubmissionService {
             } else {
                 claimItem[i] = claimItem[i].withDiscount("0.00");
             }
-            if (prefix(billtype, "xml_billtype", 3).matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
+            if (prefix(billtype, BILL_TYPE_PARAMETER, 3).matches(BillingOnConstants.BILLINGMATCHSTRING_3RDPARTY)) {
                 claimItem[i] = claimItem[i].withStatus("P");
             } else {
                 claimItem[i] = claimItem[i].withStatus("O");
@@ -559,45 +555,45 @@ public class BillingClaimSubmissionService {
 
         claim1Header = claim1Header.withDob(val.getParameter("demographic_dob"));
         // acc_num - billing no
-        claim1Header = claim1Header.withPayProgram(getPayProgram(val.getParameter("xml_billtype"), val.getParameter("hc_type")));
+        claim1Header = claim1Header.withPayProgram(getPayProgram(val.getParameter(BILL_TYPE_PARAMETER), val.getParameter(HEALTH_CARD_TYPE_PARAMETER)));
         // Claim payee is the MOH recipient code; payment-method IDs belong to payment/ext records.
         claim1Header = claim1Header.withPayee(BillingOnConstants.CLAIMHEADER1_PAYEE);
         claim1Header = claim1Header.withReferralNumber(val.getParameter("referralCode"));
 
-        claim1Header = claim1Header.withFacilityNumber(prefix(requiredParam(val, "xml_location"), "xml_location", 4));
+        claim1Header = claim1Header.withFacilityNumber(prefix(requiredParam(val, LOCATION_PARAMETER), LOCATION_PARAMETER, 4));
         claim1Header = claim1Header.withAdmissionDate(
-                normalizeOptionalDateParam(val.getParameter("xml_vdate"), "xml_vdate"));
+                normalizeOptionalDateParam(val.getParameter(VISIT_DATE_PARAMETER), VISIT_DATE_PARAMETER));
 
         claim1Header = claim1Header.withReferringLabNumber("");
         claim1Header = claim1Header.withManualReview("");
 
-        claim1Header = claim1Header.withLocation(requiredParam(val, "xml_slicode").trim());
+        claim1Header = claim1Header.withLocation(requiredParam(val, SLI_CODE_PARAMETER).trim());
 
-        claim1Header = claim1Header.withDemographicNo(val.getParameter("demographic_no"));
+        claim1Header = claim1Header.withDemographicNo(val.getParameter(PATIENT_PARAMETER));
         if (IsPropertiesOn.isMultisitesEnable()) {
-            claim1Header = claim1Header.withProviderNo(providerNoFromSelection(requiredParam(val, "xml_provider")));
+            claim1Header = claim1Header.withProviderNo(providerNoFromSelection(requiredParam(val, PROVIDER_PARAMETER)));
         } else {
-            claim1Header = claim1Header.withProviderNo(requiredParam(val, "xml_provider"));
+            claim1Header = claim1Header.withProviderNo(requiredParam(val, PROVIDER_PARAMETER));
         }
 
         claim1Header = claim1Header.withAppointmentNo(val.getParameter("appointment_no"));
         String patientName = io.github.carlos_emr.carlos.billing.CA.BillingPatientContext.requiredName(val);
         claim1Header = claim1Header.withDemographicName(patientName);
-        String temp[] = getPatientLF(patientName);
+        String[] temp = getPatientLF(patientName);
         claim1Header = claim1Header.withLastName(temp[0]);
         claim1Header = claim1Header.withFirstName(temp[1]);
         claim1Header = claim1Header.withSex(val.getParameter("sex"));
-        claim1Header = claim1Header.withProvince(val.getParameter("hc_type"));
+        claim1Header = claim1Header.withProvince(val.getParameter(HEALTH_CARD_TYPE_PARAMETER));
 
         claim1Header = claim1Header.withBillingDate(service_date);
         claim1Header = claim1Header.withBillingTime(
-                normalizeOptionalTimeParam(val.getParameter("start_time"), "start_time"));
+                normalizeOptionalTimeParam(val.getParameter(START_TIME_PARAMETER), START_TIME_PARAMETER));
         claim1Header = claim1Header.withUpdateDateTime(UtilDateUtilities.getToday("yyyy-MM-dd HH:mm:ss"));
         claim1Header = claim1Header.withTotal(total);
         claim1Header = claim1Header.withPaid("");
-        claim1Header = claim1Header.withStatus(getStatus("", val.getParameter("xml_billtype")));
-        claim1Header = claim1Header.withComment(val.getParameter("comment") != null ? val.getParameter("comment") : "");
-        claim1Header = claim1Header.withVisitType(prefix(requiredParam(val, "xml_visittype"), "xml_visittype", 2));
+        claim1Header = claim1Header.withStatus(getStatus(val.getParameter(BILL_TYPE_PARAMETER)));
+        claim1Header = claim1Header.withComment(val.getParameter(COMMENT_PARAMETER) != null ? val.getParameter(COMMENT_PARAMETER) : "");
+        claim1Header = claim1Header.withVisitType(prefix(requiredParam(val, VISIT_TYPE_PARAMETER), VISIT_TYPE_PARAMETER, 2));
         claim1Header = claim1Header.withProviderOhipNo(val.getParameter("proOHIPNO"));
         claim1Header = claim1Header.withProviderRmaNo("");
         claim1Header = claim1Header.withAppointmentProviderNo(val.getParameter("apptProvider_no"));
@@ -609,7 +605,7 @@ public class BillingClaimSubmissionService {
     }
 
     private BillingClaimItemDto[] getItemHospObj(HttpServletRequest val, List<BillingServiceLine> lines,
-                                             String service_date) {
+                                             String serviceDate) {
         BillingClaimItemDto[] claimItem = new BillingClaimItemDto[lines.size()];
 
         for (int i = 0; i < lines.size(); i++) { // recordCount
@@ -625,12 +621,12 @@ public class BillingClaimSubmissionService {
             claimItem[i] = claimItem[i].withServiceCode(line.code());
             claimItem[i] = claimItem[i].withFee("" + bdEachTotal);
             claimItem[i] = claimItem[i].withServiceNumber(getDefaultUnit(line.unit()));
-            claimItem[i] = claimItem[i].withServiceDate(service_date);
+            claimItem[i] = claimItem[i].withServiceDate(serviceDate);
             claimItem[i] = claimItem[i].withDx(getDefaultSpace(val.getParameter("dxCode")));
             claimItem[i] = claimItem[i].withDx1(getDefaultSpace(val.getParameter("dxCode1")));
             claimItem[i] = claimItem[i].withDx2(getDefaultSpace(val.getParameter("dxCode2")));
             claimItem[i] = claimItem[i].withPaid(getDefaultSpace(val.getParameter("payment")));
-            claimItem[i] = claimItem[i].withRefund(getDefaultSpace(val.getParameter("refund")));
+            claimItem[i] = claimItem[i].withRefund(getDefaultSpace(val.getParameter(REFUND_PARAMETER)));
             claimItem[i] = claimItem[i].withDiscount(getDefaultSpace(val.getParameter(DISCOUNT_PARAMETER)));
             claimItem[i] = claimItem[i].withStatus("O");
         }
@@ -639,13 +635,13 @@ public class BillingClaimSubmissionService {
 
     private Map getPrivateBillExtObj(HttpServletRequest val) {
         Map<String, String> valsMap = new HashMap<String, String>();
-        valsMap.put("demographic_no", val.getParameter("demographic_no"));
+        valsMap.put(PATIENT_PARAMETER, val.getParameter(PATIENT_PARAMETER));
         valsMap.put("billTo", val.getParameter("billto"));
         valsMap.put(TOTAL_DISCOUNT_PARAMETER, val.getParameter(TOTAL_DISCOUNT_PARAMETER));
         valsMap.put("remitTo", val.getParameter("remitto"));
         valsMap.put(TOTAL_PARAMETER, val.getParameter("gstBilledTotal"));
         valsMap.put(TOTAL_PAYMENT_PARAMETER, val.getParameter(TOTAL_PAYMENT_PARAMETER));
-        valsMap.put("refund", val.getParameter("refund"));
+        valsMap.put(REFUND_PARAMETER, val.getParameter(REFUND_PARAMETER));
         valsMap.put("provider_no", val.getParameter("provider_no"));
         valsMap.put("gst", val.getParameter("gst"));
 
@@ -693,7 +689,7 @@ public class BillingClaimSubmissionService {
     // ODP claim for such a patient used to NPE here and fail the save with a
     // bare 500 instead of the out-of-province (RMB) routing the null implies.
     private String getPayProgram(String val, String hcType) {
-        String ret = prefix(requiredValue(val, "xml_billtype"), "xml_billtype", 3);
+        String ret = prefix(requiredValue(val, BILL_TYPE_PARAMETER), BILL_TYPE_PARAMETER, 3);
         if (val.startsWith("PAT")) {
             ret = BillingOnConstants.CLAIMHEADER1_PAYMENTPROGRAM_PRIVATE;
         } else if (val.startsWith("ODP")) {
@@ -704,13 +700,10 @@ public class BillingClaimSubmissionService {
         return ret;
     }
 
-    private String getStatus(String submit, String payProg) {
-        submit = getDefaultSpace(submit);
+    private String getStatus(String payProg) {
         payProg = getDefaultSpace(payProg);
         String ret = "O";
-        if (submit.startsWith("Settle")) {
-            ret = "S";
-        } else if (payProg.startsWith("NOT")) {
+        if (payProg.startsWith("NOT")) {
             ret = "N";
         } else if (payProg.startsWith("BON")) {
             ret = "I";
@@ -724,7 +717,7 @@ public class BillingClaimSubmissionService {
 
     // 1-last name 9, 2-first name 5
     private String[] getPatientLF(String val) {
-        String[] ret = new String[] {"", ""};
+        String[] ret = {"", ""};
         if (val == null || val.isBlank()) {
             return ret;
         }
@@ -790,7 +783,7 @@ public class BillingClaimSubmissionService {
         if (raw.indexOf('|') < 0) {
             return raw;
         }
-        return beforePipe(raw, "xml_provider");
+        return beforePipe(raw, PROVIDER_PARAMETER);
     }
 
     private String beforePipe(String raw, String fieldName) {

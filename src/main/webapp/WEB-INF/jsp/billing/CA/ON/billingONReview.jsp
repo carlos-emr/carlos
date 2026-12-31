@@ -25,7 +25,7 @@
   Features: fee edits, totals and validation feedback, Back to Edit, and payer-specific save/print
     actions; failed calculations block saving while preserving the entered bill for correction.
   Parameters: reviewModel request attribute supplies calculated lines, totals, validation flags,
-    payer/payment options and original request fields; billingAction selects the submitted operation.
+    payer/payment options and original request fields. Each button sends the form to its own address.
   @since 2026-07-07
   Keep request setup in the controller and use CARLOS encoding helpers
   for dynamic output rendered by the page.
@@ -302,7 +302,6 @@
     <input type="hidden" name="billStatus_old" id="billStatus_old" value="<carlos:encode value='${reviewModel.requestParamEchoes[\"billStatus_old\"]}' context='htmlAttribute'/>"/>
     <input type="hidden" name="billForm" id="billForm" value="<carlos:encode value='${reviewModel.requestParamEchoes[\"billForm\"]}' context='htmlAttribute'/>"/>
     <input type="hidden" name="payeename" id="payeename" value=""/>
-    <input type="hidden" name="billingAction" id="billingAction" value="SAVE"/>
     <%-- One claim per rendering of this review (issue #4225); FormSubmissionGuard.PARAMETER. --%>
     <input type="hidden" name="carlosFormSubmission" value="<carlos:encode value='${formSubmissionToken}' context='htmlAttribute'/>"/>
     <table style="width:100%" class="myIvory">
@@ -617,13 +616,13 @@
 
                         <td colspan="4" style="text-align:center; background-color:silver">
                             <input type="submit" value="<carlos:encode value='${msgBtnBackToEdit}' context='htmlAttribute'/>" class="btn btn-secondary"
-                                   onclick="document.getElementById('billingAction').value='BACK_TO_EDIT';"/>
+                                   formaction="${pageContext.request.contextPath}/billing/CA/ON/billingView"/>
                             <c:choose>
                                 <c:when test="${reviewModel.codeValid and not reviewModel.dupServiceCode and not reviewModel.totalsParseFailed}">
                                     <input type="submit" value="<carlos:encode value='${msgBtnSave}' context='htmlAttribute'/>" class="btn btn-primary"
-                                           onclick="document.getElementById('billingAction').value='SAVE'; onClickSave();"/>
+                                           onclick="onClickSave();"/>
                                     <input type="submit" value="<carlos:encode value='${msgBtnSaveAndAdd}' context='htmlAttribute'/>" class="btn btn-secondary"
-                                           onclick="document.getElementById('billingAction').value='SAVE_ADD_ANOTHER'; onClickSave();"/>
+                                           formaction="${pageContext.request.contextPath}/billing/CA/ON/BillingONSaveAddAnother" onclick="onClickSave();"/>
                                 </c:when>
                                 <c:when test="${reviewModel.dupServiceCode}">
                         <td>
@@ -727,13 +726,13 @@
             <c:if test="${not reviewModel.totalsParseFailed and not reviewModel.dupServiceCode}">
             <input type="submit" value="<carlos:encode value='${msgBtnSavePrint}' context='htmlAttribute'/>" class="btn btn-secondary"
                    style="width: 150px;"
-                   onclick="document.getElementById('billingAction').value='SAVE_PRINT';"/>
+                   formaction="${pageContext.request.contextPath}/billing/CA/ON/BillingONSavePrint"/>
             <%-- Native submission runs onSave even when an echoed field is named submit.
                  The successful save response opens the invoice using the persisted bill number. --%>
             <input type="submit" id="settlePrintBtn" class="btn btn-primary"
                    value="<carlos:encode value='${msgBtnSettlePrint}' context='htmlAttribute'/>"
                    style="width: 160px;"
-                   onclick="document.getElementById('billingAction').value='SETTLE_PRINT';"/>
+                   formaction="${pageContext.request.contextPath}/billing/CA/ON/BillingONSettlePrint"/>
             </c:if>
             <input type="hidden" name="total_payment" id="total_payment" value="0.00"/>
             <input type="hidden" name="total_discount" id="total_discount" value="0.00"/>

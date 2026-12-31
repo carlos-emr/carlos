@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.billings.ca.on.validator.BillingValidationExc
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnCorrectionViewModel;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -67,8 +68,7 @@ class ThirdPartyInvoiceControllerUnitTest extends CarlosUnitTestBase {
             mock(BillingOnThirdPartyInvoiceViewModelAssembler.class);
     private final BillingOnCorrectionViewModelAssembler correction = mock(BillingOnCorrectionViewModelAssembler.class);
     private final BillingCorrectionService bills = mock(BillingCorrectionService.class);
-    private final BillingOnSaveControllerUnitTest.RecordingTransactionManager transactions =
-            new BillingOnSaveControllerUnitTest.RecordingTransactionManager();
+    private final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private final ThirdPartyInvoiceController controller =
             new ThirdPartyInvoiceController(invoice, correction, bills, transactions);
     private MockHttpServletRequest request = new MockHttpServletRequest();

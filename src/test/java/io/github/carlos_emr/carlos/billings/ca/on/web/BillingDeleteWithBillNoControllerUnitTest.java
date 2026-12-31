@@ -22,393 +22,52 @@
  */
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
-import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingCorrectionRecordService.UnbillOutcome;
-import io.github.carlos_emr.carlos.commn.dao.BillingDao;
-import io.github.carlos_emr.carlos.commn.model.Billing;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.Mock;
-import org.mockito.MockedStatic;
-import org.mockito.MockitoAnnotations;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService;
+import io.github.carlos_emr.carlos.billings.ca.on.service.ReplacedBillRemovalService.Outcome;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Pins {@code _billing/w} privilege + POST-only contract on the ON
- * delete-by-bill-number action and verifies no DAO writes happen on
- * privilege deny or GET.
+ * The address that deletes a bill by its number: its right, and its two pages.
  *
  * @since 2026-04-30
  */
-@DisplayName("BillingDeleteWithBillNoController")
+@DisplayName("Deletion of a bill by its number")
 @Tag("unit")
 @Tag("billing")
 class BillingDeleteWithBillNoControllerUnitTest {
 
-    private MockedStatic<LoggedInInfo> loggedInInfoMock;
-    private AutoCloseable mockitoCloseable;
-
-    @Mock private SecurityInfoManager mockSecurityInfoManager;
-    @Mock private BillingDao mockBillingDao;
-    @Mock private BillingCorrectionRecordService mockCorrectionPrep;
-    @Mock private LoggedInInfo mockLoggedInInfo;
-
-    private MockHttpServletRequest mockRequest;
-    private MockHttpServletResponse mockResponse;
+    private final ReplacedBillRemovalService bills = mock(ReplacedBillRemovalService.class);
+    private final LoggedInInfo user = mock(LoggedInInfo.class);
+    private final BillingDeleteWithBillNoController controller = new BillingDeleteWithBillNoController(bills);
 
     @BeforeEach
-    void setUp() {
-        mockitoCloseable = MockitoAnnotations.openMocks(this);
-        mockRequest = new MockHttpServletRequest();
-        mockResponse = new MockHttpServletResponse();
-        mockRequest.setMethod("POST");
-
-        loggedInInfoMock = mockStatic(LoggedInInfo.class);
-        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(mockLoggedInInfo);
-
-        when(mockLoggedInInfo.getLoggedInProviderNo()).thenReturn("999");
-    }
-
-    @AfterEach
-    void tearDown() throws Exception {
-        if (loggedInInfoMock != null) loggedInInfoMock.close();
-        if (mockitoCloseable != null) mockitoCloseable.close();
+    void signIn() {
+        when(user.getLoggedInProviderNo()).thenReturn("999998");
     }
 
     @Test
-    void shouldThrowSecurityException_whenPrivilegeMissing() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(false);
-        mockRequest.setParameter("billNo_old", "42");
-
-        BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
-                mockBillingDao, mockCorrectionPrep);
-
-        assertThatThrownBy(() -> DeclaredRights.check(action, "execute", mockSecurityInfoManager, mockRequest))
-                .isInstanceOf(SecurityException.class)
-                .hasMessageContaining("_billing");
-        verify(mockBillingDao, never()).merge(any());
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
+    void shouldNeedTheRightToChangeBills_forTheDeletion() {
+        DeclaredRights.assertNeeds(controller, "delete", "w", "_billing");
     }
 
-    @Test
-    void shouldReturn405_whenGet() throws Exception {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        mockRequest.setMethod("GET");
-        mockRequest.setParameter("billNo_old", "42");
+    @ParameterizedTest
+    @CsvSource({"GONE, billing/CA/ON/billingDeleteWithBillNo", "REFUSED, billing/CA/ON/billingCannotDelete",
+            "FAILED, billing/CA/ON/billingCannotDelete"})
+    void shouldShowThePage_forWhatBecameOfTheBill(Outcome outcome, String page) {
+        when(bills.remove("42", "O", "880", "999998")).thenReturn(outcome);
 
-        BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
-                mockBillingDao, mockCorrectionPrep);
-
-        DeclaredMethods.refuse(action, "execute", mockRequest, mockResponse);
-        assertThat(mockResponse.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-        verify(mockBillingDao, never()).merge(any());
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: a posted billed status refuses the replacement")
-    void shouldReturnCannotDelete_whenBillStatusStartsWithB() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "B001");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("new billing: a stale posted billed status does not decide; the stored status does")
-    void shouldUnbillTheNamedClaim_whenOnlyThePostedStatusIsBilled() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.DELETED);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "B");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockCorrectionPrep).unbillClaim(42, "999");
-    }
-
-    @Test
-    @DisplayName("a new bill's empty old-bill fields leave nothing to replace, not a refusal")
-    void shouldReturnSuccess_whenNoBillIsIdentifiedAndStatusIsEmpty() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        // What billingON.jsp posts for a bill with no predecessor: both hidden fields present and empty.
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        BillingDeleteWithBillNoController action = new BillingDeleteWithBillNoController(
-                mockBillingDao, mockCorrectionPrep);
-
-        assertThat(action.execute(mockRequest)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockBillingDao, never()).merge(any());
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: an appointment with no earlier bill and an empty status also has nothing to replace")
-    void shouldReturnSuccess_whenAppointmentHasNoBillAndStatusIsEmpty() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockBillingDao.findByAppointmentNo(880)).thenReturn(java.util.Collections.emptyList());
-        mockRequest.setParameter("appointment_no", "880");
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: an earlier bill that has already been billed still blocks the replacement")
-    void shouldReturnCannotDelete_whenAppointmentBillIsAlreadyBilled() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        Billing billed = legacyBill(42, "B");
-        when(mockBillingDao.findByAppointmentNo(880)).thenReturn(java.util.List.of(billed));
-        mockRequest.setParameter("appointment_no", "880");
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: a bill made without an appointment does not replace the last such bill")
-    void shouldLeaveLegacyBillsAlone_whenTheBillHasNoAppointment() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        Billing earlier = legacyBill(42, "O");
-        when(mockBillingDao.findByAppointmentNo(0)).thenReturn(java.util.List.of(earlier));
-        when(mockBillingDao.find(42)).thenReturn(earlier);
-        mockRequest.setParameter("appointment_no", "0");
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockBillingDao, never()).findByAppointmentNo(anyInt());
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: a settled bill named by the form is not replaced")
-    void shouldRefuseToReplace_whenTheLegacyBillIsSettled() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        Billing settled = legacyBill(42, "S");
-        when(mockBillingDao.find(42)).thenReturn(settled);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("new billing: a bill made without an appointment replaces no claim, whatever legacy bills exist")
-    void shouldReplaceNoClaim_whenANewBillHasNoAppointment() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        // A migrated legacy bill made without an appointment, whose id is also a claim's id.
-        Billing legacy = legacyBill(42, "O");
-        when(mockBillingDao.findByAppointmentNo(0)).thenReturn(java.util.List.of(legacy));
-        when(mockCorrectionPrep.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
-        mockRequest.setParameter("appointment_no", "0");
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockBillingDao, never()).findByAppointmentNo(anyInt());
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-        verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
-    }
-
-    @Test
-    @DisplayName("new billing: an appointment's legacy bill is not taken for a claim to replace")
-    void shouldReplaceNoClaim_whenOnlyALegacyBillHasTheAppointment() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        Billing legacy = legacyBill(42, "O");
-        when(mockBillingDao.findByAppointmentNo(880)).thenReturn(java.util.List.of(legacy));
-        when(mockCorrectionPrep.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(anyInt(), anyString())).thenReturn(UnbillOutcome.DELETED);
-        mockRequest.setParameter("appointment_no", "880");
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-        verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
-    }
-
-    @Test
-    @DisplayName("new billing: the claim the form names is deleted through the locked unbill")
-    void shouldUnbillTheNamedClaim_whenItIsOpen() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.DELETED);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockCorrectionPrep).unbillClaim(42, "999");
-    }
-
-    @Test
-    @DisplayName("new billing: a claim settled since the form was opened is not replaced")
-    void shouldRefuseToReplace_whenTheNamedClaimIsSettled() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockCorrectionPrep.deleteBilling(anyString(), anyString(), anyString())).thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.REFUSED_BILLED_OR_SETTLED);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo("cannotDelete");
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("new billing: a claim already deleted, as read under the lock, leaves nothing to replace")
-    void shouldReturnSuccess_whenTheNamedClaimIsAlreadyDeleted() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.ALREADY_DELETED);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.SUCCESS);
-        verify(mockCorrectionPrep).unbillClaim(42, "999");
-        verify(mockCorrectionPrep, never()).getBillingNoStatusByBillNo(any());
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("new billing: a form naming no stored claim is an error, not a crash")
-    void shouldReturnError_whenTheNamedClaimDoesNotExist() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockCorrectionPrep.unbillClaim(42, "999")).thenReturn(UnbillOutcome.NOT_FOUND);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.ERROR);
-        verify(mockCorrectionPrep, never()).deleteBilling(any(), any(), any());
-    }
-
-    @Test
-    @DisplayName("new billing: a non-numeric claim number is an error and unbills nothing")
-    void shouldReturnError_whenTheNamedClaimNumberIsNotANumber() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        mockRequest.setParameter("billNo_old", "4x2");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(true)).isEqualTo(PageSupport.ERROR);
-        verify(mockCorrectionPrep, never()).unbillClaim(anyInt(), any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: a named bill posted with an empty status is not replaced")
-    void shouldReturnCannotDelete_whenTheNamedLegacyBillHasAnEmptyStatus() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
-        verify(mockBillingDao, never()).find(anyInt());
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: an appointment's earlier bill with no stored status is not replaced")
-    void shouldReturnCannotDelete_whenTheAppointmentBillHasNoStatus() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        Billing unknown = legacyBill(42, null);
-        when(mockBillingDao.findByAppointmentNo(880)).thenReturn(java.util.List.of(unknown));
-        mockRequest.setParameter("appointment_no", "880");
-        mockRequest.setParameter("billNo_old", "");
-        mockRequest.setParameter("billStatus_old", "");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo("cannotDelete");
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: a form naming no stored bill is an error and deletes nothing")
-    void shouldReturnError_whenTheNamedLegacyBillDoesNotExist() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        when(mockBillingDao.find(42)).thenReturn(null);
-        mockRequest.setParameter("billNo_old", "42");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.ERROR);
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    @Test
-    @DisplayName("legacy mode: a non-numeric bill number is an error and deletes nothing")
-    void shouldReturnError_whenTheNamedLegacyBillNumberIsNotANumber() {
-        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_billing"), eq("w"), isNull()))
-                .thenReturn(true);
-        mockRequest.setParameter("billNo_old", "4x2");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        assertThat(executeWithNewOnBilling(false)).isEqualTo(PageSupport.ERROR);
-        verify(mockBillingDao, never()).find(anyInt());
-        verify(mockBillingDao, never()).merge(any());
-    }
-
-    private String executeWithNewOnBilling(boolean newOnBilling) {
-        CarlosProperties props = mock(CarlosProperties.class);
-        when(props.getProperty("isNewONbilling", "")).thenReturn(newOnBilling ? "true" : "false");
-        try (MockedStatic<CarlosProperties> singleton = mockStatic(CarlosProperties.class)) {
-            singleton.when(CarlosProperties::getInstance).thenReturn(props);
-            return new BillingDeleteWithBillNoController(
-                    mockBillingDao, mockCorrectionPrep).execute(mockRequest);
-        }
-    }
-
-    private static Billing legacyBill(int id, String status) {
-        Billing bill = mock(Billing.class);
-        when(bill.getId()).thenReturn(id);
-        when(bill.getStatus()).thenReturn(status);
-        return bill;
+        assertThat(controller.delete("42", "O", "880", user)).isEqualTo(page);
     }
 }

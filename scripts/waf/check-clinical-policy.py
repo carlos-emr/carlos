@@ -1258,7 +1258,9 @@ def build_cases(phrases, corpus, repo=ROOT):
                         "appointmentgrouprecords")],
         ("/carlos/demographic/DemographicUpdate", ("waiting_list_note",), ()),
         ("/carlos/demographic/DemographicAddRecord", ("waiting_list_note",), ()),
-        ("/carlos/billing/CA/ON/BillingONSave", ("billto", "remitto", "payee"), ()),
+        *[(f"/carlos/billing/CA/ON/{operation}", ("billto", "remitto", "payee"), ())
+          for operation in ("BillingONSave", "BillingONSaveAddAnother", "BillingONSavePrint", "BillingONSettlePrint",
+                            "billingView")],
         ("/carlos/billing/CA/ON/UpdateBillingONCorrection", ("billTo",), ()),
         ("/carlos/admin/ProviderTemplate", ("name",), (("dboperation", " Save "),)),
     )

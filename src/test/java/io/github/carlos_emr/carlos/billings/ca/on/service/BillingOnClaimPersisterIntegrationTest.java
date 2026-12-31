@@ -738,7 +738,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
         var submissionService = new BillingClaimSubmissionService(persister,
                 org.mockito.Mockito.mock(BillingOnLookupService.class),
                 org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.dao.BillingServiceDao.class));
-        var submission = submissionService.getSubmission(request);
+        var submission = submissionService.getSubmission(request, BillingClaimSubmissionService.Payment.AS_ENTERED);
         int id = persister.addOneClaimHeaderRecord(submission.header());
         var values = new HashMap<String, String>();
         values.put("demographic_no", "700001");
@@ -785,7 +785,7 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
                 Map.entry("total", "100.00"), Map.entry("gstBilledTotal", "100.00"),
                 Map.entry("total_payment", "0.00"), Map.entry("total_discount", "0.00"),
                 Map.entry("totalItem", "2"), Map.entry("payMethod", "123"), Map.entry("submit", "Suivant"),
-                Map.entry("billingAction", "SETTLE_PRINT"), Map.entry("apptProvider_no", "999998"),
+                Map.entry("apptProvider_no", "999998"),
                 Map.entry("site", ""), Map.entry("xserviceCode_0", "_SETTLE_1"),
                 Map.entry("percCodeSubtotal_0", "60.00"), Map.entry("discount_0", firstDiscount),
                 Map.entry("xserviceCode_1", "_SETTLE_2"), Map.entry("percCodeSubtotal_1", "40.00"),
@@ -793,7 +793,9 @@ class BillingOnClaimPersisterIntegrationTest extends CarlosTestBase {
         inputs.forEach(request::setParameter);
         var service = new BillingClaimSubmissionService(persister,
                 org.mockito.Mockito.mock(BillingOnLookupService.class), codeDao);
-        var saved = service.saveBillingWithExtAndPayee(service.getSubmission(request), request, "PAT", "Fixture payee");
+        var saved = service.saveBillingWithExtAndPayee(
+                service.getSubmission(request, BillingClaimSubmissionService.Payment.IN_FULL), request, "PAT", "Fixture payee",
+                BillingClaimSubmissionService.Payment.IN_FULL);
         assertThat(saved.saved()).isTrue();
         int id = saved.billingId();
         hibernateTemplate.flush();

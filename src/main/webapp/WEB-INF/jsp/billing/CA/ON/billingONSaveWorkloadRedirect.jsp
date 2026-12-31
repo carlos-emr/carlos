@@ -28,7 +28,7 @@
 <%--
     billingONSaveWorkloadRedirect.jsp (view) - Ontario billing save workload management redirect.
     Redirects to the workload management screen after billing save.
-    Rendered by BillingOnSaveController when workload management routing is active.
+    Shown after "Save" when the user has chosen a billing form for the workload management.
     @since 2026
 --%>
 <%@ page contentType="text/html;charset=UTF-8" %>

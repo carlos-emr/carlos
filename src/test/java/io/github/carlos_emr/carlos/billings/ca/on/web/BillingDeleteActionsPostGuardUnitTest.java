@@ -33,6 +33,7 @@ import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Billing;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -114,21 +115,6 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
-    void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteWithBillNo(String method) throws Exception {
-        mockRequest.setMethod(method);
-        mockRequest.setParameter("appointment_no", "");
-        mockRequest.setParameter("billNo_old", "123");
-        mockRequest.setParameter("billStatus_old", "O");
-
-        String result = PageRequests.answer(new BillingDeleteWithBillNoController(
-                mockBillingDao, mockCorrectionRecordService), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
-
-        assertMethodNotAllowed(result);
-        verifyNoInteractions(mockBillingDao, mockCorrectionRecordService);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "HEAD"})
     void shouldRejectNonPostMethodsBeforeDeleting_whenBillingDeleteWithoutNo(String method) throws Exception {
         mockRequest.setMethod(method);
         mockRequest.setParameter("appointment_no", "123");
@@ -139,7 +125,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
                 mockAppointmentArchiveDao,
                 mockAppointmentDao,
                 mockCorrectionRecordService,
-                new BillingOnSaveControllerUnitTest.RecordingTransactionManager()), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
+                new RecordingTransactionManager()), "execute", mockSecurityInfoManager, mockRequest, mockResponse);
 
         assertMethodNotAllowed(result);
         verifyNoInteractions(mockBillingDao, mockAppointmentArchiveDao, mockAppointmentDao, mockCorrectionRecordService);
@@ -190,7 +176,7 @@ class BillingDeleteActionsPostGuardUnitTest extends CarlosUnitTestBase {
                     mockAppointmentArchiveDao,
                     mockAppointmentDao,
                     mockCorrectionRecordService,
-                    new BillingOnSaveControllerUnitTest.RecordingTransactionManager()).execute(mockRequest);
+                    new RecordingTransactionManager()).execute(mockRequest);
 
             assertThat(result).isEqualTo(PageSupport.SUCCESS);
             assertThat(billing.getStatus()).isEqualTo("D");

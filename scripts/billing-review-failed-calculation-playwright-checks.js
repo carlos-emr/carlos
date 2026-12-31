@@ -42,7 +42,7 @@ async function workflow(s) {
     h.assert(saveActions.length === 0, `A failed calculation still offers ${saveActions.join(', ')}`);
     h.assert(await form.locator('#settlePrintBtn').count() === 0, 'A failed calculation still offers Settle & Print');
     await Promise.all([
-      form.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/billing/CA/ON/BillingONSave')),
+      form.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/billing/CA/ON/billingView')),
       form.locator('input[type="submit"][value="Back to Edit"]').click(),
     ]);
     await form.locator('input[name="serviceCode0"]').waitFor({ state: 'visible' });

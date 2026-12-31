@@ -39,11 +39,17 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   `BatchBillAdd`, which no page offers: a missing or unreadable patient number or time answers 400, before a sentence with status 200; a time that does not exist is refused, before it was moved to the next day.
   Addresses: `/billing/CA/ON/BatchBill{Generate,Remove,Add}`. Test: `BatchBillingControllerUnitTest`, `BatchBillingSubmissionServiceUnitTest`, `BatchBillingRemovalServiceUnitTest`, `BatchBillingEntryPersisterUnitTest`,
   `BatchBillingRowUnitTest`, `BatchBillingViewModelAssemblerUnitTest`, `BatchBillingPageJspIntegrationTest`. Recordings: the page (script, date, form, buttons).
+- on-billing-8 `/billing/CA/ON/BillingONSave` (save of the bill on the review page). Each button sends the form to an address of its own, so "Back to Edit" opens the billing form itself. A request without the field `billingAction` is the
+  plain Save; before 500, and with an unknown value the page "Save Failed!". No page sends either. The amounts, the status and the rows of a bill are the same as before for each button. While the replaced bill is deleted, it is read as
+  it is at that moment (`READ_COMMITTED`): before, a correction that a colleague had saved in the same second could be written over.
+  Addresses: `/billing/CA/ON/BillingONSave`, `BillingONSaveAddAnother`, `BillingONSavePrint`, `BillingONSettlePrint`. Test: `BillingEntryControllerSaveUnitTest`, `BillingOnSaveTransactionIntegrationTest`,
+  `ReplacedBillRemovalServiceUnitTest`, `BillingClaimSubmissionServiceUnitTest`, `BillingOnClaimPersisterIntegrationTest`. Recordings: the review page (buttons, one hidden field).
 
 ## Nothing reaches it
 
 - `/billing/CA/ON/BatchBillAdd`: no page offers it, so nobody can put a patient on the list.
 - `/billing/CA/ON/billingON3rdPaymentsDelete`: the payments window has no button for it.
+- `/billing/CA/ON/BillingDeleteWithBillNo`: deletes the bill that a new one replaces; the save of the new bill does this itself.
 
 ## Addresses that go
 

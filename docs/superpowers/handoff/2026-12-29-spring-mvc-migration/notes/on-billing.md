@@ -34,7 +34,8 @@ The joined controllers (`group-1-simulation.patch`, `group-2-ontario-billing.pat
 
 1. Run the browser checks that the patches change, and `scripts/waf/check-clinical-policy.py`.
 2. Go on in the order of the plan: save and review, hospital bill, correction, files, the rest. **Look first which one-page classes have been joined into controllers in the meantime** (plan, section 2): the operations go into those.
-3. `BillingOnSaveController` calls `BillingDeleteWithBillNoController.deleteBillingByBillNo` inside the transaction of the new bill. Write the test for the common rollback first, then move the method into a service that both use.
+3. Save and review are done: `BillingEntryController` has the four saves, `ReviewedBillService` their transaction and `ReplacedBillRemovalService` the deletion of the replaced bill
+   (`BillingOnSaveTransactionIntegrationTest` shows the common rollback).
 
 Traps that cost time:
 - `AbstractDao` has `find(Object)` and `find(int)`. A stub in a test must use the same one as the code: with an `Integer` argument the code calls `find(Object)`, with an `int` the other. The wrong stub returns null without a word.

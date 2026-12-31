@@ -31,8 +31,6 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -51,6 +49,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -81,8 +80,7 @@ class BillingOnPaymentsControllerUnitTest extends CarlosUnitTestBase {
             mock(BillingOnThirdPartyPaymentDetailsViewModelAssembler.class);
     private final BillingPaymentSaveService recording = mock(BillingPaymentSaveService.class);
     private final BillingPaymentDeletionService deletion = mock(BillingPaymentDeletionService.class);
-    private final BillingOnSaveControllerUnitTest.RecordingTransactionManager transactions =
-            new BillingOnSaveControllerUnitTest.RecordingTransactionManager();
+    private final RecordingTransactionManager transactions = new RecordingTransactionManager();
     private final BillingOnPaymentsController controller =
             new BillingOnPaymentsController(payments, details, recording, deletion, transactions);
     private final PageServletFixture pages =
