@@ -84,7 +84,8 @@ class LoginResourceControllerUnitTest {
 
         assertThat(answer.getStatus()).isEqualTo(200);
         assertThat(answer.getContentAsByteArray()).isEqualTo(PICTURE);
-        assertThat(answer.getContentType()).isEqualTo(type);
+        // ResponseDefaultsFilter and the page servlet give every answer the character set.
+        assertThat(answer.getContentType()).isEqualTo(type + ";charset=UTF-8");
         assertThat(answer.getContentLength()).isEqualTo(PICTURE.length);
         assertThat(answer.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
     }

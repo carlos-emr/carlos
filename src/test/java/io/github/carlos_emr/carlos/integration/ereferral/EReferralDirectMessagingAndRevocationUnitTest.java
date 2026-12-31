@@ -321,7 +321,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         messagingService = new EReferralDirectMessagingService(
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, null, null,
-                securityInfoManager, null, fixedClock);
+                securityInfoManager, mock(SmartAuditService.class), fixedClock);
         chart = new Demographic();
         chart.setDemographicNo(1001);
         chart.setHcType("ON");
@@ -3192,7 +3192,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         messagingService = new EReferralDirectMessagingService(
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, consultations, null,
-                securityInfoManager, null, fixedClock);
+                securityInfoManager, mock(SmartAuditService.class), fixedClock);
         return consultation;
     }
 
@@ -3422,7 +3422,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         messagingService = new EReferralDirectMessagingService(
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
                 revocationService, new SdcQuestionnaireService(), null, consultDao, null,
-                securityInfoManager, null, fixedClock);
+                securityInfoManager, mock(SmartAuditService.class), fixedClock);
         DemographicDao demographicDao = mock(DemographicDao.class);
         when(demographicDao.getDemographicById(any())).thenAnswer(inv ->
                 chartHins.containsKey(inv.getArgument(0, Integer.class)) ? chart(inv.getArgument(0)) : null);

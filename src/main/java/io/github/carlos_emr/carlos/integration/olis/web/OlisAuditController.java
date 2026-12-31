@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -51,10 +52,12 @@ public class OlisAuditController {
     private static final int DEFAULT_PAGE_SIZE = 50;
     private static final int MAX_PAGE_SIZE = 200;
 
-    private final OlisConsentReportLoader consentReport;
-    private final OlisTransactionLogDao transactions;
+    // Created on first use, because not every clinic has OLIS: each is asked for by the request that needs it.
+    private final ObjectProvider<OlisConsentReportLoader> consentReport;
+    private final ObjectProvider<OlisTransactionLogDao> transactions;
 
-    public OlisAuditController(OlisConsentReportLoader consentReport, OlisTransactionLogDao transactions) {
+    public OlisAuditController(ObjectProvider<OlisConsentReportLoader> consentReport,
+            ObjectProvider<OlisTransactionLogDao> transactions) {
         this.consentReport = consentReport;
         this.transactions = transactions;
     }
@@ -80,7 +83,7 @@ public class OlisAuditController {
             String lastName, Integer limit, Model model) {
         Integer patient = positive(demographicNo);
         int rows = pageSize(limit);
-        model.addAttribute("olisConsentRows", consentReport.find(patient, lastName, rows));
+        model.addAttribute("olisConsentRows", consentReport.getObject().find(patient, lastName, rows));
         logReading(user, "consentReport", patient != null || lastName != null);
         OlisWebReplies.applySensitiveHeaders(response);
         model.addAttribute("olisLimit", rows);
@@ -97,7 +100,8 @@ public class OlisAuditController {
         Integer patient = positive(demographicNo);
         int rows = pageSize(limit);
         model.addAttribute("olisTransactions", patient != null
-                ? transactions.findByDemographicNo(patient, rows) : transactions.findRecent(rows));
+                ? transactions.getObject().findByDemographicNo(patient, rows)
+                : transactions.getObject().findRecent(rows));
         logReading(user, "transactionLog", patient != null);
         OlisWebReplies.applySensitiveHeaders(response);
         model.addAttribute("olisLimit", rows);

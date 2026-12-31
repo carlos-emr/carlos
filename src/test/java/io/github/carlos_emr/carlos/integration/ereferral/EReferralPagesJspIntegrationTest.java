@@ -224,7 +224,7 @@ class EReferralPagesJspIntegrationTest {
                 "FAKE-DOE, JANE", "FAKE-DOE, JANET <b>", text(locale, "ereferral.correction.noValue"), "FAKE answer",
                 "ServiceRequest.occurrenceDateTime");
         assertThat(card.selectFirst("form").attr("method")).isEqualTo("post");
-        assertThat(card.selectFirst("form").attr("action")).isEqualTo("/carlos/ereferral/reconcileCorrection");
+        assertThat(card.selectFirst("form").attr("action")).isEqualTo("/carlos/ereferral/decideOnCorrection");
         assertThat(card.selectFirst("input[name=correctionReceived]").val()).isEqualTo("2027-01-04T14:30:00.125");
         assertThat(card.selectFirst("input[name=contentApplied]").val()).as("not known for an older referral").isEmpty();
         assertThat(card.select("button[name=decision]").eachAttr("value")).containsExactly("accept", "keep");

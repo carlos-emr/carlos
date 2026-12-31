@@ -35,18 +35,16 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.util.Locale;
 import java.util.ResourceBundle;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Answers what each address of DHDR asks first: may the user read this patient, and is DHDR in use here? */
 @Component
-@Lazy
 public class DhdrRequestResolver {
 
     private final SecurityInfoManager rights;
-    // Needs the key of the ONE ID store, so it is created with the first request.
+    // Created on first use, because not every clinic has DHDR.
     private final ObjectProvider<DhdrAvailabilityResolver> availability;
 
     public DhdrRequestResolver(SecurityInfoManager rights, ObjectProvider<DhdrAvailabilityResolver> availability) {

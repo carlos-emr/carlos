@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -52,11 +53,13 @@ import org.springframework.web.server.ResponseStatusException;
 public class EReferralController {
 
     private final EReferralRequestResolver referrals;
-    private final EReferralDetailViewModelAssembler details;
-    private final EReferralPacketComposer packets;
+    // Created on first use, because not every clinic has eReferral: each is asked for by the request that needs it.
+    private final ObjectProvider<EReferralDetailViewModelAssembler> details;
+    private final ObjectProvider<EReferralPacketComposer> packets;
 
-    public EReferralController(EReferralRequestResolver referrals, EReferralDetailViewModelAssembler details,
-            EReferralPacketComposer packets) {
+    public EReferralController(EReferralRequestResolver referrals,
+            ObjectProvider<EReferralDetailViewModelAssembler> details,
+            ObjectProvider<EReferralPacketComposer> packets) {
         this.referrals = referrals;
         this.details = details;
         this.packets = packets;
@@ -68,7 +71,7 @@ public class EReferralController {
             Model model) {
         EReferralRequest referral = open(user, serviceRequestId, EReferralAccessAudit.DETAILS);
         model.addAttribute("ereferralLocale", locale);
-        model.addAllAttributes(details.assemble(user, referral));
+        model.addAllAttributes(details.getObject().assemble(user, referral));
         EReferralAccessAudit.done(user, LogConst.READ, referral, EReferralAccessAudit.DETAILS);
         return "integration/ereferral/detail";
     }
@@ -82,7 +85,8 @@ public class EReferralController {
             EReferralAccessAudit.revoked(user, referral, EReferralAccessAudit.PDF_PACKET);
             throw new ResponseStatusException(HttpStatus.GONE);
         }
-        byte[] pdf = packets.compose(referral).orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+        byte[] pdf = packets.getObject().compose(referral)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
         EReferralAccessAudit.done(user, LogConst.READ, referral, EReferralAccessAudit.PDF_PACKET);
         response.setContentType("application/pdf");
         response.setHeader("X-Content-Type-Options", "nosniff");

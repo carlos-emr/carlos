@@ -73,7 +73,6 @@ import org.apache.hc.core5.http.message.BasicNameValuePair;
 import org.apache.hc.core5.util.Timeout;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
@@ -87,7 +86,6 @@ import org.w3c.dom.NodeList;
  * @since 2016-09-01
  */
 @Service
-@Lazy
 public class OutcomesDashboardService {
 
     static final Timeout CONNECT_TIMEOUT = Timeout.ofSeconds(5);

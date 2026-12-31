@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.integration.dhdr.validator;
 
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrConsentReportCommand;
 import io.github.carlos_emr.carlos.integration.dhdr.command.DhdrTransactionLogCommand;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.text.Normalizer;
@@ -53,7 +52,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrAuditFilterValidator {
 
     /** The filters' names, which are also the names of their request parameters. */

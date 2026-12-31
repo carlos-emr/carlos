@@ -96,7 +96,7 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
         Provider p = new Provider();
         p.setProviderNo("999002");
         loggedInInfo.setLoggedInProvider(p);
-        pages = IntegrationPages.of(newController(), securityInfoManager).as(loggedInInfo);
+        pages = IntegrationPages.around(newController(), securityInfoManager).as(loggedInInfo);
     }
 
     private HrmBinaryDownloadController newController() {
@@ -195,7 +195,7 @@ class HrmBinaryDownloadControllerUnitTest extends CarlosUnitTestBase {
             MockHttpServletResponse response = download("hash", dupHash, "disposition", "inline");
 
             assertThat(response.getStatus()).isEqualTo(200);
-            assertThat(response.getContentType()).isEqualTo("application/pdf");
+            assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
             assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
             assertThat(response.getHeader("Content-Disposition"))
                     .startsWith("inline;")

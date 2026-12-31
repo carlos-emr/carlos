@@ -36,7 +36,6 @@ import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportAudit;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,7 +44,6 @@ import org.springframework.stereotype.Service;
  * @since 2026-12-31
  */
 @Service
-@Lazy
 public class HrmAttachmentService {
 
     private final HRMDocumentDao documents;

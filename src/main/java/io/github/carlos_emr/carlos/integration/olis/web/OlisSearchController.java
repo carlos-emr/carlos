@@ -69,12 +69,13 @@ public class OlisSearchController {
     private final OlisFeatureAvailability availability;
     private final OlisRequestResolver requests;
     private final DemographicDao patients;
-    private final OlisNomenclatureLoaderService codeLists;
-    // Needs the settings of ONE ID, so it is created with the first request that uses it.
+    // Created on first use, because not every clinic has OLIS: each is asked for by the request that needs it.
+    private final ObjectProvider<OlisNomenclatureLoaderService> codeLists;
     private final ObjectProvider<PcoiFramePolicyResolver> framePolicy;
 
     public OlisSearchController(SecurityInfoManager rights, OlisFeatureAvailability availability,
-            OlisRequestResolver requests, DemographicDao patients, OlisNomenclatureLoaderService codeLists,
+            OlisRequestResolver requests, DemographicDao patients,
+            ObjectProvider<OlisNomenclatureLoaderService> codeLists,
             @Qualifier("pcoiFramePolicyResolver") ObjectProvider<PcoiFramePolicyResolver> framePolicy) {
         this.rights = rights;
         this.availability = availability;
@@ -94,8 +95,8 @@ public class OlisSearchController {
         List<String> frameOrigins = framePolicy.getObject().frameOrigins();
         OlisWebReplies.applySensitiveHeaders(response);
         OlisWebReplies.applyPagePolicy(request, response, frameOrigins);
-        List<OlisRequestNomenclature> requestCodes = codeLists.searchRequestCodes("", MAX_LISTED_CODES);
-        List<OlisResultNomenclature> resultCodes = codeLists.searchResultCodes("", MAX_LISTED_CODES);
+        List<OlisRequestNomenclature> requestCodes = codeLists.getObject().searchRequestCodes("", MAX_LISTED_CODES);
+        List<OlisResultNomenclature> resultCodes = codeLists.getObject().searchResultCodes("", MAX_LISTED_CODES);
         model.addAttribute("olisFhirEnabled", asked.config().isFhirEnabled());
         model.addAttribute("olisHl7SoapEnabled",
                 availability.isHl7TransportOffered() && asked.config().isHl7SoapEnabled());
@@ -142,9 +143,9 @@ public class OlisSearchController {
             @RequestParam(defaultValue = "") String query) throws IOException {
         requests.withoutPatient(user);
         List<Map<String, String>> codes = switch (Objects.requireNonNullElse(table, "")) {
-            case "REQUEST" -> codeLists.searchRequestCodes(query, MAX_LISTED_CODES).stream()
+            case "REQUEST" -> codeLists.getObject().searchRequestCodes(query, MAX_LISTED_CODES).stream()
                     .map(entry -> Map.of("code", entry.getCode(), "name", entry.getName())).toList();
-            case "RESULT" -> codeLists.searchResultCodes(query, MAX_LISTED_CODES).stream()
+            case "RESULT" -> codeLists.getObject().searchResultCodes(query, MAX_LISTED_CODES).stream()
                     .map(entry -> Map.of("code", entry.getCode(), "name", entry.getName())).toList();
             default -> null;
         };

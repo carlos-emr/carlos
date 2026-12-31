@@ -39,8 +39,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
-import io.github.carlos_emr.carlos.commn.dao.OscarLogDao;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
@@ -52,6 +50,8 @@ import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMCategory;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocument;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -91,7 +91,6 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
     private HRMCategoryDao hrmCategoryDao;
     private HRMDocumentToDemographicDao hrmDocumentToDemographicDao;
     private HRMDocumentToProviderDao hrmDocumentToProviderDao;
-    private OscarLogDao oscarLogDao;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private LoggedInInfo loggedInInfo;
@@ -103,14 +102,12 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
         hrmCategoryDao = mock(HRMCategoryDao.class);
         hrmDocumentToDemographicDao = mock(HRMDocumentToDemographicDao.class);
         hrmDocumentToProviderDao = mock(HRMDocumentToProviderDao.class);
-        oscarLogDao = mock(OscarLogDao.class);
 
         registerMock(SecurityInfoManager.class, securityInfoManager);
         registerMock(HRMDocumentDao.class, hrmDocumentDao);
         registerMock(HRMCategoryDao.class, hrmCategoryDao);
         registerMock(HRMDocumentToDemographicDao.class, hrmDocumentToDemographicDao);
         registerMock(HRMDocumentToProviderDao.class, hrmDocumentToProviderDao);
-        registerMock(OscarLogDao.class, oscarLogDao);
         registerMock(PlatformTransactionManager.class, mock(PlatformTransactionManager.class));
 
         pages = PageServletFixture.with(securityInfoManager, HrmInboxListAndCategoryController.class,
@@ -212,7 +209,7 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
 
         verify(hrmDocumentDao, never()).merge(any());
         assertThat(report.getHrmCategoryId()).isNull();
-        verifyNoInteractions(oscarLogDao);
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
@@ -229,7 +226,8 @@ class HrmInboxListAndCategoryControllerUnitTest extends CarlosUnitTestBase {
                 .isEqualTo(JSON.readTree("{\"value\": \"FAKE-DIS:FAKE-Discharge\"}"));
         assertThat(report.getHrmCategoryId()).isEqualTo(5);
         verify(hrmDocumentDao).merge(report);
-        verify(oscarLogDao).persist(any(OscarLog.class));
+        logActionMock.verify(() -> LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, LogConst.CON_HRM, "77", "500",
+                "category before: none; after: 5"));
     }
 
     /** Report 77 of patient 500, whose chart is closed to the user, and category 5. */

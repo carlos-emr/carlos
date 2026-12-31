@@ -60,15 +60,15 @@ public class DhdrPageController {
 
     private final SecurityInfoManager rights;
     private final DhdrRequestResolver requests;
-    private final DhdrHistoryViewModelAssembler histories;
     private final DhdrResumeViewModelAssembler returns;
     private final DhdrRxLinksViewModelAssembler links;
-    // Both need the key of the ONE ID store, so each is created with the first request that uses it.
+    // Created on first use, because not every clinic has DHDR: each is asked for by the request that needs it.
+    private final ObjectProvider<DhdrHistoryViewModelAssembler> histories;
     private final ObjectProvider<DhdrSearchService> searches;
     private final ObjectProvider<DhdrFramePolicyResolver> framePolicy;
 
     public DhdrPageController(SecurityInfoManager rights, DhdrRequestResolver requests,
-            DhdrHistoryViewModelAssembler histories, DhdrResumeViewModelAssembler returns,
+            ObjectProvider<DhdrHistoryViewModelAssembler> histories, DhdrResumeViewModelAssembler returns,
             DhdrRxLinksViewModelAssembler links, ObjectProvider<DhdrSearchService> searches,
             ObjectProvider<DhdrFramePolicyResolver> framePolicy) {
         this.rights = rights;
@@ -91,8 +91,8 @@ public class DhdrPageController {
             Locale locale, Model model) {
         var asked = requests.patient(request, user, locale);
         boolean canSaveDefault = rights.hasPrivilege(user, "_pref", "w", null);
-        model.addAttribute(MODEL, histories.assemble(asked.demographicNo(), asked.providerNo(), asked.availability(),
-                canSaveDefault, locale, searches.getObject().today())
+        model.addAttribute(MODEL, histories.getObject().assemble(asked.demographicNo(), asked.providerNo(),
+                asked.availability(), canSaveDefault, locale, searches.getObject().today())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND)));
         asked.log(LogConst.READ, "history");
         DhdrWebReplies.applySensitiveHeaders(response);

@@ -428,7 +428,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "HEAD"})
     void shouldOnlyShowThePage_withoutPost(String verb) throws Exception {
-        IntegrationPages pages = IntegrationPages.of(controller, administrator());
+        IntegrationPages pages = IntegrationPages.around(controller, administrator());
 
         pages.send(verb, ADDRESS, "validDurationNumber", "1", "validDurationPeriod", "year");
 
@@ -439,7 +439,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldTakeTheFile_fromTheFormOfThePage() throws Exception {
-        IntegrationPages pages = IntegrationPages.of(controller, administrator());
+        IntegrationPages pages = IntegrationPages.around(controller, administrator());
 
         pages.send(ADDRESS, signedIn(PostedForm.request(PostedForm.text("validDurationNumber", "3"),
                 PostedForm.text("validDurationPeriod", "month"), PostedForm.text("foreverFrom", ""),
@@ -453,7 +453,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
 
     @Test
     void shouldSayWhyAFileIsRefused_whenItIsEmpty() throws Exception {
-        IntegrationPages pages = IntegrationPages.of(controller, administrator());
+        IntegrationPages pages = IntegrationPages.around(controller, administrator());
 
         pages.send(ADDRESS, signedIn(PostedForm.request(PostedForm.text("validDurationNumber", "3"),
                 PostedForm.text("validDurationPeriod", "month"), PostedForm.file("importFile", "FAKE.txt", "text/plain", ""))));
@@ -466,7 +466,7 @@ class UploadLoginTextControllerUnitTest extends CarlosWebTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"GET", "POST"})
     void shouldRefuse_withoutWriteAccessToTheAdministration(String verb) throws Exception {
-        IntegrationPages pages = IntegrationPages.of(controller, mock(SecurityInfoManager.class));
+        IntegrationPages pages = IntegrationPages.around(controller, mock(SecurityInfoManager.class));
 
         pages.send(verb, ADDRESS, "validDurationNumber", "1", "validDurationPeriod", "year");
 

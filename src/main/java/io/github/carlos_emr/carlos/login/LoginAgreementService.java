@@ -43,7 +43,6 @@ import io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import org.apache.logging.log4j.Logger;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,7 +55,6 @@ import org.springframework.web.multipart.MultipartFile;
  * @since 2026-12-31
  */
 @Service
-@Lazy
 public class LoginAgreementService {
 
     private static final Logger LOGGER = MiscUtils.getLogger();

@@ -516,7 +516,7 @@ class Pr7562EReferralRemediationUnitTest {
         econsult.execute(req, resp1, "1001", null, null);
         assertThat(resp1.getStatus()).isEqualTo(404);
 
-        assertThat(IntegrationPages.of(new EConsultLaunchController(providerOf(launch)), sec).as(clinician).in("BC")
+        assertThat(IntegrationPages.around(new EConsultLaunchController(providerOf(launch)), sec).as(clinician).in("BC")
                 .get("/econsult/resume").getStatus()).isEqualTo(404);
         verifyNoInteractions(launch);
     }

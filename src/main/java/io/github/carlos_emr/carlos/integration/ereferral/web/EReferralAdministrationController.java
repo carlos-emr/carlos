@@ -65,17 +65,19 @@ public class EReferralAdministrationController {
     private static final int UNDELIVERED_SHOWN = 50;
 
     private final SecurityInfoManager rights;
-    private final EReferralConfigDao settings;
-    private final EReferralMessageLogDao messages;
-    private final EReferralPartnerCredentialService credentials;
-    private final EReferralSettingsValidator validator;
-    private final EReferralSettingsService settingsService;
-    /** Holds the connection to the provincial gateway, so it is made when a message is queued again. */
+    // Created on first use, because not every clinic has eReferral: each is asked for by the request that needs it.
+    private final ObjectProvider<EReferralConfigDao> settings;
+    private final ObjectProvider<EReferralMessageLogDao> messages;
+    private final ObjectProvider<EReferralPartnerCredentialService> credentials;
+    private final ObjectProvider<EReferralSettingsValidator> validator;
+    private final ObjectProvider<EReferralSettingsService> settingsService;
     private final ObjectProvider<EReferralRetryWorkerService> deliveries;
 
-    public EReferralAdministrationController(SecurityInfoManager rights, EReferralConfigDao settings,
-            EReferralMessageLogDao messages, EReferralPartnerCredentialService credentials,
-            EReferralSettingsValidator validator, EReferralSettingsService settingsService,
+    public EReferralAdministrationController(SecurityInfoManager rights, ObjectProvider<EReferralConfigDao> settings,
+            ObjectProvider<EReferralMessageLogDao> messages,
+            ObjectProvider<EReferralPartnerCredentialService> credentials,
+            ObjectProvider<EReferralSettingsValidator> validator,
+            ObjectProvider<EReferralSettingsService> settingsService,
             ObjectProvider<EReferralRetryWorkerService> deliveries) {
         this.rights = rights;
         this.settings = settings;
@@ -100,20 +102,21 @@ public class EReferralAdministrationController {
         } else if ("1".equals(saved)) {
             model.addAttribute("ereferralSettingsOutcome", "ereferral.admin.done.saved");
         }
-        return settingsPage(settings.findSingleton().orElseGet(EReferralConfig::new), user, locale, model);
+        return settingsPage(settings.getObject().findSingleton().orElseGet(EReferralConfig::new), user, locale, model);
     }
 
     @PostMapping("/admin/ereferral/saveSettings")
     @RequiresPrivilege(value = SmartPrivileges.EREFERRAL_ADMIN, level = SecurityInfoManager.WRITE)
     public String saveSettings(@ModelAttribute EReferralSettingsForm form, LoggedInInfo user, Locale locale,
             Model model, HttpServletResponse response) {
-        EReferralSettingsValidator.Checked checked = validator.check(form.toSettings(), form.partnerCredential());
+        EReferralSettingsValidator.Checked checked =
+                validator.getObject().check(form.toSettings(), form.partnerCredential());
         if (!checked.refused().isEmpty()) {
             model.addAttribute("ereferralSettingsErrors", checked.refused());
             response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             return settingsPage(checked.settings(), user, locale, model);
         }
-        settingsService.save(checked.settings(), checked.sealedCredential(), user);
+        settingsService.getObject().save(checked.settings(), checked.sealedCredential(), user);
         return "redirect:" + SETTINGS_ADDRESS + "?saved=1";
     }
 
@@ -131,8 +134,8 @@ public class EReferralAdministrationController {
     private String settingsPage(EReferralConfig shown, LoggedInInfo user, Locale locale, Model model) {
         model.addAttribute("ereferralLocale", locale);
         model.addAttribute("ereferralConfig", shown);
-        model.addAttribute("ereferralCredentialStored", credentials.isStored());
-        model.addAttribute("deadLetterMessages", messages.findDeadLettered(UNDELIVERED_SHOWN));
+        model.addAttribute("ereferralCredentialStored", credentials.getObject().isStored());
+        model.addAttribute("deadLetterMessages", messages.getObject().findDeadLettered(UNDELIVERED_SHOWN));
         model.addAttribute("canWriteSettings",
                 rights.hasPrivilege(user, SmartPrivileges.EREFERRAL_ADMIN, SecurityInfoManager.WRITE, null));
         return SETTINGS_PAGE;

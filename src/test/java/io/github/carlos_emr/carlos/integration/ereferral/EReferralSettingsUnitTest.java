@@ -495,8 +495,8 @@ class EReferralSettingsUnitTest {
 
         assertThat(pages.get(address).getStatus()).isEqualTo(get);
         assertThat(pages.post(address).getStatus()).isEqualTo(post);
-        assertThat(pages.in("BC").get(address).getStatus()).isEqualTo(get == 405 ? 405 : 404);
-        assertThat(pages.post(address).getStatus()).isEqualTo(post == 405 ? 405 : 404);
+        assertThat(pages.in("BC").get(address).getStatus()).isEqualTo(404);
+        assertThat(pages.post(address).getStatus()).isEqualTo(404);
     }
 
     private LoggedInInfo smartAdmin() {

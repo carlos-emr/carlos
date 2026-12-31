@@ -139,7 +139,7 @@ class EReferralPacketUnitTest extends CarlosUnitTestBase {
     }
 
     private String text() throws Exception {
-        assertThat(response.getContentType()).isEqualTo("application/pdf");
+        assertThat(response.getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         StringBuilder text = new StringBuilder();
         try (PdfReader reader = new PdfReader(response.getContentAsByteArray())) {
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {

@@ -43,7 +43,6 @@ import java.util.Map;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -54,7 +53,6 @@ import org.springframework.stereotype.Service;
  * @since 2026-12-20
  */
 @Service
-@Lazy
 public class OlisConsentDecisionService {
 
     private static final Logger LOGGER = MiscUtils.getLogger();

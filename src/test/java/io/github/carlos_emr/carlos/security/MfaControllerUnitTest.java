@@ -74,7 +74,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
         when(targets.mayAdministerProvider(any(), eq("200"))).thenReturn(true);
         when(revocations.resetMfaAndRevoke(any(), any(), any())).thenReturn(true);
         controller = new MfaController(logins, revocations, targets);
-        pages = IntegrationPages.of(controller, rights);
+        pages = IntegrationPages.around(controller, rights);
         request.setParameter("securityId", "42");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), new LoggedInInfo());
     }
@@ -96,7 +96,7 @@ class MfaControllerUnitTest extends CarlosUnitTestBase {
 
         pages.send(ADDRESS, request);
 
-        assertThat(pages.refusal()).isEqualTo("missing required sec object (_admin or _admin.userAdmin)");
+        assertThat(pages.refusal()).isEqualTo("missing required sec object (_admin)");
         verifyNoInteractions(logins, targets, revocations);
     }
 

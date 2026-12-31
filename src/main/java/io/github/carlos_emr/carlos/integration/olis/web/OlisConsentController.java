@@ -32,6 +32,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -53,10 +54,11 @@ public class OlisConsentController {
 
     private final OlisRequestResolver requests;
     private final OlisConsentDecisionService decisions;
-    private final OlisPcoiSessionService viewlets;
+    // Created on first use, because not every clinic has OLIS.
+    private final ObjectProvider<OlisPcoiSessionService> viewlets;
 
     public OlisConsentController(OlisRequestResolver requests, OlisConsentDecisionService decisions,
-            OlisPcoiSessionService viewlets) {
+            ObjectProvider<OlisPcoiSessionService> viewlets) {
         this.requests = requests;
         this.decisions = decisions;
         this.viewlets = viewlets;
@@ -77,7 +79,8 @@ public class OlisConsentController {
     public void openViewlet(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user, Locale locale,
             @ModelAttribute OlisConsentContextForm form) throws IOException {
         var asked = requests.clinical(request, user, "r");
-        OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, viewlets.open(asked, form, request, locale));
+        OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK,
+                viewlets.getObject().open(asked, form, request, locale));
     }
 
     /**
@@ -96,7 +99,7 @@ public class OlisConsentController {
                     Map.of("ok", false, "errorCode", "INVALID_ATTEMPT_STATUS"));
             return;
         }
-        viewlets.recordAttempt(asked, attempt);
+        viewlets.getObject().recordAttempt(asked, attempt);
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK,
                 Map.of("ok", true, "attemptStatus", attempt.name()));
     }
@@ -107,7 +110,7 @@ public class OlisConsentController {
     public void recordOutcome(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
             @ModelAttribute OlisViewletOutcomeForm form) throws IOException {
         var asked = requests.clinical(request, user, "r");
-        OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, viewlets.end(asked, form, request));
+        OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, viewlets.getObject().end(asked, form, request));
     }
 
     @ExceptionHandler

@@ -85,6 +85,7 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
     void authorizedUserWithTwoSharedIndicators() throws IOException {
         // Parsing an indicator template loads the dashboard handlers, which bind this bean statically.
         createAndRegisterMock(DemographicExtDao.class);
+        registerMock(DashboardManager.class, dashboards);
         when(login.getLoggedInProviderNo()).thenReturn("999998");
         when(security.hasPrivilege(login, "_dashboardDisplay", "r", null)).thenReturn(true);
         metricA = sharedTemplate(17, "Metric A");
@@ -92,7 +93,7 @@ class OutcomesDashboardControllerUnitTest extends CarlosUnitTestBase {
         when(dashboards.getIndicatorLibrary(login, true)).thenReturn(List.of(metricA, metricB));
         when(providers.getProvider(login, "999998")).thenReturn(provider);
         when(outcomes.isDashboardSharingEnabled("999998")).thenReturn(true);
-        pages = IntegrationPages.of(new OutcomesDashboardController(dashboards, providers, security, outcomes), security)
+        pages = IntegrationPages.around(new OutcomesDashboardController(dashboards, providers, security, outcomes), security)
                 .as(login);
     }
 

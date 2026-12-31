@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -50,10 +51,11 @@ public class EReferralWorkqueueController {
 
     private final SecurityInfoManager rights;
     private final EReferralRequestResolver referrals;
-    private final EReferralWorkqueueLoader workqueue;
+    // Created on first use, because not every clinic has eReferral.
+    private final ObjectProvider<EReferralWorkqueueLoader> workqueue;
 
     public EReferralWorkqueueController(SecurityInfoManager rights, EReferralRequestResolver referrals,
-            EReferralWorkqueueLoader workqueue) {
+            ObjectProvider<EReferralWorkqueueLoader> workqueue) {
         this.rights = rights;
         this.referrals = referrals;
         this.workqueue = workqueue;
@@ -79,11 +81,11 @@ public class EReferralWorkqueueController {
             referrals.requireReadOfPatient(user, demographicNo, EReferralAccessAudit.WORKQUEUE);
         }
 
-        EReferralWorkqueueLoader.Page page = workqueue.load(user, demographicNo, includeClosed, start);
+        EReferralWorkqueueLoader.Page page = workqueue.getObject().load(user, demographicNo, includeClosed, start);
         model.addAttribute("ereferralLocale", locale);
         model.addAttribute("ereferralRequests", page.rows());
-        model.addAttribute("ereferralNeedsToBeSeenIds", workqueue.needToBeSeen(page));
-        model.addAttribute("ereferralPatients", workqueue.patientsOf(page));
+        model.addAttribute("ereferralNeedsToBeSeenIds", workqueue.getObject().needToBeSeen(page));
+        model.addAttribute("ereferralPatients", workqueue.getObject().patientsOf(page));
         model.addAttribute("ereferralDemographicNo", demographicNo);
         model.addAttribute("ereferralIncludeClosed", includeClosed);
         model.addAttribute("ereferralContinued", start != null);

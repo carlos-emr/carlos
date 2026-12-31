@@ -76,15 +76,15 @@ public class OlisSettingsController {
 
     private final SecurityInfoManager rights;
     private final OlisFeatureAvailability availability;
-    private final OlisSettingsLoader settings;
-    private final OlisSettingsService changes;
-    private final OlisNomenclatureLoaderService codeLists;
-    // Needs the key of the ONE ID store, so it is created with the first request that uses it.
+    // Created on first use, because not every clinic has OLIS: each is asked for by the request that needs it.
+    private final ObjectProvider<OlisSettingsLoader> settings;
+    private final ObjectProvider<OlisSettingsService> changes;
+    private final ObjectProvider<OlisNomenclatureLoaderService> codeLists;
     private final ObjectProvider<OlisPollingOrchestrator> polling;
 
     public OlisSettingsController(SecurityInfoManager rights, OlisFeatureAvailability availability,
-            OlisSettingsLoader settings, OlisSettingsService changes, OlisNomenclatureLoaderService codeLists,
-            ObjectProvider<OlisPollingOrchestrator> polling) {
+            ObjectProvider<OlisSettingsLoader> settings, ObjectProvider<OlisSettingsService> changes,
+            ObjectProvider<OlisNomenclatureLoaderService> codeLists, ObjectProvider<OlisPollingOrchestrator> polling) {
         this.rights = rights;
         this.availability = availability;
         this.settings = settings;
@@ -106,7 +106,7 @@ public class OlisSettingsController {
             @RequestParam(required = false) Long pollTarget, Model model) {
         boolean canWrite = rights.hasPrivilege(user, OlisPrivileges.ADMIN_OLIS, "w", null);
         OlisWebReplies.applySensitiveHeaders(response);
-        model.addAllAttributes(settings.load(user, canWrite ? pollTarget : null));
+        model.addAllAttributes(settings.getObject().load(user, canWrite ? pollTarget : null));
         model.addAttribute("olisCanWrite", canWrite);
         model.addAttribute("olisOutcome", outcome != null && OUTCOMES.contains(outcome.trim()) ? outcome.trim() : null);
         model.addAttribute("olisCodesLoaded", loaded);
@@ -119,7 +119,7 @@ public class OlisSettingsController {
     public String save(LoggedInInfo user, @ModelAttribute OlisSettingsForm form,
             @ModelAttribute OlisPollTargetForm pollTarget) {
         try {
-            changes.save(user, form, pollTarget);
+            changes.getObject().save(user, form, pollTarget);
             return settingsWith("SAVED");
         } catch (OlisPollTargetRefusedException refused) {
             return settingsWith(refused.outcome());
@@ -153,7 +153,7 @@ public class OlisSettingsController {
     @RequiresPrivilege(value = OlisPrivileges.ADMIN_OLIS, level = SecurityInfoManager.WRITE)
     public String acknowledgeAlert(LoggedInInfo user, @RequestParam long alertId) {
         if (!availability.isHl7TransportOffered()
-                || !changes.acknowledgeAlert(alertId, user.getLoggedInProviderNo())) {
+                || !changes.getObject().acknowledgeAlert(alertId, user.getLoggedInProviderNo())) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         return settingsWith("ALERT_ACKNOWLEDGED");
@@ -176,8 +176,8 @@ public class OlisSettingsController {
         }
         try {
             OlisNomenclatureImportResult stored = switch (tableType.trim().toUpperCase(Locale.ROOT)) {
-                case "RESULT" -> codeLists.importResultNomenclature(user, list, nomenclatureVersion);
-                case "REQUEST" -> codeLists.importRequestNomenclature(user, list, nomenclatureVersion);
+                case "RESULT" -> codeLists.getObject().importResultNomenclature(user, list, nomenclatureVersion);
+                case "REQUEST" -> codeLists.getObject().importRequestNomenclature(user, list, nomenclatureVersion);
                 default -> throw new OlisValidationException("tableType must be REQUEST or RESULT");
             };
             return "redirect:" + LocalAddress.of("/admin/olis/settings").with("outcome", "NOMENCLATURE_UPLOADED")

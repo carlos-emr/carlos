@@ -35,6 +35,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.Locale;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -55,13 +56,15 @@ import org.springframework.web.server.ResponseStatusException;
 public class OlisReportController {
 
     private final OlisRequestResolver requests;
-    private final OlisResultImportService imports;
-    private final OlisReportLoader reports;
-    private final OlisLabPdfComposer printouts;
+    // Created on first use, because not every clinic has OLIS: each is asked for by the request that needs it.
+    private final ObjectProvider<OlisResultImportService> imports;
+    private final ObjectProvider<OlisReportLoader> reports;
+    private final ObjectProvider<OlisLabPdfComposer> printouts;
     private final Clock clock;
 
-    public OlisReportController(OlisRequestResolver requests, OlisResultImportService imports, OlisReportLoader reports,
-            OlisLabPdfComposer printouts, @Qualifier("olisClock") Clock clock) {
+    public OlisReportController(OlisRequestResolver requests, ObjectProvider<OlisResultImportService> imports,
+            ObjectProvider<OlisReportLoader> reports, ObjectProvider<OlisLabPdfComposer> printouts,
+            @Qualifier("olisClock") Clock clock) {
         this.requests = requests;
         this.imports = imports;
         this.reports = reports;
@@ -76,7 +79,7 @@ public class OlisReportController {
             @ModelAttribute OlisResultImportForm form) throws IOException {
         var asked = requests.clinical(request, user, "w");
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK,
-                imports.store(asked, form, request.getSession(false), locale));
+                imports.getObject().store(asked, form, request.getSession(false), locale));
     }
 
     /** Prints a report that lies in the inbox. */
@@ -88,7 +91,7 @@ public class OlisReportController {
         if (labNo == null || labNo <= 0) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
-        print(response, asked, labNo, reports.stored(asked, labNo));
+        print(response, asked, labNo, reports.getObject().stored(asked, labNo));
     }
 
     /** Prints the results that the last search has found. */
@@ -97,12 +100,13 @@ public class OlisReportController {
     public void printFound(HttpServletRequest request, HttpServletResponse response, LoggedInInfo user,
             @ModelAttribute OlisPrintForm form) throws IOException {
         var asked = requests.clinical(request, user, "r");
-        print(response, asked, null, reports.found(asked, form, request.getSession(false), clock.instant()));
+        print(response, asked, null,
+                reports.getObject().found(asked, form, request.getSession(false), clock.instant()));
     }
 
     private void print(HttpServletResponse response, ClinicalRequest asked, Integer labNo, PrintableReports printable)
             throws IOException {
-        byte[] pdf = printouts.compose(printable.reports(), printable.incomplete(), clock.instant());
+        byte[] pdf = printouts.getObject().compose(printable.reports(), printable.incomplete(), clock.instant());
         OlisReportLoader.log(asked, LogConst.READ, labNo, printable.demographicNo());
         OlisWebReplies.applySensitiveHeaders(response);
         response.setContentType("application/pdf");

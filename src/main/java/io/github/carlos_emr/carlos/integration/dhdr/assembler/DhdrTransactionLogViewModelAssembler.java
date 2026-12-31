@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrTransactionLog
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrTransactionLogViewModel.CmsRow;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrTransactionLogViewModel.Detail;
 import io.github.carlos_emr.carlos.integration.dhdr.viewmodel.DhdrTransactionLogViewModel.DhdrRow;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -61,7 +60,6 @@ import java.util.ResourceBundle;
  * @since 2026-12-08
  */
 @Component
-@Lazy
 public class DhdrTransactionLogViewModelAssembler {
 
     /** What stopped the log from being shown, when something did. */

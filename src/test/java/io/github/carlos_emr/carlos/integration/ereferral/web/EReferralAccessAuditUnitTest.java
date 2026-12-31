@@ -142,7 +142,7 @@ class EReferralAccessAuditUnitTest extends CarlosUnitTestBase {
     @DisplayName("should send no PDF when its entry could not be written")
     void shouldSendNoPdf_whenAccessCannotBeRecorded() throws Exception {
         open(Page.PACKET, REFERRAL);
-        assertThat(shown.response().getContentType()).isEqualTo("application/pdf");
+        assertThat(shown.response().getContentType()).isEqualTo("application/pdf;charset=UTF-8");
         assertThat(shown.response().getContentAsByteArray()).isNotEmpty();
 
         logActionMock.when(() -> LogAction.addLogSynchronousInNewTransaction(

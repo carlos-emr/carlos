@@ -23,34 +23,34 @@
 package io.github.carlos_emr.carlos.integration;
 
 import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static org.mockito.Mockito.mockStatic;
 
 import java.util.Collections;
 import java.util.Objects;
 import java.util.function.Consumer;
 
 import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-import jakarta.servlet.http.HttpServletRequest;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.mockito.MockedStatic;
+import org.mockito.invocation.InvocationOnMock;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.web.bind.annotation.ControllerAdvice;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 
 /**
  * The pages of one controller for a service of the province, asked through the page servlet: in Ontario and by provider 999998, unless
- * the test says otherwise.
+ * the test says otherwise. As in CARLOS, every answer names UTF-8, a PDF too.
  *
  * @since 2026-12-31
  */
 public final class IntegrationPages {
 
     private static final String REGION = "billregion";
-    private static final String REFUSAL = IntegrationPages.class.getName() + ".refusal";
 
     private final SecurityInfoManager rights;
     private final Object controller;
@@ -58,6 +58,7 @@ public final class IntegrationPages {
     private String region = "ON";
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
+    private String refusal;
 
     private IntegrationPages(SecurityInfoManager rights, Object controller) {
         this.rights = rights;
@@ -66,15 +67,28 @@ public final class IntegrationPages {
     }
 
     /**
-     * @param rights        decides, for the address and for the controller
+     * @param rights        decides for the address, and for the controller and its services where they ask as well
      * @param collaborators what the controller and its services take beside the rights
      */
     public static IntegrationPages of(Class<?> controller, SecurityInfoManager rights, Object... collaborators) {
-        return new IntegrationPages(rights, newController(controller, ArrayUtils.add(collaborators, rights)));
+        return new IntegrationPages(rights, build(controller, rights, collaborators));
     }
 
-    /** @param rights decides for the address; the controller does not ask itself */
-    public static IntegrationPages of(Object controller, SecurityInfoManager rights) {
+    private static Object build(Class<?> controller, SecurityInfoManager rights, Object... collaborators) {
+        try {
+            return newController(controller, ArrayUtils.add(collaborators, rights));
+        } catch (AssertionError nobodyTakesTheRights) {
+            // The address is asked alone. A collaborator that nobody takes still fails here.
+            return newController(controller, collaborators);
+        }
+    }
+
+    /**
+     * For a controller that the test has built itself.
+     *
+     * @param rights decides for the address; the controller does not ask itself
+     */
+    public static IntegrationPages around(Object controller, SecurityInfoManager rights) {
         return new IntegrationPages(rights, controller);
     }
 
@@ -134,7 +148,9 @@ public final class IntegrationPages {
         CarlosProperties settings = CarlosProperties.getInstance();
         String before = settings.getProperty(REGION);
         settings.setProperty(REGION, region);
-        try (PageServletFixture pages = servlet(controller)) {
+        refusal = null;
+        try (PageServletFixture pages = servlet(controller);
+             MockedStatic<IncidentLog> _ = mockStatic(IncidentLog.class, this::noteRefusal)) {
             request = pages.signedIn(method, address);
             preparation.accept(request);
             response = pages.send(request);
@@ -146,18 +162,15 @@ public final class IntegrationPages {
 
     @SuppressWarnings("unchecked") // The class of an object is the class it is an object of.
     private <T> PageServletFixture servlet(T page) {
-        return PageServletFixture.with(rights, (Class<T>) page.getClass(), () -> page, RefusalNote.class);
+        return PageServletFixture.with(rights, (Class<T>) page.getClass(), () -> page);
     }
 
-    /** Keeps the reason of a refusal, which the page for it does not give, and leaves the answer to the servlet. */
-    @ControllerAdvice
-    static class RefusalNote {
-
-        @ExceptionHandler
-        void keep(SecurityException refusal, HttpServletRequest refused) {
-            refused.setAttribute(REFUSAL, refusal.getMessage());
-            throw refusal;
+    /** Keeps the reason of a refusal: the page never gives it, and the log withholds some. */
+    private Object noteRefusal(InvocationOnMock call) throws Throwable {
+        if (call.getMethod().getName().equals("refusal")) {
+            refusal = call.<Throwable>getArgument(0).getMessage();
         }
+        return call.callRealMethod();
     }
 
     /** What the last request was answered with. */
@@ -182,6 +195,6 @@ public final class IntegrationPages {
 
     /** Why the last request got the page for a missing right; {@code null} when it did not. */
     public String refusal() {
-        return response.getStatus() == 403 ? (String) request.getAttribute(REFUSAL) : null;
+        return response.getStatus() == 403 ? refusal : null;
     }
 }

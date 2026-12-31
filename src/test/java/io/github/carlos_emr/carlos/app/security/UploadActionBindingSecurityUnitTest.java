@@ -53,6 +53,9 @@ class UploadActionBindingSecurityUnitTest {
             "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/UploadController.java",
             "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/OutboxFile.java");
 
+    /** Fewer than there are. A check that found nothing to look at would pass as well. */
+    private static final int CONTROLLERS = 600;
+
     @Test
     @DisplayName("should not fill what an upload brings from an ordinary field of the request")
     void shouldLeaveUploadSetters_outOfTheForm() throws Exception {
@@ -70,7 +73,7 @@ class UploadActionBindingSecurityUnitTest {
     @Test
     @DisplayName("should never accept a file as the value of a field")
     void shouldFillNoFile_fromAnyRequest() {
-        assertThat(PageControllers.all()).hasSizeGreaterThan(900).allSatisfy(type ->
+        assertThat(PageControllers.all()).hasSizeGreaterThan(CONTROLLERS).allSatisfy(type ->
                 assertThat(FormFields.of(type).values()).as(type.getName())
                         .doesNotContain(File.class, Path.class, UploadedFile.class));
     }

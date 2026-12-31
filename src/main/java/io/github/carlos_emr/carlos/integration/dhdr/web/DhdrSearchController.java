@@ -79,14 +79,14 @@ public class DhdrSearchController {
     private final SecurityInfoManager rights;
     private final DhdrRequestResolver requests;
     private final DhdrSearchValidator periods;
-    private final DhdrSearchResultViewModelAssembler results;
-    private final DhdrPrintoutComposer printouts;
     private final DhdrSearchDefaultPersister defaults;
-    // Needs the key of the ONE ID store, so it is created with the first request.
+    // Created on first use, because not every clinic has DHDR: each is asked for by the request that needs it.
+    private final ObjectProvider<DhdrSearchResultViewModelAssembler> results;
+    private final ObjectProvider<DhdrPrintoutComposer> printouts;
     private final ObjectProvider<DhdrSearchService> searches;
 
     public DhdrSearchController(SecurityInfoManager rights, DhdrRequestResolver requests, DhdrSearchValidator periods,
-            DhdrSearchResultViewModelAssembler results, DhdrPrintoutComposer printouts,
+            ObjectProvider<DhdrSearchResultViewModelAssembler> results, ObjectProvider<DhdrPrintoutComposer> printouts,
             DhdrSearchDefaultPersister defaults, ObjectProvider<DhdrSearchService> searches) {
         this.rights = rights;
         this.requests = requests;
@@ -120,7 +120,8 @@ public class DhdrSearchController {
             DhdrWebReplies.writeJson(response,
                     result.outcome() == DhdrSearchOutcome.INVALID_REQUEST
                             ? HttpServletResponse.SC_BAD_REQUEST : HttpServletResponse.SC_OK,
-                    results.assemble(result, asked.demographicNo(), asked.texts(), ZoneId.systemDefault(), today));
+                    results.getObject().assemble(
+                            result, asked.demographicNo(), asked.texts(), ZoneId.systemDefault(), today));
         } catch (SecurityException refused) {
             throw refused;
         } catch (RuntimeException unexpected) {
@@ -143,7 +144,7 @@ public class DhdrSearchController {
         if (StringUtils.isBlank(printToken)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        Optional<byte[]> pdf = printouts.compose(asked, printToken.trim(), searches.getObject().today());
+        Optional<byte[]> pdf = printouts.getObject().compose(asked, printToken.trim(), searches.getObject().today());
         if (pdf.isEmpty()) {
             DhdrWebReplies.writeJson(response, HttpServletResponse.SC_CONFLICT, Map.of(
                     "outcome", "PRINT_EXPIRED",

@@ -38,6 +38,7 @@ import java.io.IOException;
 import java.util.Locale;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -57,10 +58,11 @@ public class OlisQueryController {
 
     private final OlisRequestResolver requests;
     private final OlisFeatureAvailability availability;
-    private final OlisPatientSearchService searches;
+    // Created on first use, because not every clinic has OLIS.
+    private final ObjectProvider<OlisPatientSearchService> searches;
 
     public OlisQueryController(OlisRequestResolver requests, OlisFeatureAvailability availability,
-            OlisPatientSearchService searches) {
+            ObjectProvider<OlisPatientSearchService> searches) {
         this.requests = requests;
         this.availability = availability;
         this.searches = searches;
@@ -82,8 +84,8 @@ public class OlisQueryController {
                     LocaleUtils.getMessage(locale, "olis.search.transport.notOffered"));
         }
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, overHl7
-                ? searches.searchOverHl7(asked, form, request, locale)
-                : searches.searchOverFhir(asked, form, request, locale));
+                ? searches.getObject().searchOverHl7(asked, form, request, locale)
+                : searches.getObject().searchOverFhir(asked, form, request, locale));
     }
 
     @ExceptionHandler

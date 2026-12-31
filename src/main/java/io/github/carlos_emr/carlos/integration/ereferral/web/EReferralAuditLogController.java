@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -51,9 +52,10 @@ import org.springframework.web.server.ResponseStatusException;
 @OnlyInProvince(Province.ONTARIO)
 public class EReferralAuditLogController {
 
-    private final EReferralAuditLogLoader auditLog;
+    // Created on first use, because not every clinic has eReferral.
+    private final ObjectProvider<EReferralAuditLogLoader> auditLog;
 
-    public EReferralAuditLogController(EReferralAuditLogLoader auditLog) {
+    public EReferralAuditLogController(ObjectProvider<EReferralAuditLogLoader> auditLog) {
         this.auditLog = auditLog;
     }
 
@@ -80,7 +82,7 @@ public class EReferralAuditLogController {
             model.addAttribute("auditFilterInvalid", true);
             model.addAttribute("auditEntries", List.of());
         } else {
-            EReferralAuditLogLoader.Page page = auditLog.load(patient, after);
+            EReferralAuditLogLoader.Page page = auditLog.getObject().load(patient, after);
             model.addAttribute("auditEntries", page.entries());
             model.addAttribute("auditNextAfter", page.nextAfter());
             LogAction.addLog(user, LogConst.READ, LogConst.CON_EREFERRAL, "auditLog",

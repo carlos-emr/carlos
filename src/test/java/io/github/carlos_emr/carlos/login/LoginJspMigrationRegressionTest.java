@@ -259,7 +259,7 @@ class LoginJspMigrationRegressionTest {
             "errorpage, error/errorpage", "failure, error/failure"})
     @DisplayName("should show the migrated pages at their addresses")
     void shouldShowMigratedPage_atItsAddress(String address, String page) throws Exception {
-        IntegrationPages pages = IntegrationPages.of(new ViewPublicPageController(), mock(SecurityInfoManager.class));
+        IntegrationPages pages = IntegrationPages.around(new ViewPublicPageController(), mock(SecurityInfoManager.class));
 
         pages.get("/" + address);
 

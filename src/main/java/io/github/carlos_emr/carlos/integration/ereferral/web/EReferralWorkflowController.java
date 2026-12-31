@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import org.apache.commons.lang3.StringUtils;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ModelAttribute;
@@ -64,14 +65,16 @@ public class EReferralWorkflowController {
     private static final int LONGEST_MESSAGE = 8192;
 
     private final EReferralRequestResolver referrals;
-    private final EReferralClinicianMessageService messages;
-    private final EReferralRevocationService revocations;
-    private final EReferralWorkflowService workflow;
-    private final EReferralDirectMessagingService corrections;
+    // Created on first use, because not every clinic has eReferral: each is asked for by the request that needs it.
+    private final ObjectProvider<EReferralClinicianMessageService> messages;
+    private final ObjectProvider<EReferralRevocationService> revocations;
+    private final ObjectProvider<EReferralWorkflowService> workflow;
+    private final ObjectProvider<EReferralDirectMessagingService> corrections;
 
-    public EReferralWorkflowController(EReferralRequestResolver referrals, EReferralClinicianMessageService messages,
-            EReferralRevocationService revocations, EReferralWorkflowService workflow,
-            EReferralDirectMessagingService corrections) {
+    public EReferralWorkflowController(EReferralRequestResolver referrals,
+            ObjectProvider<EReferralClinicianMessageService> messages,
+            ObjectProvider<EReferralRevocationService> revocations, ObjectProvider<EReferralWorkflowService> workflow,
+            ObjectProvider<EReferralDirectMessagingService> corrections) {
         this.referrals = referrals;
         this.messages = messages;
         this.revocations = revocations;
@@ -89,7 +92,7 @@ public class EReferralWorkflowController {
         }
         EReferralRequest referral = open(user, serviceRequestId, EReferralAccessAudit.MESSAGE, HttpStatus.CONFLICT);
         if (!referral.allowsMessaging()
-                || !messages.send(referral, messageText, user.getLoggedInProviderNo())) {
+                || !messages.getObject().send(referral, messageText, user.getLoggedInProviderNo())) {
             EReferralAccessAudit.revoked(user, referral, EReferralAccessAudit.MESSAGE);
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
@@ -105,7 +108,7 @@ public class EReferralWorkflowController {
         if (referral.isRevoked()) {
             return pageOf(serviceRequestId);
         }
-        RevocationReceipt receipt = revocations.revokeAndErasePhi(
+        RevocationReceipt receipt = revocations.getObject().revokeAndErasePhi(
                 serviceRequestId, user.getLoggedInProviderNo(), null, UUID.randomUUID().toString(), true);
         if (!receipt.found()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -120,7 +123,7 @@ public class EReferralWorkflowController {
         EReferralRequest referral =
                 open(user, serviceRequestId, EReferralAccessAudit.CONVERSION, HttpStatus.NOT_FOUND);
         return done(!referral.isRevoked()
-                && workflow.convertToReferral(referral, user.getLoggedInProviderNo()), serviceRequestId);
+                && workflow.getObject().convertToReferral(referral, user.getLoggedInProviderNo()), serviceRequestId);
     }
 
     /**
@@ -134,7 +137,7 @@ public class EReferralWorkflowController {
             @RequestParam(required = false) String correctionVersion, LoggedInInfo user) {
         EReferralRequest referral =
                 open(user, serviceRequestId, EReferralAccessAudit.CORRECTION, HttpStatus.CONFLICT);
-        return done(!referral.isRevoked() && workflow.reconcileCorrection(
+        return done(!referral.isRevoked() && workflow.getObject().reconcileCorrection(
                 referral, user.getLoggedInProviderNo(), correctionVersion), serviceRequestId);
     }
 
@@ -145,7 +148,7 @@ public class EReferralWorkflowController {
         var decision = form.read().orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST));
         EReferralRequest referral =
                 open(user, form.serviceRequestId(), EReferralAccessAudit.CORRECTION, HttpStatus.CONFLICT);
-        return done(!referral.isRevoked() && corrections.decideOnCorrection(form.serviceRequestId(),
+        return done(!referral.isRevoked() && corrections.getObject().decideOnCorrection(form.serviceRequestId(),
                 decision.received(), decision.contentApplied(), decision.accept(), user.getLoggedInProviderNo()),
                 form.serviceRequestId());
     }

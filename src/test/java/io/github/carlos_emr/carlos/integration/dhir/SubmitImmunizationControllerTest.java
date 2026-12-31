@@ -105,7 +105,7 @@ class SubmitImmunizationControllerTest extends CarlosUnitTestBase {
     }
 
     private void submit(String uuid) throws Exception {
-        pages = IntegrationPages.of(new SubmitImmunizationController(security, transport, audit), security);
+        pages = IntegrationPages.around(new SubmitImmunizationController(security, transport, audit), security);
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/dhir/submit");
         request.setSession(session);
         if (uuid != null) {
@@ -276,7 +276,7 @@ class SubmitImmunizationControllerTest extends CarlosUnitTestBase {
 
     @Test
     void shouldRefuseAGet_beforeAnyWork() throws Exception {
-        pages = IntegrationPages.of(new SubmitImmunizationController(security, transport, audit), security);
+        pages = IntegrationPages.around(new SubmitImmunizationController(security, transport, audit), security);
 
         assertThat(pages.get("/dhir/submit", "uuid", REVIEW).getStatus()).isEqualTo(405);
         verifyNoInteractions(security, transport, audit);

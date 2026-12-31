@@ -72,7 +72,6 @@ import java.util.Locale;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -486,7 +485,7 @@ class DhdrWebActionsUnitTest {
             pages.post("/dhdr/print", "demographicNo", "123", "printToken", " tok ");
 
             assertThat(pages.response().getStatus()).isEqualTo(200);
-            assertThat(pages.response().getContentType()).isEqualTo("application/pdf");
+            assertThat(pages.response().getContentType()).isEqualTo("application/pdf;charset=UTF-8");
             assertThat(pages.response().getHeader("Content-Disposition")).isEqualTo("inline; filename=\"dhdr-history.pdf\"");
             assertThat(pages.response().getHeader("Cache-Control")).contains("no-store");
             assertThat(pages.response().getContentAsByteArray()).isEqualTo(pdf);
@@ -518,15 +517,16 @@ class DhdrWebActionsUnitTest {
 
         @Test
         @DisplayName("should send nothing, and log nothing, when the printout is not a PDF or cannot be built")
-        void shouldSendNothing_whenPrintoutFails() {
+        void shouldSendNothing_whenPrintoutFails() throws Exception {
             when(cache.find("tok", PROVIDER, DEMO)).thenReturn(Optional.of(outcome(DhdrSearchOutcome.RESULTS)));
             when(composer.compose(any(), any(), anyString(), any()))
                     .thenReturn("<html>".getBytes(StandardCharsets.US_ASCII))
                     .thenThrow(new IllegalStateException("FAKE"));
 
             for (int attempt = 0; attempt < 2; attempt++) {
-                assertThatThrownBy(() -> pages.post("/dhdr/print", "demographicNo", "123", "printToken", "tok"))
-                        .hasRootCauseInstanceOf(IllegalStateException.class);
+                pages.post("/dhdr/print", "demographicNo", "123", "printToken", "tok");
+                assertThat(pages.response().getStatus()).isEqualTo(500);
+                assertThat(pages.response().getContentAsByteArray()).isEmpty();
             }
             log.verifyNoInteractions();
         }

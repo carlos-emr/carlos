@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.ResourceBundle;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -68,14 +69,15 @@ public class DhdrAuditController {
 
     private final DhdrRequestResolver requests;
     private final DhdrAuditFilterValidator validator;
-    private final DhdrTransactionLogLoader messages;
     private final DhdrTransactionLogViewModelAssembler messagePages;
-    private final DhdrConsentReportLoader decisions;
     private final DhdrConsentReportViewModelAssembler decisionPages;
+    // Created on first use, because not every clinic has DHDR: each is asked for by the request that needs it.
+    private final ObjectProvider<DhdrTransactionLogLoader> messages;
+    private final ObjectProvider<DhdrConsentReportLoader> decisions;
 
     public DhdrAuditController(DhdrRequestResolver requests, DhdrAuditFilterValidator validator,
-            DhdrTransactionLogLoader messages, DhdrTransactionLogViewModelAssembler messagePages,
-            DhdrConsentReportLoader decisions, DhdrConsentReportViewModelAssembler decisionPages) {
+            ObjectProvider<DhdrTransactionLogLoader> messages, DhdrTransactionLogViewModelAssembler messagePages,
+            ObjectProvider<DhdrConsentReportLoader> decisions, DhdrConsentReportViewModelAssembler decisionPages) {
         this.requests = requests;
         this.validator = validator;
         this.messages = messages;
@@ -109,7 +111,7 @@ public class DhdrAuditController {
         }
         DhdrTransactionLogPages pages;
         try {
-            pages = messages.load(checked.command());
+            pages = messages.getObject().load(checked.command());
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException unreadable) {
@@ -156,7 +158,7 @@ public class DhdrAuditController {
         }
         DhdrConsentReport report;
         try {
-            report = decisions.load(checked.command());
+            report = decisions.getObject().load(checked.command());
         } catch (SecurityException denied) {
             throw denied;
         } catch (RuntimeException unreadable) {

@@ -28,20 +28,20 @@ import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.context.annotation.Lazy;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
 /** Answers what each address of the OLIS search asks first: may the user read this patient, and is OLIS in use here? */
 @Component
-@Lazy
 public class OlisRequestResolver {
 
     private final SecurityInfoManager rights;
-    private final OlisConfigDao settings;
+    // Created on first use, because not every clinic has OLIS.
+    private final ObjectProvider<OlisConfigDao> settings;
 
-    public OlisRequestResolver(SecurityInfoManager rights, OlisConfigDao settings) {
+    public OlisRequestResolver(SecurityInfoManager rights, ObjectProvider<OlisConfigDao> settings) {
         this.rights = rights;
         this.settings = settings;
     }
@@ -88,7 +88,7 @@ public class OlisRequestResolver {
     }
 
     private OlisConfig enabledConfig() {
-        return settings.findSingleton().filter(OlisConfig::isEnabled)
+        return settings.getObject().findSingleton().filter(OlisConfig::isEnabled)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 }

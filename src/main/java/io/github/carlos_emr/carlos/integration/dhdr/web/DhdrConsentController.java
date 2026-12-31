@@ -74,14 +74,14 @@ public class DhdrConsentController {
 
     private final DhdrRequestResolver requests;
     private final DhdrConsentDecisionValidator decisions;
-    private final DhdrConsentStepViewModelAssembler answers;
-    // These need the settings of ONE ID, the last two also its key, so each is created with the first request.
+    // Created on first use, because not every clinic has DHDR: each is asked for by the request that needs it.
+    private final ObjectProvider<DhdrConsentStepViewModelAssembler> answers;
     private final ObjectProvider<DhdrConsentStepValidator> values;
     private final ObjectProvider<DhdrConsentOverrideService> steps;
     private final ObjectProvider<DhdrSearchService> searches;
 
     public DhdrConsentController(DhdrRequestResolver requests, DhdrConsentDecisionValidator decisions,
-            ObjectProvider<DhdrConsentStepValidator> values, DhdrConsentStepViewModelAssembler answers,
+            ObjectProvider<DhdrConsentStepValidator> values, ObjectProvider<DhdrConsentStepViewModelAssembler> answers,
             ObjectProvider<DhdrConsentOverrideService> steps, ObjectProvider<DhdrSearchService> searches) {
         this.requests = requests;
         this.decisions = decisions;
@@ -199,7 +199,7 @@ public class DhdrConsentController {
         }
         try {
             DhdrConsentStep reached = step.apply(posted.get());
-            DhdrWebReplies.writeJson(response, reached.status().httpStatus(), answers.assemble(reached,
+            DhdrWebReplies.writeJson(response, reached.status().httpStatus(), answers.getObject().assemble(reached,
                     asked.demographicNo(), asked.texts(), ZoneId.systemDefault(), searches.getObject().today(),
                     Instant.now()));
         } catch (SecurityException refused) {

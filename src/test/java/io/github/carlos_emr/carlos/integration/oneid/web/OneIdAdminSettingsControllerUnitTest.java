@@ -367,6 +367,7 @@ class OneIdAdminSettingsControllerUnitTest {
         stored.setProvisionalFields(java.util.Set.of());
         when(storedConfig.getDraftProfileJson()).thenReturn(
                 OneIdProfileRuntimeLoader.serializeProfileJson(stored));
+        pages.grantOnly(CONFIG, "r");
 
         pages.get(ADDRESS);
 

@@ -34,7 +34,7 @@ class ValidateSwipeCardControllerUnitTest extends CarlosUnitTestBase {
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final LoggedInInfo user = new LoggedInInfo();
     private final HCValidator validator = mock(HCValidator.class);
-    private final IntegrationPages pages = IntegrationPages.of(new ValidateSwipeCardController(), security).as(user);
+    private final IntegrationPages pages = IntegrationPages.around(new ValidateSwipeCardController(), security).as(user);
     private MockedStatic<HCValidationFactory> factory;
 
     @BeforeEach

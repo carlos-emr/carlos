@@ -70,14 +70,15 @@ public class DhdrSettingsController {
     private final SecurityInfoManager rights;
     private final DhdrRequestResolver requests;
     private final DhdrSettingsValidator validator;
-    private final DhdrSettingsPersister persister;
     private final DhdrSettingsViewModelAssembler assembler;
-    // Both need the key of the ONE ID store, so each is created with the first request that uses it.
+    // Created on first use, because not every clinic has DHDR: each is asked for by the request that needs it.
+    private final ObjectProvider<DhdrSettingsPersister> persister;
     private final ObjectProvider<DhdrGatewayTimeoutResolver> timeouts;
     private final ObjectProvider<DhdrSearchService> searches;
 
     public DhdrSettingsController(SecurityInfoManager rights, DhdrRequestResolver requests,
-            DhdrSettingsValidator validator, DhdrSettingsPersister persister, DhdrSettingsViewModelAssembler assembler,
+            DhdrSettingsValidator validator, ObjectProvider<DhdrSettingsPersister> persister,
+            DhdrSettingsViewModelAssembler assembler,
             ObjectProvider<DhdrGatewayTimeoutResolver> timeouts, ObjectProvider<DhdrSearchService> searches) {
         this.rights = rights;
         this.requests = requests;
@@ -119,7 +120,7 @@ public class DhdrSettingsController {
         }
         DhdrSettingsSaveOutcome saved;
         try {
-            saved = persister.save(user, checked.command());
+            saved = persister.getObject().save(user, checked.command());
         } catch (OptimisticLockingFailureException | OptimisticLockException _) {
             saved = DhdrSettingsSaveOutcome.CONFLICT;
         } catch (SecurityException refused) {

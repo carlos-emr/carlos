@@ -32,7 +32,7 @@ import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
-import org.springframework.context.annotation.Lazy;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -46,7 +46,6 @@ import org.springframework.web.server.ResponseStatusException;
  * @since 2026-12-31
  */
 @Component
-@Lazy
 public class EReferralRequestResolver {
 
     private static final String NO_RIGHT = "missing required sec object (_con/_ereferral)";
@@ -55,10 +54,11 @@ public class EReferralRequestResolver {
 
     private final SecurityInfoManager rights;
     private final CaseManagementManager programs;
-    private final EReferralRequestDao referrals;
+    // Created on first use, because not every clinic has eReferral.
+    private final ObjectProvider<EReferralRequestDao> referrals;
 
     public EReferralRequestResolver(SecurityInfoManager rights, CaseManagementManager programs,
-            EReferralRequestDao referrals) {
+            ObjectProvider<EReferralRequestDao> referrals) {
         this.rights = rights;
         this.programs = programs;
         this.referrals = referrals;
@@ -84,7 +84,7 @@ public class EReferralRequestResolver {
         if (id == null || !ID.matcher(id).matches()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return referrals.findByFhirServiceRequestId(id);
+        return referrals.getObject().findByFhirServiceRequestId(id);
     }
 
     /** Checks that the user may open the chart of the patient and read the referrals of that patient. */
