@@ -30,7 +30,6 @@
 
 package io.github.carlos_emr.carlos.report.pageUtil;
 
-import java.io.IOException;
 import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.util.Collection;
@@ -39,7 +38,6 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.Properties;
 
-import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.carlos.app.mvc.access.SignedInUser;
@@ -93,15 +91,13 @@ public class RptByExampleController extends PageSupport {
     @GetOrPostMapping("/oscarReport/RptByExample")
     @RequiresPrivilege({"_admin", "_admin.reporting"})
     @Outcome(view = "/WEB-INF/jsp/oscarReport/RptByExample.jsp")
-    public String execute(HttpServletRequest request, @ModelAttribute RptByExampleForm form)
-            throws ServletException, IOException {
+    public String execute(HttpServletRequest request, @ModelAttribute RptByExampleForm form) {
         fillPage(request, form, SignedInUser.require(request));
         return SUCCESS;
     }
 
     /** Fills the page: always the saved queries, and for a sent query its rows or the reason why there are none. */
-    private void fillPage(HttpServletRequest request, RptByExampleForm form, LoggedInInfo loggedInInfo)
-            throws ServletException, IOException {
+    private void fillPage(HttpServletRequest request, RptByExampleForm form, LoggedInInfo loggedInInfo) {
         String providerNo = loggedInInfo.getLoggedInProviderNo();
 
         RptByExampleQueryBeanHandler hd = new RptByExampleQueryBeanHandler();
