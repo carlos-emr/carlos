@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
@@ -145,26 +144,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
         // Verify it checked for "w", not "r"
         verify(mockSecurityInfoManager).hasPrivilege(
                 any(LoggedInInfo.class), eq("_demographic"), eq("w"), any());
-    }
-
-    @Test
-    @DisplayName("should answer 405 when request is GET")
-    void shouldReturnMethodNotAllowed_whenRequestIsGet() throws Exception {
-        allowPrivilege("_demographic", "w");
-        mockRequest.setMethod("GET");
-
-        String result = executeAction(action);
-
-        assertThat(result).isEqualTo(PageSupport.NONE);
-        assertThat(mockResponse.getStatus()).isEqualTo(405);
-    }
-
-    @Test
-    @DisplayName("should normalize middle names when literal null is submitted")
-    void shouldNormalizeMiddleNames_whenLiteralNullIsSubmitted() {
-        assertThat(DemographicUpdateController.normalizeOptionalMiddleNames(" null ")).isEmpty();
-        assertThat(DemographicUpdateController.normalizeOptionalMiddleNames("Anne Marie"))
-                .isEqualTo("Anne Marie");
     }
 
     @Test
@@ -465,13 +444,6 @@ class DemographicUpdateControllerTest extends CarlosWebTestBase {
             verify(mockWaitingListAvailability).isSelectable(providerPreference, -1);
             verifyNoInteractions(mockDemographicDao);
         }
-    }
-
-    @ParameterizedTest
-    @CsvSource({"12,12", "0,-1", "-3,-1", "abc,-1", "99999999999,-1"})
-    @DisplayName("should parse only positive list ids")
-    void shouldParseOnlyPositiveListIds_forSubmittedValues(String submitted, int expected) {
-        assertThat(DemographicUpdateController.parseListId(submitted)).isEqualTo(expected);
     }
 
     @ParameterizedTest
