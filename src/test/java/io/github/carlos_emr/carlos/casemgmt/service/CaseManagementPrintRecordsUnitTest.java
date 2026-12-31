@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
 import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -69,6 +70,7 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
     private final ByteArrayOutputStream output = new ByteArrayOutputStream();
     private DocumentDao documents;
     private CtlDocumentDao owners;
+    private PatientLabRoutingDao routes;
     private final List<CtlDocument> filedDocuments = new ArrayList<>();
     private HRMDocumentToDemographicDao links;
     private HRMDocumentDao reports;
@@ -81,7 +83,7 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
         links = createAndRegisterMock(HRMDocumentToDemographicDao.class);
         reports = createAndRegisterMock(HRMDocumentDao.class);
         security = createAndRegisterMock(SecurityInfoManager.class);
-        createAndRegisterMock(PatientLabRoutingDao.class);
+        routes = createAndRegisterMock(PatientLabRoutingDao.class);
         createAndRegisterMock(QueueDocumentLinkDao.class);
         createAndRegisterMock(PreventionManager.class);
         createAndRegisterMock(AllergyDao.class);
@@ -191,6 +193,38 @@ class CaseManagementPrintRecordsUnitTest extends CarlosUnitTestBase {
             assertThat(result.getNumberOfPages()).isEqualTo(3);
             assertThat(new PDFTextStripper().getText(result)).containsSubsequence("FAKENOTE", "FAKEDATED", "FAKEUNDATED");
         }
+    }
+
+    @Test
+    void shouldIncludeOnlyLivePdfs_whenTheChartOwnsDocumentsByRoutingAlone() throws Exception {
+        Document routed = document(1, 101, DAY);
+        routed.setDocfilename("scan");
+        routed.setContenttype("application/pdf");
+        Document image = document(2, 101, DAY);
+        image.setDocfilename("image.png");
+        Document deleted = document(3, 101, DAY);
+        deleted.setStatus(Document.STATUS_DELETED);
+        Document shared = document(4, 101, DAY);
+        filedDocuments.clear();
+        when(documents.findActiveByDemographicId(101)).thenReturn(List.of(routed, image, deleted, shared));
+        when(routes.findDocRoutesByDocumentNos(anyCollection())).thenReturn(List.of(
+                new PatientLabRouting(1, "DOC", 101), new PatientLabRouting(2, "DOC", 101),
+                new PatientLabRouting(3, "DOC", 101), new PatientLabRouting(4, "DOC", 101),
+                new PatientLabRouting(4, "DOC", 202)));
+        Files.write(directory.resolve("scan"), pdf("FAKEROUTED"));
+        print(new ChartPrintRecords(true, false), false);
+        try (var result = Loader.loadPDF(output.toByteArray())) {
+            assertThat(result.getNumberOfPages()).isEqualTo(2);
+            assertThat(new PDFTextStripper().getText(result)).containsOnlyOnce("FAKEROUTED");
+        }
+    }
+
+    @Test
+    void shouldStopBeforeReadingLinks_whenHospitalReportAccessIsRevokedDuringAPrint() {
+        when(security.hasPrivilege(login, "_hrm", "r", "101")).thenReturn(false);
+        assertThatThrownBy(() -> print(new ChartPrintRecords(false, true), false)).isInstanceOf(IOException.class);
+        verifyNoInteractions(links, reports);
+        assertThat(output.size()).isZero();
     }
 
     @Test

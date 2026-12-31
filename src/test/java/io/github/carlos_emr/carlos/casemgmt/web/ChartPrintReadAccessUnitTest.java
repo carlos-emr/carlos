@@ -480,6 +480,22 @@ class ChartPrintReadAccessUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldRejectAContradictoryScope_whenASelectedNotePrintSuppliesTheAllNotesToken() throws Exception {
+        request.setParameter("notes2print", "ALL_NOTES");
+        request.setParameter("pType", "selected");
+        request.setParameter("printDocuments", "true");
+        entry.print();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(projections);
+    }
+
+    @Test
+    void shouldLeaveRecordPrivilegesOutOfTheLegacyPrintCheck_whenNoRecordOptionsAreAvailable() {
+        assertThat(CaseManagementPrint.unreadablePrintedSection(
+                object -> !Set.of("_edoc", "_hrm").contains(object), true, true, true, true)).isNull();
+    }
+
+    @Test
     void shouldRejectRecordOptions_whenPrintingExplicitNotes() throws Exception {
         request.setParameter("printDocuments", "true");
         entry.print();
