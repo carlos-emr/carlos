@@ -1,0 +1,152 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.documentManager.actions;
+
+import java.io.IOException;
+import java.util.Locale;
+import java.util.Set;
+
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.documentManager.IncomingDocumentCapacityResponse;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * The lists of the documents of a patient or a provider, and the pages that show one stored document. The pages read the
+ * documents themselves, so everything that decides who sees them is checked here first.
+ *
+ * @since 2026-04-13
+ */
+@Controller
+public class DocumentBrowserController {
+
+    private static final String DEMOGRAPHIC = "demographic";
+    private static final Set<String> OWNERS = Set.of(DEMOGRAPHIC, "provider", "providers");
+
+    private final SecurityInfoManager rights;
+
+    public DocumentBrowserController(SecurityInfoManager rights) {
+        this.rights = rights;
+    }
+
+    /**
+     * The documents of a patient by category.
+     *
+     * @param category {@code private} or {@code public}. The page shows a sentence of its own for a word that it does not
+     *                 know, but it cannot do without one
+     */
+    @GetOrPostMapping("/documentManager/ViewDocumentBrowser")
+    @RequiresPrivilege("_edoc")
+    public String browse(@RequestParam(name = "categorykey", required = false) String category,
+            HttpServletResponse response) throws IOException {
+        if (category == null || category.isBlank()) {
+            return refuse(response, "missing categorykey");
+        }
+        return "documentManager/documentBrowser";
+    }
+
+    /**
+     * The documents of a patient or of a provider, with the panel to add one.
+     *
+     * @param function      whose documents: {@code demographic}, {@code provider} or {@code providers}, in upper or lower
+     *                      case; without it the page is empty
+     * @param functionId    the patient, or the number of the provider
+     * @param appointmentNo the appointment that a new document belongs to
+     */
+    // FindSecBugs IMPROPER_UNICODE: the word is compared with a closed ASCII list, and any other is refused
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "Locale.ROOT; compared with a closed ASCII list, and any other word is refused")
+    @GetOrPostMapping("/documentManager/ViewDocumentReport")
+    @RequiresPrivilege("_edoc")
+    public String list(@RequestParam(required = false) String function,
+            @RequestParam(name = "functionid", required = false) String functionId,
+            @RequestParam(required = false) String appointmentNo,
+            LoggedInInfo user, Model model, HttpServletResponse response) throws IOException {
+        String owner = function == null ? null : function.toLowerCase(Locale.ROOT);
+        if (owner != null && !OWNERS.contains(owner)) {
+            return refuse(response, "invalid function");
+        }
+        boolean patient = DEMOGRAPHIC.equals(owner);
+        Integer demographicNo = patient ? number(functionId) : null;
+        if (patient && (demographicNo == null || demographicNo == 0)) {
+            return refuse(response, "invalid functionid");
+        }
+        if (appointmentNo != null && !appointmentNo.isEmpty() && number(appointmentNo) == null) {
+            return refuse(response, "invalid appointmentNo");
+        }
+        if (patient && !rights.isAllowedAccessToPatientRecord(user, demographicNo)) {
+            response.sendError(HttpServletResponse.SC_FORBIDDEN, "unauthorized access to patient record");
+            return null;
+        }
+        if (owner != null) {
+            // The page compares the word with regard to upper and lower case.
+            model.addAttribute("normalizedFunction", owner);
+        }
+        return "documentManager/documentReport";
+    }
+
+    /** A stored document in the inbox or in a window of its own, to read, file and sign it. */
+    @GetOrPostMapping("/documentManager/ViewShowDocument")
+    @RequiresPrivilege("_edoc")
+    public String show(@RequestParam(name = "segmentID", required = false) String documentNo, LoggedInInfo user,
+            HttpServletResponse response) throws IOException {
+        return stored("documentManager/showDocument", documentNo, user, response);
+    }
+
+    /** A stored document with all its pages below each other. */
+    @GetOrPostMapping("/documentManager/ViewMultiPageDocDisplay")
+    @RequiresPrivilege("_edoc")
+    public String showAllPages(@RequestParam(name = "segmentID", required = false) String documentNo,
+            LoggedInInfo user, HttpServletResponse response) throws IOException {
+        return stored("documentManager/MultiPageDocDisplay", documentNo, user, response);
+    }
+
+    private String stored(String page, String documentNo, LoggedInInfo user, HttpServletResponse response)
+            throws IOException {
+        response.setHeader("Cache-Control", "no-store");
+        if (!IncomingDocumentCapacityResponse.positiveId(documentNo)) {
+            return refuse(response, "invalid segmentID");
+        }
+        IncomingDocumentCapacityResponse.requireStoredDocumentReadAccess(rights, user, Integer.parseInt(documentNo));
+        return page;
+    }
+
+    private static String refuse(HttpServletResponse response, String reason) throws IOException {
+        response.sendError(HttpServletResponse.SC_BAD_REQUEST, reason);
+        return null;
+    }
+
+    /** @return the number, or null for everything that is not written with the digits 0 to 9 or is too large */
+    private static Integer number(String value) {
+        if (value == null || !value.matches("[0-9]{1,10}")) {
+            return null;
+        }
+        long parsed = Long.parseLong(value);
+        return parsed > Integer.MAX_VALUE ? null : (int) parsed;
+    }
+}

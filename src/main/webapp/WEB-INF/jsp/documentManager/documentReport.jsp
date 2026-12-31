@@ -104,10 +104,9 @@
 // "Module" and "function" is the same thing (old documentManager module)
     String module = "";
     String moduleid = "";
-    // The ViewDocumentReport gate (ViewDocumentReportReadController) validates "function" and
-    // forwards the canonical lowercased token as "normalizedFunction". Prefer it so a mixed-case
-    // request param does not skip the case-sensitive "demographic" branch below. Only the gate
-    // sets this attribute; non-gate entry points fall through to the existing param/attribute read.
+    // DocumentBrowserController checks "function" and hands it on in lower case as "normalizedFunction".
+    // Prefer it so that a request in mixed case does not skip the "demographic" branch below. The page is
+    // also the answer to a refused new document; then the word comes from the parameter or the attribute.
     if (request.getAttribute("normalizedFunction") != null) {
         module = (String) request.getAttribute("normalizedFunction");
         moduleid = request.getParameter("functionid");
