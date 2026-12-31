@@ -360,6 +360,10 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         return appt;
     }
 
+    private static Date time(String clock) {
+        return java.sql.Time.valueOf(clock + ":00");
+    }
+
     private Appointment createAndPersistWithTimes(Date date, String providerNo, int demoNo,
                                                    String status, Date startTime, Date endTime) {
         Appointment appt = createTestAppointment(date, providerNo, demoNo, status);
@@ -585,10 +589,6 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
         private List<Integer> overlapping(Date date, String start, String end) {
             return oscarAppointmentDao.search_appt(date, PROVIDER_NO, time(start), time(end), time(start), time(end),
                     time(start), time(end), PROGRAM_ID).stream().map(Appointment::getId).toList();
-        }
-
-        private Date time(String clock) {
-            return java.sql.Time.valueOf(clock + ":00");
         }
 
         @Test
@@ -909,62 +909,49 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     // ========================================================================
-    // search_otherappt (time overlap across all providers)
+    // findOverlapping (group appointment page)
     // ========================================================================
 
-    /**
-     * Tests for {@link OscarAppointmentDao#search_otherappt(Date, Date, Date, Date, Date)}.
-     * Finds appointments that overlap a given time range on a specific date.
-     */
     @Nested
-    @DisplayName("search_otherappt")
+    @DisplayName("findOverlapping")
     @Tag("read")
-    class SearchOtherAppt {
+    class FindOverlapping {
 
         @Test
-        @DisplayName("should find appointments containing the time range")
-        void shouldFindAppointments_whenContainingTimeRange() {
-            // Given - appointment from 09:00 to 11:00 (contains 09:00-10:00)
-            createAndPersistWithTimes(today, PROVIDER_NO, 100, "A", time0900, time1100);
+        @DisplayName("should list every booking sharing a minute with the group slot, by provider and start")
+        void shouldListAllOverlaps_whenBookingsPartlyOrFullyCoverTheSlot() {
+            Appointment later = createAndPersistWithTimes(today, PROVIDER_NO_2, 101, "A", time("09:05"), time("09:19"));
+            Appointment inside = createAndPersistWithTimes(today, PROVIDER_NO_2, 102, "A", time("09:02"), time("09:09"));
+            Appointment earlier = createAndPersistWithTimes(today, PROVIDER_NO_2, 103, "A", time("08:50"), time("09:05"));
+            Appointment exact = createAndPersistWithTimes(today, PROVIDER_NO, 104, "A", time0900, time("09:14"));
+            Appointment around = createAndPersistWithTimes(today, PROVIDER_NO, 105, "A", time("08:30"), time("09:59"));
+            createAndPersistWithTimes(today, PROVIDER_NO, 106, "A", time("08:45"), time("08:59"));
+            createAndPersistWithTimes(today, PROVIDER_NO, 107, "A", time("09:15"), time("09:29"));
+            createAndPersistWithTimes(tomorrow, PROVIDER_NO, 108, "A", time0900, time("09:14"));
 
-            // When - startTime1=09:00, endTime1=10:00 (first condition: start<=09:00 AND end>=10:00)
-            // startTime2=09:00, startTime3=10:00 (second condition: start>09:00 AND start<10:00)
-            List<Appointment> result = oscarAppointmentDao.search_otherappt(
-                    today, time0900, time1000, time0900, time1000);
-
-            // Then
-            assertThat(result).hasSizeGreaterThanOrEqualTo(1);
-            assertThat(result.get(0).getAppointmentDate()).isEqualTo(today);
+            assertThat(oscarAppointmentDao.findOverlapping(today, time0900, time("09:14")))
+                    .extracting(Appointment::getId)
+                    .containsExactly(around.getId(), exact.getId(), earlier.getId(), inside.getId(), later.getId());
         }
 
         @Test
-        @DisplayName("should return empty list when no overlapping appointments")
-        void shouldReturnEmptyList_whenNoOverlaps() {
-            // Given - appointment from 09:00-10:00
-            createAndPersistWithTimes(today, PROVIDER_NO, 100, "A", time0900, time1000);
+        @DisplayName("should include both boundary minutes and keep cancelled bookings visible")
+        void shouldIncludeCancelledBookings_whenOnlyOneMinuteOverlaps() {
+            Appointment first = createAndPersistWithTimes(today, PROVIDER_NO, 100, "C", time("08:45"), time0900);
+            Appointment last = createAndPersistWithTimes(today, PROVIDER_NO, 101, "A", time("09:14"), time("09:29"));
 
-            // When - search for 13:00-14:00 range
-            List<Appointment> result = oscarAppointmentDao.search_otherappt(
-                    today, time1300, time1400, time1300, time1400);
-
-            // Then
-            assertThat(result).isEmpty();
+            assertThat(oscarAppointmentDao.findOverlapping(today, time0900, time("09:14")))
+                    .extracting(Appointment::getId).containsExactly(first.getId(), last.getId());
         }
 
         @Test
-        @DisplayName("should order results by providerNo then startTime")
-        void shouldOrderResults_byProviderNoThenStartTime() {
-            // Given
-            createAndPersistWithTimes(today, PROVIDER_NO_2, 101, "A", time0900, time1100);
-            createAndPersistWithTimes(today, PROVIDER_NO, 100, "A", time0900, time1100);
+        @DisplayName("should show an overnight booking for the remaining minutes of its start day")
+        void shouldShowOvernightBooking_whenSlotFallsAfterItsStart() {
+            Appointment overnight = createAndPersistWithTimes(today, PROVIDER_NO, 100, "A", time("16:30"), time("01:00"));
 
-            // When
-            List<Appointment> result = oscarAppointmentDao.search_otherappt(
-                    today, time0900, time1000, time0900, time1000);
-
-            // Then
-            assertThat(result).hasSizeGreaterThanOrEqualTo(2);
-            assertThat(result.get(0).getProviderNo()).isLessThanOrEqualTo(result.get(1).getProviderNo());
+            assertThat(oscarAppointmentDao.findOverlapping(today, time("18:30"), time("18:44")))
+                    .extracting(Appointment::getId).containsExactly(overnight.getId());
+            assertThat(oscarAppointmentDao.findOverlapping(today, time0900, time1000)).isEmpty();
         }
     }
 
