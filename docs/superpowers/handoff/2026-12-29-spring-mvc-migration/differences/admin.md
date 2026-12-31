@@ -70,7 +70,7 @@ page with 500 (Dnew-admin-33). A write that fails leads to the error page with a
 - admin-23 Roles of the providers (`/admin/ProviderRole`) [Dnew-admin-27, 28]. After a change the list comes back with its filter and at its place, as before. The primary role does not go to a role that was just deleted. "Add" pressed twice stores the role once; before two rows, of
   which one stayed with its rights when the role was deleted. A row that no longer exists: "is NOT updated" or "is NOT deleted", before 400. A row of another provider: 403, before 400. Test: `ProviderRoleControllerUnitTest`, `ProviderRoleUpdateServiceUnitTest`,
   `ProviderRolePrimaryRoleJspIntegrationTest`.
-- admin-24 Names and rights of the roles. A new or changed name and its audit row are stored together. Each stored right is reported on a line of its own, in the language of the user. Test: `RoleControllerUnitTest`, `ProviderPrivilegeServiceUnitTest`, `RoleJspIntegrationTest`.
+- admin-24 Names and rights of the roles. A new or changed name and its audit row are stored together. Each stored right is reported on a line of its own, in the language of the user. The English text for a name that cannot be saved has no tag any more, so "NOT" is no longer red. Test: `RoleControllerUnitTest`, `ProviderPrivilegeServiceUnitTest`, `RoleJspIntegrationTest`.
 - admin-25 Manage Flowsheets [Dnew-admin-30]. When a flowsheet could not be switched on or off the list says so; before it came back as after a success. A refused upload shows the list with the reason, in the language of the user. Only the field `flowsheet_file` is
   read. Test: `ManageFlowsheetsControllerUnitTest`, `ManagedFlowsheetLoaderUnitTest`, `ManageFlowsheetsJspIntegrationTest`.
 - admin-26 Settings of the clinic: laboratory display, chart display, billing, help link. A form for the chart without its layout, or an unknown calculator: 400, nothing is stored. After "Save" of the help details the box for the web site shows the value of
@@ -85,6 +85,19 @@ page with 500 (Dnew-admin-33). A write that fails leads to the error page with a
 - admin-32 Database/Document Download [Dnew-admin-31, 32]. The page says why there are no files: no property `backup_path`, no such directory, or an empty one; before, the error page. A backup whose name has a blank or an accent can be downloaded; before 404. Only regular files
   are listed. `/servlet/BackupDownload` keeps its address: the right is asked before the name is looked at, a `backup_path` that is a file is a 404 (before 403), and without `backup_path` every name is a 503. Test: `BackupDownloadControllerUnitTest`,
   `BackupDownloadJspIntegrationTest`.
+- admin-33 Roles of the providers and names of the roles [Dnew-admin-28, 42]. "Add" for a role that the provider holds, and "Update" into one of them, change nothing, and the page says so; before, "Add" was answered with "is added", and "Update" stored the role twice, so that it stayed
+  when one row was deleted. The line with the result comes from the session. It is shown once, and an address with `done`, `role`, `provider` or `role_name` shows none. Test: `ProviderRoleControllerUnitTest`, `ProviderRoleUpdateServiceUnitTest`, `ProviderRolePrimaryRoleJspIntegrationTest`,
+  `RoleControllerUnitTest`, `RoleJspIntegrationTest`.
+- admin-34 An entry of a lookup list and a key pair of a lab program are stored once when the form is sent twice [Dnew-admin-43, 44]. The second request gets the answer of the first one, for a key pair the same file; other values with a used token: 409. After a download the button is off, and
+  "Create another key pair" opens an empty form. Test: `LookupListControllerUnitTest`, `LabKeyControllerUnitTest`, `LabKeyPairServiceUnitTest`, `LabKeyPairServiceIntegrationTest`.
+- admin-35 Codes of issues and names of REST clients [Dnew-admin-45]. Two administrators who save at the same moment wait for each other. Before, both could pass the check and store the same code or name. The lock is that of the roles (`lockRoleAdministration`) and comes before anything is read.
+  Test: `IssueAdminControllerUnitTest`, `OAuthClientRegistrationServiceUnitTest`.
+- admin-36 New rows in the audit log [Dnew-admin-46]: a new REST client (`OAuthClient.add`), a new key pair (`LabKeyPair.add`, never with a key), who may not open a schedule, before and after (`schedule access`), Fix Roles in Notes with the number of notes (`roles of chart notes`). The row and the
+  change are stored together or not at all. The row of a downloaded backup names the file. Test: the service tests of admin-34 and admin-35, `GroupAccessRestrictionServiceIntegrationTest`, `FixRolesOnNotesControllerUnitTest`, `BackupDownloadControllerUnitTest`.
+- admin-37 Pages that only read [Dnew-admin-47]. GET only, a POST is a 405: `/admin/ViewAdmin`, `ViewJobs`, `ViewJobTypes`, `ViewUsageReport`, `ViewEformReportTool`, `ViewAddQueue`, `ViewKeygenKeyManager`, `ViewProviderAddARecordHtm`, `ViewProviderSearchRecordsHtm`, `ViewProviderUpdateProvider`
+  and `/PrinterList`. No page sent a POST there. The table `src/test/resources/mvc/page-routes.tsv` holds the methods.
+- admin-38 Record of a provider and key manager [Dnew-admin-47]. A number of a site or a specialist that cannot be read is a 400, a lab program that does not exist a 404. In a clinic with several sites an update without `sites` is a 400; it would take all sites away. A post without `billcenter`
+  leaves the billing centre as it is. A site without a range of numbers refuses the new record with a message; before, the error page. Test: `ProviderRecordUpdateUnitTest`, `ProviderRecordAddUnitTest`, `LabKeyControllerUnitTest`.
 
 ## Found, not changed
 

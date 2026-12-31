@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -83,7 +84,7 @@ class FixRolesOnNotesJspIntegrationTest {
 
     @Test
     void shouldGiveTheChosenRole_whenTheFormIsSent() throws Exception {
-        when(REPAIR.giveRoleToNotesWithoutOne(1201)).thenReturn(true);
+        when(REPAIR.giveRoleToNotesWithoutOne(any(), eq(1201))).thenReturn(true);
         Document page = answer(server.open("/admin/FixRolesOnNotes")).assertOk().document();
         assertThat(page.select("select[name=role_to] option").eachAttr("value")).containsExactly("1200", "1201");
         assertThat(page.select("select[name=role_to] option").eachText()).containsExactly("doctor", "FAKE <b>role</b>");
@@ -94,8 +95,8 @@ class FixRolesOnNotesJspIntegrationTest {
 
         assertThat(answer.status()).isEqualTo(302);
         assertThat(answer.header("Location")).hasValueSatisfying(place -> assertThat(place).endsWith("/admin/FixRolesOnNotes?fixed=true"));
-        verify(REPAIR).giveRoleToNotesWithoutOne(1201);
-        verify(REPAIR, never()).giveRoleToNotesWithoutOne(1200);
+        verify(REPAIR).giveRoleToNotesWithoutOne(any(), eq(1201));
+        verify(REPAIR, never()).giveRoleToNotesWithoutOne(any(), eq(1200));
     }
 
     @Test

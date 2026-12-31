@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -74,27 +75,33 @@ class LabKeyJspIntegrationTest {
         }
     }
 
-    private static Document answer(JspRenderServer.Request request) throws Exception {
+    private static JspRenderServer.RenderedPage render(JspRenderServer.Request request) throws Exception {
         return request.render(setup -> {
             PageServletFixture.signIn(setup.getSession());
             setup.getSession().setAttribute("userrole", "admin");
-        }).assertOk().document();
+        });
+    }
+
+    private static Document answer(JspRenderServer.Request request) throws Exception {
+        return render(request).assertOk().document();
     }
 
     /** Fills in the form of the page as it stands and presses its button. */
     private static Document create(String name, String type) throws Exception {
-        Document page = answer(server.open("/admin/ViewKeygenCreateKey"));
+        JspRenderServer.RenderedPage opened = render(server.open("/admin/ViewKeygenCreateKey"));
+        Document page = opened.assertOk().document();
         assertThat(page.expectFirst("#fail").attr("style")).isEqualTo("display:none;");
         assertThat(page.expectFirst("#fail").text()).isEmpty();
         page.expectFirst("#name").val(name);
         page.select("#selection option").removeAttr("selected");
         page.expectFirst("#selection option[value=" + type + "]").attr("selected", "selected");
-        return answer(server.press(page.expectFirst("form [type=submit]")));
+        String session = opened.header("Set-Cookie").orElseThrow().split(";")[0];
+        return answer(server.press(page.expectFirst("form [type=submit]")).header("Cookie", session));
     }
 
     @Test
     void shouldShowInRedWhyThereIsNoKeyFile_afterTheFormWasSent() throws Exception {
-        when(KEYS.createClientKeys("fake-lab", "GDML")).thenReturn(new ClientKeys(ClientKeyStatus.NAME_TAKEN, null, null));
+        when(KEYS.createClientKeys(any(), eq("fake-lab"), eq("GDML"))).thenReturn(new ClientKeys(ClientKeyStatus.NAME_TAKEN, null, null));
 
         Document answer = create("fake-lab", "GDML");
 
@@ -102,11 +109,12 @@ class LabKeyJspIntegrationTest {
         assertThat(answer.expectFirst("#fail span[style='color: red;']").text())
                 .isEqualTo("Failed: Key pair has already been created for the service 'fake-lab'");
         assertThat(answer.select("form [type=submit]")).hasSize(1);
+        assertThat(answer.expectFirst("form [name=carlosFormSubmission]").val()).as("a token of its own").hasSize(36);
     }
 
     @Test
     void shouldConfirmTheKeyPairOfCarlos_withoutRed() throws Exception {
-        when(KEYS.createCarlosKeys()).thenReturn(true);
+        when(KEYS.createCarlosKeys(any())).thenReturn(true);
 
         Document answer = create("oscar", "ALPHA");
 

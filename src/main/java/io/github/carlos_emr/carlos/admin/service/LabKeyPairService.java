@@ -64,6 +64,7 @@ import java.security.ProviderException;
 import java.security.Signature;
 import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Optional;
 
 import org.apache.commons.codec.binary.Base64;
 import org.apache.logging.log4j.Logger;
@@ -74,6 +75,9 @@ import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.model.OscarKey;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -150,10 +154,11 @@ public class LabKeyPairService {
     /**
      * Creates the key pair of CARLOS itself.
      *
+     * @param user who creates it, for the audit log
      * @return false if there is one already; nothing is stored then
      */
     @Transactional
-    public boolean createCarlosKeys() {
+    public boolean createCarlosKeys(LoggedInInfo user) {
         if (carlosKeys.find(CARLOS) != null) {
             return false;
         }
@@ -163,6 +168,7 @@ public class LabKeyPairService {
         key.setPublicKey(Base64.encodeBase64String(pair.getPublic().getEncoded()));
         key.setPrivateKey(Base64.encodeBase64String(pair.getPrivate().getEncoded()));
         carlosKeys.persist(key);
+        audit(user, "service=" + CARLOS);
         return true;
     }
 
@@ -170,12 +176,13 @@ public class LabKeyPairService {
      * Creates the key pair of a program, but only when the key pair of CARLOS exists and works. The program needs both
      * its own private key and the public key of CARLOS, and its name could not be used a second time (#6009).
      *
+     * @param user who creates it, for the audit log
      * @param name the name of the program, never {@link #CARLOS}
      * @param type the lab type the program uploads
      * @throws IllegalArgumentException if the name is the one of the key pair of CARLOS
      */
     @Transactional
-    public ClientKeys createClientKeys(String name, String type) {
+    public ClientKeys createClientKeys(LoggedInInfo user, String name, String type) {
         if (CARLOS.equals(name)) {
             throw new IllegalArgumentException("The '" + CARLOS + "' service name is the CARLOS key pair, not a client service");
         }
@@ -204,6 +211,7 @@ public class LabKeyPairService {
         key.setBase64EncodedPublicKey(Base64.encodeBase64String(pair.getPublic().getEncoded()));
         key.setBase64EncodedPrivateKey(Base64.encodeBase64String(pair.getPrivate().getEncoded()));
         clientKeys.persist(key);
+        audit(user, "service=" + name + " type=" + type);
         return new ClientKeys(ClientKeyStatus.CREATED, key.getBase64EncodedPrivateKey(), carlosPublicKey);
     }
 
@@ -230,6 +238,26 @@ public class LabKeyPairService {
         return true;
     }
 
+    /**
+     * What {@link #createClientKeys} answered when it made the pair, for a request that was sent twice: the browser may have
+     * dropped the first answer, and the name cannot be used again.
+     *
+     * @return the stored pair, or empty if there is none or the key pair of CARLOS does not work
+     */
+    @Transactional(readOnly = true)
+    public Optional<ClientKeys> storedClientKeys(String name) {
+        PublicKey key = clientKeys.find(name);
+        OscarKey carlosKey = carlosKeys.find(CARLOS);
+        String carlosPublicKey = carlosKey == null ? null : verifiedPublicKey(carlosKey.getPublicKey(), carlosKey.getPrivateKey());
+        return key == null || carlosPublicKey == null ? Optional.empty()
+                : Optional.of(new ClientKeys(ClientKeyStatus.CREATED, key.getBase64EncodedPrivateKey(), carlosPublicKey));
+    }
+
+    /** In this transaction, so that no pair is stored without its row. Never with a key in it. */
+    private static void audit(LoggedInInfo user, String pair) {
+        LogAction.addLogStrict(user, LogConst.ADD, "LabKeyPair.add", null, null, pair);
+    }
+
     private static KeyPair newKeyPair() {
         try {
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
@@ -246,7 +274,7 @@ public class LabKeyPairService {
      * @return the public key without stray characters, or null when the two halves are not one working pair
      */
     private static String verifiedPublicKey(String publicKey, String privateKey) {
-        if (privateKey == null || privateKey.isBlank()) {
+        if (publicKey == null || privateKey == null || privateKey.isBlank()) {
             return null;
         }
         try {

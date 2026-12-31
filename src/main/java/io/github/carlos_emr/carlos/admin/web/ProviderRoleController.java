@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.admin.service.PrimaryRoleProgramResolver;
 import io.github.carlos_emr.carlos.admin.service.PrivilegeChangeNotificationService;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleListLoader;
 import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService;
+import io.github.carlos_emr.carlos.admin.service.ProviderRoleUpdateService.Assignment;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
@@ -57,6 +58,7 @@ public class ProviderRoleController {
 
     private static final Map<String, String> RESULTS = Map.of(
             "added", "admin.providerrole.msgAdded",
+            "held", "admin.providerrole.msgAlreadyHeld",
             "notAdded", "admin.providerrole.msgNotAdded",
             "updated", "admin.providerrole.msgUpdated",
             "notUpdated", "admin.providerrole.msgNotUpdated",
@@ -76,20 +78,13 @@ public class ProviderRoleController {
         this.notices = notices;
     }
 
-    /**
-     * The list, cut to a name with the filter.
-     *
-     * @param done what the request before this one did, with the role and the provider that it was about
-     */
+    /** The list, cut to a name with the filter, and what the change before it did. */
     @GetOrPostMapping(value = "/admin/ProviderRole", params = {"!submit", "!buttonUpdate", "!buttonSetPrimaryRole"})
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String show(@RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String done,
-            @RequestParam(defaultValue = "") String role, @RequestParam(defaultValue = "") String provider,
-            LoggedInInfo user, PageMessages messages, HttpServletRequest request, Model model) {
-        String result = RESULTS.get(done);
-        if (result != null) {
-            model.addAttribute("roleResult", messages.text(result, role, provider));
-        }
+    public String show(@RequestParam(defaultValue = "") String keyword, LoggedInInfo user, PageMessages messages,
+            HttpServletRequest request, Model model) {
+        ChangeNotice.take(request, ProviderRoleController.class).ifPresent(change -> model.addAttribute("roleResult",
+                messages.text(RESULTS.get(change.code()), change.names().toArray())));
         model.addAttribute("roleList", list.load(user, keyword, programs.resolve(request.getServletContext())));
         return "admin/providerRole";
     }
@@ -100,11 +95,13 @@ public class ProviderRoleController {
             @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "") String scrollPosition,
             LoggedInInfo user, HttpServletRequest request) {
         if (NO_ROLE.equals(roleNew)) {
-            return listAfter("notAdded", roleNew, providerId, keyword, scrollPosition);
+            ChangeNotice.leave(request, ProviderRoleController.class, "notAdded", roleNew, providerId);
+        } else {
+            Assignment assignment = changes.add(user, providerId, roleNew, programs.resolve(request.getServletContext()),
+                    request.getRemoteAddr());
+            afterAssignment(assignment, "added", roleNew, providerId, user, request);
         }
-        changes.add(user, providerId, roleNew, programs.resolve(request.getServletContext()), request.getRemoteAddr());
-        notices.providerChanged(providerId, user, request.getRemoteAddr());
-        return listAfter("added", roleNew, providerId, keyword, scrollPosition);
+        return listWith(keyword, scrollPosition);
     }
 
     /** @param roleOld the role that the administrator saw in the row */
@@ -113,12 +110,14 @@ public class ProviderRoleController {
     public String update(@RequestParam String providerId, @RequestParam int roleId, @RequestParam String roleOld,
             @RequestParam String roleNew, @RequestParam(defaultValue = "") String keyword,
             @RequestParam(defaultValue = "") String scrollPosition, LoggedInInfo user, HttpServletRequest request) {
-        boolean changed = !NO_ROLE.equals(roleNew) && changes.replace(user, providerId, roleId, roleOld, roleNew,
-                programs.resolve(request.getServletContext()), request.getRemoteAddr());
-        if (changed) {
-            notices.providerChanged(providerId, user, request.getRemoteAddr());
+        if (NO_ROLE.equals(roleNew)) {
+            ChangeNotice.leave(request, ProviderRoleController.class, "notUpdated", roleNew, providerId);
+        } else {
+            Assignment assignment = changes.replace(user, providerId, roleId, roleOld, roleNew,
+                    programs.resolve(request.getServletContext()), request.getRemoteAddr());
+            afterAssignment(assignment, "updated", roleNew, providerId, user, request);
         }
-        return listAfter(changed ? "updated" : "notUpdated", roleNew, providerId, keyword, scrollPosition);
+        return listWith(keyword, scrollPosition);
     }
 
     /** @param roleOld the role that the administrator saw in the row */
@@ -132,7 +131,8 @@ public class ProviderRoleController {
         if (deleted) {
             notices.providerChanged(providerId, user, request.getRemoteAddr());
         }
-        return listAfter(deleted ? "deleted" : "notDeleted", roleOld, providerId, keyword, scrollPosition);
+        ChangeNotice.leave(request, ProviderRoleController.class, deleted ? "deleted" : "notDeleted", roleOld, providerId);
+        return listWith(keyword, scrollPosition);
     }
 
     @PostMapping("/admin/ProviderRoleSetPrimary")
@@ -148,13 +148,28 @@ public class ProviderRoleController {
         if (changed) {
             notices.providerChanged(primaryRoleProvider, user, request.getRemoteAddr());
         }
-        return listAfter(changed ? "updated" : "notUpdated", primaryRoleRole, primaryRoleProvider, keyword, scrollPosition);
+        ChangeNotice.leave(request, ProviderRoleController.class, changed ? "updated" : "notUpdated", primaryRoleRole,
+                primaryRoleProvider);
+        return listWith(keyword, scrollPosition);
+    }
+
+    /** @param stored the code of the notice for a role that was stored */
+    private void afterAssignment(Assignment assignment, String stored, String role, String providerNo, LoggedInInfo user,
+            HttpServletRequest request) {
+        String code = switch (assignment) {
+            case STORED -> stored;
+            case HELD_ALREADY -> "held";
+            case ROW_CHANGED -> "notUpdated";
+        };
+        if (assignment == Assignment.STORED) {
+            notices.providerChanged(providerNo, user, request.getRemoteAddr());
+        }
+        ChangeNotice.leave(request, ProviderRoleController.class, code, role, providerNo);
     }
 
     /** The list as the administrator left it: with the same filter and at the same place. */
-    private static String listAfter(String done, String role, String providerNo, String keyword, String scrollPosition) {
+    private static String listWith(String keyword, String scrollPosition) {
         return "redirect:" + LocalAddress.of("/admin/ProviderRole").withOptional("keyword", keyword)
-                .withOptional("scrollPosition", scrollPosition)
-                .with("done", done).with("role", role).with("provider", providerNo);
+                .withOptional("scrollPosition", scrollPosition);
     }
 }

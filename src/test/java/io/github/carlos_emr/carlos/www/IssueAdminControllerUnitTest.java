@@ -32,6 +32,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockHttpSession;
@@ -50,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -347,6 +349,21 @@ class IssueAdminControllerUnitTest extends CarlosUnitTestBase {
 
     private MockHttpSession session() {
         return (MockHttpSession) servlet.signedIn("GET", "/issueAdmin").getSession();
+    }
+
+    /** A code looked up before the lock could be stored by a colleague while this request waits for it. */
+    @Test
+    void shouldWaitForAColleague_beforeTheCodeIsLookedUp() throws Exception {
+        grant("_admin", "w");
+        stored(7, "FAKE07", Issue.CUSTOM_ISSUE);
+
+        assertThat(servlet.send(form("id", "7")).getStatus()).isEqualTo(302);
+
+        InOrder steps = inOrder(roles, issues);
+        steps.verify(roles).lockRoleAdministration();
+        steps.verify(issues).getIssueAdmin("7");
+        steps.verify(issues).findCandidatesByCode("FAKE01");
+        steps.verify(issues).saveIssueAdmin(any());
     }
 
     @Test

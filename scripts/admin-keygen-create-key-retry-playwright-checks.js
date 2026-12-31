@@ -159,6 +159,10 @@ async function workflow(s) {
 
   await s.step('a further attempt with that name is refused as a duplicate and changes nothing', async () => {
     const before = sql.value(`SELECT privateKey FROM publicKeys WHERE ${owned}`, ownedParams);
+    h.assert(await createButton().isDisabled(), 'After the download the page still offers to send the same form again');
+    await page.getByRole('link', {name: 'Create another key pair', exact: true}).click();
+    await page.locator('#name:enabled').waitFor({timeout: TIMEOUT});
+    await page.waitForLoadState('load', {timeout: TIMEOUT});
     const shown = await submitForPage(service);
     await shot('4-duplicate-refused');
     h.assert(shown === `Failed: Key pair has already been created for the service '${service}'`,

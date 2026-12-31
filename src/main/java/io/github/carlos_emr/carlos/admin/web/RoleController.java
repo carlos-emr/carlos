@@ -72,7 +72,6 @@ import io.github.carlos_emr.carlos.admin.service.RoleCatalogueService;
 import io.github.carlos_emr.carlos.admin.service.RoleCatalogueService.NameSearch;
 import io.github.carlos_emr.carlos.admin.service.RoleCatalogueService.NameState;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -135,13 +134,13 @@ public class RoleController {
             List<String> names) {
     }
 
-    /** @param done what the request before this one did with the name */
+    /** The empty form, or the name that the change before it stored. */
     @GetMapping(value = "/admin/ProviderAddRole", params = "!submit")
     @RequiresPrivilege({"_admin", "_admin.userAdmin"})
-    public String showNames(@RequestParam(name = "role_name", defaultValue = "") String name,
-            @RequestParam(defaultValue = "") String done, Model model) {
-        String result = NAME_RESULTS.get(done);
-        return namePage(name, result == null ? "admin.provideraddrole.title2" : result, result != null, null, model);
+    public String showNames(HttpServletRequest request, Model model) {
+        return ChangeNotice.take(request, RoleController.class)
+                .map(change -> namePage(change.names().getFirst(), NAME_RESULTS.get(change.code()), true, null, model))
+                .orElseGet(() -> namePage("", "admin.provideraddrole.title2", false, null, model));
     }
 
     @GetOrPostMapping("/admin/ProviderAddRoleSearch")
@@ -160,7 +159,7 @@ public class RoleController {
     public String addName(@RequestParam("role_name") String name, @RequestParam String searchedName, LoggedInInfo user,
             HttpServletRequest request, Model model) {
         boolean stored = name.equals(searchedName) && catalogue.add(user, name, request.getRemoteAddr());
-        return afterChange(stored, "added", name, model);
+        return afterChange(stored, "added", name, request, model);
     }
 
     /** @param searchedName the name that the role has now */
@@ -168,15 +167,16 @@ public class RoleController {
     @RequiresPrivilege(value = {"_admin", "_admin.userAdmin"}, level = SecurityInfoManager.WRITE)
     public String renameRole(@RequestParam("role_name") String name, @RequestParam String searchedName, LoggedInInfo user,
             HttpServletRequest request, Model model) {
-        return afterChange(catalogue.rename(user, searchedName, name, request.getRemoteAddr()), "updated", name, model);
+        return afterChange(catalogue.rename(user, searchedName, name, request.getRemoteAddr()), "updated", name, request, model);
     }
 
-    private String afterChange(boolean stored, String done, String name, Model model) {
+    private String afterChange(boolean stored, String done, String name, HttpServletRequest request, Model model) {
         if (!stored) {
             return namePage(name, NAME_STATES.get(NameState.BLOCKED), false, null, model);
         }
         RoleCache.reload();
-        return "redirect:" + LocalAddress.of("/admin/ProviderAddRole").with("done", done).with("role_name", name);
+        ChangeNotice.leave(request, RoleController.class, done, name);
+        return "redirect:/admin/ProviderAddRole";
     }
 
     private String namePage(String name, String message, boolean saved, NameState offered, Model model) {

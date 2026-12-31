@@ -162,7 +162,7 @@ class ApiClientControllerUnitTest extends CarlosUnitTestBase {
     @CsvSource({"-1,-1", "0,0", "1,1", "59,59", "86400,86400", "'',0", "invalid,0"})
     void shouldTakeTheLifetimeAsItIsTyped_withZeroForNoNumber(String typed, int seconds) throws Exception {
         grant("_admin", "w");
-        when(registration.register("FAKE client", "https://integration.example/callback", seconds)).thenReturn(true);
+        when(registration.register(any(), eq("FAKE client"), eq("https://integration.example/callback"), eq(seconds))).thenReturn(true);
 
         JsonNode answer = json(send("POST", ADD, "name", "FAKE client", "uri", "https://integration.example/callback",
                 "lifetime", typed));

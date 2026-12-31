@@ -98,11 +98,12 @@ public class ApiClientController {
     @PostMapping("/admin/api/clientManageAdd")
     @RequiresPrivilege(value = "_admin", level = SecurityInfoManager.WRITE)
     public void add(@RequestParam(defaultValue = "") String name, @RequestParam(required = false) String uri,
-            @RequestParam(defaultValue = "") String lifetime, HttpServletResponse response) throws IOException {
+            @RequestParam(defaultValue = "") String lifetime, LoggedInInfo user, HttpServletResponse response)
+            throws IOException {
         String error = "";
         if (name.isEmpty()) {
             error = "Add Failure: Cannot add Client with empty value.";
-        } else if (!registration.register(name, uri, seconds(lifetime))) {
+        } else if (!registration.register(user, name, uri, seconds(lifetime))) {
             error = "Add Failure: Could not add entry to database.Name already being used.";
         }
         JsonResponseWriter.write(response, new Answer("add", name, null, error.isEmpty(), error));

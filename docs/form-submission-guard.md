@@ -53,6 +53,17 @@ a refused form is shown again with a new one. What they record is a SHA-256 of t
 repeat with the same fields goes to the list as the first save did, one with other fields (the user
 went back and changed the text) is refused as `UNCONFIRMED`. Forms of stored records carry no token.
 
+Manage Lookup Lists uses `LOOKUP_ITEM_ADD` for "Add", without a binding. The script of the page sends an entry and takes the
+changed list and the token for the next entry out of the answer; while a change is on its way it sends no other one. A
+repeat with the same list and text gets the page as the first one did, another text with a used token is refused as
+`UNCONFIRMED`.
+
+Key Pair Creation uses `LAB_KEY_CREATE`, without a binding. The answer to a new pair is the key file, and the name of a pair
+cannot be used again, so a second click used to replace the file with the message that the pair exists. A repeat with the same
+fields gets the file of the stored pair once more (`LabKeyPairService.storedClientKeys`), or the confirmation if the pair is
+that of CARLOS itself. The browser keeps the page after a download, so the page switches its button off and offers
+"Create another key pair", which opens the form with a new token. A refused form can be sent again.
+
 The Messenger compose page uses `MESSENGER_SEND` for every way a message is written: new,
 reply, reply all, forward, and a refused send shown again. `CreateMessage.jsp` issues the token
 itself, so each rendering has its own. `MsgCreateMessageController` claims it before it validates

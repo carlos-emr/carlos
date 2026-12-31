@@ -122,9 +122,9 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         return servlet.send(request);
     }
 
-    private void verifyAuditedDownloads(int times) {
+    private void verifyAuditedDownload(String filename) {
         logActionMock.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq("BackupDownload"),
-                eq("Authorized download requested")), times(times));
+                eq("Authorized download requested: " + filename)));
     }
 
     @ParameterizedTest
@@ -143,7 +143,7 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getHeader("Content-Disposition")).isEqualTo("attachment; filename=\"FAKE-backup.sql\"");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
-        verifyAuditedDownloads(1);
+        verifyAuditedDownload("FAKE-backup.sql");
     }
 
     @ParameterizedTest
@@ -165,7 +165,7 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         verifyNoInteractions(backups);
-        verifyAuditedDownloads(0);
+        logActionMock.verifyNoInteractions();
     }
 
     @ParameterizedTest
@@ -179,7 +179,7 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(400);
         assertThat(response.getHeader("Content-Disposition")).isNull();
-        verifyAuditedDownloads(0);
+        logActionMock.verifyNoInteractions();
     }
 
     @Test
@@ -207,7 +207,7 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(404);
         assertThat(response.getHeader("Content-Disposition")).isNull();
         assertThat(response.getContentAsByteArray()).isEmpty();
-        verifyAuditedDownloads(1);
+        verifyAuditedDownload("FAKE-missing.sql");
     }
 
     @Test
@@ -225,6 +225,6 @@ class BackupDownloadControllerUnitTest extends CarlosUnitTestBase {
 
         assertThat(download("FAKE-backup.sql").getStatus()).isEqualTo(503);
 
-        verifyAuditedDownloads(0);
+        logActionMock.verifyNoInteractions();
     }
 }

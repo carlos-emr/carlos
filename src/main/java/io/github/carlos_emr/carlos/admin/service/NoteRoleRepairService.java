@@ -37,6 +37,9 @@ import org.springframework.transaction.annotation.Transactional;
 import io.github.carlos_emr.carlos.casemgmt.dao.CaseManagementNoteDAO;
 import io.github.carlos_emr.carlos.commn.dao.SecRoleDao;
 import io.github.carlos_emr.carlos.commn.model.SecRole;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Gives chart notes that were stored without the role of their author one role of the clinic, all at once.
@@ -62,14 +65,16 @@ public class NoteRoleRepairService {
     /**
      * Stores the role in every note that has the role number 0.
      *
+     * @param user who asks for it, for the audit log
      * @return false if the clinic has no such role; no note is changed then
      */
     @Transactional
-    public boolean giveRoleToNotesWithoutOne(int role) {
+    public boolean giveRoleToNotesWithoutOne(LoggedInInfo user, int role) {
         if (roles.findAll().stream().noneMatch(known -> known.getId() == role)) {
             return false;
         }
-        notes.replaceUnassignedReporterRole(role);
+        int changed = notes.replaceUnassignedReporterRole(role);
+        LogAction.addLogStrict(user, LogConst.UPDATE, "roles of chart notes", "role=" + role, null, "notes=" + changed);
         return true;
     }
 }

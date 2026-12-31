@@ -100,7 +100,7 @@
 /admin/GstControl	GET	io.github.carlos_emr.carlos.billings.ca.on.web.GstController#showRate	right:_admin.billing:w	view:/WEB-INF/jsp/admin/gstControl.jsp
 /admin/GstControl	POST	io.github.carlos_emr.carlos.billings.ca.on.web.GstController#changeRate	right:_admin.billing:w	view:/WEB-INF/jsp/admin/gstControl.jsp
 /admin/GstReport	GET	io.github.carlos_emr.carlos.billings.ca.on.web.GstController#showReport	right:_admin.billing:w	view:/WEB-INF/jsp/admin/gstreport.jsp
-/admin/KeygenCreateKey	POST	io.github.carlos_emr.carlos.admin.web.LabKeyController#createKey	right:_admin:w	view:/WEB-INF/jsp/admin/keygen/createKey.jsp
+/admin/KeygenCreateKey	POST	io.github.carlos_emr.carlos.admin.web.LabKeyController#createKey	right:_admin:w	view:/WEB-INF/jsp/admin/keygen/createKey.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /admin/LabDisplaySettings	GET	io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController#show	right:_admin:r	view:/WEB-INF/jsp/admin/labDisplaySettings.jsp
 /admin/LabDisplaySettingsSave	POST	io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController#save	right:_admin:w	view:/WEB-INF/jsp/admin/labDisplaySettings.jsp
 /admin/LogReport	GET	io.github.carlos_emr.carlos.admin.web.LogReportController#show	right:_admin,_admin.reporting:r	view:/WEB-INF/jsp/admin/logReport.jsp
@@ -1164,7 +1164,7 @@
 /loginfailed	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showFailedSignIn	public	view:/WEB-INF/jsp/login/loginfailed.jsp
 /logout	POST	io.github.carlos_emr.carlos.login.LogoutController#logout	public	redirect:/index view:/WEB-INF/jsp/login/logout.jsp
 /logoutPage	GET	io.github.carlos_emr.carlos.login.gate.ViewPublicPageController#showSignOut	public	view:/WEB-INF/jsp/login/logout.jsp
-/lookupListManagerAddItem	POST	io.github.carlos_emr.carlos.admin.web.LookupListController#addItem	right:_admin:w	view:/WEB-INF/jsp/admin/lookUpLists/index.jsp
+/lookupListManagerAddItem	POST	io.github.carlos_emr.carlos.admin.web.LookupListController#addItem	right:_admin:w	view:/WEB-INF/jsp/admin/lookUpLists/index.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp
 /lookupListManagerAll	GET	io.github.carlos_emr.carlos.admin.web.LookupListController#showAll	right:_admin:w	view:/WEB-INF/jsp/admin/lookUpLists/index.jsp
 /lookupListManagerRemoveItem	POST	io.github.carlos_emr.carlos.admin.web.LookupListController#removeItem	right:_admin:w	view:/WEB-INF/jsp/admin/lookUpLists/index.jsp
 /lookupListManagerSingle	GET	io.github.carlos_emr.carlos.admin.web.LookupListController#showOne	right:_admin:w	view:/WEB-INF/jsp/admin/lookUpLists/index.jsp

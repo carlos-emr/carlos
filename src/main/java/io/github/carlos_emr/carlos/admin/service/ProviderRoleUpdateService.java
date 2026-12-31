@@ -50,22 +50,34 @@ public class ProviderRoleUpdateService {
         this.recycleBin = recycleBin;
     }
 
+    /** What became of a role that an administrator gave to a provider. */
+    public enum Assignment {
+        STORED,
+        /** The provider holds the role already. Nothing was stored, so that deleting one row takes the role away. */
+        HELD_ALREADY,
+        /** A colleague has changed or removed the row in the meantime. Nothing was stored. */
+        ROW_CHANGED
+    }
+
     /**
      * Puts another role in the place of one that the provider holds.
      *
      * @param previousRole the role that the administrator saw
-     * @return whether the role was changed; it is not if a colleague has changed or removed it in the meantime
      */
     @Transactional
-    public boolean replace(LoggedInInfo actor, String providerNo, int roleId, String previousRole, String replacement,
+    public Assignment replace(LoggedInInfo actor, String providerNo, int roleId, String previousRole, String replacement,
             Long programId, String ip) {
         Secuserrole current = lockRoleAndCheckScope(actor, providerNo, roleId);
         if (current == null) {
-            return false;
+            return Assignment.ROW_CHANGED;
         }
         requireAssignable(actor, replacement);
         if (!Objects.equals(previousRole, current.getRoleName())) {
-            return false;
+            return Assignment.ROW_CHANGED;
+        }
+        if (activeRoles(providerNo).stream().anyMatch(role -> replacement.equals(role.getRoleName())
+                && !Objects.equals(roleId, role.getId()))) {
+            return Assignment.HELD_ALREADY;
         }
         roles.updateRoleName(roleId, replacement);
         keepCopy(actor, providerNo, previousRole, "<role_id>" + roleId + "</role_id>");
@@ -79,7 +91,7 @@ public class ProviderRoleUpdateService {
                 makePrimary(membership, configuredRoles.findByName(replacement));
             }
         }
-        return true;
+        return Assignment.STORED;
     }
 
     /**
@@ -115,11 +127,11 @@ public class ProviderRoleUpdateService {
      * the primary role only of a provider who has none.
      */
     @Transactional
-    public void add(LoggedInInfo actor, String providerNo, String roleName, Long programId, String ip) {
+    public Assignment add(LoggedInInfo actor, String providerNo, String roleName, Long programId, String ip) {
         lockProviderAndCheckScope(actor, providerNo);
         requireAssignable(actor, roleName);
         if (holds(providerNo, roleName)) {
-            return;
+            return Assignment.HELD_ALREADY;
         }
         Secuserrole row = new Secuserrole();
         row.setProviderNo(providerNo);
@@ -130,6 +142,7 @@ public class ProviderRoleUpdateService {
         if (programId != null && memberships.getProgramProvider(providerNo, programId) == null) {
             makePrimary(newMembership(providerNo, programId), configuredRoles.findByName(roleName));
         }
+        return Assignment.STORED;
     }
 
     /**

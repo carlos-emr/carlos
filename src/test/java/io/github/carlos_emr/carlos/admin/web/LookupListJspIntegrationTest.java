@@ -96,6 +96,7 @@ class LookupListJspIntegrationTest {
         assertThat(page.select("li.lookupListItem .label").eachText()).containsExactly("FAKE <follow-up>", "FAKE call us");
         assertThat(page.select("a.removeLookupListItem").eachAttr("id"))
                 .containsExactly("removeLookupListItem_31_3", "removeLookupListItem_51_5");
+        assertThat(page.expectFirst("#lookUpListWrapper > #lookupListSubmission").val()).hasSize(36);
         assertThat(page.select("input.addLookupListItemButton").eachAttr("id"))
                 .containsExactly("addLookupListItemButton_3", "addLookupListItemButton_5");
     }

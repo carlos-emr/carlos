@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.admin.service.NoteRoleRepairService;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
 
 /**
@@ -64,9 +65,9 @@ public class FixRolesOnNotesController {
     }
 
     @PostMapping("/admin/FixRolesOnNotesRun")
-    public String run(@RequestParam("role_to") int role, HttpServletRequest request, HttpServletResponse response)
-            throws IOException {
-        if (!repair.giveRoleToNotesWithoutOne(role)) {
+    public String run(@RequestParam("role_to") int role, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response) throws IOException {
+        if (!repair.giveRoleToNotesWithoutOne(user, role)) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST,
                     "admin.fixRolesOnNotes.errorRole", "Must set a valid destination role");
             return null;

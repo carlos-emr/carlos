@@ -42,31 +42,13 @@
     <script type="text/javascript" src="${pageContext.request.contextPath}/js/global.js"></script>
     <title>CARLOS - Key Pair Creation</title>
     <link rel="stylesheet" type="text/css" href="${pageContext.request.contextPath}/share/css/OscarStandardLayout.css">
-    <script type="text/javascript">
-        function selectOther() {
-            if (document.getElementById('selection').value == "OTHER")
-                document.getElementById('OTHER').style.visibility = "visible";
-            else
-                document.getElementById('OTHER').style.visibility = "hidden";
-        }
-
-        function checkInput() {
-
-            if (document.getElementById('name').value == "") {
-                alert("Please enter a service name");
-                return false;
-            } else if (document.getElementById('selection').value == "OTHER" && document.getElementById('otherType').value == "") {
-                alert("Please specify the other message type");
-                return false;
-            }
-            document.getElementById('success').style.display = "block";
-            document.getElementById('fail').style.display = "none";
-            return true;
-        }
-    </script>
+    <carlos:script src="/js/carlosPage.js" defer="defer"/>
+    <carlos:script src="/js/admin/createKeyPair.js" defer="defer"/>
 </head>
 <body>
-<form method="POST" action="${pageContext.request.contextPath}/admin/KeygenCreateKey">
+<form method="POST" action="${pageContext.request.contextPath}/admin/KeygenCreateKey" data-on-submit="admin.createKeyPair"
+      data-no-name="Please enter a service name" data-no-type="Please specify the other message type">
+    <input type="hidden" name="carlosFormSubmission" value="${carlos:forHtmlAttribute(submissionToken)}"/>
     <table align="center" class="MainTable">
         <tr class="MainTableTopRow">
             <td class="MainTableTopRowLeftColumn" width="175">Key Pair
@@ -97,8 +79,9 @@
             </td>
         </tr>
         <tr>
-            <td><input type="submit" value="Create Key Pair"
-                       onclick="return checkInput()"></td>
+            <td><input type="submit" value="Create Key Pair">
+                <a id="nextKey" hidden href="${pageContext.request.contextPath}/admin/ViewKeygenCreateKey"><fmt:message
+                        key="admin.keygen.createAnother"/></a></td>
             <td>
                 <table>
                     <tr>
@@ -107,7 +90,7 @@
                     </tr>
                     <tr>
                         <td><label for="selection">Lab type:</label></td>
-                        <td><select name="type" id="selection" onClick="selectOther()">
+                        <td><select name="type" id="selection" data-on-change="admin.chooseLabType">
                             <option value="ALPHA">ALPHA</option>
                             <option value="CML">CML</option>
                             <option value="EPSILON">EPSILON/MHL</option>

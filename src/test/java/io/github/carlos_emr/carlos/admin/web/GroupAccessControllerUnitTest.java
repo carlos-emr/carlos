@@ -22,10 +22,12 @@ import io.github.carlos_emr.carlos.admin.service.GroupAccessRestrictionService;
 import io.github.carlos_emr.carlos.admin.service.GroupAccessRestrictionService.GroupAccess;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -54,6 +56,10 @@ class GroupAccessControllerUnitTest extends CarlosUnitTestBase {
     @AfterEach
     void stopServlet() {
         servlet.close();
+    }
+
+    private static LoggedInInfo administrator() {
+        return argThat(user -> "999998".equals(user.getLoggedInProviderNo()));
     }
 
     private MockHttpServletRequest save(String chosen, String... providers) {
@@ -91,7 +97,7 @@ class GroupAccessControllerUnitTest extends CarlosUnitTestBase {
     void shouldStoreTheTickedProviders_inTheNameOfTheSignedInOne() throws Exception {
         MockHttpServletResponse response = servlet.send(save("FAKE North & South", "101", "102"));
 
-        verify(restrictions).replace("FAKE North & South", List.of("101", "102"), "999998");
+        verify(restrictions).replace(eq("FAKE North & South"), eq(List.of("101", "102")), administrator());
         assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/admin/GroupNoAcl?chosen_group=FAKE+North+%26+South");
     }
 
@@ -99,7 +105,7 @@ class GroupAccessControllerUnitTest extends CarlosUnitTestBase {
     void shouldLiftEveryRestriction_whenNoProviderIsTicked() throws Exception {
         assertThat(servlet.send(save("101")).getStatus()).isEqualTo(302);
 
-        verify(restrictions).replace("101", List.of(), "999998");
+        verify(restrictions).replace(eq("101"), eq(List.of()), administrator());
     }
 
     @ParameterizedTest

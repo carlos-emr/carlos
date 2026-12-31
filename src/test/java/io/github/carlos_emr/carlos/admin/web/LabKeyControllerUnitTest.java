@@ -50,6 +50,7 @@
 package io.github.carlos_emr.carlos.admin.web;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -72,6 +73,7 @@ import io.github.carlos_emr.carlos.commn.model.PublicKey;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -81,6 +83,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -176,7 +179,7 @@ class LabKeyControllerUnitTest {
     /** The programs of the labs read this file: every character counts. */
     @Test
     void shouldAnswerWithTheKeyFile_whenAKeyPairWasCreated() throws Exception {
-        when(keys.createClientKeys(SERVICE, "CML"))
+        when(keys.createClientKeys(any(), eq(SERVICE), eq("CML")))
                 .thenReturn(new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient+/=", "FAKEcarlos+/="));
 
         MockHttpServletResponse response = servlet.send(post("name", SERVICE, "type", "CML", "otherType", ""));
@@ -202,18 +205,18 @@ class LabKeyControllerUnitTest {
 
     @Test
     void shouldStoreTheTypeThatWasTyped_forAnotherType() throws Exception {
-        when(keys.createClientKeys(SERVICE, "FAKE type"))
+        when(keys.createClientKeys(any(), eq(SERVICE), eq("FAKE type")))
                 .thenReturn(new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient", "FAKEcarlos"));
 
         servlet.send(post("name", SERVICE, "type", "OTHER", "otherType", "FAKE type"));
 
-        verify(keys).createClientKeys(SERVICE, "FAKE type");
+        verify(keys).createClientKeys(any(), eq(SERVICE), eq("FAKE type"));
     }
 
     @ParameterizedTest
     @EnumSource(value = ClientKeyStatus.class, mode = EnumSource.Mode.EXCLUDE, names = "CREATED")
     void shouldSayWhyThereIsNoKeyFile_onThePage(ClientKeyStatus reason) throws Exception {
-        when(keys.createClientKeys(SERVICE, "CML")).thenReturn(new ClientKeys(reason, null, null));
+        when(keys.createClientKeys(any(), eq(SERVICE), eq("CML"))).thenReturn(new ClientKeys(reason, null, null));
         MockHttpServletRequest request = post("name", SERVICE, "type", "CML");
 
         String message = messageFor(request);
@@ -230,7 +233,7 @@ class LabKeyControllerUnitTest {
 
     @Test
     void shouldCreateTheKeyPairOfCarlos_forItsOwnName() throws Exception {
-        when(keys.createCarlosKeys()).thenReturn(true, false);
+        when(keys.createCarlosKeys(any())).thenReturn(true, false);
         MockHttpServletRequest first = post("name", "oscar", "type", "ALPHA");
         MockHttpServletRequest second = post("name", "oscar", "type", "ALPHA");
 
@@ -262,6 +265,96 @@ class LabKeyControllerUnitTest {
     void shouldAnswerBadRequest_whenAFieldOfTheFormIsMissing() throws Exception {
         assertThat(servlet.send(post("type", "CML")).getStatus()).isEqualTo(400);
         assertThat(servlet.send(post("name", SERVICE)).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(keys);
+    }
+
+    /** Opens the page, and gives back the form as it is sent from it. */
+    private MockHttpServletRequest formFromThePage(String... parameters) throws Exception {
+        MockHttpServletRequest page = request("GET", SHOW);
+        assertThat(messageFor(page)).isNull();
+        MockHttpServletRequest form = post(parameters);
+        form.setSession(page.getSession());
+        form.setParameter(FormSubmissionGuard.PARAMETER, (String) page.getAttribute("submissionToken"));
+        return form;
+    }
+
+    private MockHttpServletRequest again(MockHttpServletRequest first, String... changed) {
+        MockHttpServletRequest second = post(changed);
+        second.setSession(first.getSession());
+        first.getParameterMap().forEach((name, values) -> {
+            if (second.getParameter(name) == null) {
+                second.setParameter(name, values);
+            }
+        });
+        return second;
+    }
+
+    /** The browser keeps only its last answer, and the name of the pair cannot be used again. */
+    @Test
+    void shouldGiveTheSameFileAgain_forASecondClick() throws Exception {
+        ClientKeys pair = new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient", "FAKEcarlos");
+        when(keys.createClientKeys(any(), eq(SERVICE), eq("CML"))).thenReturn(pair, new ClientKeys(ClientKeyStatus.NAME_TAKEN, null, null));
+        when(keys.storedClientKeys(SERVICE)).thenReturn(Optional.of(pair));
+        MockHttpServletRequest first = formFromThePage("name", SERVICE, "type", "CML", "otherType", "");
+
+        String file = servlet.send(first).getContentAsString();
+        MockHttpServletResponse second = servlet.send(again(first));
+
+        assertThat(file).contains("FAKEclient", "FAKEcarlos");
+        assertThat(second.getStatus()).isEqualTo(200);
+        assertThat(second.getContentAsString()).isEqualTo(file);
+        verify(keys).createClientKeys(any(), any(), any());
+    }
+
+    @Test
+    void shouldConfirmTheKeyPairOfCarlos_forASecondClick() throws Exception {
+        when(keys.createCarlosKeys(any())).thenReturn(true, false);
+        MockHttpServletRequest first = formFromThePage("name", "oscar", "type", "ALPHA");
+
+        assertThat(messageFor(first)).isEqualTo("CARLOS key pair created successfully");
+        MockHttpServletRequest second = again(first);
+        assertThat(messageFor(second)).isEqualTo("CARLOS key pair created successfully");
+
+        assertThat(second.getAttribute("failed")).isNull();
+        verify(keys).createCarlosKeys(any());
+    }
+
+    @Test
+    void shouldCreateNothing_forASentFormWithAnotherName() throws Exception {
+        when(keys.createClientKeys(any(), eq(SERVICE), eq("CML")))
+                .thenReturn(new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient", "FAKEcarlos"));
+        MockHttpServletRequest first = formFromThePage("name", SERVICE, "type", "CML");
+        servlet.send(first);
+
+        MockHttpServletResponse second = servlet.send(again(first, "name", "fake-lab.other"));
+
+        assertThat(second.getStatus()).isEqualTo(409);
+        assertThat(second.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        verify(keys).createClientKeys(any(), any(), any());
+        verify(keys, never()).storedClientKeys(any());
+    }
+
+    /** Nothing was stored, so the corrected form can be sent with the token of the same page. */
+    @Test
+    void shouldAcceptTheFormAgain_afterARefusal() throws Exception {
+        when(keys.createClientKeys(any(), eq(SERVICE), eq("CML"))).thenReturn(new ClientKeys(ClientKeyStatus.CARLOS_KEY_MISSING, null, null),
+                new ClientKeys(ClientKeyStatus.CREATED, "FAKEclient", "FAKEcarlos"));
+        MockHttpServletRequest first = formFromThePage("name", SERVICE, "type", "CML");
+
+        assertThat(messageFor(first)).startsWith("Failed: The CARLOS key pair has not been created yet.");
+        assertThat(first.getAttribute("submissionToken")).as("the page that is shown again").isNotNull();
+
+        assertThat(servlet.send(again(first)).getContentAsString()).contains("FAKEclient");
+        verify(keys, times(2)).createClientKeys(any(), any(), any());
+    }
+
+    @Test
+    void shouldCreateNothing_forAFormThisSessionDidNotOpen() throws Exception {
+        MockHttpServletRequest form = post("name", SERVICE, "type", "CML");
+        form.setParameter(FormSubmissionGuard.PARAMETER, "00000000-0000-0000-0000-000000000000");
+
+        assertThat(servlet.send(form).getStatus()).isEqualTo(409);
 
         verifyNoInteractions(keys);
     }

@@ -111,7 +111,7 @@ public class BackupDownloadController {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid filename parameter.");
             return;
         }
-        LogAction.addLogSynchronous(user, "BackupDownload", "Authorized download requested");
+        LogAction.addLogSynchronous(user, "BackupDownload", "Authorized download requested: " + filename);
         try (OpenFile backup = backups.open(file)) {
             response.setHeader("Cache-Control", "no-store");
             StoredFileDownload.send(response, backup);

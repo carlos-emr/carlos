@@ -252,7 +252,10 @@ refer to the 1,284 of the old version.
 | Dnew-admin-25 | Pressing "Save" twice for a new issue said that the code already exists, although the issue had just been stored | The list with the new issue comes |
 | Dnew-admin-26 | An administrator whose role has an entry for `_admin.*` saw no lookup lists | Every administrator sees them |
 | Dnew-admin-27 | When the primary role of a provider was deleted, the same role could become the primary role again | The next stored role becomes the primary one |
-| Dnew-admin-28 | Pressing "Add" twice for the role of a provider stored it twice. After one deletion the provider still had its rights | It is stored once |
+| Dnew-admin-28 | Pressing "Add" twice for the role of a provider stored it twice. After one deletion the provider still had its rights | It is stored once. The page says that the provider holds the role already |
+| Dnew-admin-42 | "Update" could change one role of a provider into another that the provider held already. After one deletion the provider still had its rights | Nothing is changed, and the page says why |
+| Dnew-admin-43 | Pressing "Add" twice for an entry of a lookup list stored it twice | It is stored once |
+| Dnew-admin-44 | A second click on "Create Key Pair" could make the browser drop the key file of a lab program and say that the pair exists. The name could not be used again | The same file comes again. After the download the button is off, and "Create another key pair" opens the next form |
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 
 ### Administrators and packagers
@@ -288,6 +291,8 @@ refer to the 1,284 of the old version.
 | Dnew-admin-22 | A planner list in another encoding than UTF-8 lost its accents when it was saved in the editor, or could not be opened there | The editor shows it without "Save" and says that the file has to be converted first. The planners read it as before |
 | Dnew-admin-31 | "Database/Document Download" led to an error page if `backup_path` was not set or its directory was empty | The page says which of the two it is, or that the directory does not exist |
 | Dnew-admin-32 | A backup with a space or an accent in its name was listed but could not be downloaded | It can |
+| Dnew-admin-45 | Two administrators who saved at the same moment could store the same code for two issues, or the same name for two REST clients | The second one is told that it is in use |
+| Dnew-admin-46 | The audit log had no row for a new REST client, a new key pair of a lab program, a change of who may open a schedule, and "Fix Roles in Notes". The row of a downloaded backup did not name the file | It has all of them, without any key |
 | Dnew-admin-38 | The window for a group showed a provider as free who had an appointment that began later in the same time, such as 09:05 to 09:20 for a booking from 09:00 to 09:14 | It lists every appointment that takes a part of the time |
 | Dnew-admin-39 | A day template of the schedule could be saved without a name | It is refused with a message, and the form keeps what was typed |
 | Dnew-admin-40 | In a schedule that alternates weekly, week A and week B changed places at some New Years, next at the one of 2028 to 2029 | The weeks are counted from the start of the schedule. Days that are stored already do not change. A period that began before 2023 follows the new count when it is saved again |
@@ -345,6 +350,7 @@ normal clinic.
 | Dnew-admin-35 | `/provider/providercontrol` with `displaymode=addstatus` or `updatepreference` stored a value | 400. The addresses are `POST /provider/AddStatus` and `POST /provider/ViewProviderUpdatePreference` |
 | Dnew-admin-36 | `/admin/UpdateDemographicProvider?update=UpdateMrp` and three more values, with field names that began with this word | `POST /admin/UpdateDemographicProviderMrp`, `…Nurse`, `…Midwife` and `…Resident`, all with the fields `oldcust` and `newcust` |
 | Dnew-admin-37 | `dboperation=demographic_search_merged` at `/admin/DemographicMergeRecord` listed the merged records | `mergedOnly=true` does. The former parameter has no effect |
+| Dnew-admin-47 | Eleven pages of the administration that only read, such as `/admin/ViewAdmin` and `/admin/ViewJobs`, answered POST as well. An unreadable number of a site or a specialist, an unknown lab program, or an update of a provider without `sites` in a clinic with several sites was a 500 or stored something | GET only. 400, 404 for the lab program. Nothing is stored |
 | Dnew-bc-commn-7 | On the pages for contacts, an unreadable patient number gave 403, an unknown contact or contact type 500 | 400 for a number or type that cannot be read, 404 for an unknown contact |
 | Dnew-bc-commn-13 | The eligibility check of BC billing signed on to Teleplan before it noticed that a patient does not exist, and ended with 500 | 404, and Teleplan is not asked. A patient number that cannot be read is a 400 |
 | Dnew-bc-commn-14 | The simulation of a Teleplan claim file read a date from `curDate`, which no page of British Columbia sends, and had two more addresses, `ViewBillingSim` and `ViewGenSimulation`, which nothing opens | The parameter has no effect, and the two addresses are gone |

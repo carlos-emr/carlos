@@ -128,13 +128,22 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
         }
 
         @ParameterizedTest
-        @CsvSource({"added, msgAdded, true", "updated, msgUpdated, true", "FAKE, title2, false"})
-        void shouldSayWhatWasStored_afterAChange(String done, String message, boolean saved) throws Exception {
+        @CsvSource({"added, msgAdded", "updated, msgUpdated"})
+        void shouldSayWhatWasStored_afterAChange(String done, String message) throws Exception {
+            grant("_admin", "r");
+            MockHttpServletRequest request = request("GET", NAMES, Map.of());
+            ChangeNotice.leave(request, RoleController.class, done, "Care Team");
+
+            assertThat(shown(request)).isEqualTo(new RoleNamePage("Care Team", "admin.provideraddrole." + message, true, false,
+                    false, List.of("doctor", "nurse")));
+        }
+
+        @Test
+        void shouldReportNothing_forAResultInTheAddress() throws Exception {
             grant("_admin", "r");
 
-            assertThat(shown(request("GET", NAMES, Map.of("done", done, "role_name", "Care Team"))))
-                    .isEqualTo(new RoleNamePage("Care Team", "admin.provideraddrole." + message, saved, false, false,
-                            List.of("doctor", "nurse")));
+            assertThat(shown(request("GET", NAMES, Map.of("done", "added", "role_name", "Care Team")))).isEqualTo(
+                    new RoleNamePage("", "admin.provideraddrole.title2", false, false, false, List.of("doctor", "nurse")));
         }
 
         @ParameterizedTest
@@ -180,8 +189,12 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
             grant(object, "w");
             when(catalogue.add(any(), any(), any())).thenReturn(true);
 
-            assertThat(servlet.send(request("POST", ADD_NAME, FORM)).getRedirectedUrl())
-                    .isEqualTo("/carlos" + NAMES + "?done=added&role_name=Care+Team");
+            MockHttpServletRequest request = request("POST", ADD_NAME, FORM);
+
+            assertThat(servlet.send(request).getRedirectedUrl()).isEqualTo("/carlos" + NAMES);
+
+            assertThat(ChangeNotice.take(request, RoleController.class))
+                    .contains(new ChangeNotice("added", List.of("Care Team")));
 
             verify(catalogue).add(administrator(), eq("Care Team"), eq(IP));
             cache.verify(RoleCache::reload);
@@ -203,8 +216,12 @@ class RoleControllerUnitTest extends CarlosUnitTestBase {
             grant("_admin", "w");
             when(catalogue.rename(any(), any(), any(), any())).thenReturn(true);
 
-            assertThat(servlet.send(request("POST", RENAME, Map.of("role_name", "Intake", "searchedName", "Care Team")))
-                    .getRedirectedUrl()).isEqualTo("/carlos" + NAMES + "?done=updated&role_name=Intake");
+            MockHttpServletRequest request = request("POST", RENAME, Map.of("role_name", "Intake", "searchedName", "Care Team"));
+
+            assertThat(servlet.send(request).getRedirectedUrl()).isEqualTo("/carlos" + NAMES);
+
+            assertThat(ChangeNotice.take(request, RoleController.class))
+                    .contains(new ChangeNotice("updated", List.of("Intake")));
 
             verify(catalogue).rename(administrator(), eq("Care Team"), eq("Intake"), eq(IP));
             cache.verify(RoleCache::reload);

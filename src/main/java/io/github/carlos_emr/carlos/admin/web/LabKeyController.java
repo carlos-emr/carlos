@@ -51,14 +51,21 @@ package io.github.carlos_emr.carlos.admin.web;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
+import org.apache.commons.codec.digest.DigestUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
@@ -71,6 +78,7 @@ import io.github.carlos_emr.carlos.commn.model.PublicKey;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -143,47 +151,119 @@ public class LabKeyController {
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
 
+    /**
+     * The form of the page.
+     *
+     * @param name      of the program of the lab, or {@link LabKeyPairService#CARLOS} for the key pair of CARLOS itself
+     * @param otherType the lab type if {@code type} asks for one of its own
+     */
+    public record LabKeyForm(@NotNull String name, @NotNull String type, String otherType) {
+
+        private boolean isForCarlos() {
+            return LabKeyPairService.CARLOS.equals(name);
+        }
+
+        private String chosenType() {
+            return OTHER.equals(type) ? otherType : type;
+        }
+    }
+
+    /**
+     * What became of a form.
+     *
+     * @param refusal why nothing was stored, or null
+     * @param pair    for the file, or null if the key pair of CARLOS was created
+     */
+    private record Answer(String refusal, ClientKeys pair) {
+    }
+
     @GetMapping(value = "/admin/ViewKeygenCreateKey", params = "!name")
-    public String showCreateKey() {
-        return CREATE_PAGE;
+    public String showCreateKey(HttpServletRequest request, Model model) {
+        return createPage(request, model);
     }
 
-    /** Answers with the file for the program of the lab, or with the page and the reason why there is none. */
+    /**
+     * Answers with the file for the program of the lab, or with the page and the reason why there is none. The form sent twice
+     * gets the same file again: the browser shows only its last request, and the name cannot be used a second time.
+     */
     @PostMapping("/admin/KeygenCreateKey")
-    public String createKey(@RequestParam("name") String name, @RequestParam("type") String type,
-                            @RequestParam(name = "otherType", defaultValue = "") String otherType,
-                            HttpServletResponse response, Model model) throws IOException {
-        if (!NAME.matcher(name).matches()) {
-            return refuse(model, "Service name contains invalid characters. Only letters, numbers, periods, hyphens and"
-                    + " underscores are allowed.");
+    public String createKey(@Valid @ModelAttribute LabKeyForm form,
+                            @RequestParam(name = FormSubmissionGuard.PARAMETER, required = false) String token, LoggedInInfo user,
+                            HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
+        if (!NAME.matcher(form.name()).matches()) {
+            return refuse("Service name contains invalid characters. Only letters, numbers, periods, hyphens and"
+                    + " underscores are allowed.", request, model);
         }
-        if (LabKeyPairService.CARLOS.equals(name)) {
-            if (!keys.createCarlosKeys()) {
-                return refuse(model, "The oscar key pair has already been created");
+        if (!form.isForCarlos() && StringUtils.isBlank(form.chosenType()) && OTHER.equals(form.type())) {
+            return refuse("Please specify the other message type", request, model);
+        }
+        String sent = DigestUtils.sha256Hex(form.toString());
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.LAB_KEY_CREATE, null,
+                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ABSENT, PROCEED -> {
+                Answer answer;
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    answer = create(form, user);
+                    if (claim != null && answer.refusal() == null) {
+                        claim.saved(sent);
+                    }
+                }
+                return send(answer, form.name(), request, response, model);
             }
-            model.addAttribute("message", "CARLOS key pair created successfully");
-            return CREATE_PAGE;
-        }
-        boolean other = OTHER.equals(type);
-        if (other && otherType.isBlank()) {
-            return refuse(model, "Please specify the other message type");
-        }
-        ClientKeys created = keys.createClientKeys(name, other ? otherType : type);
-        return switch (created.status()) {
-            case NAME_TAKEN -> refuse(model, "Key pair has already been created for the service '" + name + "'");
-            case CARLOS_KEY_MISSING -> refuse(model, "The CARLOS key pair has not been created yet. Create it first with"
-                    + " the service name 'oscar', then create the key pair for '" + name + "' again");
-            case CARLOS_KEY_UNUSABLE -> refuse(model, "Could not create key pair. The server log records the cause");
-            case CREATED -> {
-                send(keyFile(name, created.clientPrivateKey(), created.carlosPublicKey()), response);
-                yield null;
+            case ALREADY_SAVED -> {
+                Optional<Answer> first = sent.equals(attempt.result()) ? firstAnswer(form) : Optional.empty();
+                if (first.isPresent()) {
+                    return send(first.get(), form.name(), request, response, model);
+                }
+                FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
             }
-        };
+            default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
+        }
+        return "common/formSubmissionRefused";
     }
 
-    private static String refuse(Model model, String reason) {
+    private Answer create(LabKeyForm form, LoggedInInfo user) {
+        if (form.isForCarlos()) {
+            return new Answer(keys.createCarlosKeys(user) ? null : "The oscar key pair has already been created", null);
+        }
+        ClientKeys created = keys.createClientKeys(user, form.name(), form.chosenType());
+        return new Answer(switch (created.status()) {
+            case CREATED -> null;
+            case NAME_TAKEN -> "Key pair has already been created for the service '" + form.name() + "'";
+            case CARLOS_KEY_MISSING -> "The CARLOS key pair has not been created yet. Create it first with the service name"
+                    + " 'oscar', then create the key pair for '" + form.name() + "' again";
+            case CARLOS_KEY_UNUSABLE -> "Could not create key pair. The server log records the cause";
+        }, created);
+    }
+
+    private Optional<Answer> firstAnswer(LabKeyForm form) {
+        return form.isForCarlos() ? Optional.of(new Answer(null, null))
+                : keys.storedClientKeys(form.name()).map(stored -> new Answer(null, stored));
+    }
+
+    private static String send(Answer answer, String name, HttpServletRequest request, HttpServletResponse response, Model model)
+            throws IOException {
+        if (answer.refusal() != null) {
+            return refuse(answer.refusal(), request, model);
+        }
+        if (answer.pair() == null) {
+            model.addAttribute("message", "CARLOS key pair created successfully");
+            return createPage(request, model);
+        }
+        send(keyFile(name, answer.pair().clientPrivateKey(), answer.pair().carlosPublicKey()), response);
+        return null;
+    }
+
+    private static String refuse(String reason, HttpServletRequest request, Model model) {
         model.addAttribute("message", "Failed: " + reason);
         model.addAttribute("failed", true);
+        return createPage(request, model);
+    }
+
+    private static String createPage(HttpServletRequest request, Model model) {
+        model.addAttribute("submissionToken",
+                FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.LAB_KEY_CREATE, null));
         return CREATE_PAGE;
     }
 

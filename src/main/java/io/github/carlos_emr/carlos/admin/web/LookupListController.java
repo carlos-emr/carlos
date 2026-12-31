@@ -29,6 +29,9 @@
 
 package io.github.carlos_emr.carlos.admin.web;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,6 +41,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
@@ -57,32 +61,63 @@ public class LookupListController {
     }
 
     @GetMapping("/lookupListManagerAll")
-    public String showAll(LoggedInInfo user, Model model) {
+    public String showAll(LoggedInInfo user, HttpServletRequest request, Model model) {
         model.addAttribute("lookupLists", lookupLists.findAllActiveLookupLists(user));
-        return PAGE;
+        return page(request, model);
     }
 
     @GetMapping("/lookupListManagerSingle")
-    public String showOne(@RequestParam String listName, LoggedInInfo user, Model model) {
+    public String showOne(@RequestParam String listName, LoggedInInfo user, HttpServletRequest request, Model model) {
         model.addAttribute("lookupListSingle", lookupLists.findLookupListByName(user, listName));
-        return PAGE;
+        return page(request, model);
     }
 
-    /** The script of the page takes the changed list out of this answer, so it is the page with all lists. */
+    /**
+     * The script of the page takes the changed list out of this answer, so it is the page with all lists. An entry that is
+     * sent twice is stored once.
+     */
     @PostMapping("/lookupListManagerAddItem")
     public String addItem(@RequestParam int lookupListId, @RequestParam(defaultValue = "") String lookupListItemLabel,
-            LoggedInInfo user, Model model) {
-        if (!lookupListItemLabel.isEmpty()) {
-            lookupLists.addLookupListItem(user, lookupListId, lookupListItemLabel);
+            @RequestParam(name = FormSubmissionGuard.PARAMETER, required = false) String token, LoggedInInfo user,
+            HttpServletRequest request, HttpServletResponse response, Model model) {
+        if (lookupListItemLabel.isEmpty()) {
+            return showAll(user, request, model);
         }
-        return showAll(user, model);
+        String sent = DigestUtils.sha256Hex(lookupListId + "|" + lookupListItemLabel);
+        var attempt = FormSubmissionGuard.attempt(request.getSession(), token, FormSubmissionGuard.Scope.LOOKUP_ITEM_ADD, null,
+                FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
+        switch (attempt.verdict()) {
+            case ABSENT, PROCEED -> {
+                try (FormSubmissionGuard.Claim claim = attempt.claim()) {
+                    lookupLists.addLookupListItem(user, lookupListId, lookupListItemLabel);
+                    if (claim != null) {
+                        claim.saved(sent);
+                    }
+                }
+                return showAll(user, request, model);
+            }
+            case ALREADY_SAVED -> {
+                if (sent.equals(attempt.result())) {
+                    return showAll(user, request, model);
+                }
+                FormSubmissionGuard.refuse(request, response, FormSubmissionGuard.Verdict.UNCONFIRMED);
+            }
+            default -> FormSubmissionGuard.refuse(request, response, attempt.verdict());
+        }
+        return "common/formSubmissionRefused";
     }
 
     /** @see #addItem for the answer */
     @PostMapping("/lookupListManagerRemoveItem")
-    public String removeItem(@RequestParam int lookupListItemId, LoggedInInfo user, Model model) {
+    public String removeItem(@RequestParam int lookupListItemId, LoggedInInfo user, HttpServletRequest request, Model model) {
         lookupLists.removeLookupListItem(user, lookupListItemId);
-        return showAll(user, model);
+        return showAll(user, request, model);
+    }
+
+    private static String page(HttpServletRequest request, Model model) {
+        model.addAttribute("submissionToken",
+                FormSubmissionGuard.issue(request.getSession(), FormSubmissionGuard.Scope.LOOKUP_ITEM_ADD, null));
+        return PAGE;
     }
 
     @GetMapping("/admin/ViewLookupListsIndex")

@@ -27,7 +27,10 @@ import io.github.carlos_emr.carlos.commn.dao.OscarKeyDao;
 import io.github.carlos_emr.carlos.commn.dao.PublicKeyDao;
 import io.github.carlos_emr.carlos.commn.model.OscarKey;
 import io.github.carlos_emr.carlos.commn.model.PublicKey;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.security.KeyFactory;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
@@ -36,7 +39,9 @@ import java.security.interfaces.RSAPublicKey;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import org.apache.logging.log4j.Level;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -44,12 +49,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -75,6 +82,18 @@ class LabKeyPairServiceUnitTest {
     private final PublicKeyDao mockPublicKeyDao = mock(PublicKeyDao.class);
     private final OscarKeyDao mockOscarKeyDao = mock(OscarKeyDao.class);
     private final LabKeyPairService keys = new LabKeyPairService(mockOscarKeyDao, mockPublicKeyDao);
+    private final LoggedInInfo user = new LoggedInInfo();
+    private MockedStatic<LogAction> audit;
+
+    @BeforeEach
+    void watchTheAuditLog() {
+        audit = mockStatic(LogAction.class);
+    }
+
+    @AfterEach
+    void releaseTheAuditLog() {
+        audit.close();
+    }
 
     @BeforeAll
     static void generateCarlosFixtureKeys() throws NoSuchAlgorithmException {
@@ -111,7 +130,7 @@ class LabKeyPairServiceUnitTest {
 
         ClientKeys result;
         try (LogCapture logs = LogCapture.forLogger(LabKeyPairService.class)) {
-            result = keys.createClientKeys(SERVICE, "CML");
+            result = keys.createClientKeys(user, SERVICE, "CML");
             // An install that has not created its CARLOS key yet is an expected state, not an error.
             assertThat(logs.events()).isEmpty();
         }
@@ -127,7 +146,7 @@ class LabKeyPairServiceUnitTest {
     void shouldReturnBothKeys_whenCarlosKeyExists() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
 
-        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(user, SERVICE, "CML");
 
         assertThat(result.status()).isEqualTo(ClientKeyStatus.CREATED);
         ArgumentCaptor<PublicKey> stored = ArgumentCaptor.forClass(PublicKey.class);
@@ -144,9 +163,9 @@ class LabKeyPairServiceUnitTest {
     void shouldCreateClientKey_whenRetriedAfterCarlosKeyCreated() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(null, carlosKey(carlosPublicKey));
 
-        ClientKeys refused = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys refused = keys.createClientKeys(user, SERVICE, "CML");
         verify(mockPublicKeyDao, never()).persist(any());
-        ClientKeys retried = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys retried = keys.createClientKeys(user, SERVICE, "CML");
 
         assertThat(refused.status()).isEqualTo(ClientKeyStatus.CARLOS_KEY_MISSING);
         assertThat(retried.status()).isEqualTo(ClientKeyStatus.CREATED);
@@ -160,7 +179,7 @@ class LabKeyPairServiceUnitTest {
 
         ClientKeys result;
         try (LogCapture logs = LogCapture.forLogger(LabKeyPairService.class)) {
-            result = keys.createClientKeys(SERVICE, "CML");
+            result = keys.createClientKeys(user, SERVICE, "CML");
             // No key material and no provider detail reaches the log.
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
@@ -181,7 +200,7 @@ class LabKeyPairServiceUnitTest {
         IllegalStateException failure = new IllegalStateException("FAKE database failure");
         when(mockOscarKeyDao.find("oscar")).thenThrow(failure);
 
-        assertThatThrownBy(() -> keys.createClientKeys(SERVICE, "CML")).isSameAs(failure);
+        assertThatThrownBy(() -> keys.createClientKeys(user, SERVICE, "CML")).isSameAs(failure);
 
         verify(mockPublicKeyDao, never()).persist(any());
     }
@@ -195,7 +214,7 @@ class LabKeyPairServiceUnitTest {
 
         ClientKeys result;
         try (LogCapture logs = LogCapture.forLogger(LabKeyPairService.class)) {
-            result = keys.createClientKeys(SERVICE, "CML");
+            result = keys.createClientKeys(user, SERVICE, "CML");
             assertThat(logs.events()).singleElement().satisfies(event -> {
                 assertThat(event.getLevel()).isEqualTo(Level.ERROR);
                 assertThat(event.getMessage().getFormattedMessage())
@@ -214,7 +233,7 @@ class LabKeyPairServiceUnitTest {
         IllegalStateException failure = new IllegalStateException("FAKE database failure");
         doThrow(failure).when(mockPublicKeyDao).persist(any(PublicKey.class));
 
-        assertThatThrownBy(() -> keys.createClientKeys(SERVICE, "CML")).isSameAs(failure);
+        assertThatThrownBy(() -> keys.createClientKeys(user, SERVICE, "CML")).isSameAs(failure);
     }
 
     @Test
@@ -222,7 +241,7 @@ class LabKeyPairServiceUnitTest {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
         when(mockPublicKeyDao.find(SERVICE)).thenReturn(new PublicKey());
 
-        assertThat(keys.createClientKeys(SERVICE, "CML").status()).isEqualTo(ClientKeyStatus.NAME_TAKEN);
+        assertThat(keys.createClientKeys(user, SERVICE, "CML").status()).isEqualTo(ClientKeyStatus.NAME_TAKEN);
 
         verify(mockPublicKeyDao, never()).persist(any());
     }
@@ -231,8 +250,8 @@ class LabKeyPairServiceUnitTest {
     void shouldCreateTheCarlosKeyPair_onlyOnce() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(null, new OscarKey());
 
-        assertThat(keys.createCarlosKeys()).isTrue();
-        assertThat(keys.createCarlosKeys()).isFalse();
+        assertThat(keys.createCarlosKeys(user)).isTrue();
+        assertThat(keys.createCarlosKeys(user)).isFalse();
 
         ArgumentCaptor<OscarKey> stored = ArgumentCaptor.forClass(OscarKey.class);
         verify(mockOscarKeyDao).persist(stored.capture());
@@ -241,12 +260,60 @@ class LabKeyPairServiceUnitTest {
         assertThat(stored.getValue().getPublicKey()).isNotBlank();
     }
 
+    /** The row names the program and its type, never a key. */
+    @Test
+    void shouldAuditEachNewPair_withoutAKeyInTheRow() {
+        when(mockOscarKeyDao.find("oscar")).thenReturn(null, carlosKey(carlosPublicKey));
+
+        keys.createCarlosKeys(user);
+        keys.createClientKeys(user, SERVICE, "CML");
+
+        audit.verify(() -> LogAction.addLogStrict(user, LogConst.ADD, "LabKeyPair.add", null, null, "service=oscar"));
+        audit.verify(() -> LogAction.addLogStrict(user, LogConst.ADD, "LabKeyPair.add", null, null, "service=" + SERVICE + " type=CML"));
+        audit.verifyNoMoreInteractions();
+    }
+
+    @Test
+    void shouldAuditNothing_whenNoPairWasStored() {
+        when(mockOscarKeyDao.find("oscar")).thenReturn(new OscarKey());
+        when(mockPublicKeyDao.find(SERVICE)).thenReturn(new PublicKey());
+
+        keys.createCarlosKeys(user);
+        keys.createClientKeys(user, SERVICE, "CML");
+
+        audit.verifyNoInteractions();
+    }
+
+    @Test
+    void shouldGiveTheStoredPairAgain_forARepeatedForm() {
+        when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
+        ClientKeys first = keys.createClientKeys(user, SERVICE, "CML");
+        ArgumentCaptor<PublicKey> stored = ArgumentCaptor.forClass(PublicKey.class);
+        verify(mockPublicKeyDao).persist(stored.capture());
+        when(mockPublicKeyDao.find(SERVICE)).thenReturn(stored.getValue());
+
+        assertThat(keys.storedClientKeys(SERVICE)).contains(first);
+    }
+
+    @Test
+    void shouldGiveNoPair_withoutAWorkingPairOnBothSides() {
+        PublicKey program = new PublicKey();
+        program.setBase64EncodedPrivateKey("FAKEprivate");
+        when(mockPublicKeyDao.find(SERVICE)).thenReturn(program);
+
+        assertThat(keys.storedClientKeys("fake-lab.unknown")).isEmpty();
+        assertThat(keys.storedClientKeys(SERVICE)).as("no pair of CARLOS").isEmpty();
+
+        when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(null));
+        assertThat(keys.storedClientKeys(SERVICE)).as("half a pair of CARLOS").isEmpty();
+    }
+
     /** The minimum of NIST SP 800-131A. */
     @Test
     void shouldGenerateRsaKeys_withAtLeast2048Bits() throws Exception {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
 
-        keys.createClientKeys(SERVICE, "CML");
+        keys.createClientKeys(user, SERVICE, "CML");
 
         ArgumentCaptor<PublicKey> stored = ArgumentCaptor.forClass(PublicKey.class);
         verify(mockPublicKeyDao).persist(stored.capture());
@@ -258,7 +325,7 @@ class LabKeyPairServiceUnitTest {
     @Test
     @DisplayName("should refuse the oscar service name, which names the CARLOS key pair")
     void shouldRefuseOscarName_forClientKeys() {
-        assertThatThrownBy(() -> keys.createClientKeys("oscar", "CML"))
+        assertThatThrownBy(() -> keys.createClientKeys(user, "oscar", "CML"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(mockOscarKeyDao, mockPublicKeyDao);
@@ -269,7 +336,7 @@ class LabKeyPairServiceUnitTest {
     void shouldOmitPrivateKey_fromToString() {
         when(mockOscarKeyDao.find("oscar")).thenReturn(carlosKey(carlosPublicKey));
 
-        ClientKeys result = keys.createClientKeys(SERVICE, "CML");
+        ClientKeys result = keys.createClientKeys(user, SERVICE, "CML");
 
         assertThat(result.toString()).isEqualTo("ClientKeys[status=CREATED]")
                 .doesNotContain(result.clientPrivateKey());

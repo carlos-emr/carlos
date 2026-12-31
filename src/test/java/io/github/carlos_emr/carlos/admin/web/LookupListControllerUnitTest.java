@@ -19,6 +19,7 @@ import io.github.carlos_emr.carlos.commn.model.LookupList;
 import io.github.carlos_emr.carlos.managers.LookupListManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.FormSubmissionGuard;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -29,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -97,6 +99,64 @@ class LookupListControllerUnitTest extends CarlosUnitTestBase {
 
         verify(lists).addLookupListItem(argThat(user -> "999998".equals(user.getLoggedInProviderNo())), eq(9), eq("N & <role>"));
         assertThat(request.getAttribute("lookupLists")).isSameAs(all);
+    }
+
+    /** Opens the page, and gives back the entry as its script sends it. */
+    private MockHttpServletRequest entryFromThePage() throws Exception {
+        MockHttpServletRequest page = servlet.signedIn("GET", "/lookupListManagerAll");
+        servlet.send(page);
+        MockHttpServletRequest entry = change("POST", ADD);
+        entry.setSession(page.getSession());
+        entry.setParameter(FormSubmissionGuard.PARAMETER, (String) page.getAttribute("submissionToken"));
+        return entry;
+    }
+
+    private MockHttpServletRequest again(MockHttpServletRequest first) {
+        MockHttpServletRequest second = change("POST", ADD);
+        second.setSession(first.getSession());
+        second.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+        return second;
+    }
+
+    @Test
+    void shouldStoreAnEntryOnce_whenItIsSentTwice() throws Exception {
+        MockHttpServletRequest first = entryFromThePage();
+        MockHttpServletRequest second = again(first);
+
+        for (MockHttpServletRequest request : List.of(first, second)) {
+            assertThat(servlet.send(request).getForwardedUrl()).isEqualTo(PAGE);
+            assertThat(request.getAttribute("lookupLists")).isSameAs(all);
+        }
+
+        verify(lists).addLookupListItem(any(), eq(9), eq("N & <role>"));
+        assertThat(second.getAttribute("submissionToken")).isNotNull().isNotEqualTo(first.getParameter(FormSubmissionGuard.PARAMETER));
+    }
+
+    /** Each answer brings the token for the next entry, so the same text can be added on purpose. */
+    @Test
+    void shouldStoreTheNextEntry_withTheTokenOfTheAnswer() throws Exception {
+        MockHttpServletRequest first = entryFromThePage();
+        servlet.send(first);
+        MockHttpServletRequest next = again(first);
+        next.setParameter(FormSubmissionGuard.PARAMETER, (String) first.getAttribute("submissionToken"));
+
+        servlet.send(next);
+
+        verify(lists, times(2)).addLookupListItem(any(), eq(9), eq("N & <role>"));
+    }
+
+    @Test
+    void shouldRefuseAnotherEntry_withATokenThatIsUsed() throws Exception {
+        MockHttpServletRequest first = entryFromThePage();
+        servlet.send(first);
+        MockHttpServletRequest second = again(first);
+        second.setParameter("lookupListItemLabel", "FAKE other");
+
+        MockHttpServletResponse response = servlet.send(second);
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        verify(lists).addLookupListItem(any(), anyInt(), anyString());
     }
 
     @Test
