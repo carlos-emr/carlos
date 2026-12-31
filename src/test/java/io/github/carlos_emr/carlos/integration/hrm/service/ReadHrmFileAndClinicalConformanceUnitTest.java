@@ -190,6 +190,38 @@ class ReadHrmFileAndClinicalConformanceUnitTest {
     }
 
     @Test
+    void shouldReadPaddedReportCodes_whenExportingWithOrWithoutMediaSpooling(@TempDir Path tempDir)
+            throws IOException {
+        Path file = Files.writeString(tempDir.resolve("padded.xml"), """
+                <OmdCds xmlns="cds" xmlns:dt="cds_dt">
+                  <PatientRecord>
+                    <ReportsReceived>
+                      <Media> Portable   Media </Media>
+                      <Format> Binary </Format>
+                      <Content><dt:Media> YWJj </dt:Media></Content>
+                      <Class> Diagnostic
+                        Imaging Report </Class>
+                    </ReportsReceived>
+                  </PatientRecord>
+                </OmdCds>
+                """);
+        ReadHRMFile inMemory = new ReadHRMFile(file.toString());
+        assertThat(inMemory.getReportStrings(0))
+                .containsEntry("media", "PORTABLE_MEDIA")
+                .containsEntry("format", "BINARY")
+                .containsEntry("class", "DIAGNOSTIC_IMAGING_REPORT");
+        assertThat(inMemory.getReportContent(0).get("media")).isEqualTo("abc".getBytes(StandardCharsets.UTF_8));
+
+        ReadHRMFile spooled = new ReadHRMFile(file.toString(), tempDir.toFile());
+        try {
+            assertThat(spooled.getReportStrings(0)).isEqualTo(inMemory.getReportStrings(0));
+            assertThat(Files.readString(spooled.getReportMediaFile(0).toPath())).isEqualTo("abc");
+        } finally {
+            spooled.discardMediaFiles();
+        }
+    }
+
+    @Test
     void shouldDistinguishMissingReferenceFromMissingPatientRecord_whenReadingAnExport(@TempDir Path tempDir)
             throws IOException {
         for (String reference : new String[] {null, "   "}) {
