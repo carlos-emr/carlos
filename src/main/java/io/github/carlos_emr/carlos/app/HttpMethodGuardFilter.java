@@ -434,7 +434,6 @@ public class HttpMethodGuardFilter implements Filter {
             "/servlet/",
             "/csrfguard",
             "/monitoring",
-            "/loginResource/",
             "/patientlistbyappt",
             "/imageRenderingServlet",
             "/contentRenderingServlet/",

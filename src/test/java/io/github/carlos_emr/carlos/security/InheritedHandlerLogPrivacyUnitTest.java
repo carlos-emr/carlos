@@ -33,7 +33,6 @@ import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.C
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardController;
 import io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboardService;
 import io.github.carlos_emr.carlos.lab.pageUtil.ForwardingRulesController;
-import io.github.carlos_emr.carlos.login.LoginResourceAction;
 import io.github.carlos_emr.carlos.managers.*;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -42,15 +41,11 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 import org.junit.jupiter.api.*;
-import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.mock.web.MockServletConfig;
-import org.springframework.mock.web.MockServletContext;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.*;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -78,7 +73,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
     private DashboardManager dashboards;
     private ProviderManager2 providers;
     private IncomingLabRulesDao rules;
-    @TempDir Path images;
 
     @BeforeEach
     void initializeAuthorizedRequest() {
@@ -272,24 +266,6 @@ class InheritedHandlerLogPrivacyUnitTest extends CarlosUnitTestBase {
             assertThat(newController(ForwardingRulesController.class).execute(request, response)).isEqualTo("failure");
             verify(rules, never()).merge(any());
             verify(rules, never()).persist(any());
-            assertPrivateValuesAbsent(capture);
-        }
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"blocked-filename", "invalid-encoding"})
-    void shouldKeepLoginResourceRefusal_withoutLoggingTheRejectedPathOrException(String invalid) throws Exception {
-        request.setMethod("GET");
-        boolean badEncoding = invalid.equals("invalid-encoding");
-        request.setPathInfo(badEncoding ? "/%\r\n" : "/" + ATTACK + ".jsp");
-        LoginResourceAction resource = new LoginResourceAction() {
-            @Override protected String getImagesDir() { return images.toString(); }
-        };
-        resource.init(new MockServletConfig(new MockServletContext()));
-        try (var capture = LogCapture.forLogger(LoginResourceAction.class)) {
-            resource.service(request, response);
-            assertThat(response.getStatus()).isEqualTo(badEncoding ? 500 : 400);
-            assertThat(response.getErrorMessage()).doesNotContain(PRIVATE, FORGED);
             assertPrivateValuesAbsent(capture);
         }
     }

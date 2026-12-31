@@ -149,6 +149,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-44 Reset of a user's second factor (Administration > Security record). Before: `/securityRecord/mfa` with `method=resetMfa`. Now: `/securityRecord/mfaReset`. A missing or unreadable `securityId` is 400. Test: `MfaControllerUnitTest`.
 - integration-45 Agreement of the sign-in page (`/admin/uploadEntryText`). Before: a link that carried values of the form was answered with 405. Now: it shows the page and changes nothing. If the validity cannot be committed, the former text comes
   back as well. Test: `UploadLoginTextControllerUnitTest`.
+- integration-46 The clinic's pictures of the sign-in page (`/loginResource/clinicLogo.png`). Before: the name in the address was decoded twice, so that `+` stood for a space. Now: once; the pages use two fixed names without one. Address, status,
+  type and headers stay. Tests: `LoginResourceControllerUnitTest`, `WebXmlServletMappingUnitTest`.
 
 ## Found, not changed
 
