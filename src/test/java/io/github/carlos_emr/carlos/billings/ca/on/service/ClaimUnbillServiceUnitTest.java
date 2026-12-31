@@ -276,6 +276,46 @@ class ClaimUnbillServiceUnitTest {
         }
 
         @Test
+        @DisplayName("should delete every older bill of the appointment, because it is no longer billed afterwards")
+        void shouldDeleteEveryOlderBill_whenTheAppointmentHasSeveral() {
+            useClaims(false);
+            Billing first = olderBill("O");
+            Billing deleted = olderBill("D");
+            Billing last = olderBill("O");
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(first, deleted, last));
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "B", PROVIDER)).isEqualTo(UnbillOutcome.DELETED);
+
+            assertThat(List.of(first, last)).extracting(Billing::getStatus).containsOnly("D");
+            verify(olderBills).merge(first);
+            verify(olderBills).merge(last);
+            verify(olderBills, never()).merge(deleted);
+        }
+
+        @Test
+        void shouldLeaveTheAppointmentAsItIs_whenItsOlderBillsAreDeletedAlready() {
+            useClaims(false);
+            when(olderBills.findForUpdateByAppointmentNo(APPOINTMENT)).thenReturn(List.of(olderBill("D")));
+
+            assertThat(service.unbillAppointment(APPOINTMENT, "t", PROVIDER)).isEqualTo(UnbillOutcome.ALREADY_DELETED);
+
+            assertAppointmentLeftAsItWas();
+        }
+
+        @ParameterizedTest
+        @DisplayName("should leave the bills that belong to no appointment, which are stored with the number 0")
+        @ValueSource(ints = {0, -1})
+        void shouldLeaveBillsWithoutAnAppointment_whenTheNumberIsNotPositive(int appointmentNo) {
+            for (boolean usesClaims : new boolean[] {true, false}) {
+                useClaims(usesClaims);
+
+                assertThat(service.unbillAppointment(appointmentNo, "B", PROVIDER)).isEqualTo(UnbillOutcome.NOT_FOUND);
+            }
+
+            verifyNoInteractions(claims, olderBills, appointments, archive);
+        }
+
+        @Test
         void shouldDeleteTheClaims_whenTheAppointmentIsGone() {
             when(appointments.findForUpdate(APPOINTMENT)).thenReturn(null);
 

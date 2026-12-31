@@ -50,6 +50,8 @@ import io.github.carlos_emr.carlos.commn.model.BillingStatus;
 @Service
 public class ClaimUnbillService {
 
+    private static final String DELETED = "D";
+
     private final BillingCorrectionRecordService claims;
     private final BillingDao olderBills;
     private final OscarAppointmentDao appointments;
@@ -88,6 +90,10 @@ public class ClaimUnbillService {
      */
     @Transactional
     public UnbillOutcome unbillAppointment(int appointmentNo, String shownStatus, String providerNo) {
+        if (appointmentNo <= 0) {
+            // A bill without an appointment is stored with the number 0. Those bills belong together in nothing else.
+            return UnbillOutcome.NOT_FOUND;
+        }
         // Locked before any bill is read. The save of a bill takes the same lock, so this cannot miss a bill that is being
         // saved and reopen the appointment that it bills. The bills of an appointment that is gone are taken back as well.
         Appointment appointment = appointments.findForUpdate(appointmentNo);
@@ -95,7 +101,7 @@ public class ClaimUnbillService {
         if (older.stream().anyMatch(bill -> BillingStatus.isSubmittedOrSettled(bill.getStatus()))) {
             return UnbillOutcome.REFUSED_BILLED_OR_SETTLED;
         }
-        UnbillOutcome outcome = usesClaims() ? claims.unbillAppointmentClaims(appointmentNo, providerNo) : deleteLast(older);
+        UnbillOutcome outcome = usesClaims() ? claims.unbillAppointmentClaims(appointmentNo, providerNo) : deleteAll(older);
         if (outcome == UnbillOutcome.DELETED && appointment != null) {
             reopen(appointment, shownStatus, providerNo);
         }
@@ -106,16 +112,17 @@ public class ClaimUnbillService {
         return "true".equals(CarlosProperties.getInstance().getProperty("isNewONbilling", ""));
     }
 
-    private UnbillOutcome deleteLast(List<Billing> bills) {
+    private UnbillOutcome deleteAll(List<Billing> bills) {
         if (bills.isEmpty()) {
             return UnbillOutcome.NOT_FOUND;
         }
-        delete(bills.getLast());
-        return UnbillOutcome.DELETED;
+        List<Billing> live = bills.stream().filter(bill -> !DELETED.equals(bill.getStatus())).toList();
+        live.forEach(this::delete);
+        return live.isEmpty() ? UnbillOutcome.ALREADY_DELETED : UnbillOutcome.DELETED;
     }
 
     private void delete(Billing locked) {
-        locked.setStatus("D");
+        locked.setStatus(DELETED);
         olderBills.merge(locked);
     }
 
