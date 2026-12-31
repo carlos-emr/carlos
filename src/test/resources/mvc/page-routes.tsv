@@ -676,12 +676,12 @@
 /demographic/DeleteRelation	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController#delete	right:_demographic:w	view:/WEB-INF/jsp/demographic/AddAlternateContact.jsp
 /demographic/DemographicAdd	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddController#execute	right:_demographic:w	phonePostback=view:/WEB-INF/jsp/demographic/phonePostback.jsp success=view:/WEB-INF/jsp/demographic/add.jsp
 /demographic/DemographicAddRecord	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicAddRecordController#execute	right:_demographic:w	duplicate=forward:/demographic/DemographicAdd phoneError=forward:/demographic/DemographicAdd submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/demographic/demographicaddarecord.jsp validationError=forward:/demographic/DemographicAdd
-/demographic/DemographicApptHistory	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicApptHistoryController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicappthistory.jsp
+/demographic/DemographicApptHistory	GET	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController#showAppointments	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicappthistory.jsp
 /demographic/DemographicCohortAddPatient	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#addToSetOfPage	right:_demographic:w	view:/WEB-INF/jsp/demographic/demographicCohort.jsp
 /demographic/DemographicEdit	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditController#execute	right:_demographic:r	phonePostback=view:/WEB-INF/jsp/demographic/phonePostback.jsp success=view:/WEB-INF/jsp/demographic/edit.jsp
 /demographic/DemographicExtensionScript	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicExtensionScriptController#send	right:_demographic:r	-
-/demographic/DemographicLinkMsg	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicLinkMsgController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/messenger/msgSearchDemo.jsp
-/demographic/DemographicPdfLabel	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicPdfLabelController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/demographicpdflabel.jsp
+/demographic/DemographicLinkMsg	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#choosePatientForMessage	right:_demographic:r	view:/WEB-INF/jsp/messenger/msgSearchDemo.jsp
+/demographic/DemographicPdfLabel	GET,POST	io.github.carlos_emr.carlos.demographic.PatientLabelController#showPatientSheet	sign-in	view:/WEB-INF/jsp/demographic/demographicpdflabel.jsp
 /demographic/DemographicSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#search	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicsearchresults.jsp
 /demographic/DemographicSearchChoosePatient	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#choosePatient	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicsearch2apptresults.jsp
 /demographic/DemographicUpdate	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicUpdateController#execute	right:_demographic:w	conflict=view:/WEB-INF/jsp/demographic/demographicUpdateConflict.jsp duplicate=view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp error=view:/WEB-INF/jsp/error/errorpage.jsp phoneError=forward:/demographic/DemographicEdit success=view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp validationError=view:/WEB-INF/jsp/demographic/demographicupdatearecord.jsp
@@ -692,36 +692,36 @@
 /demographic/ValidateSwipeCard	POST	io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCardController#validate	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicswipe.jsp
 /demographic/ViewAddDemoToPatientSet	POST	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#addToSet	right:_demographic:w	redirect:/close.html
 /demographic/ViewAddNewDemographicSwipe	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewAddNewDemographicSwipeController#execute	right:_demographic:w	success=view:/WEB-INF/jsp/demographic/addnewdemographicswipe.jsp
-/demographic/ViewContact	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewContactController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/contact.jsp
+/demographic/ViewContact	GET	io.github.carlos_emr.carlos.commn.web.PatientContactsController#addPersonalRow	right:_demographic:r	view:/WEB-INF/jsp/demographic/contact.jsp
 /demographic/ViewContactSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController#searchPersons	right:_demographic:r	view:/WEB-INF/jsp/demographic/contactSearch.jsp
 /demographic/ViewDemographicAddARecordHtm	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDemographicAddARecordHtmController#execute	right:_demographic:w	success=forward:/demographic/DemographicAdd
-/demographic/ViewDemographicAudit	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDemographicAuditController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/demographicAudit.jsp
+/demographic/ViewDemographicAudit	GET	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController#showAudit	sign-in	view:/WEB-INF/jsp/demographic/demographicAudit.jsp
 /demographic/ViewDemographicCohort	GET	io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#showSetsOfPatient	right:_demographic:w	view:/WEB-INF/jsp/demographic/demographicCohort.jsp
-/demographic/ViewDemographicLabelPrintSetting	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDemographicLabelPrintSettingController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographiclabelprintsetting.jsp
-/demographic/ViewDemographicPrintDemographic	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDemographicPrintDemographicController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/demographicprintdemographic.jsp
-/demographic/ViewDemographicSearch2ReportResults	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDemographicSearch2ReportResultsController#execute	right:_search:r	success=view:/WEB-INF/jsp/demographic/demographicsearch2reportresults.jsp
-/demographic/ViewDisplayFirstNationsModule	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDisplayFirstNationsModuleController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/displayFirstNationsModule.jsp
-/demographic/ViewDisplayHealthCareTeam	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewDisplayHealthCareTeamController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp
-/demographic/ViewEnrollmentHistory	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewEnrollmentHistoryController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/EnrollmentHistory.jsp
-/demographic/ViewManageFirstNationsModule	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewManageFirstNationsModuleController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp
-/demographic/ViewManageHealthCareTeam	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewManageHealthCareTeamController#execute	sign-in	success=view:/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp
-/demographic/ViewPrintAddressLabel	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewPrintAddressLabelController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/printAddressLabel.jsp
-/demographic/ViewPrintClientLabLabel	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewPrintClientLabLabelController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/printClientLabLabel.jsp
-/demographic/ViewPrintDemoChartLabel	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewPrintDemoChartLabelController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/printDemoChartLabel.jsp
-/demographic/ViewPrintDemoLabel	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewPrintDemoLabelController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/printDemoLabel.jsp
-/demographic/ViewPrintEnvelope	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewPrintEnvelopeController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/printEnvelope.jsp
-/demographic/ViewProContact	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewProContactController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/procontact.jsp
+/demographic/ViewDemographicLabelPrintSetting	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#askForLabelSheet	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographiclabelprintsetting.jsp
+/demographic/ViewDemographicPrintDemographic	POST	io.github.carlos_emr.carlos.demographic.PatientLabelController#showLabelSheet	right:_demographic:r	view:/WEB-INF/jsp/demographic/demographicprintdemographic.jsp
+/demographic/ViewDemographicSearch2ReportResults	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#choosePatientForReport	right:_search:r	view:/WEB-INF/jsp/demographic/demographicsearch2reportresults.jsp
+/demographic/ViewDisplayFirstNationsModule	GET	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController#showFirstNations	sign-in	view:/WEB-INF/jsp/demographic/displayFirstNationsModule.jsp
+/demographic/ViewDisplayHealthCareTeam	GET	io.github.carlos_emr.carlos.commn.web.PatientContactsController#showTeam	sign-in	view:/WEB-INF/jsp/demographic/displayHealthCareTeam.jsp
+/demographic/ViewEnrollmentHistory	GET	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController#showEnrolments	right:_demographic:r	view:/WEB-INF/jsp/demographic/EnrollmentHistory.jsp
+/demographic/ViewManageFirstNationsModule	GET	io.github.carlos_emr.carlos.demographic.pageUtil.MasterRecordWindowController#editFirstNations	sign-in	view:/WEB-INF/jsp/demographic/manageFirstNationsModule.jsp
+/demographic/ViewManageHealthCareTeam	GET	io.github.carlos_emr.carlos.commn.web.PatientContactsController#editTeam	sign-in	view:/WEB-INF/jsp/demographic/manageHealthCareTeam.jsp
+/demographic/ViewPrintAddressLabel	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#showAddressLabel	right:_demographic:r	view:/WEB-INF/jsp/demographic/printAddressLabel.jsp
+/demographic/ViewPrintClientLabLabel	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#showClientLabLabel	right:_demographic:r	view:/WEB-INF/jsp/demographic/printClientLabLabel.jsp
+/demographic/ViewPrintDemoChartLabel	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#showChartLabel	right:_demographic:r	view:/WEB-INF/jsp/demographic/printDemoChartLabel.jsp
+/demographic/ViewPrintDemoLabel	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#showPatientLabel	right:_demographic:r	view:/WEB-INF/jsp/demographic/printDemoLabel.jsp
+/demographic/ViewPrintEnvelope	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#showEnvelope	right:_demographic:r	view:/WEB-INF/jsp/demographic/printEnvelope.jsp
+/demographic/ViewProContact	GET	io.github.carlos_emr.carlos.commn.web.PatientContactsController#addProfessionalRow	right:_demographic:r	view:/WEB-INF/jsp/demographic/procontact.jsp
 /demographic/ViewProContactSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController#searchProfessionals	right:_demographic:r	view:/WEB-INF/jsp/demographic/procontactSearch.jsp
 /demographic/ViewProfessionalSpecialistSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.ContactSearchController#searchSpecialists	right:_demographic:r	view:/WEB-INF/jsp/demographic/professionalSpecialistSearch.jsp
-/demographic/ViewSearch	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewSearchController#execute	right:_search:r	success=view:/WEB-INF/jsp/demographic/search.jsp
-/demographic/ViewZdemographicFullTitleSearch	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewZdemographicFullTitleSearchController#execute	right:_search:r	success=view:/WEB-INF/jsp/demographic/zdemographicfulltitlesearch.jsp
+/demographic/ViewSearch	GET	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#show	right:_search:r	view:/WEB-INF/jsp/demographic/search.jsp
+/demographic/ViewZdemographicFullTitleSearch	GET,POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicSearchController#showSearchBar	right:_search:r	view:/WEB-INF/jsp/demographic/zdemographicfulltitlesearch.jsp
 /demographic/ViewZdemographicSwipe	GET,POST	io.github.carlos_emr.carlos.demographic.gate.ViewZdemographicSwipeController#execute	right:_demographic:r	success=view:/WEB-INF/jsp/demographic/zdemographicswipe.jsp
 /demographic/cdsSourceFieldContent	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsSourceFieldContentController#download	right:_demographic:r	-
 /demographic/cdsSourceFields	GET	io.github.carlos_emr.carlos.demographic.cdsimport.web.ViewCdsSourceFieldsController#show	right:_demographic:r	view:/WEB-INF/jsp/demographic/cdsSourceFields.jsp
-/demographic/printClientLabLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintClientLabLabelController#execute	right:_demographic:r	-
-/demographic/printDemoAddressLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoAddressLabelController#execute	right:_demographic:r	-
-/demographic/printDemoChartLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoChartLabelController#execute	right:_demographic:r	-
-/demographic/printDemoLabelAction	GET,POST	io.github.carlos_emr.carlos.demographic.PrintDemoLabelController#execute	right:_demographic:r	-
+/demographic/printClientLabLabelAction	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#printClientLabLabel	right:_demographic:r	-
+/demographic/printDemoAddressLabelAction	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#printAddressLabel	right:_demographic:r	-
+/demographic/printDemoChartLabelAction	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#printChartLabel	right:_demographic:r	-
+/demographic/printDemoLabelAction	GET	io.github.carlos_emr.carlos.demographic.PatientLabelController#printPatientLabel	right:_demographic:r	-
 /dhdr/consentContext	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#continueContext	sign-in only:ONTARIO	-
 /dhdr/consentDecision	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#decide	sign-in only:ONTARIO	-
 /dhdr/consentSession	POST	io.github.carlos_emr.carlos.integration.dhdr.web.DhdrConsentController#checkSession	sign-in only:ONTARIO	-

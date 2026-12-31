@@ -146,3 +146,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   Test: `CdmReportDaoIntegrationTest`, `CdmReportCalculatorUnitTest`.
 - demographic-38 `/oscarReport/reportByTemplate/{uploadNewTemplate,uploadChangedTemplate}` (report templates). After a refused file the page shows its text to be put right and saved. Before, it showed the message and the box for the next
   file. Test: `ReportTemplateLibraryControllerUnitTest`, `ReportByTemplateLayoutJspIntegrationTest`.
+- demographic-40 `/demographic/View…`, `/demographic/print…LabelAction`, `/demographic/DemographicApptHistory`, `/demographic/DemographicLinkMsg` (labels, envelope, audit, enrolment and appointment history, First Nations, care team, contact rows,
+  search windows). They answer GET and HEAD only, as everything in CARLOS calls them; POST gets 405. The printed label sheet (`/demographic/ViewDemographicPrintDemographic`) answers POST only. The patient sheet, the search field that other pages
+  include and the patient search of the reports keep both. A patient number that is missing or cannot be read gets the page for a bad request (400); before, some of them answered 500 and others an empty 400.
+  Test: `PatientLabelControllerUnitTest`, `DemographicPatientGateUnitTest`, `DemographicSearchControllerUnitTest`, `PatientContactsControllerUnitTest`.
+- demographic-41 `/demographic/printDemoChartLabelAction`. A label name other than the two of the clinic gets 400; before, 500. Test: `PatientLabelControllerUnitTest`.

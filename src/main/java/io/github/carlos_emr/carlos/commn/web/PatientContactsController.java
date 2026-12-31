@@ -50,6 +50,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.method.HandlerMethod;
 
 import io.github.carlos_emr.carlos.app.mvc.IncidentLog;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
 import io.github.carlos_emr.carlos.commn.model.DemographicContact;
 import io.github.carlos_emr.carlos.commn.service.PatientContactService;
@@ -67,6 +68,7 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 public class PatientContactsController {
 
     private static final int MOST_ROWS = 1000;
+    private static final String DEMOGRAPHIC = "_demographic";
     /** The team panel takes its new list out of the master record. */
     private static final String MASTER_RECORD = "forward:/demographic/DemographicEdit";
 
@@ -88,6 +90,19 @@ public class PatientContactsController {
         model.addAttribute("contacts", contacts.contacts(user, patient, DemographicContact.CATEGORY_PERSONAL));
         model.addAttribute("procontacts", contacts.contacts(user, patient, DemographicContact.CATEGORY_PROFESSIONAL));
         return "demographic/ManageContacts";
+    }
+
+    /** One empty row, which the script of the window puts at the end of the list. */
+    @GetMapping("/demographic/ViewContact")
+    @RequiresPrivilege("_demographic")
+    public String addPersonalRow() {
+        return "demographic/contact";
+    }
+
+    @GetMapping("/demographic/ViewProContact")
+    @RequiresPrivilege("_demographic")
+    public String addProfessionalRow() {
+        return "demographic/procontact";
     }
 
     /** Saves both lists. The window sends every row, and the ids of those that the user took off. */
@@ -120,6 +135,18 @@ public class PatientContactsController {
                 !"0".equals(request.getParameter(row + "active")));
     }
 
+    @GetMapping("/demographic/ViewDisplayHealthCareTeam")
+    public String showTeam(@RequestParam("demographicNo") String patient, LoggedInInfo user) {
+        PatientRecordAccess.require(security, user, patient, DEMOGRAPHIC, SecurityInfoManager.READ);
+        return "demographic/displayHealthCareTeam";
+    }
+
+    @GetMapping("/demographic/ViewManageHealthCareTeam")
+    public String editTeam(@RequestParam("demographicNo") String patient, LoggedInInfo user) {
+        PatientRecordAccess.require(security, user, patient, DEMOGRAPHIC, SecurityInfoManager.WRITE);
+        return "demographic/manageHealthCareTeam";
+    }
+
     /** @param id the member whose role changes, 0 to add one */
     @PostMapping("/demographic/ContactSaveTeamMember")
     public String saveTeamMember(@RequestParam("demographic_no") int patient, @RequestParam int id,
@@ -142,7 +169,7 @@ public class PatientContactsController {
     }
 
     private void requireRecord(LoggedInInfo user, int patient, String right) {
-        PatientRecordAccess.require(security, user, Integer.toString(patient), "_demographic", right);
+        PatientRecordAccess.require(security, user, Integer.toString(patient), DEMOGRAPHIC, right);
     }
 
     /** A number that is none, or a contact that its list cannot hold. */

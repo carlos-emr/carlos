@@ -21,19 +21,28 @@
  */
 package io.github.carlos_emr.carlos.demographic;
 
-import java.io.InputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
-import java.util.function.Supplier;
 import java.util.stream.Stream;
+import java.util.concurrent.atomic.AtomicReference;
 import jakarta.servlet.http.HttpServletRequest;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import jakarta.servlet.http.HttpServletResponse;
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.model.Program;
+import io.github.carlos_emr.carlos.PMmodule.model.ProgramProvider;
+import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -43,33 +52,43 @@ import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.web.server.ResponseStatusException;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
-
-/** Exercises authorization and nullable preferences through each public PDF action. */
+/** Labels and the printed sheet of a patient: who may have them, the templates and the chosen printer. */
 @Tag("unit")
-class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
+class PatientLabelControllerUnitTest extends CarlosUnitTestBase {
     enum Route {
-        DEMOGRAPHIC(() -> newController(PrintDemoLabelController.class)),
-        ADDRESS(() -> newController(PrintDemoAddressLabelController.class)),
-        CHART(() -> newController(PrintDemoChartLabelController.class)),
-        CLIENT_LAB(() -> newController(PrintClientLabLabelController.class));
+        DEMOGRAPHIC(PatientLabelController::printPatientLabel),
+        ADDRESS(PatientLabelController::printAddressLabel),
+        CHART(PatientLabelController::printChartLabel),
+        CLIENT_LAB(PatientLabelController::printClientLabLabel);
 
-        private final Supplier<PageSupport> action;
-        Route(Supplier<PageSupport> action) { this.action = action; }
+        private final Handler handler;
+        Route(Handler handler) { this.handler = handler; }
+    }
+
+    @FunctionalInterface
+    interface Handler {
+        void print(PatientLabelController controller, HttpServletRequest request, HttpServletResponse response,
+                LoggedInInfo user) throws IOException;
     }
 
     private MockHttpServletRequest request;
@@ -78,7 +97,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     private UserPropertyDAO preferences;
     private ProgramManager2 programs;
     private LoggedInInfo loggedInInfo;
-    private MockedStatic<LoggedInInfo> session;
+    private PatientLabelController controller;
     private MockedStatic<DemographicLabelPdf> pdf;
 
     @BeforeEach
@@ -91,9 +110,6 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         programs = mock(ProgramManager2.class);
         loggedInInfo = mock(LoggedInInfo.class);
         Provider provider = mock(Provider.class);
-        registerMock(SecurityInfoManager.class, security);
-        registerMock(UserPropertyDAO.class, preferences);
-        registerMock(ProgramManager2.class, programs);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         when(loggedInInfo.getLoggedInProvider()).thenReturn(provider);
         when(provider.getProviderNo()).thenReturn("999998");
@@ -104,24 +120,20 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     String patient = invocation.getArgument(3);
                     return patient == null || PatientRecordAccess.canonicalizePositiveDemographicNo(patient) != null;
                 });
-        session = mockStatic(LoggedInInfo.class);
-        session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
-                .thenReturn(loggedInInfo);
+        controller = new PatientLabelController(new PatientLabelLoader(preferences), programs, security);
         pdf = mockStatic(DemographicLabelPdf.class);
     }
 
     @AfterEach
     void tearDown() {
         if (pdf != null) pdf.close();
-        if (session != null) session.close();
     }
 
     @ParameterizedTest @EnumSource(Route.class)
     void shouldRejectPatientDenial_beforeLoadingLabel(Route route) {
         when(security.hasPrivilege(loggedInInfo, "_demographic", "r", "12345"))
                 .thenReturn(false);
-        PageSupport action = route.action.get();
-        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute", request, response));
+        assertThrows(SecurityException.class, () -> print(route));
         assertNoLabelAccess();
     }
 
@@ -146,7 +158,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
     void shouldReturnBadRequest_whenPatientIdInvalid(Route route, String id) throws Exception {
         if (id == null) request.removeParameter("demographic_no");
         else request.setParameter("demographic_no", id);
-        assertThat(PageRequests.call(route.action.get(), "execute", request, response)).isEqualTo(PageSupport.NONE);
+        print(route);
         assertThat(response.getStatus()).isEqualTo(400);
         // Only the chart-wide check ran: no patient, valid or aliased, was looked up.
         verify(security).hasPrivilege(loggedInInfo, "_demographic", "r", null);
@@ -165,8 +177,7 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         else request.setParameter("demographic_no", id);
         when(security.hasPrivilege(eq(loggedInInfo), eq("_demographic"), eq("r"), any()))
                 .thenReturn(false);
-        PageSupport action = route.action.get();
-        assertThrows(SecurityException.class, () -> PageRequests.call(action, "execute", request, response));
+        assertThrows(SecurityException.class, () -> print(route));
         assertThat(response.getErrorMessage()).isNull();
         assertNoLabelAccess();
     }
@@ -209,6 +220,10 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
         }
     }
 
+    private void print(Route route) throws IOException {
+        route.handler.print(controller, request, response, loggedInInfo);
+    }
+
     private void stubPreferences(String silentValue) {
         // Each action reads its printer first and its silent-print flag second.
         UserProperty printer = new UserProperty();
@@ -235,9 +250,139 @@ class DemographicLabelActionUnitTest extends CarlosUnitTestBase {
                     }
                     return null;
                 });
-        assertThat(PageRequests.call(route.action.get(), "execute", request, response)).isEqualTo(PageSupport.NONE);
+        print(route);
         assertThat(response.getStatus()).isEqualTo(200);
         pdf.verify(() -> DemographicLabelPdf.write(eq(request), eq(response), anyMap(), any(), any()));
+    }
+
+    @Test
+    void shouldPrintTheLabelOfTheClinic_whenItIsNamed() throws Exception {
+        request.setParameter("labelName", "SexualHealthClinicLabel");
+        AtomicReference<String> template = new AtomicReference<>();
+        pdf.when(() -> DemographicLabelPdf.write(any(), any(), anyMap(), any(), any())).thenAnswer(invocation -> {
+            try (InputStream file = invocation.getArgument(3)) {
+                template.set(new String(file.readAllBytes(), StandardCharsets.UTF_8));
+            }
+            return null;
+        });
+
+        print(Route.CHART);
+
+        try (InputStream expected = getClass().getResourceAsStream("/oscar/oscarDemographic/SexualHealthClinicLabel.xml")) {
+            assertThat(template.get()).isEqualTo(new String(expected.readAllBytes(), StandardCharsets.UTF_8));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "Chartlabel.xml", "../label"})
+    void shouldRefuse_forALabelThatDoesNotExist(String name) {
+        request.setParameter("labelName", name);
+
+        assertThatThrownBy(() -> print(Route.CHART)).isInstanceOf(ResponseStatusException.class)
+                .extracting("statusCode.value").isEqualTo(400);
+
+        assertNoLabelAccess();
+    }
+
+    @Test
+    void shouldNameTheProgramOfTheUser_onTheChartLabel() throws Exception {
+        ProgramProvider membership = new ProgramProvider();
+        membership.setProgramId(5L);
+        Program program = new Program();
+        program.setName("FAKE Program");
+        when(programs.getCurrentProgramInDomain(loggedInInfo, "999998")).thenReturn(membership);
+        when(programs.getProgram(loggedInInfo, 5)).thenReturn(program);
+
+        print(Route.CHART);
+
+        assertThat(printedValues()).containsEntry("program", "FAKE Program");
+    }
+
+    @Test
+    void shouldLeaveTheProgramOpen_forAUserWithoutOne() throws Exception {
+        print(Route.CHART);
+
+        assertThat(printedValues()).containsEntry("program", "N/A");
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "absent", value = {"77, clinic.xml, 77", "77, '', absent", "'', clinic.xml, absent", "absent, clinic.xml, absent"})
+    void shouldPrintForTheAppointment_onlyWithATemplateOfTheClinic(String appointment, String template, String printed)
+            throws Exception {
+        if (appointment != null) request.setParameter("appointment_no", appointment);
+        CarlosProperties settings = mock(CarlosProperties.class);
+        when(settings.getProperty("pdfLabelApptProvider", "")).thenReturn(template);
+        when(settings.getProperty(eq("pdfLabelMRP"), anyString())).thenReturn("absent.xml");
+        when(settings.getProperty("pdfLabelApptProvider")).thenReturn(template);
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(settings);
+            print(Route.DEMOGRAPHIC);
+        }
+
+        assertThat(printedValues().get("appt")).isEqualTo(printed);
+    }
+
+    private Map<String, Object> printedValues() {
+        ArgumentCaptor<Map<String, Object>> values = ArgumentCaptor.captor();
+        pdf.verify(() -> DemographicLabelPdf.write(any(), any(), values.capture(), any(), any()));
+        return values.getValue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"/demographic/ViewPrintDemoLabel, printDemoLabel", "/demographic/ViewPrintAddressLabel, printAddressLabel",
+            "/demographic/ViewPrintDemoChartLabel, printDemoChartLabel",
+            "/demographic/ViewPrintClientLabLabel, printClientLabLabel"})
+    void shouldRecordThatTheRecordWasRead_whenAWindowOpens(String address, String page) throws Exception {
+        try (PageServletFixture pages = PageServletFixture.with(security, PatientLabelController.class, () -> controller)) {
+            when(security.hasPrivilege(any(), eq("_demographic"), eq("r"), isNull())).thenReturn(true);
+            MockHttpServletRequest opened = pages.signedIn("GET", address);
+            opened.setParameter("demographic_no", "12345");
+
+            assertThat(pages.send(opened).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/" + page + ".jsp");
+
+            logActionMock.verify(() -> LogAction.addLog(LoggedInInfo.getLoggedInInfoFromSession(opened).getLoggedInProviderNo(),
+                    LogConst.READ, LogConst.CON_DEMOGRAPHIC, "12345", opened.getRemoteAddr(), "12345"));
+        }
+    }
+
+    @Test
+    void shouldAskForReadingPatients_forEveryPage() {
+        for (String handler : List.of("showPatientLabel", "showAddressLabel", "showChartLabel", "showClientLabLabel",
+                "showEnvelope", "printPatientLabel", "printAddressLabel", "printChartLabel", "printClientLabLabel",
+                "askForLabelSheet", "showLabelSheet")) {
+            DeclaredRights.assertNeeds(controller, handler, "r", "_demographic");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"00123", "+123", " 123", "42,_demographic"})
+    void shouldRefuseThePatientSheet_forAnotherSpellingOfAPatient(String alias) {
+        // The record itself is open, so only the spelling can be the reason.
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        request.setParameter("demographic_no", alias);
+
+        assertThrows(SecurityException.class, () -> controller.showPatientSheet(request, loggedInInfo));
+
+        verify(security, never()).isAllowedAccessToPatientRecord(any(), anyInt());
+    }
+
+    @Test
+    void shouldShowThePatientSheet_unlessTheRecordIsClosed() {
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, 12345)).thenReturn(true, false);
+
+        assertThat(controller.showPatientSheet(request, loggedInInfo)).isEqualTo("demographic/demographicpdflabel");
+        assertThatThrownBy(() -> controller.showPatientSheet(request, loggedInInfo)).isInstanceOf(SecurityException.class)
+                .hasMessage("Patient record access denied");
+    }
+
+    @Test
+    void shouldAskForTheRight_whenThePatientSheetNamesNobody() {
+        request.removeParameter("demographic_no");
+        assertThat(controller.showPatientSheet(request, loggedInInfo)).isEqualTo("demographic/demographicpdflabel");
+
+        when(security.hasPrivilege(loggedInInfo, "_demographic", "r", null)).thenReturn(false);
+        assertThatThrownBy(() -> controller.showPatientSheet(request, loggedInInfo)).isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
     }
 
     private void assertNoLabelAccess() {

@@ -44,6 +44,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.ArgumentMatchers.nullable;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -84,6 +85,25 @@ class DemographicSearchControllerUnitTest extends CarlosUnitTestBase {
             CHOOSE_PATIENT + ",demographicsearch2apptresults.jsp"})
     void shouldShowItsOwnList_forEachAddress(String address, String page) throws Exception {
         assertThat(pages.send(pages.signedIn("POST", address)).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/demographic/" + page);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "GET,/demographic/ViewSearch,_search,demographic/search",
+            "GET,/demographic/ViewZdemographicFullTitleSearch,_search,demographic/zdemographicfulltitlesearch",
+            // The page that includes the search field can have been posted.
+            "POST,/demographic/ViewZdemographicFullTitleSearch,_search,demographic/zdemographicfulltitlesearch",
+            "GET,/demographic/ViewDemographicSearch2ReportResults,_search,demographic/demographicsearch2reportresults",
+            "POST,/demographic/ViewDemographicSearch2ReportResults,_search,demographic/demographicsearch2reportresults",
+            "GET,/demographic/DemographicLinkMsg,_demographic,messenger/msgSearchDemo"})
+    void shouldOpenTheWindow_withItsRightOnly(String method, String address, String right, String page) throws Exception {
+        mayReadPatients(false);
+        when(rights.hasPrivilege(any(), eq(right), eq("r"), isNull())).thenReturn(true);
+        assertThat(pages.send(pages.signedIn(method, address)).getForwardedUrl()).isEqualTo("/WEB-INF/jsp/" + page + ".jsp");
+
+        when(rights.hasPrivilege(any(), any(), any(), any())).thenReturn(true);
+        when(rights.hasPrivilege(any(), eq(right), eq("r"), isNull())).thenReturn(false);
+        assertThat(pages.send(pages.signedIn(method, address)).getStatus()).isEqualTo(403);
     }
 
     @ParameterizedTest
