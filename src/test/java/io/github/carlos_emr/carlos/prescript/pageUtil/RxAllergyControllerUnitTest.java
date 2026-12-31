@@ -240,9 +240,12 @@ class RxAllergyControllerUnitTest extends CarlosUnitTestBase {
         @Test
         void shouldShowTheListOfCarlosRx_whenItWasChangedThere() {
             when(allergies.inactivateAllergy(PATIENT, 42)).thenReturn(true);
-            request.setAttribute(CarlosRxFilter.class.getName(), Boolean.TRUE);
+            when(allergies.reactivateAllergy(any(), eq(patient), eq(allergy))).thenReturn(true);
 
-            assertThat(inactivate()).isEqualTo("carlosrx/ShowAllergies2");
+            assertThat(controller.inactivateAllergyInCarlosRx(42, userOf(request), request))
+                    .isEqualTo("carlosrx/ShowAllergies2");
+            assertThat(controller.reactivateAllergyInCarlosRx(42, userOf(request), request))
+                    .isEqualTo("carlosrx/ShowAllergies2");
         }
 
         @Test

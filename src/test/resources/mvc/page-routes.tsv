@@ -428,7 +428,7 @@
 /carlosrx/drugrefVersion	GET	io.github.carlos_emr.carlos.prescript.web.DrugRefUpdateController#getVersion	right:_rx,_admin,_admin.misc:r	-
 /carlosrx/favoriteGroups	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#favoriteGroups	right:_rx:r	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/carlosrx/FavoriteGroups.jsp
 /carlosrx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#hideFromChart	right:_rx:u	-
-/carlosrx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/carlosrx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergyInCarlosRx	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
 /carlosrx/interactionWarnings	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarningsController#check	right:_rx:r	-
 /carlosrx/managePharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showPharmaciesInCarlosRx	right:_rx:w	view:/WEB-INF/jsp/carlosrx/SelectPharmacy2.jsp
 /carlosrx/patientPharmacies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#listPatientPharmacies	right:_rx:r	-
@@ -437,7 +437,7 @@
 /carlosrx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#prescribing	right:_rx:r	success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/rePrescribe	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rePrescribe	right:_rx:w	reprint=view:/WEB-INF/jsp/carlosrx/ViewScript2.jsp success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
 /carlosrx/rePrescribe2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rePrescribe2	right:_rx:w	repcbLongTerm=view:/WEB-INF/jsp/carlosrx/prescribe.jsp represcribe=view:/WEB-INF/jsp/carlosrx/prescribe.jsp success=view:/WEB-INF/jsp/carlosrx/SearchDrug.jsp
-/carlosrx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/carlosrx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergyInCarlosRx	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp
 /carlosrx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#swapPositions	right:_rx:u	-
 /carlosrx/saveDigitalSignature	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#saveDigitalSignature	right:_rx:w	-
 /carlosrx/savePharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#savePharmacy	right:_rx:w	-
@@ -1278,7 +1278,7 @@
 /rx/editStashCard	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRetiredEditorController#editCard	right:_rx:w	redirect:/rx/error.html view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/favoriteGroups	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxFavoriteGroupsController#rxFavoriteGroups	right:_rx:r	submissionRefused=view:/WEB-INF/jsp/common/formSubmissionRefused.jsp success=view:/WEB-INF/jsp/rx/FavoriteGroups.jsp
 /rx/hideCpp	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#hideFromChart	right:_rx:u	-
-/rx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/rx/inactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#inactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
 /rx/interactionWarnings	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxInteractionWarningsController#check	right:_rx:r	-
 /rx/managePharmacy	GET	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#showPharmacies	right:_rx:w	view:/WEB-INF/jsp/rx/SelectPharmacy2.jsp
 /rx/patientPharmacies	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#listPatientPharmacies	right:_rx:r	-
@@ -1286,7 +1286,7 @@
 /rx/prescribing	GET,POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxPrescribing	right:_rx:r	success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/rePrescribe	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxRePrescribe	right:_rx:w	reprint=view:/WEB-INF/jsp/rx/ViewScript2.jsp success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
 /rx/rePrescribe2	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#rxRePrescribe2	right:_rx:w	repcbLongTerm=view:/WEB-INF/jsp/rx/prescribe.jsp represcribe=view:/WEB-INF/jsp/rx/prescribe.jsp success=view:/WEB-INF/jsp/rx/SearchDrug3.jsp
-/rx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/carlosrx/ShowAllergies2.jsp view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
+/rx/reactivateAllergy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxAllergyController#reactivateAllergy	right:_allergy:u	view:/WEB-INF/jsp/rx/ShowAllergies2.jsp
 /rx/reorderDrug	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxSavedDrugController#swapPositions	right:_rx:u	-
 /rx/saveDigitalSignature	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController#saveDigitalSignature	right:_rx:w	-
 /rx/savePharmacy	POST	io.github.carlos_emr.carlos.prescript.pageUtil.RxPharmacyController#savePharmacy	right:_rx:w	-

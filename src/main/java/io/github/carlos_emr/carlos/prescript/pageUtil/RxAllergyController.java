@@ -110,28 +110,52 @@ public class RxAllergyController {
         return RxSessionBeanResolver.resolvePatient(request, demographicNo) != null;
     }
 
-    @PostMapping({"/rx/inactivateAllergy", "/carlosrx/inactivateAllergy"})
+    @PostMapping("/rx/inactivateAllergy")
     @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
     public String inactivateAllergy(@RequestParam("ID") int allergyId, LoggedInInfo user,
             HttpServletRequest request) {
+        inactivate(allergyId, user, request);
+        return "rx/ShowAllergies2";
+    }
+
+    @PostMapping("/carlosrx/inactivateAllergy")
+    @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
+    public String inactivateAllergyInCarlosRx(@RequestParam("ID") int allergyId, LoggedInInfo user,
+            HttpServletRequest request) {
+        inactivate(allergyId, user, request);
+        return "carlosrx/ShowAllergies2";
+    }
+
+    private void inactivate(int allergyId, LoggedInInfo user, HttpServletRequest request) {
         RxPatientData.Patient patient = openedPatient(request, SecurityInfoManager.UPDATE);
         if (!allergies.inactivateAllergy(patient.getDemographicNo(), allergyId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         }
         log(LogConst.DELETE, allergyId, patient, user, request);
-        return CarlosRxFilter.route(request, "rx/ShowAllergies2", "carlosrx/ShowAllergies2");
     }
 
-    @PostMapping({"/rx/reactivateAllergy", "/carlosrx/reactivateAllergy"})
+    @PostMapping("/rx/reactivateAllergy")
     @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
     public String reactivateAllergy(@RequestParam("ID") int allergyId, LoggedInInfo user,
             HttpServletRequest request) {
+        reactivate(allergyId, user, request);
+        return "rx/ShowAllergies2";
+    }
+
+    @PostMapping("/carlosrx/reactivateAllergy")
+    @RequiresPrivilege(value = "_allergy", level = SecurityInfoManager.UPDATE)
+    public String reactivateAllergyInCarlosRx(@RequestParam("ID") int allergyId, LoggedInInfo user,
+            HttpServletRequest request) {
+        reactivate(allergyId, user, request);
+        return "carlosrx/ShowAllergies2";
+    }
+
+    private void reactivate(int allergyId, LoggedInInfo user, HttpServletRequest request) {
         RxPatientData.Patient patient = openedPatient(request, SecurityInfoManager.UPDATE);
         if (!allergies.reactivateAllergy(user, patient, findAllergy(patient, allergyId))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         log("Activate", allergyId, patient, user, request);
-        return CarlosRxFilter.route(request, "rx/ShowAllergies2", "carlosrx/ShowAllergies2");
     }
 
     /** A POST although it only reads: the patient and the drug do not belong into the logs of addresses. */

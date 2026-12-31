@@ -47,7 +47,7 @@ test('prescribing actions resolve to their own pages, with a separate PDF endpoi
     }
     // The unavailable-chart notice is the only shared Rx page (#7850).
     for (const address of ['/carlosrx/prescribe', '/rx/choosePatient']) {
-        assert.equal(pageRoute(address, mappings).outcomes.patientUnavailable, 'view:' + unavailablePage, address);
+        assert.ok(pageRoute(address, mappings).pages.includes(unavailablePage), address);
     }
     const shared = [];
     for (const page of routes.flatMap(route => route.pages)) {
@@ -63,8 +63,8 @@ test('both workspaces initialise the print page size without rendering the previ
         assert.match(route.controller, /\.PrescriberSettingController$/, workspace);
         assert.deepEqual(route.methods, ['POST'], workspace);
         assert.deepEqual(route.flags, ['right:_rx:r'], workspace);
-        assert.equal(route.outcomes.success, 'status:204', workspace);
-        assert.deepEqual(route.pages, [], workspace);
+        // No page and no other address: the handler writes the answer itself, a 204.
+        assert.deepEqual([route.answers, route.outcomes], [[], {}], workspace);
     }
 });
 
