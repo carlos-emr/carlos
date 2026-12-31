@@ -161,8 +161,9 @@ test('#5962 antenatalplanner JSPs replace raw XML-in-JS/HTML with hardened JSON 
   }
 
   const planner = read('src/main/webapp/WEB-INF/jsp/decision/antenatal/antenatalplanner.jsp');
-  assert.match(planner, /SafeEncode\.forUriComponent\(demographic_no\)/);
-  assert.match(planner, /SafeEncode\.forUriComponent\(form_no\)/);
+  assert.match(planner, /int patient = \(Integer\) request\.getAttribute\("demographicNo"\)/);
+  assert.match(planner, /int formId = \(Integer\) request\.getAttribute\("formId"\)/);
+  assert.doesNotMatch(planner, /getParameter\(/);
 });
 
 test('Already-fixed #3056 sub-issues (#2769, #2768, #5838, #5833, #5855) keep OWASP/DOM protections', () => {

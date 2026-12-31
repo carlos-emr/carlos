@@ -132,8 +132,7 @@ import static org.mockito.Mockito.when;
  *       {@code submit=Save}, presence of {@code statement}, etc.). These must
  *       have their own focused {@code @Tag("unit")} test covering the
  *       mutation-intent GET-rejection path — see e.g.
- *       {@code WLMutationControllersTest}, {@code ViewAppointmentSelfPostControllerTest},
- *       {@code ViewDecisionControllerTest}.</li>
+ *       {@code WLMutationControllersTest}, {@code ViewAppointmentSelfPostControllerTest}.</li>
  *   <li>{@link #NON_MUTATOR_GATES} — read-scope gates (e.g.
  *       {@code ViewAppointmentController}) that happen to include a
  *       {@code SC_METHOD_NOT_ALLOWED} branch for truly unsupported methods
@@ -794,15 +793,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRFGuard does not protect) could delete a file with no token check.
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.DelImageController", "_admin.eform", "w"),
-                // Replaces the shared antenatal risk-list configuration file. The HTTP
-                // method is checked before authorization, so a GET rejects without any
-                // hasPrivilege call — the declared tuple below is the POST-path bar.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.decision.gate.SaveAntenatalRiskConfigController",
-                        "_form",
-                        "w"),
-                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewRiskController", "_form", "w"),
-                Arguments.of("io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklistController", "_form", "w"),
                 // --- prescription ---
                 // Clears the named patient's staged prescriptions. Unconditional: it rejects
                 // non-POST
@@ -1070,8 +1060,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Appointment: rejects GET when targeting specific mutation URIs
                     // (appointmentaddrecordprint, groupappt param).
                     "io.github.carlos_emr.carlos.appointment.gate.ViewAppointmentSelfPostController",
-                    // Decision: rejects GET when submit param starts with "save".
-                    "io.github.carlos_emr.carlos.decision.gate.ViewDecisionController",
                     // Chart entry (#4673): opening a chart permits GET; PEAttach=yes copies a note
                     // into the
                     // chart (the PMM attach popup) and must be a POST. Covered by
@@ -1271,7 +1259,6 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Set<String> NON_MUTATOR_GATES =
             Set.of(
-                    "io.github.carlos_emr.carlos.decision.gate.AnnualReviewEditorController",
                     // CDS reads retain GET/HEAD; only the three upload/control/submission actions
                     // mutate.
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportReportController",

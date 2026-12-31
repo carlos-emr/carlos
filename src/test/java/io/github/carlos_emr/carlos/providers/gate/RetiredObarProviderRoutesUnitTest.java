@@ -63,7 +63,7 @@ class RetiredObarProviderRoutesUnitTest {
     void shouldKeepAntenatalObarEditors_mappedToExistingJsps() {
         for (String editor : new String[] {"obarriskedit_99_12", "obarchecklistedit_99_12"}) {
             String route = "/decision/antenatal/" + editor;
-            String target = PageRoutes.of(route).page("success");
+            String target = PageRoutes.of(route).page();
             assertThat(target).as(route).isEqualTo("/WEB-INF/jsp/decision/antenatal/" + editor + ".jsp");
             assertThat(Path.of("src/main/webapp" + target)).as(route).isRegularFile();
         }

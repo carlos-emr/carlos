@@ -14,9 +14,15 @@ package io.github.carlos_emr.carlos.decision;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+
+import jakarta.servlet.ServletContext;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.CarlosProperties;
@@ -38,6 +44,11 @@ public final class AntenatalConfigLocation {
 
     /** Shared filename for the antenatal risk-list override and packaged default. */
     public static final String RISK_FILE_NAME = "desantenatalplannerrisks_99_12.xml";
+
+    /** Shared filename for the antenatal checklist override and packaged default. */
+    public static final String CHECKLIST_FILE_NAME = "desantenatalplannerchecklist_99_12.xml";
+
+    private static final String PACKAGED_DIRECTORY = "/decision/antenatal/";
 
     private AntenatalConfigLocation() {
     }
@@ -116,5 +127,51 @@ public final class AntenatalConfigLocation {
             throw new IOException("The packaged antenatal configuration is unavailable: " + fileName);
         }
         return packagedResource.toExternalForm();
+    }
+
+    /**
+     * Reads a list for its editor, with the same precedence as the planners.
+     *
+     * @throws IOException when neither the override nor the packaged list can be read
+     */
+    public static String read(String fileName, ServletContext context) throws IOException {
+        File override = readableOverride(fileName);
+        if (override != null) {
+            return Files.readString(override.toPath());
+        }
+        try (InputStream packaged = context.getResourceAsStream(PACKAGED_DIRECTORY + fileName)) {
+            if (packaged == null) {
+                throw new IOException("The packaged antenatal configuration is unavailable: " + fileName);
+            }
+            return new String(packaged.readAllBytes(), StandardCharsets.UTF_8);
+        }
+    }
+
+    /**
+     * Tells an administrator why the override of a list cannot be written on this server.
+     *
+     * @return a sentence for the editor, or {@code null} when the list can be saved
+     */
+    public static String readOnlyReason(String fileName) {
+        Path override;
+        try {
+            override = configuredPath(fileName);
+        } catch (IOException e) {
+            return "The storage of this list is unavailable: " + e.getMessage();
+        }
+        Path directory = override.getParent();
+        if (directory == null || !Files.isDirectory(directory) || !Files.isWritable(directory)) {
+            return "The configured document directory is unavailable or not writable.";
+        }
+        if (Files.isSymbolicLink(override)) {
+            // The planners go on using the linked list, and the atomic writer never replaces a link.
+            return "This list is configured through a symbolic link and is read-only here. "
+                    + "Update the linked file through the deployment configuration process.";
+        }
+        if (Files.exists(override, LinkOption.NOFOLLOW_LINKS) && readableOverride(fileName) == null) {
+            return "The configured list is not a readable regular file. "
+                    + "Correct the deployment configuration before editing.";
+        }
+        return null;
     }
 }

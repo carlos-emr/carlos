@@ -127,7 +127,7 @@ public final class AntenatalRiskConfigService {
         // this the editor would accept a document it then refuses to save again,
         // stranding the administrator on a file they cannot edit.
         if (serialized.length > MAX_XML_BYTES) {
-            throw new InvalidConfigurationException("The risk-list XML exceeds the 1 MiB limit.");
+            throw new InvalidConfigurationException("The XML exceeds the 1 MiB limit.");
         }
         writeAtomically(serialized);
     }
@@ -170,10 +170,10 @@ public final class AntenatalRiskConfigService {
     @SuppressFBWarnings(value = "XXE_DOCUMENT", justification = "DocumentBuilder is created by XmlUtils.createSecureDocumentBuilderFactory(), which fails closed unless DOCTYPE declarations are disabled and also disables external entities")
     static Document parse(String submittedXml) throws InvalidConfigurationException {
         if (submittedXml == null || submittedXml.isBlank()) {
-            throw new InvalidConfigurationException("The risk-list XML cannot be empty.");
+            throw new InvalidConfigurationException("The XML cannot be empty.");
         }
         if (submittedXml.getBytes(StandardCharsets.UTF_8).length > MAX_XML_BYTES) {
-            throw new InvalidConfigurationException("The risk-list XML exceeds the 1 MiB limit.");
+            throw new InvalidConfigurationException("The XML exceeds the 1 MiB limit.");
         }
 
         try {
@@ -187,10 +187,10 @@ public final class AntenatalRiskConfigService {
             throw new InvalidConfigurationException("Secure XML parsing is unavailable.", e);
         } catch (SAXException e) {
             throw new InvalidConfigurationException(
-                    "The risk-list XML must be well-formed and cannot contain a DOCTYPE.", e);
+                    "The XML must be well-formed and cannot contain a DOCTYPE.", e);
         } catch (IOException e) {
             // StringReader does not perform I/O, but preserve a closed failure mode.
-            throw new InvalidConfigurationException("The risk-list XML could not be read.", e);
+            throw new InvalidConfigurationException("The XML could not be read.", e);
         }
     }
 
@@ -344,7 +344,7 @@ public final class AntenatalRiskConfigService {
         try {
             return DomXml.utf8(document, indent);
         } catch (TransformerException | IllegalArgumentException e) {
-            throw new InvalidConfigurationException("The validated risk-list XML could not be serialized safely.", e);
+            throw new InvalidConfigurationException("The validated XML could not be serialized safely.", e);
         }
     }
 
