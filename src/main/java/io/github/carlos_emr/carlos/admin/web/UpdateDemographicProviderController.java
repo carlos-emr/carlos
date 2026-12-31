@@ -47,7 +47,6 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Controller
 public class UpdateDemographicProviderController {
 
-    private static final String ADDRESS = "/admin/UpdateDemographicProvider";
 
     private final DemographicProviderReassignmentService reassignments;
     private final ProviderManager2 providers;
@@ -68,7 +67,7 @@ public class UpdateDemographicProviderController {
     }
 
     /** @param changed how many records the last change concerned */
-    @GetMapping(value = ADDRESS, params = "!update")
+    @GetMapping(value = "/admin/UpdateDemographicProvider", params = "!update")
     @RequiresPrivilege("_admin.misc")
     public String show(@RequestParam(required = false) Integer changed, LoggedInInfo user, Model model) {
         model.addAttribute("changed", changed);
@@ -104,7 +103,7 @@ public class UpdateDemographicProviderController {
         try {
             int changed = reassignments.reassign(user, position, form.oldcust(), form.newcust(), form.last_name_from(),
                     form.last_name_to());
-            return "redirect:" + LocalAddress.of(ADDRESS).with("changed", changed);
+            return "redirect:" + LocalAddress.of("/admin/UpdateDemographicProvider").with("changed", changed);
         } catch (IllegalArgumentException invalid) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid provider or name range");
         }
