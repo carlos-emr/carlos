@@ -21,8 +21,8 @@
     https://github.com/carlos-emr/carlos
 --%>
 <%--
-  Page role: Renders `demographicSetEdit.jsp` for the reporting workflow.
-  Keep request setup in the controller and use CARLOS encoding helpers
+  Page role: shows the patients of a patient set, to mark them as not eligible or to take them out of the set.
+  Attributes: setNames, the names of all sets; when a set is chosen also setName and its members. Use CARLOS encoding helpers
   for dynamic output rendered by the page.
 --%>
 <%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
@@ -39,45 +39,16 @@
         return;
     }
 %>
-
-<!-- page updated to support better use of CRUD operations -->
-
-<%@page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@page
-        import="io.github.carlos_emr.carlos.demographic.data.*, java.util.*, io.github.carlos_emr.carlos.report.data.*" %>
-<%@ page import="io.github.carlos_emr.carlos.demographic.data.DemographicData" %>
-<%@ page import="io.github.carlos_emr.carlos.report.data.DemographicSets" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.Demographic" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<fmt:setBundle basename="oscarResources"/>
-
-
-
-
 <%@ taglib uri="carlos" prefix="carlos" %>
-<jsp:useBean id="providerBean" class="java.util.Properties"
-             scope="session"/>
-
-<%
-
-    //int demographic_no = Integer.parseInt(request.getParameter("demographic_no"));
-    String demographic_no = request.getParameter("demographic_no");
-
-    DemographicSets ds = new DemographicSets();
-    List<String> sets = ds.getDemographicSets();
-
-    DemographicData dd = new DemographicData();
-
-%>
+<fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html>
 
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title>Demographic Set Edit I18n</title>
-        <script src="<%= request.getContextPath() %>/share/javascript/Oscar.js"></script>
+        <title><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDemographic"/> - <fmt:message key="oscarReport.oscarReportDemoSetEdit.msgSetEdit"/></title>
 
         <link href="${pageContext.request.contextPath}/library/bootstrap/5.3.8/css/bootstrap.min.css" rel="stylesheet">
         <link href="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/css/dataTables.bootstrap5.min.css" rel="stylesheet">
@@ -85,8 +56,8 @@
         <script src="${pageContext.request.contextPath}/library/jquery/jquery-3.7.1.min.js"></script>
         <script src="${pageContext.request.contextPath}/js/global.js"></script>
         <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"></script>
-        <script src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
-        <script src="${ pageContext.request.contextPath }/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
+        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/jquery.dataTables.min.js"></script>
+        <script src="${pageContext.request.contextPath}/library/DataTables/DataTables-1.13.11/js/dataTables.bootstrap5.min.js"></script>
 
         <script>
             document.addEventListener("DOMContentLoaded", function () {
@@ -94,47 +65,10 @@
                     new bootstrap.Tooltip(el);
                 });
             });
-
-            function showHideItem(id) {
-                if (document.getElementById(id).style.display == 'none')
-                    document.getElementById(id).style.display = '';
-                else
-                    document.getElementById(id).style.display = 'none';
-            }
-
-            function showItem(id) {
-                document.getElementById(id).style.display = '';
-            }
-
-            function hideItem(id) {
-                document.getElementById(id).style.display = 'none';
-            }
-
-            function showHideNextDate(id, nextDate, neverWarn) {
-                if (document.getElementById(id).style.display == 'none') {
-                    showItem(id);
-                } else {
-                    hideItem(id);
-                    document.getElementById(nextDate).value = "";
-                    document.getElementById(neverWarn).checked = false;
-
-                }
-            }
-
-            function disableifchecked(ele, nextDate) {
-                if (ele.checked == true) {
-                    document.getElementById(nextDate).disabled = true;
-                } else {
-                    document.getElementById(nextDate).disabled = false;
-                }
-            }
-
-        </SCRIPT>
-
-
+        </script>
     </head>
 
-    <body class="preview" id="top" data-bs-spy="scroll" data-bs-target=".subnav" data-bs-offset="180">
+    <body class="preview" id="top">
 
     <div class="container">
 
@@ -143,177 +77,80 @@
         </div>
 
         <section id="mainContent">
-            <% if (request.getAttribute("deleteSetSuccess") != null && (Boolean) request.getAttribute("deleteSetSuccess")) { %>
-            <div class="alert alert-success fade show">
-                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                <h4 class="alert-heading">Success!</h4>
-                <p>Patient set "${carlos:forHtml(requestScope.setname)}" has been successfully deleted.</p>
-            </div>
-            <% } %>
-            <div class="row">
-                <div class="col-md-12">
-                    <form class="card card-body bg-body-tertiary form-search" method="post" action="${pageContext.request.contextPath}/report/DemographicSetEdit">
-                    <div><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgPatientSet"/>: <select
-                            name="patientSet">
-                        <option value="-1"><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgOptionSet"/></option>
-                        <% for (int i = 0; i < sets.size(); i++) {
-                            String s = sets.get(i);%>
-                        <option value="<carlos:encode value='<%= s %>' context="htmlAttribute"/>"><carlos:encode value='<%= s %>' context="html"/>
-                        </option>
-                        <%}%>
-                    </select> <input type="submit" class="btn btn-secondary"
-                                          value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDisplaySet"/>"/>
-                    </div>
+            <form class="card card-body bg-body-tertiary form-search" method="post" action="${pageContext.request.contextPath}/report/DemographicSetEdit">
+                <div><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgPatientSet"/>: <select name="patientSet">
+                    <option value="-1"><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgOptionSet"/></option>
+                    <c:forEach var="name" items="${setNames}">
+                        <option value="${carlos:forHtmlAttribute(name)}">${carlos:forHtmlContent(name)}</option>
+                    </c:forEach>
+                </select> <input type="submit" class="btn btn-secondary"
+                                 value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDisplaySet"/>"/>
+                </div>
+            </form>
+            <c:if test="${members != null}">
+                <form method="post" action="${pageContext.request.contextPath}/report/SetEligibility">
+                    <input type="submit" class="btn btn-secondary" data-bs-toggle="tooltip"
+                           title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgIneligible"/>"
+                           value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnSetIneligible"/>">
+                    <input type="submit" class="btn btn-secondary"
+                           formaction="${pageContext.request.contextPath}/report/DemographicSetRemovePatients"
+                           title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDelete"/>"
+                           value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDelete"/>">
+                    <input type="hidden" name="setName" value="${carlos:forHtmlAttribute(setName)}">
 
-                    </form> <%if( request.getAttribute("SET") != null ) {
-                   List<Map<String,String>> list = (List<Map<String,String>>) request.getAttribute("SET");
-                   String setName = (String) request.getAttribute("setname");%>
-                    <div><form action="${pageContext.request.contextPath}/report/SetEligibility" method="post">
-                        <input type="button" class="btn btn-secondary" data-bs-toggle="tooltip"
-                               title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgIneligible"/>"
-                               value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnSetIneligible"/>"
-                               onclick="submit();">
-                        <input type="submit" class="btn btn-secondary" name="delete"
-                               title="<fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDelete"/>"
-                               value="<fmt:message key="oscarReport.oscarReportDemoSetEdit.btnDelete"/>"/>
-                        <input type="hidden" name="setName" value="<carlos:encode value='<%= setName %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="deleteSet" id="deleteSet">
-
-                        <table id="demoTable" class="ele table table-striped table-sm">
-                            <thead>
+                    <table id="demoTable" class="ele table table-striped table-sm">
+                        <thead>
+                        <tr>
+                            <th>&nbsp;<input type="checkbox" id="select_all"></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDemo"/></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgName"/></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDOB"/></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgAge"/></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgRoster"/></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDoctor"/></th>
+                            <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgEligibility"/></th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <c:forEach var="member" items="${members}">
+                            <c:set var="patient" value="${member.patient}"/>
                             <tr>
-                                <th>&nbsp;<input type="checkbox" id="select_all"
-                                                 onClick="check_uncheck_checkbox(this.checked);"></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDemo"/></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgName"/></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDOB"/></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgAge"/></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgRoster"/></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgDoctor"/></th>
-                                <th><fmt:message key="oscarReport.oscarReportDemoSetEdit.msgEligibility"/></th>
+                                <td><input type="checkbox" name="demoNo" class="form-check-input"
+                                           value="${carlos:forHtmlAttribute(member.demographicNo)}"></td>
+                                <td>${carlos:forHtmlContent(member.demographicNo)}</td>
+                                <td>${carlos:forHtmlContent(patient.lastName)}, ${carlos:forHtmlContent(patient.firstName)}</td>
+                                <td><c:if test="${patient.yearOfBirth != null && patient.monthOfBirth != null && patient.dateOfBirth != null}"
+                                    >${carlos:forHtmlContent(patient.yearOfBirth)}-${carlos:forHtmlContent(patient.monthOfBirth)}-${carlos:forHtmlContent(patient.dateOfBirth)}</c:if></td>
+                                <td>${carlos:forHtmlContent(patient.age)}</td>
+                                <td>${carlos:forHtmlContent(patient.rosterStatus)}</td>
+                                <td>${carlos:forHtmlContent(sessionScope.providerBean[patient.providerNo])}</td>
+                                <td><fmt:message key="oscarReport.oscarReportDemoSetEdit.${member.eligible ? 'msgStatusEligibile' : 'msgStatusIneligibile'}"/></td>
                             </tr>
-                            </thead>
-                            <tbody>
-                            <%
-                                for (int i = 0; i < list.size(); i++) {
-                                    Map<String, String> h = list.get(i);
-                                    Demographic demo = dd.getDemographic(LoggedInInfo.getLoggedInInfoFromSession(request), h.get("demographic_no"));
-                            %>
-                            <tr>
-                                <td><input type="checkbox" name="demoNo"
-                                           value="<carlos:encode value='<%= h.get("demographic_no") %>' context="htmlAttribute"/>" class="form-check-input"></td>
-                                <td><carlos:encode value='<%= h.get("demographic_no") %>' context="html"/>
-                                </td>
-                                <td><carlos:encode value='<%= demo != null ? demo.getLastName() : "" %>' context="html"/>, <carlos:encode value='<%= demo != null ? demo.getFirstName() : "" %>' context="html"/>
-                                </td>
-                                <td><carlos:encode value='<%= demo != null ? DemographicData.getDob(demo, "-") : "" %>' context="html"/>
-                                </td>
-                                <td><carlos:encode value='<%= demo != null ? demo.getAge() : "" %>' context="html"/>
-                                </td>
-                                <td><carlos:encode value='<%= demo != null ? demo.getRosterStatus() : "" %>' context="html"/>
-                                </td>
-                                <td><carlos:encode value='<%= demo != null && demo.getProviderNo() != null ? providerBean.getProperty(demo.getProviderNo(), "") : "" %>' context="html"/>
-                                </td>
-                                <td><carlos:encode value='<%= elle(h.get("eligibility")) %>' context="html"/>
-                                </td>
-                            </tr>
-                            <%}%>
-                            </tbody>
-                        </table>
-                        <!-- Button to trigger modal delete confirmation. Backend not implimented-->
-                        <!--<a href="#delete-set-confirm" role="button" class="btn btn-alert" data-bs-toggle="modal"><fmt:message key="eform.groups.delGroup"/></a>-->
-                    </form></div>
-                    <script>
-
-
-                        function check_uncheck_checkbox(isChecked) {
-                            if (isChecked) {
-                                $('.checkbox').each(function () {
-                                    this.checked = true;
-                                });
-                            } else {
-                                $('.checkbox').each(function () {
-                                    this.checked = false;
-                                });
-                            }
-                        }
-
-                        var table = jQuery('#demoTable').DataTable({
-                            columnDefs: [
-                                {
-                                    searchable: false,
-                                    orderable: false,
-                                    targets: 0,
-                                },],
-                            "order": [[1, 'asc']],
-                            "paging": false,
-                            "language": {
-                                "url": "<%=request.getContextPath() %>/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
-                            }
-                        });
-
-                    </script>
-                            <%}%>
-                    </td>
-                    </tr>
-                    <tr>
-                        <td class="MainTableBottomRowLeftColumn">&nbsp;</td>
-                        <td class="MainTableBottomRowRightColumn" valign="top">&nbsp;</td>
-                    </tr>
+                        </c:forEach>
+                        </tbody>
                     </table>
-                    <script type="text/javascript">
-                        //Calendar.setup( { inputField : "asofDate", ifFormat : "%Y-%m-%d", showsTime :false, button : "date", singleClick : true, step : 1 } );
-                    </script>
+                </form>
+                <script>
+                    document.getElementById('select_all').addEventListener('click', function () {
+                        document.querySelectorAll('#demoTable input[name="demoNo"]').forEach(box => { box.checked = this.checked; });
+                    });
 
+                    jQuery('#demoTable').DataTable({
+                        columnDefs: [
+                            {
+                                searchable: false,
+                                orderable: false,
+                                targets: 0,
+                            },],
+                        "order": [[1, 'asc']],
+                        "paging": false,
+                        "language": {
+                            "url": "${pageContext.request.contextPath}/library/DataTables/i18n/<fmt:message key="global.i18n.datatablescode"/>.json"
+                        }
+                    });
+                </script>
+            </c:if>
         </section>
     </div>
-
-    <div id="delete-set-confirm" class="modal fade" tabindex="-1" aria-labelledby="deleteSetTitle">
-        <div class="modal-dialog"><div class="modal-content">
-        <div class="modal-header">
-            <h3 id="deleteSetTitle">Delete Set</h3>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-        </div>
-        <div class="modal-body">
-            <p>This will permanently delete the set, this procedure is
-                irreversible.</p>
-            <p>Are you sure you want to proceed?</p>
-        </div>
-        <div class="modal-footer">
-            <a href="javascript:onDeleteConfirm();" class="btn btn-danger">Yes</a>
-            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">No</button>
-        </div>
-    </div></div></div>
-
-
-    <script>
-
-        function onDeleteConfirm() {
-            bootstrap.Modal.getOrCreateInstance(document.getElementById('delete-set-confirm')).hide();
-            document.getElementById('deleteSet').value = 'deleteSet';
-            document.getElementsByName("DemographicSetEditForm")[0].submit();
-        }
-
-
-        function onDeleteSetClick() {
-            //e.preventDefault();
-
-            var id = $(this).data('id');
-            var deleteModal = new bootstrap.Modal(document.getElementById('delete-set-confirm'), {backdrop: true});
-            $('#delete-set-confirm').data('id', id);
-            deleteModal.show();
-        };
-
-    </script>
     </body>
 </html>
-<%!
-    String elle(Object s) {
-        ResourceBundle prop = io.github.carlos_emr.carlos.utility.LocaleUtils.getBundle();
-        String ret = prop.getString("oscarReport.oscarReportDemoSetEdit.msgStatusEligibile");
-        if (s != null && s instanceof String && ((String) s).equals("1")) {
-            ret = prop.getString("oscarReport.oscarReportDemoSetEdit.msgStatusIneligibile");
-        }
-        return ret;
-    }
-%>

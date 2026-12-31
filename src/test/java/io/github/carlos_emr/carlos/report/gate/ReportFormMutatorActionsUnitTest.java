@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.report.gate;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
@@ -44,16 +43,12 @@ import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.RptReportConfigData;
 import io.github.carlos_emr.carlos.report.data.RptReportItem;
 import io.github.carlos_emr.carlos.report.data.RptTableFieldNameCaption;
-import io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibilityController;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -62,8 +57,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 /**
  * Unit tests for the five configured-report builder actions ({@link ReportFormConfigController},
  * {@link ReportFormDemoConfigController}, {@link ReportFormCaptionController},
- * {@link ReportFormOrderController}, {@link ReportFormRecordController}) and
- * {@link DemographicSetEligibilityController} verifying POST-only mutation enforcement,
+ * {@link ReportFormOrderController}, {@link ReportFormRecordController}) verifying POST-only mutation enforcement,
  * write privilege checks, and allowlist validation (source #6628, consolidated in #6882).
  *
  * @since 2026-12-06
@@ -71,7 +65,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("report")
 @Tag("security")
-@DisplayName("ReportForm*2Action and DemographicSetEligibilityController POST-only write enforcement")
+@DisplayName("Configured-report builder: POST-only write enforcement")
 class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
 
     private MockHttpServletRequest request;
@@ -296,43 +290,6 @@ class ReportFormMutatorActionsUnitTest extends CarlosUnitTestBase {
                 (mock, ctx) -> when(mock.insertRecord()).thenReturn(true))) {
             assertThat(newController(ReportFormRecordController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
             verify(items.constructed().getFirst()).insertRecord();
-        }
-    }
-
-    @Test
-    @DisplayName("DemographicSetEligibilityController rejects GET with 405 and enforces _report write on POST")
-    void shouldEnforcePostAndWritePrivilege_inDemographicSetEligibilityController() throws Exception {
-        request.setMethod("GET");
-        DeclaredMethods.refuse(newController(DemographicSetEligibilityController.class), "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> DeclaredRights.check(newController(DemographicSetEligibilityController.class), "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_report)");
-
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(true);
-        var snapshot = mock(SecurityInfoManager.PrivilegeSnapshot.class);
-        when(securityInfoManager.readOnlySnapshot(org.mockito.Mockito.eq(loggedInInfo),
-                org.mockito.Mockito.anyCollection())).thenReturn(snapshot);
-        for (int patient : new int[]{101, 102}) {
-            when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", Integer.toString(patient))).thenReturn(true);
-            when(snapshot.hasPrivilege("_demographic", "w", Integer.toString(patient))).thenReturn(true);
-        }
-        when(snapshot.isAllowedAccessToPatientRecord(101)).thenReturn(true);
-        request.setParameter("setName", "DiabetesSet");
-        request.setParameter("delete", "Delete");
-        request.setParameter("demoNo", new String[]{"101", "102"});
-        try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            var controller = newController(DemographicSetEligibilityController.class);
-            assertThatThrownBy(() -> controller.execute(request)).isInstanceOf(SecurityException.class);
-            assertThat(sets.constructed()).isEmpty();
-            when(snapshot.isAllowedAccessToPatientRecord(102)).thenReturn(true);
-            assertThat(controller.execute(request)).isEqualTo(PageSupport.SUCCESS);
-            verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "101");
-            verify(sets.constructed().getFirst()).setDemographicDelete("DiabetesSet", "102");
         }
     }
 

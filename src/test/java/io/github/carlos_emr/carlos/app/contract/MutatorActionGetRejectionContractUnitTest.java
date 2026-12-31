@@ -619,11 +619,15 @@ class MutatorActionGetRejectionContractUnitTest {
                         "_report",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.DemographicSetEligibilityController",
+                        "io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#markNotEligible",
                         "_report",
                         "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.report.pageUtil.RptCreateDemographicSetController",
+                        "io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#remove",
+                        "_report",
+                        "w"),
+                Arguments.of(
+                        "io.github.carlos_emr.carlos.report.pageUtil.PatientSetController#create",
                         "_report",
                         "w"),
                 // Clinical Reports "Del" and "Clear" change the session's list of run reports: _report r,

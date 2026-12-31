@@ -20,13 +20,11 @@
  */
 
 /**
- * Routes deliberately kept OUT of every sweep list because their action mutates on a plain GET:
- * report/SetEligibility (DemographicSetEligibilityController) calls setDemographicIneligible() /
- * setDemographicDelete() for each `demoNo` of the request, and the sweep always sends demoNo.
- * A pinned refusal would still be only one loosened gate away from writing to a patient set, so
- * the read sweep never requests it. Documented here as an exclusion, not coverage.
+ * Routes deliberately kept OUT of every sweep list: they change a patient set and take only POST, so the
+ * GET of the sweep is answered with 405 whatever rights the user has and proves nothing about the right.
+ * Documented here as an exclusion, not coverage; PatientSetControllerUnitTest checks their right.
  */
-const MUTATES_ON_GET = ['report/SetEligibility'];
+const POST_ONLY = ['report/SetEligibility', 'report/DemographicSetRemovePatients'];
 
 /** The query string every sweep request carried; `n` is the check's owned demographic_no. */
 function patientQuery(n) {
@@ -449,10 +447,10 @@ const BC_BILLING_ERROR_PAGE_REFUSALS = [
     'billing/CA/BC/viewReceivePaymentAction',
   ];
 
-for (const route of MUTATES_ON_GET) {
+for (const route of POST_ONLY) {
   for (const list of [...Object.values(DENIED), ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS]) {
     if (list.includes(route)) throw new Error(`${route} mutates on GET and must not be in a read sweep list`);
   }
 }
 
-module.exports = { DENIED, ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS, MUTATES_ON_GET, patientQuery };
+module.exports = { DENIED, ERROR_PAGE_REFUSALS, BC_BILLING_ERROR_PAGE_REFUSALS, POST_ONLY, patientQuery };

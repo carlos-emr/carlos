@@ -230,28 +230,25 @@ public class DemographicSetsDaoIntegrationTest extends CarlosTestBase {
 
         @Test
         @Tag("query")
-        @DisplayName("should return distinct set names for demographic with archived status")
-        void shouldReturnDistinctSetNames_forDemographic() throws Exception {
-            DemographicSets entity1 = new DemographicSets();
-            EntityDataGenerator.generateTestDataForModelClass(entity1);
-            entity1.setName("a");
-            entity1.setDemographicNo(1);
-            entity1.setArchive("1");
-            dao.persist(entity1);
-
-            DemographicSets entity2 = new DemographicSets();
-            EntityDataGenerator.generateTestDataForModelClass(entity2);
-            entity2.setName("b");
-            entity2.setDemographicNo(1);
-            entity2.setArchive("1");
-            dao.persist(entity2);
-
+        @DisplayName("should return the sets the patient is in, not those the patient was taken out of")
+        void shouldReturnCurrentSetNames_withoutRemovedMemberships() throws Exception {
+            persistMembership("a", 1, "0");
+            persistMembership("b", 1, "0");
+            persistMembership("b", 1, "0");
+            persistMembership("removed", 1, "1");
+            persistMembership("of another patient", 2, "0");
             hibernateTemplate.flush();
 
-            List<String> names = dao.findSetNamesByDemographicNo(1);
+            assertThat(dao.findSetNamesByDemographicNo(1)).containsExactlyInAnyOrder("a", "b");
+        }
 
-            assertThat(names).hasSize(2);
-            assertThat(names).contains("a", "b");
+        private void persistMembership(String name, int demographicNo, String archive) throws Exception {
+            DemographicSets membership = new DemographicSets();
+            EntityDataGenerator.generateTestDataForModelClass(membership);
+            membership.setName(name);
+            membership.setDemographicNo(demographicNo);
+            membership.setArchive(archive);
+            dao.persist(membership);
         }
     }
 

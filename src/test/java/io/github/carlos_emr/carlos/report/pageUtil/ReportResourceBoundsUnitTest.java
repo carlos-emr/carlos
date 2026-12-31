@@ -24,11 +24,8 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -43,12 +40,9 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
-import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
@@ -57,7 +51,6 @@ import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.report.data.DemographicSets;
 import io.github.carlos_emr.carlos.report.data.ObecData;
 import io.github.carlos_emr.carlos.report.data.PatientListByAppt;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -68,7 +61,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 
 /**
  * Unit tests enforcing explicit upper bounds across reporting endpoints:
- * {@link RptCreateDemographicSetController} size cap, {@link ProviderServiceReportUIBean} month span,
+ * {@link ProviderServiceReportUIBean} month span,
  * {@link ObecController} {@code numDays} cap and {@link ObecData} {@link StringBuilder} output,
  * and {@link PatientListByAppt} date-span and spool row/byte caps (source #6660, consolidated in #6882).
  *
@@ -88,56 +81,11 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     @BeforeEach
     void setUp() {
         securityInfoManager = createAndRegisterMock(SecurityInfoManager.class);
-        request = new MockHttpServletRequest("POST", "/report/CreateDemographicSet");
+        request = new MockHttpServletRequest("POST", "/oscarReport/obec");
         response = new MockHttpServletResponse();
         loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("999998");
         LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-    }
-
-    @Test
-    @DisplayName("RptCreateDemographicSetController rejects GET with 405 and missing write right")
-    void shouldEnforcePostAndWritePrivilege_inRptCreateDemographicSetController() throws Exception {
-        request.setMethod("GET");
-        DeclaredMethods.refuse(newController(RptCreateDemographicSetController.class), "execute", request, response);
-        assertThat(response.getStatus()).isEqualTo(405);
-        assertThat(response.getHeader("Allow")).isEqualTo("POST");
-
-        request.setMethod("POST");
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(false);
-        assertThatThrownBy(() -> DeclaredRights.check(newController(RptCreateDemographicSetController.class), "execute", securityInfoManager, request))
-                .isInstanceOf(SecurityException.class)
-                .hasMessage("missing required sec object (_report)");
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"-1", "10001", "2147483647", "abc", ""})
-    @DisplayName("RptCreateDemographicSetController rejects invalid or oversized size parameter with HTTP 400")
-    void shouldRejectInvalidDemographicSetSize_withBadRequest(String sizeParam) throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(true);
-        request.setParameter("setName", "MySet");
-        request.setParameter("size", sizeParam);
-
-        try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(RptCreateDemographicSetController.class).execute(request, response)).isEqualTo(PageSupport.NONE);
-            assertThat(response.getStatus()).isEqualTo(400);
-            assertThat(sets.constructed()).isEmpty();
-        }
-    }
-
-    @Test
-    @DisplayName("RptCreateDemographicSetController persists bounded demographic set on valid POST")
-    void shouldPersistBoundedDemographicSet_whenValidPost() throws Exception {
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report", "w", null)).thenReturn(true);
-        request.setParameter("setName", "MySet");
-        request.setParameter("size", "2");
-        request.setParameter("demoNo0", "101");
-        request.setParameter("demoNo1", "102");
-
-        try (MockedConstruction<DemographicSets> sets = mockConstruction(DemographicSets.class)) {
-            assertThat(newController(RptCreateDemographicSetController.class).execute(request, response)).isEqualTo(PageSupport.SUCCESS);
-            verify(sets.constructed().getFirst()).addDemographicSet(eq("MySet"), eq(List.of("101", "102")));
-        }
     }
 
     @Test

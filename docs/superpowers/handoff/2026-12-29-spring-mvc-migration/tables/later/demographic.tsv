@@ -23,3 +23,8 @@ demographic/ViewContactSearch|demographic/ViewProContactSearch|demographic/ViewP
 web/dashboard/display/DisplayIndicator|web/dashboard/display/DrilldownDisplay|web/dashboard/display/ExportResults	*	*	. && ^status (?:200|500)->(?:403|404)$	demographic-6	an indicator that does not exist, or without the right to look it up
 web/dashboard/display/DrilldownDisplay	*	*	. && ^status 200->400$	demographic-6	the shared outcomes dashboard without a known provider
 web/dashboard/display/DashboardDisplay	*	body	.	demographic-6	the button of the manager is a link to the entry of this dashboard
+# demographic-7, patient sets
+demographic/ViewDemographicCohort	*	*	. && ^status \d+->(?:400|405)$	demographic-7	adding a patient has an address of its own, by POST
+demographic/ViewAddDemoToPatientSet	*	*	. && ^status \d+->(?:400|405)$	demographic-7	stores a patient, so POST only; a number that cannot be read
+report/SetEligibility|report/CreateDemographicSet	*	*	. && ^status \d+->400$	demographic-7	a set without a name; a number that cannot be read
+report/DemographicSetEdit|report/SetEligibility|demographic/ViewDemographicCohort	*	body	.	demographic-7	two buttons with an address each; the sets a patient is in; no unused scripts
