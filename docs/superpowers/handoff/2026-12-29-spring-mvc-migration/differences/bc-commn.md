@@ -38,6 +38,19 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - bc-commn-5 The prices on the BC bill form after "Go Back" (`billing/CA/BC/billingBC.jsp`).
   - Where the clinic's own billing form is the private one, the form showed "Private" beside the prices of MSP. It shows the private prices. What is stored was right.
   - Test: `BcBillFormPricesJspIntegrationTest`.
+- bc-commn-6 The report to WorkSafeBC (`/billing/CA/BC/viewformwcb`, `/billing/CA/BC/formwcb`; new: `/billing/CA/BC/formwcbSaveAndClose`, `/billing/CA/BC/formwcbSaveAndBill`).
+  - `/viewformwcb` answers GET only and needs `_billing` w, which its page asked for already. A user who may only read gets the 403 page (before: a redirect to it).
+  - A post that names a saved report, no patient or a duration that is no number is answered with the 400 page (before: 400 with a line of text). Any other failure ends on the page with the incident number (500, as before).
+  - The provider of the bill form that "Save and Bill" opens is the one who is signed in, and its day is the one of the server; the page sends neither any more.
+  - Stored reports are the same; `FormWcbJspBindingRegressionTest` names every field.
+  - Tests: `WcbReportControllerUnitTest`, `FormWcbJspBindingRegressionTest`.
+- bc-commn-7 The correction of a claim to WorkSafeBC (`/billing/CA/BC/billingTeleplanCorrectionWCB`; new: `/billing/CA/BC/billingTeleplanCorrectionWCBSave`, `/billing/CA/BC/billingTeleplanCorrectionWCBSettle`).
+  - The address of the page answers GET only and stays to the letter: the reports of Teleplan that a clinic has stored link to it. It asks for `_billing` w as well, as its page did. Without that right the answer is the 403 page (before: a redirect to it). A number with a blank before it opens the claim (before: 400).
+  - A text that is longer than its column of `wcb` or `billingmaster` is refused with 400: middle initial, report type, employer, telephone, claim number, place, codes, units. Before, the database cut it off, or refused the save with 500.
+  - The reasons of a refusal are texts in five languages. The statuses are the same: 400 before anything is read, 409 for another report or a code of another claim.
+  - A column without a value is an empty box. Before, the word "null" stood for it in the class of the page, and the page hid that word, so a patient of that name had no name on it.
+  - Stored claims, reports, history and amounts are the same.
+  - Tests: `WcbCorrectionControllerUnitTest`, `WcbCorrectionPageJspIntegrationTest`.
 
 ## Found, not changed
 

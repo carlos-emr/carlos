@@ -55,7 +55,7 @@ class OriginalWritersPolicyUnitTest {
         var writers = new TreeSet<String>();
         assertThat(Files.readString(SOURCES.resolve("form/Rourke2009ChoiceHistory.java"))).contains(".requireWritable(");
         assertThat(Files.readString(SOURCES.resolve("commn/dao/forms/Rourke2017Dao.java"))).contains("LegacyRourkeRevision.lock2017(");
-        for (String directory : new String[] {"form", "commn/dao/forms", "billings/ca/bc/pageUtil"}) {
+        for (String directory : new String[] {"form", "commn/dao/forms", "billings/ca/bc/pageUtil", "billings/ca/bc/wcb"}) {
             try (var files = Files.walk(SOURCES.resolve(directory))) {
                 for (Path file : files.filter(path -> path.toString().endsWith(".java")).toList()) {
                     String name = SOURCES.relativize(file).toString().replace('\\', '/');

@@ -191,6 +191,7 @@ refer to the 1,284 of the old version.
 | Dnew-bc-commn-77 | British Columbia: the write-off, invoice and rejection reports cut a long name of a patient or payee off after the first line | The whole name is printed |
 | Dnew-bc-commn-78 | British Columbia: quick billing. A reload of the page after "add" added the line again. A name typed over a chosen patient was shown, but the bill went to the patient chosen before. A first line without a physician, a place or a real day ended in an error or in a bill that could never be saved | A reload repeats nothing. A bill can only be added for a patient who was chosen from the list for the name that is shown. A line that cannot be added stays in the fields, with the reason above it |
 | Dnew-bc-commn-79 | British Columbia: "Go Back" to the bill form where the private form is the clinic's own billing form. The form said "Private" and showed the prices of MSP | It shows the private prices. The bill was always stored with them |
+| Dnew-bc-commn-80 | British Columbia: the correction of a claim to WorkSafeBC. A text longer than its place in the report was cut off without a word, and a refused correction only showed an error number | The boxes take no more than fits, a longer text is refused, and the refusal says in the language of the user what to change |
 | Dnew-bc-commn-1 | In the lists of diagnoses, service codes and referral doctors beside a BC bill, "Update" cut the code to its last three or five characters. So it erased the description of another code. The chosen code went to the form of a new bill, whichever page had opened the list | "Update" saves under the whole code, and the choice goes to the page that opened the list. An erased description does not come back by itself: `SELECT diagnostic_code FROM diagnosticcode WHERE description IS NULL` finds them, and the list can fill them in again |
 | Dnew-bc-commn-2 | When an appointment page asked who else is booking a slot and the slot had no date or time, the answer was a failure, and the Search button stayed disabled | Nobody is shown, and the button works |
 | Dnew-bc-commn-3 | A new contact started with the province Ontario in every clinic, and the page that shows a contact always said Ontario | A new contact starts with the province of the installation. The page shows the stored province |
@@ -476,6 +477,9 @@ renamed with their class. These classes have a name that the rule does not give:
 | `FrmCustomedPDFServlet`, `PrescriptionPdfServlet` | `RxPrescriptionPdfController` |
 | `ContentRenderingServlet` | `RxPrescriptionQrController` |
 | `ImageRenderingServlet` | `ImageController` |
+| `TeleplanCorrectionActionWCB2Action` | `WcbCorrectionController` |
+| `ViewPreferenceAction2Action` | `ViewPreferenceController` |
+| `WCBAction22Action` | `WcbReportController` |
 
 Some old names stay, because something outside the code knows them:
 

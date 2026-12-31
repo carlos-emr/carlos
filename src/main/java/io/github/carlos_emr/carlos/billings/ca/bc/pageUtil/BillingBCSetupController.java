@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import java.io.IOException;
 import java.util.List;
-import java.util.stream.Stream;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -41,11 +40,11 @@ import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.form.FormField;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbBillHandover;
 import io.github.carlos_emr.carlos.billings.ca.bc.decisionSupport.BillingGuidelines;
 import io.github.carlos_emr.carlos.decisionSupport.model.DSConsequence;
 import io.github.carlos_emr.carlos.entities.WCB;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -129,7 +128,7 @@ public final class BillingBCSetupController extends PageSupport {
                         response.sendError(HttpServletResponse.SC_NOT_FOUND);
                         return NONE;
                     }
-                    handOver(request, report);
+                    WcbBillHandover.give(request, report);
                 }
 
                 List l = (List) request.getAttribute("billingcodes");
@@ -201,15 +200,6 @@ public final class BillingBCSetupController extends PageSupport {
             showHeldRefusal(request, messages, resumed);
         }
         return SUCCESS;
-    }
-
-    /** Gives the bill what a WCB report has for it: its number, diagnosis, date of service and the codes that are not blank. */
-    static void handOver(HttpServletRequest request, WCB report) {
-        request.setAttribute("WCBFormId", report.getId());
-        request.setAttribute("icd9", report.getW_icd9());
-        request.setAttribute("serviceDate", UtilDateUtilities.DateToString(report.getW_servicedate()));
-        request.setAttribute("billingcodes", Stream.of(report.getW_feeitem(), report.getW_extrafeeitem())
-                .filter(code -> code != null && !code.isBlank()).toList());
     }
 
     /** The saved report of this patient; null when there is none with this number, which does not say whether another patient has it. */

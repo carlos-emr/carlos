@@ -28,26 +28,6 @@
 
 --%>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_billing");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-%>
 <%@ page
         import="java.util.*" %>
 <%@ page import="io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBForm" %>
@@ -99,7 +79,6 @@
 
     BillingFormData data = new BillingFormData();
     request.setAttribute("injuryLocations", data.getInjuryLocationList());
-    String fromBilling = request.getParameter("fromBilling");
 %>
 
 <html>
@@ -436,32 +415,12 @@
     <form name="WCBForm" action="${pageContext.request.contextPath}/billing/CA/BC/formwcb" method="post" onsubmit="return validateForm()">
         <input type="hidden" name="w_servicelocation" id="w_servicelocation" value="<%= SafeEncode.forHtmlAttribute(bound.getW_servicelocation()) %>"/>
 
-        <!-- Params for billingBC.jsp `-->
-        <input type="hidden" name="method" value="save"/>
-        <input type="hidden" name="billRegion" value="BC"/>
-        <input type="hidden" name="billForm" value="GP"/>
-        <input type="hidden" name="appointment_no" value="0"/>
-        <input type="hidden" name="demographic_name"
-               value="<%= SafeEncode.forHtmlAttribute(form.getW_lname() + " " + form.getW_fname()) %>"/>
         <input type="hidden" name="demographic_no"
                value="<%= SafeEncode.forHtmlAttribute(form.getDemographic()) %>"/>
-        <input type="hidden" name="appointment_no" value="0"/>
-        <input type="hidden" name="providerview"
+        <input type="hidden" name="providerNo"
                value="<%= SafeEncode.forHtmlAttribute(form.getProviderNo()) %>"/>
-        <input type="hidden" name="user_no"
-               value="<%= SafeEncode.forHtmlAttribute((String) session.getAttribute("user")) %>"/>
-        <input type="hidden" name="status" value="t"/>
-        <input type="hidden" name="apptProvider_no"
-               value="<%= SafeEncode.forHtmlAttribute(form.getProviderNo()) %>"/>
-        <input type="hidden" name="bNewForm" value="1"/>
-        <input type="hidden" name="fromBilling" value="<carlos:encode value='<%= fromBilling %>' context="htmlAttribute"/>"/>
         <input type="hidden" name="wcbFormId" id="wcbFormId" value="<%= SafeEncode.forHtmlAttribute(bound.getWcbFormId()) %>"/>
 
-        <%
-            java.text.SimpleDateFormat fmt = new java.text.SimpleDateFormat("yyyy-MM-dd");
-            String fmtApptDate = fmt.format(new Date());
-        %>
-        <input type="hidden" name="appointment_date" value="<%=fmtApptDate%>"/>
         <table width="100%" border="0" cellspacing="0" cellpadding="0">
             <tr bgcolor="#000000">
                 <td height="40" width="10%"></td>
@@ -805,16 +764,14 @@
             <td colspan="2" align="center" valign="top" class="SectionHead">
                 <input type="button" onclick="checkAskiiData(document.getElementById('w_diagnosis'))"/>
 
-                <input type="hidden" name="doValidate" id="doValidate"/>
-                <%if (hideToBill) { %>
-                <hidden name="hideToBill" value="true"/>
-                <%}%>
                 <%-- A saved form opens for viewing only (#4947): every save stores a new row. --%>
                 <%if (!readonly) {%>
-                <input type="submit" name="save" value="Save"/>|
-                <input type="submit" name="saveAndClose" value="Save and Close"/>|
+                <input type="submit" id="save" value="Save"/>|
+                <input type="submit" id="saveAndClose" value="Save and Close"
+                       formaction="${pageContext.request.contextPath}/billing/CA/BC/formwcbSaveAndClose"/>|
                 <%if (!hideToBill) {%>
-                <input type="submit" name="saveandbill" value="Save and Bill"/>|
+                <input type="submit" id="saveAndBill" value="Save and Bill"
+                       formaction="${pageContext.request.contextPath}/billing/CA/BC/formwcbSaveAndBill"/>|
                 <%}%>
                 <%}%>
                 <input type="button" value="Cancel" onClick="window.close();"/> |

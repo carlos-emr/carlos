@@ -84,10 +84,9 @@
 4	1	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingReport_unsettled.jspf
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingSVCTrayAssoc.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTA.jsp
-31	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp
 3	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingView.jsp
 1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/dxcode_svccode_assoc.jsp
-28	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/formwcb.jsp
+25	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/formwcb.jsp
 5	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS00.jsp
 28	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS00ByOfficeNo.jsp
 4	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/genTAS01.jsp
@@ -105,7 +104,6 @@
 5	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/teleplan/ManageBillingCodes.jsp
 7	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/teleplan/ManageTeleplan.jsp
 2	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/viewReconcileReports.jsp
-1	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbClose.jsp
 18	0	src/main/webapp/WEB-INF/jsp/billing/CA/BC/wcbForms.jsp
 22	0	src/main/webapp/WEB-INF/jsp/carlosrx/AddReaction2.jsp
 5	0	src/main/webapp/WEB-INF/jsp/carlosrx/ChooseAllergy2.jsp

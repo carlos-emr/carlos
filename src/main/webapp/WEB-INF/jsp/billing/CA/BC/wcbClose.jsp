@@ -29,12 +29,6 @@
 
 --%>
 
-<%
-    if (session.getAttribute("user") == null) {
-        response.sendRedirect(request.getContextPath() + "/logoutPage");
-    }
-%>
-
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
 
@@ -53,7 +47,7 @@
                 oscarLog("billingFormActive")
                 if (window.opener && window.opener.replaceWCB) {
                     oscarLog("Calling on replaceWCB");
-                    window.opener.replaceWCB('<%=request.getAttribute("WCBFormId")%>');
+                    window.opener.replaceWCB('${WCBFormId}');
                 }
                 oscarLog("billingFormActiveEnd");
                 window.close();

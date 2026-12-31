@@ -16,10 +16,6 @@ no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonit
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.saveEntity
 no transaction: appointment.service.AppointmentSlotLockService.refresh PageMonitorDao.updatePage
 no transaction: appointment.service.AppointmentSlotLockService.release PageMonitorDao.cancelPageIdForProvider
-no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection BillingDao.merge
-no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection BillingHistoryDAO.createBillingHistoryArchive
-no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection BillingmasterDAO.updateWcbCorrectionUnits
-no transaction: billings.ca.bc.administration.TeleplanCorrectionWcbController.saveCorrection WcbDao.merge
 no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.archiveLine BillingHistoryDAO.createBillingHistoryArchive
 no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.saveNotes BillingNote.addNote
 no transaction: billings.ca.bc.pageUtil.BillingReProcessBillController.saveNotes MSPBillingNote.addNote
@@ -39,7 +35,6 @@ no transaction: billings.ca.bc.pageUtil.ManageTeleplanController.logOnToChangePa
 no transaction: billings.ca.bc.pageUtil.TeleplanFileController.prepareBatch TeleplanSubmission.prepareBatch
 no transaction: billings.ca.bc.pageUtil.TeleplanSendController.loginAndUpload TeleplanAPI.putMSPFileForSend
 no transaction: billings.ca.bc.pageUtil.TeleplanSendController.loginAndUpload TeleplanService.getTeleplanAPIForSend
-no transaction: billings.ca.bc.pageUtil.WcbFormController.save BillingmasterDAO.save
 no transaction: billings.ca.on.service.InrBillPersister.persist BillingDao.persist
 no transaction: billings.ca.on.service.InrBillPersister.persist BillingDetailDao.persist
 no transaction: casemgmt.web.CaseManagementEntryController.edit CasemgmtNoteLockDao.removeForSession

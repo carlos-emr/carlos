@@ -23,6 +23,11 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.lang.reflect.Method;
@@ -38,7 +43,6 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -57,15 +61,21 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 
-import io.github.carlos_emr.carlos.app.mvc.form.FormFields;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportController;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportForm;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportLoader;
+import io.github.carlos_emr.carlos.billings.ca.bc.wcb.WcbReportService;
 import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.support.ClinicSettings;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
-
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * formwcb.jsp, the BC WCB form page: what every field shows (issue #4864).
@@ -78,7 +88,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  *
  * <p>The FAKE values carry quotes and markup, so the same renders show that each value comes back exactly as
  * saved and creates no element or attribute of its own. Last, each field's posted value must reach its
- * column through the save ({@link WcbFormController}).</p>
+ * column through the save ({@link WcbReportForm}).</p>
  */
 @Tag("unit")
 @Tag("billing")
@@ -148,10 +158,8 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             radio("w_tofollow", "Y", "N"),
             text("w_payeeno"), text("w_pracno"));
 
-    /** The form's own parameters and buttons, which are not WCBForm fields. */
-    private static final Set<String> PAGE_PARAMETERS = Set.of("method", "billRegion", "billForm", "appointment_no",
-            "demographic_name", "demographic_no", "providerview", "user_no", "status", "apptProvider_no", "bNewForm",
-            "fromBilling", "wcbFormId", "appointment_date", "doValidate", "save", "saveAndClose", "saveandbill");
+    /** Whose report it is, which are not fields to fill in. */
+    private static final Set<String> PAGE_PARAMETERS = Set.of("demographic_no", "providerNo", "wcbFormId");
 
     /** The entity's date columns, which WCBForm shows as yyyy-MM-dd. */
     private static final Set<String> DATE_FIELDS = Set.of("w_dob", "w_servicedate", "w_doi", "w_workdate",
@@ -187,8 +195,6 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
     private static final List<String> EXPRESSIONS = new ArrayList<>();
     /** The JSP source of each named control in the WCBForm form, by name, in page order. */
     private static final Map<String, List<String>> CONTROLS = new LinkedHashMap<>();
-    /** The form of the controller that was made last. */
-    private WcbFormForm lastForm;
 
     @BeforeAll
     static void readPage() throws IOException {
@@ -392,7 +398,6 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
     @MethodSource("fields")
     @DisplayName("should save what each field posts to its column")
     void shouldSavePostedValue_forEachField(Field field) throws Exception {
-        createAndRegisterMock(SecurityInfoManager.class);
         Method column = WCB.class.getMethod("get" + field.property());
 
         List<String> values = switch (field.kind()) {
@@ -401,11 +406,7 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
             default -> List.of(DATE_FIELDS.contains(field.name()) ? "2026-03-14" : "FAKE " + field.name() + " " + HOSTILE);
         };
         for (String value : values) {
-            WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"),
-                    Map.of(field.name(), value));
-            WcbFormForm form = lastForm;
-
-            Object saved = column.invoke(save.getWCB(form));
+            Object saved = column.invoke(post(field.name(), value));
 
             Object expected = saved instanceof Date ? value : column.getReturnType() == int.class
                     ? (Object) Integer.parseInt(value) : value;
@@ -416,50 +417,58 @@ class FormWcbJspBindingRegressionTest extends CarlosUnitTestBase {
         }
         if (field.kind() == Kind.CHECKBOX) {
             // A clear box posts nothing.
-            WcbFormController save = post(Map.of("demographic_no", "42"), Map.of("w_duration", "1"));
-            WcbFormForm saveForm = lastForm;
-            assertThat(column.invoke(save.getWCB(saveForm))).as("formNeeded clear, saved").isEqualTo(0);
+            assertThat(column.invoke(post("w_fname", "FAKE"))).as("formNeeded clear, saved").isEqualTo(0);
         }
     }
 
-    /** The save of a request with these fields; a later value replaces an earlier one. */
-    @SafeVarargs
-    private WcbFormController post(Map<String, String>... fields) {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/billing/CA/BC/formwcb");
-        for (Map<String, String> some : fields) {
-            some.forEach(request::setParameter);
+    /** What is stored when the page sends this field of a new report. */
+    private static WCB post(String field, String value) throws Exception {
+        BillingmasterDAO reports = mock(BillingmasterDAO.class);
+        SecurityInfoManager everyRight = mock(SecurityInfoManager.class);
+        when(everyRight.hasPrivilege(any(), any(), any(), isNull())).thenReturn(true);
+        try (ClinicSettings _ = new ClinicSettings().set("billregion", "BC");
+             PageServletFixture pages = PageServletFixture.with(everyRight, WcbReportController.class, () ->
+                     new WcbReportController(new WcbReportService(mock(OriginalFormTable.class), reports), mock(WcbReportLoader.class)))) {
+            MockHttpServletRequest request = pages.signedIn("POST", "/billing/CA/BC/formwcb");
+            request.setParameter("demographic_no", "42");
+            request.setParameter(field, value);
+            assertThat(pages.send(request).getStatus()).isEqualTo(302);
         }
-        WcbFormController save = newController(WcbFormController.class);
-        lastForm = new WcbFormForm();
-        assertThat(FormFields.fill(lastForm, request, Locale.ENGLISH)).as("refused values").isEmpty();
-        return save;
+        ArgumentCaptor<WCB> stored = ArgumentCaptor.forClass(WCB.class);
+        verify(reports).save(stored.capture());
+        return stored.getValue();
     }
 
     @Test
     @DisplayName("should encode the page's other written values: the bill's hidden fields and the provider name")
     void shouldEncodeOtherWrittenValues_inTheForm() {
         Map<String, String> values = new LinkedHashMap<>();
-        values.put("form.getW_lname() + \" \" + form.getW_fname()", "FAKE-Lname " + HOSTILE);
         values.put("form.getDemographic()", "42" + HOSTILE);
         values.put("form.getProviderNo()", "97001" + HOSTILE);
-        values.put("(String) session.getAttribute(\"user\")", "97002" + HOSTILE);
         values.put("form.getW_pracname()", "FAKE-Provider " + HOSTILE);
 
-        Document hidden = render(between("<input type=\"hidden\" name=\"demographic_name\"",
-                "<input type=\"hidden\" name=\"bNewForm\""), values);
+        Document hidden = render(between("<input type=\"hidden\" name=\"demographic_no\"",
+                "<input type=\"hidden\" name=\"wcbFormId\""), values);
         assertInert(hidden);
-        assertThat(hidden.select("input[name=demographic_name]").val()).isEqualTo(values.get(
-                "form.getW_lname() + \" \" + form.getW_fname()"));
         assertThat(hidden.select("input[name=demographic_no]").val()).isEqualTo(values.get("form.getDemographic()"));
-        assertThat(hidden.select("input[name=providerview]").val()).isEqualTo(values.get("form.getProviderNo()"));
-        assertThat(hidden.select("input[name=apptProvider_no]").val()).isEqualTo(values.get("form.getProviderNo()"));
-        assertThat(hidden.select("input[name=user_no]").val()).isEqualTo(values.get("(String) session.getAttribute(\"user\")"));
+        assertThat(hidden.select("input[name=providerNo]").val()).isEqualTo(values.get("form.getProviderNo()"));
 
         int pracName = masked.indexOf("name=\"w_pracno\"");
         Document provider = render(masked.substring(masked.indexOf("(", pracName), masked.indexOf(")\n", pracName) + 1),
                 values);
         assertInert(provider);
         assertThat(provider.body().text()).isEqualTo("(" + values.get("form.getW_pracname()") + ")");
+    }
+
+    /** Every save adds a report, so a saved one would be stored a second time. */
+    @Test
+    void shouldOfferNoSave_onASavedForm() {
+        int guard = jsp.indexOf("<%if (!readonly) {%>");
+        int end = jsp.indexOf("<input type=\"button\" value=\"Cancel\"", guard);
+
+        assertThat(guard).isPositive();
+        assertThat(jsp.substring(guard, end)).contains("id=\"save\"", "/billing/CA/BC/formwcbSaveAndClose", "/billing/CA/BC/formwcbSaveAndBill");
+        assertThat(jsp.substring(0, guard) + jsp.substring(end)).doesNotContain("type=\"submit\"");
     }
 
     @Test
