@@ -202,7 +202,7 @@ async function workflow(s) {
     s.cleanup(() => sql.execute(`DELETE FROM casemgmt_note_link WHERE id=${badLink} AND note_id=${otherNote}`));
     const linkedBaseline = both();
     const response = await authenticatedProbe(s, h.appUrl(s.config.baseUrl,
-      `/CaseManagementEntry?method=ticklerGetNote&ticklerNo=${ticklerNo}`), {maxRedirects: 0});
+      `/CaseManagementEntryTicklerNote?ticklerNo=${ticklerNo}`), {maxRedirects: 0});
     try {
       h.assert(response.status() === 403 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER),
         `A cross-patient tickler link was not refused (HTTP ${response.status()})`);

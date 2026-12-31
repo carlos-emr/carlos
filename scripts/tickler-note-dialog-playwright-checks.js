@@ -16,7 +16,7 @@
 /*
  * Browser regression checks for the tickler note dialog fix (#3252).
  *
- * ticklerGetNote() returns {} (not null) when a tickler has no note yet.
+ * /CaseManagementEntryTicklerNote answers with {} (not null) when a tickler has no note yet.
  * Both ticklerMain.jsp (Tickler Manager) and ticklerDemoMain.jsp (schedule-view
  * tickler popup) used to assign every response field into the dialog's DOM
  * fields unconditionally, so a missing property stringified into the literal
@@ -394,7 +394,7 @@ async function main({cancellation}) {
 
   // 1. Opening a fresh, noteless tickler's dialog for the first time must
   //    not show the literal text "undefined" anywhere, and every field
-  //    must be blank (ticklerGetNote() returns {} for "no note yet").
+  //    must be blank (the server answers with {} for "no note yet").
   await openNoteDialogForRow(page, messageA);
   let snapshot = await readDialogFieldSnapshot(page);
   assertNoLiteralUndefined(snapshot, 'tickler A first open (no note yet)');

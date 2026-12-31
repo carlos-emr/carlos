@@ -89,7 +89,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
-import java.io.Serializable;
 import java.text.ParseException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
@@ -534,8 +533,6 @@ public class CaseManagementEntryController extends PageSupport {
             return cleanup(request);
         } else if ("ticklerSaveNote".equals(method)) {
             return ticklerSaveNote(request, response);
-        } else if ("ticklerGetNote".equals(method)) {
-            return ticklerGetNote(request, response);
         }
 
         // Defaulting to edit method
@@ -4427,51 +4424,6 @@ public class CaseManagementEntryController extends PageSupport {
                 .anyMatch(link -> Objects.equals(link.getTableName(), CaseManagementNoteLink.TICKLER)
                         && Objects.equals(link.getTableId(), (long) tickler.id()));
         return historical ? HttpServletResponse.SC_CONFLICT : HttpServletResponse.SC_FORBIDDEN;
-    }
-
-    // FindSecBugs XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink.
-    @SuppressFBWarnings(value = "XSS_SERVLET", justification = "response is JSON/encoded/static/binary/text content, not an HTML XSS sink")
-    public String ticklerGetNote(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        AuthorizedTickler tickler = authorizedTickler(request, response);
-        if (tickler == null) return NONE;
-        String patient = Integer.toString(tickler.demographicNo());
-        LoggedInInfo login = LoggedInInfo.getLoggedInInfoFromSession(request);
-        if (!securityInfoManager.hasPrivilege(login, "_tickler", "r", patient)
-                || !securityInfoManager.hasPrivilege(login, "_eChart", "r", patient)
-                || !securityInfoManager.hasPrivilege(login, "_casemgmt.notes", "r", patient)
-                || !securityInfoManager.isAllowedAccessToPatientRecord(login, tickler.demographicNo())) {
-            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-            return NONE;
-        }
-
-        CaseManagementNoteLink link = caseManagementNoteLinkDao.getLastLinkByTableId(CaseManagementNoteLink.TICKLER,
-                Long.valueOf(tickler.id()));
-        ObjectNode json = (ObjectNode) objectMapper.readTree("{}");
-
-        if (link != null) {
-            Long noteId = link.getNoteId();
-
-            CaseManagementNote note = this.caseManagementNoteDao.getNote(noteId);
-            String program = ChartProgramContext.resolveForPatient(request, tickler.demographicNo());
-            if (program == null) program = new EctProgram(request.getSession()).getProgram(login.getLoggedInProviderNo());
-            if (!encounterDrafts.canReadAutosaveNote(login, patient, program, note)) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return NONE;
-            }
-
-            Map<String, Serializable> hashMap = new HashMap<String, Serializable>();
-            hashMap.put("noteId", note.getId().toString());
-            hashMap.put("note", note.getNote());
-            hashMap.put("revision", note.getRevision());
-            hashMap.put("obsDate", note.getObservation_date() == null ? ""
-                    : CachedDateFormats.format(note.getObservation_date(), YYYY_MM_DD_HHMM_PATTERN));
-            hashMap.put("editor", note.getProviderName());
-            json = objectMapper.valueToTree(hashMap);
-        }
-        response.setContentType("application/json");
-        response.setCharacterEncoding("UTF-8");
-        response.getWriter().write(json.toString());
-        return null;
     }
 
     private record AuthorizedTickler(int id, int demographicNo) { }

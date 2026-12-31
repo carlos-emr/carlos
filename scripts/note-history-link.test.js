@@ -70,7 +70,8 @@ for (const changeTickler of [false, true]) {
     const {elements, requests, sandbox} = ticklerConflictFixture();
     sandbox.reloadTicklerNoteAfterConflict('/carlos', () => assert.fail('A valid conflict revision was rejected'));
     const [request] = requests;
-    assert.equal(request.url, '/carlos/CaseManagementEntry');
+    assert.equal(request.url, '/carlos/CaseManagementEntryTicklerNote');
+    assert.equal('method' in request.data, false);
     assert.equal(request.data.ticklerNo, '42');
     assert.equal(request.data.demographicNo, '101');
     if (changeTickler) elements.tickler_note_ticklerNo.value = '43';

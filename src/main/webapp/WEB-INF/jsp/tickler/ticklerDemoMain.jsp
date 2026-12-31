@@ -183,8 +183,8 @@
 
                 //is there an existing note?
                 jQuery.ajax({
-                    url: '<%=request.getContextPath()%>/CaseManagementEntry',
-                    data: {method: "ticklerGetNote", ticklerNo: document.getElementById('tickler_note_ticklerNo').value},
+                    url: '<%=request.getContextPath()%>/CaseManagementEntryTicklerNote',
+                    data: {ticklerNo: document.getElementById('tickler_note_ticklerNo').value},
                     async: false,
                     dataType: 'json',
                     success: function (data) {

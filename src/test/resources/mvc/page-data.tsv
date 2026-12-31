@@ -104,6 +104,7 @@ io.github.carlos_emr.carlos.casemgmt.web.ClientImageController	clientImage:Multi
 io.github.carlos_emr.carlos.casemgmt.web.CppBoxController	issue_code:String[]	-
 io.github.carlos_emr.carlos.casemgmt.web.ExtPrintRegistryController	bean:String name:String	-
 io.github.carlos_emr.carlos.casemgmt.web.NoteBrowserDocumentController	delDocumentNo:int queueId:int refileDocumentNo:int sortorder:String undelDocumentNo:int view:String viewstatus:String	-
+io.github.carlos_emr.carlos.casemgmt.web.TicklerNoteController	ticklerNo:int	-
 io.github.carlos_emr.carlos.chartspace.ChartSpaceBlockController	appointmentNo:String demographicNo:String id:String ids:String keys:String	-
 io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutController	basedOn:String clinicBasedOn:String layout:String preset:String	-
 io.github.carlos_emr.carlos.chartspace.ChartSpaceNoteSearchController	demographicNo:String fresh:String q:String	-
