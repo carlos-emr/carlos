@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/support/CdsFormSources.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 95.23809523809524,
+    "instructions": 94.64788732394366,
+    "branches": 73.4375,
+    "sourceBlob": "43c99932e2b816fb5cb2c03f785ab4571d72e197"
+  },
+  "evidenceSha256": "5226f7b8eefacf0491c4d0cd26f12ae72363d87e52c089518db5cf790f2c8918"
+}

@@ -23,6 +23,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Access;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Listing;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Relation;
@@ -101,6 +102,37 @@ public class SourceInventory {
         Refused(String message) {
             super(message);
         }
+    }
+
+    /**
+     * Resolve the site's approved writers. Each activation has its own {@code REQUIRES_NEW},
+     * read-committed transaction. A {@link StoreRefusal} during one activation becomes a
+     * decision with a problem for that form. A subsequent failure cannot undo earlier commits.
+     * Read-only callers and empty plan lists only read the existing bindings.
+     *
+     * @param plans List of approved, uncontested active FormPlans
+     * @param inventory JsonNode containing the approved inventory, or null if none is supplied
+     * @param refused List of String source keys rejected while applying that inventory
+     * @param readOnly boolean indicating a reader such as the CDS CLI
+     * @return Map from logical form id to the saved or newly evaluated writer decision
+     * @throws StoreRefusal if the initial binding or site history query fails
+     * @throws org.springframework.transaction.TransactionException if a transaction cannot start or finish
+     */
+    public Map<String, WriterBindings.Decision> writers(List<FormPlan> plans, JsonNode inventory, List<String> refused, boolean readOnly) {
+        var bindings = new WriterBindings(persistence, tables, this);
+        if (readOnly || plans.isEmpty()) return persistence.read(bindings::saved);
+        var decisions = new LinkedHashMap<>(persistence.read(bindings::saved));
+        var history = persistence.read(bindings::history);
+        for (var plan : plans) {
+            try {
+                decisions.put(plan.id(), own.execute(status -> persistence.write(() -> bindings.activate(plan, inventory, refused, history))));
+            } catch (StoreRefusal unavailable) {
+                var prior = decisions.get(plan.id());
+                decisions.put(plan.id(), new WriterBindings.Decision(prior != null && prior.generic(),
+                        "Cannot inspect " + plan.registration().historySources() + ". Check database access and reconcile before activation."));
+            }
+        }
+        return Map.copyOf(decisions);
     }
 
     List<HistorySource> all() {
@@ -214,6 +246,7 @@ public class SourceInventory {
                 if (source.has("provinces") && !contains(source.get("provinces"), province)) continue;
                 String key = source.get("key").asText();
                 NativeFormSource entity = persistence.em.find(NativeFormSource.class, key);
+                if (absentFrozen(entity, source)) continue;
                 if (entity == null || !entity.claimed() || !matches(settings(entity), source)) {
                     problems.add(new Problem(key, "The site has not applied this inventory"));
                 }
@@ -261,8 +294,15 @@ public class SourceInventory {
                 row.counts(), row.listed(), row.writeMode(), row.highWaterId(), row.nextId());
     }
 
+    /** An absent source has no high-water mark to freeze. Never skip a previously registered source. */
+    private boolean absentFrozen(NativeFormSource entity, JsonNode given) {
+        return entity == null && "frozen".equals(given.path("write").asText())
+                && tables.confirmedAbsent(given.at("/relations/record/table").asText());
+    }
+
     private void apply(String key, JsonNode given) throws Refused {
         var entity = persistence.em.find(NativeFormSource.class, key, LockModeType.PESSIMISTIC_WRITE);
+        if (absentFrozen(entity, given)) return;
         Optional<Row> stored = Optional.ofNullable(entity).map(SourceInventory::settings);
         Row old = stored.orElseGet(() -> new Row(null, JSON.createArrayNode(), "carlos", JSON.createObjectNode(), JSON.createObjectNode(), "revisions", "listed", "none", null, null));
         ObjectNode relations = relations(old.relations(), given.get("relations"));

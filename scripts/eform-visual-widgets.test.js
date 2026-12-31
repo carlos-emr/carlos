@@ -15,10 +15,26 @@ test('clinical ledger preserves independent storage/reopen/print failures throug
 const {assertPdfControlPositions}=require('./eform-visual-widgets-playwright-checks');
 const controls=[{name:'checked',x:100,y:100,width:20,height:20,value:'X'},{name:'cleared',x:180,y:100,width:20,height:20,value:''}];
 const mark=(x,y=80)=>({text:'X',xMin:x,yMin:y,xMax:x+7,yMax:y+8});
-test('PDF control positions preserve selected and cleared field identities',()=>assertPdfControlPositions({width:612,height:792,words:[mark(78)]},controls));
-test('PDF control positions reject swapped fields even when selection count is unchanged',()=>assert.throws(()=>assertPdfControlPositions({width:612,height:792,words:[mark(138)]},controls)));
-test('PDF control positions reject displaced marks and unexpected page scaling',()=>{assert.throws(()=>assertPdfControlPositions({width:612,height:792,words:[mark(220)]},controls));assert.throws(()=>assertPdfControlPositions({width:450,height:600,words:[mark(78)]},controls));});
-test('PDF positions reject an unmeasurable cleared control rather than calling it empty',()=>{for(const changed of [{width:0},{x:NaN},{x:700}])assert.throws(()=>assertPdfControlPositions({width:612,height:792,words:[mark(78)]},[controls[0],{...controls[1],...changed}]));});
+const widgetPage={width:450,height:600,words:[mark(78)]};
+test('PDF control positions preserve selected and cleared field identities',()=>assertPdfControlPositions(widgetPage,controls));
+test('PDF control positions reject swapped fields even when selection count is unchanged',()=>{
+  assert.throws(()=>assertPdfControlPositions({...widgetPage,words:[mark(138)]},controls),/selected\/cleared field/);
+});
+test('PDF control positions reject displaced, missing and extra marks',()=>{
+  for(const words of [[mark(220)],[],[mark(78),mark(220)]]) {
+    assert.throws(()=>assertPdfControlPositions({...widgetPage,words},controls),/selected\/cleared field|extra selected mark/);
+  }
+});
+test('PDF custom page rejects Letter fallback and changes to either dimension',()=>{
+  for(const [width,height] of [[612,792],[451,600],[450,599],[600,450]]) {
+    assert.throws(()=>assertPdfControlPositions({...widgetPage,width,height},controls),/450x600 pt/);
+  }
+});
+test('PDF positions reject an unmeasurable cleared control rather than calling it empty',()=>{
+  for(const changed of [{width:0},{x:NaN},{x:700},{y:790}]) {
+    assert.throws(()=>assertPdfControlPositions(widgetPage,[controls[0],{...controls[1],...changed}]),/outside the authored page/);
+  }
+});
 
 test('cleared widgets preserve absent value rows; selected widgets require one exact row',()=>{
   const {assertStoredWidgetValues}=require('./eform-visual-widgets-playwright-checks');

@@ -11,6 +11,7 @@ import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
 import io.github.carlos_emr.carlos.utility.NotAuthorisedException;
 import org.junit.jupiter.api.*;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.springframework.mock.web.MockHttpServletRequest;
 import static org.assertj.core.api.Assertions.*;
@@ -69,6 +70,7 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeLockouts() {
+        WsUtils.clearSoapRefusalLocks();
         lockouts.close();
     }
 
@@ -127,19 +129,25 @@ class LoginWsTokenUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldRefuseTheCorrectPassword_whenThePasswordMustBeResetFirst() {
-        // SOAP cannot change a password, so an account awaiting a forced reset gets no token.
+    void shouldRefuseSoapLoginEvenIfTheDecoyMatches_whenThePasswordMustBeResetFirst() {
         account.setForcePasswordReset(Boolean.TRUE);
-        when(passwords.matchesPassword(loginPassword, account.getPassword())).thenReturn(true);
+        when(passwords.validatePassword(eq(loginPassword), any(Security.class))).thenReturn(true);
+
         assertThatThrownBy(() -> login.login2(loginName, loginPassword)).isInstanceOf(NotAuthorisedException.class);
         verify(tokens, never()).issue(any());
-        // The password of the account is not looked at: only the decoy is checked. So the refusal
-        // is not a failed attempt of the web login and changes no stored hash (#6779).
-        verify(passwords, never()).matchesPassword(any(), any());
-        verify(passwords, never()).validatePassword(any(), same(account));
-        verify(passwords).validatePassword(eq(loginPassword), any());
+
+        // A pending reset permits only the timing check. The real hash and web lockout stay untouched.
+        var decoy = ArgumentCaptor.forClass(Security.class);
+        verify(passwords, only()).validatePassword(eq(loginPassword), decoy.capture());
+        assertThat(decoy.getValue()).isNotSameAs(account);
+        assertThat(decoy.getValue().getId()).isNull();
+        assertThat(decoy.getValue().getPassword()).startsWith("{bcrypt}").isNotEqualTo(account.getPassword());
         assertThat(lockouts.constructed()).hasSize(1);
-        verify(lockouts.constructed().get(0), never()).updateLoginList(anyString(), anyString());
+        var lockout = lockouts.constructed().get(0);
+        verify(lockout).isBlockAndReserve("127.0.0.1", loginName);
+        verify(lockout).releaseReservedAttempt();
+        verify(lockout, never()).updateLoginList(any(), any());
+        verify(lockout, never()).updateLoginList(any());
     }
 
     @Test

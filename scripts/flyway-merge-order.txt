@@ -194,3 +194,4 @@ common/V1.0.59.130__index_demographic_statuses.sql
 on/V1.0.59.131__track_lines_deleted_with_bill.sql
 on/V1.0.59.132__disable_pho_serology_on_lab_requisitions.sql
 common/V1.0.59.133__record_verified_eform_stamp_signer.sql
+common/V1.0.59.134__native_form_binding.sql

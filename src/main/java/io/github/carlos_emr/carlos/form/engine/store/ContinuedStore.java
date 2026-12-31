@@ -199,6 +199,7 @@ class ContinuedStore implements FormBackend {
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return persistence.write(() -> {
+            WriterBindings.checkWriter(persistence, plan);
             var layout = mapped.current(plan);
             try {
                 HistorySource frozenSource = layout.source();

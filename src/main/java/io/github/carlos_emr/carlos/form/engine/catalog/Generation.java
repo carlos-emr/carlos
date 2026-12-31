@@ -25,6 +25,7 @@ import com.google.common.base.Suppliers;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.status.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.store.WriterBindings;
 import io.github.carlos_emr.carlos.form.engine.expression.Release;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.JsonSchema;
@@ -43,6 +44,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -234,6 +236,7 @@ final class Generation {
         var result = new TreeSet<String>();
         Stream.concat(Stream.of(plan), plan.alternates().values().stream()).forEach(presentation -> {
             result.addAll(presentation.registration().historySources());
+            if (presentation.historical() != null) result.add(presentation.historical().numbering());
             if (presentation.storage().source() != null) result.add(presentation.storage().source());
         });
         return result;
@@ -303,6 +306,24 @@ final class Generation {
         return this;
     }
 
+    /** Apply the same site decision to active and lazily compiled historical releases, including CLI reads. */
+    void bind(Map<String, WriterBindings.Decision> decisions) {
+        for (var line : installations) {
+            var decision = decisions.get(line.formId());
+            if (decision == null) continue;
+            if (line.conflict == null && decision.problem() != null) {
+                line.conflict = line.refused(HandlerState.STORAGE_MISMATCH, decision.problem());
+            }
+            if (decision.generic()) {
+                var original = line.result;
+                line.result = Suppliers.memoize(() -> {
+                    var compiled = original.get();
+                    return compiled.fault() != null ? compiled : new Installation.Result(compiled.plan().genericWriter(), null);
+                });
+            }
+        }
+    }
+
     private void findConflicts() {
         var owners = new LinkedHashMap<String, Set<Installation>>();
         for (var installation : installations) {
@@ -314,6 +335,8 @@ final class Generation {
                 var registration = plan.registration();
                 Stream.concat(registration.aliasNames().stream(), registration.aliasClasses().stream()).forEach(alias -> claims.add("name \"" + alias + '"'));
                 registration.aliasPaths().forEach(alias -> claims.add("address " + alias.path() + (alias.query().isEmpty() ? "" : " " + alias.query())));
+                // Shared revisions use the logical form key in the same address space as historical records.
+                claims.add("source " + plan.id());
                 claimedSources(plan).forEach(source -> claims.add("source " + source));
                 // An attachment holds the number of a record and not its source, so the records of a second form could be taken for the first one's.
                 if (registration.attachableReport() != null) claims.add("right to attach records");

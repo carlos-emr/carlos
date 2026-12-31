@@ -121,6 +121,15 @@ class PackageTool(unittest.TestCase):
                 self.assertEqual(1, self.run_tool('pack', form, self.root / 'broken'))
                 fields.pop()
 
+    def test_default_storage_preserves_authored_bytes(self):
+        source = self.copy(AUTHORING / 'visit-check')
+        raw = b'{"format": 1}\n'
+        (source / 'storage.json').write_bytes(raw)
+        target = self.root / 'package'
+        self.assertEqual(0, self.run_tool('pack', source, target), self.errors.getvalue())
+        self.assertEqual(raw, (target / 'assets/storage.json').read_bytes())
+        self.assertEqual(0, self.run_tool('check', target), self.errors.getvalue())
+
     def test_the_stored_packages_are_what_the_tool_makes(self):
         self.assertEqual(['episode-note', 'first-form', 'partly-stored', 'shape-map', 'visit-check'], NAMES)
         for name in NAMES:
@@ -263,7 +272,7 @@ class PackageTool(unittest.TestCase):
         self.assertEqual(1, self.run_tool('pack', AUTHORING / 'shape-map', target))
         self.assertIn('already exists', self.errors.getvalue())
         broken = self.copy(AUTHORING / 'shape-map')
-        (broken / 'storage.json').write_text('{"format": 1}')
+        (broken / 'storage.json').write_text('{"format": 1, "backend": "unknown"}')
         self.assertEqual(1, self.run_tool('pack', broken, target, '--replace'))
         self.assertEqual(tree(PACKED / 'visit-check'), tree(target))
         self.assertEqual(0, self.run_tool('pack', AUTHORING / 'shape-map', target, '--replace'))

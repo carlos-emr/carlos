@@ -9241,6 +9241,52 @@
             }
           ]
         },
+        "io.github.carlos_emr.carlos.form.engine.store.PackageStorageMatrixIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldSaveAndReplayEachPackage_onStockSchema",
+              "container": ""
+            }
+          ]
+        },
+        "io.github.carlos_emr.carlos.form.engine.store.WriterBindingsIntegrationTest": {
+          "check": "java-native-form-store-on",
+          "cases": [
+            {
+              "name": "shouldKeepSharedRevisions_whenLegacyTableWasMissing",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepSharedRevisions_whenLegacyTableWasEmpty",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainMappedWriter_whenOnlyAnotherPatientHasHistory",
+              "container": ""
+            },
+            {
+              "name": "shouldRejectAnOrphanedChild_whenNoParentCanIdentifyItsPatient",
+              "container": ""
+            },
+            {
+              "name": "shouldReopenAnExactRelease_whenTheReadOnlyCliStartsAfterASave",
+              "container": ""
+            },
+            {
+              "name": "shouldUseSharedStorage_whenThereIsNoSourceToFreeze",
+              "container": ""
+            },
+            {
+              "name": "shouldKeepOriginalAndContinuation_whenReactivatingAFrozenReader",
+              "container": ""
+            },
+            {
+              "name": "shouldLeaveNoDecision_whenInventoryIsIncompleteOrRefused",
+              "container": ""
+            }
+          ]
+        },
         "io.github.carlos_emr.carlos.form.engine.store.SourceInventoryIntegrationTest": {
           "check": "java-native-form-store-on",
           "cases": [

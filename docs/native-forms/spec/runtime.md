@@ -43,13 +43,51 @@ The report dialog offers the original report or a corrected copy of the saved re
 
 **A fault does not give anything back.** The addresses and names that the policy grants to an active package stay with it while it is damaged, missing, not approved or contested. `FormCatalog.routeProblem` and `nameProblem` say why, and the web layer answers with that explanation instead of passing the request to the original page. The site's own files are enough to know them, so nothing in the package has to be readable: the grants of the policy, and the names and the record table that the inventory gives to the granted sources.
 
-**Original pages that are still part of CARLOS.** Every writer of such a page calls `OriginalFormTable.requireWritable` before it adds a row. The call refuses when the engine has written to the table, or when an installed package claims its records, also one with a fault. This covers what the granted addresses do not: an address that the package leaves out, a window from before the installation, a server that cannot read its packages. `RemovedForms` explains the address of a form that CARLOS no longer has, because a bare "not found" would read like a lost record.
+**Original pages that are still part of CARLOS.** Every writer of such a page calls `OriginalFormTable.requireWritable` before it adds a row. The call refuses when the engine has written to the table, or when an installed package claims its records, also one with a fault. This covers what the granted addresses do not: an address that the package leaves out, a window from before the installation, and, for a table that is frozen or has records of the engine, a server that cannot read its packages. `RemovedForms` explains the address of a form that CARLOS no longer has, because a bare "not found" would read like a lost record.
 
 An empty or missing root is a valid installation with no forms. History stays listed from the site inventory and the release table.
 
 ### Handler states
 
 `AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). `WITHHELD` is about no form: see [Lists of saved forms](#lists-of-saved-forms). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
+
+## Site writer selection
+
+The application database represents one site. At activation CARLOS checks approved sources across the entire site, including the sources of alternate presentations. The shared migration creates `native_form_binding` once. Installing another package needs no DDL. The primary key is the logical form id. Each row records the writer, its numbering source where applicable, the manifest digest at the decision and evidence of generic and historical records. It contains no answers. The read-only CDS CLI consumes the same bindings.
+
+For example, the sample `shape-map` has the historical reader `fakeShapes`. With the sample inventory approved and the tables absent or empty, new records use generic revision IDs under `shape-map`. When an installation already holds rows in that source, it keeps the granted mapped writer. Package files, release digests and saved identifiers stay unchanged. A source that exists only in another province must still have an unambiguous reviewed inventory entry. A missing metadata row is evidence of absence only with database-wide read privileges. A package must preserve site access restrictions when saving shared records.
+
+### Preview and reconciliation
+
+1. Stop imports and saves. Back up the database and the installed generation together. Rehearse on a disposable restored copy with the same grants and province. Run the existing generation verifier, activate the candidate there and inspect the administration report. Compare the following read-only query before and after activation.
+
+   ```sql
+   SELECT form_key, backend, source_key, HEX(manifest_sha256), evidence
+     FROM native_form_binding ORDER BY form_key
+   ```
+
+2. Reconcile any conflicting claims, inaccessible tables, changed source keys, missing children or mixed histories with the site's import ledger. Check patient ownership, access, original identifiers, high-water marks and all links. A subsequent census cannot replace a writer. Keep an approved reader for each prior release. Do not delete historical rows, binding rows or release pins to clear a conflict.
+3. To move a mapped source to continued storage, review a release with the same source key and `backend` set to `continued`, and a site inventory that freezes that source. Verify on the copy first. With all writers stopped, activate the frozen inventory and check the recorded high-water mark. After reconciling the binding, the site database administrator can change that single binding from `MAPPED` to `CONTINUED` in a transaction conditioned on the exact old form key, source, backend and manifest. Record the new manifest, operator and approval evidence, preserving the previous decision. Verify exactly one affected row before committing. Restart, verify the first continuation references the original and confirm that the original and its children are unchanged.
+4. Before any new saves, rollback of a freeze requires restoring the matching backup and generation together. After saves, retain every writing release and the frozen source. Roll forward with a compatible reader. An ordinary package rollback can switch `CURRENT` back only if that generation includes every required reader and remains compatible with the binding.
+
+### Rehearse an approved generation
+
+Use a fresh disposable ON or BC database migrated by this build. The integration fixtures create synthetic patients and remove their records during cleanup. Never run these fixtures against a working clinic. Supply a local generation root with `CURRENT`, `generations/<name>/policy.json`, the approved inventory and the exact pinned packages. Use the policy and inventory reviewed for the test site. Never derive clinical grants from package requests.
+
+```sh
+mvn -Dgroups=integration \
+  -Dtest=WriterBindingsIntegrationTest,PackageStorageMatrixIntegrationTest \
+  -Dnative.forms.store.test.url="$DISPOSABLE_MARIADB_URL" \
+  -Dnative.forms.province=ON -Dnative.forms.matrix="$TEST_GENERATION_ROOT" test
+```
+
+Repeat with BC and a separate database. Without the matrix property the release lanes compile a synthetic package that omits the backend. For a supplied generation compare each `MATRIX` line with the approved manifest list. Each line names the province, package, digest, writer, kind of report, outputs and revision mode. The fixture reopens each saved release through a separate read-only catalogue and checks the captured snapshot, author and times. Forms that forbid a second save must reject it and keep two independent records. These checks exercise storage and rendering. Browser authorization, actual CDS file delivery, import rehearsal, visual review, licensing and recipient acceptance require separate evidence.
+
+See the [per-package stock ON and BC results](../evidence/stock-storage-7929.md) for the tested manifests, output paths and review limits.
+
+### Capture boundaries
+
+The application resource `cds-export/form-sources.json` describes physical ownership for historical data summaries, even without an installed package. Each indirectly owned child uses the same join keys and exact discriminators for patient scope and grouping. The separately pinned root may have no joined children. The shared schema catalogue still decides which tables and columns are eligible. The package selects its report, sheets and recipient mapping through `registration.chartExport`, `reports.json` and `exports.json`. Only relations granted to its historical reader are passed to the renderer. A generic package adds nothing to the physical inventory.
 
 ## Answers
 

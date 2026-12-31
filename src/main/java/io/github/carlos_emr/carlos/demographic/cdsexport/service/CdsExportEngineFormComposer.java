@@ -219,7 +219,8 @@ public class CdsExportEngineFormComposer {
                 if (CdsExportDataSummaryRegistry.ENGINE_REVISIONS.equals(table)) {
                     return paper(plan, Objects.requireNonNullElse(revision.source(), plan.numbering()), revision);
                 }
-                var keys = Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::numbering).distinct()
+                var keys = Stream.concat(Stream.of(plan, plan.historical()).filter(Objects::nonNull), plan.alternates().values().stream())
+                        .map(FormPlan::numbering).distinct()
                         .filter(key -> directory.source(key).filter(source -> isKeptIn(source, table)).isPresent()).toList();
                 if (keys.size() != 1) throw new PrintRefusal(MAPPING_MISMATCH);
                 if (problems.stream().anyMatch(problem -> problem.formId() == null && keys.contains(problem.label())))

@@ -291,6 +291,10 @@ public class ChartHistory implements FormHistory {
          */
         private boolean matters(StorageMismatch failure, HistorySource source, Selection only) {
             if (failure.reason() != StorageMismatch.Reason.RELATION_MISSING) return true;
+            // A granted historical reader beside a shared writer may have no table in this province.
+            var reader = handler(source).plan();
+            if (reader != null && reader.historical() != null && handler(source).problem() == null
+                    && catalog.active(reader.id()).isPresent() && directory.confirmedAbsent(source)) return false;
             // Nothing can be withheld from a relation that is not there.
             return withheld == null && (only != null || handler(source).plan() != null || registered(source).isPresent());
         }

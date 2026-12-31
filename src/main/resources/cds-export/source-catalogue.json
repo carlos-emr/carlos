@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "85b569848da5c16e90a9eda23deca7857a73a0ea44d4aba40bf1c8ee395ed648"
+      "physicalContractSha256": "0cc92f34ea4c9170d5d87f6398e43d10d29d0fe36b2029ef41c376072e7710bb"
     },
     "bc": {
-      "physicalContractSha256": "763e5d9423e8cc1f009d502bcc35b429f32fc719cbfbdc6225327ae15a29af92"
+      "physicalContractSha256": "fb38c8362b37da9dfc4a6bb55b3b78753c09808c34c17bfdb671c5d0354c25b8"
     }
   },
   "tables": {
@@ -417,6 +417,7 @@
     "msgDemoMap": "DOCUMENT",
     "mygroup": "REFERENCE",
     "native_form_answer": "DOCUMENT",
+    "native_form_binding": "OPERATIONAL",
     "native_form_delivery": "OPERATIONAL",
     "native_form_draft": "OPERATIONAL",
     "native_form_instance": "OPERATIONAL",

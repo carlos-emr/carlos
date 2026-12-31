@@ -195,6 +195,13 @@ public class InstalledForms implements FormCatalog {
             plans.computeIfAbsent(name, _ -> Collections.newSetFromMap(new IdentityHashMap<>())).add(plan);
         }
 
+        /** A failed binding belongs to the compiled generation, even if its files are unchanged. */
+        boolean pendingWriters() {
+            return generation.installations().stream().filter(Installation::isActive)
+                    .map(Installation::fault).filter(Objects::nonNull)
+                    .anyMatch(fault -> fault.state() == HandlerState.STORAGE_MISMATCH);
+        }
+
         Loaded with(HandlerProblem newFault) {
             return new Loaded(generation, active, current, byManifest, bySource, byAlias, byTitle, routes, heldAddresses, heldNames, refusedSources, newFault);
         }
@@ -245,13 +252,16 @@ public class InstalledForms implements FormCatalog {
         try {
             String name = currentName();
             boolean same = last != null && last.fault == null && name.equals(last.generation.name()) && last.generation.isUnchanged();
-            if (same && now.isBefore(readAgainAt)) {
+            // A fresh generation clears only resolved conflicts. Recheck the inventory too, since
+            // a refusal from the previous activation may itself have prevented writer selection.
+            boolean retryWriters = same && last.pendingWriters();
+            if (same && !retryWriters && now.isBefore(readAgainAt)) {
                 // The web server can apply the inventory after a foreground reader first saw CURRENT.
                 // Retry only a pending mismatch at the normal poll interval, keeping the compiled plans.
                 if (readOnly && !last.refusedSources.isEmpty()) loaded.set(last.withSources(checkInventory(last.generation)));
                 return;
             }
-            var next = load(name, last, same);
+            var next = load(name, last, same && !retryWriters);
             loaded.set(next);
             readAgainAt = now.plus(READ_AGAIN_AFTER);
             if (!same) report(next);
@@ -289,6 +299,10 @@ public class InstalledForms implements FormCatalog {
             refused = previous.refusedSources;
         } else {
             refused = checkInventory(generation);
+        }
+        if (compiled != Generation.NONE) {
+            var active = compiled.installations().stream().filter(Installation::canStart).map(Installation::plan).toList();
+            compiled.bind(sources.writers(active, generation.inventory(), refused.stream().map(HandlerProblem::label).toList(), readOnly));
         }
         return Loaded.of(compiled, refused);
     }
