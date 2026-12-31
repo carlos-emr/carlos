@@ -698,14 +698,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // dispatch; viewFax/fetchFaxStatus stay verb-open (see
                     // ManageFaxesControllerUnitTest).
                     "io.github.carlos_emr.carlos.fax.admin.ManageFaxesController",
-                    // Fax admin config: configure/restartFaxScheduler mutate and testConnection
-                    // forwards
-                    // submitted credentials to the provider; all three are POST-only (405 + Allow:
-                    // POST for
-                    // GET/HEAD and PUT/PATCH/DELETE alike);
-                    // getFaxSchedularStatus/getPendingIncomingFaxes
-                    // stay verb-open (see ConfigureFaxControllerUnitTest).
-                    "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
                     // BPMH form: method=save and method=print store the form and must be POST;
                     // opening it permits GET.
                     // Focused GET/HEAD cases in BpmhFormRetrieveControllerUnitTest.
@@ -845,7 +837,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // actions).
                     "io.github.carlos_emr.carlos.fax.action.FaxController",
                     "io.github.carlos_emr.carlos.fax.admin.ManageFaxesController",
-                    "io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController",
                     "io.github.carlos_emr.carlos.commn.web.FlowsheetCreateController",
                     // prescript slice (#3908): re-prescribe staging is POST-only.
                     "io.github.carlos_emr.carlos.prescript.pageUtil.RxRePrescribeController",

@@ -29,6 +29,11 @@ Everything is read in the source and not run, unless an entry says so. Line numb
   Test: `EmailComposeControllerUnitTest`, `ManageEmailsControllerUnitTest`. Recordings: the addresses in the forms, the answer of a refused "Copy", POST on `/email/emailComposeAction` (405).
 - documents-10 Chart note of a sent e-mail. The note and its link to the e-mail are stored together or not at all; before, a failure between them left a note that did not lead to its e-mail, and the page said that there was no note.
   Test: `EmailNoteTransactionIntegrationTest`. Recordings: none.
+- documents-11 Configure Fax, saving. All accounts of a form are stored, or none; before, the ones in front of a failure stayed stored and only they were polled again at once. The page sends one account, so users see no difference.
+  An account number of the page (`faxAccountId`) that cannot be read or belongs to no usable account is a 400. Tests: `FaxAccountPersisterIntegrationTest`, `ConfigureFaxJspIntegrationTest`. Recordings: none.
+- documents-12 Configure Fax, "Restart Scheduler". When the server answers that the restart failed, the page says so (DEF-093); before, it waited three seconds and showed the old state. Test: `configure-fax-scheduler.test.js`. Recordings: none.
+- documents-13 Configure Fax, addresses. Five instead of `/admin/ManageFax`; the state of the scheduler and the list of the received faxes are asked with GET. The page has only script files and declares it. The firewall leaves the
+  password alone at the two addresses that get it. Recordings: the addresses in the page, the header `Content-Security-Policy`.
 
 ## Found, not changed
 

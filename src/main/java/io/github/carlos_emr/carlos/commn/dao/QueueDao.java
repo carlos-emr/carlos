@@ -38,7 +38,7 @@ import java.util.List;
 import io.github.carlos_emr.carlos.commn.model.Queue;
 
 public interface QueueDao extends AbstractDao<Queue> {
-    HashMap getHashMapOfQueues();
+    HashMap<Integer, String> getHashMapOfQueues();
 
     List<Hashtable> getQueues();
 

@@ -207,7 +207,7 @@ async function workflow(s) {
   // Read-only: is the outbound scheduler running at all? Only then can a cycle touch an
   // owned WAITING row while the account is active. Reported, never asserted.
   let schedulerRunning = null;
-  const probe = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/ManageFax'), {params: {method: 'getFaxSchedularStatus'}, maxRedirects: 0});
+  const probe = await authenticatedProbe({context, config}, h.appUrl(config.baseUrl, '/admin/FaxSchedulerStatus'), {maxRedirects: 0});
   try {
     if (probe.status() === 200) {
       const json = await probe.json().catch(() => null);

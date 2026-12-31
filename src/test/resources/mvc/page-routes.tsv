@@ -61,11 +61,13 @@
 /admin/AdminSaveMyGroup	POST	io.github.carlos_emr.carlos.provider.web.ScheduleGroupController#saveGroup	right:_admin.schedule.groupCreate:w	view:/WEB-INF/jsp/admin/adminsavemygroup.jsp
 /admin/BillingSettings	GET	io.github.carlos_emr.carlos.admin.web.BillingSettingsController#show	right:_admin:r	view:/WEB-INF/jsp/admin/billingSettings.jsp
 /admin/BillingSettingsSave	POST	io.github.carlos_emr.carlos.admin.web.BillingSettingsController#save	right:_admin:w	view:/WEB-INF/jsp/admin/billingSettings.jsp
+/admin/ConfigureFax	POST	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#save	right:_admin.fax:w	-
 /admin/DeleteHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#deleteMapping	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmCategories?outcome=MAPPING_DELETED redirect:/admin/ViewHrmCategories?outcome=MAPPING_NOT_FOUND
 /admin/DemographicMergeRecord	GET,POST	io.github.carlos_emr.carlos.admin.web.DemographicMergeRecordController#show	right:_demographic:w	view:/WEB-INF/jsp/admin/demographicmergerecord.jsp
 /admin/DisplayDocumentDescriptionTemplate	GET	io.github.carlos_emr.carlos.provider.web.DocumentDescriptionTemplateController#show	sign-in	view:/WEB-INF/jsp/admin/displayDocumentDescriptionTemplate.jsp
 /admin/EchartDisplaySettings	GET	io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController#show	right:_admin:r	view:/WEB-INF/jsp/admin/echartDisplaySettings.jsp
 /admin/EchartDisplaySettingsSave	POST	io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController#save	right:_admin:w	view:/WEB-INF/jsp/admin/echartDisplaySettings.jsp
+/admin/FaxSchedulerStatus	GET	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#schedulerStatus	sign-in	-
 /admin/FixRolesOnNotes	GET	io.github.carlos_emr.carlos.admin.web.FixRolesOnNotesController#show	right:_admin:w	view:/WEB-INF/jsp/admin/fixRolesOnNotes.jsp
 /admin/FixRolesOnNotesRun	POST	io.github.carlos_emr.carlos.admin.web.FixRolesOnNotesController#run	right:_admin:w	redirect:/admin/FixRolesOnNotes?fixed=true
 /admin/FlowsheetAdd	POST	io.github.carlos_emr.carlos.flowsheet.FlowsheetController#add	right:_admin,_admin.flowsheet:w	-
@@ -117,7 +119,6 @@
 /admin/ManageEmailsResend	POST	io.github.carlos_emr.carlos.email.action.EmailComposeController#composeCopy	right:_admin.email:w	view:/WEB-INF/jsp/email/emailCompose.jsp
 /admin/ManageEmailsResolve	POST	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#resolve	right:_admin.email:w	-
 /admin/ManageEmailsSearch	POST	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#search	right:_admin.email:r	view:/WEB-INF/jsp/admin/emailStatusResults.jsp
-/admin/ManageFax	GET,POST	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#execute	sign-in	-
 /admin/ManageFaxes	GET,POST	io.github.carlos_emr.carlos.fax.admin.ManageFaxesController#execute	sign-in	faxstatus=view:/WEB-INF/jsp/admin/faxStatusResults.jspf
 /admin/ManageFlowsheets	GET	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#show	right:_admin,_admin.misc,_admin.flowsheet:r	view:/WEB-INF/jsp/admin/manageFlowsheets.jsp
 /admin/ManageFlowsheetsDisable	POST	io.github.carlos_emr.carlos.admin.web.ManageFlowsheetsController#disable	right:_admin,_admin.misc,_admin.flowsheet:w	redirect:/admin/ManageFlowsheets
@@ -128,6 +129,7 @@
 /admin/ManageSitesNew	GET	io.github.carlos_emr.carlos.commn.web.SitesManageController#newSite	right:_admin:w	view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp
 /admin/ManageSitesSave	POST	io.github.carlos_emr.carlos.commn.web.SitesManageController#save	right:_admin:w	redirect:/admin/ManageSites view:/WEB-INF/jsp/admin/sitesAdminDetail.jsp
 /admin/MergePatientRecords	POST	io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController#merge	right:_demographic:w	redirect:/admin/DemographicMergeRecord?outcome=failure redirect:/admin/DemographicMergeRecord?outcome=success
+/admin/PendingIncomingFaxes	GET	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#pendingIncomingFaxes	sign-in	-
 /admin/ProviderAddARecord	POST	io.github.carlos_emr.carlos.admin.web.ProviderRecordController#add	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/providerAddRecordSaved.jsp view:/WEB-INF/jsp/admin/provideraddarecord.jsp view:/WEB-INF/jsp/common/formSubmissionRefused.jsp view:/WEB-INF/jsp/common/phoneFormError.jsp
 /admin/ProviderAddRole	GET	io.github.carlos_emr.carlos.admin.web.RoleController#showNames	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/providerAddRole.jsp
 /admin/ProviderAddRoleAdd	POST	io.github.carlos_emr.carlos.admin.web.RoleController#addName	right:_admin,_admin.userAdmin:w	redirect:/admin/ProviderAddRole view:/WEB-INF/jsp/admin/providerAddRole.jsp
@@ -150,6 +152,7 @@
 /admin/ResourceBaseUrl	GET	io.github.carlos_emr.carlos.admin.web.HelpLinkController#show	right:_admin:w	view:/WEB-INF/jsp/admin/helpLink.jsp
 /admin/ResourceBaseUrlDetailsSave	POST	io.github.carlos_emr.carlos.admin.web.HelpLinkController#saveDetails	right:_admin:w	view:/WEB-INF/jsp/admin/helpLink.jsp
 /admin/ResourceBaseUrlWebsiteSave	POST	io.github.carlos_emr.carlos.admin.web.HelpLinkController#saveWebsite	right:_admin:w	view:/WEB-INF/jsp/admin/helpLink.jsp
+/admin/RestartFaxScheduler	POST	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#restartScheduler	sign-in	-
 /admin/SaveHrmCategory	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#saveCategory	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmCategories?outcome=CATEGORY_SAVED view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
 /admin/SaveHrmConfig	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#save	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig?outcome=SAVED view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp
 /admin/SaveHrmSubClassMapping	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#saveMapping	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmCategories?outcome=MAPPING_SAVED view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
@@ -157,6 +160,7 @@
 /admin/SecurityDelete	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#delete	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securitydelete.jsp
 /admin/SecuritySearchResults	GET,POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#search	right:_admin,_admin.userAdmin:r	view:/WEB-INF/jsp/admin/securitysearchresults.jsp
 /admin/SecurityUpdate	POST	io.github.carlos_emr.carlos.admin.web.LoginRecordController#update	right:_admin,_admin.userAdmin:w	view:/WEB-INF/jsp/admin/securityupdate.jsp
+/admin/TestFaxConnection	POST	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#testConnection	right:_admin.fax:w	-
 /admin/TriggerHrmPoll	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#poll	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
 /admin/TriggerHrmPollRetrySkipped	POST	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#retrySkippedFiles	right:_hrm.administrator,_admin.hrm:w only:ONTARIO	redirect:/admin/ViewHrmConfig
 /admin/UnLock	GET	io.github.carlos_emr.carlos.admin.web.UnLockController#show	right:_admin,_admin.userAdmin,_admin.unlockAccount:r	view:/WEB-INF/jsp/admin/unLock.jsp
@@ -174,7 +178,7 @@
 /admin/ViewApiClients	GET	io.github.carlos_emr.carlos.admin.web.ApiClientController#show	right:_admin:r	view:/WEB-INF/jsp/admin/api/clients.jsp
 /admin/ViewClinicNbrManage	GET	io.github.carlos_emr.carlos.admin.web.ClinicNumberController#show	right:_admin:r	view:/WEB-INF/jsp/admin/clinicNbrManage.jsp
 /admin/ViewConfigureEmail	GET	io.github.carlos_emr.carlos.email.admin.ManageEmailsController#showAccountSetup	right:_admin:r	view:/WEB-INF/jsp/admin/configureEmail.jsp
-/admin/ViewConfigureFax	GET,POST	io.github.carlos_emr.carlos.admin.gate.ViewConfigureFaxController#execute	right:_admin.fax:w	success=view:/WEB-INF/jsp/admin/configureFax.jsp
+/admin/ViewConfigureFax	GET	io.github.carlos_emr.carlos.fax.admin.ConfigureFaxController#show	right:_admin.fax:w	view:/WEB-INF/jsp/admin/configureFax.jsp
 /admin/ViewEformReportTool	GET	io.github.carlos_emr.carlos.eform.web.EFormReportToolController#show	right:_admin,_admin.reporting:w	view:/WEB-INF/jsp/admin/eformReportTool/eformReportTool.jsp
 /admin/ViewHrmCategories	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmCategoryController#show	right:_hrm.administrator,_admin.hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/adminHrmCategories.jsp
 /admin/ViewHrmConfig	GET	io.github.carlos_emr.carlos.integration.hrm.web.HrmConfigController#show	right:_hrm.administrator,_admin.hrm:r only:ONTARIO	view:/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp

@@ -58,8 +58,7 @@ async function workflow(s) {
     h.assert(!await frame.locator('#downloadCheckbox').isChecked(), 'Owned inbound polling was enabled');
     const [response] = await Promise.all([
       schedule.waitForResponse(answer => answer.request().method() === 'POST'
-        && new URL(answer.url()).pathname.endsWith('/admin/ManageFax')
-        && new URLSearchParams(answer.request().postData() || '').get('method') === 'configure', {timeout: 30000}),
+        && new URL(answer.url()).pathname.endsWith('/admin/ConfigureFax'), {timeout: 30000}),
       frame.locator('#submit').click(),
     ]);
     const payload = await response.json();

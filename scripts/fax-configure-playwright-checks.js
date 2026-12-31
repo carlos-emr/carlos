@@ -413,7 +413,7 @@ async function main({cancellation}={}) {
       await fillSrfaxForm(frame, config.srfax);
       await shot(page, existing, 'fax-config-filled');
 
-      const configureCalls = recorder.requestLog.filter((entry) => /admin\/ManageFax/.test(entry.url)).length;
+      const configureCalls = recorder.requestLog.filter((entry) => /admin\/TestFaxConnection/.test(entry.url)).length;
       await frame.locator('#testSrfaxConnectionBtn').click();
 
       const result = frame.locator('#testConnectionResult');
@@ -433,8 +433,8 @@ async function main({cancellation}={}) {
       const classes = (await result.getAttribute('class')) || '';
 
       // The probe must have gone to the server as a POST (the verb gate 405s a GET).
-      const probeCalls = recorder.requestLog.filter((entry) => /admin\/ManageFax/.test(entry.url));
-      assert(probeCalls.length > configureCalls, 'No request to /admin/ManageFax was issued by the Test connection button');
+      const probeCalls = recorder.requestLog.filter((entry) => /admin\/TestFaxConnection/.test(entry.url));
+      assert(probeCalls.length > configureCalls, 'No request to /admin/TestFaxConnection was issued by the Test connection button');
       const last = probeCalls[probeCalls.length - 1];
       assert(last.method === 'POST', `Test connection used ${last.method}, expected POST`);
       assert(last.status === 200, `Test connection returned HTTP ${last.status}`);

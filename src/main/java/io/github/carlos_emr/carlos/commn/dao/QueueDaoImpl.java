@@ -56,7 +56,7 @@ public class QueueDaoImpl extends AbstractDaoImpl<Queue> implements QueueDao {
     }
 
     @Override
-    public HashMap getHashMapOfQueues() {
+    public HashMap<Integer, String> getHashMapOfQueues() {
         String q = "select q from Queue q";
         Query query = entityManager.createQuery(q);
         List<Queue> result = new ArrayList<Queue>();

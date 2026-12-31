@@ -94,7 +94,7 @@ class CredentialFormWafExclusionRegressionTest {
                 Arguments.of("1323", "admin/ereferral/saveSettings", "integration/ereferral/adminSettings",
                         List.of("partnerCredential")),
                 Arguments.of("1324", "admin/smart/saveClient", "integration/smart/adminClients", List.of("clientSecret")),
-                Arguments.of("1325", "admin/ManageFax", "admin/configureFax", List.of("faxPassword")),
+                Arguments.of("1325", "admin/(?:ConfigureFax|TestFaxConnection)", "admin/configureFax", List.of("faxPassword")),
                 Arguments.of("1326", "login", "login/index", List.of("password")),
                 Arguments.of("1327", "forcepasswordresetSubmit", "login/forcepasswordreset",
                         List.of("oldPassword", "newPassword", "confirmPassword")),

@@ -48,85 +48,33 @@
  * <p><strong>Security:</strong> Requires `_admin.fax` write privilege for configuration;
  * `_admin.fax.restart` read/write for scheduler controls.</p>
  *
- * <p><strong>Parameters:</strong> None (uses session-based LoggedInInfo)</p>
+ * <p><strong>Parameters:</strong> {@code faxAccountId}, see {@code ConfigureFaxController.show}. The page draws a
+ * {@code FaxAccountsViewModel}.</p>
  *
  * @since 2014-08-29 (original), 2026-02-11 (multi-provider refactor), 2026-09-03 (SRFax setup clarity + connection test)
  */
 --%>
 
-<%@ taglib uri="/WEB-INF/security.tld" prefix="security" %>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%
-    String roleName$ = (String) session.getAttribute("userrole") + "," + (String) session.getAttribute("user");
-    boolean authed = true;
-%>
-<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fax" rights="w" reverse="<%=true%>">
-    <%authed = false; %>
-    <%response.sendRedirect(request.getContextPath() + "/securityError?type=_admin.fax");%>
-</security:oscarSec>
-<%
-    if (!authed) {
-        return;
-    }
-%>
-
-<%@page import="io.github.carlos_emr.carlos.commn.model.FaxConfig" %>
-<%@page import="io.github.carlos_emr.carlos.commn.dao.QueueDao" %>
-<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-
-<%@page import="java.util.List" %>
-<%@page import="java.util.HashMap" %>
-<%@page import="java.util.Map" %>
-<%@page import="org.apache.commons.lang3.StringUtils" %>
-<%@ page import="io.github.carlos_emr.carlos.managers.FaxManager" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
-<%@ page import="io.github.carlos_emr.carlos.fax.provider.SRFaxProviderClient" %>
-<%@ page import="io.github.carlos_emr.carlos.fax.admin.FaxPasswordMask" %>
-<%@ page import="io.github.carlos_emr.carlos.fax.core.FaxImporter" %>
-
-<%
-    // Declare Java variables at page scope before any HTML/JavaScript
-    LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-    FaxManager faxManager = SpringUtils.getBean(FaxManager.class);
-    List<FaxConfig> allAccounts = faxManager.getFaxConfigurationAccounts(loggedInInfo);
-    List<FaxConfig> faxConfigList = io.github.carlos_emr.carlos.fax.provider.FaxRouting.supportedAccounts(allAccounts);
-
-    String requestedAccount = request.getParameter("faxAccountId");
-    FaxConfig selectedAccount = null;
-    if (requestedAccount == null) {
-        if (!faxConfigList.isEmpty()) selectedAccount = faxConfigList.get(0);
-    } else if (!"-1".equals(requestedAccount)) {
-        for (FaxConfig available : faxConfigList) {
-            if (String.valueOf(available.getId()).equals(requestedAccount)) selectedAccount = available;
-        }
-        if (selectedAccount == null) {
-            response.sendError(400);
-            return;
-        }
-    }
-
-    QueueDao queueDao = SpringUtils.getBean(QueueDao.class);
-    HashMap<Integer,String> queueMap = queueDao.getHashMapOfQueues();
-    // Default to the first available queue (typically "default", id=1)
-    Integer defaultQueueId = queueMap.isEmpty() ? 1 : queueMap.keySet().iterator().next();
-%>
-
+<c:set var="ctx" value="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"/>
+<carlos:scriptPolicy/>
 <!DOCTYPE html>
-<html>
+<html lang="${pageContext.response.locale.language}">
 <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
     <title><fmt:message key="admin.configureFax.title"/></title>
 
     <meta name="viewport" content="width=device-width,initial-scale=1.0">
 
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/library/bootstrap/5.3.8/css/bootstrap.min.css" type="text/css">
-    <link rel="stylesheet" href="<%=request.getContextPath() %>/css/fontawesome-all.min.css" type="text/css">
+    <carlos:stylesheet href="/library/bootstrap/5.3.8/css/bootstrap.min.css"/>
+    <carlos:stylesheet href="/css/fontawesome-all.min.css"/>
 
-    <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-3.7.1.min.js" integrity="sha384-rrYZg18h8Kng0xHt9B6RkvjX4SYWmG8jlKHtH2q2PvoEk9S6Y4afq1Y5t9ouXU6b"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/jquery/jquery-compat.js" integrity="sha384-UF6B4k1UGlk8lsiB98KivljFOtNXVgFk6TeGm+gid9FgfLrOANorfovo4HENmXoX"></script>
+    <carlos:script src="/library/jquery/jquery-3.7.1.min.js" defer="defer"/>
+    <carlos:script src="/library/jquery/jquery-compat.js" defer="defer"/>
 
     <style>
         body {
@@ -202,19 +150,22 @@
     <fmt:message key="admin.configureFax.unsavedChangesPrompt" var="configureFaxUnsavedChanges"/>
     <fmt:message key="admin.configureFax.testConnectionTesting" var="configureFaxTestConnectionTesting"/>
     <fmt:message key="admin.configureFax.testConnectionFailed" var="configureFaxTestConnectionFailed"/>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/configureFax.js" integrity="sha384-8gPs+12ZuEnli0uewRcrgBhtCd6uwGmhLKEy73QD525lm+TO/rxRt5bCk05qUFwr"
-            data-url="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/admin/ManageFax"
-            data-saved="${carlos:forHtmlAttribute(configureFaxSaved)}"
-            data-save-problem="${carlos:forHtmlAttribute(configureFaxSaveProblem)}"
-            data-save-failed="${carlos:forHtmlAttribute(configureFaxSaveFailed)}"
-            data-never="${carlos:forHtmlAttribute(configureFaxNever)}"
-            data-none="${carlos:forHtmlAttribute(configureFaxNone)}"
-            data-unknown="${carlos:forHtmlAttribute(configureFaxUnknown)}"
-            data-unable-retrieve="${carlos:forHtmlAttribute(configureFaxUnableRetrieve)}"
-            data-restart-failed="${carlos:forHtmlAttribute(configureFaxRestartFailed)}"
-            data-unsaved-changes-prompt="${carlos:forHtmlAttribute(configureFaxUnsavedChanges)}"
-            data-test-connection-testing="${carlos:forHtmlAttribute(configureFaxTestConnectionTesting)}"
-            data-test-connection-failed="${carlos:forHtmlAttribute(configureFaxTestConnectionFailed)}"></script>
+    <carlos:script src="/js/configureFax.js" defer="defer"
+            data-test-url="${pageContext.request.contextPath}/admin/TestFaxConnection"
+            data-status-url="${pageContext.request.contextPath}/admin/FaxSchedulerStatus"
+            data-restart-url="${pageContext.request.contextPath}/admin/RestartFaxScheduler"
+            data-pending-url="${pageContext.request.contextPath}/admin/PendingIncomingFaxes"
+            data-saved="${configureFaxSaved}"
+            data-save-problem="${configureFaxSaveProblem}"
+            data-save-failed="${configureFaxSaveFailed}"
+            data-never="${configureFaxNever}"
+            data-none="${configureFaxNone}"
+            data-unknown="${configureFaxUnknown}"
+            data-unable-retrieve="${configureFaxUnableRetrieve}"
+            data-restart-failed="${configureFaxRestartFailed}"
+            data-unsaved-changes-prompt="${configureFaxUnsavedChanges}"
+            data-test-connection-testing="${configureFaxTestConnectionTesting}"
+            data-test-connection-failed="${configureFaxTestConnectionFailed}"/>
 
 </head>
 
@@ -225,11 +176,10 @@
     <%-- A real action URL is required for CSRFGuard to inject the CSRF-TOKEN input into this
          form (action-less forms are skipped; see CLAUDE.md "CSRF Token Bootstrapping"). The
          form is submitted via $.ajax serialize(), never natively. --%>
-    <form id="configFrm" method="post" action="<%= request.getContextPath() %>/admin/ManageFax">
-        <input type="hidden" name="method" value="configure"/>
+    <form id="configFrm" method="post" action="${ctx}/admin/ConfigureFax">
 
         <!-- Scheduler Health Status - Top of Page -->
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fax.restart" rights="r" reverse="<%=false%>">
+        <c:if test="${page.maySeeScheduler}">
             <div class="row">
                 <div class="col-md-12">
                     <legend class="fax-section-title"><i class="fas fa-heartbeat"></i> <fmt:message key="admin.configureFax.schedulerHealth"/></legend>
@@ -253,10 +203,9 @@
                     </button>
                 </div>
             </div>
-        </security:oscarSec>
+        </c:if>
 
         <!-- Pending Incoming Faxes -->
-        <security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fax" rights="r" reverse="<%=false%>">
             <div id="pendingFaxesSection" class="row" style="display:none;">
                 <div class="col-md-12">
                     <legend class="fax-section-title">
@@ -288,10 +237,7 @@
                 </div>
             </div>
 
-        <%
-            List<FaxImporter.BlockedAccount> blockedAccounts = SpringUtils.getBean(FaxImporter.class).blockedAccounts(allAccounts);
-            if (!blockedAccounts.isEmpty()) {
-        %>
+        <c:if test="${not empty page.retired}">
             <section class="alert alert-warning" id="faxMigration" aria-labelledby="faxMigrationTitle">
                 <h5 id="faxMigrationTitle"><fmt:message key="admin.configureFax.migration.title"/></h5>
                 <p><fmt:message key="admin.configureFax.migration.help"/></p>
@@ -305,87 +251,58 @@
                         <th scope="col"><fmt:message key="admin.configureFax.migration.files"/></th>
                     </tr></thead>
                     <tbody>
-                    <% for (FaxImporter.BlockedAccount blocked : blockedAccounts) { %>
-                        <tr data-account-id="<carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="htmlAttribute"/>">
-                            <th scope="row"><carlos:encode value='<%= String.valueOf(blocked.accountId()) %>' context="html"/></th>
-                            <td><carlos:encode value='<%= String.valueOf(blocked.work().waiting()) %>' context="html"/></td>
-                            <td><carlos:encode value='<%= String.valueOf(blocked.work().unconfirmed()) %>' context="html"/></td>
-                            <td><carlos:encode value='<%= String.valueOf(blocked.work().errors()) %>' context="html"/></td>
-                            <td><carlos:encode value='<%= String.valueOf(blocked.work().unknownDirectionErrors()) %>' context="html"/></td>
-                            <td><% if (blocked.pendingFiles() == null) { %><fmt:message key="admin.configureFax.migration.unavailable"/><% } else { %><carlos:encode value='<%= String.valueOf(blocked.pendingFiles()) %>' context="html"/><% } %></td>
+                    <c:forEach items="${page.retired}" var="retired">
+                        <tr data-account-id="${carlos:forHtmlAttribute(retired.accountId)}">
+                            <th scope="row"><carlos:encode value="${retired.accountId}"/></th>
+                            <td><carlos:encode value="${retired.work.waiting}"/></td>
+                            <td><carlos:encode value="${retired.work.unconfirmed}"/></td>
+                            <td><carlos:encode value="${retired.work.errors}"/></td>
+                            <td><carlos:encode value="${retired.work.unknownDirectionErrors}"/></td>
+                            <td><c:choose><c:when test="${retired.pendingFiles eq null}"><fmt:message key="admin.configureFax.migration.unavailable"/></c:when><c:otherwise><carlos:encode value="${retired.pendingFiles}"/></c:otherwise></c:choose></td>
                         </tr>
-                    <% } %>
+                    </c:forEach>
                     </tbody>
                 </table>
             </section>
-        <% } %>
-        </security:oscarSec>
+        </c:if>
 
-        <% if (!faxConfigList.isEmpty()) { %>
+        <c:if test="${not empty page.accounts}">
         <div class="d-flex flex-wrap gap-2 mb-3" id="faxAccountPicker">
-            <% for (FaxConfig available : faxConfigList) { %>
-                <a class="btn btn-outline-secondary" href="?faxAccountId=<carlos:encode value='<%= String.valueOf(available.getId()) %>' context="htmlAttribute"/>">
-                    <carlos:encode value='<%= available.getAccountName() %>' context="html"/>
-                    (<carlos:encode value='<%= available.getFaxNumber() %>' context="html"/>)
+            <c:forEach items="${page.accounts}" var="choice">
+                <a class="btn btn-outline-secondary" href="?faxAccountId=${carlos:forUriComponent(choice.id)}">
+                    <carlos:encode value="${choice.name}"/>
+                    (<carlos:encode value="${choice.faxNumber}"/>)
                 </a>
-            <% } %>
+            </c:forEach>
             <a id="addFaxAccount" class="btn btn-outline-primary" href="?faxAccountId=-1"><fmt:message key="admin.configureFax.addAccount"/></a>
         </div>
-        <% } %>
+        </c:if>
 
         <!-- Fax Gateway Configuration -->
         <div class="row">
             <div class="col-md-12">
                 <legend class="fax-section-title"><i class="fas fa-satellite-dish"></i> <fmt:message key="admin.configureFax.gatewayConfiguration"/></legend>
 
-                <%
-                    Map<Integer, FaxImporter.PollingFailure> pollingFailures = SpringUtils.getBean(FaxImporter.class).getPollingFailures();
-                    for (FaxConfig account : faxConfigList) {
-                        FaxImporter.PollingFailure failure = pollingFailures.get(account.getId());
-                        if (account.isActive() && account.isDownload() && failure != null) {
-                            String pollingAccountLabel = StringUtils.defaultIfBlank(account.getAccountName(), account.getFaxUser());
-                            pollingAccountLabel = StringUtils.defaultIfBlank(pollingAccountLabel, String.valueOf(account.getId()));
-                %>
-                <div class="alert alert-warning fax-poll-failure" role="status" data-account-id="<%= account.getId() %>">
+                <c:forEach items="${page.failures}" var="failure">
+                <div class="alert alert-warning fax-poll-failure" role="status" data-account-id="${carlos:forHtmlAttribute(failure.accountId)}">
                     <fmt:message key="admin.configureFax.pollingFailed" var="pollingFailureMessage">
-                        <fmt:param value="<%= pollingAccountLabel %>"/>
+                        <fmt:param value="${failure.account}"/>
                     </fmt:message>
                     <strong><carlos:encode value="${pollingFailureMessage}"/></strong>
                     <p class="mb-1"><fmt:message key="admin.configureFax.pollingFailureHelp"/></p>
                     <dl class="mb-0">
                         <dt><fmt:message key="admin.configureFax.pollingFailureAttempts"/></dt>
-                        <dd class="fax-poll-attempts"><%= failure.attempts() %></dd>
+                        <dd class="fax-poll-attempts"><carlos:encode value="${failure.attempts}"/></dd>
                         <dt><fmt:message key="admin.configureFax.pollingFailureSince"/></dt>
-                        <dd><fmt:formatDate value="<%= java.util.Date.from(failure.firstFailure()) %>" type="both"/></dd>
+                        <dd><fmt:formatDate value="${failure.since}" type="both"/></dd>
                         <dt><fmt:message key="admin.configureFax.pollingNextRetry"/></dt>
-                        <dd class="fax-poll-next-retry"><fmt:formatDate value="<%= java.util.Date.from(failure.nextRetry()) %>" type="both"/></dd>
+                        <dd class="fax-poll-next-retry"><fmt:formatDate value="${failure.nextRetry}" type="both"/></dd>
                     </dl>
                 </div>
-                <%
-                        }
-                    }
-                %>
+                </c:forEach>
 
                 <div class="row fax-card">
                     <div class="col-md-12">
-                        <%
-                            // Current UI supports configuring one fax account at a time.
-                            // Backend array-based save infrastructure is preserved for potential future multi-account support.
-
-                            // Load only the selected SRFax account. New accounts start blank.
-                            // Note: "config" is a JSP implicit object (ServletConfig), so use "faxCfg" instead
-                            FaxConfig faxCfg = selectedAccount;
-                            String configId = faxCfg != null ? String.valueOf(faxCfg.getId()) : "-1";
-                            String faxUser = faxCfg != null ? faxCfg.getFaxUser() : "";
-                            String faxPassword = faxCfg != null ? FaxPasswordMask.maskPasswordForDisplay(faxCfg.getFaxPasswd()) : "";
-                            String faxNumber = faxCfg != null ? faxCfg.getFaxNumber() : "";
-                            String senderEmail = faxCfg != null ? faxCfg.getSenderEmail() : "";
-                            String accountName = faxCfg != null ? faxCfg.getAccountName() : "";
-                            Integer queueId = (faxCfg != null && faxCfg.getQueue() != null && faxCfg.getQueue() > 0) ? faxCfg.getQueue() : defaultQueueId;
-                            // SRFax is the supported provider; new/blank configurations default to it.
-                            boolean isActive = faxCfg != null && faxCfg.isActive();
-                            boolean isDownload = faxCfg != null && faxCfg.isDownload();
-                        %>
                         <input type="hidden" name="providerType" value="SRFAX"/>
                         <div id="srfaxUrlInfo">
                             <div class="row">
@@ -393,7 +310,7 @@
                                     <h6 style="color: #0d6efd; margin-top: 12px; margin-bottom: 8px;"><fmt:message key="admin.configureFax.srfaxApiEndpoint"/></h6>
                                     <label><i class="fas fa-link"></i> <fmt:message key="admin.configureFax.apiUrl"/></label>
                                     <input class="form-control" type="text" readonly
-                                           value="<carlos:encode value='<%= SRFaxProviderClient.DEFAULT_SRFAX_API_URL %>' context="htmlAttribute"/>"
+                                           value="${carlos:forHtmlAttribute(page.apiUrl)}"
                                            style="background: #f3f4f6; color: #6b7280; cursor: not-allowed;"/>
                                     <small class="fax-muted"><i class="fas fa-lock"></i> <fmt:message key="admin.configureFax.defaultEndpointHelp"/></small>
                                 </div>
@@ -422,15 +339,15 @@
                                 <input class="form-control" type="text" id="faxUser" name="faxUser"
                                        inputmode="numeric" autocomplete="off"
                                        placeholder="<fmt:message key='admin.configureFax.srfaxAccountNumberPlaceholder'/>"
-                                       value="<carlos:encode value='<%= faxUser %>' context="htmlAttribute"/>"/>
+                                       value="${carlos:forHtmlAttribute(page.account.faxUser)}"/>
                                 <small class="fax-muted"><fmt:message key="admin.configureFax.srfaxAccountNumberHelp"/></small>
-                                <input type="hidden" id="id" name="id" value="<carlos:encode value='<%= configId %>' context="htmlAttribute"/>"/>
+                                <input type="hidden" id="id" name="id" value="${carlos:forHtmlAttribute(page.account.id)}"/>
                             </div>
                             <div class="col-md-6">
                                 <label for="faxPasswd"><i class="fas fa-key"></i> <fmt:message key="admin.configureFax.srfaxPassword"/></label>
                                 <input class="form-control" type="password" id="faxPasswd" name="faxPassword"
                                        autocomplete="new-password"
-                                       value="<carlos:encode value='<%= faxPassword %>' context="htmlAttribute"/>"/>
+                                       value="${carlos:forHtmlAttribute(page.account.password)}"/>
                                 <small class="fax-muted"><fmt:message key="admin.configureFax.srfaxPasswordHelp"/></small>
                             </div>
                         </div>
@@ -442,14 +359,14 @@
                                 <input class="form-control" type="text" id="faxNumber" name="faxNumber"
                                        inputmode="tel" autocomplete="off"
                                        placeholder="<fmt:message key='admin.configureFax.faxNumberPlaceholder'/>"
-                                       value="<carlos:encode value='<%= faxNumber %>' context="htmlAttribute"/>"/>
+                                       value="${carlos:forHtmlAttribute(page.account.faxNumber)}"/>
                                 <small class="fax-muted"><fmt:message key="admin.configureFax.faxNumberHelp"/></small>
                             </div>
                             <div class="col-md-6">
                                 <label for="senderEmail"><i class="fas fa-envelope"></i> <fmt:message key="admin.configureFax.senderEmail"/></label>
                                 <input class="form-control" type="email" id="senderEmail" name="senderEmail"
                                        placeholder="<fmt:message key='admin.configureFax.senderEmailPlaceholder'/>"
-                                       value="<carlos:encode value='<%= senderEmail %>' context="htmlAttribute"/>"/>
+                                       value="${carlos:forHtmlAttribute(page.account.senderEmail)}"/>
                                 <small class="fax-muted"><fmt:message key="admin.configureFax.senderEmailHelp"/></small>
                             </div>
                         </div>
@@ -457,16 +374,16 @@
                             <div class="col-md-6">
                                 <label><fmt:message key="admin.configureFax.inboxQueue"/></label>
                                 <input class="form-control" type="text" readonly
-                                       value="<carlos:encode value='<%= queueMap.getOrDefault(queueId, "default") %>' context="htmlAttribute"/>"
+                                       value="${carlos:forHtmlAttribute(page.account.queueName)}"
                                        style="background: #f3f4f6; color: #6b7280; cursor: not-allowed;"/>
-                                <input type="hidden" name="inboxQueue" value="<%=queueId%>"/>
+                                <input type="hidden" name="inboxQueue" value="${carlos:forHtmlAttribute(page.account.queue)}"/>
                                 <small class="fax-muted"><fmt:message key="admin.configureFax.inboxQueueHelp"/></small>
                             </div>
                             <div class="col-md-6">
                                 <label for="accountName"><fmt:message key="admin.configureFax.accountName"/></label>
                                 <input class="form-control" type="text" name="accountName" id="accountName"
                                        placeholder="<fmt:message key='admin.configureFax.accountNamePlaceholder'/>"
-                                       value="<carlos:encode value='<%= accountName %>' context="htmlAttribute"/>"/>
+                                       value="${carlos:forHtmlAttribute(page.account.name)}"/>
                                 <small class="fax-muted"><fmt:message key="admin.configureFax.accountNameHelp"/></small>
                             </div>
                         </div>
@@ -476,25 +393,25 @@
                             <div class="col-md-6">
                                 <label><fmt:message key="admin.configureFax.enableFaxGateway"/></label>
                                 <div class="form-check form-check-inline">
-                                    <input class="form-check-input" type="radio" id="on" name="active" value="true" <%=isActive ? "checked" : ""%> />
+                                    <input class="form-check-input" type="radio" id="on" name="active" value="true" ${page.account.active ? 'checked' : ''} />
                                     <label class="form-check-label" for="on"><fmt:message key="admin.configureFax.enabled"/></label>
                                 </div>
                                 <div class="form-check form-check-inline">
-                                    <input class="form-check-input" type="radio" id="of" name="active" value="false" <%=!isActive ? "checked" : ""%> />
+                                    <input class="form-check-input" type="radio" id="of" name="active" value="false" ${page.account.active ? '' : 'checked'} />
                                     <label class="form-check-label" for="of"><fmt:message key="admin.configureFax.disabled"/></label>
                                 </div>
-                                <input type="hidden" id="activeState" name="activeState" value="<%=isActive%>"/>
+                                <input type="hidden" id="activeState" name="activeState" value="${carlos:forHtmlAttribute(page.account.active)}"/>
                                 <br/>
                                 <small class="fax-muted"><i class="fas fa-info-circle"></i> <fmt:message key="admin.configureFax.toggleGatewayHelp"/></small>
                             </div>
                             <div class="col-md-6">
                                 <label>
-                                    <input type="checkbox" id="downloadCheckbox" <%=isDownload ? "checked" : ""%> />
+                                    <input type="checkbox" id="downloadCheckbox" ${page.account.download ? 'checked' : ''} />
                                     <fmt:message key="admin.configureFax.pollIncomingFaxes"/>
                                 </label>
-                                <input type="radio" id="download_on" name="download" value="true" style="display:none;" <%=isDownload ? "checked" : ""%> />
-                                <input type="radio" id="download_of" name="download" value="false" style="display:none;" <%=!isDownload ? "checked" : ""%> />
-                                <input type="hidden" id="downloadState" name="downloadState" value="<%=isDownload%>"/>
+                                <input type="radio" id="download_on" name="download" value="true" style="display:none;" ${page.account.download ? 'checked' : ''} />
+                                <input type="radio" id="download_of" name="download" value="false" style="display:none;" ${page.account.download ? '' : 'checked'} />
+                                <input type="hidden" id="downloadState" name="downloadState" value="${carlos:forHtmlAttribute(page.account.download)}"/>
                                 <br/>
                                 <small class="fax-muted"><i class="fas fa-info-circle"></i> <fmt:message key="admin.configureFax.downloadHelp"/></small>
                             </div>

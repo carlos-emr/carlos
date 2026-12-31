@@ -49,12 +49,14 @@ in place. There is no relay setting or opt-in.
 - Pages (internal, reached only through their controllers): `src/main/webapp/WEB-INF/jsp/admin/configureFax.jsp`,
   `src/main/webapp/WEB-INF/jsp/admin/manageFaxes.jsp`
 - Addresses of the pages: `/admin/ViewConfigureFax`, `/admin/ViewManageFaxes`
-- AJAX endpoints: `/admin/ManageFax?method=configure|testConnection|getFaxSchedularStatus|restartFaxScheduler|getPendingIncomingFaxes`
-  and `/admin/ManageFaxes?method=fetchFaxStatus|viewFax|CancelFax|ResendFax|SetCompleted`
-- All mutating methods (`configure`, `restartFaxScheduler`, `CancelFax`, `ResendFax`,
-  `SetCompleted`) reject GET/HEAD with 405 and are registered in the mutator GET-rejection
-  contract test. `testConnection` persists nothing but forwards submitted credentials to the
-  provider, so it is held to the same POST-only rule.
+- AJAX endpoints of Configure Fax: `POST /admin/ConfigureFax`, `POST /admin/TestFaxConnection`,
+  `POST /admin/RestartFaxScheduler`, `GET /admin/FaxSchedulerStatus` and `GET /admin/PendingIncomingFaxes`;
+  of Manage Faxes: `/admin/ManageFaxes?method=fetchFaxStatus|viewFax|CancelFax|ResendFax|SetCompleted`
+- `ConfigureFax` stores all accounts of its form or none. Only then does it reset the waiting time after failed
+  polls and start the scheduler; if that fails, the accounts stay saved and the answer says so.
+- `TestFaxConnection` persists nothing but forwards submitted credentials to the provider, so it takes only POST like
+  the operations that change something. `CancelFax`, `ResendFax` and `SetCompleted` reject GET/HEAD with 405 and are
+  registered in the mutator GET-rejection contract test.
 
 ## Admin Setup Walkthrough (SRFax)
 
@@ -75,7 +77,7 @@ Steps:
    in the account-number field is the classic mistake: SRFax rejects it and, before the
    connection test existed, the failure only surfaced minutes later as a scheduler error.
 2. Click **Test SRFax connection**. It POSTs the form values as entered (nothing is saved) to
-   `/admin/ManageFax?method=testConnection`, which runs a read-only `Get_Fax_Inbox` probe
+   `/admin/TestFaxConnection`, which runs a read-only `Get_Fax_Inbox` probe
    through `FaxProviderClient.verifyConnection`. A wrong account number/password comes back
    as `Connection failed: SRFax rejected the account number or password (SRFax API returned
    HTTP 403: Forbidden). Check both values in your SRFax portal; a proxy or firewall blocking

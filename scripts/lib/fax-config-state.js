@@ -5,7 +5,7 @@
  * Snapshot, byte-exact restore and polling guard for the clinic-wide fax_config table.
  *
  * WHY. Administration > Faxes > Configure Fax > Save rewrites fax_config, and a saved active
- * account starts the fax scheduler (ConfigureFaxController). fax-configure-playwright-checks.js
+ * account starts the fax scheduler (FaxAccountSettingsService). fax-configure-playwright-checks.js
  * walks that save with a fake SRFax account, gateway enabled and inbound polling on, and used
  * to leave the row that way. FaxImporter then polled the unreachable account every minute and
  * logged an ERROR each time (findings-log row 180: 189 of them in three hours) until the next

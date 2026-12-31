@@ -12,7 +12,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 6	4	0	0	0	0	3	1	WEB-INF/jsp/admin/clinicAdmin.jsp
 0	3	0	2	0	0	2	1	WEB-INF/jsp/admin/clinicNbrManage.jsp
 6	1	0	0	0	0	1	1	WEB-INF/jsp/admin/configureEmail.jsp
-71	3	0	0	0	0	2	1	WEB-INF/jsp/admin/configureFax.jsp
 2	0	0	0	0	0	0	0	WEB-INF/jsp/admin/dbconnection.jsp
 60	1	5	5	1	0	2	1	WEB-INF/jsp/admin/demographicmergerecord.jsp
 0	0	0	0	0	0	0	1	WEB-INF/jsp/admin/dhdr/consentReport.jsp
@@ -690,7 +689,6 @@ java	access	inline	handlers	addresses	eval	unpinned	policy	file
 0	0	2	21	0	0	11	1	WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp
 0	0	0	2	0	0	0	1	WEB-INF/jsp/hospitalReportManager/fetchReports.jsp
 0	0	0	0	0	0	6	0	WEB-INF/jsp/includes/global-head.jspf
-1	0	0	0	0	0	0	0	WEB-INF/jsp/includes/spinner.jspf
 0	0	0	0	0	0	3	1	WEB-INF/jsp/integration/ereferral/adminSettings.jsp
 0	0	0	0	0	0	1	1	WEB-INF/jsp/integration/ereferral/auditLog.jsp
 0	0	0	0	0	0	3	1	WEB-INF/jsp/integration/ereferral/detail.jsp
