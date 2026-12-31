@@ -31,17 +31,16 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
 
     private PageServletFixture pages() {
         createAndRegisterMock(UserPropertyDAO.class);
-        authorizeEndpoint("r", McedtSecurity.PRIVILEGE);
-        return PageServletFixture.withRegisteredMocks(InfoController.class, UpdateController.class, McedtFailures.class);
+        authorizeEndpoint("r", "_admin.billing");
+        return PageServletFixture.withRegisteredMocks(ResourceController.class, UpdateController.class, McedtFailures.class);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldRequireAResource_beforeLookingUpDetails(String verb) throws Exception {
+    @Test
+    void shouldRequireAResource_beforeLookingUpDetails() throws Exception {
         try (var pages = pages(); var factory = mockStatic(DelegateFactory.class)) {
             factory.when(DelegateFactory::getEDTDelegateInstance).thenThrow(new IllegalStateException("FAKE missing service"));
 
-            MockHttpServletResponse reply = pages.send(pages.signedIn(verb, "/mcedt/info"));
+            MockHttpServletResponse reply = pages.send(pages.signedIn("GET", "/mcedt/info"));
 
             assertThat(reply.getStatus()).isEqualTo(400);
             assertThat(reply.getForwardedUrl()).isNull();
@@ -49,12 +48,11 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"GET", "POST"})
-    void shouldShowAnEmptyUpdateList_withoutAskingForFilesWhenNothingIsSelected(String verb) throws Exception {
+    @Test
+    void shouldShowAnEmptyUpdateList_withoutAskingForFilesWhenNothingIsSelected() throws Exception {
         try (var pages = pages(); var factory = mockStatic(DelegateFactory.class)) {
             factory.when(DelegateFactory::getEDTDelegateInstance).thenThrow(new IllegalStateException("FAKE missing service"));
-            var request = pages.signedIn(verb, "/mcedt/update");
+            var request = pages.signedIn("GET", "/mcedt/update");
 
             MockHttpServletResponse reply = pages.send(request);
 
@@ -90,7 +88,7 @@ class McedtResourceSelectionUnitTest extends CarlosUnitTestBase {
             List<BigInteger> ids = List.of(BigInteger.valueOf(42), new BigInteger("4294967306"));
             Detail detail = new Detail();
             when(service.info(ids)).thenReturn(detail);
-            var request = pages.signedIn(page.equals("info") ? "GET" : "POST", "/mcedt/" + page);
+            var request = pages.signedIn("GET", "/mcedt/" + page);
             request.setParameter("resourceId", "42", "4294967306");
 
             MockHttpServletResponse reply = pages.send(request);

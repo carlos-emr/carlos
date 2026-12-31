@@ -28,294 +28,197 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import ca.ontario.health.edt.*;
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.app.mvc.form.FormField;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadReceiver;
-import io.github.carlos_emr.carlos.app.mvc.upload.UploadedFile;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
-import org.springframework.web.util.WebUtils;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
-import java.io.File;
+import java.io.IOException;
 import java.math.BigInteger;
-import java.nio.file.Files;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
-import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.*;
+import ca.ontario.health.edt.Detail;
+import ca.ontario.health.edt.DetailData;
+import ca.ontario.health.edt.ResourceResult;
+import ca.ontario.health.edt.ResponseResult;
+import ca.ontario.health.edt.UpdateRequest;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.app.mvc.upload.UploadRefusedException;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.stereotype.Controller;
+import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.util.WebUtils;
+
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getUpdateList;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.isAccepted;
+import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_MCEDT_UPDATES;
 import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_UPLOAD_DETAILS;
 
-@PageController
-public class UpdateController extends PageSupport implements UploadReceiver {
+/**
+ * The older MCEDT interface: replaces the content of files that the Ministry has. The new contents wait in the session
+ * until the user sends them together.
+ */
+@Controller
+@RequiresPrivilege("_admin.billing")
+public class UpdateController {
+
+    private static final String RESOURCES = "forward:/mcedt/mcedt";
     private static final String SEND_IN_PROGRESS = UpdateController.class.getName() + ".sendInProgress";
-    /** The EDT result code for an accepted resource. */
-    private static final String EDT_SUCCESS = "IEDTS0001";
 
-    private static Logger logger = MiscUtils.getLogger();
-
-    @GetOrPostMapping("/mcedt/update")
-    @RequiresPrivilege(McedtSecurity.PRIVILEGE)
-    @Outcome(name = "cancel", forward = "/mcedt/mcedt")
-    @Outcome(forward = "/mcedt/mcedt")
-    @Outcome(name = "initial", view = "/WEB-INF/jsp/mcedt/update.jsp")
-    @Outcome(name = Outcome.INPUT, view = "/WEB-INF/jsp/mcedt/update.jsp")
-    public String execute(HttpServletRequest request) throws Exception {
-        String method = request.getParameter("method");
-        if ("addUpdateRequest".equals(method) || "sendUpdateRequest".equals(method) || "cancel".equals(method)) {
-            McedtSecurity.requireWrite(request);
-            McedtSecurity.requirePost(request);
-        }
-        if ("addUpdateRequest".equals(method)) {
-            return addUpdateRequest(request);
-        } else if ("cancel".equals(method)) {
-            return cancel(request);
-        } else if ("sendUpdateRequest".equals(method)) {
-            return sendUpdateRequest(request);
-        }
-        List<BigInteger> resourceIds = getResourceIds(request);
-
-        Detail details = (Detail) request.getSession().getAttribute(SESSION_KEY_UPLOAD_DETAILS);
-        // Cancel on the file form returns to this list without selecting a resource.
-        if (details == null && !resourceIds.isEmpty()) {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-            try {
-                details = delegate.info(resourceIds);
-            } catch (Exception e) {
-                logger.error("Error loading " + resourceIds, e);
-                addActionError(getText("updateAction.unspecified.errorLoading"));
-
-                return "initial";
-            }
-            for (DetailData d : details.getData()) {
-                d.setModifyTimestamp(null);
-            }
-            request.getSession().setAttribute(SESSION_KEY_UPLOAD_DETAILS, details); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- MCEDT resource list from EDT service response // NOSONAR java:S2441 -- its dates are of a type that is not Serializable; sessions are kept in memory only (META-INF/context.xml)
-        }
-        return "initial";
-    }
-
-    public String addUpdateRequest(HttpServletRequest request) {
-        if (content == null) {
-            // No file reached the action: the form was sent without one, or the upload was refused.
-            addActionError(getText("updateAction.addUpdateRequest.missingFile"));
-            return "initial";
-        }
-        // Only a resource on the list this page loaded may be replaced. A missing list means the
-        // page's session state is gone; nothing is queued in either case.
+    /** Lists the picked file and those whose new content waits. Without a picked file it is the last list. */
+    @GetMapping(value = "/mcedt/update", params = "!method")
+    public String show(HttpServletRequest request, Model model, PageMessages messages) {
         HttpSession session = request.getSession();
-        synchronized (WebUtils.getSessionMutex(session)) {
-            Detail details = (Detail) session.getAttribute(SESSION_KEY_UPLOAD_DETAILS);
-            BigInteger requested = BigInteger.valueOf(ConversionUtils.fromIntString(resourceId));
-            List<DetailData> listed = new ArrayList<>();
-            if (details != null) {
-                for (DetailData d : details.getData()) {
-                    if (requested.equals(d.getResourceID())) {
-                        listed.add(d);
-                    }
-                }
+        List<BigInteger> picked = getResourceIds(request);
+        if (!picked.isEmpty()) {
+            try {
+                Detail list = DelegateFactory.getEDTDelegateInstance().info(picked);
+                Set<BigInteger> waiting = waitingIds(session);
+                listed(session).stream()
+                        .filter(file -> waiting.contains(file.getResourceID()) && !picked.contains(file.getResourceID()))
+                        .forEach(list.getData()::add);
+                session.setAttribute(SESSION_KEY_UPLOAD_DETAILS, list); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- MCEDT resource list from EDT service response // NOSONAR java:S2441 -- its dates are of a type that is not Serializable; sessions are kept in memory only (META-INF/context.xml)
+            } catch (Exception e) {
+                McedtMessageCreator.addFailure(messages, "updateAction.unspecified.errorLoading", e);
             }
-            if (listed.isEmpty()) {
-                addActionError(getText("updateAction.addUpdateRequest.unknownResource"));
-                return "initial";
-            }
-
-            UpdateRequest update = this.toUpdateRequest();
-            List<UpdateRequest> updates = getUpdateList(session);
-            // A repeated add replaces the pending file for this resource.
-            updates.removeIf(queued -> requested.equals(queued.getResourceID()));
-            updates.add(update);
-            listed.forEach(this::markUpdated);
         }
-        return "initial";
+        return list(session, model);
     }
 
-    private void markUpdated(DetailData d) {
-        d.setModifyTimestamp(new DummyXMLGregorianCalendar());
+    @GetMapping("/mcedt/openUpdateUpload")
+    public String showUploadForm() {
+        return "mcedt/updateUpload";
     }
 
+    /** Keeps the new content of a file on the list, in place of one that waits already. */
+    @PostMapping("/mcedt/updateAddRequest")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String add(HttpServletRequest request, @RequestParam(required = false) MultipartFile content, Model model,
+            PageMessages messages) throws IOException {
+        HttpSession session = request.getSession();
+        List<BigInteger> ids = getResourceIds(request);
+        if (content == null) {
+            messages.addError("updateAction.addUpdateRequest.missingFile");
+            return list(session, model);
+        }
+        var update = new UpdateRequest();
+        update.setContent(content.getBytes());
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (ids.size() == 1 && listed(session).stream().anyMatch(file -> ids.contains(file.getResourceID()))) {
+                update.setResourceID(ids.getFirst());
+                List<UpdateRequest> waiting = getUpdateList(session);
+                waiting.removeIf(other -> ids.contains(other.getResourceID()));
+                waiting.add(update);
+            } else {
+                messages.addError("updateAction.addUpdateRequest.unknownResource");
+            }
+        }
+        return list(session, model);
+    }
+
+    @ExceptionHandler
+    public String refused(UploadRefusedException refused, HttpServletRequest request, Model model,
+            PageMessages messages) {
+        messages.addErrors(refused);
+        return list(request.getSession(), model);
+    }
+
+    private static String list(HttpSession session, Model model) {
+        model.addAttribute("waitingIds", waitingIds(session));
+        return "mcedt/update";
+    }
+
+    /** Sends what waits. What the Ministry does not confirm goes on waiting, and so does what is added in the meantime. */
+    @PostMapping("/mcedt/updateSend")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String send(HttpServletRequest request, PageMessages messages) {
+        HttpSession session = request.getSession();
+        List<UpdateRequest> updates = beginSending(session, messages);
+        if (!updates.isEmpty()) {
+            send(updates, session, messages);
+        }
+        return RESOURCES;
+    }
+
+    private static void send(List<UpdateRequest> updates, HttpSession session, PageMessages messages) {
+        try {
+            ResourceResult result = DelegateFactory.getEDTDelegateInstance().update(updates);
+            List<ResponseResult> answers = result == null ? List.of()
+                    : result.getResponse().stream().filter(Objects::nonNull).toList();
+            List<UpdateRequest> confirmed = confirmed(updates, answers);
+            synchronized (WebUtils.getSessionMutex(session)) {
+                // A content that was added for the same file in the meantime is another object, so it stays.
+                getUpdateList(session).removeAll(confirmed);
+            }
+            String texts = answers.stream().map(McedtMessageCreator::responseResultToString)
+                    .collect(Collectors.joining("\n"));
+            if (confirmed.size() == updates.size()) {
+                messages.addNote("updateAction.sendUpdateRequest.success", texts);
+            } else {
+                messages.addError("updateAction.sendUpdateRequest.partial", updates.size() - confirmed.size(),
+                        updates.size(), texts);
+            }
+        } catch (Exception e) {
+            McedtMessageCreator.addFailure(messages, "updateAction.sendUpdateRequest.failure", e);
+        } finally {
+            session.removeAttribute(SEND_IN_PROGRESS);
+        }
+    }
+
+    /** @return what waits; nothing, with a message, if there is nothing to send or another window is sending it */
+    private static List<UpdateRequest> beginSending(HttpSession session, PageMessages messages) {
+        synchronized (WebUtils.getSessionMutex(session)) {
+            if (session.getAttribute(SEND_IN_PROGRESS) != null) {
+                messages.addError("updateAction.sendUpdateRequest.inProgress");
+                return List.of();
+            }
+            List<UpdateRequest> updates = List.copyOf(getUpdateList(session));
+            if (updates.isEmpty()) {
+                messages.addError("updateAction.sendUpdateRequest.emptyUpdates");
+            } else {
+                // Of a class that cannot be stored: in a restored session nobody would take the mark away.
+                session.setAttribute(SEND_IN_PROGRESS, new Object());
+            }
+            return updates;
+        }
+    }
+
+    /** The updates that the Ministry has done. One that it refuses, leaves out or answers in two ways is not among them. */
+    private static List<UpdateRequest> confirmed(List<UpdateRequest> updates, List<ResponseResult> answers) {
+        Set<BigInteger> done = new HashSet<>();
+        Set<BigInteger> refused = new HashSet<>();
+        answers.forEach(answer -> (isAccepted(answer) ? done : refused).add(answer.getResourceID()));
+        done.removeAll(refused);
+        return updates.stream().filter(update -> done.contains(update.getResourceID())).toList();
+    }
+
+    @PostMapping("/mcedt/updateCancel")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     public String cancel(HttpServletRequest request) {
         HttpSession session = request.getSession();
         synchronized (WebUtils.getSessionMutex(session)) {
-            clearUpdateList(request);
+            session.removeAttribute(SESSION_KEY_MCEDT_UPDATES);
             session.removeAttribute(SESSION_KEY_UPLOAD_DETAILS);
         }
-        return "cancel";
+        return RESOURCES;
     }
 
-    public String sendUpdateRequest(HttpServletRequest request) {
-        return sendUpdateRequest(request, DelegateFactory::getEDTDelegateInstance);
+    private static List<DetailData> listed(HttpSession session) {
+        Detail list = (Detail) session.getAttribute(SESSION_KEY_UPLOAD_DETAILS);
+        return list == null ? List.of() : list.getData();
     }
 
-    String sendUpdateRequest(HttpServletRequest request, Supplier<EDTDelegate> delegate) {
-        HttpSession session = request.getSession();
-        Object mutex = WebUtils.getSessionMutex(session);
-        List<UpdateRequest> snapshot;
-        Detail sentDetails;
-        synchronized (mutex) {
-            if (session.getAttribute(SEND_IN_PROGRESS) != null) {
-                addActionError(getText("updateAction.sendUpdateRequest.inProgress"));
-                return SUCCESS;
-            }
-            snapshot = List.copyOf(getUpdateList(session));
-            if (snapshot.isEmpty()) {
-                addActionError(getText("updateAction.sendUpdateRequest.emptyUpdates"));
-                return SUCCESS;
-            }
-            sentDetails = (Detail) session.getAttribute(SESSION_KEY_UPLOAD_DETAILS);
-            // This request marker must not survive session persistence or failover.
-            session.setAttribute(SEND_IN_PROGRESS, new Object());
+    private static Set<BigInteger> waitingIds(HttpSession session) {
+        synchronized (WebUtils.getSessionMutex(session)) {
+            return getUpdateList(session).stream().map(UpdateRequest::getResourceID).collect(Collectors.toSet());
         }
-
-        try {
-            ResourceResult result = delegate.get().update(snapshot);
-            // A normal reply can still refuse some resources; only confirmed updates leave the queue.
-            List<UpdateRequest> confirmed = confirmedUpdates(snapshot, result);
-            synchronized (mutex) {
-                acknowledgeSentUpdates(request, session, sentDetails, confirmed);
-            }
-            String outcome = result == null ? "" : String.join("\n", result.getResponse().stream()
-                    .filter(Objects::nonNull).map(McedtMessageCreator::responseResultToString).toList());
-            if (confirmed.size() == snapshot.size()) {
-                addActionMessage(getText("updateAction.sendUpdateRequest.success", new String[]{outcome}));
-            } else {
-                addActionError(getText("updateAction.sendUpdateRequest.partial", new String[]{
-                        String.valueOf(snapshot.size() - confirmed.size()), String.valueOf(snapshot.size()), outcome}));
-            }
-        } catch (Exception e) {
-            logger.error("Unable to update", e);
-
-            request.setAttribute("message", "Error updating: " + e.getMessage());
-            addActionError(getText("updateAction.sendUpdateRequest.failure", new String[]{McedtMessageCreator.exceptionToString(e)}));
-        } finally {
-            synchronized (mutex) {
-                session.removeAttribute(SEND_IN_PROGRESS);
-            }
-        }
-
-        return SUCCESS;
-    }
-
-    /**
-     * The sent updates the EDT reply confirms with {@code IEDTS0001}. A refused resource, or one
-     * the reply does not mention, is not confirmed and stays queued for another send.
-     */
-    static List<UpdateRequest> confirmedUpdates(List<UpdateRequest> sent, ResourceResult result) {
-        Set<BigInteger> confirmedIds = new HashSet<>();
-        Set<BigInteger> refusedIds = new HashSet<>();
-        if (result != null) {
-            for (ResponseResult response : result.getResponse()) {
-                if (response == null || response.getResourceID() == null) {
-                    continue;
-                }
-                if (response.getResult() != null && EDT_SUCCESS.equals(response.getResult().getCode())) {
-                    confirmedIds.add(response.getResourceID());
-                } else {
-                    refusedIds.add(response.getResourceID());
-                }
-            }
-        }
-        // Conflicting entries cannot establish that the resource was updated.
-        confirmedIds.removeAll(refusedIds);
-        List<UpdateRequest> confirmed = new ArrayList<>();
-        for (UpdateRequest update : sent) {
-            if (confirmedIds.contains(update.getResourceID())) {
-                confirmed.add(update);
-            }
-        }
-        return confirmed;
-    }
-
-    private void acknowledgeSentUpdates(HttpServletRequest request,
-            HttpSession session, Detail sentDetails, List<UpdateRequest> confirmed) {
-        List<UpdateRequest> pending = getUpdateList(session);
-        // A replacement for the same resource is a new UpdateRequest and stays queued, as does
-        // any sent update the reply did not confirm.
-        pending.removeAll(confirmed);
-        if (pending.isEmpty()) {
-            clearUpdateList(request);
-        }
-        if (sentDetails != null && sentDetails == session.getAttribute(SESSION_KEY_UPLOAD_DETAILS)) {
-            if (pending.isEmpty()) {
-                session.removeAttribute(SESSION_KEY_UPLOAD_DETAILS);
-            } else {
-                for (DetailData detail : sentDetails.getData()) {
-                    if (pending.stream().noneMatch(update -> update.getResourceID().equals(detail.getResourceID()))) {
-                        detail.setModifyTimestamp(null);
-                    }
-                }
-            }
-        }
-    }
-
-    @FormField
-    private String resourceId;
-    private File content;
-
-    public String getResourceId() {
-        return resourceId;
-    }
-
-    public void setResourceId(String resourceId) {
-        this.resourceId = resourceId;
-    }
-
-    public File getContent() {
-        return content;
-    }
-
-    /**
-     * Sets the replacement file directly (tests and {@link #withUploadedFiles}). Deliberately not a
-     * form field: a request value must never name a server-side file.
-     */
-    public void setContent(File content) {
-        this.content = content;
-    }
-
-    /**
-     * Receives the Update Upload form's {@code content} file. The temp file is checked against the
-     * allowed upload locations before it is kept.
-     *
-     * @param uploadedFiles the files of this multipart request, or {@code null} when none were sent
-     */
-    @Override
-    public void withUploadedFiles(List<UploadedFile> uploadedFiles) {
-        if (uploadedFiles == null) {
-            return;
-        }
-        for (UploadedFile uploaded : uploadedFiles) {
-            if (uploaded != null && "content".equals(uploaded.getInputName()) && uploaded.isFile()) {
-                // The server's own temp file; no path is built from a string, as in the other
-                // upload actions.
-                this.content = PathValidationUtils.validateUploadContent(uploaded.getContent());
-                return;
-            }
-        }
-    }
-
-    public UpdateRequest toUpdateRequest() {
-        UpdateRequest result = new UpdateRequest();
-        result.setResourceID(BigInteger.valueOf(ConversionUtils.fromIntString(resourceId)));
-        try {
-            File validatedContent = PathValidationUtils.validateUpload(content);
-            result.setContent(Files.readAllBytes(validatedContent.toPath()));
-        } catch (SecurityException e) {
-            throw new SecurityException("Invalid upload file path", e);
-        } catch (Exception e) {
-            throw new RuntimeException("Unable to read upload data", e);
-        }
-        return result;
     }
 }

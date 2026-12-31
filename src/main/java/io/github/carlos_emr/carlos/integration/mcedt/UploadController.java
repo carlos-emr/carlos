@@ -28,118 +28,78 @@
  */
 package io.github.carlos_emr.carlos.integration.mcedt;
 
-import java.util.ArrayList;
-import java.util.Collections;
+import java.math.BigInteger;
 import java.util.List;
 
-import jakarta.servlet.http.HttpServletRequest;
-
-import org.apache.logging.log4j.Logger;
-import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageMessages;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.utility.MiscUtils;
-
-import io.github.carlos_emr.carlos.util.ConversionUtils;
-import ca.ontario.health.edt.EDTDelegate;
 import ca.ontario.health.edt.ResourceResult;
 import ca.ontario.health.edt.UploadData;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
 
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds;
+import static io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getUploadList;
+import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_MCEDT_UPLOADS;
+import static io.github.carlos_emr.carlos.integration.mcedt.McedtConstants.SESSION_KEY_RESOURCE_LIST;
 
-@PageController
-public class UploadController extends PageSupport {
-    private static Logger logger = MiscUtils.getLogger();
+/** The older MCEDT interface: the files that wait in the session to be uploaded together. */
+@Controller
+@RequiresPrivilege("_admin.billing")
+public class UploadController {
 
-    @GetOrPostMapping("/mcedt/uploads")
-    @RequiresPrivilege("_admin.billing")
-    @Outcome(view = "/WEB-INF/jsp/mcedt/uploads.jsp")
-    @Outcome(name = "addNew", view = "/WEB-INF/jsp/mcedt/addUpload.jsp")
-    @Outcome(name = "cancel", forward = "/mcedt/mcedt")
-    @Outcome(name = "done", forward = "/mcedt/mcedt")
-    public String execute(HttpServletRequest request, PageMessages messages) throws Exception {
-        String method = request.getParameter("method");
-        if ("cancelUpload".equals(method) || "removeSelected".equals(method) || "uploadToMcedt".equals(method)) {
-            McedtSecurity.requireWrite(request);
-            McedtSecurity.requirePost(request);
-        }
-        if ("cancelUpload".equals(method)) {
-            return cancelUpload(request, messages);
-        } else if ("addNew".equals(method)) {
-            return addNew();
-        } else if ("removeSelected".equals(method)) {
-            return removeSelected(request);
-        } else if ("uploadToMcedt".equals(method)) {
-            return uploadToMcedt(request, messages);
-        }
-        return SUCCESS;
+    private static final String PAGE = "mcedt/uploads";
+    private static final String RESOURCES = "forward:/mcedt/mcedt";
+
+    @GetMapping(value = "/mcedt/uploads", params = "!method")
+    public String show() {
+        return PAGE;
     }
 
-    public String cancelUpload(HttpServletRequest request, PageMessages messages) {
-        clearSession(request);
-
-        messages.addNote("global.cancel");
-
-        return "cancel";
-    }
-
-    private void clearSession(HttpServletRequest request) {
-        for (String attrName : new String[]{McedtConstants.SESSION_KEY_RESOURCE_LIST,
-                McedtConstants.SESSION_KEY_MCEDT_UPLOADS}) {
-            request.getSession().removeAttribute(attrName);
-        }
-    }
-
-    public String addNew() {
-        return "addNew";
-    }
-
+    /** Takes the ticked files off the list. The page names them by their positions in it. */
+    @PostMapping("/mcedt/uploadsRemoveSelected")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
     public String removeSelected(HttpServletRequest request) {
-
-        List<UploadData> uploads = ActionUtils.getUploadList(request.getSession());
-
-        List<Integer> indices = getIndices(request);
-        java.util.Collections.sort(indices, Collections.reverseOrder());
-        for (Integer i : indices) {
-            if (i < uploads.size()) {
-                uploads.remove(i.intValue());
+        List<BigInteger> ticked = getResourceIds(request);
+        List<UploadData> uploads = getUploadList(request.getSession());
+        for (int position = uploads.size() - 1; position >= 0; position--) {
+            if (ticked.contains(BigInteger.valueOf(position))) {
+                uploads.remove(position);
             }
         }
-        return SUCCESS;
+        return PAGE;
     }
 
-    private List<Integer> getIndices(HttpServletRequest request) {
-        List<Integer> result = new ArrayList<Integer>();
-        for (String resource : request.getParameterValues("resourceId")) {
-            Integer i = ConversionUtils.fromIntString(resource);
-            if (i != null) {
-                result.add(i);
-            }
-        }
-        return result;
-    }
-
-    public String uploadToMcedt(HttpServletRequest request, PageMessages messages) {
-
-        List<UploadData> uploads = ActionUtils.getUploadList(request.getSession());
-
+    @PostMapping("/mcedt/uploadsSendToMcedt")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String send(HttpServletRequest request, PageMessages messages) {
+        HttpSession session = request.getSession();
         try {
-            EDTDelegate delegate = DelegateFactory.getEDTDelegateInstance();
-            ResourceResult result = delegate.upload(uploads);
-
-            clearSession(request);
-
+            ResourceResult result = DelegateFactory.getEDTDelegateInstance().upload(getUploadList(session));
             messages.addNote("resourceAction.submit.success", McedtMessageCreator.resourceResultToString(result));
-
-            return "done";
         } catch (Exception e) {
-            logger.error("Unable to upload to MCEDT", e);
-            messages.addNote("resourceAction.submit.failure", McedtMessageCreator.exceptionToString(e));
+            McedtMessageCreator.addFailure(messages, "resourceAction.submit.failure", e);
+            return PAGE;
         }
-
-        return SUCCESS;
+        clear(session);
+        return RESOURCES;
     }
 
+    @PostMapping("/mcedt/uploadsCancel")
+    @RequiresPrivilege(value = "_admin.billing", level = SecurityInfoManager.WRITE)
+    public String cancel(HttpServletRequest request, PageMessages messages) {
+        clear(request.getSession());
+        messages.addNote("global.cancel");
+        return RESOURCES;
+    }
+
+    /** Forgets the list of the files that the Ministry has as well, so that the next page asks for a new one. */
+    private static void clear(HttpSession session) {
+        session.removeAttribute(SESSION_KEY_MCEDT_UPLOADS);
+        session.removeAttribute(SESSION_KEY_RESOURCE_LIST);
+    }
 }

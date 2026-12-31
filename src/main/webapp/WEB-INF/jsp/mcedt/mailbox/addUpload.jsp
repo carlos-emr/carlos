@@ -28,89 +28,31 @@
     CARLOS has no affiliation with OSCAR or McMaster University.
 
 --%>
-
-<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
-
 <!DOCTYPE html>
-
-
-
-
-
-
-
-
-
-<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-
+        <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <jsp:include page="/WEB-INF/jsp/mcedt/head-includes.jsp"/>
-
-        <link href="<%= request.getContextPath() %>/mcedt/mailbox/css/mcedt.css" rel="stylesheet" type="text/css">
-
-
-        <script language="javascript">
-            function cancel(control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                window.location.href = '<%= request.getContextPath() %>/mcedt/kaimcedt?tab=upload';
-                return false;
-            }
-
-            function create(control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                var method = jQuery("#methodAddUpload");
-                method.val('addUpload');
-                var form = jQuery("#formAddUpload");
-                form.submit();
-                return true;
-            }
-        </script>
-
-
+        <link href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/mailbox/css/mcedt.css" rel="stylesheet" type="text/css">
         <title>MCEDT: Upload</title>
-
-        <base href="<%= SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
-
     <body>
-<%-- Multipart rejections (an empty part, a file over the 50MB cap, too many
-     files or fields, a body that cannot be read) are
-     found by FormInterceptor BEFORE this page's action runs, and reach
-     this page through its "input" result. The action never executed, so any
-     error channel keyed off an attribute the action sets is empty here -- and
-     without this block the rejection renders the ordinary form again with no
-     explanation, which is indistinguishable from a page refresh. --%>
-<c:if test="${not empty actionErrors}">
-    <div class="alert alert-danger" role="alert">
-        <carlos:messages value="${actionErrors}" cssClass="errorMessage"/>
-    </div>
-</c:if>
-
     <div class="greyBox">
         <div class="center">
             <h1>Upload Details</h1>
-
-            <form action="${pageContext.request.contextPath}/mcedt/addUpload" method="post" id="formAddUpload"
-                       enctype="multipart/form-data">
-
-                <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
-
-                <input id="methodAddUpload" name="method" type="hidden" value=""/>
+            <jsp:include page="/WEB-INF/jsp/mcedt/messages.jsp"/>
+            <form action="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/mcedt/addUploadFile" method="post"
+                  enctype="multipart/form-data">
                 <label for="addUploadFile">Upload your file</label>
                 <input type="file" name="addUploadFile" id="addUploadFile" style="width:95%; margin-top:5px;"/>
                 <div class="row topMargin30">
-                    <button class="noBorder greenBox flatLink font12 rightMargin5" onclick="return create(this);">
-                        Create
+                    <button type="submit" class="noBorder greenBox flatLink font12 rightMargin5">Create</button>
+                    <button type="button" class="noBorder blackBox flatLink font12"
+                            onclick="window.location.href = '${carlos:forJavaScriptAttribute(pageContext.request.contextPath)}/mcedt/upload';">
+                        Cancel
                     </button>
-                    <button class="noBorder blackBox flatLink font12" onclick="return cancel();">Cancel</button>
                 </div>
             </form>
         </div>

@@ -35,18 +35,13 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-
 <%@ taglib uri="http://www.oscar-emr.com/tags/integration" prefix="i" %>
-
-<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
-
-
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
 
 <html>
     <head>
-        <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${ctx}/images/favicon.ico"/>
         <jsp:include page="head-includes.jsp"/>
         <style type="text/css">
             /* limits table height */
@@ -71,88 +66,11 @@
                 margin-bottom: 50px;
             }
         </style>
-        <script language="javascript">
-
-            function createNew() {
-                window.location.href = "<%= request.getContextPath() %>/mcedt/uploads";
-                return false;
-            }
-
-            function downloadSelected(control) {
-                return submitForm('download', control);
-            }
-
-            function submitSelected(control) {
-                return submitForm('submit', control);
-            }
-
-            function deleteSelected(control) {
-                if (!confirm("Please confirm that you would like to delete the selected messages")) {
-                    return false;
-                }
-
-                return submitForm('delete', control);
-            }
-
-            function updateSelected(resourceId, control) {
-                // Without the token helper the POST would only be refused (403): say so,
-                // and undo any busy state the click set, so the button is not left stuck (#4130).
-                if (typeof carlosSubmitForm !== 'function') {
-                    alert('This page did not finish loading. Please reload it and try again.');
-                    if (control) {
-                        control.disabled = false;
-                    }
-                    if (typeof HideSpin === 'function') {
-                        HideSpin();
-                    }
-                    return false;
-                }
-                if (control) {
-                    control.disabled = true;
-                }
-                var form = document.createElement('form');
-                form.method = 'post';
-                form.action = '<%= request.getContextPath() %>/mcedt/update';
-                var input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'resourceId';
-                input.value = resourceId;
-                form.appendChild(input);
-                document.body.appendChild(form);
-                // carlosSubmitForm attaches the CSRF token, which CSRFGuard cannot inject
-                // into a runtime-built form in time (#4130). If no token could be had,
-                // nothing was sent (the user has been told), so re-enable the button.
-                carlosSubmitForm(form).catch(function () {
-                    if (control) {
-                        control.disabled = false;
-                    }
-                });
-                return false;
-            }
-
-            function getInfo(resourceId, control) {
-                if (control) {
-                    control.disabled = true;
-                }
-                window.location.href = "<%= request.getContextPath() %>/mcedt/info?resourceId=" + resourceId;
-                return false;
-            }
-
-            function changeDisplay(control) {
-                submitForm("changeDisplay", control);
-            }
-
-            function submitForm(methodType, control) {
-                if (control) {
-                    control.disabled = true;
-                }
-
-                var method = jQuery("#method");
-                method.val(methodType);
-
-                var form = jQuery("#form");
-                form.submit();
-                return true;
+        <script>
+            // The Ministry may take a while to answer, so a button works only once. A download leaves the page as it is
+            // and its button usable.
+            function lock(button) {
+                button.disabled = button.id !== 'download';
             }
         </script>
 
@@ -169,11 +87,9 @@
 
             <h2>MCEDT Resources</h2>
 
-            <form action="${pageContext.request.contextPath}/mcedt/mcedt" method="post" id="form">
+            <form action="${ctx}/mcedt/mcedtChangeDisplay" method="post" onsubmit="lock(event.submitter);">
 
                 <jsp:include page="messages.jsp"/>
-
-                <input id="method" name="method" type="hidden" value=""/>
 
                 <div class="navbar">
                     <div class="container-fluid"
@@ -213,7 +129,7 @@
                             </c:forEach>
                         </select>
 
-                        <button type="button" class="btn btn-secondary" onclick="return changeDisplay();">Display</button>
+                        <button type="submit" class="btn btn-secondary">Display</button>
                     </div>
                 </div>
                 <!-- navbar -->
@@ -243,32 +159,27 @@
                             <td>${carlos:forHtml(r.status)}</td>
                             <td>${carlos:forHtml(r.description)}</td>
                             <td>
-                                <button class="btn btn-secondary"
-                                        onclick="return updateSelected(${r.resourceID}, this)">Update
-                                </button>
-
-                                <button class="btn btn-secondary"
-                                        onclick="return getInfo(${r.resourceID}, this)">Display
-                                    Info
-                                </button>
+                                <a class="btn btn-secondary"
+                                   href="${ctx}/mcedt/update?resourceId=${r.resourceID}">Update</a>
+                                <a class="btn btn-secondary"
+                                   href="${ctx}/mcedt/info?resourceId=${r.resourceID}">Display Info</a>
                             </td>
                         </tr>
                     </c:forEach>
                 </table>
 
                 <div>
-                    <button class="btn btn-secondary" onclick="return deleteSelected(this);">Delete
-                        Selected
+                    <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/mcedtDelete"
+                            onclick="return confirm('Please confirm that you would like to delete the selected messages');">
+                        Delete Selected
                     </button>
-                    <button class="btn btn-secondary" onclick="return submitSelected(this);">Submit
-                        Selected
+                    <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/mcedtSubmit">
+                        Submit Selected
                     </button>
-                    <button class="btn btn-secondary" onclick="return downloadSelected();">Download
-                        Selected
+                    <button type="submit" class="btn btn-secondary" formaction="${ctx}/mcedt/mcedtDownload" id="download">
+                        Download Selected
                     </button>
-                    <button class="btn btn-secondary" onclick="return createNew(this);">Create
-                        New Upload
-                    </button>
+                    <a class="btn btn-secondary" href="${ctx}/mcedt/uploads">Create New Upload</a>
                 </div>
             </form>
         </div>

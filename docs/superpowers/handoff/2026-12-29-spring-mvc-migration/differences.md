@@ -75,7 +75,7 @@ They stand complete in these files. "Found, not changed" there is the list for t
 | [differences/filters.md](differences/filters.md) | filters-1 to filters-5: what changes when `HttpMethodGuardFilter` goes |
 | [differences/group.md](differences/group.md) | GR-1 to GR-5: small repairs on the way |
 | [differences/group-2.md](differences/group-2.md) | GR2-1, Dnew-group-2-1, Dnew-group-2-2 |
-| [differences/integration.md](differences/integration.md) | integration-1 to integration-13 |
+| [differences/integration.md](differences/integration.md) | integration-1 to integration-48 |
 | [differences/on-billing.md](differences/on-billing.md) | on-billing-1 to on-billing-6 |
 | [differences/rx.md](differences/rx.md) | rx-1, rx-2 |
 | [differences/rx-2.md](differences/rx-2.md) | rx-2-1 |
@@ -125,7 +125,7 @@ D20, D25. Cancel discards only the attachments prepared in the current window. P
 
 ## MCEDT uploads and downloads
 
-D144. The older upload form now submits its selected file once using the mailbox add operation. Cancel returns to the upload list without submitting. Choosing an operation on the wrong mailbox page could cause a server error or clear the state of an automatic download. The affected pages reject those requests before changing the mailbox. `McedtAddUploadFormUnitTest` and `MailboxOperationUnitTest` cover the controls and routing.
+D144. Adding a file from the older upload list now submits it once, with the form of the mailbox. Cancel leaves the form without submitting. Choosing an operation on the wrong mailbox page could cause a server error or clear the state of an automatic download. Each operation has an address of its own now, and a page refuses a request that names one in a parameter before anything changes. `McedtOlderUploadJspIntegrationTest` and `MailboxOperationUnitTest` cover the form and the addresses.
 
 ## MCEDT file details
 

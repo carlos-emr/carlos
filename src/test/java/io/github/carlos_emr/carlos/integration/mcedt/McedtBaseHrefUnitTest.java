@@ -50,7 +50,6 @@ class McedtBaseHrefUnitTest {
     @Test
     void shouldUseContextRelativeBase_inMcedtPagesThatBuiltItFromHostHeader() throws Exception {
         String[] pages = {
-                "mcedt/addUpload.jsp",
                 "mcedt/uploads.jsp",
                 "mcedt/update.jsp",
                 "mcedt/index.jsp",

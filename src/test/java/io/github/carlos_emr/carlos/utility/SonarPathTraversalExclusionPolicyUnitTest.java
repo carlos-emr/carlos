@@ -268,7 +268,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
             "eform/actions/DisplayImageController.java",
             "documentManager/actions/ManageDocumentController.java",
             "lab/ca/all/util/Utilities.java",
-            "integration/mcedt/mailbox/UploadController.java",
+            "integration/mcedt/mailbox/OutboxFile.java",
             "billings/ca/on/service/OnMohFileTransferService.java",
             "utility/PathValidationUtils.java"})
     @DisplayName("should keep known PathValidationUtils-guarded files quiet")

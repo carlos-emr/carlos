@@ -1,0 +1,155 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
+package io.github.carlos_emr.carlos.integration.mcedt;
+
+import ca.ontario.health.edt.CommonResult;
+import ca.ontario.health.edt.Detail;
+import ca.ontario.health.edt.DownloadData;
+import ca.ontario.health.edt.DownloadResult;
+import ca.ontario.health.edt.EDTDelegate;
+import ca.ontario.health.edt.ResourceResult;
+import ca.ontario.health.edt.ResourceStatus;
+import ca.ontario.health.edt.ResponseResult;
+import ca.ontario.health.edt.TypeListResult;
+import io.github.carlos_emr.carlos.app.mvc.PageMessages;
+import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import java.io.ByteArrayInputStream;
+import java.math.BigInteger;
+import java.util.List;
+import java.util.zip.ZipInputStream;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.ui.ExtendedModelMap;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/** The list of the older MCEDT interface with a stand-in for the Ministry's service. */
+@Tag("unit")
+@Tag("mcedt")
+class ResourceControllerUnitTest {
+
+    private static final ResourceFilterForm FILTER = new ResourceFilterForm(null, "CL", ResourceStatus.UPLOADED, 2);
+    private static final BigInteger FILE_ID = BigInteger.valueOf(4294967306L);
+
+    private final ResourceController controller = new ResourceController();
+    private final EDTDelegate service = mock(EDTDelegate.class);
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+    private final ExtendedModelMap model = new ExtendedModelMap();
+    private final PageMessages messages = PageRequests.messages();
+    private MockedStatic<DelegateFactory> factory;
+
+    /** A list is on the screen, and one of its files is ticked. */
+    @BeforeEach
+    void showList() throws Exception {
+        factory = mockStatic(DelegateFactory.class);
+        factory.when(DelegateFactory::getEDTDelegateInstance).thenReturn(service);
+        when(service.getTypeList()).thenReturn(new TypeListResult());
+        when(service.list(any(), any(), any())).thenAnswer(_ -> new Detail());
+        controller.show(request, FILTER, model, messages);
+        verify(service).list("CL", ResourceStatus.UPLOADED, BigInteger.TWO);
+        clearInvocations(service);
+        request.setParameter("resourceId", FILE_ID.toString());
+    }
+
+    @AfterEach
+    void disconnect() {
+        factory.close();
+    }
+
+    @Test
+    void shouldNotAskTheMinistryAgain_whenThePageIsOpenedAgain() throws Exception {
+        Object list = model.get("detail");
+
+        controller.show(request, FILTER, model, messages);
+
+        assertThat(model.get("detail")).isSameAs(list);
+        verify(service, never()).list(any(), any(), any());
+        verify(service, never()).getTypeList();
+    }
+
+    @Test
+    void shouldShowAFreshList_whenFilesWereDeleted() throws Exception {
+        Object before = model.get("detail");
+        when(service.delete(List.of(FILE_ID))).thenReturn(answer());
+
+        assertThat(controller.delete(request, FILTER, model, messages)).isEqualTo("mcedt/index");
+
+        assertThat(messages.notes()).singleElement().asString().contains("4294967306", "IEDTS0001");
+        assertThat(model.get("detail")).isNotNull().isNotSameAs(before);
+    }
+
+    @Test
+    void shouldShowTheReasonAboveTheList_whenFilesCouldNotBeSubmitted() throws Exception {
+        when(service.submit(List.of(FILE_ID))).thenThrow(new McedtNoticeException("FAKE reason"));
+
+        assertThat(controller.submit(request, FILTER, model, messages)).isEqualTo("mcedt/index");
+
+        assertThat(messages.errors()).singleElement().asString().contains("FAKE reason");
+        assertThat(messages.notes()).isEmpty();
+        assertThat(model.get("detail")).isNotNull();
+    }
+
+    @Test
+    void shouldSendTheFilesInOneArchive_whenTheyAreDownloaded() throws Exception {
+        when(service.download(List.of(FILE_ID))).thenReturn(files(file("FAKE content")));
+
+        assertThat(controller.download(request, response, FILTER, model, messages)).isNull();
+
+        assertThat(response.getContentType()).isEqualTo("application/zip");
+        assertThat(response.getHeader("Content-Disposition")).startsWith("attachment; filename=\"mcedt_download_");
+        try (var archive = new ZipInputStream(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            assertThat(archive.getNextEntry().getName()).isEqualTo("4294967306");
+            assertThat(archive.readAllBytes()).asString().isEqualTo("FAKE content");
+            assertThat(archive.getNextEntry()).isNull();
+        }
+    }
+
+    @Test
+    void shouldShowTheAnswerOfTheMinistry_whenItHoldsOneOfTheFilesBack() throws Exception {
+        when(service.download(any())).thenReturn(files(file("FAKE content"), file(null)));
+
+        assertThat(controller.download(request, response, FILTER, model, messages)).isEqualTo("mcedt/index");
+
+        assertThat(messages.errors()).singleElement().asString().contains("4294967306", "FAKE description");
+        assertThat(response.getHeaderNames()).isEmpty();
+        assertThat(response.getContentAsByteArray()).isEmpty();
+        assertThat(model.get("detail")).isNotNull();
+    }
+
+    private static ResourceResult answer() {
+        var result = new CommonResult();
+        result.setCode("IEDTS0001");
+        var answer = new ResponseResult();
+        answer.setResourceID(FILE_ID);
+        answer.setResult(result);
+        var answers = new ResourceResult();
+        answers.getResponse().add(answer);
+        return answers;
+    }
+
+    private static DownloadData file(String content) {
+        var file = new DownloadData();
+        file.setResourceID(FILE_ID);
+        file.setDescription("FAKE description");
+        file.setContent(content == null ? null : content.getBytes());
+        return file;
+    }
+
+    private static DownloadResult files(DownloadData... files) {
+        var result = new DownloadResult();
+        result.getData().addAll(List.of(files));
+        return result;
+    }
+}

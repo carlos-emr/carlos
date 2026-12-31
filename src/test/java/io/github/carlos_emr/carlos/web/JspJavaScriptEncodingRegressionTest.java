@@ -49,20 +49,6 @@ class JspJavaScriptEncodingRegressionTest {
     private static final String RAW_TEXTAREA_RENDER_PATTERN = "out\\.println\\(\\s*aline\\s*\\);";
 
     @Test
-    void shouldContainEncodedSessionValues_inJavaScriptStrings() throws Exception {
-        String sentJsp = readJsp("mcedt/mailbox/sent.jsp");
-        String autoDownloadJsp = readJsp("mcedt/mailbox/autoDownload.jsp");
-
-        assertThat(sentJsp)
-                .doesNotContain("'<%= session.getAttribute(\"info\") %>'")
-                .contains("SafeEncode.forJavaScript(session.getAttribute(\"info\") == null ? null : session.getAttribute(\"info\").toString())");
-        assertThat(autoDownloadJsp)
-                .doesNotContain("'<%= session.getAttribute(\"resourceID\") %>'")
-                .contains("SafeEncode.forJavaScript(")
-                .contains("session.getAttribute(\"resourceID\")");
-    }
-
-    @Test
     void shouldEncodeCurrentProgram_inDemographicPaperArchiveJavaScriptString() throws Exception {
         String editJsp = readJsp("demographic/edit.jsp");
 
