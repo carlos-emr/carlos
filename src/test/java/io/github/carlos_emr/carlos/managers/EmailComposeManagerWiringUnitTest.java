@@ -88,6 +88,8 @@ class EmailComposeManagerWiringUnitTest {
             assertThat(manager.prepareEmailForResend(info, 5)).isSameAs(log);
             assertThat(manager.currentAttachments(log)).containsExactly(kept, form);
             assertThat(log.getEmailAttachments()).as("the record of what was sent").hasSize(4);
+            log.setEmailAttachments(null);
+            assertThat(manager.currentAttachments(log)).isEmpty();
             clearInvocations(logs);
             when(security.hasPrivilege(info, "_email", SecurityInfoManager.READ, null)).thenReturn(false);
             assertThatThrownBy(() -> manager.prepareEmailForResend(info, 5)).isInstanceOf(SecurityException.class);

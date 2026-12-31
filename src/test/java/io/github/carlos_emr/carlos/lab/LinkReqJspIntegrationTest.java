@@ -198,6 +198,19 @@ class LinkReqJspIntegrationTest {
         verify(links, never()).merge(any());
     }
 
+    /** Malformed, a form that is no requisition, an eForm that does not exist; in BC there are no Ontario requisitions. */
+    @ParameterizedTest
+    @CsvSource({"ON,form:11", "ON,form:formLabReq99:11", "ON,eform:5:99", "BC,form:formLabReq07:11"})
+    void shouldNotLink_whenTheWindowDoesNotListTheChoice(String billingRegion, String choice) throws Exception {
+        properties.setProperty(REGION, billingRegion);
+        fileReport("HL7", 42);
+
+        assertThat(window("hl7TextMessage", null, choice).select("[role=alert]").text()).contains("No changes were saved");
+
+        verify(links, never()).persist(any());
+        verify(links, never()).merge(any());
+    }
+
     /** A report that nobody has matched yet has no patient to compare with. */
     @ParameterizedTest
     @ValueSource(strings = {"form:formLabReq07:12", "eform:5:31"})
