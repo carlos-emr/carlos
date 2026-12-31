@@ -4,19 +4,17 @@
  */
 package io.github.carlos_emr.carlos.eform.actions;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
-import io.github.carlos_emr.carlos.form.JSONUtil;
-import org.apache.commons.lang3.StringUtils;
-
-import jakarta.servlet.http.HttpServletRequest;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Finds consultants for the addressee box of a Rich Text Letter.
@@ -32,37 +30,36 @@ import jakarta.servlet.http.HttpServletResponse;
  *
  * @since 2026-12-24
  */
-@PageController
-public class LetterAddresseeSearchController extends PageSupport {
+@Controller
+public class LetterAddresseeSearchController {
+
     private static final int SHORTEST_KEYWORD = 2;
 
-    private final transient ProfessionalSpecialistDao professionalSpecialistDao;
-    private final transient ObjectMapper objectMapper = new ObjectMapper();
+    private final ProfessionalSpecialistDao specialists;
 
-    public LetterAddresseeSearchController(ProfessionalSpecialistDao professionalSpecialistDao) {
-        this.professionalSpecialistDao = professionalSpecialistDao;
+    public LetterAddresseeSearchController(ProfessionalSpecialistDao specialists) {
+        this.specialists = specialists;
+    }
+
+    /** What the editor of a letter puts into the letter. The clinic's own notes about a specialist are not part of it. */
+    private record Addressee(Integer id, String firstName, String lastName, String streetAddress, String fax) {
+
+        static Addressee of(ProfessionalSpecialist specialist) {
+            return new Addressee(specialist.getId(), StringUtils.trimToEmpty(specialist.getFirstName()),
+                    StringUtils.trimToEmpty(specialist.getLastName()),
+                    StringUtils.trimToEmpty(specialist.getStreetAddress()),
+                    StringUtils.trimToEmpty(specialist.getFaxNumber()));
+        }
     }
 
     // The address must not end in .json: such addresses are files.
     @GetOrPostMapping("/eform/searchLetterAddressee")
     @RequiresPrivilege("_con")
-    public String execute(HttpServletRequest request, HttpServletResponse response) {
-        String keyword = StringUtils.trimToEmpty(request.getParameter("keyword"));
-        ArrayNode found = objectMapper.createArrayNode();
-        if (keyword.length() >= SHORTEST_KEYWORD) {
-            for (ProfessionalSpecialist specialist : professionalSpecialistDao.search(keyword)) {
-                if (specialist.getHideFromView()) {
-                    continue;
-                }
-                found.addObject()
-                        .put("id", specialist.getId())
-                        .put("firstName", StringUtils.trimToEmpty(specialist.getFirstName()))
-                        .put("lastName", StringUtils.trimToEmpty(specialist.getLastName()))
-                        .put("streetAddress", StringUtils.trimToEmpty(specialist.getStreetAddress()))
-                        .put("fax", StringUtils.trimToEmpty(specialist.getFaxNumber()));
-            }
-        }
-        JSONUtil.jsonResponse(response, found.toString());
-        return NONE;
+    public void search(@RequestParam(defaultValue = "") String keyword, HttpServletResponse response) throws IOException {
+        String wanted = keyword.trim();
+        List<Addressee> found = wanted.length() < SHORTEST_KEYWORD ? List.of()
+                : specialists.search(wanted).stream().filter(specialist -> !specialist.getHideFromView())
+                        .map(Addressee::of).toList();
+        JsonResponseWriter.write(response, found);
     }
 }

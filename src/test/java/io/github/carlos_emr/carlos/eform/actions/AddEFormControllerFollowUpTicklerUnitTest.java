@@ -21,7 +21,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -65,7 +64,6 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * A form built in the visual editor with "Include Set Tickler" tells the clinician that a tickler
@@ -165,7 +163,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     }
 
     private AddEFormController action() {
-        AddEFormController action = newController(AddEFormController.class);
+        AddEFormController action = SubmittedEForm.controller();
         return action;
     }
 
@@ -193,7 +191,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         request.setParameter(flag, value);
         request.setParameter("subject", "FAKE cardiology");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         FollowUp followUp = requestedTickler();
         assertThat(followUp.demographicNo()).isEqualTo(123);
@@ -210,7 +208,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         request.setParameter("print", "true");
         request.setParameter("skipSave", "true");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         verifyNoInteractions(ticklers);
     }
@@ -223,7 +221,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         request.setParameter("skipSave", "true");
         doThrow(new IllegalStateException("FAKE failure")).when(ticklers).keepPendingTickler(any(), any());
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         ArgumentCaptor<FollowUp> preview = ArgumentCaptor.forClass(FollowUp.class);
         verify(ticklers).keepPendingTickler(any(LoggedInInfo.class), preview.capture());
@@ -239,7 +237,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldUseFiveWeeks_whenTheFormSendsNoWeeks() {
         request.removeParameter("tickler_weeks");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         assertThat(requestedTickler().weeks()).isEqualTo(5);
         assertThat(requestedTickler().message()).contains("FAKE referral");
@@ -250,7 +248,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldPassTheSourceForm_whenASavedFormIsSubmittedAgain() {
         openForm(41);
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         assertThat(requestedTickler().sourceFdid()).isEqualTo(41);
     }
@@ -260,11 +258,11 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     @ValueSource(strings = {"name='tickler_weeks'", ""})
     void shouldAskForTheSameTickler_whenTheSavedFormIsSentWithTheWeeksItShows(String nameOfTheBox) {
         template.put("formHtml", VISUAL_FORM.formatted(nameOfTheBox));
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         request.setParameter("tickler_weeks", storedWeeksBox().attr("value"));
         openForm(42);
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         ArgumentCaptor<FollowUp> followUps = ArgumentCaptor.forClass(FollowUp.class);
         verify(ticklers, times(2)).ensureTickler(any(LoggedInInfo.class), followUps.capture());
@@ -279,7 +277,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         template.put("formHtml", VISUAL_FORM.formatted("name='tickler_weeks'"));
         request.setParameter("tickler_weeks", sent);
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         assertThat(storedWeeksBox().attr("value")).isEqualTo(shown);
     }
@@ -291,7 +289,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         request.setParameter("print", "true");
         request.setParameter("skipSave", "true");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         assertThat(storedWeeksBox().attr("value")).isEqualTo("3");
     }
@@ -302,7 +300,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         template.put("formHtml", "<html><body><form><input type=\"radio\" id=\"tickler_weeks\" name=\"tickler_weeks\""
                 + " value=\"6\"><input type=\"radio\" name=\"tickler_weeks\" value=\"3\"></form></body></html>");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         assertThat(storedWeeksBox().attr("value")).isEqualTo("6");
     }
@@ -312,8 +310,8 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldRequestTheTicklerOnce_whenTheSubmissionIsReplayed() {
         AddEFormController action = action();
 
-        action.execute(request, response, PageRequests.messages());
-        assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo("none");
+        SubmittedEForm.save(action, request, response);
+        assertThat(SubmittedEForm.save(action, request, response)).isNull();
 
         requestedTickler();
     }
@@ -323,7 +321,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldNotRequestTheTickler_whenTheFormHasNoTicklerFields() {
         request.removeParameter("tickler_patient_id");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         verifyNoInteractions(ticklers);
     }
@@ -333,7 +331,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldNotRequestTheTickler_whenTheFormSendsItsOwnRequest() {
         template.put("formHtml", "<html><script>$.ajax({url: '../ws/rs/tickler/add'})</script><body></body></html>");
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         verifyNoInteractions(ticklers);
     }
@@ -343,7 +341,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldWarnOnTheFormPage_whenThePatientHasNoMainProvider() {
         when(ticklers.ensureTickler(any(), any())).thenReturn(Outcome.NO_PROVIDER);
 
-        assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("close");
+        assertThat(SubmittedEForm.save(action(), request, response)).isEqualTo(EFormResultPageComposer.STORED_FORM);
 
         assertThat(warning()).contains(NO_PROVIDER, "PDF preview could not be generated");
     }
@@ -354,7 +352,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         when(ticklers.ensureTickler(any(), any())).thenReturn(Outcome.NO_PROVIDER);
         request.setParameter("faxEForm", "true");
 
-        assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("followUpNotice");
+        assertThat(SubmittedEForm.save(action(), request, response)).isEqualTo(SubmittedEForm.NOTICE);
 
         assertThat(warning()).contains(NO_PROVIDER);
         assertThat((String) request.getAttribute("preparedFaxTarget")).contains("method=prepareFax", "transactionId=42");
@@ -366,7 +364,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         when(ticklers.ensureTickler(any(), any())).thenReturn(Outcome.NO_PROVIDER);
         request.setParameter("emailEForm", "true");
 
-        assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("followUpNotice");
+        assertThat(SubmittedEForm.save(action(), request, response)).isEqualTo(SubmittedEForm.NOTICE);
 
         assertThat(warning()).contains(NO_PROVIDER);
         assertThat(response.getRedirectedUrl()).isNull();
@@ -380,7 +378,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         when(ticklers.ensureTickler(any(), any())).thenThrow(new SecurityException("missing required sec object (_tickler)"));
         request.setParameter("faxEForm", "true");
 
-        assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("followUpNotice");
+        assertThat(SubmittedEForm.save(action(), request, response)).isEqualTo(SubmittedEForm.NOTICE);
 
         assertThat(warning()).contains(FAILED).doesNotContain("_tickler");
         verify(forms, times(1)).saveEformData(any(), any());
@@ -392,7 +390,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
     void shouldWarn_whenTheWeeksAreUnusable(String weeks) {
         request.setParameter("tickler_weeks", weeks);
 
-        action().execute(request, response, PageRequests.messages());
+        SubmittedEForm.save(action(), request, response);
 
         assertThat(warning()).contains(FAILED);
         verify(ticklers, never()).ensureTickler(any(), any());
@@ -405,7 +403,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         eFormUtil.when(() -> EFormUtil.writeEformTemplate(any(), any(), any(), any(), anyString(), anyString(), anyString()))
                 .thenThrow(new IllegalStateException("FAKE chart failure"));
 
-        assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("none");
+        assertThat(SubmittedEForm.save(action(), request, response)).isNull();
 
         assertThat(response.getStatus()).isEqualTo(409);
         assertThat(response.getContentAsString()).contains("did not complete", NO_PROVIDER);
@@ -419,7 +417,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
                 new EformContentUnavailableException("incomplete", 42,
                         new EFormRenderCompletenessReport(1, 0, 0, 0, false, false, false, false, false)));
 
-        assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("missingContent");
+        assertThat(SubmittedEForm.save(action(), request, response)).isEqualTo(SubmittedEForm.INCOMPLETE);
 
         requestedTickler();
     }

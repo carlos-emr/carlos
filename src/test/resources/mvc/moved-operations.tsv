@@ -263,6 +263,7 @@ old address	parameter=value	new address	old address	firewall
 /dxCodeSearchJSON	method=searchMSP	/dxCodeSearchMSPJSON	-	-
 /dxCodeSearchJSON	method=validateCode	/dxCodeValidateJSON	-	-
 /econsult	resumed=1	/econsultContinue	-	-
+/eform/fieldNoteReport/fieldnotereportdetail	method=download	/eform/fieldNoteReport/DownloadFieldNoteReport	-	rule 5001 is an example in a comment
 /eform/manageEForm	method=exportEForm	/eform/exportEForm	-	rule 5001 is an example in a comment
 /eform/manageEForm	method=importEForm	/eform/importEForm	-	rule 5001 is an example in a comment
 /encounter/AddDepartment	whichType=2	/encounter/UpdateDepartment	-	same

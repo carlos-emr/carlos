@@ -102,7 +102,7 @@ rather than configuration.
 | `eform/efmformrtl_templates.jsp` | JSP | Returns `<option>` elements for the template dropdown |
 | `eform/attachEform.jsp` | JSP | Popup UI for attaching documents to the letter |
 | `eform/displayAttachedFiles.jsp` | JSP | AJAX endpoint returning attached file list HTML |
-| `eform/attachDoc.do` | `EFormAttachDocsController` | Handles attachment form submission |
+| `eform/attachDoc` | `EFormAttachmentController` | Handles attachment form submission |
 | `eform/displayImage.do` | `DisplayImageController` | Serves `editControl2.js` and other assets from the eForm images directory |
 | `eform/addEForm` | `AddEFormController` | Save; also the PDF/print workflows below |
 

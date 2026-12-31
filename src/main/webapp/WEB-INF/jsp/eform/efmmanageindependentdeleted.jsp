@@ -84,7 +84,7 @@
         </script>
         <script>
             function unRemoveIndependent(fdid) {
-                // orderby: sort order the post-restore redirect restores (UnRemEFormController#getRedirectTarget).
+                // orderby: sort order the post-restore redirect restores (PatientEFormController).
                 // carlosPostForm attaches the CSRF token, which CSRFGuard cannot
                 // inject into a runtime-built form in time (#4130).
                 carlosPostForm('${carlos:forJavaScript(pageContext.request.contextPath)}/eform/unRemoveEForm', {callpage: 'independent', fdid: fdid,

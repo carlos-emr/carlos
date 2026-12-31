@@ -64,7 +64,6 @@ io.github.carlos_emr.carlos.commn.hl7.v2.OmpO09Builder
 io.github.carlos_emr.carlos.commn.jobs.OscarJobUtils
 io.github.carlos_emr.carlos.commn.merge.AbstractTemplate
 io.github.carlos_emr.carlos.commn.service.AcceptableUseAgreementManager
-io.github.carlos_emr.carlos.commn.service.FieldNoteManager
 io.github.carlos_emr.carlos.commn.service.PdfRecordPrinter
 io.github.carlos_emr.carlos.config.DaoCacheSupport
 io.github.carlos_emr.carlos.dashboard.factory.DrilldownBeanFactory
@@ -95,13 +94,8 @@ io.github.carlos_emr.carlos.dxresearch.bean.dxQuickListItemsHandler
 io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBean
 io.github.carlos_emr.carlos.dxresearch.bean.dxResearchBeanHandler
 io.github.carlos_emr.carlos.eform.ApCacheLookupParameterResolver
-io.github.carlos_emr.carlos.eform.EFormAttachDocs
-io.github.carlos_emr.carlos.eform.EFormAttachEForms
-io.github.carlos_emr.carlos.eform.EFormAttachHRMReports
-io.github.carlos_emr.carlos.eform.EFormAttachLabs
 io.github.carlos_emr.carlos.eform.EFormInstanceService
 io.github.carlos_emr.carlos.eform.EFormUtil
-io.github.carlos_emr.carlos.eform.actions.EFormMeasurement
 io.github.carlos_emr.carlos.eform.data.EForm
 io.github.carlos_emr.carlos.eform.util.EFormBrowserPdfService
 io.github.carlos_emr.carlos.eform.util.EFormBrowserRenderPageServlet

@@ -15,7 +15,6 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -121,7 +120,7 @@ class LetterAddresseeSearchControllerUnitTest extends CarlosUnitTestBase {
 
     private JsonNode search(String keyword) throws Exception {
         if (keyword != null) request.setParameter("keyword", keyword);
-        assertThat(PageRequests.answer(new LetterAddresseeSearchController(specialists), "execute", security, request, response)).isEqualTo(PageSupport.NONE);
+        PageRequests.answer(new LetterAddresseeSearchController(specialists), "search", security, request, response);
         return new ObjectMapper().readTree(response.getContentAsString());
     }
 

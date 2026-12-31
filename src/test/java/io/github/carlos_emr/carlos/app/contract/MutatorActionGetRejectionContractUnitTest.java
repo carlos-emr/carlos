@@ -265,12 +265,6 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                         "_billing",
                         "w"),
-                // eForm restore: marks a deleted eForm current again; both deleted-list pages post
-                // it.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
-                        "_eform",
-                        "w"),
                 // --- admin ---
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.ClinicNumberController#add",
@@ -524,13 +518,14 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#removeForm", "_admin.eform", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormGroupController#delete", "_admin.eform", "w"),
                 Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormErrorController#report", "_eform", "r"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.EFormAttachDocsController", "_eform", "u"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.EFormAttachmentController", "_eform", "u"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.FieldNoteController#select", "_admin.fieldnote", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.FieldNoteController#unselect", "_admin.fieldnote", "w"),
                 // Creates a document from a render that somebody has approved although it is incomplete.
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController", "_eform", "u"),
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.eform.actions.RemEFormController", "_eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController#addToDocuments", "_eform", "u"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController#download", "_eform", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.PatientEFormController#remove", "_eform", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.eform.web.PatientEFormController#restore", "_eform", "w"),
                 // --- prescription ---
                 // Staging a favourite, adding a favourite and editing or deleting one are writes; each
                 // rejects non-POST before anything else (#3908).
@@ -786,7 +781,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.mds.pageUtil.InboxReportController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingReProcessBillController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSaveBillingController",
-                    "io.github.carlos_emr.carlos.eform.actions.UnRemEFormController",
+                    "io.github.carlos_emr.carlos.eform.web.PatientEFormController",
                     // BC billing (#4439 D12): the POST-only save registered above.
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCSaveController",
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBCController",
@@ -794,7 +789,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.commn.web.FlowSheetDrugController",
                     // eform slice: only these are registered; broader slice audit tracked in issue
                     // #2828.
-                    "io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController",
+                    "io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController",
                     // Fax slice: the fax package is not in IN_SCOPE_PACKAGE_PREFIXES, so its gated
                     // mutators register explicitly (clinician queue/cancel plus the two admin
                     // actions).
@@ -827,8 +822,8 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController",
                     "io.github.carlos_emr.carlos.demographic.pageUtil.DemographicRelationshipController",
                     "io.github.carlos_emr.carlos.eform.actions.AddEFormController",
-                    "io.github.carlos_emr.carlos.eform.EFormAttachDocsController",
-                    "io.github.carlos_emr.carlos.eform.actions.RemEFormController",
+                    "io.github.carlos_emr.carlos.eform.web.EFormAttachmentController",
+                    "io.github.carlos_emr.carlos.eform.web.FieldNoteController",
                     "io.github.carlos_emr.carlos.eform.web.EFormArchiveController",
                     "io.github.carlos_emr.carlos.eform.web.EFormEditorController",
                     "io.github.carlos_emr.carlos.eform.web.EFormErrorController",

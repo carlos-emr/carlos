@@ -235,7 +235,7 @@ public class FaxDocumentController extends PageSupport {
      * document's stored path. {@code prepareFax} stages its own copy under the application temp
      * root and records a session claim that {@code queue()} must consume, so a client can never
      * name a document-store path of its own choosing on the cover-page form. Mirrors
-     * {@code AddEFormController.redirectToPreparedFax}.
+     * {@code AddEFormController}.
      */
     // UNVALIDATED_REDIRECT: the target is this application's own context path plus a literal
     // route; the only interpolated values are two ints already parsed from the request and

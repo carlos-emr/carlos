@@ -20728,7 +20728,7 @@
     "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEFormController.java": {
       "reason": "Pins AddEFormController reporting its operation-specific PDF failures and warnings in the page's language (#6162).",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/eform/actions/AddEFormControllerPdfWarningTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/eform/actions/EFormResultPageComposerUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/eform/util/EFormSavedRenderResponseUnitTest.java"
       ],
       "checks": [

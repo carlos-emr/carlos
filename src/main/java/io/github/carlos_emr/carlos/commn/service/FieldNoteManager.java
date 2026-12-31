@@ -45,13 +45,11 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderDataDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.EFormValue;
-import io.github.carlos_emr.carlos.commn.model.Property;
 import io.github.carlos_emr.carlos.commn.model.ProviderData;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import io.github.carlos_emr.carlos.util.StringUtils;
 
-/** Request-local report state; never share an instance between requests. */
+/** The report of one request, made by {@link FieldNoteService#report()}; never share an instance between requests. */
 public class FieldNoteManager {
 
     private final TreeSet<Integer> fieldNoteEforms = new TreeSet<Integer>();
@@ -59,26 +57,24 @@ public class FieldNoteManager {
     private final HashMap<String, TreeSet<Integer>> residentFieldNotes = new HashMap<String, TreeSet<Integer>>();
     private final HashMap<String, HashMap<String, Integer>> supervisorFieldNotes = new HashMap<String, HashMap<String, Integer>>();
 
-    private final PropertyDao propertyDao = (PropertyDao) SpringUtils.getBean(PropertyDao.class);
-    private final EFormDao eformDao = (EFormDao) SpringUtils.getBean(EFormDao.class);
-    private final EFormDataDao eformDataDao = (EFormDataDao) SpringUtils.getBean(EFormDataDao.class);
-    private final EFormValueDao eformValueDao = (EFormValueDao) SpringUtils.getBean(EFormValueDao.class);
-    private final ProviderDataDao providerDataDao = (ProviderDataDao) SpringUtils.getBean(ProviderDataDao.class);
+    private final PropertyDao propertyDao;
+    private final EFormDao eformDao;
+    private final EFormDataDao eformDataDao;
+    private final EFormValueDao eformValueDao;
+    private final ProviderDataDao providerDataDao;
+
+    FieldNoteManager(PropertyDao propertyDao, EFormDao eformDao, EFormDataDao eformDataDao, EFormValueDao eformValueDao,
+            ProviderDataDao providerDataDao) {
+        this.propertyDao = propertyDao;
+        this.eformDao = eformDao;
+        this.eformDataDao = eformDataDao;
+        this.eformValueDao = eformValueDao;
+        this.providerDataDao = providerDataDao;
+    }
 
     public TreeSet<Integer> getFieldNoteEforms() {
         fieldNoteEforms.clear();
-        Property property = propertyDao.checkByName("fieldNoteEform");
-        if (property == null) {
-            fieldNoteEforms.clear();
-        } else {
-            String value = property.getValue();
-            if (value != null && !value.trim().isEmpty()) {
-                String[] fids = value.split(",");
-                for (String fid : fids) {
-                    if (StringUtils.isInteger(fid)) fieldNoteEforms.add(Integer.valueOf(fid));
-                }
-            }
-        }
+        fieldNoteEforms.addAll(FieldNoteService.selected(propertyDao.checkByName(FieldNoteService.SELECTION)));
         return fieldNoteEforms;
     }
 
@@ -99,24 +95,6 @@ public class FieldNoteManager {
         fieldNoteNameEforms.removeAll(getFieldNoteEforms());
 
         return fieldNoteNameEforms;
-    }
-
-    public void unSelectFieldNoteEform(String fidUnselect) {
-        if (!StringUtils.isInteger(fidUnselect)) return;
-
-        TreeSet<Integer> fieldNoteEformSet = getFieldNoteEforms();
-        fieldNoteEformSet.remove(Integer.valueOf(fidUnselect));
-        saveFieldNoteEformProperty(fieldNoteEformSet);
-    }
-
-    public void selectFieldNoteEforms(String[] fids) {
-        if (fids == null || fids.length == 0) return;
-
-        TreeSet<Integer> fieldNoteEformSet = getFieldNoteEforms();
-        for (String fid : fids) {
-            if (StringUtils.isInteger(fid)) fieldNoteEformSet.add(Integer.valueOf(fid));
-        }
-        saveFieldNoteEformProperty(fieldNoteEformSet);
     }
 
     public TreeMap<String, String> getResidentNameList(TreeSet<Integer> fids, Date dateStart, Date dateEnd) {
@@ -260,24 +238,6 @@ public class FieldNoteManager {
     }
 
 //*** Private methods ***
-
-    private void saveFieldNoteEformProperty(TreeSet<Integer> fieldNoteSet) {
-        if (fieldNoteSet == null) return;
-
-        String newList = null;
-        for (Integer fid : fieldNoteSet) {
-            if (newList == null) newList = fid.toString();
-            else newList += "," + fid;
-        }
-
-        Property property = propertyDao.checkByName("fieldNoteEform");
-        if (property == null) {
-            property = new Property();
-            property.setName("fieldNoteEform");
-        }
-        property.setValue(newList);
-        propertyDao.merge(property);
-    }
 
     private void resetResidentList(TreeSet<Integer> fids, Date dateStart, Date dateEnd) {
         residentFieldNotes.clear();

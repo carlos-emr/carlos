@@ -30,26 +30,20 @@
 
 package io.github.carlos_emr.carlos.eform.actions;
 
-import java.io.IOException;
-
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
+import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.eform.EFormNotice;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
-import io.github.carlos_emr.carlos.utility.SafeEncode;
-
-
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.lang3.StringUtils;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.RequestParam;
 
 /**
  * Opens a new instance of the eForm with a given name for a patient
@@ -66,11 +60,10 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  * {@code /demographic_no_not_provided} and {@code /demographic_no_invalid}, none of which was ever
  * mapped: the clinician landed on a bare 404 seconds after saving, which reads as a failed save.</p>
  */
-@PageController
-public class OpenEFormByNameController extends PageSupport {
+@Controller
+public class OpenEFormByNameController {
 
-    /** Result that renders the {@link EFormNotice} page; see {@code struts-eform.xml}. */
-    static final String NOTICE = "notice";
+    static final String NOTICE = "eform/efmNotice";
 
     static final String TITLE_KEY = "eform.openByName.title";
     static final String NOT_INSTALLED_KEY = "eform.openByName.notInstalled";
@@ -79,59 +72,38 @@ public class OpenEFormByNameController extends PageSupport {
     /** Says the form the clinician just saved is safe: this route is reached seconds after a save. */
     static final String ALREADY_SAVED_KEY = "eform.openByName.alreadySaved";
 
-    private final EFormDao eformDao;
+    private final EFormDao forms;
 
-    public OpenEFormByNameController(EFormDao eformDao) {
-        this.eformDao = eformDao;
+    public OpenEFormByNameController(EFormDao forms) {
+        this.forms = forms;
     }
 
-    // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
-    // The OSCAR 19 Rourke Baby Record opens the next well-baby form at the .do address.
+    /** The OSCAR 19 Rourke Baby Record opens the next well-baby form at the .do address. */
     @GetOrPostMapping({"/eform/efmOpenEformByName", "/eform/efmOpenEformByName.do"})
     @RequiresPrivilege(value = "_eform", level = SecurityInfoManager.WRITE)
-    @Outcome(name = "notice", view = "/WEB-INF/jsp/eform/efmNotice.jsp")
-    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws IOException {
-        String eform_name = request.getParameter("eform_name");
-        String demographic_no = request.getParameter("demographic_no");
-
-        if (StringUtils.isBlank(eform_name)) {
-            return unavailable(request, response, HttpServletResponse.SC_BAD_REQUEST, NO_FORM_NAME_KEY, null);
+    public String open(@RequestParam(name = "eform_name", required = false) String formName,
+            @RequestParam(name = "demographic_no", required = false) String demographicNo,
+            HttpServletRequest request, HttpServletResponse response) {
+        if (StringUtils.isBlank(formName)) {
+            return unavailable(request, response, HttpStatus.BAD_REQUEST, NO_FORM_NAME_KEY, null);
         }
-
-        EForm eform = eformDao.findByName(eform_name);
-        if (eform == null) {
-            return unavailable(request, response, HttpServletResponse.SC_NOT_FOUND, NOT_INSTALLED_KEY, eform_name);
+        EForm form = forms.findByName(formName);
+        if (form == null) {
+            return unavailable(request, response, HttpStatus.NOT_FOUND, NOT_INSTALLED_KEY, formName);
         }
-
-        // A positive whole number in canonical form, or the notice: missing, non-numeric, zero and
-        // negative values name no patient. Whether the number is on file is decided by the add
-        // page this redirects to, which checks the caller's access to that record.
-        String demoNo = PatientRecordAccess.canonicalizePositiveDemographicNo(demographic_no);
-        if (demoNo == null) {
-            return unavailable(request, response, HttpServletResponse.SC_BAD_REQUEST, NO_PATIENT_KEY, eform_name);
+        // Whether the number is on file is decided by the page of the new form, which checks the access to that record.
+        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo);
+        if (patient == null) {
+            return unavailable(request, response, HttpStatus.BAD_REQUEST, NO_PATIENT_KEY, formName);
         }
-
-        // Use context path only — avoids host-header spoofing via getRequestURL()
-        response.sendRedirect(request.getContextPath()
-                + "/eform/efmformadd_data?fid=" + SafeEncode.forUriComponent(eform.getId().toString())
-                + "&demographic_no=" + SafeEncode.forUriComponent(demoNo));
-        // The redirect is the whole response: a null or named result here could let Struts write a
-        // page after it (see "Direct Responses" in CLAUDE.md).
-        return NONE;
+        return "redirect:" + LocalAddress.of("/eform/efmformadd_data")
+                .with("fid", form.getId()).with("demographic_no", patient);
     }
 
-    /**
-     * Answers a request that cannot open a form with a readable page instead of a redirect.
-     *
-     * @param status     the HTTP status the page is served with
-     * @param messageKey resource key of the explanation
-     * @param formName   the requested form name, or {@code null} when none was given
-     * @return {@link #NOTICE}
-     */
-    private String unavailable(HttpServletRequest request, HttpServletResponse response,
-            int status, String messageKey, String formName) {
-        EFormNotice.describe(request, response, status, TITLE_KEY, messageKey, formName, ALREADY_SAVED_KEY);
+    /** Answers with a page that says why no form is opened. */
+    private static String unavailable(HttpServletRequest request, HttpServletResponse response, HttpStatus status,
+            String messageKey, String formName) {
+        EFormNotice.describe(request, response, status.value(), TITLE_KEY, messageKey, formName, ALREADY_SAVED_KEY);
         return NOTICE;
     }
 }

@@ -899,14 +899,12 @@ transaction and gets none.
 
 ## Families of pages
 
-The rule is one handler for one address. It is easy to find and has its own right and test. Two older families use a
-registry:
+The rule is one handler for one address, also for pages that do nothing but name their JSP, such as those of
+`EFormLibraryPageController`. It is easy to find and has its own right and test. One older family uses a registry:
+`ViewFormController` answers `/form/*` for the closed list of medical forms in `FormViewRoutes`.
 
-- `FormViewRoutes`: `ViewFormController` answers `/form/*` for a closed list of medical forms.
-- `EFormViewRoutes`: `ViewEFormPageController` has explicit addresses, each with its JSP and its right.
-
-For something new with many similar pages, follow the second. A wildcard answers only for addresses that no other
-handler declares. It must check the name against a closed list and never look for a file with that name.
+A wildcard answers only for addresses that no other handler declares. It must check the name against a closed list and
+never look for a file with that name.
 
 A medical form that is installed as a package needs no controller. The addresses `/form/native…` serve all of them, see
 [the runtime contract of native forms](native-forms/spec/runtime.md#http).

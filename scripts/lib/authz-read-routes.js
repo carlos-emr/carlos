@@ -408,6 +408,7 @@ const ERROR_PAGE_REFUSALS = [
     'eform/efmpatientformlistdeleted',
     'eform/eformFloatingToolbar/eform_floating_toolbar',
     'eform/eformGenerator',
+    'eform/fieldNoteReport/DownloadFieldNoteReport',
     'eform/fieldNoteReport/fieldnotereport',
     'eform/fieldNoteReport/fieldnotereportdetail',
     'eform/fieldNoteReport/fieldnoteselect',

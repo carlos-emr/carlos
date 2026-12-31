@@ -38,7 +38,6 @@ import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.WebApplicationContextUtils;
 
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -70,7 +69,6 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * The eForm template write must survive a refused eDoc render.
@@ -211,7 +209,7 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("subject", subject);
         mockRequest.setParameter("frm_signSaved", "Yes");
 
-        newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        SubmittedEForm.save(mockRequest, mockResponse);
 
         var saved = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.eform.data.EForm.class);
         verify(mockEformDataManager).saveEformData(any(LoggedInInfo.class), saved.capture());
@@ -249,9 +247,9 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("retained", " X ");
         mockRequest.setParameter("saveAsEdoc", "true");
         doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("synthetic render failure"))
-                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
-        AddEFormController action = newController(AddEFormController.class);
-        action.execute(mockRequest, mockResponse, PageRequests.messages());
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any(), isNull());
+        AddEFormController action = SubmittedEForm.controller();
+        SubmittedEForm.save(action, mockRequest, mockResponse);
         var names = org.mockito.ArgumentCaptor.forClass(java.util.ArrayList.class);
         var values = org.mockito.ArgumentCaptor.forClass(java.util.ArrayList.class);
         eFormUtilMock.verify(() -> EFormUtil.addEFormValues(names.capture(), values.capture(), eq(42), eq(1), eq(123)));
@@ -294,10 +292,10 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("many", "a", "b");
         mockRequest.setParameter("saveAsEdoc", "true");
         doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("synthetic render failure"))
-                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
-        AddEFormController action = newController(AddEFormController.class);
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any(), isNull());
+        AddEFormController action = SubmittedEForm.controller();
 
-        action.execute(mockRequest, mockResponse, PageRequests.messages());
+        SubmittedEForm.save(action, mockRequest, mockResponse);
 
         var savedForm = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.eform.data.EForm.class);
         verify(mockEformDataManager).saveEformData(any(LoggedInInfo.class), savedForm.capture());
@@ -345,10 +343,10 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
                 "{\"boxes\":{\"cleared\":\"0\",\"shared\":\"01\"},\"emptyLists\":[\"many\"]}"));
         mockRequest.setParameter("saveAsEdoc", "true");
         doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("synthetic render failure"))
-                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
-        AddEFormController action = newController(AddEFormController.class);
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any(), isNull());
+        AddEFormController action = SubmittedEForm.controller();
 
-        action.execute(mockRequest, mockResponse, PageRequests.messages());
+        SubmittedEForm.save(action, mockRequest, mockResponse);
 
         var savedForm = org.mockito.ArgumentCaptor.forClass(io.github.carlos_emr.carlos.eform.data.EForm.class);
         verify(mockEformDataManager).saveEformData(any(LoggedInInfo.class), savedForm.capture());
@@ -363,9 +361,9 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
     @Test
     void shouldRefuseSave_whenTheReportOfBoxesCannotBeRead() {
         mockRequest.setParameter("carlos-choice-state", choiceState("{\"boxes\":{\"FAKE-field\":\"maybe\"},\"emptyLists\":[]}"));
-        AddEFormController action = newController(AddEFormController.class);
+        AddEFormController action = SubmittedEForm.controller();
 
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
+        assertThat(SubmittedEForm.save(action, mockRequest, mockResponse)).isNull();
 
         assertThat(mockResponse.getStatus()).isEqualTo(400);
         verify(mockEformDataManager, never()).saveEformData(any(), any());
@@ -381,10 +379,10 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
     void shouldWriteChartTemplateOnlyOnce_whenSubmissionIsReplayed() throws Exception {
         mockRequest.setParameter("saveAsEdoc", "true");
         doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("synthetic render failure"))
-                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
-        AddEFormController action = newController(AddEFormController.class);
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("error");
-        assertThat(action.execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("none");
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any(), isNull());
+        AddEFormController action = SubmittedEForm.controller();
+        assertThat(SubmittedEForm.save(action, mockRequest, mockResponse)).isEqualTo(EFormResultPageComposer.STORED_FORM);
+        assertThat(SubmittedEForm.save(action, mockRequest, mockResponse)).isNull();
         verifyTemplateWritten(true);
         verify(mockEformDataManager, times(1)).saveEformData(any(), any());
     }
@@ -407,11 +405,11 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         template.put("formCreator", "doc1");
         eFormUtilMock.when(() -> EFormUtil.loadEForm(anyString())).thenReturn(template);
 
-        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("error");
+        assertThat(SubmittedEForm.save(mockRequest, mockResponse)).isNull();
 
         assertThat(mockResponse.getStatus()).isEqualTo(500);
-        assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
-        assertThat((String) mockRequest.getAttribute("errorMessage")).isNotBlank();
+        assertThat(mockResponse.getContentType()).isEqualTo("text/plain;charset=UTF-8");
+        assertThat(mockResponse.getContentAsString()).isNotBlank().doesNotContain(".hidden");
         verify(mockEformDataManager, never()).saveEformData(any(), any());
         verifyTemplateWritten(false);
     }
@@ -422,7 +420,7 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
                 .thenReturn(null);
 
-        assertThatThrownBy(() -> newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages()))
+        assertThatThrownBy(() -> SubmittedEForm.save(mockRequest, mockResponse))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eform)");
 
@@ -436,7 +434,7 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_eform"), eq("w"), isNull()))
                 .thenReturn(false);
 
-        assertThatThrownBy(() -> DeclaredRights.check(newController(AddEFormController.class), "execute", mockSecurityInfoManager, mockRequest))
+        assertThatThrownBy(() -> DeclaredRights.check(SubmittedEForm.controller(), "save", mockSecurityInfoManager, mockRequest))
                 .isInstanceOf(SecurityException.class)
                 .hasMessage("missing required sec object (_eform)");
 
@@ -456,13 +454,13 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("saveAsEdoc", "true");
         doThrow(new EformContentUnavailableException("incomplete", 42,
                 new EFormRenderCompletenessReport(1, 0, 0, 0, false, false, false, false, false)))
-                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any(), isNull());
 
-        AddEFormController action = newController(AddEFormController.class);
-        String result = action.execute(mockRequest, mockResponse, PageRequests.messages());
+        AddEFormController action = SubmittedEForm.controller();
+        String result = SubmittedEForm.save(action, mockRequest, mockResponse);
 
         // The refusal is still offered for approval...
-        assertThat(result).isEqualTo("missingContent");
+        assertThat(result).isEqualTo(SubmittedEForm.INCOMPLETE);
         // ...and the chart notes were written before that return, not skipped by it.
         verifyTemplateWritten(true);
     }
@@ -472,11 +470,11 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("saveAsEdoc", "true");
         mockRequest.setParameter("clinicalNote", "must not be replayed");
         doThrow(new io.github.carlos_emr.carlos.utility.PDFGenerationException("capacity", true))
-                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any());
+                .when(mockDocumentAttachmentManager).saveEFormAsEDoc(any(), any(), isNull());
         when(mockRenderApprovalService.issueCapacityContinuation(any(), any(), eq(42), eq("123"),
                 eq(EFormRenderApprovalService.Operation.EDOC))).thenReturn("continuation-ticket");
 
-        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("renderBusy");
+        assertThat(SubmittedEForm.save(mockRequest, mockResponse)).isEqualTo(SubmittedEForm.BUSY);
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         assertThat(mockRequest.getAttribute("renderCapacityAction")).isEqualTo("/eform/saveEFormAsEDoc");
         assertThat(mockRequest.getAttribute("renderCapacityFields")).isEqualTo(java.util.Map.of(
@@ -494,7 +492,7 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         when(mockRenderApprovalService.issueCapacityContinuation(any(), any(), eq(42), eq("123"),
                 eq(EFormRenderApprovalService.Operation.DOWNLOAD))).thenReturn("continuation-ticket");
 
-        assertThat(newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages())).isEqualTo("renderBusy");
+        assertThat(SubmittedEForm.save(mockRequest, mockResponse)).isEqualTo(SubmittedEForm.BUSY);
         assertThat(mockResponse.getStatus()).isEqualTo(503);
         assertThat(mockRequest.getAttribute("renderCapacityAction")).isEqualTo("/eform/downloadEFormPdf");
         assertThat(mockRequest.getAttribute("renderCapacityFields")).isEqualTo(java.util.Map.of(
@@ -516,9 +514,9 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         when(mockRenderApprovalService.issue(any(), any(), anyInt(), anyString(), any(), any(), any(), anyInt()))
                 .thenReturn("ticket");
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        String result = SubmittedEForm.save(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("missingContent");
+        assertThat(result).isEqualTo(SubmittedEForm.INCOMPLETE);
         assertThat(mockRequest.getAttribute("approvalAutoClose")).isEqualTo("true");
         // Refused or not, the flag that closes THIS response's window is never set on the approval page.
         assertThat(mockRequest.getAttribute("isSuccess_Autoclose")).isNull();
@@ -543,10 +541,10 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("skipSave", "true");
         stubPrintRender();
 
-        AddEFormController action = newController(AddEFormController.class);
-        String result = action.execute(mockRequest, mockResponse, PageRequests.messages());
+        AddEFormController action = SubmittedEForm.controller();
+        String result = SubmittedEForm.save(action, mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("download");
+        assertThat(result).isEqualTo(EFormResultPageComposer.STORED_FORM);
         verifyTemplateWritten(false);
     }
 
@@ -560,10 +558,10 @@ class AddEFormControllerTemplateWriteUnitTest extends CarlosUnitTestBase {
         mockRequest.setParameter("skipSave", "false");
         stubPrintRender();
 
-        AddEFormController action = newController(AddEFormController.class);
-        String result = action.execute(mockRequest, mockResponse, PageRequests.messages());
+        AddEFormController action = SubmittedEForm.controller();
+        String result = SubmittedEForm.save(action, mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("download");
+        assertThat(result).isEqualTo(EFormResultPageComposer.STORED_FORM);
         // ...and, like every other submission, the result page closes the window afterwards.
         assertThat(mockRequest.getAttribute("isSuccess_Autoclose")).isEqualTo("true");
         verifyTemplateWritten(true);

@@ -29,42 +29,23 @@
 
 --%>
 
-<%@ page import="io.github.carlos_emr.carlos.commn.service.FieldNoteManager" %>
-<%@ page import="io.github.carlos_emr.carlos.commn.model.EForm, io.github.carlos_emr.carlos.commn.dao.EFormDao" %>
-<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
-<%@ page import="java.util.*" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
 
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 
-<%
-    FieldNoteManager fieldNoteManager = new FieldNoteManager();
-    String[] selectedEforms = request.getParameterValues("selected_eform");
-    String unselectEform = request.getParameter("unselect_eform");
-    String customName = request.getParameter("custom_name");
-
-    if ("POST".equals(request.getMethod())) {
-        fieldNoteManager.selectFieldNoteEforms(selectedEforms);
-        fieldNoteManager.unSelectFieldNoteEform(unselectEform);
-    }
-
-    TreeSet<Integer> fieldNoteEforms = fieldNoteManager.getFieldNoteEforms();
-    TreeSet<Integer> fieldNoteNameEforms = fieldNoteManager.getFieldNoteNameEforms(customName);
-
-    EFormDao eformDao = (EFormDao) SpringUtils.getBean(EFormDao.class);
-%>
 <html>
     <head>
-    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico"/>
         <title><fmt:message key="admin.fieldNote.selectEforms"/></title>
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
-        <link rel="stylesheet" href="<%= request.getContextPath() %>/share/css/eformStyle.css">
-        <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/OscarStandardLayout.css">
+        <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/css/eformStyle.css">
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/global.js"></script>
         <script language="javascript">
             function remove_select(fid) {
-                document.selectFieldNoteForm.unselect_eform.value = fid;
-                document.selectFieldNoteForm.submit();
+                document.unselectFieldNoteForm.unselect_eform.value = fid;
+                document.unselectFieldNoteForm.submit();
             }
         </script>
     </head>
@@ -76,9 +57,11 @@
     <input type="button" value="<fmt:message key="admin.fieldNote.back"/>"
            onclick="window.location.href='fieldnotereport'"/>
 
-    <form name="selectFieldNoteForm" action="fieldnoteselect" method="post">
-
+    <form name="unselectFieldNoteForm" action="UnselectFieldNoteEForm" method="post">
         <input type="hidden" name="unselect_eform"/>
+    </form>
+    <form name="selectFieldNoteForm" action="SelectFieldNoteEForms" method="post">
+
         <table class="elements" width="100%">
             <tr bgcolor="#CCCCFF">
                 <th><fmt:message key="eform.uploadhtml.btnFormName"/></a></th>
@@ -91,80 +74,60 @@
             </tr>
             <tr class="eformInputHeadingActive" style="color: #707070;">
                 <td colspan="7">
-                    <%
-                        if (fieldNoteEforms.isEmpty()) {
-                    %>
-                    <fmt:message key="admin.fieldNote.noFieldNote"/>
-                    <%
-                    } else {
-                    %>
-                    <fmt:message key="admin.fieldNote.eformSelected"/>
-                    <%
-                        }
-                    %>
+                    <c:choose><c:when test="${empty selectedForms}"><fmt:message key="admin.fieldNote.noFieldNote"/></c:when><c:otherwise><fmt:message key="admin.fieldNote.eformSelected"/></c:otherwise></c:choose>
                 </td>
             </tr>
-            <%
-                for (Integer fid : fieldNoteEforms) {
-                    EForm fieldNoteEform = eformDao.find(fid);
-            %>
+            <c:forEach items="${selectedForms}" var="form">
             <tr>
                 <td width="25%" style="padding-left: 4px;">
-                    <a href="<%= request.getContextPath() %>/eform/efmshowform_data?fid=<%=fieldNoteEform.getId()%>"
-                       target="_blank"><carlos:encode value='<%= fieldNoteEform.getFormName() %>' context="html"/>
+                    <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/eform/efmshowform_data?fid=${form.id}"
+                       target="_blank"><carlos:encode value="${form.formName}"/>
                     </a>
                 </td>
-                <td width="30%" style="padding-left: 4px"><carlos:encode value='<%= fieldNoteEform.getSubject() %>' context="html"/>
+                <td width="30%" style="padding-left: 4px"><carlos:encode value="${form.subject}"/>
                 </td>
-                <td width="25%" style="padding-left: 4px"><carlos:encode value='<%= fieldNoteEform.getFileName() %>' context="html"/>
+                <td width="25%" style="padding-left: 4px"><carlos:encode value="${form.fileName}"/>
                 </td>
-                <td nowrap align='center' width="10%"><carlos:encode value='<%= Objects.toString(fieldNoteEform.getFormDate(), "") %>' context="html"/>
+                <td nowrap align='center' width="10%"><carlos:encode value="${form.formDate}"/>
                 </td>
-                <td nowrap align='center' width="10%"><carlos:encode value='<%= Objects.toString(fieldNoteEform.getFormTime(), "") %>' context="html"/>
+                <td nowrap align='center' width="10%"><carlos:encode value="${form.formTime}"/>
                 </td>
-                <td nowrap align='center' width="10%"><carlos:encode value='<%= fieldNoteEform.getRoleType() %>' context="html"/>
+                <td nowrap align='center' width="10%"><carlos:encode value="${form.roleType}"/>
                 </td>
                 <td nowrap align='center'>
                     <a href="#" title="<fmt:message key="admin.fieldNote.unselectEform"/>"
-                       onclick="remove_select(<%=fieldNoteEform.getId()%>); return false;"><fmt:message key="admin.fieldNote.unselect"/></a>
+                       onclick="remove_select(${form.id}); return false;"><fmt:message key="admin.fieldNote.unselect"/></a>
                 </td>
             </tr>
-            <%
-                }
-            %>
+            </c:forEach>
             <tr>
                 <td colspan="7">
                     &nbsp;<br/>&nbsp;
                 </td>
             </tr>
-            <%
-                for (Integer fid : fieldNoteNameEforms) {
-                    EForm fieldNoteEform = eformDao.find(fid);
-            %>
+            <c:forEach items="${offeredForms}" var="form">
             <tr style="background-color: #F2F2F2;">
                 <td width="25%" style="padding-left: 4px;">
-                    <a href="<%= request.getContextPath() %>/eform/efmshowform_data?fid=<%=fieldNoteEform.getId()%>"
-                       target="_blank"><carlos:encode value='<%= fieldNoteEform.getFormName() %>' context="html"/>
+                    <a href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/eform/efmshowform_data?fid=${form.id}"
+                       target="_blank"><carlos:encode value="${form.formName}"/>
                     </a>
                 </td>
-                <td width="30%" style="padding-left: 4px"><carlos:encode value='<%= fieldNoteEform.getSubject() %>' context="html"/>
+                <td width="30%" style="padding-left: 4px"><carlos:encode value="${form.subject}"/>
                 </td>
-                <td width="25%" style="padding-left: 4px"><carlos:encode value='<%= fieldNoteEform.getFileName() %>' context="html"/>
+                <td width="25%" style="padding-left: 4px"><carlos:encode value="${form.fileName}"/>
                 </td>
-                <td nowrap align='center' width="10%"><carlos:encode value='<%= Objects.toString(fieldNoteEform.getFormDate(), "") %>' context="html"/>
+                <td nowrap align='center' width="10%"><carlos:encode value="${form.formDate}"/>
                 </td>
-                <td nowrap align='center' width="10%"><carlos:encode value='<%= Objects.toString(fieldNoteEform.getFormTime(), "") %>' context="html"/>
+                <td nowrap align='center' width="10%"><carlos:encode value="${form.formTime}"/>
                 </td>
-                <td nowrap align='center' width="10%"><carlos:encode value='<%= fieldNoteEform.getRoleType() %>' context="html"/>
+                <td nowrap align='center' width="10%"><carlos:encode value="${form.roleType}"/>
                 </td>
                 <td nowrap align='center'>
-                    <input type="checkbox" value="<%=fieldNoteEform.getId()%>"
+                    <input type="checkbox" value="${form.id}"
                            title="<fmt:message key="admin.fieldNote.addEform"/>" name="selected_eform"/>
                 </td>
             </tr>
-            <%
-                }
-            %>
+            </c:forEach>
             <tr>
                 <td colspan="7" align="right">
                     <fmt:message key="admin.fieldNote.enterCustomName"/>:

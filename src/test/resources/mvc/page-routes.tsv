@@ -767,59 +767,61 @@
 /econsult	GET	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController#launch	right:_con,_ereferral:r	view:/WEB-INF/jsp/launch/econsultResume.jsp
 /econsult/resume	GET	io.github.carlos_emr.carlos.integration.launch.web.EConsultLaunchController#resume	right:_ereferral,_con:r only:ONTARIO	view:/WEB-INF/jsp/launch/econsultResume.jsp
 /econsultContinue	GET	io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EConsultController#confirm	right:_con,_ereferral:r	view:/WEB-INF/jsp/launch/econsultResume.jsp
-/eform/Eform_dbtags	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/addEForm	POST	io.github.carlos_emr.carlos.eform.actions.AddEFormController#execute	right:_eform:w	close=view:/WEB-INF/jsp/eform/efmshowform_data.jsp download=view:/WEB-INF/jsp/eform/efmshowform_data.jsp error=view:/WEB-INF/jsp/eform/efmshowform_data.jsp faxPreparation=view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp followUpNotice=view:/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp missingContent=view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
+/eform/Eform_dbtags	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#databaseTags	right:_admin.eform,_admin:w	forward:/WEB-INF/jsp/eform/Eform_dbtags.html
+/eform/addEForm	POST	io.github.carlos_emr.carlos.eform.actions.AddEFormController#save	right:_eform:w	redirect:/email/emailComposeAction view:/WEB-INF/jsp/eform/EFormFaxPreparation.jsp view:/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp view:/WEB-INF/jsp/eform/efmshowform_data.jsp
 /eform/addGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#create	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups
 /eform/addToGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#addForm	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups
-/eform/attachDoc	POST	io.github.carlos_emr.carlos.eform.EFormAttachDocsController#execute	right:_eform:u	-
-/eform/attachEform	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
+/eform/attachDoc	POST	io.github.carlos_emr.carlos.eform.web.EFormAttachmentController#attach	right:_eform:u	-
+/eform/attachEform	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#attachmentPicker	right:_eform:r	view:/WEB-INF/jsp/eform/attachEform.jsp
 /eform/delEForm	POST	io.github.carlos_emr.carlos.eform.web.EFormLibraryController#delete	right:_admin.eform,_admin:w	redirect:/eform/efmformmanager
 /eform/deleteImage	POST	io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController#delete	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmimagemanager
-/eform/displayAttachedFiles	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
+/eform/displayAttachedFiles	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#attachedFiles	right:_eform:r	view:/WEB-INF/jsp/eform/displayAttachedFiles.jsp
 /eform/displayImage	GET,POST	io.github.carlos_emr.carlos.eform.actions.DisplayImageController#show	right:_eform,_prevention:r	-
 /eform/displayImage.do	GET,POST	io.github.carlos_emr.carlos.eform.actions.DisplayImageController#show	right:_eform,_prevention:r	-
-/eform/downloadEFormPdf	POST	io.github.carlos_emr.carlos.eform.actions.DownloadEFormPdfController#execute	sign-in	download=view:/WEB-INF/jsp/eform/efmshowform_data.jsp error=view:/WEB-INF/jsp/eform/efmshowform_data.jsp missingContent=view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
-/eform/eFormAttachmentForm	GET,POST	io.github.carlos_emr.carlos.eform.upload.UploadEFormAttachmentController#execute	right:_edoc:w	-
+/eform/downloadEFormPdf	POST	io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController#download	sign-in	view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp view:/WEB-INF/jsp/eform/efmshowform_data.jsp
 /eform/editForm	POST	io.github.carlos_emr.carlos.eform.web.EFormEditorController#edit	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/efmformmanageredit.jsp
-/eform/efmOpenEformByName	GET,POST	io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController#execute	right:_eform:w	notice=view:/WEB-INF/jsp/eform/efmNotice.jsp
-/eform/efmOpenEformByName.do	GET,POST	io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController#execute	right:_eform:w	notice=view:/WEB-INF/jsp/eform/efmNotice.jsp
-/eform/efmPrintPDF	GET,POST	io.github.carlos_emr.carlos.eform.actions.PrintPDFController#execute	sign-in	-
-/eform/efmPrintPDF.do	GET,POST	io.github.carlos_emr.carlos.eform.actions.PrintPDFController#execute	sign-in	-
-/eform/efmformadd_data	GET	io.github.carlos_emr.carlos.eform.gate.ViewEFormAddDataController#efmformaddData	sign-in	-
+/eform/efmOpenEformByName	GET,POST	io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController#open	right:_eform:w	redirect:/eform/efmformadd_data view:/WEB-INF/jsp/eform/efmNotice.jsp
+/eform/efmOpenEformByName.do	GET,POST	io.github.carlos_emr.carlos.eform.actions.OpenEFormByNameController#open	right:_eform:w	redirect:/eform/efmformadd_data view:/WEB-INF/jsp/eform/efmNotice.jsp
+/eform/efmPrintPDF	GET,POST	io.github.carlos_emr.carlos.eform.actions.PrintPDFController#graph	sign-in	forward:/eform/createpdf view:/WEB-INF/jsp/eform/efmNotice.jsp
+/eform/efmPrintPDF.do	GET,POST	io.github.carlos_emr.carlos.eform.actions.PrintPDFController#graph	sign-in	forward:/eform/createpdf view:/WEB-INF/jsp/eform/efmNotice.jsp
+/eform/efmformadd_data	GET	io.github.carlos_emr.carlos.eform.web.EFormDisplayController#showNew	right:_eform:w	view:/WEB-INF/jsp/eform/efmformadd_data.jsp
 /eform/efmformapconfig_lookup	GET	io.github.carlos_emr.carlos.eform.web.ApConfigLookupController#show	right:_eform:r	view:/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp
-/eform/efmformmanager	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmformmanagerdeleted	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmformmanageredit	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmformrtl_templates	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmformrtl_templates.jsp	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmformslistadd	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmimagemanager	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmmanageformgroups	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmmanageindependent	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmmanageindependentdeleted	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmpatientformlist	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmpatientformlistdeleted	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmpatientformlistsingle	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/efmshowform_data	GET	io.github.carlos_emr.carlos.eform.gate.ViewEFormShowDataController#efmshowformData	sign-in	-
-/eform/eformFloatingToolbar/eform_floating_toolbar	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/eformGenerator	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
+/eform/efmformmanager	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#forms	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/efmformmanager.jsp
+/eform/efmformmanagerdeleted	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#deletedForms	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/efmformmanagerdeleted.jsp
+/eform/efmformmanageredit	GET,POST	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#editor	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/efmformmanageredit.jsp
+/eform/efmformrtl_templates	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#letterTemplates	right:_eform:r	view:/WEB-INF/jsp/eform/efmformrtl_templates.jsp
+/eform/efmformrtl_templates.jsp	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#letterTemplates	right:_eform:r	view:/WEB-INF/jsp/eform/efmformrtl_templates.jsp
+/eform/efmformslistadd	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#formsToAdd	right:_eform:w	view:/WEB-INF/jsp/eform/efmformslistadd.jsp
+/eform/efmimagemanager	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#images	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/efmimagemanager.jsp
+/eform/efmmanageformgroups	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#groups	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/efmmanageformgroups.jsp
+/eform/efmmanageindependent	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#withoutPatient	right:_eform:w	view:/WEB-INF/jsp/eform/efmmanageindependent.jsp
+/eform/efmmanageindependentdeleted	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#deletedWithoutPatient	right:_eform:w	view:/WEB-INF/jsp/eform/efmmanageindependentdeleted.jsp
+/eform/efmpatientformlist	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#ofPatient	right:_eform:r	view:/WEB-INF/jsp/eform/efmpatientformlist.jsp
+/eform/efmpatientformlistdeleted	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#deletedOfPatient	right:_eform:r	view:/WEB-INF/jsp/eform/efmpatientformlistdeleted.jsp
+/eform/efmpatientformlistsingle	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#ofPatientAndForm	right:_eform:r	view:/WEB-INF/jsp/eform/efmpatientformlistsingle.jsp
+/eform/efmshowform_data	GET	io.github.carlos_emr.carlos.eform.web.EFormDisplayController#showStored	right:_eform:r	view:/WEB-INF/jsp/eform/efmshowform_data.jsp
+/eform/eformFloatingToolbar/eform_floating_toolbar	GET	io.github.carlos_emr.carlos.eform.web.EFormListController#toolbar	right:_eform:r	forward:/WEB-INF/jsp/eform/eformFloatingToolbar/eform_floating_toolbar.jspf
+/eform/eformGenerator	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#generator	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/eformGenerator.jsp
 /eform/exportEForm	GET	io.github.carlos_emr.carlos.eform.web.EFormArchiveController#export	right:_eform:r	-
-/eform/fieldNoteReport/fieldnotereport	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/fieldNoteReport/fieldnotereportdetail	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/fieldNoteReport/fieldnoteselect	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
+/eform/fieldNoteReport/DownloadFieldNoteReport	GET	io.github.carlos_emr.carlos.eform.web.FieldNoteController#download	right:_admin.fieldnote:r	view:/WEB-INF/jsp/eform/fieldNoteReport/fieldnotereportdetail.jsp
+/eform/fieldNoteReport/SelectFieldNoteEForms	POST	io.github.carlos_emr.carlos.eform.web.FieldNoteController#select	right:_admin.fieldnote:w	redirect:/eform/fieldNoteReport/fieldnoteselect
+/eform/fieldNoteReport/UnselectFieldNoteEForm	POST	io.github.carlos_emr.carlos.eform.web.FieldNoteController#unselect	right:_admin.fieldnote:w	redirect:/eform/fieldNoteReport/fieldnoteselect
+/eform/fieldNoteReport/fieldnotereport	GET	io.github.carlos_emr.carlos.eform.web.FieldNoteController#report	right:_admin.fieldnote:r	view:/WEB-INF/jsp/eform/fieldNoteReport/fieldnotereport.jsp
+/eform/fieldNoteReport/fieldnotereportdetail	GET	io.github.carlos_emr.carlos.eform.web.FieldNoteController#detail	right:_admin.fieldnote:r	view:/WEB-INF/jsp/eform/fieldNoteReport/fieldnotereportdetail.jsp
+/eform/fieldNoteReport/fieldnoteselect	GET	io.github.carlos_emr.carlos.eform.web.FieldNoteController#forms	right:_admin.fieldnote:w	view:/WEB-INF/jsp/eform/fieldNoteReport/fieldnoteselect.jsp
 /eform/imageUpload	POST	io.github.carlos_emr.carlos.eform.web.EFormImageLibraryController#upload	right:_admin.eform,_admin:w uploads	view:/WEB-INF/jsp/eform/partials/upload_image.jsp
 /eform/importEForm	POST	io.github.carlos_emr.carlos.eform.web.EFormArchiveController#importForms	right:_admin.eform,_admin:w uploads	view:/WEB-INF/jsp/eform/partials/import.jsp
 /eform/logEformError	POST	io.github.carlos_emr.carlos.eform.web.EFormErrorController#report	right:_eform:r	-
-/eform/partials/import	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/partials/upload	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/partials/upload_image	GET,POST	io.github.carlos_emr.carlos.eform.gate.ViewEFormPageController#attachEform	sign-in	-
-/eform/removeEForm	POST	io.github.carlos_emr.carlos.eform.actions.RemEFormController#execute	right:_eform:w	-
+/eform/partials/import	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#importForms	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/partials/import.jsp
+/eform/partials/upload	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#upload	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/partials/upload.jsp
+/eform/partials/upload_image	GET	io.github.carlos_emr.carlos.eform.web.EFormLibraryPageController#uploadImage	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/partials/upload_image.jsp
+/eform/removeEForm	POST	io.github.carlos_emr.carlos.eform.web.PatientEFormController#remove	right:_eform:w	redirect:/eform/efmmanageindependent redirect:/eform/efmpatientformlist redirect:/eform/efmpatientformlistsingle
 /eform/restoreEForm	POST	io.github.carlos_emr.carlos.eform.web.EFormLibraryController#restore	right:_admin.eform,_admin:w	redirect:/eform/efmformmanagerdeleted
 /eform/rtlPreventions	GET,POST	io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController#show	right:_eform:r	-
 /eform/rtlPreventions.do	GET,POST	io.github.carlos_emr.carlos.eform.actions.RtlPreventionsController#show	right:_eform:r	-
-/eform/saveEFormAsEDoc	POST	io.github.carlos_emr.carlos.eform.actions.SaveEFormAsEDocController#execute	sign-in	close=view:/WEB-INF/jsp/eform/efmshowform_data.jsp error=view:/WEB-INF/jsp/eform/efmshowform_data.jsp missingContent=view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp renderBusy=view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp
-/eform/searchLetterAddressee	GET,POST	io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearchController#execute	right:_con:r	-
-/eform/unRemoveEForm	POST	io.github.carlos_emr.carlos.eform.actions.UnRemEFormController#execute	right:_eform:w	-
+/eform/saveEFormAsEDoc	POST	io.github.carlos_emr.carlos.eform.actions.ApprovedEFormPdfController#addToDocuments	sign-in	view:/WEB-INF/jsp/eform/EFormRenderCapacity.jsp view:/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp view:/WEB-INF/jsp/eform/efmshowform_data.jsp
+/eform/searchLetterAddressee	GET,POST	io.github.carlos_emr.carlos.eform.actions.LetterAddresseeSearchController#search	right:_con:r	-
+/eform/unRemoveEForm	POST	io.github.carlos_emr.carlos.eform.web.PatientEFormController#restore	right:_eform:w	redirect:/eform/efmmanageindependentdeleted redirect:/eform/efmpatientformlistdeleted
 /eform/uploadHtml	POST	io.github.carlos_emr.carlos.eform.web.EFormLibraryController#upload	right:_admin.eform,_admin:w uploads	view:/WEB-INF/jsp/eform/partials/upload.jsp
 /eform/visualEformEditor	GET	io.github.carlos_emr.carlos.eform.web.VisualEFormEditorController#show	right:_admin.eform,_admin:w	view:/WEB-INF/jsp/eform/visualEformEditor.jsp
 /eforms/delGroup	POST	io.github.carlos_emr.carlos.eform.web.EFormGroupController#delete	right:_admin.eform,_admin:w	redirect:/administration redirect:/eform/efmmanageformgroups

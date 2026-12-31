@@ -19,14 +19,9 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
-import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -41,7 +36,6 @@ import org.mockito.MockitoAnnotations;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
 import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.EFormLoader;
@@ -49,6 +43,7 @@ import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderApprovalService;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderCompletenessReport;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
 import io.github.carlos_emr.carlos.managers.EformDataManager;
 import io.github.carlos_emr.carlos.managers.EmailManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -71,7 +66,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 /**
  * {@code print=true} is the legacy contract of {@code library/eforms/printControl.js}: the "PDF" and
@@ -81,9 +75,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * <p>Until this alias existed the flag resolved to a {@code print} result that {@code eform/addEForm}
  * never declared — an error page after the record had already been saved. In practice that was masked
  * by {@code printControl.js} never appending its hidden input, so the buttons were a plain Save with no
- * PDF. The flag now folds into the toolbar's save-and-download workflow. The last test pins the general
- * invariant behind the latent half: every literal result the action can return must be declared for
- * {@code eform/addEForm}.</p>
+ * PDF. The flag is one more way to ask for the PDF of the toolbar.</p>
  *
  * @since 2026-09-02
  */
@@ -91,10 +83,6 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
 @Tag("unit")
 @Tag("eform")
 class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
-
-    private static final Path ADD_EFORM_ACTION = Path.of(
-            "src", "main", "java", "io", "github", "carlos_emr", "carlos",
-            "eform", "actions", "AddEFormController.java");
 
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
     private MockedStatic<EFormUtil> eFormUtilMock;
@@ -191,9 +179,9 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
     void shouldReturnDownload_whenLegacyPrintFlagPosted() throws Exception {
         stubSuccessfulRender();
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        String result = SubmittedEForm.save(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("download");
+        assertThat(result).isEqualTo(EFormResultPageComposer.STORED_FORM);
         assertThat(mockRequest.getAttribute("isDownload")).isEqualTo("true");
         assertThat(mockRequest.getAttribute("eFormPDF")).isEqualTo("JVBERi0=");
         assertThat((String) mockRequest.getAttribute("eFormPDFName")).endsWith("_SMITH.pdf");
@@ -219,9 +207,9 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockDocumentAttachmentManager.renderEFormPacketWithCompleteness(any(), any(), isNull()))
                 .thenThrow(new PDFGenerationException("headless browser unavailable"));
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        String result = SubmittedEForm.save(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("error");
+        assertThat(result).isEqualTo(EFormResultPageComposer.STORED_FORM);
         assertThat(mockRequest.getAttribute("error")).isEqualTo("true");
         assertThat(mockRequest.getAttribute("errorMessage"))
                 .isEqualTo("This eForm (and attachments, if applicable) could not be downloaded.");
@@ -237,9 +225,9 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
         when(mockRenderApprovalService.issue(any(), any(), anyInt(), anyString(), any(), any(), any(), anyInt()))
                 .thenReturn("ticket");
 
-        String result = newController(AddEFormController.class).execute(mockRequest, mockResponse, PageRequests.messages());
+        String result = SubmittedEForm.save(mockRequest, mockResponse);
 
-        assertThat(result).isEqualTo("missingContent");
+        assertThat(result).isEqualTo(SubmittedEForm.INCOMPLETE);
         assertThat(mockRequest.getAttribute("approvalAction")).isEqualTo("eform/downloadEFormPdf");
         assertThat(mockRequest.getAttribute("renderApproval")).isEqualTo("ticket");
         // A preview keeps its window open, so the approval page carries no auto-close intent.
@@ -247,23 +235,60 @@ class AddEFormControllerPrintAliasUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should declare every result AddEFormController can return under eform/addEForm")
-    void shouldDeclareEveryReturnedResult_forTheAddEFormRoute() throws IOException {
-        String action = Files.readString(ADD_EFORM_ACTION, StandardCharsets.UTF_8);
+    void shouldShowOnlyPagesThatExist_afterASave() {
+        assertThat(PageRoutes.of("/eform/addEForm").pages()).containsExactlyInAnyOrder(
+                "/WEB-INF/jsp/eform/efmshowform_data.jsp", "/WEB-INF/jsp/eform/EFormRenderMissingContent.jsp",
+                "/WEB-INF/jsp/eform/EFormRenderCapacity.jsp", "/WEB-INF/jsp/eform/EFormFaxPreparation.jsp",
+                "/WEB-INF/jsp/eform/EFormFollowUpNotice.jsp");
+    }
 
-        // The regression this file exists for: an undeclared literal result. The page servlet cannot
-        // resolve it, and the clinician sees "CARLOS Error" after the record was already saved.
-        assertThat(action).doesNotContain("return \"print\"");
-
-        Set<String> returned = new LinkedHashSet<>();
-        Matcher literal = Pattern.compile("return \"([a-zA-Z]+)\";").matcher(action);
-        while (literal.find()) {
-            returned.add(literal.group(1));
+    /** What the buttons of the toolbar send instead of the letter's own buttons. */
+    private String go(String step, String... values) {
+        mockRequest.setContextPath("/carlos");
+        mockRequest.removeParameter("print");
+        mockRequest.removeParameter("skipSave");
+        mockRequest.setParameter(step, "true");
+        for (int i = 0; i < values.length; i += 2) {
+            mockRequest.setParameter(values[i], values[i + 1]);
         }
-        assertThat(returned).as("sanity: the action returns named results").isNotEmpty();
+        return SubmittedEForm.save(mockRequest, mockResponse);
+    }
 
-        assertThat(PageRoutes.of("/eform/addEForm").outcomes().keySet())
-                .as("every result returned by AddEFormController must be declared for eform/addEForm")
-                .containsAll(returned);
+    @Test
+    void shouldGoToTheFax_withTheRecipientThatTheFormNames() {
+        assertThat(go("faxEForm", "recipient", "FAKE & Smith", "recipientFaxNumber", "555 1234", "letterheadFax", "Clinic#1"))
+                .isEqualTo(SubmittedEForm.FAX);
+        assertThat(mockRequest.getAttribute("preparedFaxTarget")).isEqualTo("/carlos/fax/faxAction?method=prepareFax"
+                + "&transactionId=42&transactionType=EFORM&demographicNo=123&recipient=FAKE+%26+Smith"
+                + "&recipientFaxNumber=555+1234&letterheadFax=Clinic%231");
+        assertThat(mockResponse.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(mockResponse.getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    void shouldGoToTheFax_withoutARecipient() {
+        assertThat(go("faxEForm", "recipient", "")).isEqualTo(SubmittedEForm.FAX);
+        assertThat(mockRequest.getAttribute("preparedFaxTarget").toString()).endsWith("&demographicNo=123");
+    }
+
+    /** The fields of the letter would be sent a second time, past the rules of the firewall for them. */
+    @Test
+    void shouldSendNoFieldOfTheForm_toTheFax() throws IOException {
+        String jsp = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/eform/EFormFaxPreparation.jsp"));
+        assertThat(jsp).contains("method=\"post\"", "<csrf:tokenname/>", "<csrf:tokenvalue/>",
+                "${requestScope.preparedFaxTarget}", "context=\"htmlAttribute\"", "form.requestSubmit()");
+        assertThat(jsp).doesNotContain("paramValues", "parameterMap", "carlos-image-link", "sendRedirect");
+        assertThat(jsp.split("<input ", -1)).hasSize(2);
+    }
+
+    @Test
+    void shouldGoToTheEmail_withTheDraftOfThisWindow() {
+        String target = go("emailEForm", "docNo", "11");
+        assertThat(target).startsWith("redirect:/email/emailComposeAction?method=prepareComposeEFormMailer&fid=3&draft=");
+        var draft = EmailComposeStaging.take(mockRequest.getSession(), target.substring(target.lastIndexOf('=') + 1));
+        assertThat(draft.fid()).isEqualTo("3");
+        assertThat(draft.settings().fdid()).isEqualTo("42");
+        assertThat(draft.settings().demographicNo()).isEqualTo("123");
+        assertThat(draft.settings().attachedDocuments()).containsExactly("11");
     }
 }

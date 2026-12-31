@@ -24,28 +24,18 @@ package io.github.carlos_emr.carlos.eform.actions;
 
 import io.github.carlos_emr.carlos.email.core.EmailAttachmentSettings;
 import io.github.carlos_emr.carlos.email.core.EmailComposeStaging;
-import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
-import io.github.carlos_emr.carlos.managers.EformDataManager;
-import io.github.carlos_emr.carlos.managers.EmailManager;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
-import java.lang.reflect.Method;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
 
 @Tag("unit")
 @Tag("security")
@@ -56,23 +46,9 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
                 "FAKE message " + name, null, "FULL");
     }
 
-    private AddEFormController writer() {
-        registerMock(SecurityInfoManager.class, mock(SecurityInfoManager.class));
-        registerMock(EformDataManager.class, mock(EformDataManager.class));
-        registerMock(DocumentAttachmentManager.class, mock(DocumentAttachmentManager.class));
-        registerMock(EmailManager.class, mock(EmailManager.class));
-        return newController(AddEFormController.class);
-    }
-
     /** Stages a draft the way the eForm save does and returns its one-time key. */
-    private static String stage(AddEFormController writer, MockHttpSession session, String fid,
-            EmailAttachmentSettings settings) throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setSession(session);
-        Method method = AddEFormController.class.getDeclaredMethod("addEmailAttachmentsToSession",
-                HttpServletRequest.class, String.class, EmailAttachmentSettings.class);
-        method.setAccessible(true);
-        return (String) method.invoke(writer, request, fid, settings);
+    private static String stage(MockHttpSession session, String fid, EmailAttachmentSettings settings) {
+        return EmailComposeStaging.stage(session, fid, settings);
     }
 
     private static void await(CountDownLatch latch) {
@@ -100,7 +76,6 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep both whole drafts when two patients' saves overlap")
     void shouldKeepBothWholeDrafts_whenTwoSavesOverlap() throws Exception {
-        AddEFormController writer = writer();
         CountDownLatch publishedA = new CountDownLatch(1);
         CountDownLatch resumeA = new CountDownLatch(1);
         MockHttpSession session = new MockHttpSession() {
@@ -114,8 +89,8 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
         };
         EmailAttachmentSettings a = settings("10001", "20001", "30001", "A");
         EmailAttachmentSettings b = settings("10002", "20002", "30002", "B");
-        FutureTask<String> first = new FutureTask<>(() -> stage(writer, session, "40001", a));
-        FutureTask<String> second = new FutureTask<>(() -> stage(writer, session, "40002", b));
+        FutureTask<String> first = new FutureTask<>(() -> stage(session, "40001", a));
+        FutureTask<String> second = new FutureTask<>(() -> stage(session, "40002", b));
         Thread threadA = new Thread(first, "FAKE-save-A");
         Thread threadB = new Thread(second, "FAKE-save-B");
         threadA.start();
@@ -151,7 +126,6 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
     @Test
     @DisplayName("should keep the next patient's save while another draft is being taken")
     void shouldKeepNextSave_whileAnotherDraftIsTaken() throws Exception {
-        AddEFormController writer = writer();
         CountDownLatch readA = new CountDownLatch(1);
         CountDownLatch resumeTake = new CountDownLatch(1);
         MockHttpSession session = new MockHttpSession() {
@@ -167,9 +141,9 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
         };
         EmailAttachmentSettings a = settings("10001", "20001", "30001", "A");
         EmailAttachmentSettings b = settings("10002", "20002", "30002", "B");
-        String keyA = stage(writer, session, "40001", a);
+        String keyA = stage(session, "40001", a);
         FutureTask<EmailComposeStaging.Draft> take = new FutureTask<>(() -> EmailComposeStaging.take(session, keyA));
-        FutureTask<String> save = new FutureTask<>(() -> stage(writer, session, "40002", b));
+        FutureTask<String> save = new FutureTask<>(() -> stage(session, "40002", b));
         Thread reader = new Thread(take, "FAKE-take-A");
         Thread nextWriter = new Thread(save, "FAKE-save-B");
         reader.start();
@@ -187,24 +161,5 @@ class AddEFormControllerEmailStagingUnitTest extends CarlosUnitTestBase {
         assertThat(EmailComposeStaging.take(session, keyB).settings()).isSameAs(b);
         assertThat(EmailComposeStaging.take(session, keyA)).isNull();
         assertThat(EmailComposeStaging.take(session, keyB)).isNull();
-    }
-
-    @Test
-    @DisplayName("should send the draft's one-time key with the redirect to the compose action")
-    void shouldRedirectWithDraftKey_toComposeAction() throws Exception {
-        AddEFormController writer = writer();
-        MockHttpServletRequest request = new MockHttpServletRequest();
-        request.setContextPath("/carlos");
-        org.springframework.mock.web.MockHttpServletResponse response = new org.springframework.mock.web.MockHttpServletResponse();
-        String key = stage(writer, new MockHttpSession(), "40001", settings("10001", "20001", "30001", "A"));
-
-        Method redirect = AddEFormController.class.getDeclaredMethod("redirectToEmailCompose",
-                HttpServletRequest.class, HttpServletResponse.class, String.class, String.class);
-        redirect.setAccessible(true);
-        redirect.invoke(writer, request, response, "40001", key);
-
-        assertThat(response.getRedirectedUrl()).isEqualTo(
-                "/carlos/email/emailComposeAction?method=prepareComposeEFormMailer&fid=40001&draft=" + key);
-        assertThat(EmailComposeStaging.isKey(key)).isTrue();
     }
 }

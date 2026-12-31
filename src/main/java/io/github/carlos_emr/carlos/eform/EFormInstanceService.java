@@ -70,7 +70,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * new row built from the template and the submitted values, and retires the row it replaces
  * ({@code status = 0}). Both happen in one transaction, so a revision either fully replaces the
  * old row or changes nothing. A delete also only retires the row, the same way
- * {@code RemEFormController} does. The prior content stays in the chart history and can be restored
+ * {@code PatientEFormController} does. The prior content stays in the chart history and can be restored
  * from the deleted-eForms list.</p>
  *
  * <p><b>Content comes from values, not markup.</b> Callers send field values. The HTML is built
@@ -506,7 +506,7 @@ public class EFormInstanceService {
     @Transactional
     public void delete(LoggedInInfo loggedInInfo, int fdid) {
         // WRITE, not DELETE: retiring is reversible, and the eForm list's delete button
-        // (RemEFormController) needs only _eform w. The seeded doctor role holds w and not d, and a REST
+        // (PatientEFormController) needs only _eform w. The seeded doctor role holds w and not d, and a REST
         // delete must not be stricter than the same action in the browser.
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.WRITE, null);
 
@@ -580,7 +580,7 @@ public class EFormInstanceService {
     /**
      * Fills the template with the values and stores the result as a new current row plus its
      * nonblank {@code eform_values}, then runs the template's chart writes, mirroring
-     * {@code AddEFormController.executeSubmission}.
+     * {@code EFormSubmissionService}.
      */
     private EFormData saveFromTemplate(LoggedInInfo loggedInInfo, io.github.carlos_emr.carlos.commn.model.EForm template,
                                        int demographicNo, String subject, SaveInputs inputs) {
