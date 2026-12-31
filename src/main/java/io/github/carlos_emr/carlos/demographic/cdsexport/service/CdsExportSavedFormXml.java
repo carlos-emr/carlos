@@ -84,7 +84,7 @@ final class CdsExportSavedFormXml {
                     case SQL_NULL -> xml.writeEmptyElement("null");
                     case TEXT -> text(xml, "text", value.text());
                     case BINARY -> binary(xml, row.table(), name, value);
-                    default -> throw new XMLStreamException("Unsupported saved form field storage");
+                    default -> throw new XMLStreamException("Unsupported saved form storage");
                 }
             }
             xml.writeEndElement();
