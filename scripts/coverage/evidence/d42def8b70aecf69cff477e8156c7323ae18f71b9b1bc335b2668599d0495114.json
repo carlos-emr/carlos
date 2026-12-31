@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "08370994c0ad2ec7051f63e613cf5b5adcaac2e0",
+  "comparisonSha256": "0aeef1261af7f7b3ce73b18c894a5672dbde789e7d0c5603dffb739a9629fbbd",
+  "baselineCommit": "cd0f17641e68d03cfafd313d855a0b7378c801c4",
+  "baselineSourceTree": "08370994c0ad2ec7051f63e613cf5b5adcaac2e0",
+  "baselineReportSha256": "e399a2d6b937698d8831b76f66884e5bde449e9fb2b746c72b33a7d186c66ffa",
+  "baselineLane": "Focused JDK 25, JUnit Console 6.1.3 and JaCoCo 0.8.16. All 38 tests passed in RscheduleBeanUnitTest, ScheduleCalendarCacheUnitTest, ScheduleTemplateApplyingJspRegressionTest and ScheduleDateSaveJspRegressionTest for #7954.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/RscheduleBean.java": {
+      "executableLines": 95,
+      "lines": 95.78947368421052,
+      "instructions": 95.29042386185243,
+      "branches": 80.0,
+      "sourceBlob": "e61a8b4280bee9c0aa169ed703e03d536391ab43"
+    }
+  }
+}
