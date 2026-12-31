@@ -327,7 +327,7 @@
                                     <%
                                         for (int j = 0; j < columns.getLength(); j++) {
                                             Element column = (Element) columns.item(j);%>
-                                    <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="html"/>&nbsp;</td>
+                                    <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="htmlWithBreakMarkers"/>&nbsp;</td>
                                     <%
                                             colCount = j + 2;
                                         }
@@ -365,7 +365,7 @@
                                                     if (String.valueOf(k).equals(cell.getAttribute("index"))) {
                                                         String s = "tdSet" + i + "_Row" + j + "_Col" + k; %>
                                     <td class="normal"
-                                        id="<%=s%>"><%= genCell(s, cell, sName + " - " + ((Element) columns.item(k - 1)).getAttribute("name"))%>
+                                        id="<%=s%>"><%= genCell(s, cell, sName + " - " + ((Element) columns.item(k - 1)).getAttribute("name").replace("<br>", " "))%>
                                     </td>
                                     <% n++;
                                     } else { %>

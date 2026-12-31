@@ -341,6 +341,9 @@ Dnew-chart-24. Saving an item of a history box whose list address carries `issue
 Dnew-chart-25. The pages of the measurement groups show names of groups, types, style sheets and decision supports as text. A name with a quotation mark or `<` ended the field or the list there, and the button then sent a cut name. Adding a type that the group already has changes nothing, and removing a type removes it also when it is stored twice; both came from older saves and could not be repaired on the page.
 - `MeasurementGroupPagesJspIntegrationTest`, `MeasurementGroupPersisterIntegrationTest`.
 
+Dnew-chart-26. A line break in the heading of a column of an immunization set is shown as a line break again, in the schedule of a patient and in the set of the clinic. The pages showed the letters `<br>`.
+- `ImmunizationSchedulePagesJspIntegrationTest`, `ImmunizationSetPagesJspIntegrationTest`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.

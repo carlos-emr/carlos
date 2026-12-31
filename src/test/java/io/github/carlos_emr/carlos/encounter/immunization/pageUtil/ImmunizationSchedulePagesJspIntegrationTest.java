@@ -101,7 +101,7 @@ class ImmunizationSchedulePagesJspIntegrationTest {
     }
 
     private static String set(String name, String status) {
-        return "<immunizationSet headers='true' name='" + name + "'" + status + "><columnList><column name='2 mo'/></columnList>"
+        return "<immunizationSet headers='true' name='" + name + "'" + status + "><columnList><column name='2 mo&lt;br&gt;&lt;b&gt;'/></columnList>"
                 + "<rowList><row name='FAKE vaccine'><cell index='1' lot='FAKE-LOT'/></row></rowList></immunizationSet>";
     }
 
@@ -125,6 +125,19 @@ class ImmunizationSchedulePagesJspIntegrationTest {
                 .containsExactly("this.form.submit();", "this.form.submit();");
         assertThat(form.select("input[value=\"Show All\"]").attr("onclick"))
                 .isEqualTo("openForPatient('/encounter/immunization/showAllSets');");
+    }
+
+    /** A line break in the heading of a column is stored as a mark, which is the only markup a heading can have. */
+    @Test
+    void shouldBreakTheLine_whereTheHeadingOfAColumnDoes() throws Exception {
+        Document page = open("loadSchedule").assertOk().document();
+        Element heading = page.select("td.head").get(1);
+
+        assertThat(heading.select("br")).hasSize(1);
+        assertThat(heading.children()).hasSize(1);
+        assertThat(heading.text()).startsWith("2 mo <b>");
+        assertThat(page.selectFirst("[data-col-name]").attr("data-col-name")).as("the title of the window of a dose")
+                .isEqualTo("FAKE vaccine - 2 mo <b>");
     }
 
     @Test

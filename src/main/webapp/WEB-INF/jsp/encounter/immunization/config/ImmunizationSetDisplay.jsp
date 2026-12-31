@@ -153,7 +153,7 @@
                         Element column = (Element) columns.item(j);
 
                 %>
-                <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="html"/>&nbsp;</td>
+                <td class="head"><carlos:encode value='<%= column.getAttribute("name") %>' context="htmlWithBreakMarkers"/>&nbsp;</td>
                 <%
 
                         colCount = j + 2;

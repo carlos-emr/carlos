@@ -84,7 +84,7 @@ class ImmunizationSetPagesJspIntegrationTest {
         set.setId(41);
         set.setName("FAKE infant <b>schedule</b>");
         set.setXmlDoc("<immunizationSet name='FAKE infant &lt;b&gt;schedule&lt;/b&gt;' headers='true'><columnList>"
-                + "<column name='2 mo'/><column name='4 mo'/></columnList><rowList><row name='FAKE vaccine'>"
+                + "<column name='2 mo'/><column name='4 mo&lt;br&gt;&lt;b&gt;'/></columnList><rowList><row name='FAKE vaccine'>"
                 + "<cell index='2'/></row></rowList></immunizationSet>");
         set.setCreateDate(new Date(0));
         reset(SETS);
@@ -158,7 +158,8 @@ class ImmunizationSetPagesJspIntegrationTest {
         Document page = draw(server.open(AREA + "ImmunizationSetDisplay").parameter("setId", "41"), "en");
 
         assertThat(page.selectFirst("h1").text()).endsWith("FAKE infant <b>schedule</b>");
-        assertThat(page.select("#tblSet0 tr").first().select("td").eachText()).contains("2 mo", "4 mo");
+        assertThat(page.select("#tblSet0 tr").first().select("td").eachText()).contains("2 mo", "4 mo <b>");
+        assertThat(page.select("#tblSet0 tr").first().select("td br")).hasSize(1);
         assertThat(page.select("#tdSet0_Row0_Col2")).hasSize(1);
         assertThat(page.select("#tdSet0_Row0_Col1")).isEmpty();
     }
