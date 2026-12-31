@@ -162,15 +162,18 @@ function verifySourceContracts() {
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'ClinicMessageController.java'], 'ClinicMessageFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'www', 'IssueAdminController.java'], 'IssueAdminFormDto'],
     [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'commn', 'web', 'ClinicManageController.java'], 'ClinicFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramAdminController.java'], 'ClinicalProgramFormDto'],
-    [['src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', 'ProgramReferralController.java'], 'ProgramReferralFormDto'],
   ];
   for (const [segments, dtoType] of dtoBindings) {
     const src = readRepoFile(...segments);
     assert(src.includes(`public ${dtoType} get`), `${segments[segments.length - 1]} must expose ${dtoType}`);
   }
+  for (const [controller, form] of [['ProgramAdminController', 'ProgramAdminForm'], ['ProgramReferralController', 'ProgramReferralForm']]) {
+    const src = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'programs', 'web', `${controller}.java`);
+    assert(src.includes(`@ModelAttribute ${form} form`), `${controller} must take a ${form}`);
+  }
   const programAdminFormJsp = readRepoFile('src', 'main', 'webapp', 'WEB-INF', 'jsp', 'programs', 'programAdminForm.jsp');
-  assert(programAdminFormJsp.includes('name="programForm.id"'), 'programAdminForm.jsp must submit hidden programForm.id');
+  assert(/<input type="hidden" name="id" value="\$\{carlos:forHtmlAttribute\(programForm\.id\)}"\/>/.test(programAdminFormJsp),
+    'programAdminForm.jsp must submit the hidden id');
 
   // #6570: UnLockController requires write privilege on POST unlock
   const unlockAction = readRepoFile('src', 'main', 'java', 'io', 'github', 'carlos_emr', 'carlos', 'admin', 'web', 'UnLockController.java');

@@ -37,3 +37,6 @@ admin/DemographicMergeRecord|demographic/DemographicEdit	*	body	.	demographic-8	
 form/(?:cdsUpload|cdsImportStatus|cdsExportStatus)	*	*	. && ^status \d+->(?:400|409)$	demographic-9	an address for each operation; the number of the contract is 3 (import) and 2 (export)
 form/(?:cdsImportControl|cdsExportControl)	*	*	. && ^new 404 	demographic-9	each operation has an address of its own
 form/(?:importUpload|cdsExport|cdsExportSettings|exportForms|cdsUpload|cdsImportSubmit|cdsImportStatus|cdsImportDiagnostic|cdsExportSubmit|cdsExportStatus)	*	body	.	demographic-9	the number of the contract, the addresses in the scripts
+# demographic-10, clinical programs
+programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	*	. && ^status \d+->(?:400|405)$	demographic-10	an address for each operation
+programs/(?:ProgramAdmin|ProgramReferral|ProgramReport|ProgramWaitlist)	*	body	.	demographic-10	the pages name the new addresses, the fields have no prefix

@@ -59,7 +59,7 @@
             <small class="text-muted">Aggregate referral, waitlist, enrollment, completion, and wait-time statistics (small cells &lt;5 suppressed on confidential programs).</small>
         </div>
         <a class="btn btn-outline-success btn-sm"
-           href="${pageContext.request.contextPath}/programs/ProgramReport?method=exportCsv&amp;startDate=${carlos:forUriComponent(startDate)}&amp;endDate=${carlos:forUriComponent(endDate)}&amp;programId=${carlos:forUriComponent(selectedProgramId)}">
+           href="${pageContext.request.contextPath}/programs/ProgramReportExportCsv?startDate=${carlos:forUriComponent(startDate)}&amp;endDate=${carlos:forUriComponent(endDate)}&amp;programId=${carlos:forUriComponent(selectedProgramId)}">
             Export CSV
         </a>
     </div>

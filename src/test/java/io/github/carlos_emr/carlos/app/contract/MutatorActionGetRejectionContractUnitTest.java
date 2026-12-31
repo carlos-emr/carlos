@@ -1307,9 +1307,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // Issue/Message/DefaultEncounterIssue admin editors (#4531): save/delete/remove require POST.
                     "io.github.carlos_emr.carlos.www.IssueAdminController",
                     "io.github.carlos_emr.carlos.www.ClinicMessageController",
-                    "io.github.carlos_emr.carlos.programs.web.ProgramAdminController",
-                    "io.github.carlos_emr.carlos.programs.web.ProgramReferralController",
-                    "io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController",
                     // Consultation editors (#4620): bare GET opens edit form; delete param requires POST.
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditSpecialistsController",
                     "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.config.pageUtil.EctConEditInstitutionsController",
@@ -1772,19 +1769,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of("io.github.carlos_emr.carlos.www.IssueAdminController", "_admin", "w", "delete"),
                 Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "save"),
                 Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "expire"),
-                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "delete"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "save"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "activate"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "deactivate"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "addStaff"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramAdminController", "_admin", "w", "removeStaff"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramReferralController", "_program", "w", "refer"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController", "_program", "w", "enroll"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController", "_program", "w", "hold"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController", "_program", "w", "resume"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController", "_program", "w", "complete"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController", "_program", "w", "decline"),
-                Arguments.of("io.github.carlos_emr.carlos.programs.web.ProgramWaitlistController", "_program", "w", "withdraw"));
+                Arguments.of("io.github.carlos_emr.carlos.www.ClinicMessageController", "_admin", "w", "delete"));
     }
 
     @ParameterizedTest(name = "{0} method={3} rejects GET and HEAD")

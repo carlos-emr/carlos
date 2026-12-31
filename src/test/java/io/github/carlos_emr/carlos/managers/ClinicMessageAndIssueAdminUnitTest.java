@@ -580,8 +580,8 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
-        @DisplayName("should expose flat *FormDto types across all five admin and clinical-program actions")
-        void shouldExposeFlatFormDtos_acrossAdminAndProgramActions() throws NoSuchMethodException {
+        @DisplayName("should expose flat *FormDto types across the three admin pages")
+        void shouldExposeFlatFormDtos_acrossAdminPages() throws NoSuchMethodException {
             assertThat(io.github.carlos_emr.carlos.commn.web.ClinicManageController.class
                     .getMethod("getClinic").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicFormDto.class);
@@ -591,12 +591,6 @@ class ClinicMessageAndIssueAdminUnitTest extends CarlosUnitTestBase {
             assertThat(ClinicMessageController.class
                     .getMethod("getClinicMessage").getReturnType())
                     .isEqualTo(io.github.carlos_emr.carlos.commn.dto.ClinicMessageFormDto.class);
-            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramAdminController.class
-                    .getMethod("getProgramForm").getReturnType())
-                    .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ClinicalProgramFormDto.class);
-            assertThat(io.github.carlos_emr.carlos.programs.web.ProgramReferralController.class
-                    .getMethod("getReferralForm").getReturnType())
-                    .isEqualTo(io.github.carlos_emr.carlos.programs.dto.ProgramReferralFormDto.class);
         }
 
         @Test
