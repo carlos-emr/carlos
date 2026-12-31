@@ -57,14 +57,18 @@ public class DemographicMergeRecordController {
 
     /** Merges the ticked {@code records} into the record {@code head}, which is one of them. */
     @PostMapping("/admin/MergePatientRecords")
-    public String merge(@RequestParam(defaultValue = "") List<String> records, @RequestParam(required = false) String head,
+    public String merge(@RequestParam(required = false) List<String> records, @RequestParam(required = false) String head,
             LoggedInInfo user) {
-        return outcome(merges.merge(user, records, head) ? "success" : "failure");
+        return outcome(merges.merge(user, ticked(records), head) ? "success" : "failure");
     }
 
     @PostMapping("/admin/UnmergePatientRecords")
-    public String unmerge(@RequestParam(defaultValue = "") List<String> records, LoggedInInfo user) {
-        return outcome(merges.unmerge(user, records) ? "successUnMerge" : "failureUnMerge");
+    public String unmerge(@RequestParam(required = false) List<String> records, LoggedInInfo user) {
+        return outcome(merges.unmerge(user, ticked(records)) ? "successUnMerge" : "failureUnMerge");
+    }
+
+    private static List<String> ticked(List<String> records) {
+        return records == null ? List.of() : records;
     }
 
     private static String outcome(String outcome) {

@@ -123,8 +123,10 @@ public class DemographicReportController {
 
     @PostMapping("/report/DeleteDemographicReport")
     @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
-    public String deleteQueries(@RequestParam(defaultValue = "") List<Integer> queryFavourite) {
-        savedQueries.delete(queryFavourite);
+    public String deleteQueries(@RequestParam(required = false) List<Integer> queryFavourite) {
+        if (queryFavourite != null) {
+            savedQueries.delete(queryFavourite);
+        }
         return "redirect:/oscarReport/ViewReportDemographicReport";
     }
 

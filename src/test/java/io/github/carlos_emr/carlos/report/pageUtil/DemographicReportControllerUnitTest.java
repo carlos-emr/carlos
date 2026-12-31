@@ -65,6 +65,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @DisplayName("Demographic report")
@@ -275,8 +276,8 @@ class DemographicReportControllerUnitTest extends CarlosUnitTestBase {
         verify(savedQueries).delete(List.of(7, 8));
 
         assertThat(send("POST", DELETE).getRedirectedUrl()).endsWith(OPEN);
-        verify(savedQueries).delete(List.of());
         assertThat(send("POST", DELETE, "queryFavourite", "x").getStatus()).isEqualTo(400);
+        verifyNoMoreInteractions(savedQueries);
     }
 
     /** One entry for the whole list, with the signed-in user. A name in the conditions is patient text and stays out. */

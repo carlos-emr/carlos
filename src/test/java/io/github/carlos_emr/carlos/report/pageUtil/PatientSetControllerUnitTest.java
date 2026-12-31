@@ -132,7 +132,7 @@ class PatientSetControllerUnitTest {
         verifyNoInteractions(sets);
 
         request.setParameter("demoNo", Collections.nCopies(10_000, "41").toArray(String[]::new));
-        assertThat(pages.send(request).getStatus()).isEqualTo(200);
+        assertThat(pages.send(request).getStatus()).isEqualTo(302);
     }
 
     @ParameterizedTest

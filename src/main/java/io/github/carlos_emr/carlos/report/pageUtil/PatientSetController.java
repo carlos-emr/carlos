@@ -87,19 +87,23 @@ public class PatientSetController {
 
     @PostMapping(value = "/report/SetEligibility", params = "!delete")
     @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
-    public String markNotEligible(@RequestParam String setName, @RequestParam(defaultValue = "") List<Integer> demoNo,
+    public String markNotEligible(@RequestParam String setName, @RequestParam(required = false) List<Integer> demoNo,
             LoggedInInfo user, Model model) {
-        requireAccess(user, demoNo);
-        patientSets.markNotEligible(setName, demoNo);
+        if (demoNo != null) {
+            requireAccess(user, demoNo);
+            patientSets.markNotEligible(setName, demoNo);
+        }
         return chooseSet(model);
     }
 
     @PostMapping("/report/DemographicSetRemovePatients")
     @RequiresPrivilege(value = "_report", level = SecurityInfoManager.WRITE)
-    public String remove(@RequestParam String setName, @RequestParam(defaultValue = "") List<Integer> demoNo,
+    public String remove(@RequestParam String setName, @RequestParam(required = false) List<Integer> demoNo,
             LoggedInInfo user, Model model) {
-        requireAccess(user, demoNo);
-        patientSets.remove(setName, demoNo);
+        if (demoNo != null) {
+            requireAccess(user, demoNo);
+            patientSets.remove(setName, demoNo);
+        }
         return chooseSet(model);
     }
 
