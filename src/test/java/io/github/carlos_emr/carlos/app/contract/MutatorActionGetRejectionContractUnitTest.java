@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicMergeRecordController;
 import io.github.carlos_emr.carlos.eform.actions.DelEFormController;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEFormController;
-import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController;
 import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmissionService;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroupController;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroupController;
@@ -483,14 +482,6 @@ class MutatorActionGetRejectionContractUnitTest {
                 Arguments.of(
                         "io.github.carlos_emr.carlos.eform.actions.AddEFormController", "_eform", "w"),
                 // --- encounter / consultation ---
-                // Ocean eReferral attach/edit queues patient records for an external service;
-                // rejects
-                // GET/HEAD before auth. Registered explicitly (the encounter package is not
-                // scanned).
-                Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController",
-                        "_con",
-                        "w"),
                 // Legacy encounter editor save (#4673): appends an eChart revision and signs or
                 // verifies
                 // the visit; rejects GET/HEAD after the global _demographic write check and before
@@ -1452,9 +1443,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // providers
                     // package is not in IN_SCOPE_PACKAGE_PREFIXES, so it registers explicitly here.
                     "io.github.carlos_emr.carlos.providers.pageUtil.ProEditPhoneNumController",
-                    // encounter slice: OceanEReferralAttachmentController queues attachments for Ocean eReferral (issue
-                    // #3867).
-                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachmentController",
                     // encounter slice: EctSaveEncounterController writes the legacy editor's eChart
                     // revision (#4673).
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounterController",

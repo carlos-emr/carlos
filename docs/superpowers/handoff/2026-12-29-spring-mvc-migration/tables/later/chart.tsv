@@ -35,3 +35,4 @@ encounter/UpdateInstitutionDepartment	POST	*	. && ^new (400|404) 	Dnew-chart-9	a
 encounter/oscarConsultationRequest/ConsultationFormFax	*	*	. && ^new 404 	Dnew-chart-10	sending and cancelling the fax have an address each
 encounter/RequestConsultation	*	*	. && ^new 404 	Dnew-chart-11	each button of the consultation request has an address of its own
 oscarConsultationRequest/consultationClinicalData	*	*	. && ^new 404 	Dnew-chart-12	each kind of chart text has an address of its own
+encounter/eRefer	*	*	. && ^new 404 	Dnew-chart-13	the two operations have an address each

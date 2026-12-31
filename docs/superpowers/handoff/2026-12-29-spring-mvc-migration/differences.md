@@ -302,6 +302,9 @@ Dnew-chart-12. The chart text that is copied into a consultation request or into
 - A patient number that cannot be read is still a 400, now with the error page instead of an empty answer.
 - `InheritedHandlerLogPrivacyUnitTest`, `ConsultationMedicationImportIntegrationTest`.
 
+Dnew-chart-13. The attachments of an Ocean referral go to `/encounter/eReferAttach` (a new referral) and `/encounter/eReferEdit` (a stored one). `/encounter/eRefer` with `method` is gone (404); without a known method it answered an empty page with status 200 and did nothing. The function `eRefer` of the page, which the toolbar of Ocean calls, keeps its name.
+- `OceanEReferralAndNoteManagerCleanRoomUnitTest`, `OceanEReferralAttachmentEditIntegrationTest`, `chartspace-ocean.test.js`.
+
 ## Test fixtures
 
 - During a package upgrade the DrugRef check now recognises the Rx link in Patient Search on beta10 and the Rx button on the current release. Looking only for a button made the check report missing prescribing access before the upgrade could start. `drugref-ui-state.test.js` covers both controls and refuses a chart with only an encounter link.
