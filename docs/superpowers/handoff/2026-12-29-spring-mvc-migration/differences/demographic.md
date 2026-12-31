@@ -134,3 +134,5 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - demographic-33 `/programs/ProgramAdminSave` (a clinical program). A form that was opened before somebody else changed the program or took its lead out of the staff is not saved: the page says so and keeps what was typed. Before, it
   wrote the whole program over the other change and brought the removed lead back. A form without the field `version` is saved as before. Without several sites the stored site of a program stays; before, a save emptied it.
   Test: `ClinicalProgramsAndWaitlistUnitTest`, `ProgramPagesUnitTest`.
+- demographic-34 `/oscarReport/oscarMeasurements/…` (chronic disease reports). A blood pressure that cannot be read, such as `not taken`, does not meet a guideline or a range; the patient still counts among those with a reading. Before,
+  one such text ended the whole report on the error page. Decimals and blanks (`120.0 / 80.0`) are read. Test: `MeasurementGuidelineUnitTest`, `CdmReportCalculatorUnitTest`.

@@ -68,6 +68,22 @@ class MeasurementGuidelineUnitTest {
         assertThat(MeasurementGuideline.isBloodPressureMet(reading, "140", ">")).isFalse();
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "/", "120/", "/80", "120/80/60", "high/low", "120/80 left arm", "N/A"})
+    void shouldMeetNothing_forABloodPressureThatIsUnreadable(String reading) {
+        assertThat(MeasurementGuideline.isBloodPressureMet(reading, "140/90", ">")).isFalse();
+        assertThat(MeasurementGuideline.isBloodPressureMet(reading, "140/90", "<")).isFalse();
+    }
+
+    /** Charts are imported with decimals, and some programs put blanks around the stroke. */
+    @ParameterizedTest
+    @ValueSource(strings = {"120.0/80.0", "120 / 80", " 139.9/89.5 "})
+    void shouldReadABloodPressure_withDecimalsOrBlanks(String reading) {
+        assertThat(MeasurementGuideline.isBloodPressureMet(reading, "140/90", "<")).isTrue();
+        assertThat(MeasurementGuideline.isBloodPressureMet(reading, "140/90", ">")).isFalse();
+    }
+
     @Test
     @DisplayName("should keep the yes/no matching for legacy Yes/No readings")
     void shouldMatchYesNoReadings_forYesNoGuideline() {

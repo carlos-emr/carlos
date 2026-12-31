@@ -54,26 +54,38 @@ public final class MeasurementGuideline {
     }
 
     /**
-     * Whether both numbers of a blood pressure are above or below those of the guideline, or equal to them.
+     * Whether both numbers of a blood pressure are above or below those of the guideline, or equal to them. A text
+     * that does not hold two numbers meets nothing: imported readings are any text.
      *
      * @param reading    such as {@code 120/80}
      * @param comparator {@code >} or {@code <}
      */
     static boolean isBloodPressureMet(String reading, String guideline, String comparator) {
-        int slash = guideline.indexOf('/');
-        int slashInReading = reading.indexOf('/');
-        if (slash < 0 || slashInReading < 0) {
+        BloodPressure measured = BloodPressure.of(reading);
+        BloodPressure asked = BloodPressure.of(guideline);
+        if (measured == null || asked == null) {
             return false;
         }
-        int systolic = Integer.compare(Integer.parseInt(reading.substring(0, slashInReading)),
-                Integer.parseInt(guideline.substring(0, slash)));
-        int diastolic = Integer.compare(Integer.parseInt(reading.substring(slashInReading + 1)),
-                Integer.parseInt(guideline.substring(slash + 1)));
+        int systolic = measured.systolic().compareTo(asked.systolic());
+        int diastolic = measured.diastolic().compareTo(asked.diastolic());
         return switch (comparator) {
             case CdmReportRow.Guideline.BELOW -> systolic <= 0 && diastolic <= 0;
             case CdmReportRow.Guideline.ABOVE -> systolic >= 0 && diastolic >= 0;
             default -> false;
         };
+    }
+
+    private record BloodPressure(BigDecimal systolic, BigDecimal diastolic) {
+
+        private static BloodPressure of(String text) {
+            int slash = text == null ? -1 : text.indexOf('/');
+            if (slash < 0) {
+                return null;
+            }
+            BigDecimal systolic = number(text.substring(0, slash));
+            BigDecimal diastolic = number(text.substring(slash + 1));
+            return systolic == null || diastolic == null ? null : new BloodPressure(systolic, diastolic);
+        }
     }
 
     /**

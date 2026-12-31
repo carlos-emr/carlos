@@ -167,6 +167,17 @@ class CdmReportCalculatorUnitTest {
                 .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
     }
 
+    /** One patient with an unreadable text does not take the numbers of all others away. */
+    @Test
+    void shouldCountTheOthers_whenABloodPressureIsUnreadable() {
+        threePatients("BP", "150/95", "not taken");
+
+        assertThat(reports.metGuideline(row("BP", List.of(INSTRUCTION), new Guideline(">", "140/90"))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
+        assertThat(reports.inRange(row("BP", List.of(INSTRUCTION), new Range("140/90", "160/100"))))
+                .containsExactly(new CdmReportShare(INSTRUCTION, 1, 3, false), new CdmReportShare("", 1, 3, false));
+    }
+
     @Test
     void shouldCompareTheTestsOfEachPatient_whenTheFrequencyIsAsked() {
         when(measurements.findByCreateDate(any(Date.class), any(Date.class))).thenReturn(List.of(1, 2, 3, 4));
