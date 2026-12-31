@@ -73,8 +73,9 @@ public record MailboxPage(ResourceFilterForm filter, List<MailboxFile> files, Bi
         try {
             EDTDelegate service = DelegateFactory.getEDTDelegateInstance(filter.serviceId());
             Detail list = service.list(filter.resourceType(), filter.status(), BigInteger.valueOf(filter.pageNo()));
+            // The filter offers the types beside an empty list as well.
+            TypeListResult types = getTypeList(request, service, messages);
             if (list != null && list.getResultSize() != null) {
-                TypeListResult types = getTypeList(request, service, messages);
                 return new MailboxPage(filter, list.getData().stream()
                         .map(file -> MailboxFile.of(file, types, filter.serviceId())).toList(), list.getResultSize());
             }

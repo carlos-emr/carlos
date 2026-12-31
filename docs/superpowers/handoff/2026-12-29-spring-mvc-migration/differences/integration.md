@@ -2,6 +2,9 @@
 
 Form of `differences.md`. "Before" is the Struts version unless something else is said.
 
+The number tells when an entry was written, not where it stands. The entries of MCEDT (1 to 7, 9 to 11, 15, 47 to 49) describe code that is here. Those of the hospital reports, SMART, ONE ID, eReferral, DHDR, OLIS and the sign-in
+(14, 16 to 46) stand here from the merge of their code on; 8, 12 and 13 describe the hospital reports as well and were written before it.
+
 ## MCEDT mailbox (Administration > Billing > MCEDT Mailbox)
 
 - integration-1 Which list the Sent and Download tabs work on (`/mcedt/sentList`, `/mcedt/sentDelete`, `/mcedt/reSubmit`, `/mcedt/downloadList`).
@@ -14,6 +17,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
     outbox. Names and types of unequal number were answered with nothing.
   - What is right now: a message for each file that was sent, then the reason for the end. ONEDT_SENT is checked before anything is sent. A file that was sent but cannot be moved is named with "Do not send it again", and the run ends.
     Unequal names and types: nothing is sent, "Every file needs a type".
+  - Also different: each file is read when its turn comes (before: all of them first). A file that has gone from the outbox by then ends the run, and those before it are sent and named.
   - Tests: `UploadControllerUnitTest`.
 - integration-3 Delete Selected (`/mcedt/uploadDelete`; findings 218 and 219, #4579, #4580).
   - What was wrong: a file that could not be deleted was answered as if it were gone. Every message stood in the page three times, because the page drew all three tabs.
@@ -31,7 +35,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - Tests: `AutomaticDownloadControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-6 Password for MCEDT (`/mcedt/kaichpass`, `/mcedt/kaichpassChangePassword`; findings 220 and 221, #4581, #4582).
   - What was wrong: the server stored a blank password and one whose confirmation differed. The page showed the user name "null" without a configured one. Enter in the form pressed "Cancel".
-  - What is right now: the server refuses both with the texts of the login record pages and keeps the old password. Enter changes the password.
+  - What is right now: the server refuses both and keeps the old password. A missing password has the text of the login record pages, one that is not confirmed the text of the page where a user changes a password. The check in the
+    browser shows the same two texts. Enter changes the password.
   - Tests: `PasswordControllerUnitTest`, `MailboxPagesIntegrationTest`.
 - integration-7 Upload form of the older interface (`/mcedt/uploads?method=addNew`, `/mcedt/addUpload`).
   - What was wrong: the older interface had a form of its own for the same work. It asked for a type and a description that nothing used, because the file goes to the outbox of the mailbox.
@@ -57,7 +62,8 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 ## Older MCEDT interface
 
 - integration-9 List after a failure (`/mcedt/mcedtSubmit`, `/mcedt/mcedtDownload`). Before: a submission or a download that failed showed an empty list, and a file without content broke the archive. Now: the list with the reason; the archive is
-  complete before the first byte goes out. Tests: `ResourceControllerUnitTest`.
+  complete before the first byte goes out. When the connection to the Ministry cannot be made, the page says so (before: the page for unexpected errors). The first list asks for page 1 (before: for no page, which the page showed as 1).
+  Tests: `ResourceControllerUnitTest`.
 - integration-10 Files of an update (`/mcedt/update`). Before: the page showed the files of the last visit, whatever files were chosen, and refused numbers larger than an int. Now: other numbers are loaded anew, and every whole number is taken.
   Tests: `UpdateControllerUnitTest`.
 - integration-11 "Remove selected" with nothing ticked (`/mcedt/uploadsRemoveSelected`). Before: 500. Now: the page. Tests: `UploadControllerUnitTest`.
@@ -66,6 +72,9 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 
 - integration-15 Text of a failure on the MCEDT pages. Before: the text of any exception stood on the page, also the names of hosts and the texts of a broken connection. Now: an answer of the Ministry and the texts of CARLOS stand
   there as before. For everything else the page says "An unexpected error occurred" with a reference number, and the log has the failure under the same number, without its text. Tests: `McedtMessageCreatorUnitTest`, `DelegateFactoryUnitTest`.
+- integration-49 Other texts of the mailbox. A download that failed says "Unable to download selected resources" (before: "Unable to load resource list"). A file that the Ministry refuses when it is submitted again on the Sent tab is
+  shown with its number and name and the code of the answer (before: the text of the answer alone). A file type that the Ministry's list does not have is shown by its code (before: an empty cell). A name that "Add" refuses stands
+  after "Unable to add selected resources to outbox:" (before: the reason alone). Tests: `DownloadControllerUnitTest`, `SentFilesControllerUnitTest`, `UploadControllerUnitTest`.
 
 ## HRM administration (written, no test has run yet)
 

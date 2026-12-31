@@ -56,13 +56,16 @@ class PasswordControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({", FAKE-secret", "'', ''", "'  ', '  '", "FAKE-secret,", "FAKE-secret, FAKE-Secret"})
-    void shouldKeepTheOldPassword_whenTheNewOneIsMissingOrNotConfirmed(String password, String confirmation)
-            throws Exception {
+    @CsvSource({", FAKE-secret, Password is required.", "'', '', Password is required.",
+            "'  ', '  ', Password is required.",
+            "FAKE-secret, , Your new password does not match the confirmed password. Please try again.",
+            "FAKE-secret, FAKE-Secret, Your new password does not match the confirmed password. Please try again."})
+    void shouldKeepTheOldPassword_whenTheNewOneIsMissingOrNotConfirmed(String password, String confirmation,
+            String reason) throws Exception {
         change(password, confirmation);
 
         verifyNoInteractions(properties);
-        assertThat(messages.errors()).hasSize(1);
+        assertThat(messages.errors()).containsExactly(reason);
         assertThat(model).doesNotContainKey("passwordChanged");
     }
 

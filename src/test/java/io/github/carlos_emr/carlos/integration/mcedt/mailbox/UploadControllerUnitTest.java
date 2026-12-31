@@ -16,6 +16,7 @@ import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.integration.mcedt.DelegateFactory;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -273,6 +274,15 @@ class UploadControllerUnitTest extends CarlosUnitTestBase {
             assertThat(refused.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/error/securityError.jsp");
         }
         assertThat(outbox.resolve(name)).doesNotExist();
+    }
+
+    @Test
+    void shouldGiveTheReasonOnTheAddPage_whenNoFileIsSent() {
+        assertThat(controller.add(null, new ExtendedModelMap(), messages)).isEqualTo("mcedt/mailbox/addUpload");
+
+        assertThat(messages.errors()).containsExactly(PathValidationUtils.INVALID_FILENAME_MESSAGE);
+        assertThat(messages.notes()).isEmpty();
+        assertThat(outbox).isEmptyDirectory();
     }
 
     @Test
