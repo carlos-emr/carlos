@@ -53,6 +53,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.SexValidator;
 import io.github.carlos_emr.carlos.billings.ca.bc.Teleplan.WCBCodes;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingFormData;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 import io.github.carlos_emr.carlos.billings.ca.bc.service.ServiceCodeAssociationService;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.demographic.data.DemographicData;
@@ -105,10 +106,6 @@ public class BillingCreateBillingController extends PageSupport {
 
         bmanager.setBillTtype(form.getXml_billtype());
 
-        /**
-         * This service list is not necessary
-         */
-        String[] service = new String[0]; //this.getService();
         String other_service1 = StringUtils.trimToEmpty(form.getXml_other1());
         String other_service2 = StringUtils.trimToEmpty(form.getXml_other2());
         String other_service3 = StringUtils.trimToEmpty(form.getXml_other3());
@@ -130,7 +127,7 @@ public class BillingCreateBillingController extends PageSupport {
         ArrayList<BillingItem> billItem;
         String codeWithoutPrice = null;
         try {
-            billItem = bmanager.getDups2(service, other_service1,
+            billItem = bmanager.getDups2(BcFeeResolver.dayOf(form.getXml_appointment_date()), other_service1,
                     other_service2, other_service3,
                     other_service1_unit,
                     other_service2_unit,

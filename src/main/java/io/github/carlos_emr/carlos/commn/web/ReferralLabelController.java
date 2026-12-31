@@ -34,10 +34,12 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.commn.service.ReferralLabelPdfService;
@@ -66,6 +68,9 @@ public class ReferralLabelController {
     @GetMapping(value = "/printReferralLabelAction", params = "useCheckList!=true")
     public void print(@RequestParam("billingreferralNo") int doctor, HttpServletResponse response)
             throws IOException, JRException, SQLException {
+        if (doctor <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
         send(pdfs.labels(List.of(doctor)), response);
     }
 

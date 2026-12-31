@@ -71,7 +71,7 @@ class UpdateFlowsheetJspIntegrationTest {
     private static final String EDIT = "/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp";
     private static final Path SHIPPED_FLOWSHEETS = Path.of("src/main/resources/oscar/encounter/oscarMeasurements/flowsheets");
     private static final String CHANGE = "/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomUpdateMeasurement";
-    private static final String STORED = "/carlos/encounter/oscarMeasurements/adminFlowsheet/ViewEditFlowsheet";
+    private static final String STORED = "/carlos/encounter/oscarMeasurements/adminFlowsheet/FlowSheetCustomEditor";
     private static final String REFUSED = EDIT;
     private static final String PROVIDER = "999998";
     private static final String CUSTOM_ITEM = """
@@ -207,6 +207,21 @@ class UpdateFlowsheetJspIntegrationTest {
         MeasurementFlowSheet updated = updated(flowsheet);
         assertThat(updated.getFlowSheetItem(item).getDisplayName()).isEqualTo("FAKE label");
         assertThat(mark(updated, item, high)).as("the marks of the sheet's rules file").isEqualTo("HIGH 1");
+    }
+
+    /** Three colours overlap on purpose: a value gets the last one whose limit it has passed. */
+    @Test
+    void shouldKeepEveryMark_whenNothingIsChanged() throws Exception {
+        use(shipped("painAssistant.xml"));
+        MeasurementFlowSheet before = MeasurementTemplateFlowSheetConfig.getInstance().getFlowSheet("pain");
+        assertThat(List.of(mark(before, "ORSK", "2"), mark(before, "ORSK", "5"), mark(before, "ORSK", "8")))
+                .containsExactly("LOW", "HIGH", "HIGH 1");
+
+        assertThat(update("pain", "ORSK")).isEqualTo(STORED);
+
+        MeasurementFlowSheet after = updated("pain");
+        assertThat(List.of(mark(after, "ORSK", "2"), mark(after, "ORSK", "5"), mark(after, "ORSK", "8")))
+                .containsExactly("LOW", "HIGH", "HIGH 1");
     }
 
     @Test

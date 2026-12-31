@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import javax.sql.DataSource;
 
+import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -118,6 +120,19 @@ class ClinicInformationServiceIntegrationTest {
         assertThatThrownBy(() -> rename(null, SETTINGS)).isInstanceOf(OptimisticLockingFailureException.class);
 
         assertClinic("FAKE Clinic", "Faketown");
+    }
+
+    /** Very old installations have a clinic with such a number. It is shown, but it cannot be changed here. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, -1})
+    void shouldStoreNothing_whenTheClinicHasNoOrdinaryNumber(int number) {
+        jdbc.update("UPDATE clinic SET clinic_no = ?", number);
+
+        assertThatThrownBy(() -> rename(number, SETTINGS)).isInstanceOf(OptimisticLockingFailureException.class);
+        assertThatThrownBy(() -> rename(null, SETTINGS)).isInstanceOf(OptimisticLockingFailureException.class);
+
+        assertClinic("FAKE Clinic", "Faketown");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM SystemPreferences", Integer.class)).isZero();
     }
 
     @Test

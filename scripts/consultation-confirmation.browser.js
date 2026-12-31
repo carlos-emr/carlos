@@ -12,11 +12,12 @@ const jsp = fs.readFileSync(path.join(__dirname,
   '../src/main/webapp/WEB-INF/jsp/encounter/oscarConsultationRequest/ConfirmConsultationRequest.jsp'), 'utf8');
 const base = 'https://consult.example.test/clinic';
 const list = base + '/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests';
+const listOfAllPatients = base + '/encounter/ViewConsultation';
 const script = jsp.match(/<script>([\s\S]*?function closeOrReturn[\s\S]*?)<\/script>/)[1];
 // ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest checks the real JSP's
 // parameter validation. These two fixed server responses exercise navigation only.
 function render(url) {
-  const target = url.searchParams.has('warning') ? list : list + '?de=123';
+  const target = url.searchParams.has('warning') ? listOfAllPatients : list + '?de=123';
   const js = script.replace(/<carlos:encode value='<%= fallbackUrl %>' context="javaScriptBlock"\/>/, target)
     .replace(/<carlos:encode [^\n]+?\/>/g, 'null');
   const warning = url.searchParams.has('warning') ? '<div id="consultAttachmentsNotIncluded"></div>' : '';
@@ -82,11 +83,11 @@ for (const mode of ['button', 'countdown']) {
   });
 }
 
-test('an attachment warning prevents automatic close and Close uses the unfiltered list', async t => {
+test('an attachment warning prevents automatic close and Close opens the consultations of all patients', async t => {
   const page = await fixture(t);
   await page.goto(base + '/confirm?warning=1');
   await page.clock.runFor(6000);
   assert.equal(await page.locator('#consultAttachmentsNotIncluded').count(), 1);
   await page.click('#closeButton');
-  await page.waitForURL(list);
+  await page.waitForURL(listOfAllPatients);
 });

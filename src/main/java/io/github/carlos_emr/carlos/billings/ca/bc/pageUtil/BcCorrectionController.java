@@ -112,6 +112,7 @@ public class BcCorrectionController {
         }
         requireAccess(user, corrections.invoicePatient(invoice));
         model.addAttribute(BcCorrectionStaging.ROW_STATE_ATTRIBUTE, rowState);
+        model.addAttribute("privateBill", corrections.isPrivateBill(invoice));
         return "billing/CA/BC/billingCorrectionValid";
     }
 

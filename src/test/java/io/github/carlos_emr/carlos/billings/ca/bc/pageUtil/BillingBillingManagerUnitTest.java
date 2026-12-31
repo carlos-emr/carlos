@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -65,7 +66,7 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
         BillingBillingManager manager = new BillingBillingManager();
         BillingBillingManager.BillingItem item = manager.new BillingItem("00100", "1");
 
-        assertThatThrownBy(() -> item.fill("msp"))
+        assertThatThrownBy(() -> item.fill("msp", LocalDate.of(2026, 12, 1)))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("invalid percentage")
                 .hasMessageContaining("00100")
@@ -81,11 +82,11 @@ class BillingBillingManagerUnitTest extends CarlosUnitTestBase {
         registerMock(BillingServiceDao.class, feeList);
         registerMock(GstSettingsService.class, mock(GstSettingsService.class));
         BillingService mistyped = service("AFAKE1", "FAKE private service", price);
-        when(feeList.findByServiceCodes(List.of("FAKE1", "AFAKE1"))).thenReturn(List.of(mistyped));
+        when(feeList.findByServiceCode("AFAKE1")).thenReturn(List.of(mistyped));
         BillingBillingManager manager = new BillingBillingManager();
         manager.setBillTtype("Pri");
 
-        assertThatThrownBy(() -> manager.getDups2(new String[0], "FAKE1", "", "", "1", "", ""))
+        assertThatThrownBy(() -> manager.getDups2(LocalDate.of(2026, 12, 1), "FAKE1", "", "", "1", "", ""))
                 .isInstanceOf(BillingBillingManager.UnreadablePriceException.class)
                 .extracting("serviceCode").isEqualTo("AFAKE1");
     }

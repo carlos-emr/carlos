@@ -31,11 +31,13 @@
 package io.github.carlos_emr.carlos.billings.ca.bc.service;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
@@ -91,8 +93,11 @@ public class BcFeeScheduleService {
     /** @return the fees that exactly this code had, has and will have, by their first day */
     @Transactional(readOnly = true)
     public List<BillingService> feesOf(String code) {
-        return fees.findByServiceCode(code).stream().filter(fee -> BillingServiceDao.BC.equals(fee.getRegion())).toList()
-                .reversed();
+        return fees.findByServiceCode(code).stream().filter(BcFeeScheduleService::isOfThisProvince).toList().reversed();
+    }
+
+    private static boolean isOfThisProvince(BillingService fee) {
+        return BillingServiceDao.BC.equals(fee.getRegion());
     }
 
     /**
@@ -100,8 +105,10 @@ public class BcFeeScheduleService {
      *
      * @return {@code false} if the code is in use; nothing is stored then
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean add(String code, String description, String price) {
-        if (!feesOf(code).isEmpty()) {
+        fees.lockForDatedFeeWrite();
+        if (!feesOf(code).isEmpty() || beginningOn(Date.from(Instant.now()), code).isPresent()) {
             return false;
         }
         store(code, description, price);
@@ -110,24 +117,37 @@ public class BcFeeScheduleService {
 
     /**
      * Takes over fees that MSP has published, all of them or none. A code that the clinic does not have is added, and any
-     * other code gets one more fee, which counts from today on. Its text stays as the clinic has it.
+     * other code gets one more fee, which counts from today on. Its text stays as the clinic has it. A fee that begins
+     * today already is changed, so that a list which is taken over twice leaves one fee for each code and day.
      *
      * @return how many of the codes are new
      */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public int takeOver(List<PublishedFee> published) {
-        Date today = Date.from(Instant.now());
+        // Whoever takes over a list at the same time waits here and then finds the fees of the first one.
+        fees.lockForDatedFeeWrite();
+        Date now = Date.from(Instant.now());
+        LocalDate today = BcFeeResolver.dayOf(now);
         int added = 0;
         for (PublishedFee fee : published) {
-            List<BillingService> known = feesOf(fee.code());
-            if (known.isEmpty()) {
+            Optional<BillingService> beginsToday = beginningOn(now, fee.code());
+            Optional<BillingService> current = beginsToday.or(() -> BcFeeResolver.onDay(feesOf(fee.code()), today));
+            if (beginsToday.isPresent()) {
+                beginsToday.get().setValue(fee.price());
+                fees.merge(beginsToday.get());
+            } else if (current.isPresent()) {
+                fees.persist(current.get().nextFee(fee.price(), now));
+            } else {
                 store(fee.code(), fee.description(), fee.price());
                 added++;
-            } else {
-                BillingService current = fees.findLatestFee(fee.code(), BillingServiceDao.BC, today);
-                fees.persist((current == null ? known.getFirst() : current).nextFee(fee.price(), today));
             }
         }
         return added;
+    }
+
+    /** Reads the table itself: a fee that somebody else has just stored may not be in the lists that are kept yet. */
+    private Optional<BillingService> beginningOn(Date day, String code) {
+        return fees.findByServiceCodeAndDate(code, day).stream().filter(BcFeeScheduleService::isOfThisProvince).findFirst();
     }
 
     private void store(String code, String description, String price) {

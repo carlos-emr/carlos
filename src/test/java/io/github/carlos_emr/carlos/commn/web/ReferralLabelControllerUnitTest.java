@@ -117,7 +117,7 @@ class ReferralLabelControllerUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"12345678901", "invalid", ""})
+    @ValueSource(strings = {"12345678901", "invalid", "", "0", "-1"})
     void shouldPrintNothing_whenTheNumberCannotBeRead(String number) throws Exception {
         assertThat(send("billingreferralNo", number).getStatus()).isEqualTo(400);
 

@@ -66,9 +66,10 @@
     } else {
         fallbackDemographicNo = "";
     }
-    String fallbackUrl = request.getContextPath() + "/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests";
+    // Without a patient the way back leads to the consultations of the clinic.
+    String fallbackUrl = request.getContextPath() + "/encounter/ViewConsultation";
     if (!fallbackDemographicNo.isEmpty()) {
-        fallbackUrl += "?de=" + java.net.URLEncoder.encode(fallbackDemographicNo, java.nio.charset.StandardCharsets.UTF_8);
+        fallbackUrl = request.getContextPath() + "/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=" + java.net.URLEncoder.encode(fallbackDemographicNo, java.nio.charset.StandardCharsets.UTF_8);
     }
 %>
 <!DOCTYPE html>

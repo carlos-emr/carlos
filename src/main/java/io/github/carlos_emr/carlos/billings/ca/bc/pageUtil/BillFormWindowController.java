@@ -27,7 +27,7 @@ import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 
 /**
- * The windows in which a bill form of British Columbia looks something up: days, codes, prices and the reports for
+ * The windows in which a bill form of British Columbia looks something up: days, codes and the reports for
  * WorkSafeBC of a patient. A choice goes into the form that opened the window.
  *
  * @since 2026-12-31
@@ -55,12 +55,6 @@ public class BillFormWindowController {
         model.addAttribute("month", month);
         model.addAttribute("delta", delta);
         return "billing/CA/BC/billingCalendarPopup";
-    }
-
-    /** The price of a service code, for the form of an adjustment. */
-    @GetMapping("/billing/CA/BC/ViewBillingGetPriceCode")
-    public String price() {
-        return "billing/CA/BC/billingGetPriceCode";
     }
 
     /** The diagnoses that the patient has in the chart and had on earlier bills. */

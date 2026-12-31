@@ -111,6 +111,7 @@ public class PatientContactsController {
 
     private static PatientContactService.Entry row(HttpServletRequest request, String row) {
         int id = Integer.parseInt(request.getParameter(row + "id"));
+        if (id < 0) throw new IllegalArgumentException("Invalid number of a stored contact");
         return new PatientContactService.Entry(id, id == 0 ? Integer.valueOf(request.getParameter(row + "type")) : null,
                 request.getParameter(row + "contactId"), request.getParameter(row + "role"),
                 request.getParameter(row + "note"), request.getParameter(row + "sdm") != null,

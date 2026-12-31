@@ -174,6 +174,17 @@ class ServiceCodeAssociationControllerUnitTest {
         assertEditor("", new ServiceCodeAssociation("", List.of()));
     }
 
+    /** Old versions of CARLOS could store diagnoses without a service code; "Create New Association" must not open them. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  "})
+    void shouldNotOpenDiagnosesWithoutACode_whenANewAssociationIsMade(String svcCode) throws Exception {
+        when(associations.find("")).thenReturn(Optional.of(new ServiceCodeAssociation("", List.of("780"))));
+
+        send("GET", "editServiceCodeAssocAction", "svcCode", svcCode);
+
+        assertEditor("", new ServiceCodeAssociation("", List.of()));
+    }
+
     @Test
     void shouldReplaceTheDiagnoses_whenAnAssociationWasEdited() throws Exception {
         send("POST", "associateCodesAction", "mode", "edit", "xml_other1", " 00100 ", "xml_diagnostic_detail1", " 401 ",
@@ -203,6 +214,17 @@ class ServiceCodeAssociationControllerUnitTest {
 
         send("POST", "associateCodesAction", "mode", "edit", "svcAssoc.serviceCode", CODE, "svcAssoc.dxCodes", "401");
         verify(associations).replace(new ServiceCodeAssociation(CODE, List.of("401")));
+    }
+
+    /** One value is one diagnosis: a comma does not divide it, and an empty one is no diagnosis. */
+    @ParameterizedTest
+    @ValueSource(strings = {"250,401", ""})
+    void shouldRefuseTheAssociation_whenAProgramNamesADiagnosisThatDoesNotExist(String dxCode) throws Exception {
+        send("POST", "associateCodesAction", "mode", "edit", "svcAssoc.serviceCode", CODE, "svcAssoc.dxCodes", dxCode);
+
+        assertEditor("edit", new ServiceCodeAssociation(CODE, List.of(dxCode)),
+                "Diagnostic code: " + dxCode + " doesn't exist in database");
+        assertNothingSaved();
     }
 
     @Test

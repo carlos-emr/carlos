@@ -442,7 +442,7 @@ CREDENTIAL_PASSWORDS = (
 )
 
 PASSWORD_FORMS = (
-    # name, route, the exempt fields of rules 1322 to 1338, a field of the same request that stays inspected
+    # name, route, the exempt fields of rules 1322 to 1339 and 1344, a field of the same request that stays inspected
     ("oneid", "/carlos/admin/oneId/settings", ("signingKeystorePassword", "decryptionKeystorePassword", "gatewayClientSecret", "gatewayMtlsKeystorePassword"), "issuer"),
     ("ereferral", "/carlos/admin/ereferral/saveSettings", ("partnerCredential",), "otnhubLaunchUrl"),
     ("smart", "/carlos/admin/smart/saveClient", ("clientSecret",), "displayName"),
@@ -459,8 +459,8 @@ PASSWORD_FORMS = (
     ("app-sign-in", "/carlos/ws/oauth/authorize", ("localPassword",), "comment"),
     ("mcedt", "/carlos/mcedt/kaichpass", ("password", "conPassword"), "comment"),
     ("teleplan-account", "/carlos/billing/CA/BC/ManageTeleplanSetUserNameAndPassword", ("pass",), "user"),
-    ("teleplan-password", "/carlos/billing/CA/BC/ManageTeleplanSetPassword", ("newpass",), "comment"),
-    ("teleplan-change-password", "/carlos/billing/CA/BC/ManageTeleplanChangePassword", ("newpass", "confpass"), "comment"),
+    ("teleplan-password", "/carlos/billing/CA/BC/ManageTeleplanSetPassword", ("newpass",), "pass"),
+    ("teleplan-change-password", "/carlos/billing/CA/BC/ManageTeleplanChangePassword", ("newpass", "confpass"), "pass"),
     ("ontariomd", "/carlos/setProviderStaleDate", ("dateProperty2.value",), "dateProperty.value"),
     ("email", "/carlos/email/emailSendAction", ("emailPDFPassword",), "senderAccountId"),
 )
@@ -511,7 +511,7 @@ def credential_cases():
 
 
 def password_cases():
-    """Passwords of the sign-in, account and settings pages (1322 to 1338, and the PDF password of 1124).
+    """Passwords of the sign-in, account and settings pages (1322 to 1339, 1344, and the PDF password of 1124).
 
     One random password in a hundred looks like an attack to the CRS. Its owner could neither set it nor
     sign in with it, and the audit log kept it.

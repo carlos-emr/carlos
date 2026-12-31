@@ -34,6 +34,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.FlowSheetItem;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -90,7 +92,7 @@ public class FlowSheetCustomizationPersister {
      */
     @Transactional
     public CascadeCheckResult add(Target target, String measurement, String item, String after) {
-        CascadeCheckResult check = checkHigherLevels(target, measurement, FlowSheetCustomization.ADD);
+        CascadeCheckResult check = checkAddedAbove(target, measurement);
         if (!check.isBlocked()) {
             FlowSheetCustomization added = change(target, FlowSheetCustomization.ADD, after, item);
             added.setCreateDate(Date.from(Instant.now()));
@@ -159,6 +161,22 @@ public class FlowSheetCustomizationPersister {
             archive(stored);
         }
         return refusal;
+    }
+
+    /** The row of an added measurement names the one that it follows. The added one stands in its XML. */
+    private CascadeCheckResult checkAddedAbove(Target target, String measurement) {
+        List<FlowSheetCustomization> above = switch (target.level()) {
+            case CLINIC -> List.of();
+            case PROVIDER -> customizations.getFlowSheetCustomizations(target.flowsheet());
+            case PATIENT -> customizations.getFlowSheetCustomizations(target.flowsheet(), target.providerNo());
+        };
+        return above.stream().filter(row -> FlowSheetCustomization.ADD.equals(row.getAction()) && adds(row, measurement)).findFirst()
+                .map(row -> CascadeCheckResult.blocked(rules.getScopeLevel(row), row)).orElseGet(CascadeCheckResult::allowed);
+    }
+
+    private static boolean adds(FlowSheetCustomization row, String measurement) {
+        FlowSheetItem added = MeasurementTemplateFlowSheetConfig.getInstance().getItemFromString(row.getPayload());
+        return added != null && measurement.equals(added.getItemName());
     }
 
     private CascadeCheckResult checkHigherLevels(Target target, String measurement, String action) {

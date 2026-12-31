@@ -119,13 +119,14 @@ class ConsultationAttachmentsNotIncludedNoticeJspIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"demographicNo,123,?de=123", "de,456,?de=456", "demographicNo,0,''", "de,12x,''"})
-    void shouldIncludeOnlyValidPatientNumbers_inRenderedFallback(String parameter, String value, String query) throws Exception {
+    @CsvSource({"demographicNo,123,oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=123",
+            "de,456,oscarConsultationRequest/ViewDisplayDemographicConsultationRequests?de=456",
+            "demographicNo,0,ViewConsultation", "de,12x,ViewConsultation", "other,1,ViewConsultation"})
+    void shouldIncludeOnlyValidPatientNumbers_inRenderedFallback(String parameter, String value, String list) throws Exception {
         Document html = server.request(PAGE).parameter(parameter, value)
                 .render(request -> confirmWithOmissions(request, false, false))
                 .assertOk().document();
-        String target = JspRenderServer.CONTEXT_PATH
-                + "/encounter/oscarConsultationRequest/ViewDisplayDemographicConsultationRequests" + query;
+        String target = JspRenderServer.CONTEXT_PATH + "/encounter/" + list;
         assertThat(html.data())
                 .contains("window.location.href = '" + SafeEncode.forJavaScriptBlock(target) + "';");
     }

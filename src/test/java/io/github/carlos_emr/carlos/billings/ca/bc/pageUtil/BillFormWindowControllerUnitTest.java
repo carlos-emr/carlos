@@ -79,7 +79,6 @@ class BillFormWindowControllerUnitTest {
     @ParameterizedTest
     @CsvSource({
         "_billing, ViewBillingCalendarPopup?year=2026&month=12&type=service, billingCalendarPopup",
-        "_billing, ViewBillingGetPriceCode, billingGetPriceCode",
         "_billing, ViewDxReference?demographicNo=9, DxReference",
         "_billing, ViewWcbForms?demographicNo=9&wcbid=7, wcbForms",
         "_billing, support/BillingCodes?form=bcCodeAssociationForm&field=xml_other1, support/billingcodes",

@@ -145,12 +145,6 @@ public class BillingServiceDaoImpl extends AbstractDaoImpl<BillingService> imple
         return rows.stream().map(row -> new CodeDescription(legacyText(row[0]), legacyText(row[1]))).toList();
     }
 
-    @Override
-    public String findFirstPrice(String serviceCode) {
-        List<?> rows = entityManager.createNativeQuery("SELECT value FROM billingservice WHERE service_code=?1")
-                .setParameter(1, serviceCode).setMaxResults(1).getResultList();
-        return rows.isEmpty() ? null : legacyText(rows.get(0));
-    }
     static public final String BC = "BC";
 
     public BillingServiceDaoImpl() {

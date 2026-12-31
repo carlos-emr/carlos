@@ -66,11 +66,11 @@ public class ClinicManageController {
     /** @param expectedClinicId the clinic that a link means; the page only ever shows the one that is in use */
     @GetMapping(value = "/admin/ManageClinic", params = "!method")
     @RequiresPrivilege("_admin")
-    public String show(@RequestParam(required = false) Integer expectedClinicId,
+    public String show(@RequestParam(required = false) String expectedClinicId,
                        @RequestParam(defaultValue = "false") boolean saved, Model model) {
         Clinic clinic = clinicDao.getClinic();
         if (expectedClinicId != null
-                && (expectedClinicId <= 0 || clinic == null || !expectedClinicId.equals(clinic.getId()))) {
+                && (clinic == null || clinic.getId() <= 0 || !expectedClinicId.equals(clinic.getId().toString()))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         model.addAttribute("clinic", clinic);

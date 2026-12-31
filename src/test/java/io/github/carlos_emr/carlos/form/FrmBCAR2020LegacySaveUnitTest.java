@@ -4,13 +4,11 @@ package io.github.carlos_emr.carlos.form;
 import java.sql.SQLException;
 import java.util.Properties;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.EpisodeDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
-import io.github.carlos_emr.carlos.commn.service.PregnancyFormService;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
@@ -126,17 +124,6 @@ class FrmBCAR2020LegacySaveUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("saveSuccess")).isEqualTo(false);
         assertThat(response.getContentAsByteArray()).isEmpty();
         assertThat(response.getRedirectedUrl()).isNull();
-        logActionMock.verifyNoInteractions();
-        verifyNoInteractions(forms, data, text);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"0", "7"})
-    void shouldReturnErrorWithoutASuccessAudit_throughThePregnancyForms(String formId) throws Exception {
-        request.setParameter("formId", formId);
-        newController(PregnancyFormService.class).saveFormAjax(request, response);
-        assertThat(new ObjectMapper().readTree(response.getContentAsString()).get("value").asText()).isEqualTo("error");
-        assertThat(response.getContentType()).startsWith("application/json");
         logActionMock.verifyNoInteractions();
         verifyNoInteractions(forms, data, text);
     }

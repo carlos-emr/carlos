@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import java.math.BigDecimal;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import org.jsoup.nodes.Document;
@@ -70,7 +71,6 @@ class BcPrivateBillGstNoteJspIntegrationTest {
         taxable.setValue("80.00");
         taxable.setGstFlag(true);
         BillingServiceDao services = mock(BillingServiceDao.class);
-        when(services.findByServiceCodes(any())).thenReturn(List.of(taxable));
         when(services.findByServiceCode("AFAKE1")).thenReturn(List.of(taxable));
         GstSettingsService gst = mock(GstSettingsService.class);
         when(gst.getCurrentPercent()).thenReturn(new BigDecimal("5"));
@@ -145,7 +145,7 @@ class BcPrivateBillGstNoteJspIntegrationTest {
         BillingBillingManager manager = new BillingBillingManager();
         manager.setBillTtype(billingType);
         ArrayList<BillingBillingManager.BillingItem> lines =
-                manager.getDups2(new String[0], "AFAKE1", "", "", "1", "", "");
+                manager.getDups2(LocalDate.of(2026, 12, 1), "AFAKE1", "", "", "1", "", "");
         manager.getGrandTotal(lines);
         return lines;
     }

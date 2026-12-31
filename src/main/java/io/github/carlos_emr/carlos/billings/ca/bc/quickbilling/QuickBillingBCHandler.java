@@ -68,6 +68,7 @@ import io.github.carlos_emr.carlos.billings.ca.bc.MSP.TeleplanClaimFields;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingBillingManager.BillingItem;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.BillingSessionBean;
+import io.github.carlos_emr.carlos.billings.ca.bc.service.BcFeeResolver;
 
 
 /**
@@ -266,10 +267,8 @@ public class QuickBillingBCHandler {
         }
 
         // first take care of the service codes.
-        String[] service = new String[0]; // not sure what this does, but pressed for time soooo...
-
         ArrayList<BillingItem> billItem = bmanager.getDups2(
-                service,
+                BcFeeResolver.dayOf(convertYYYYMMDD(quickBillingBCFormBean.getServiceDate())),
                 billingCode,
                 "",
                 "",
