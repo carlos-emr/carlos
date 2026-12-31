@@ -7,7 +7,7 @@
   "baselineSourceTree": "8cfc3b6f306501243e1cedf52e11afaa06fa2487",
   "baselineReportSha256": "e86b867583d748de9523cb64854f36617a29376dac3be296b48a1889641a68da",
   "baselineTestReportsSha256": "eb54adce8843da1ed6a795742813b8024405f01ffc37f8ba0b3e8c9a7dcb2411",
-  "baselineLane": "Focused access regressions on release/2026.08 at ceff3c1a901, 193 test classes, 4204 tests, 4198 passed, 6 skipped, 0 failed, JDK 25, JaCoCo 0.8.16. Changed lines against currentMain. Higher prior floors retained. This run covers source freshness only.",
+  "baselineLane": "Focused access regressions on release/2026.08 at ceff3c1a901, 193 test classes, 4209 tests, 4203 passed, 6 skipped, 0 failed, JDK 25, JaCoCo 0.8.16. Changed lines against currentMain. Higher prior floors retained. This run covers source freshness only.",
   "files": {
     "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/ViewBillingCorrection2Action.java": {
       "executableLines": 11,
