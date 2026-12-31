@@ -108,7 +108,7 @@
                     <div class="row mb-3">
                         <div class="col-md-5">
                             <label for="name" class="form-label">Name</label>
-                            <input type="text" name="name" id="name" class="form-control" value="<carlos:encode value='${name}' context="htmlAttribute"/>"/>
+                            <input type="text" name="name" id="name" maxlength="255" class="form-control" value="<carlos:encode value='${name}' context="htmlAttribute"/>"/>
                         </div>
                     </div>
                     <div class="row mb-3">

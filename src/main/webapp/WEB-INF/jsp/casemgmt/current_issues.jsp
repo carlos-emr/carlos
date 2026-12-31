@@ -32,8 +32,8 @@
     Purpose: Renders the patient chart's issue filter and diagnosis handoff.
     Features: Selects issue filters, shows resolved issues on request, and offers
     diagnosis actions using the owning case-management form.
-    Parameters: check_issue contains selected code-type/code pairs. The owner
-    supplies Issues, dxMap and caseManagementViewForm in the request.
+    Parameters: check_issue contains selected code-type/code pairs. The controller
+    of the chart supplies Issues, dxMap and resolvedIssuesHidden.
     @since 2026-10-24 (restored chart fragment)
 --%>
 
@@ -144,15 +144,13 @@
         </tr>
     </c:forEach>
 </table>
-<c:if test="${caseManagementViewForm.hideActiveIssue eq 'true'}">
+<c:if test="${resolvedIssuesHidden}">
 	<button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
           onclick="document.caseManagementViewForm.hideActiveIssue.value='false';document.caseManagementViewForm.submit(); return false;">show
 	resolved issues</button>
 </c:if>
-<c:choose>
-    <c:when test="${caseManagementViewForm.hideActiveIssue ne 'true'}">
+<c:if test="${not resolvedIssuesHidden}">
 	<button type="button" style="border: 0; padding: 0; background: transparent; font: inherit; text-decoration: underline; cursor: pointer; color: blue"
           onclick="document.caseManagementViewForm.hideActiveIssue.value='true';document.caseManagementViewForm.submit(); return false;">hide
 	resolved issues</button>
-    </c:when>
-</c:choose>
+</c:if>

@@ -122,17 +122,25 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldLeaveNoSpecialist_whenNoneIsTicked() throws Exception {
-        pages.send(post("/encounter/UpdateServiceSpecialists", "serviceId", "53"));
+        pages.send(post("/encounter/UpdateServiceSpecialists", "serviceId", "53", "specialists", ""));
 
         verify(assignments).remove(new ServiceSpecialistsPK(53, 9000));
         verify(assignments, never()).persist(any());
+    }
+
+    /** The page always sends the field: without it the form came incomplete, and nobody asked to remove everybody. */
+    @Test
+    void shouldKeepTheAssignments_whenTheListIsMissing() throws Exception {
+        assertThat(pages.send(post("/encounter/UpdateServiceSpecialists", "serviceId", "53")).getStatus()).isEqualTo(400);
+
+        verifyNoInteractions(assignments);
     }
 
     @ParameterizedTest
     @CsvSource({"53,FAKE,400", "FAKE,9001,400", "'',9001,400", "54,9001,404"})
     void shouldKeepTheAssignments_whenTheFormCannotBeRead(String service, String specialist, int status) throws Exception {
         MockHttpServletRequest request = post("/encounter/UpdateServiceSpecialists", "serviceId", service);
-        request.setParameter("specialists", "9000", specialist);
+        request.setParameter("specialists", "", "9000", specialist);
 
         assertThat(pages.send(request).getStatus()).isEqualTo(status);
 
@@ -168,6 +176,36 @@ class ConsultationServiceControllerUnitTest extends CarlosUnitTestBase {
 
         verify(services).persist(any());
         assertThat(again.getAttribute("SERVADD")).as("the service that was stored").isEqualTo("FAKE Cardiology");
+    }
+
+    @Test
+    void shouldRefuseTheForm_whenItIsSentAgainWithAnotherName() throws Exception {
+        doAnswer(call -> {
+            call.<ConsultationServices>getArgument(0).setServiceId(53);
+            return null;
+        }).when(services).persist(any());
+        MockHttpServletRequest first = post(ADD, "service", "FAKE Neurology", FormSubmissionGuard.PARAMETER, token());
+        MockHttpServletRequest corrected = again(first);
+        corrected.setParameter("service", "FAKE Nephrology");
+
+        pages.send(first);
+        assertThatItIsRefused(pages.send(corrected), corrected, "global.formSubmission.unconfirmed");
+
+        verify(services).persist(any());
+    }
+
+    /** The width is that of the column; the database would cut the rest off without a word. */
+    @Test
+    void shouldShowTheNameAgain_whenItIsLongerThanItsColumn() throws Exception {
+        MockHttpServletRequest request = post(ADD, "service", "1".repeat(256));
+
+        assertThat(pages.send(request).getForwardedUrl()).isEqualTo(PAGES + "AddService.jsp");
+
+        assertThat(request.getAttribute("actionErrors")).isEqualTo(List.of("Service exceeds the maximum length of 255"
+                + " characters. Your entries have been kept; shorten the field and save again."));
+        assertThat(request.getAttribute("service")).isEqualTo("1".repeat(256));
+        assertThat(request.getAttribute("SERVADD")).isNull();
+        verifyNoInteractions(services);
     }
 
     @Test

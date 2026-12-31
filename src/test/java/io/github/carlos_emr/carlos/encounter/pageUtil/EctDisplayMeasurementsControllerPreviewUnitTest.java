@@ -46,6 +46,12 @@ class EctDisplayMeasurementsControllerPreviewUnitTest extends CarlosUnitTestBase
             + "No acute ST changes. " + "Interpretation continues. ".repeat(15);
 
     @Test
+    void shouldOpenTheFormOfTheGroup_whateverItsNameHolds() {
+        assertThat(EctDisplayMeasurementsController.entryPage("101", "FAKE A&B #1+50%"))
+                .isEqualTo("/encounter/oscarMeasurements/SetupMeasurements?demographicNo=101&groupName=FAKE+A%26B+%231%2B50%25");
+    }
+
+    @Test
     @DisplayName("should show a short value whole")
     void shouldShowShortValueWhole_forNumericReading() {
         assertThat(EctDisplayMeasurementsController.preview("128/82")).isEqualTo("128/82");

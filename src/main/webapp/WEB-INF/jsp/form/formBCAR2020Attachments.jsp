@@ -167,13 +167,21 @@
                 $('form').trigger('checkform.areYouSure');
             }
 
+            const clinicalDataAddresses = {
+                Medications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataMedications",
+                LongTermMedications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataLongTermMedications",
+                Allergies: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataAllergies",
+                RiskFactors: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataRiskFactors",
+                IssueNote: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataIssueNote"
+            };
+
             function getClinicalData(kind, data, target) {
                 const field = $(target)[0];
                 const expected = data.issueType || kind;
                 const unavailable = () => window.alert('Chart information could not be imported. Check your access and try again.');
                 $.ajax({
                     method: "POST",
-                    url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData" + kind,
+                    url: clinicalDataAddresses[kind],
                     data: data,
                     dataType: 'JSON',
                     timeout: 60000,

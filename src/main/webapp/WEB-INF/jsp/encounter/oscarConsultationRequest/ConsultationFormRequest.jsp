@@ -1232,10 +1232,17 @@
 
     <script type="text/javascript">
 
+        const clinicalDataAddresses = {
+            Medications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataMedications",
+            LongTermMedications: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataLongTermMedications",
+            Allergies: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataAllergies",
+            IssueNote: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalDataIssueNote"
+        };
+
         function getClinicalData(kind, data, target) {
             jQuery.ajax({
                 method: "POST",
-                url: "${ pageContext.request.contextPath }/oscarConsultationRequest/consultationClinicalData" + kind,
+                url: clinicalDataAddresses[kind],
                 data: data,
                 dataType: 'JSON',
                 success: function (data) {

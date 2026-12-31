@@ -38,8 +38,8 @@ import org.springframework.beans.factory.ObjectProvider;
  *
  * <p>Launches nothing itself. A clinician can have eConsult open for several patients in several
  * windows of one session, and only the window knows which of them it left with. The page's script
- * ({@code econsult-resume.js}) reads the note the window kept and sends it back to {@code /econsult}
- * for that patient, where the access check runs. Enforces {@code _ereferral r} or {@code _con r} and
+ * ({@code econsult-resume.js}) reads the note the window kept and sends it back to
+ * {@code /econsultContinue} for that patient, where the access check runs. Enforces {@code _ereferral r} or {@code _con r} and
  * GET-only method semantics.</p>
  *
  * @since 2026-12-21

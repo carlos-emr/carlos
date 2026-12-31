@@ -99,6 +99,8 @@
 
                 <form action="${pageContext.request.contextPath}/encounter/UpdateInstitutionDepartment" method="post">
                     <input type="hidden" name="id" value="<carlos:encode value='${id}' context="htmlAttribute"/>">
+                    <%-- Says that the list is complete when no box is ticked. --%>
+                    <input type="hidden" name="specialists" value="">
                     <input type="submit" class="btn btn-primary mb-3" value="Update Institution Department">
 
                     <table class="table table-sm table-hover table-bordered">

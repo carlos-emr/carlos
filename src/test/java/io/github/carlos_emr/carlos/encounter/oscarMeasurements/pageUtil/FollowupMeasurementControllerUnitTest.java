@@ -4,29 +4,31 @@
  */
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil;
 
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementPersister;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.reports.FollowupManagement;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.test.unit.RecordingTransactionManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @Tag("unit")
@@ -34,13 +36,13 @@ import static org.mockito.Mockito.when;
 class FollowupMeasurementControllerUnitTest extends CarlosUnitTestBase {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
-    private final RecordingTransactionManager transactions = new RecordingTransactionManager();
+    private final MeasurementPersister measurements = mock(MeasurementPersister.class);
     private PageServletFixture pages;
 
     @BeforeEach
     void setUp() {
         pages = PageServletFixture.with(rights, FollowupMeasurementController.class,
-                () -> new FollowupMeasurementController(rights, transactions));
+                () -> new FollowupMeasurementController(rights, measurements));
         when(rights.hasPrivilege(any(), eq("_measurement"), eq("w"), any())).thenReturn(true);
         when(rights.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
     }
@@ -52,36 +54,29 @@ class FollowupMeasurementControllerUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldStoreTheFollowup_forEachPatient() throws Exception {
-        try (var followups = mockConstruction(FollowupManagement.class)) {
-            MockHttpServletResponse response = pages.send(request("101", "102"));
+        MockHttpServletResponse response = pages.send(request("101", "102"));
 
-            assertThat(response.getContentType()).startsWith("text/plain");
-            assertThat(response.getContentAsString()).startsWith("id=row+7&followupValue=L1&Date=");
-            verify(followups.constructed().getFirst()).markFollowupProcedure(eq("FLUF"), eq("L1"),
-                    eq(new String[]{"101", "102"}), eq("999998"), any(), eq("FAKE letter"));
-            assertThat(transactions.commits).isOne();
-        }
+        assertThat(response.getContentType()).startsWith("text/plain");
+        assertThat(response.getContentAsString()).startsWith("id=row+7&followupValue=L1&Date=");
+        ArgumentCaptor<List<Measurement>> stored = ArgumentCaptor.captor();
+        verify(measurements).add(any(), stored.capture());
+        assertThat(stored.getValue()).extracting(Measurement::getDemographicId).containsExactly(101, 102);
+        assertThat(stored.getValue()).allSatisfy(followup -> {
+            assertThat(followup.getProviderNo()).isEqualTo("999998");
+            assertThat(followup.getType()).isEqualTo("FLUF");
+            assertThat(followup.getDataField()).isEqualTo("L1");
+            assertThat(followup.getMeasuringInstruction()).isEmpty();
+            assertThat(followup.getComments()).isEqualTo("FAKE letter");
+            assertThat(followup.getDateObserved()).isToday().hasMillisecond(0);
+        });
     }
 
     @Test
     void shouldStoreNothing_whenOneOfTheRecordsIsLockedForTheUser() throws Exception {
         when(rights.isAllowedAccessToPatientRecord(any(), eq(102))).thenReturn(false);
 
-        try (var followups = mockConstruction(FollowupManagement.class)) {
-            assertThat(pages.send(request("101", "102")).getStatus()).isEqualTo(403);
-            assertThat(followups.constructed()).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldRollBack_whenAWriteFails() throws Exception {
-        try (var followups = mockConstruction(FollowupManagement.class, (followup, context) ->
-                doThrow(new IllegalStateException()).when(followup)
-                        .markFollowupProcedure(any(), any(), any(String[].class), any(), any(), any()))) {
-            assertThat(pages.send(request("101")).getStatus()).isEqualTo(500);
-        }
-        assertThat(transactions.rollbacks).isOne();
-        assertThat(transactions.commits).isZero();
+        assertThat(pages.send(request("101", "102")).getStatus()).isEqualTo(403);
+        verifyNoInteractions(measurements);
     }
 
     @ParameterizedTest
@@ -91,15 +86,13 @@ class FollowupMeasurementControllerUnitTest extends CarlosUnitTestBase {
         request.removeParameter(missing);
 
         assertThat(pages.send(request).getStatus()).isEqualTo(400);
-        assertThat(transactions.begun).isZero();
+        verifyNoInteractions(measurements);
     }
 
     @Test
     void shouldAnswer400_whenTheListOfPatientsIsBlank() throws Exception {
-        try (var followups = mockConstruction(FollowupManagement.class)) {
-            assertThat(pages.send(request("")).getStatus()).isEqualTo(400);
-            assertThat(followups.constructed()).isEmpty();
-        }
+        assertThat(pages.send(request("")).getStatus()).isEqualTo(400);
+        verifyNoInteractions(measurements);
     }
 
     private MockHttpServletRequest request(String... patients) {

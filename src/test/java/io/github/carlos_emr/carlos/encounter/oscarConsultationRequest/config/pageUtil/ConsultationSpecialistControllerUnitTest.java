@@ -55,6 +55,9 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
     private static final String FORM = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/AddSpecialist.jsp";
     private static final String LIST = "/WEB-INF/jsp/encounter/oscarConsultationRequest/config/EditSpecialists.jsp";
 
+    private static final ConsultationSpecialistForm NEXT = new ConsultationSpecialistForm(null, null, null, null, null,
+            null, null, null, null, null, null, null, null, null, null, 3, 5, true, 9);
+
     private final ProfessionalSpecialistDao directory = mock(ProfessionalSpecialistDao.class);
     private final ReferralSpecialistService writer = mock(ReferralSpecialistService.class);
     private final ProfessionalSpecialist stored = specialist(7);
@@ -116,20 +119,59 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void shouldNameTheSpecialistAndOfferAnEmptyForm_afterAdding() throws Exception {
+    void shouldNameTheSpecialistAndOfferAFormForTheNextOne_afterAdding() throws Exception {
         MockHttpServletRequest request = filledIn(ADD);
         request.setParameter("firstName", "FAKE-First");
+        clinic(request);
 
         assertThat(pages.send(request).getForwardedUrl()).isEqualTo(FORM);
 
         assertThat(request.getAttribute("Added")).isEqualTo("FAKE-First FAKE-Last");
-        assertThat(request.getAttribute("specialist")).isNull();
+        assertThat(request.getAttribute("specialist")).as("another one of the same clinic").isEqualTo(NEXT);
         assertThat(saved().getFirstName()).isEqualTo("FAKE-First");
+    }
+
+    private static void clinic(MockHttpServletRequest request) {
+        request.setParameter("institution", "3");
+        request.setParameter("department", "5");
+        request.setParameter("hideFromView", "true");
+        request.setParameter("eformId", "9");
     }
 
     /** A second click, or a reload of the page that the first one answered with. */
     @Test
     void shouldAddTheSpecialistOnce_whenTheSameFormIsSentAgain() throws Exception {
+        MockHttpServletRequest first = firstOfTwo();
+        clinic(first);
+        MockHttpServletRequest again = secondOf(first);
+        clinic(again);
+
+        pages.send(first);
+        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(FORM);
+
+        verify(writer, times(1)).saveProfessionalSpecialist(any(), any());
+        assertThat(again.getAttribute("Added")).as("the specialist that was stored").isEqualTo("FAKE-Last7");
+        assertThat(again.getAttribute("specialist")).isEqualTo(NEXT);
+    }
+
+    /** Corrected and sent again before the first answer came: the page must not confirm what was never stored. */
+    @ParameterizedTest
+    @CsvSource({"fax,604-555-0101", "lastName,FAKE-Corrected"})
+    void shouldRefuseTheForm_whenItIsSentAgainWithOtherValues(String field, String value) throws Exception {
+        MockHttpServletRequest first = firstOfTwo();
+        MockHttpServletRequest corrected = secondOf(first);
+        corrected.setParameter(field, value);
+
+        pages.send(first);
+        MockHttpServletResponse answer = pages.send(corrected);
+
+        assertThat(answer.getStatus()).isEqualTo(409);
+        assertThat(answer.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/common/formSubmissionRefused.jsp");
+        assertThat(corrected.getAttribute("Added")).isNull();
+        verify(writer, times(1)).saveProfessionalSpecialist(any(), any());
+    }
+
+    private MockHttpServletRequest firstOfTwo() {
         doAnswer(call -> {
             ReflectionTestUtils.setField(call.<ProfessionalSpecialist>getArgument(1), "id", 7);
             return null;
@@ -137,16 +179,14 @@ class ConsultationSpecialistControllerUnitTest extends CarlosUnitTestBase {
         MockHttpServletRequest first = filledIn(ADD);
         first.setParameter(FormSubmissionGuard.PARAMETER, FormSubmissionGuard.issue(first.getSession(),
                 FormSubmissionGuard.Scope.CONSULTATION_SPECIALIST_ADD, null));
-        MockHttpServletRequest again = filledIn(ADD);
-        again.setSession(first.getSession());
-        again.setParameter("lastName", "FAKE-Changed");
-        again.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+        return first;
+    }
 
-        pages.send(first);
-        assertThat(pages.send(again).getForwardedUrl()).isEqualTo(FORM);
-
-        verify(writer, times(1)).saveProfessionalSpecialist(any(), any());
-        assertThat(again.getAttribute("Added")).as("the specialist that was stored").isEqualTo("FAKE-Last7");
+    private MockHttpServletRequest secondOf(MockHttpServletRequest first) {
+        MockHttpServletRequest second = filledIn(ADD);
+        second.setSession(first.getSession());
+        second.setParameter(FormSubmissionGuard.PARAMETER, first.getParameter(FormSubmissionGuard.PARAMETER));
+        return second;
     }
 
     @Test

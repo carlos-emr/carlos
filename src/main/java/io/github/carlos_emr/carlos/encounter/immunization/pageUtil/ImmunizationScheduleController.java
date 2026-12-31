@@ -94,6 +94,7 @@ public class ImmunizationScheduleController {
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String addSets(HttpServletRequest request, LoggedInInfo user,
             @RequestParam(required = false) List<Integer> chkSet) {
+        requireTheSchedule(user);
         int patient = patient(request, user, "_demographic");
         return answer(patient, chkSet == null ? Outcome.STORED
                 : schedules.addSets(patient, user.getLoggedInProviderNo(), chkSet));
@@ -107,6 +108,7 @@ public class ImmunizationScheduleController {
     @PostMapping(value = "/encounter/immunization/saveSchedule", params = "!hdnAction")
     @RequiresPrivilege(value = "_demographic", level = SecurityInfoManager.WRITE)
     public String save(HttpServletRequest request, LoggedInInfo user, @RequestParam int scheduleVersion) {
+        requireTheSchedule(user);
         int patient = patient(request, user, "_demographic");
         return answer(patient, schedules.save(
                 patient, user.getLoggedInProviderNo(), scheduleVersion, request::getParameter));
@@ -129,6 +131,13 @@ public class ImmunizationScheduleController {
         int patient = patient(request, user, "_prevention");
         return answer(patient, schedules.markSet(
                 patient, user.getLoggedInProviderNo(), scheduleVersion, tblSet, false));
+    }
+
+    /** A change is answered with the schedule. Who may not see it is refused before anything is stored. */
+    private void requireTheSchedule(LoggedInInfo user) {
+        if (!security.hasPrivilege(user, "_prevention", SecurityInfoManager.WRITE, (String) null)) {
+            throw new SecurityException("missing required sec object (_prevention)");
+        }
     }
 
     /** The patient of the request, whose record the user may change. */

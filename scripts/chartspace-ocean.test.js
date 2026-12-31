@@ -287,6 +287,8 @@ test('the consultation loader gives the toolbar its container, host, section and
   assert.equal(page.win.section, 'consultation', 'without it the toolbar waits for the notes of a chart');
   assert.equal(typeof page.win.eRefer, 'function');
   assert.equal(typeof page.win.attachOceanAttachments, 'function');
+  assert.equal(page.doc.getElementById('ocean').getAttribute('data-erefer-endpoint'), '/carlos/encounter/eRefer',
+    'Ocean reads this attribute, so it stays as it is');
 });
 
 test('Refer queues the chosen attachments first and opens Ocean once they are queued', async () => {

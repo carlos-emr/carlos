@@ -156,11 +156,11 @@
   }
 
   /**
-   * Submits queued Ocean eReferral attachment tokens to CARLOS's /encounter/eReferAttach or
-   * /encounter/eReferEdit, using URL-encoded form parameters and same-origin credentials.
+   * Submits queued Ocean eReferral attachment tokens to CARLOS, using URL-encoded form parameters and
+   * same-origin credentials.
    *
    * @param {string} contextPath
-   * @param {string} operation "Attach" for a new referral | "Edit" for a stored one
+   * @param {string} address /encounter/eReferAttach for a new referral | /encounter/eReferEdit for a stored one
    * @param {string|number} demographicNo
    * @param {string} documentsTokenList
    * @param {string} [csrfHeaderName]
@@ -172,7 +172,7 @@
    */
   function postEReferAttachments(
     contextPath,
-    operation,
+    address,
     demographicNo,
     documentsTokenList,
     csrfHeaderName,
@@ -198,7 +198,7 @@
     if (csrfHeaderName && csrfTokenValue) {
       headers[csrfHeaderName] = csrfTokenValue;
     }
-    return root.fetch(base + '/encounter/eRefer' + operation, {
+    return root.fetch(base + address, {
       method: 'POST',
       credentials: 'same-origin',
       headers: headers,

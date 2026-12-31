@@ -145,6 +145,16 @@ class ImmunizationScheduleControllerUnitTest {
         verifyNoInteractions(schedules);
     }
 
+    /** The answer to a change is the schedule: who may not see it would get a 403 for something that was stored. */
+    @ParameterizedTest
+    @ValueSource(strings = {"saveConfig", "saveSchedule"})
+    void shouldStoreNothing_whenTheUserMayNotSeeTheScheduleAfterwards(String address) throws Exception {
+        when(rights.hasPrivilege(any(), eq("_prevention"), eq("w"), isNull())).thenReturn(false);
+
+        assertThat(change(address, "demographic_no", A).getStatus()).isEqualTo(403);
+        verifyNoInteractions(schedules);
+    }
+
     @ParameterizedTest
     @CsvSource({"saveConfig,_demographic", "saveSchedule,_demographic",
         "deleteScheduleSet,_prevention", "restoreScheduleSet,_prevention"})

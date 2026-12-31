@@ -274,7 +274,6 @@ Dnew-chart-6. The editor for a clinic's own flowsheets asked one address, `/admi
 Dnew-chart-7. The lists of the consultation form have addresses of their own, `/encounter/ConsultationLookupServices`, `ConsultationLookupSpecialists` and `ConsultationLookupAllSpecialists`, GET only. `/encounter/ConsultationLookup2Action` is gone; without a known `method` it answered an empty 200. A request for the specialists of no service or of a number that cannot be read answers 400 instead of an empty list. `ConsultationLookupControllerUnitTest`.
 
 Dnew-chart-8. The editor for the specialists of the consultation directory has an address for each operation: `/encounter/EditSpecialists` opens one (GET), `/encounter/AddSpecialist`, `/encounter/UpdateSpecialist` and `/encounter/DeleteSpecialists` change the directory (POST). `whichType`, `transType` and the button value `delete` are gone; a form that still sends `whichType` is refused with 400, so an open page from before an upgrade cannot add a specialist twice.
-- When a new specialist is refused, the form keeps the institution and the department too. They used to be empty again.
 - A specialist who does not exist, or a number that cannot be read, answers 404 or 400. The general error page came before, with status 200.
 - A deletion with a number that cannot be read is refused as a whole. Such a number used to be left out, and the others were deleted.
 - An invalid `referral_no.pattern` in `carlos.properties` leads to the error page with an incident number. Before, every billing number was called invalid, and the number was written to the log.
@@ -363,7 +362,7 @@ Dnew-chart-31. The consultation directory. A second click on "Add", or a reload 
 
 Dnew-chart-32. The window that chooses the patients of a group note shows the error page when it is refused. It was an empty window. The status is the same: 400 for a number that names nothing, 403 without the right to write in the chart or in the chart of a recipient, 409 when the editor has gone on to another note. `GroupNoteSelectControllerUnitTest`.
 
-Dnew-chart-33. Printing the whole chart sends nothing before the PDF is complete and its line is in the log. A print that fails, or one that cannot be logged, shows the error page. The browser was given a broken download before. A note whose issue is missing in the list of issues no longer stops the print, and an unknown patient is answered with 404. The CPSO search answers "not available" when the register sends something that is not JSON. (`ChartPrintReadAccessUnitTest`, `CpsoSearchControllerUnitTest`)
+Dnew-chart-33. Printing the whole chart sends nothing before the PDF is complete and its line is in the log. A print that fails, or one that cannot be logged, shows the error page. The browser was given a broken download before. A note whose issue is missing in the list of issues no longer stops the print, and an unknown patient is answered with 404. (`ChartPrintReadAccessUnitTest`)
 
 Dnew-chart-34. Closing a note without a change showed the image that folds it twice, both with the same id. It is there once. `echart-note-save-order.test.js` closes one. The print of the notes of a range of dates takes an open note whose date is entered without a time; it left such a note out. release/2026.08 has the same fault.
 

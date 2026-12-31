@@ -200,7 +200,7 @@ public class ConsultationRequestController {
 
         // Before the checks: a repeat's drawn signature has already been stored with the first
         // save, so the signature check would ask for a new one and lead to a second consultation.
-        String digest = ConsultationCreateSubmission.digest(request.getParameterMap());
+        String digest = FormSubmissionGuard.digest(request.getParameterMap());
         FormSubmissionGuard.Attempt attempt = FormSubmissionGuard.attempt(request.getSession(),
                 request.getParameter(FormSubmissionGuard.PARAMETER), FormSubmissionGuard.Scope.CONSULTATION_CREATE,
                 String.valueOf(demographicId), FormSubmissionGuard.DEFAULT_WAIT_MILLIS);
