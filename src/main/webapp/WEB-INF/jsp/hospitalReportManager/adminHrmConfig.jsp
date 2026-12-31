@@ -168,9 +168,10 @@
                     <c:if test="${vault.skippedFileCount() gt 0}">
                         <div id="hrmSkippedFiles" class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2 mb-0">
                             <span>
-                                <fmt:message key="hrm.admin.config.skippedFiles">
+                                <fmt:message key="hrm.admin.config.skippedFiles" var="skippedFiles">
                                     <fmt:param value="${vault.skippedFileCount()}"/>
                                 </fmt:message>
+                                <carlos:encode value="${skippedFiles}"/>
                             </span>
                             <c:if test="${model.canWrite()}">
                                 <form id="hrmRetrySkippedForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/admin/TriggerHrmPoll" class="mb-0">
@@ -190,11 +191,12 @@
                     <div class="card-header bg-danger text-white d-flex flex-wrap justify-content-between align-items-center gap-2">
                         <h2 id="hrmAlertsHeading" class="h6 mb-0"><fmt:message key="hrm.admin.config.alertsHeading"/></h2>
                         <span id="hrmAlertsShown">
-                            <fmt:message key="dhdr.audit.pager.summary">
+                            <fmt:message key="dhdr.audit.pager.summary" var="alertsShown">
                                 <fmt:param value="${model.firstAlertShown()}"/>
                                 <fmt:param value="${model.lastAlertShown()}"/>
                                 <fmt:param value="${model.openAlertCount()}"/>
                             </fmt:message>
+                            <carlos:encode value="${alertsShown}"/>
                         </span>
                     </div>
                     <div class="card-body p-0">

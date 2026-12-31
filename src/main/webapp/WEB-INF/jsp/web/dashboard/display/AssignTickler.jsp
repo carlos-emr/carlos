@@ -144,7 +144,7 @@
                     </c:forEach>
                 </select>
             </div>
-            <textarea name="messageAppend" class="form-control" rows="6" placeholder="${ticklerAdditionalMessage}"></textarea>
+            <textarea name="messageAppend" class="form-control" rows="6" placeholder="${carlos:forHtmlAttribute(ticklerAdditionalMessage)}"></textarea>
         </div>
     </div>
 

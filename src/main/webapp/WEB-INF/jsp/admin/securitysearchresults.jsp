@@ -92,7 +92,7 @@
         <c:forEach items="${page.logins}" var="login">
         <tr>
             <td>
-                <a href="${ctx}/admin/ViewSecurityUpdateSecurity?keyword=${login.number}"><carlos:encode value="${login.userName}"/>
+                <a href="${ctx}/admin/ViewSecurityUpdateSecurity?keyword=${carlos:forUriComponent(login.number)}"><carlos:encode value="${login.userName}"/>
                 </a></td>
             <td style="text-align:center">*********</td>
             <td style="text-align:center"><carlos:encode value="${login.providerNo}"/></td>

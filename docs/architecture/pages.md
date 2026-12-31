@@ -10,6 +10,7 @@ Many pages do not follow the standard yet. They are in one list, see [The list](
 
 - It has no Java: no `<% %>`, `<%= %>` or `<%! %>`, no bean, no DAO, no session, no question about a right.
 - It draws one prepared, immutable page model with EL, JSTL and the `carlos` tags.
+- It [encodes every value](#values-in-the-page) of this model.
 - It has no script inside: no `<script>` with code, no `on…` attribute, no `javascript:` address.
 - It links its scripts and style sheets with `<carlos:script>` and `<carlos:stylesheet>`.
 - It declares `<carlos:scriptPolicy/>`. The browser then refuses every other script.
@@ -160,7 +161,8 @@ The script only shows what has happened. The handler decides whether the user ma
 | A question about a right | [Rights](#rights) |
 | A write | A `@PostMapping` with a transactional service, see [Web pages](../web-pages.md) |
 | `errorPage="…"` | Nothing. CARLOS shows its error page |
-| `<%= x %>` | `<carlos:encode value="${…}"/>` in text, `${carlos:forHtmlAttribute(…)}` in an attribute |
+| `<%= x %>` | [An encoded value](#values-in-the-page) |
+| `<%= f() %>` where the Java makes HTML | [The page draws it](#html) |
 | `if`, `else`, `switch` | `<c:if>`, `<c:choose>`, or `${a ? 'x' : 'y'}` in an attribute |
 | A loop with a counter | `<c:forEach items="…" var="row" varStatus="line">` with `${line.index}`, `${line.odd}` |
 | `SimpleDateFormat`, `NumberFormat` | The assembler formats. `<fmt:formatDate>` cannot show a `LocalDate` |
@@ -202,6 +204,34 @@ protects nothing. The handler behind the button checks its right itself.
 
 A part that several pages include is finished once, before the pages. Its new form must also work in pages that are not
 finished yet.
+
+## Values in the page
+
+Nobody can see on the page whether a value of the model is harmless. So all of them are encoded, for the place where they
+stand:
+
+| Place | Write |
+| --- | --- |
+| Text | `<carlos:encode value="${review.title}"/>` |
+| Text with ends of lines | `${carlos:forHtmlContentWithBreaks(note.text)}`. For the text of a lab `forHtmlContentWithBreakMarkers`, which also knows its `<br />` |
+| Attribute | `value="${carlos:forHtmlAttribute(review.title)}"` |
+| One value in an address | `href="${pageContext.request.contextPath}/lab/Review?name=${carlos:forUriComponent(review.name)}"` |
+| A whole address | The assembler makes it with `LocalAddress`, and the page writes `href="${carlos:forHtmlAttribute(review.address)}"` |
+| A value in a sentence | `<fmt:message key="…" var="text"><fmt:param value="${page.count}"/></fmt:message>` and `<carlos:encode value="${text}"/>` |
+| Settings for a script | `data-settings="${carlos:forJsonAttribute(page.settings)}"`, see [Values for scripts](#values-for-scripts) |
+
+These need no encoder, because the page makes them itself:
+
+- fixed texts and the choice between them, such as `${page.urgent ? 'red' : 'black'}`, conditions, numbers written in the page,
+- the path of the application and the language,
+- `${line.index}` and `${line.count}` of a loop, `${fn:length(…)}`, `${page.checked('x')}` of a medical form,
+- `${carlos:fileAddress(…)}` and the other functions for files,
+- a name that the page has set to one of these with `<c:set>`.
+
+The test demands this of every finished page. It names the value and the page.
+
+A value that the Java has encoded already, for example with `UtilMisc.htmlEscape(…)`, would be encoded twice, and the user
+would see `&amp;`. Take the encoder out of the Java. `<c:out>` is not used: it knows only one place.
 
 ### HTML
 
@@ -258,7 +288,7 @@ The policy forbids inline scripts also to a library. If one needs them, replace 
 
 | What the script needs | How it gets it |
 | --- | --- |
-| One value of one control | `data-review="${review.id}"`, read with `button.dataset.review` |
+| One value of one control | `data-review="${carlos:forHtmlAttribute(review.id)}"`, read with `button.dataset.review` |
 | Settings and texts of a part | `data-settings="${carlos:forJsonAttribute(page.settings)}"` on the element with `data-start` |
 | One text | `<fmt:message key="…" var="t"/>` and `data-text="${carlos:forHtmlAttribute(t)}"` |
 | Many rows | JSON from an address of its own with `JsonResponseWriter`, [read with `carlosPage.get`](#requests-from-a-script) |
