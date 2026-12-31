@@ -14,7 +14,6 @@ const views = [
     'admin/configureFax.jsp',
     'admin/faxStatusResults.jspf',
     'admin/manageFaxes.jsp',
-    'admin/echartDisplaySettings.jsp',
     'casemgmt/caseManagementScript.jspf',
     'casemgmt/ChartNotes.jsp',
     'casemgmt/ChartNotesAjax.jsp',

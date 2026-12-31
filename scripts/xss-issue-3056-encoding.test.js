@@ -31,11 +31,12 @@ test('#2773 HelpHtmlSanitizer and clinic help surfaces strip unsafe HTML and kee
   const mainMenu = read('src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp');
   assert.match(mainMenu, /HelpHtmlSanitizer\.sanitize\(rbuHtml\.getValue\(\)\)/);
 
-  const resourceBaseUrl = read('src/main/webapp/WEB-INF/jsp/admin/resourcebaseurl.jsp');
-  assert.match(resourceBaseUrl, /HelpHtmlSanitizer\.sanitizeForStorage\(upHtml\.getValue\(\)\)/);
-  assert.match(resourceBaseUrl, /String sanitizedHelpHtml = saveDetails\s*\? HelpHtmlSanitizer\.sanitizeForStorage\(request\.getParameter\(detailsProperty\)\)/);
-  assert.match(resourceBaseUrl, /boolean helpHtmlTooLong = saveDetails && !HelpHtmlSanitizer\.fitsInStorage\(sanitizedHelpHtml\);\s*if \(helpHtmlTooLong\) \{\s*response\.setStatus\(HttpServletResponse\.SC_BAD_REQUEST\);\s*\} else if \(saveWebsite \|\| saveDetails\)/);
-  assert.match(resourceBaseUrl, /synchronized \(HELP_SETTING_WRITE_LOCK\) \{\s*updateHelp\.executeWithoutResult\(status -> \{[^]*propertyDao\.saveProp\(selectedProperty, selectedValue\);[^]*propertyDao\.delete\(propertyDao\.getProp\(otherProperty\)\);\s*\}\);\s*\}/);
+  const helpLink = read('src/main/webapp/WEB-INF/jsp/admin/helpLink.jsp');
+  assert.doesNotMatch(helpLink, /<%=/);
+  const controller = read('src/main/java/io/github/carlos_emr/carlos/admin/web/HelpLinkController.java');
+  assert.match(controller, /String details = HelpHtmlSanitizer\.sanitizeForStorage\(html\);\s*if \(!HelpHtmlSanitizer\.fitsInStorage\(details\)\)/);
+  const service = read('src/main/java/io/github/carlos_emr/carlos/admin/service/HelpLinkService.java');
+  assert.match(service, /HelpHtmlSanitizer\.sanitizeForStorage\(stored\.getValue\(\)\)/);
 
   const month = read('src/main/webapp/WEB-INF/jsp/provider/appointmentprovideradminmonth.jsp');
   assert.doesNotMatch(month, /resourcehelpHtml|resource_helpHtml/);

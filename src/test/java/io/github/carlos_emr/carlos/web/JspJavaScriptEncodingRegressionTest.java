@@ -244,11 +244,10 @@ class JspJavaScriptEncodingRegressionTest {
     @DisplayName("should encode billing settings custom clinic info textarea in HTML body context")
     @Tag("security")
     void shouldEncodeBillingSettingsCustomClinicInfoTextarea_inHtmlBodyContext() throws Exception {
-        String billingSettingsJsp = readJsp("admin/billingSettings.jsp");
+        String textarea = readJsp("admin/billingSettings.jsp").split("<textarea ", 2)[1].split("</textarea>", 2)[0];
 
-        assertThat(billingSettingsJsp)
-                .contains("${carlos:forHtmlContent(\"on\" eq dataBean[\"invoice_use_custom_clinic_info\"] ? dataBean[\"invoice_custom_clinic_info\"] : clinicData.label)}")
-                .doesNotContain("${\"on\" eq dataBean[\"invoice_use_custom_clinic_info\"] ? dataBean[\"invoice_custom_clinic_info\"] : clinicData.label }");
+        assertThat(textarea)
+                .endsWith("><carlos:encode value=\"${settings.customClinicInfo ? settings.clinicInfo : clinicAddress}\"/>");
     }
 
     @Test

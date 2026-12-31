@@ -1035,11 +1035,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // messages
                     // and requires POST. Covered by MsgDisplayDemographicMessagesControllerUnitTest.
                     "io.github.carlos_emr.carlos.messenger.pageUtil.MsgDisplayDemographicMessagesController",
-                    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
-                    // Lab display settings (#3977): the view permits GET; dboperation=Save must be
-                    // a POST.
-                    // Covered by LabDisplaySettingsControllerUnitTest.
-                    "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
                     // Schedule groups (#4515): GET opens Add a Group; the group list's Delete
                     // (submit present)
                     // removes memberships and must be a POST. Covered by AdminGroupActionsTest.
@@ -1394,8 +1389,6 @@ class MutatorActionGetRejectionContractUnitTest {
                     // registers here.
                     "io.github.carlos_emr.carlos.measurements.web.MeasurementDataController",
                     "io.github.carlos_emr.carlos.lab.pageUtil.FileLabsOnBehalfController",
-                    "io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController",
-                    "io.github.carlos_emr.carlos.admin.web.LabDisplaySettingsController",
                     CHARTSPACE_LAYOUT,
                     CHARTSPACE_PHOTO,
                     "io.github.carlos_emr.carlos.admin.web.AdminNewGroupController",

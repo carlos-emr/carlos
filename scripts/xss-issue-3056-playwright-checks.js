@@ -4,7 +4,7 @@
  * Targeted live regression checks for application XSS and hardening fixes tracked under #3056:
  *   - #2766 providerSignature.jsp: literal encoding of stored provider signature via EnterSignature
  *   - #2775 providerpreference.jsp: the prescription address in its boxes, as it was typed
- *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + resourcebaseurl.jsp: stripping active HTML/JS while keeping rich formatting
+ *   - #2773 HelpHtmlSanitizer + mainMenu.jsp + helpLink.jsp: stripping active HTML/JS while keeping rich formatting
  *   - #2778 ProviderViewController (/saveWorkView): GET 405, invalid view_name 400, allowlisted tickler persistence only
  *   - #2776 preference_action.jsp (/provider/ViewPreferenceAction): POST without provider_no returns 400
  *   - #2426 demographicswipe.jsp (/demographic/ValidateSwipeCard): encoding parsed track fields & the values Confirm passes to Attach()
@@ -282,11 +282,11 @@ async function workflow(s) {
         await link.click();
         const frame = adminPage.frameLocator('#dynamic-content iframe');
         await frame.locator('#resource_helpHtml_editor .ProseMirror.toastui-editor-contents').waitFor({ state: 'visible', timeout: TIMEOUT });
-        await assertNoScriptTrap(adminPage, '#2773 resourcebaseurl.jsp');
+        await assertNoScriptTrap(adminPage, '#2773 helpLink.jsp');
         const iframeHandle = await adminPage.locator('#dynamic-content iframe').elementHandle({ timeout: TIMEOUT });
         const editorFrame = iframeHandle && await iframeHandle.contentFrame();
-        h.assert(editorFrame, '#2773 resourcebaseurl.jsp iframe frame handle unavailable');
-        await assertNoScriptTrap(editorFrame, '#2773 resourcebaseurl.jsp iframe');
+        h.assert(editorFrame, '#2773 helpLink.jsp iframe frame handle unavailable');
+        await assertNoScriptTrap(editorFrame, '#2773 helpLink.jsp iframe');
       } finally {
         await adminPage.close();
       }

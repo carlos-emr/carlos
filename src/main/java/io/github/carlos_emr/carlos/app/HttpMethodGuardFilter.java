@@ -396,7 +396,6 @@ public class HttpMethodGuardFilter implements Filter {
     private static final Set<String> DUAL_PURPOSE_JSP_NAMES = Set.of(
             // Admin forms (GET loads form, POST saves)
             "provideraddrole.jsp",
-            "resourcebaseurl.jsp",
             "unlock.jsp",
             "providerprivilege.jsp",
             "providerrole.jsp",

@@ -7,10 +7,15 @@ package io.github.carlos_emr.carlos.encounter.display;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.admin.web.EchartDisplaySettingsController;
+import io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutService;
+import io.github.carlos_emr.carlos.chartspace.ChartSpacePreset;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -18,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.SystemPreferences.ECHART_CALCULAT
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceFieldPresenceResolver;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
@@ -73,14 +79,21 @@ class EchartCalculatorsJspIntegrationTest {
     static void startServer() throws Exception {
         EchartDisplayPreferenceResolver preferences = mock(EchartDisplayPreferenceResolver.class);
         when(preferences.resolve(PROVIDER)).thenReturn(EchartDisplayPreferences.defaults());
+        SecurityInfoManager rights = mock(SecurityInfoManager.class);
+        when(rights.hasPrivilege(any(), eq("_admin"), eq("r"), isNull())).thenReturn(true);
+        ChartSpaceLayoutService layouts = mock(ChartSpaceLayoutService.class);
+        when(layouts.clinicDefault()).thenReturn(
+                new ChartSpaceLayoutService.ClinicDefault(ChartSpacePreset.DEFAULT, false, false));
         server = JspRenderServer.builder(directory)
                 .jsp(CHART_NOTES, CALCULATORS, SETTINGS)
-                .grantRole("doctor", "x")
+                .grantRole("doctor", "x", rights)
                 .bean(DemographicManager.class, demographics)
                 .bean(ProgramManager2.class, mock(ProgramManager2.class))
                 .bean(EchartDisplayPreferenceResolver.class, preferences)
                 .bean(CdsSourceFieldPresenceResolver.class, mock(CdsSourceFieldPresenceResolver.class))
                 .bean(EchartCalculatorResolver.class, new EchartCalculatorResolver(switches))
+                .controller(EchartDisplaySettingsController.class, () -> new EchartDisplaySettingsController(switches,
+                        layouts, new EchartCalculatorResolver(switches), mock(EchartClinicSettingsPersister.class)))
                 .start();
     }
 
@@ -214,25 +227,16 @@ class EchartCalculatorsJspIntegrationTest {
     void shouldTickTheSwitchedOnCalculators_onTheSettingsPage() throws Exception {
         store(Map.of(ECHART_CALCULATOR_KEYS.echart_calculator_cv_risk, false,
                 ECHART_CALCULATOR_KEYS.echart_calculator_simple, false));
-        // What EchartDisplaySettingsController leaves for its view: every calculator and its switch.
-        Map<EchartCalculator, Boolean> availability = new EchartCalculatorResolver(switches).availability();
 
-        Document settings = server.request(SETTINGS)
+        Document settings = server.open("/admin/EchartDisplaySettings")
                 .header("Accept-Language", "en")
-                .render(request -> {
-                    signIn(request);
-                    request.setAttribute("displayOceanUI", false);
-                    request.setAttribute("calculatorAvailability", availability);
-                    request.setAttribute("saved", false);
-                })
+                .render(_ -> { })
                 .assertOk()
                 .document();
 
         Element form = settings.selectFirst("form[name=echartDisplaySettingsForm]");
         assertThat(form.attr("method")).isEqualTo("post");
-        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/EchartDisplaySettings");
-        // The marker EchartDisplaySettingsController needs before it reads unticked boxes as "off".
-        assertThat(form.select("input[type=hidden][name=calculatorSwitches]")).hasSize(1);
+        assertThat(form.attr("action")).isEqualTo(JspRenderServer.CONTEXT_PATH + "/admin/EchartDisplaySettingsSave");
         Elements boxes = form.select("input[type=checkbox][name=calculator]");
         assertThat(boxes.eachAttr("value")).containsExactlyElementsOf(
                 Arrays.stream(EchartCalculator.values()).map(Enum::name).toList());
