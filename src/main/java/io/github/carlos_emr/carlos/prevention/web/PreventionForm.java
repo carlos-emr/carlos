@@ -28,18 +28,14 @@
  */
 package io.github.carlos_emr.carlos.prevention.web;
 
-import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 
 import io.github.carlos_emr.carlos.prevention.service.PreventionCommand;
+import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 /**
- * The window of a prevention, or the window of an injection in the RH form.
- *
- * <p>Each type of prevention shows other details. They are stored under the names of their fields, so they are read
- * from all fields of the request with {@link #STORED_AS_NAMED}.</p>
+ * The window of a prevention, or the window of an injection in the RH form. {@link PreventionDetailsForm} has the fields
+ * that depend on the type of the prevention.
  *
  * @param id                         the record to change, empty for a new one
  * @param prevention                 the type
@@ -56,44 +52,33 @@ record PreventionForm(String demographic_no, String id, String prevention, Strin
         String providerName, String given, String nextDate, String neverWarn, String snomedId, String cvcName,
         String carlosPreventionSubmission) {
 
-    /** The details that are stored as they are, under the name of their field. */
-    private static final List<String> STORED_AS_NAMED = List.of("location", "location2", "din", "route", "comments", "result",
-            "reason", "neverReason", "manufacture", "dosage", "product", "workflowId", "formId", "dose1", "dose2", "chronic",
-            "pregnant", "remote", "healthcareworker", "householdcontact", "firstresponderpolice", "firstresponderfire",
-            "swineworker", "poultryworker", "firstnations", "name", "expiryDate", "providerName");
+    /** @return without a patient if the form does not name one */
+    PreventionCommand toCommand(PreventionDetailsForm details) {
+        Map<String, String> stored = details.toStore();
+        putIfSent(stored, "providerName", providerName);
+        putIfSent(stored, "brandSnomedId", brand());
+        return command(details.chosenLot(), stored);
+    }
 
-    PreventionCommand toCommand(String patient, Map<String, String> fields) {
-        return new PreventionCommand(patient, id == null || id.isEmpty() || "null".equals(id) ? null : id, prevention,
-                prevDate, provider, providerName, given, nextDate, "neverRemind".equals(neverWarn), snomedId, brand(),
-                lot(fields), details(fields));
+    /** A deletion needs no details. */
+    PreventionCommand toDeletion() {
+        return command(null, Map.of());
+    }
+
+    private PreventionCommand command(String lot, Map<String, String> details) {
+        return new PreventionCommand(PatientRecordAccess.canonicalizePositiveDemographicNo(demographic_no),
+                id == null || id.isEmpty() || "null".equals(id) ? null : id, prevention, prevDate, provider, providerName, given,
+                nextDate, "neverRemind".equals(neverWarn), snomedId, brand(), lot, details);
     }
 
     private String brand() {
         return "-1".equals(cvcName) ? null : cvcName;
     }
 
-    /** The lot that was chosen, or the one that was typed. */
-    private static String lot(Map<String, String> fields) {
-        String chosen = fields.get("lotItem");
-        return chosen == null || "-1".equals(chosen) || "0".equals(chosen) ? fields.get("lot") : chosen;
-    }
-
-    private static String dose(Map<String, String> fields) {
-        String unit = fields.get("doseUnit");
-        String dose = fields.get("dose");
-        return unit == null || unit.isEmpty() ? dose : (Objects.toString(dose, "") + " " + unit).trim();
-    }
-
-    private Map<String, String> details(Map<String, String> fields) {
-        Map<String, String> details = new LinkedHashMap<>();
-        for (String name : STORED_AS_NAMED) {
-            details.put(name, fields.get(name));
+    /** What the window does not show is not stored; an empty field is. */
+    static void putIfSent(Map<String, String> details, String name, String value) {
+        if (value != null) {
+            details.put(name, value);
         }
-        details.put("lot", lot(fields));
-        details.put("dose", dose(fields));
-        details.put("brandSnomedId", brand());
-        // What the window does not show is not stored; an empty field is.
-        details.values().removeIf(Objects::isNull);
-        return details;
     }
 }

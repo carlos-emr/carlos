@@ -47,7 +47,6 @@ import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.form.LegacyFormRefusal;
@@ -64,7 +63,6 @@ import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
-import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 
 /**
  * Stores and deletes the preventions of a patient, for the window of a prevention and for the injections of the RH form.
@@ -100,34 +98,35 @@ public class PreventionRecordController {
     /** The buttons Delete and "Save &amp; Submit" of a page that names no address of their own must not save. */
     @PostMapping(value = "/prevention/AddPrevention", params = {"!delete", "action!=Save & Submit"})
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String save(@ModelAttribute PreventionForm form, @RequestParam Map<String, String> fields, LoggedInInfo user,
+    public String save(@ModelAttribute PreventionForm form, @ModelAttribute PreventionDetailsForm details, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
-        return change(Operation.SAVE, form, fields, user, request, response, model);
+        return change(Operation.SAVE, form.toCommand(details), form.carlosPreventionSubmission(), user, request, response, model);
     }
 
     /** Saves, and shows what would be sent to the DHIR if the patient has agreed to that. */
     @PostMapping("/prevention/AddPreventionAndSubmit")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String saveAndSubmit(@ModelAttribute PreventionForm form, @RequestParam Map<String, String> fields,
+    public String saveAndSubmit(@ModelAttribute PreventionForm form, @ModelAttribute PreventionDetailsForm details,
             LoggedInInfo user, HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
-        return change(Operation.SAVE_AND_SUBMIT, form, fields, user, request, response, model);
+        return change(Operation.SAVE_AND_SUBMIT, form.toCommand(details), form.carlosPreventionSubmission(), user, request,
+                response, model);
     }
 
     /** Needs only the number of the record and the patient. */
     @PostMapping("/prevention/DeletePrevention")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String delete(@ModelAttribute PreventionForm form, @RequestParam Map<String, String> fields, LoggedInInfo user,
-            HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
-        return change(Operation.DELETE, form, fields, user, request, response, model);
+    public String delete(@ModelAttribute PreventionForm form, LoggedInInfo user, HttpServletRequest request,
+            HttpServletResponse response, Model model) throws IOException {
+        return change(Operation.DELETE, form.toDeletion(), form.carlosPreventionSubmission(), user, request, response, model);
     }
 
-    private String change(Operation operation, PreventionForm form, Map<String, String> fields, LoggedInInfo user,
+    /** @param rendering names the rendering of the window that sends this, {@code null} from the RH form */
+    private String change(Operation operation, PreventionCommand command, String rendering, LoggedInInfo user,
             HttpServletRequest request, HttpServletResponse response, Model model) throws IOException {
-        String patient = PatientRecordAccess.canonicalizePositiveDemographicNo(form.demographic_no());
+        String patient = command.patient();
         if (patient == null) {
             return badRequest(response);
         }
-        PreventionCommand command = form.toCommand(patient, fields);
         records.requireWriteAccess(user, command);
         if (operation != Operation.DELETE && StringUtils.isBlank(command.date())) {
             return badRequest(response);
@@ -135,9 +134,9 @@ public class PreventionRecordController {
 
         // Claimed before the record is checked: once an edit or a deletion is stored, the record that it changed is gone,
         // and a repeat must still read as what was saved, not as a request for a missing record.
-        PreventionSubmissionGuard.Attempt attempt = form.carlosPreventionSubmission() == null ? null
-                : PreventionSubmissionGuard.attempt(request.getSession(), form.carlosPreventionSubmission(), patient,
-                        command.recordId(), REPEAT_WAIT_MILLIS);
+        PreventionSubmissionGuard.Attempt attempt = rendering == null ? null
+                : PreventionSubmissionGuard.attempt(request.getSession(), rendering, patient, command.recordId(),
+                        REPEAT_WAIT_MILLIS);
         PreventionSubmissionGuard.Verdict verdict = attempt == null ? PreventionSubmissionGuard.Verdict.PROCEED : attempt.verdict();
         if (verdict == PreventionSubmissionGuard.Verdict.ALREADY_SAVED) {
             return answerSaved(operation, command, attempt.savedId(), user, request, model);

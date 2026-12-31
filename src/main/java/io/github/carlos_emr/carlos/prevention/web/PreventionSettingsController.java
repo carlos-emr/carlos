@@ -29,10 +29,9 @@
 package io.github.carlos_emr.carlos.prevention.web;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.stereotype.Controller;
@@ -55,8 +54,6 @@ public class PreventionSettingsController {
     /** The values of the switch, which are stored as they are. */
     private static final String ALL_OFF = "master";
     private static final String NONE_OFF = "false";
-    /** The value of a prevention that keeps its notification. */
-    private static final String NOTIFY = "0";
 
     private final PreventionManager preventions;
 
@@ -86,25 +83,19 @@ public class PreventionSettingsController {
         return store(List.of(master), revision, response);
     }
 
-    /** Stores the preventions without a notification. The page sends one numbered field for each configured prevention. */
+    /** Stores the preventions without a notification. The page sends an answer for each configured prevention. */
     @PostMapping("/prevention/SavePreventionNotificationSelection")
     @RequiresPrivilege(value = "_prevention", level = SecurityInfoManager.WRITE)
-    public String saveNotificationSelection(@RequestParam Map<String, String> fields, @RequestParam String revision,
+    public String saveNotificationSelection(@RequestParam String revision, HttpServletRequest request,
             HttpServletResponse response) throws IOException {
-        List<String> disabled = new ArrayList<>();
-        int number = 0;
-        for (Map<String, String> prevention : preventions.getPreventionTypeDescList()) {
-            String chosen = fields.get("onOff" + number++);
-            if (NOTIFY.equals(chosen)) {
-                continue;
-            }
-            // The numbers mean other preventions if the configuration has changed since the page was shown.
-            if (chosen == null || !chosen.equals(prevention.get("name"))) {
-                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
-                return null;
-            }
-            disabled.add(chosen);
+        List<PreventionNotificationAnswer> answers = PreventionNotificationAnswer.read(request,
+                preventions.getPreventionTypeDescList());
+        if (!answers.stream().allMatch(PreventionNotificationAnswer::isValid)) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return null;
         }
+        List<String> disabled = answers.stream().filter(answer -> !answer.notifies())
+                .map(PreventionNotificationAnswer::prevention).toList();
         return store(disabled.isEmpty() ? List.of(NONE_OFF) : disabled, revision, response);
     }
 
