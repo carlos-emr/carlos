@@ -119,4 +119,18 @@ class EDocUtilEditDocumentPageCountUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getDocfilename()).isEqualTo("20261016120000FAKE-original.pdf");
         assertThat(saved.getNumberofpages()).isEqualTo(1);
     }
+
+    @Test
+    void shouldPersistEditedObservationDate_whenReviewingDocument() {
+        var edit = edited("");
+        edit.setObservationDate("2026-10-12");
+        edit.setReviewerId("999998");
+        edit.setReviewDateTime("2026-10-18 09:30:00");
+        EDocUtil.editDocumentSQL(edit, true);
+
+        Document saved = merged();
+        assertThat(saved.getObservationdate()).isEqualTo(java.sql.Date.valueOf("2026-10-12"));
+        assertThat(saved.getReviewer()).isEqualTo("999998");
+        assertThat(saved.getReviewdatetime()).isEqualTo("2026-10-18T09:30:00");
+    }
 }

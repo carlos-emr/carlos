@@ -888,6 +888,7 @@ public class SpireHandler implements MessageHandler {
         List<String> docNames = new ArrayList<String>();
 
         docNames.add(getDocName());
+        docNames.add(getCCDocs());
 
         try {
             XCN[] attendingDocs = msg.getRESPONSE().getPATIENT().getVISIT().getPV1().getAttendingDoctor();
