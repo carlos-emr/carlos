@@ -24,10 +24,10 @@ billcenter	BillCenter	1		-
 billing	Billing	34		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcBillBilled
 billing_cdm_service_codes	BillingCdmServiceCodes	1		-
 billing_filename_import	BillingFilenameImport	3		-
-billing_history	BillingHistory	4	billing/CA/BC/dao/BillingHistoryDao#lockPaymentTotalsByBillingMasterNos	-
+billing_history	BillingHistory	5	billing/CA/BC/dao/BillingHistoryDao#lockPaymentTotalsByBillingMasterNos	-
 billing_msp_servicecode_times		1		-
 billing_on_3rdpartyaddress	Billing3rdPartyAddress	3		-
-billing_on_cheader1	BillingONCHeader1	34	commn/dao/BillingONCHeader1DaoImpl#findForUpdate commn/dao/BillingONCHeader1DaoImpl#findForUpdateByAppointmentNo	sql:update:commn/dao/SiteDaoImpl#save
+billing_on_cheader1	BillingONCHeader1	35	commn/dao/BillingONCHeader1DaoImpl#findForUpdate commn/dao/BillingONCHeader1DaoImpl#findForUpdateByAppointmentNo	sql:update:commn/dao/SiteDaoImpl#save
 billing_on_cheader2		0		-
 billing_on_diskname	BillingONDiskName	8		-
 billing_on_eareport	BillingONEAReport	3		-
@@ -43,7 +43,7 @@ billing_on_premium	BillingONPremium	3		-
 billing_on_proc	BillingONProc	0		-
 billing_on_repo	BillingONRepo	0		-
 billing_on_transaction	BillingOnTransaction	0		-
-billing_payment_type	BillingPaymentType	4		-
+billing_payment_type	BillingPaymentType	6		-
 billing_preferences	BillingPreference	0		-
 billing_private_transactions	BillingPrivateTransactions	1		-
 billing_service_code_conditions		1		-
@@ -51,7 +51,7 @@ billing_trayfees	BillingTrayFee	2		-
 billingdetail	BillingDetail	4		-
 billinginr	BillingInr	2	billing/CA/dao/BillingInrDaoImpl#findForUpdate	-
 billinglocation		1		-
-billingmaster	Billingmaster	25		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcMasterBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#markListAsBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#updateInvoiceUnits
+billingmaster	Billingmaster	26		bulk:update:billings/ca/bc/data/BillingmasterDAO#markBcMasterBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#markListAsBilled bulk:update:billings/ca/bc/data/BillingmasterDAO#updateInvoiceUnits
 billingnote	BillingNotes	2		-
 billingperclimit	BillingPercLimit	3		-
 billingreferral	Billingreferral	6		-
@@ -65,11 +65,11 @@ caisi_form_data_tmpsave	CaisiFormDataTmpSave	0		-
 caisi_form_instance	CaisiFormInstance	0		-
 caisi_role		0		-
 casemgmt_cpp	CaseManagementCPP	1		-
-casemgmt_issue	CaseManagementIssue	14		-
+casemgmt_issue	CaseManagementIssue	16		-
 casemgmt_issue_notes		7		-
-casemgmt_note	CaseManagementNote	44	commn/dao/GroupNoteDaoImpl#lockNoteForGroupUpdate	sql:update:casemgmt/dao/CaseManagementNoteDAOImpl#replaceUnassignedReporterRole
+casemgmt_note	CaseManagementNote	42	commn/dao/GroupNoteDaoImpl#lockNoteForGroupUpdate	sql:update:casemgmt/dao/CaseManagementNoteDAOImpl#replaceUnassignedReporterRole
 casemgmt_note_ext	CaseManagementNoteExt	6		-
-casemgmt_note_link	CaseManagementNoteLink	5		-
+casemgmt_note_link	CaseManagementNoteLink	6		-
 casemgmt_note_lock	CasemgmtNoteLock	6		bulk:delete:commn/dao/CasemgmtNoteLockDaoImpl#removeAllForSession bulk:delete:commn/dao/CasemgmtNoteLockDaoImpl#removeForSession bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#claimIdle bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#moveToSession bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#moveToSession bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#pointAtRevision bulk:update:commn/dao/CasemgmtNoteLockDaoImpl#renewForSession
 casemgmt_tmpsave	CaseManagementTmpSave	5		bulk:delete:commn/dao/CaseManagementTmpSaveDaoImpl#removeCaptured bulk:delete:commn/dao/CaseManagementTmpSaveDaoImpl#removeOwnedDraft bulk:delete:commn/dao/CaseManagementTmpSaveDaoImpl#removeOwnedDraft
 cds_export_attempt	CdsExportAttempt	6		bulk:update:commn/dao/CdsExportAttemptDao#expireForRun bulk:update:commn/dao/CdsExportAttemptDao#expireKeptForRun bulk:update:commn/dao/CdsExportAttemptDao#expireUnkeptForRun
@@ -115,10 +115,10 @@ consent_migration_audit		0		-
 consenttype	ConsentType	3		-
 consultationrequestext	ConsultationRequestExt	2		bulk:delete:commn/dao/ConsultationRequestExtDaoImpl#clear
 consultationrequestextarchive	ConsultationRequestExtArchive	0		-
-consultationrequests	ConsultationRequest	14		-
+consultationrequests	ConsultationRequest	13		-
 consultationrequestsarchive	ConsultationRequestArchive	1		-
 consultationresponse	ConsultationResponse	4		-
-consultationservices	ConsultationServices	9		-
+consultationservices	ConsultationServices	10		-
 consultdocs	ConsultDocs	8		-
 consultresponsedoc	ConsultResponseDoc	4		-
 contact	Contact	3		-
@@ -146,26 +146,26 @@ custom_filter	CustomFilter	2		-
 custom_filter_assignees		0		-
 custom_filter_providers		0		-
 cvcimmunization	CVCImmunization	4		bulk:delete:commn/dao/CVCImmunizationDaoImpl#removeAll
-cvcmapping	CVCMapping	2		-
+cvcmapping	CVCMapping	3		-
 cvcmedication	CVCMedication	2		bulk:delete:commn/dao/CVCMedicationDaoImpl#removeAll
 cvcmedicationgtin	CVCMedicationGTIN	1		bulk:delete:commn/dao/CVCMedicationGTINDaoImpl#removeAll
 cvcmedicationlotnumber	CVCMedicationLotNumber	2		bulk:delete:commn/dao/CVCMedicationLotNumberDaoImpl#removeAll
 dashboard	Dashboard	2		-
 dataexport	DataExport	2		-
 default_issue		0		-
-default_role_access	DefaultRoleAccess	7		-
-demographic	Demographic	108	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
+default_role_access	DefaultRoleAccess	8		-
+demographic	Demographic	103	commn/dao/DemographicDaoImpl#lockForMerge commn/dao/DemographicSetsDaoImpl#addActiveMembers commn/dao/EFormDataDaoImpl#lockPatientForRevision commn/dao/EFormDataDaoImpl#lockPatientForSave commn/dao/EmailLogDaoImpl#persistForCurrentRecipients commn/dao/forms/FormBCAR2020Dao#lockLatestRevision commn/dao/forms/FormVersionEdits#lockAndFindEditsSince commn/web/PregnancyController#inPatientTransaction encounter/pageUtil/EChartRevisionPersister#lockPatient form/LegacyRourkeRevision#lockLatest form/Rourke2009ChoiceHistory#retained form/engine/store/FormLedgerDao#lockPatient	-
 demographic_merged	DemographicMerged	11		-
 demographicaccessory	DemographicAccessory	1		-
 demographicarchive	DemographicArchive	4		-
 demographiccontact	DemographicContact	3		-
 demographiccust	DemographicCust	5		-
 demographiccustarchive	DemographicCustArchive	0		-
-demographicext	DemographicExt	14		-
+demographicext	DemographicExt	12		-
 demographicextarchive	DemographicExtArchive	4		-
-demographicpharmacy	DemographicPharmacy	6		-
+demographicpharmacy	DemographicPharmacy	5		-
 demographicqueryfavourites	DemographicQueryFavourite	1		-
-demographicsets	DemographicSets	8		-
+demographicsets	DemographicSets	8		sql:update:commn/dao/DemographicSetsDaoImpl#archiveMembers sql:update:commn/dao/DemographicSetsDaoImpl#markNotEligible
 demographicstudy		0		-
 department	Department	0		-
 desannualreviewplan	DesAnnualReviewPlan	1		-
@@ -174,11 +174,11 @@ dhdr_config	DhdrConfig	0		-
 dhdr_consent_override	DhdrConsentOverride	5		-
 dhdr_transaction_log	DhdrTransactionLog	3		-
 dhdr_viewlet_attempt	DhdrViewletAttempt	3		-
-dhirsubmissionlog	DHIRSubmissionLog	3		-
-diagnosticcode	DiagnosticCode	11		-
+dhirsubmissionlog	DHIRSubmissionLog	4		-
+diagnosticcode	DiagnosticCode	10		-
 digitalsignature	DigitalSignature	1		-
 diseases	Diseases	2		-
-document	Document	33		bulk:update:commn/dao/DocumentDaoImpl#updatePageCount
+document	Document	34		bulk:update:commn/dao/DocumentDaoImpl#updatePageCount
 document_review	DocumentReview	1		-
 document_storage	DocumentStorage	0		-
 documentdescriptiontemplate	DocumentDescriptionTemplate	1		-
@@ -192,17 +192,17 @@ dsguidelines	DSGuideline	2		-
 dx_associations	DxAssociation	2		bulk:delete:commn/dao/DxDaoImpl#removeAssociations
 dxcodetranslations		0		-
 dxphcpgroup		1		-
-dxresearch	Dxresearch	20		bulk:delete:commn/dao/DxresearchDAOImpl#removeAssociationEntries
+dxresearch	Dxresearch	21	commn/dao/DxresearchDAOImpl#reuseEntry	bulk:delete:commn/dao/DxresearchDAOImpl#removeAssociationEntries
 echart	EChart	6		-
 eform	EForm	10		-
 eform_data	EFormData	31	commn/dao/EFormDataDaoImpl#latestCurrentIdForUpdate commn/dao/EFormDataDaoImpl#lockPatientForRevision	bulk:update:commn/dao/EFormDataDaoImpl#retireCurrent
-eform_groups	EFormGroup	5		bulk:delete:commn/dao/EFormGroupDaoImpl#deleteByNameAndFormId
+eform_groups	EFormGroup	6		bulk:delete:commn/dao/EFormGroupDaoImpl#deleteByNameAndFormId
 eform_values	EFormValue	7		-
 eformdocs	EFormDocs	11		sql:insert:commn/dao/EFormDocsDaoImpl#copyImportedLabMarker
 eformreporttool	EFormReportTool	0		-
 emailattachment	EmailAttachment	0		-
 emailconfig	EmailConfig	5		-
-emaillog	EmailLog	2		sql:update:commn/dao/EmailLogDaoImpl#updateEmailStatus
+emaillog	EmailLog	3		sql:update:commn/dao/EmailLogDaoImpl#updateEmailStatus
 encounter	Encounter	2		-
 encounterform	EncounterForm	5		-
 encountertemplate	EncounterTemplate	2		-
@@ -251,7 +251,7 @@ formbcar2012		3		-
 formbcar2020	FormBCAR2020	1	commn/dao/forms/FormBCAR2020Dao#lockLatestRevision	-
 formbcar2020data	FormBCAR2020Data	3		sql:insert:commn/dao/forms/FormBCAR2020Dao#copyUndatedField
 formbcar2020text	FormBCAR2020Text	3		sql:insert:commn/dao/forms/FormBCAR2020Dao#copyUndatedField
-formbcbirthsummo		4		-
+formbcbirthsummo		3		-
 formbcbirthsummo2008		3		-
 formbcclientchartchecklist	FormBCClientChartChecklist	0		-
 formbchp	FormBCHP	0		-
@@ -317,15 +317,15 @@ gstcontrol	GstControl	0		-
 hash_audit	HashAudit	0		-
 health_safety		0		-
 hl7_link	Hl7Link	5		-
-hl7_message	Hl7Message	2		-
-hl7_msh	Hl7Msh	2		-
+hl7_message	Hl7Message	3		-
+hl7_msh	Hl7Msh	3		-
 hl7_obr	Hl7Obr	5		-
 hl7_obx	Hl7Obx	4		-
 hl7_orc	Hl7Orc	2		-
-hl7_pid	Hl7Pid	13		-
+hl7_pid	Hl7Pid	14		-
 hl7handlermshmapping		0		-
-hl7textinfo	Hl7TextInfo	24		bulk:update:commn/dao/Hl7TextInfoDaoImpl#createUpdateLabelByLabNumber bulk:update:commn/dao/Hl7TextInfoDaoImpl#updateResultStatusByLabId
-hl7textmessage	Hl7TextMessage	15		-
+hl7textinfo	Hl7TextInfo	29		bulk:update:commn/dao/Hl7TextInfoDaoImpl#createUpdateLabelByLabNumber bulk:update:commn/dao/Hl7TextInfoDaoImpl#updateResultStatusByLabId
+hl7textmessage	Hl7TextMessage	19		-
 hl7textmessageinfo	Hl7TextMessageInfo	0		-
 hl7textmessageinfo2	Hl7TextMessageInfo2	0		-
 hnrdatavalidation	HnrDataValidation	0		-
@@ -335,7 +335,7 @@ hrm_poll_lock	HrmPollLock	0		bulk:update:integration/hrm/dao/HrmPollLockDao#rele
 hrm_poll_run	HrmPollRun	5		-
 hrm_sftp_config	HrmSftpConfig	0		-
 hrmcategory	HRMCategory	4		-
-hrmdocument	HRMDocument	16	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
+hrmdocument	HRMDocument	15	hospitalReportManager/dao/HRMDocumentDao#findForUpdate	-
 hrmdocumentcomment	HRMDocumentComment	1		-
 hrmdocumentsubclass	HRMDocumentSubClass	2		bulk:update:hospitalReportManager/dao/HrmReportSubClassAssignmentRepository#deactivateAllForDocument
 hrmdocumenttodemographic	HRMDocumentToDemographic	8		bulk:delete:hospitalReportManager/dao/HRMDocumentToDemographicDao#deleteByHrmDocumentId
@@ -345,10 +345,10 @@ hrmsubclass	HrmFacilitySubClassRule	3		-
 hsfo2_patient		0		-
 hsfo2_system		0		-
 hsfo_recommit_schedule		0		-
-icd10	Icd10	3		-
-icd9	Icd9	4		-
+icd10	Icd10	2		-
+icd9	Icd9	3		-
 icd9synonym	Icd9Synonym	2		-
-ichppccode	Ichppccode	4		-
+ichppccode	Ichppccode	3		-
 immunizations	Immunizations	2		-
 inboxitem	InboxItem	0		-
 inboxitemdemographiccount	InboxItemDemographicCount	0		-
@@ -359,12 +359,12 @@ indicatortemplate	IndicatorTemplate	5		-
 institution	Institution	0		-
 institutiondepartment	InstitutionDepartment	1		-
 iso36612	ISO36612	0		bulk:delete:commn/dao/ISO36612DaoImpl#deleteAll
-issue	Issue	12		-
+issue	Issue	13		-
 issuegroup	IssueGroup	1		-
 issuegroupissues		0		-
 joint_admissions	JointAdmission	2		-
 labmeasurementfilingqueue	PendingLabMeasurementFiling	2		bulk:delete:commn/dao/LabMeasurementFilingQueueDao#complete bulk:delete:commn/dao/LabMeasurementFilingQueueDao#discardIfReportInfoMissing sql:insert:commn/dao/LabMeasurementFilingQueueDao#enqueue
-labpatientphysicianinfo	LabPatientPhysicianInfo	5		-
+labpatientphysicianinfo	LabPatientPhysicianInfo	6		-
 labreportinformation	LabReportInformation	2		-
 labrequestreportlink	LabRequestReportLink	2		-
 labtestresults	LabTestResults	0		-
@@ -384,7 +384,7 @@ lst_program_type		0		-
 lst_pronoun	Pronoun	1		-
 lst_sector		0		-
 lst_service_restriction		0		-
-mdsmsh	MdsMSH	7		-
+mdsmsh	MdsMSH	8		-
 mdsnte	MdsNTE	1		-
 mdsobr	MdsOBR	4		-
 mdsobx	MdsOBX	5		-
@@ -399,10 +399,10 @@ measurementcsslocation	MeasurementCSSLocation	1		-
 measurementgroup	MeasurementGroup	4		-
 measurementgroupstyle	MeasurementGroupStyle	2		-
 measurementmap	MeasurementMap	12		-
-measurements	Measurement	46		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
+measurements	Measurement	47		bulk:update:commn/dao/MeasurementDaoImpl#reassignLabPatient
 measurementsdeleted	MeasurementsDeleted	4		-
-measurementsext	MeasurementsExt	10		-
-measurementtype	MeasurementType	11		-
+measurementsext	MeasurementsExt	11		-
+measurementtype	MeasurementType	12		-
 measurementtypedeleted	MeasurementTypeDeleted	0		-
 messagelisttbl	MessageList	4		-
 messagetbl	MessageTbl	4		-
@@ -418,11 +418,11 @@ mygroupaccessrestriction	MyGroupAccessRestriction	3		-
 native_form_answer	NativeFormAnswer	1		-
 native_form_delivery	NativeFormDelivery	2		-
 native_form_draft	NativeFormDraft	2		bulk:delete:form/engine/store/DraftDao#delete sql:insert:form/engine/store/DraftDao#keep sql:insert:form/engine/store/DraftDao#keep
-native_form_instance	NativeFormInstance	4		-
+native_form_instance	NativeFormInstance	5		-
 native_form_ledger	NativeFormLedger	5		-
 native_form_note	NativeFormNote	1		-
-native_form_release	NativeFormRelease	9		sql:insert:form/engine/store/ReleaseDao#register
-native_form_revision	NativeFormRevision	4		-
+native_form_release	NativeFormRelease	10		sql:insert:form/engine/store/ReleaseDao#register
+native_form_revision	NativeFormRevision	5		-
 native_form_source	NativeFormSource	4		sql:insert:form/engine/store/SourceInventory#<class>
 o19_imported_signature_owner	ImportedSignatureOwner	0		-
 oceansetting	OceanSetting	0		sql:insert:commn/dao/OceanSettingDaoImpl#saveDisplayPreference sql:insert:commn/dao/OceanSettingDaoImpl#saveSettings
@@ -463,7 +463,7 @@ pmm_log		0		-
 prescribe	Prescribe	0		-
 prescription	Prescription	8	managers/RxSourceVersionValidator#updateCommentLocked	bulk:update:commn/dao/PrescriptionDaoImpl#updatePrescriptionsByScriptNo sql:update:managers/RxSourceVersionValidator#updateCommentLocked
 preventionreport	PreventionReport	1		-
-preventions	Prevention	19		sql:update:form/engine/operation/StoredPreventionDao#retire
+preventions	Prevention	20		sql:update:form/engine/operation/StoredPreventionDao#retire
 preventionsext	PreventionExt	5		-
 preventionslotnrs	PreventionsLotNrs	4		-
 printresourcelog	PrintResourceLog	1		-
@@ -483,13 +483,13 @@ program_queue		2		-
 program_team	ProgramTeam	2		-
 programsignature		0		-
 property	Property UserProperty	19	phone/review/PhoneReviewDao#markSeen	bulk:delete:billings/ca/bc/data/TeleplanUnconfirmedSendDao#delete bulk:delete:commn/dao/PropertyDaoImpl#removeByName bulk:delete:commn/dao/UserPropertyDAOImpl#replaceTicklerTaskAssignee sql:insert:phone/review/PhoneReviewDao#markSeen sql:insert:utility/ContextStartupListener#importRourkeAnswers sql:update:phone/review/PhoneReviewDao#markSeen
-provider	Provider ProviderData SecProvider	98	commn/dao/ChartSpaceStoredLayoutDaoImpl#lockProvider commn/dao/ScheduleDateDaoImpl#lockProviderForScheduleChange managers/RxFavoriteGroupService#lockProvider mobile/MobileDao#lockAccount mobile/MobileDao#withdrawProvider	-
+provider	Provider ProviderData SecProvider	106	commn/dao/ChartSpaceStoredLayoutDaoImpl#lockProvider commn/dao/ScheduleDateDaoImpl#lockProviderForScheduleChange managers/RxFavoriteGroupService#lockProvider mobile/MobileDao#lockAccount mobile/MobileDao#withdrawProvider	-
 provider_default_program	ProviderDefaultProgram	3		-
 provider_facility		1		-
 providerarchive	ProviderArchive	0		-
 providerbillcenter	ProviderBillCenter	0		-
 providerext	ProviderExt	0		-
-providerlabrouting	ProviderInboxItem ProviderLabRoutingModel	30		bulk:update:commn/dao/ProviderLabRoutingJpaDao#transitionNewRoutingRows
+providerlabrouting	ProviderInboxItem ProviderLabRoutingModel	31		bulk:update:commn/dao/ProviderLabRoutingJpaDao#transitionNewRoutingRows
 providerlabroutingfavorites	ProviderLabRoutingFavorite	1		-
 providerlabroutinglock		0		sql:insert:commn/dao/ProviderLabRoutingJpaDao#lockRoutingReport sql:insert:commn/dao/UserPropertyDAOImpl#replaceMcedtPassword
 providerpreference	ProviderPreference	0		-
@@ -505,7 +505,7 @@ quicklist	QuickList	4		-
 quicklistuser	QuickListUser	1		-
 radetail	RaDetail	15		-
 raheader	RaHeader	7		-
-rbt_groups	RBTGroup	2		bulk:delete:commn/dao/RBTGroupDaoImpl#deleteByNameAndTemplateId
+rbt_groups	RBTGroup	3		bulk:delete:commn/dao/RBTGroupDaoImpl#deleteByNameAndTemplateId bulk:delete:commn/dao/RBTGroupDaoImpl#deleteByTemplateId
 recyclebin	RecycleBin	0		-
 rehabstudy2004	RehabStudyEnrolment	1		-
 relationships	Relationships	5		-
@@ -520,7 +520,7 @@ reportbyexamples	ReportByExamples	1		-
 reportbyexamplesfavorite	ReportByExamplesFavorite	0		-
 reportconfig	ReportConfig	8		-
 reportfilter	ReportFilter	1		-
-reportitem	ReportItem	1		-
+reportitem	ReportItem	1		bulk:update:commn/dao/ReportItemDaoImpl#updateStatus
 reportprovider	ReportProvider	3		-
 reporttablefieldcaption	ReportTableFieldCaption	2		-
 reporttemp	ReportTemp	2		-
@@ -537,20 +537,20 @@ scheduletemplate	ScheduleTemplate	7		-
 scheduletemplatecode	ScheduleTemplateCode	4		-
 scratch_pad	ScratchPad	2		-
 secobjectname	SecObjectName Secobjectname	3		-
-secobjprivilege	SecObjPrivilege Secobjprivilege	9		-
+secobjprivilege	SecObjPrivilege Secobjprivilege	10		-
 secprivilege	SecPrivilege Secprivilege	2		-
-secrole	SecRole Secrole	8		-
+secrole	SecRole Secrole	9		-
 security	Security	8	mobile/MobileDao#lockAccount mobile/MobileDao#withdrawLogin	bulk:update:commn/dao/SecurityDaoImpl#upgradePasswordHashIfUnchanged sql:update:commn/dao/SecurityDaoImpl#clearTotpStepForReset sql:update:commn/dao/SecurityDaoImpl#recordMfaAttempt sql:update:commn/dao/SecurityDaoImpl#recordMfaAttempt
 securityarchive	SecurityArchive	1		-
 securitytoken	SecurityToken	2		bulk:delete:commn/dao/SecurityTokenDaoImpl#revokeSoapTokens
-secuserrole	Secuserrole	11		sql:update:daos/security/SecuserroleDaoImpl#update sql:update:daos/security/SecuserroleDaoImpl#update
+secuserrole	Secuserrole	13		sql:update:daos/security/SecuserroleDaoImpl#update sql:update:daos/security/SecuserroleDaoImpl#update
 serviceaccesstoken	ServiceAccessToken	1		bulk:delete:commn/dao/ServiceAccessTokenDaoImpl#deleteByClientId bulk:delete:commn/dao/ServiceAccessTokenDaoImpl#deleteByProviderNo
 serviceclient	ServiceClient	2		-
 serviceoauthnonce	ServiceOAuthNonce	0		bulk:delete:commn/dao/ServiceOAuthNonceDaoImpl#deleteOlderThan
 servicerequesttoken	ServiceRequestToken	3		bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByClientId bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByProviderNo bulk:delete:commn/dao/ServiceRequestTokenDaoImpl#deleteByTokenId bulk:update:commn/dao/ServiceRequestTokenDaoImpl#setVerifierIfUnset bulk:update:commn/dao/ServiceRequestTokenDaoImpl#setVerifierIfUnset
 servicespecialists	ServiceSpecialists	4		-
 site	Site	9		-
-snomedcore	SnomedCore	3		-
+snomedcore	SnomedCore	2		-
 specialistsjavascript		0		-
 specialty	Specialty	0		-
 study		1		-
@@ -573,11 +573,11 @@ teleplans23	TeleplanS23	3		-
 teleplans25	TeleplanS25	2		-
 tickler	Tickler	22	commn/dao/TicklerDaoImpl#lockPatientForUpdate	-
 tickler_category	TicklerCategory	1		-
-tickler_comments	TicklerComment	1		-
+tickler_comments	TicklerComment	2		-
 tickler_link	TicklerLink	2		-
 tickler_text_suggest	TicklerTextSuggest	2		-
 tickler_update	TicklerUpdate	0		-
-ticklerdocs	TicklerDocs	9		-
+ticklerdocs	TicklerDocs	10		-
 user_ds_message_prefs	UserDSMessagePrefs	3		-
 v_user_access	UserAccessValue	2		-
 vacancy		0		-
