@@ -20,6 +20,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -284,6 +285,7 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
 
     @Test
     void shouldArchiveTheOriginalBeforeItsNewVersionIsStored_inOneTransaction() {
+        stored(PATIENT);
         when(allergyDao.archiveIfActive(ALLERGY, PATIENT)).thenReturn(1);
         Allergy amended = entered();
 
@@ -295,6 +297,33 @@ class RxAllergyServiceUnitTest extends CarlosUnitTestBase {
         order.verify(allergyDao).archiveIfActive(ALLERGY, PATIENT);
         order.verify(allergyDao).persist(amended);
         order.verify(transactions).commit(any());
+    }
+
+    @Test
+    void shouldRecordWhoEnteredIt_whenAnAllergyIsAdded() {
+        when(user.getLoggedInProviderNo()).thenReturn("100001");
+        Allergy added = entered();
+
+        assertThat(allergies.addAllergy(user, patient, added)).isTrue();
+
+        verify(allergyDao).persist(added);
+        assertThat(added.getProviderNo()).isEqualTo("100001");
+    }
+
+    /** Old records do not say who entered them. An amendment must not name somebody who did not. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "100002")
+    void shouldKeepWhoEnteredTheOriginal_whenSomebodyElseAmendsIt(String enteredBy) {
+        when(user.getLoggedInProviderNo()).thenReturn("100001");
+        stored(PATIENT).setProviderNo(enteredBy);
+        when(allergyDao.archiveIfActive(ALLERGY, PATIENT)).thenReturn(1);
+        Allergy amended = entered();
+
+        assertThat(allergies.amendAllergy(user, patient, amended, ALLERGY)).isTrue();
+
+        verify(allergyDao).persist(amended);
+        assertThat(amended.getProviderNo()).isEqualTo(enteredBy);
     }
 
     @Test

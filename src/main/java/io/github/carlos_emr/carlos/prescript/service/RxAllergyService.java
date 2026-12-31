@@ -33,6 +33,7 @@ import java.util.function.IntBinaryOperator;
 import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import io.github.carlos_emr.carlos.carlosrx.CarlosRxAllergyWrite;
 import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
@@ -76,6 +77,7 @@ public class RxAllergyService {
 
     public boolean addAllergy(LoggedInInfo user, RxPatientData.Patient patient, Allergy allergy) {
         return CarlosRxAllergyWrite.apply(user, patient, allergy, null, () -> {
+            allergy.setProviderNo(user.getLoggedInProviderNo());
             store(patient, allergy);
             return true;
         });
@@ -91,6 +93,8 @@ public class RxAllergyService {
             if (allergyDao.archiveIfActive(originalId, patient.getDemographicNo()) != 1) {
                 return false;
             }
+            // Whoever amends an allergy did not enter it. Old records do not say who did.
+            amended.setProviderNo(allergyDao.find(originalId).getProviderNo());
             store(patient, amended);
             return true;
         });
@@ -102,6 +106,7 @@ public class RxAllergyService {
     }
 
     /** Takes an allergy off the active list. It stays on the chart. */
+    @Transactional
     public boolean inactivateAllergy(int demographicNo, int allergyId) {
         return changeStatus(demographicNo, allergyId, allergyDao::archiveIfActive);
     }

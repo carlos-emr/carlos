@@ -34,6 +34,7 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
   - `addReaction` without a readable type: 400; before, the form came with an empty type.
   - `addAllergy`: unreadable `formDemographicNo` 400 (before 403); `allergyToArchive` of an allergy that the patient does not have 403, also for 0 and less (before 400). `X-Allergy-Invalid-Field` names `atc` and `saveToken` as well.
   - An allergy and its start date are stored together or not at all.
+  - An allergy that is added stores who entered it. Before, that stayed empty, also in the answer of the SOAP service. An amendment keeps the provider of the original, also an empty one; stored rows are not changed.
   - The firewall lets the text of a reaction through in both directories (rules 1113 and 1099); before only below `/rx/`.
   Tests: `RxAllergyControllerUnitTest`, `RxAllergyFormUnitTest`, `AllergyComposerUnitTest`, `RxAllergyServiceUnitTest`, `RxAllergyWarningServiceUnitTest`, `AllergenSearchServiceUnitTest`, `AllergyDaoIntegrationTest`,
   `scripts/rx-allergy-dialog.test.js`, `scripts/carlosrx-allergy-regression.test.js`, `scripts/typed-text-request-encoding.test.js`. Recordings: the stories `rx` and `carlosrx` send the old forms, which are refused.
