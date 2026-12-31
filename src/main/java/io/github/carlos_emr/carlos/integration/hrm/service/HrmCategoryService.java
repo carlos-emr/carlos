@@ -35,13 +35,16 @@ public class HrmCategoryService {
      * Adds a category or changes a stored one.
      *
      * @param id {@code null} for a new category
+     * @param beforeStoring runs in the transaction, before the category is stored
      * @return {@code false} if there is no category with that id
      */
-    public boolean saveCategory(LoggedInInfo user, Integer id, String name, String mnemonic, String facilityId) {
+    public boolean saveCategory(LoggedInInfo user, Integer id, String name, String mnemonic, String facilityId,
+            Runnable beforeStoring) {
         HRMCategory category = id == null ? new HRMCategory() : categories.find(id);
         if (category == null) {
             return false;
         }
+        beforeStoring.run();
         category.setCategoryName(name);
         category.setSubClassNameMnemonic(mnemonic);
         category.setSendingFacilityId(facilityId);

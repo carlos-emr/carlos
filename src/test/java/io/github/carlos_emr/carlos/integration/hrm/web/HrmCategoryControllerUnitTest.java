@@ -5,12 +5,14 @@
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -36,6 +38,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.ui.ExtendedModelMap;
 
 /**
@@ -60,6 +63,8 @@ class HrmCategoryControllerUnitTest {
     private final PageServletFixture pages =
             PageServletFixture.with(rights, HrmCategoryController.class, () -> controller);
     private final LoggedInInfo user = new LoggedInInfo();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
     private final ExtendedModelMap model = new ExtendedModelMap();
 
     @AfterEach
@@ -90,7 +95,7 @@ class HrmCategoryControllerUnitTest {
         when(categoryDao.listAllOrdered()).thenReturn(List.of(cardiology));
         when(mappings.findAllOrdered()).thenReturn(List.of(mapping(21, cardiology), mapping(22, null)));
 
-        assertThat(controller.show(Outcome.MAPPING_SAVED, user, model)).isEqualTo(PAGE);
+        assertThat(controller.show(Outcome.MAPPING_SAVED, user, request, model)).isEqualTo(PAGE);
 
         assertThat(shown().outcome()).isEqualTo(Outcome.MAPPING_SAVED);
         assertThat(shown().categories()).containsExactly(new CategoryRow(11, "FAKE Cardiology", "CARD", null));
@@ -100,15 +105,60 @@ class HrmCategoryControllerUnitTest {
 
     @Test
     void shouldSaveACategory_withoutTheBlanksAroundItsTexts() {
-        when(categories.saveCategory(user, null, "FAKE Imaging", "DI", null)).thenReturn(true);
+        when(categories.saveCategory(eq(user), isNull(), eq("FAKE Imaging"), eq("DI"), isNull(), any())).thenReturn(true);
 
-        assertThat(controller.saveCategory(new HrmCategoryForm(null, " FAKE Imaging ", "DI", " "), user, model))
+        assertThat(controller.saveCategory(new HrmCategoryForm(null, " FAKE Imaging ", "DI", " "), null, user, request, response, model))
                 .isEqualTo("redirect:/admin/ViewHrmCategories?outcome=CATEGORY_SAVED");
+    }
+
+    /** Both presses of a double click carry the token of the page, and the browser shows the answer to the second one. */
+    @Test
+    void shouldSaveACategoryOnce_whenItsFormIsSentTwice() {
+        when(categories.saveCategory(any(), any(), any(), any(), any(), any())).thenReturn(true);
+        String token = tokenOfThePage();
+
+        assertThat(save("FAKE Imaging", token)).isEqualTo("redirect:/admin/ViewHrmCategories?outcome=CATEGORY_SAVED");
+        assertThat(save("FAKE Imaging", token)).isEqualTo("redirect:/admin/ViewHrmCategories?outcome=CATEGORY_SAVED");
+
+        verify(categories, times(1)).saveCategory(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldTakeTheFormAgain_whenNothingWasSaved() {
+        when(categories.saveCategory(any(), any(), any(), any(), any(), any())).thenReturn(true);
+        String token = tokenOfThePage();
+
+        assertThat(save(" ", token)).isEqualTo(PAGE);
+        assertThat(save("FAKE Imaging", token)).isEqualTo("redirect:/admin/ViewHrmCategories?outcome=CATEGORY_SAVED");
+    }
+
+    @Test
+    void shouldAskTheUserToLook_whenItIsUnknownWhetherTheCategoryIsStored() {
+        when(categories.saveCategory(any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Runnable>getArgument(5).run();
+            throw new IllegalStateException("FAKE lost connection");
+        });
+        String token = tokenOfThePage();
+        assertThatThrownBy(() -> save("FAKE Imaging", token)).isInstanceOf(IllegalStateException.class);
+
+        assertThat(save("FAKE Imaging", token)).isEqualTo("common/formSubmissionRefused");
+
+        assertThat(response.getStatus()).isEqualTo(409);
+        verify(categories, times(1)).saveCategory(any(), any(), any(), any(), any(), any());
+    }
+
+    private String tokenOfThePage() {
+        controller.show(null, user, request, model);
+        return (String) model.get("formSubmissionToken");
+    }
+
+    private String save(String name, String token) {
+        return controller.saveCategory(new HrmCategoryForm(null, name, null, null), token, user, request, response, model);
     }
 
     @Test
     void shouldNameEveryMistake_inACategory() {
-        assertThat(controller.saveCategory(new HrmCategoryForm(null, " ", "D".repeat(256), "F".repeat(51)), user, model))
+        assertThat(controller.saveCategory(new HrmCategoryForm(null, " ", "D".repeat(256), "F".repeat(51)), null, user, request, response, model))
                 .isEqualTo(PAGE);
 
         assertThat(shown().errors()).containsExactly("Category name is required",
@@ -119,7 +169,7 @@ class HrmCategoryControllerUnitTest {
 
     @Test
     void shouldSayThatTheCategoryIsGone_insteadOfAddingIt() {
-        assertThat(controller.saveCategory(new HrmCategoryForm(11, "FAKE Imaging", null, null), user, model))
+        assertThat(controller.saveCategory(new HrmCategoryForm(11, "FAKE Imaging", null, null), null, user, request, response, model))
                 .isEqualTo(PAGE);
 
         assertThat(shown().errors()).containsExactly("Selected HRM category was not found");
@@ -152,7 +202,7 @@ class HrmCategoryControllerUnitTest {
     @Test
     void shouldNameEveryMistake_inAMapping() {
         assertThat(controller.saveMapping(new HrmSubClassMappingForm(null, "", null, "D".repeat(256), null, null),
-                user, model)).isEqualTo(PAGE);
+                user, request, model)).isEqualTo(PAGE);
 
         assertThat(shown().errors()).containsExactly("Report class is required", "Subclass name is required",
                 "Subclass description exceeds maximum length of 255 characters", "Target HRM category is required");
@@ -161,7 +211,7 @@ class HrmCategoryControllerUnitTest {
 
     @Test
     void shouldSayThatTheCategoryIsGone_thatTheReportsAreToBelongTo() {
-        assertThat(controller.saveMapping(new HrmSubClassMappingForm(IMAGING, "CT", null, null, null, 11), user, model))
+        assertThat(controller.saveMapping(new HrmSubClassMappingForm(IMAGING, "CT", null, null, null, 11), user, request, model))
                 .isEqualTo(PAGE);
 
         assertThat(shown().errors()).containsExactly("Selected HRM category was not found");

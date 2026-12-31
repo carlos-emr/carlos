@@ -51,12 +51,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The table of the mappings has no unique key, so two administrators who save the same one at the same time must follow
- * each other. Both commit for real, so the rows are deleted at the end.
+ * each other. Both commit for real, so the rows are deleted at the end. The class has "Dao" in its name because GitHub
+ * runs such tests against MariaDB as well, whose locks and snapshots differ from those of H2.
  */
 @Tag("integration")
 @Tag("hrm")
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
-class HrmCategoryServiceIntegrationTest extends CarlosTestBase {
+class HrmCategoryDaoLockIntegrationTest extends CarlosTestBase {
 
     private static final String HOSPITAL = "FAKE-TWICE";
 

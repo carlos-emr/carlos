@@ -7,10 +7,12 @@ package io.github.carlos_emr.carlos.integration.hrm.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
@@ -23,6 +25,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.MockedStatic;
 
 /**
@@ -39,6 +42,7 @@ class HrmCategoryServiceUnitTest {
     private final HrmFacilitySubClassRuleRepository mappings = mock(HrmFacilitySubClassRuleRepository.class);
     private final HrmCategoryService service = new HrmCategoryService(categories, mappings);
     private final LoggedInInfo user = new LoggedInInfo();
+    private final Runnable storing = mock(Runnable.class);
     private final MockedStatic<LogAction> audit = mockStatic(LogAction.class);
 
     @AfterEach
@@ -53,8 +57,11 @@ class HrmCategoryServiceUnitTest {
             return null;
         }).when(categories).persist(any(HRMCategory.class));
 
-        assertThat(service.saveCategory(user, null, "FAKE Imaging", "DI", "FAKE-HOSP")).isTrue();
+        assertThat(service.saveCategory(user, null, "FAKE Imaging", "DI", "FAKE-HOSP", storing)).isTrue();
 
+        InOrder order = inOrder(storing, categories);
+        order.verify(storing).run();
+        order.verify(categories).persist(any(HRMCategory.class));
         verifyAudited("add", 12, "hrm.category.save");
     }
 
@@ -63,7 +70,7 @@ class HrmCategoryServiceUnitTest {
         HRMCategory stored = category(11);
         when(categories.find(Integer.valueOf(11))).thenReturn(stored);
 
-        assertThat(service.saveCategory(user, 11, "FAKE Imaging", null, null)).isTrue();
+        assertThat(service.saveCategory(user, 11, "FAKE Imaging", null, null, storing)).isTrue();
 
         assertThat(stored.getCategoryName()).isEqualTo("FAKE Imaging");
         verify(categories).merge(stored);
@@ -72,9 +79,10 @@ class HrmCategoryServiceUnitTest {
 
     @Test
     void shouldSaveNothing_whenTheCategoryIsGone() {
-        assertThat(service.saveCategory(user, 11, "FAKE Imaging", null, null)).isFalse();
+        assertThat(service.saveCategory(user, 11, "FAKE Imaging", null, null, storing)).isFalse();
         assertThat(service.saveMapping(user, mapping(), 11)).isFalse();
 
+        verifyNoInteractions(storing);
         verify(categories, never()).persist(any(HRMCategory.class));
         verify(mappings, never()).persist(any());
         verifyNothingAudited();

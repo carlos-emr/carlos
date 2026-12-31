@@ -211,6 +211,10 @@ is shown. `BillingShortcutPg2Service.save` writes the claims of all service date
 `claim.storageStarted()` first. A repeat writes nothing and ends as the first post did. `ABSENT` is saved, as for the bill
 review.
 
+A new category of hospital reports (`admin/SaveHrmCategory`) uses `HRM_CATEGORY_ADD`, with no binding.
+The table has no unique key, so a double click stored the category twice. A repeat ends on the page of
+the first save. A post without a token keeps the previous behaviour.
+
 INR Batch Billing (`billing/CA/ON/ViewInrGenINRbilling` and `billing/CA/ON/ViewInrOnGenINRbilling`,
 #7154 A8) uses `INR_BATCH`, with no binding. `BillingInrReportViewModelAssembler` issues the token
 for every rendering of `reportINR.jsp`, including the one shown after a refusal. Both addresses

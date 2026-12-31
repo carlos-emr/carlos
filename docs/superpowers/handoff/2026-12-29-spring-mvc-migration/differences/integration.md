@@ -46,6 +46,8 @@ The number tells when an entry was written, not where it stands. The entries of 
   - What was wrong: claim files get the same names every year. A file sent by hand stayed in the outbox when ONEDT_SENT had one with its name, and the page said not to send it again. The automatic upload deleted the older file.
   - What is right now: both keep the older file under a name with its date (`HA123456.001` becomes `HA123456-2025-06-15.001`), and the new one takes its place.
   - Tests: `UploadControllerUnitTest`, `AutomaticUploadControllerUnitTest`.
+- integration-56 List of the resource types on the Sent and Download tabs. Before: it was asked for with every list. Now: only after a list has come. When the Ministry refuses the first list, "Resource Type" offers "All" until the next one.
+  Tests: `SentFilesControllerUnitTest`, `DownloadControllerUnitTest`.
 - integration-48 HTTP methods and rights of the MCEDT addresses, both interfaces.
   - Before: nearly every address took GET and POST, and an operation that sends, stores or deletes asked for the right to write itself, after the request had been read.
   - What is right now: a page is opened with GET, an operation is sent with POST; only `/mcedt/mcedt` takes both, because operations end there. The address of such an operation needs the right to write, before the request is read.
@@ -83,7 +85,9 @@ The number tells when an entry was written, not where it stands. The entries of 
   categories that CARLOS does not know (before: a sentence on the page, the usual value, or nothing). When a part of the settings cannot be created, a change is the page for unexpected errors with an incident number (before: 503, or a sentence);
   the settings page itself says, as before, that its tables cannot be read. The way back to a page after a change is a 302 (before: 303), as everywhere. Tests: `HrmConfigControllerUnitTest`, `HrmCategoryControllerUnitTest`.
 - integration-50 Mapping of report types to a category (`/admin/SaveHrmSubClassMapping`). Before: the table has no unique key, so two administrators who saved the same mapping at the same moment stored it twice; which of the two counted was
-  the older one, whatever was saved later. Now: such changes follow each other, and the second one replaces the first. Test: `HrmCategoryServiceIntegrationTest`.
+  the older one, whatever was saved later. Now: such changes follow each other, and the second one replaces the first. Test: `HrmCategoryDaoLockIntegrationTest`.
+- integration-55 New category (`/admin/SaveHrmCategory`). Before: a double click stored it twice. Now: a page stores its form once, and the second click ends on the page of the first. If CARLOS cannot tell whether the first click has
+  stored it, the second one gets the page that asks to look first (409). Tests: `HrmCategoryControllerUnitTest`, `HrmCategoryServiceUnitTest`, `HrmPagesIntegrationTest`.
 
 ## Changes of a hospital report
 
@@ -166,8 +170,9 @@ The number tells when an entry was written, not where it stands. The entries of 
   from the field `nomenclatureFile` (before: any file, or the text `nomenclatureContent`, which no page sends). `returnTo` is gone from the search page; nothing read it (DEF-241). Test: `OlisWebActionsUnitTest`.
 - integration-42 Changes of the administration. Before: the way back to the page was a 303. Now: 302, as everywhere. Tests: `OlisWebActionsUnitTest`, `OlisPollingSettingsIntegrationTest`.
 - integration-53 The two reports of the administration (`/admin/olis/consentReport`, `/admin/olis/transactionLog`). Before: a mistyped patient number, for example a health number, was dropped without a word, and the page listed the entries of
-  all patients. The page offers up to 500 rows, and 200 came at most. Now: the page says at the field that this is no patient number, keeps what was typed and lists nothing; 500 rows are 500. Tests: `OlisWebActionsUnitTest`,
-  `OlisConsentReportJspIntegrationTest`, `OlisTransactionLogJspIntegrationTest`.
+  all patients. The page offers up to 500 rows, and 200 came at most. Now: the page says at the field that CARLOS's own patient number is needed and no health card number, keeps what was typed and lists nothing; 500 rows are 500. A number that is short
+  enough to be a patient number is taken as one. The audit log of eReferral (`/admin/ereferral/viewAuditLog`) has the same sentence. Tests: `OlisWebActionsUnitTest`, `OlisConsentReportJspIntegrationTest`,
+  `OlisTransactionLogJspIntegrationTest`.
 - integration-54 Automatic polling. Before: a poll read the row of its target and wrote it back whole. If an administrator switched the target off or changed it in that moment, the poll undid it. Now: the poll reads the row with a lock, and the
   change of the administrator comes before or after it. Test: `OlisPollingIntegrationTest`.
 
