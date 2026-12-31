@@ -4,9 +4,13 @@
  */
 package io.github.carlos_emr.carlos.app;
 
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.PrintWriter;
+import java.net.Socket;
 import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
@@ -207,6 +211,31 @@ class PostedFormTomcatIntegrationTest {
 
         assertThat(postWithTokenInHeader("/handsOver?method=address&id=7", BodyPublishers.ofByteArray(
                 Arrays.copyOf(whole, whole.length - 8))).body()).isEqualTo("[show] null");
+    }
+
+    @Test
+    @DisplayName("should answer a wrong token in the header before the form has arrived")
+    void shouldAnswerAtOnce_whenTokenInHeaderIsWrong() throws Exception {
+        try (Socket socket = new Socket("127.0.0.1", server.port())) {
+            socket.setSoTimeout(10_000);
+            socket.getOutputStream().write(("POST /parts HTTP/1.1\r\nHost: localhost\r\nCookie: " + cookie
+                    + "\r\nX-Requested-With: XMLHttpRequest\r\n" + TOKEN + ": FAKE-wrong\r\nContent-Type: " + PostedForm.TYPE
+                    + "\r\nTransfer-Encoding: chunked\r\n\r\n8\r\n--" + "----FA\r\n").getBytes(StandardCharsets.US_ASCII));
+
+            assertThat(new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.US_ASCII)).readLine())
+                    .startsWith("HTTP/1.1 403");
+        }
+    }
+
+    @Test
+    @DisplayName("should accept a form that is sent in chunks, with the token in the header or in the form")
+    void shouldAcceptForm_sentInChunks() throws Exception {
+        byte[] form = PostedForm.body(text(TOKEN, token), file("a", "a.txt", null, "a"));
+
+        assertThat(postWithTokenInHeader("/parts", BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(form))).body())
+                .contains("parts: 2\n");
+        assertThat(server.send(request("/parts").POST(BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(form)))).body())
+                .contains("parts: 2\n");
     }
 
     private HttpRequest.Builder request(String address) {

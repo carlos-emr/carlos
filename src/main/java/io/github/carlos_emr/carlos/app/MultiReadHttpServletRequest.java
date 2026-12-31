@@ -110,13 +110,7 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
         super(request);
     }
 
-    /**
-     * Reads the whole body now. Only that shows the size of a body whose length was not announced.
-     *
-     * @throws BodyTooLargeException if the body exceeds {@link #MAX_BODY_SIZE}
-     * @throws IOException if the body cannot be read
-     */
-    void readBody() throws IOException {
+    private void readBody() throws IOException {
         if (receiveFailure != null) {
             // A second attempt would go on where the first one stopped, and take the rest for the whole.
             throw receiveFailure;
@@ -150,6 +144,11 @@ public class MultiReadHttpServletRequest extends HttpServletRequestWrapper {
      */
     Optional<UploadRefusal> refusalIfRead() {
         return texts == null ? Optional.empty() : texts.refusal();
+    }
+
+    /** Whether the body exceeds {@link #MAX_BODY_SIZE}, as far as somebody has received it. */
+    boolean isTooLarge() {
+        return receiveFailure instanceof BodyTooLargeException;
     }
 
     private boolean isForm() {

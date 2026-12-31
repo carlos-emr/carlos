@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.DelegatingServletInputStream;
@@ -46,6 +47,7 @@ import jakarta.servlet.http.Part;
 
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 
 /**
  * Multipart requests through the real {@link CarlosCsrfGuardFilter} and the shipped
@@ -112,6 +114,21 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(outcome.reached()).isFalse();
         assertThat(outcome.status()).isEqualTo(403);
         assertThat(request.bodyRead()).as("the body of an unauthenticated request is never read").isFalse();
+    }
+
+    /** LoginFilter does not take such a session for a signed-in one either. */
+    @Test
+    @DisplayName("should refuse a multipart POST in a session whose sign-in is not finished")
+    void shouldRefuseMultipartPost_whenSignInIsPending() throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        String token = issueToken(session);
+        session.setAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION, Boolean.TRUE);
+        RecordingRequest request = multipartPost(UPLOAD_PATH, "multipart/form-data; boundary=" + BOUNDARY,
+                body(BOUNDARY, "CSRF-TOKEN", token));
+        request.setSession(session);
+
+        assertThat(run(request)).isEqualTo(new Outcome(false, 403));
+        assertThat(request.bodyRead()).isFalse();
     }
 
     static Stream<Arguments> unauthenticatedUsers() {
@@ -347,19 +364,47 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     }
 
     /** The token in a header is judged without the body, which can have 50 MiB. */
-    @Test
+    @ParameterizedTest(name = "length announced: {0}, token: {1}")
+    @CsvSource(nullValues = "NULL", value = {"true, not-the-token", "false, not-the-token", "true, NULL", "false, NULL"})
     @DisplayName("should not read a form after the token in the header was wrong")
-    void shouldReadNothing_whenTokenInHeaderIsWrong() throws Exception {
+    void shouldReadNothing_whenTokenInHeaderIsWrong(boolean announced, String wrong) throws Exception {
         MockHttpSession session = authenticatedSession("999998");
         RecordingRequest request = halfSent(session, issueToken(session));
+        request.hideLength(!announced);
         request.addHeader("X-Requested-With", "XMLHttpRequest");
-        request.addHeader("CSRF-TOKEN", "not-the-token");
+        if (wrong != null) {
+            request.addHeader("CSRF-TOKEN", wrong);
+        }
 
         Outcome outcome = run(request);
 
         assertThat(outcome.reached()).isFalse();
         assertThat(outcome.status()).isEqualTo(403);
         assertThat(request.bodyRead()).isFalse();
+    }
+
+    /** Nobody looks for a field in it, so there is no reason to receive it before somebody asks for it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    @DisplayName("should not read a multipart body that is not a form")
+    void shouldReadNothing_ofOtherMultipartBody(boolean announced) throws Exception {
+        MockHttpSession session = authenticatedSession("999998");
+        String token = issueToken(session);
+        RecordingRequest withoutToken = multipartPost(UPLOAD_PATH, "multipart/mixed; boundary=" + BOUNDARY,
+                body(BOUNDARY, "CSRF-TOKEN", token));
+        withoutToken.setSession(session);
+        withoutToken.hideLength(!announced);
+        RecordingRequest withToken = multipartPost(UPLOAD_PATH, "multipart/mixed; boundary=" + BOUNDARY,
+                body(BOUNDARY, "a", "b"));
+        withToken.setSession(session);
+        withToken.hideLength(!announced);
+        withToken.addHeader("X-Requested-With", "XMLHttpRequest");
+        withToken.addHeader("CSRF-TOKEN", token);
+
+        assertThat(run(withoutToken)).isEqualTo(new Outcome(false, 403));
+        assertThat(run(withToken)).isEqualTo(new Outcome(true, 200));
+        assertThat(withoutToken.bodyRead()).isFalse();
+        assertThat(withToken.bodyRead()).isFalse();
     }
 
     /** Only a form has fields, for the firewall as well. */
@@ -459,9 +504,10 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         assertThat(request.bodyRead()).isFalse();
     }
 
-    @Test
+    @ParameterizedTest(name = "token in the header: {0}")
+    @ValueSource(booleans = {true, false})
     @DisplayName("should refuse a multipart POST that announces no length once it exceeds MAX_BODY_SIZE")
-    void shouldRefuseProtectedMultipartPost_whenBodyWithoutLengthExceedsMaxBodySize() throws Exception {
+    void shouldRefuseProtectedMultipartPost_whenBodyWithoutLengthExceedsMaxBodySize(boolean tokenInHeader) throws Exception {
         MockHttpSession session = authenticatedSession("999998");
         String token = issueToken(session);
         RecordingRequest request = new RecordingRequest(UPLOAD_PATH) {
@@ -478,8 +524,10 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
         request.setServletPath(UPLOAD_PATH);
         request.setContentType("multipart/form-data; boundary=" + BOUNDARY);
         request.setSession(session);
-        request.addHeader("X-Requested-With", "XMLHttpRequest");
-        request.addHeader("CSRF-TOKEN", token);
+        if (tokenInHeader) {
+            request.addHeader("X-Requested-With", "XMLHttpRequest");
+            request.addHeader("CSRF-TOKEN", token);
+        }
 
         Outcome outcome = run(request);
 
@@ -666,9 +714,20 @@ class CarlosCsrfGuardFilterMultipartIntegrationTest {
     /** A POST whose body stream records whether anything asked for it. */
     private static class RecordingRequest extends MockHttpServletRequest {
         private boolean bodyRead;
+        private boolean lengthHidden;
 
         RecordingRequest(String path) {
             super("POST", path);
+        }
+
+        /** As for a body that is sent in chunks. */
+        void hideLength(boolean hidden) {
+            lengthHidden = hidden;
+        }
+
+        @Override
+        public long getContentLengthLong() {
+            return lengthHidden ? -1 : super.getContentLengthLong();
         }
 
         @Override

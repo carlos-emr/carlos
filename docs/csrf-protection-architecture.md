@@ -84,7 +84,8 @@ request body, it consumes the input stream, breaking downstream file upload proc
 **Multipart requests before login.** The filter runs before `LoginFilter`.
 Outside `/ws/*`, a multipart POST, PUT, DELETE or PATCH requires a signed-in
 session even on CSRF-exempt routes such as `/login` and `/logout`. A missing
-or blank session user results in **403** before the filter reads the body.
+or blank session user, or a sign-in that is still being completed, results in
+**403** before the filter reads the body.
 Login, password reset and MFA forms use URL encoding.
 
 For protected multipart requests the filter also checks the RFC 2046 boundary
@@ -95,8 +96,9 @@ value without quotes has only the characters of a token, and one with quotes hol
 neither a backslash nor a semicolon. A firewall in front of CARLOS therefore finds the
 same boundary. Otherwise the answer is **400**. Browsers and the usual HTTP clients write
 the header this way; `MultipartBoundaryUnitTest` lists what they send. A declared body
-over the 50 MiB limit results in **413**. The wrapper also enforces the limit while
-reading the body when the length is unknown.
+over the 50 MiB limit results in **413**. If no length is announced, the wrapper stops
+at the limit while it reads the form, and the answer is the same. The form is read when
+the token is looked for in it, or after the token in the header has proved valid.
 
 Only `multipart/form-data` has fields. A token in the body of any other multipart type is
 not found, so such a request needs the header.

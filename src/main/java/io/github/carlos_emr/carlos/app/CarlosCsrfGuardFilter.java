@@ -25,6 +25,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.mvc.upload.MultipartBoundary;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.RefusalNotice;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import org.owasp.csrfguard.CsrfGuard;
 import org.owasp.csrfguard.CsrfValidator;
 import org.owasp.csrfguard.http.InterceptRedirectResponse;
@@ -170,24 +171,7 @@ public class CarlosCsrfGuardFilter implements Filter {
                     httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
                     return;
                 }
-                MultiReadHttpServletRequest multiRead = new MultiReadHttpServletRequest(httpRequest);
-                if (contentLength < 0) {
-                    // No length was announced, so only the body itself shows whether it is too large.
-                    try {
-                        multiRead.readBody();
-                    } catch (MultiReadHttpServletRequest.BodyTooLargeException e) {
-                        LOGGER.warn("Rejecting oversized multipart request without a declared length for {} method",
-                                httpRequest.getMethod());
-                        httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
-                        return;
-                    } catch (IOException e) {
-                        // Usually a cancelled upload. What follows treats it like a body that ends before
-                        // its announced length: a form that did not arrive whole, which has no fields.
-                        LOGGER.debug("The body of a multipart {} request broke off: {}",
-                                httpRequest.getMethod(), e.getClass().getName());
-                    }
-                }
-                httpRequest = multiRead;
+                httpRequest = new MultiReadHttpServletRequest(httpRequest);
             }
         }
 
@@ -214,6 +198,19 @@ public class CarlosCsrfGuardFilter implements Filter {
                         httpRequest.getMethod(), e);
                 httpResponse.sendError(HttpServletResponse.SC_FORBIDDEN);
                 return;
+            }
+            if (httpRequest instanceof MultiReadHttpServletRequest form) {
+                if (valid && form.getContentLengthLong() < 0) {
+                    // No length was announced, so only the body itself shows whether it is too large. A valid
+                    // token in a header has not needed it yet.
+                    form.texts();
+                }
+                if (form.isTooLarge()) {
+                    LOGGER.warn("Rejecting oversized multipart request without a declared length for {} method",
+                            httpRequest.getMethod());
+                    httpResponse.sendError(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return;
+                }
             }
             if (!valid) {
                 LOGGER.warn("CSRF validation failed for {} method — request blocked",
@@ -345,15 +342,15 @@ public class CarlosCsrfGuardFilter implements Filter {
 
     /**
      * Reports whether the request belongs to a logged-in session, by the rule {@code LoginFilter}
-     * applies: a session whose {@code user} attribute is present and, when text, not blank.
-     * Never creates a session.
+     * applies: a session whose sign-in is finished and whose {@code user} attribute is present and,
+     * when text, not blank. Never creates a session.
      *
      * @param request the current request
      * @return {@code true} only for a session with a usable {@code user} attribute
      */
     private static boolean hasAuthenticatedSession(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        if (session == null) {
+        if (session == null || Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
             return false;
         }
         Object user = session.getAttribute("user");
