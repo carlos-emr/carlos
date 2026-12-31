@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.admin.service;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.ProviderSite;
+import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.security.AccountAccessRevocationService;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
@@ -76,6 +79,8 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
     private final UserAdminTargetValidator targets = mock(UserAdminTargetValidator.class);
     private final AccountAccessRevocationService access = mock(AccountAccessRevocationService.class);
     private final LoggedInInfo administrator = new LoggedInInfo();
+    /** The numbers of three sites of the clinic. */
+    private final List<Integer> clinicSites = new ArrayList<>();
     private MockedStatic<IsPropertiesOn> settings;
 
     @BeforeEach
@@ -85,6 +90,13 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
         when(targets.mayAdministerProvider(any(), any())).thenReturn(true);
         when(targets.mayAssignSites(any(), any())).thenReturn(true);
         administrator.setLoggedInProvider(new Provider("999998"));
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            for (String name : List.of("FAKE Persister A", "FAKE Persister B", "FAKE Persister C")) {
+                Site site = new Site(name, name.substring(5), "white", (byte) 1);
+                entityManager.persist(site);
+                clinicSites.add(site.getSiteId());
+            }
+        });
     }
 
     @AfterEach
@@ -95,13 +107,20 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
                     "UserProperty p WHERE p.providerNo", "ProviderArchive a WHERE a.providerNo", "Provider p WHERE p.providerNo")) {
                 entityManager.createQuery("DELETE FROM " + rows + " = :number").setParameter("number", NUMBER).executeUpdate();
             }
+            entityManager.createQuery("DELETE FROM Site s WHERE s.siteId IN :numbers").setParameter("numbers", clinicSites)
+                    .executeUpdate();
         });
     }
 
-    private static ProviderRecordForm form(Map<String, Object> changes) {
+    /** The numbers of the sites at these places. */
+    private List<Integer> at(int... places) {
+        return Arrays.stream(places).mapToObj(clinicSites::get).toList();
+    }
+
+    private ProviderRecordForm form(Map<String, Object> changes) {
         Map<String, Object> fields = new HashMap<>(Map.of("provider_no", NUMBER, "last_name", "FAKE-Persister",
                 "first_name", "Ann", "provider_type", "doctor", "sex", "F", "specialty", "", "status", "1",
-                "billcenter", "FC", "officialLastName", "FAKE-Official", "sites", List.of(1, 2)));
+                "billcenter", "FC", "officialLastName", "FAKE-Official", "sites", at(0, 1)));
         fields.putAll(changes);
         return new ObjectMapper().convertValue(fields, ProviderRecordForm.class);
     }
@@ -114,11 +133,11 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
         return TransactionalServices.around(newController(ProviderRecordPersister.class, targets, access, siteDao), transactions);
     }
 
-    /** Site 2 cannot be stored. Everything else of the record is written before the sites. */
+    /** The second site cannot be stored. Everything else of the record is written before the sites. */
     private ProviderSiteDao failingSites() {
         ProviderSiteDao failing = mock(ProviderSiteDao.class, AdditionalAnswers.delegatesTo(sites));
         doThrow(new IllegalStateException("FAKE failure")).when(failing)
-                .persist(argThat((ProviderSite row) -> row != null && row.getId().getSiteId() == 2));
+                .persist(argThat((ProviderSite row) -> row != null && row.getId().getSiteId().equals(clinicSites.get(1))));
         return failing;
     }
 
@@ -145,7 +164,7 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
 
         assertThat(providers.getProvider(NUMBER).getLastName()).isEqualTo("FAKE-Persister");
         assertThat(billCentres.find(NUMBER).getBillCenterCode()).isEqualTo("FC");
-        assertThat(storedSites()).containsExactly(1, 2);
+        assertThat(storedSites()).isEqualTo(at(0, 1));
 
         // The number is in use now.
         assertThat(add(form(Map.of("last_name", "FAKE-Second")), sites)).isFalse();
@@ -168,19 +187,19 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
     void shouldStoreEveryPart_ofAChange() {
         add(form(Map.of()), sites);
 
-        change(form(Map.of("last_name", "FAKE-Changed", "billcenter", "GP", "sites", List.of(2, 3))), sites);
+        change(form(Map.of("last_name", "FAKE-Changed", "billcenter", "GP", "sites", at(1, 2))), sites);
 
         assertThat(providers.getProvider(NUMBER).getLastName()).isEqualTo("FAKE-Changed");
         assertThat(billCentres.find(NUMBER).getBillCenterCode()).isEqualTo("GP");
         assertThat(properties.getStringValue(NUMBER, UserProperty.OFFICIAL_LAST_NAME)).isEqualTo("FAKE-Official");
-        assertThat(storedSites()).containsExactly(2, 3);
+        assertThat(storedSites()).isEqualTo(at(1, 2));
         assertThat(versionsInTheHistory()).isEqualTo(1);
     }
 
     @Test
     void shouldKeepTheRecordAsItWas_whenAPartOfAChangeFails() {
-        add(form(Map.of("sites", List.of(1))), sites);
-        ProviderRecordForm form = form(Map.of("last_name", "FAKE-Changed", "billcenter", "GP", "sites", List.of(2)));
+        add(form(Map.of("sites", at(0))), sites);
+        ProviderRecordForm form = form(Map.of("last_name", "FAKE-Changed", "billcenter", "GP", "sites", at(1)));
         ProviderSiteDao failing = failingSites();
 
         assertThatThrownBy(() -> change(form, failing)).isInstanceOf(IllegalStateException.class).hasMessage("FAKE failure");
@@ -188,7 +207,7 @@ class ProviderRecordPersisterIntegrationTest extends CarlosTestBase {
         assertThat(providers.getProvider(NUMBER).getLastName()).isEqualTo("FAKE-Persister");
         assertThat(billCentres.find(NUMBER).getBillCenterCode()).isEqualTo("FC");
         assertThat(properties.getProp(NUMBER, UserProperty.OFFICIAL_LAST_NAME)).isNull();
-        assertThat(storedSites()).containsExactly(1);
+        assertThat(storedSites()).isEqualTo(at(0));
         assertThat(versionsInTheHistory()).isZero();
     }
 }
