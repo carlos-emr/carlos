@@ -19,15 +19,18 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.report.data;
+package io.github.carlos_emr.carlos.report.gate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -41,29 +44,32 @@ import java.util.Date;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
-import java.util.regex.Pattern;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.WriteListener;
 
-import io.github.carlos_emr.carlos.app.mvc.PageDispatcherServlet;
-import io.github.carlos_emr.carlos.app.mvc.ShippedServlets;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.report.service.PatientAppointmentExportService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -72,16 +78,17 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * Regression tests for the "Patient List by Appointment Time" export
  * (issue #3346).
  *
- * <p>Two independent defects are pinned here:</p>
+ * <p>Pinned here:</p>
  * <ul>
- *   <li>Routing — {@code /patientlistbyappt} is a plain servlet declared in
- *       {@code web.xml}. Its mapping has to win over the page servlet, which
- *       gets every address that nothing else claims and has no such page.</li>
+ *   <li>Routing — {@code /patientlistbyappt} answers GET and POST, and nothing
+ *       near it does.</li>
  *   <li>Null appointment type — {@code appointment.appointment_type} is
  *       optional, so the export must not dereference it.</li>
- *   <li>Authorization — the servlet is directly addressable and must enforce
+ *   <li>Authorization — the address can be opened directly and must enforce
  *       the same {@code _report} or {@code _admin.reporting} read policy as
  *       the report form.</li>
+ *   <li>Audit — every request of a signed-in user leaves an entry without
+ *       patient data, also a refused one and one that failed.</li>
  * </ul>
  *
  * @since 2026-08-06
@@ -89,86 +96,48 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("Patient List by Appointment Time export")
 @Tag("unit")
 @Tag("report")
-class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
+class PatientAppointmentListControllerUnitTest extends CarlosUnitTestBase {
 
-    private static final Path WEB_XML =
-            resolveProjectPath(Path.of("src/main/webapp/WEB-INF/web.xml"));
     private static final Path PATIENT_LIST_JSP =
             resolveProjectPath(Path.of(
                     "src/main/webapp/WEB-INF/jsp/oscarReport/patientlist.jsp"));
-    private static final Pattern PATIENT_LIST_SERVLET = Pattern.compile(
-            "<servlet>\\s*<servlet-name>PatientListByAppt</servlet-name>\\s*"
-                    + "<servlet-class>io\\.github\\.carlos_emr\\.carlos\\.report\\.data\\."
-                    + "PatientListByAppt</servlet-class>\\s*</servlet>",
-            Pattern.DOTALL);
-    private static final Pattern PATIENT_LIST_SERVLET_MAPPING = Pattern.compile(
-            "<servlet-mapping>\\s*<servlet-name>PatientListByAppt</servlet-name>\\s*"
-                    + "<url-pattern>/patientlistbyappt</url-pattern>\\s*</servlet-mapping>",
-            Pattern.DOTALL);
-
     private final OscarAppointmentDao appointmentDao = mock(OscarAppointmentDao.class);
     private final SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
-    private final LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
+    private final PageServletFixture pages = PageServletFixture.with(PatientAppointmentListController.class,
+            () -> new PatientAppointmentListController(
+                    new PatientAppointmentExportService(securityInfoManager, appointmentDao)));
 
-    private PatientListByAppt servlet;
-    private OscarLog persistedAuditLog;
-    private RuntimeException daoResolutionFailure;
-    private RuntimeException securityResolutionFailure;
-    private RuntimeException auditPersistenceFailure;
+    private MockedStatic<LogAction> auditLog;
 
     @BeforeEach
-    void setUpServlet() {
-        registerMock(OscarAppointmentDao.class, appointmentDao);
-        registerMock(SecurityInfoManager.class, securityInfoManager);
-        when(securityInfoManager.hasPrivilege(
-                loggedInInfo, "_report,_admin.reporting", "r", null))
+    void grantReports() {
+        auditLog = mockStatic(LogAction.class);
+        when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull()))
                 .thenReturn(true);
-        servlet = new PatientListByAppt() {
-            @Override
-            protected SecurityInfoManager getSecurityInfoManager() {
-                if (securityResolutionFailure != null) {
-                    throw securityResolutionFailure;
-                }
-                return securityInfoManager;
-            }
-
-            @Override
-            protected OscarAppointmentDao getAppointmentDao() {
-                if (daoResolutionFailure != null) {
-                    throw daoResolutionFailure;
-                }
-                return appointmentDao;
-            }
-
-            @Override
-            protected void persistExportAudit(OscarLog auditLog) {
-                persistedAuditLog = auditLog;
-                if (auditPersistenceFailure != null) {
-                    throw auditPersistenceFailure;
-                }
-            }
-        };
     }
 
-    @Test
-    @DisplayName("the patient list address should reach the export servlet, and only that address")
-    void shouldReachTheExportServlet_onlyAtItsAddress(@TempDir Path application) throws Exception {
-        try (ShippedServlets servlets = ShippedServlets.start(application)) {
-            assertThat(servlets.answering("/patientlistbyappt")).isEqualTo("PatientListByAppt");
-            // The mapping must stay anchored to this exact address, not swallow
-            // pages that merely share the prefix.
-            assertThat(servlets.answering("/patientlistbyapptExtra")).isEqualTo(PageDispatcherServlet.NAME);
-            assertThat(servlets.answering("/patientlistbyappt/more")).isEqualTo(PageDispatcherServlet.NAME);
-        }
+    @AfterEach
+    void closeAll() {
+        auditLog.close();
+        pages.close();
     }
 
-    @Test
-    @DisplayName("web.xml should map the patient list route to the export servlet")
-    void shouldMapPatientListRouteToExportServlet_whenReadingWebXml() throws IOException {
-        String webXml = Files.readString(WEB_XML, StandardCharsets.UTF_8);
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "POST"})
+    @DisplayName("the export should answer links and the form")
+    void shouldAnswerTheExport_forGetAndPost(String method) throws Exception {
+        stubAppointments();
+        MockHttpServletRequest request = exportRequest(method, "all", "2026-08-07", "2026-08-10");
 
-        assertThat(PATIENT_LIST_SERVLET.matcher(webXml).find()).isTrue();
-        assertThat(PATIENT_LIST_SERVLET_MAPPING.matcher(webXml).find()).isTrue();
+        assertThat(pages.send(request).getStatus()).isEqualTo(200);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/patientlistbyapptExtra", "/patientlistbyappt/more"})
+    @DisplayName("addresses near the export should stay unknown")
+    void shouldAnswerNothing_forAddressesNearby(String address) throws Exception {
+        assertThat(pages.send(pages.signedIn("GET", address)).getStatus()).isEqualTo(404);
+        verifyNoInteractions(appointmentDao);
     }
 
     @Test
@@ -368,11 +337,8 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = export("all", "2026-08-07", "2026-08-10");
 
         assertThat(response.getStatus()).isEqualTo(200);
-        assertThat(persistedAuditLog).isNotNull();
-        assertThat(persistedAuditLog.getAction()).isEqualTo(LogConst.EXPORT);
-        assertThat(persistedAuditLog.getContent()).isEqualTo("patient_list_by_appointment");
-        assertThat(persistedAuditLog.getContentId()).isEqualTo("all");
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().contentId()).isEqualTo("all");
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=2026-08-07; dateTo=2026-08-10; rows=1; outcome=success")
                 .doesNotContain("PrivateFirst", "PrivateLast", "PrivateLocation", "555-0100");
     }
@@ -386,37 +352,23 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
         MockHttpServletResponse response = export("999998", "2026-08-07", "2026-08-10");
 
         assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=2026-08-07; dateTo=2026-08-10; rows=0; "
                         + "outcome=error; error=IllegalStateException")
                 .doesNotContain("database detail");
     }
 
     @Test
-    @DisplayName("DAO resolution failures should still produce a PHI-free failure audit")
-    void shouldAuditFailureMetadata_whenDaoResolutionFails() throws Exception {
-        daoResolutionFailure = new IllegalStateException("bean detail must not be audited");
-
-        MockHttpServletResponse response = export("999998", "2026-08-07", "2026-08-10");
-
-        assertThat(response.getStatus()).isEqualTo(500);
-        assertThat(persistedAuditLog.getData())
-                .isEqualTo("dateFrom=2026-08-07; dateTo=2026-08-10; rows=0; "
-                        + "outcome=error; error=IllegalStateException")
-                .doesNotContain("bean detail");
-    }
-
-    @Test
     @DisplayName("authorization infrastructure failures should produce a PHI-free failure audit")
     void shouldAuditFailureMetadata_whenAuthorizationInfrastructureFails() throws Exception {
-        securityResolutionFailure = new IllegalStateException(
-                "authorization detail must not be audited");
+        when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull()))
+                .thenThrow(new IllegalStateException("authorization detail must not be audited"));
 
         MockHttpServletResponse response = export("999998", "2026-08-07", "2026-08-10");
 
         assertThat(response.getStatus()).isEqualTo(500);
         verifyNoInteractions(appointmentDao);
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=null; dateTo=null; rows=0; "
                         + "outcome=error; error=IllegalStateException")
                 .doesNotContain("authorization detail", "999998", "2026-08-07");
@@ -440,11 +392,9 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
             rowConsumer.accept(firstRow);
             return null;
         }).when(appointmentDao).streamPatientAppointments(any(), any(), any(), any());
-        auditPersistenceFailure = new IllegalStateException(
-                "audit persistence detail must not mask the response failure");
+        auditLog.when(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), any(), any(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("audit persistence detail must not mask the response failure"));
 
-        MockHttpServletRequest request = exportRequest("all", "2026-08-07", "2026-08-10");
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
         MockHttpServletResponse response = new MockHttpServletResponse() {
             @Override
             public ServletOutputStream getOutputStream() {
@@ -467,12 +417,16 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
             }
         };
 
-        assertThatThrownBy(() -> servlet.processRequest(request, response))
+        PatientAppointmentListController controller = new PatientAppointmentListController(
+                new PatientAppointmentExportService(securityInfoManager, appointmentDao));
+        LoggedInInfo user = new LoggedInInfo();
+
+        assertThatThrownBy(() -> controller.export("all", "2026-08-07", "2026-08-10", user, response))
                 .isInstanceOf(IOException.class)
                 .hasMessageContaining("disconnected client detail");
 
         assertThat(consumedRows).hasValue(2);
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=2026-08-07; dateTo=2026-08-10; rows=2; "
                         + "outcome=error; error=IOException")
                 .doesNotContain("disconnected client", "PrivateFirst", "PrivateLast");
@@ -498,37 +452,36 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getHeader("Content-disposition")).isNull();
         assertThat(response.getContentAsString()).isBlank();
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=2026-08-07; dateTo=2026-08-10; rows=1; "
                         + "outcome=error; error=IllegalStateException")
                 .doesNotContain("database detail", "PrivateFirst", "PrivateLast");
     }
 
     @Test
-    @DisplayName("export should reject an unauthenticated direct servlet request")
+    @DisplayName("export should reject a request without a session")
     void shouldReturnUnauthorizedAndSkipQuery_whenSessionIsMissing() throws Exception {
-        MockHttpServletRequest request = exportRequest("all", "2026-08-07", "2026-08-10");
-        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockHttpServletRequest request = pages.request("POST", "/patientlistbyappt");
+        request.setParameter("provider_no", "all");
 
-        servlet.processRequest(request, response);
+        MockHttpServletResponse response = pages.send(request);
 
         assertThat(response.getStatus()).isEqualTo(401);
         verifyNoInteractions(appointmentDao);
-        assertThat(persistedAuditLog).isNull();
+        auditLog.verifyNoInteractions();
     }
 
     @Test
-    @DisplayName("export should require report read privilege at the servlet boundary")
+    @DisplayName("export should require the right to read reports")
     void shouldReturnForbiddenAndSkipQuery_whenReportPrivilegeIsDenied() throws Exception {
-        when(securityInfoManager.hasPrivilege(
-                loggedInInfo, "_report,_admin.reporting", "r", null))
+        when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull()))
                 .thenReturn(false);
 
         MockHttpServletResponse response = export("all", "2026-08-07", "2026-08-10");
 
         assertThat(response.getStatus()).isEqualTo(403);
         verifyNoInteractions(appointmentDao);
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=null; dateTo=null; rows=0; "
                         + "outcome=rejected; error=Forbidden");
     }
@@ -537,20 +490,20 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
     @DisplayName("export should reject missing or invalid dates instead of running an unbounded query")
     void shouldReturnBadRequestAndSkipQuery_whenDatesAreMissingInvalidOrReversed() throws Exception {
         MockHttpServletResponse missing = export("all", null, "2026-08-10");
-        assertThat(persistedAuditLog.getContentId()).isEqualTo("all");
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().contentId()).isEqualTo("all");
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=null; dateTo=2026-08-10; rows=0; "
                         + "outcome=rejected; error=InvalidDate")
                 .doesNotContain("private invalid date");
         MockHttpServletResponse invalid = export("all", "private invalid date", "2026-08-10");
-        assertThat(persistedAuditLog.getContentId()).isEqualTo("all");
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().contentId()).isEqualTo("all");
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=null; dateTo=2026-08-10; rows=0; "
                         + "outcome=rejected; error=InvalidDate")
                 .doesNotContain("private invalid date");
         MockHttpServletResponse reversed = export("all", "2026-08-11", "2026-08-10");
-        assertThat(persistedAuditLog.getContentId()).isEqualTo("all");
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().contentId()).isEqualTo("all");
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=2026-08-11; dateTo=2026-08-10; rows=0; "
                         + "outcome=rejected; error=ReversedDateRange");
 
@@ -568,7 +521,7 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(appointmentDao);
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().data())
                 .isEqualTo("dateFrom=null; dateTo=null; rows=0; "
                         + "outcome=rejected; error=MissingProvider");
     }
@@ -581,25 +534,18 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
 
         assertThat(response.getStatus()).isEqualTo(400);
         verifyNoInteractions(appointmentDao);
-        assertThat(persistedAuditLog.getContentId()).isNull();
-        assertThat(persistedAuditLog.getData())
+        assertThat(audited().contentId()).isNull();
+        assertThat(audited().data())
                 .endsWith("outcome=rejected; error=InvalidProvider")
                 .doesNotContain("Forged", "2026-08-07", "2026-08-10");
     }
 
-    private MockHttpServletResponse export(String providerNo, String dateFrom, String dateTo)
-            throws IOException {
-        MockHttpServletRequest request = exportRequest(providerNo, dateFrom, dateTo);
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
-
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        servlet.processRequest(request, response);
-        return response;
+    private MockHttpServletResponse export(String providerNo, String dateFrom, String dateTo) throws Exception {
+        return pages.send(exportRequest("POST", providerNo, dateFrom, dateTo));
     }
 
-    private static MockHttpServletRequest exportRequest(
-            String providerNo, String dateFrom, String dateTo) {
-        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/patientlistbyappt");
+    private MockHttpServletRequest exportRequest(String method, String providerNo, String dateFrom, String dateTo) {
+        MockHttpServletRequest request = pages.signedIn(method, "/patientlistbyappt");
         if (providerNo != null) {
             request.setParameter("provider_no", providerNo);
         }
@@ -610,6 +556,17 @@ class PatientListByApptExportUnitTest extends CarlosUnitTestBase {
             request.setParameter("date_to", dateTo);
         }
         return request;
+    }
+
+    private record Audited(String contentId, String data) { }
+
+    /** The last entry of the audit log. */
+    private Audited audited() {
+        ArgumentCaptor<String> contentId = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> data = ArgumentCaptor.forClass(String.class);
+        auditLog.verify(() -> LogAction.addLogSynchronous(any(LoggedInInfo.class), eq(LogConst.EXPORT),
+                eq("patient_list_by_appointment"), contentId.capture(), isNull(), data.capture()), atLeastOnce());
+        return new Audited(contentId.getValue(), data.getValue());
     }
 
     private void stubAppointments(PatientAppointmentExportRow... rows) {

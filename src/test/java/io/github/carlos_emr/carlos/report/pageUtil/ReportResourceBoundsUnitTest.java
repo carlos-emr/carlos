@@ -24,8 +24,11 @@ package io.github.carlos_emr.carlos.report.pageUtil;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -40,19 +43,22 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import io.github.carlos_emr.carlos.app.mvc.PageMessages;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
+import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
 import io.github.carlos_emr.carlos.app.mvc.PageSupport;
 import io.github.carlos_emr.carlos.appointment.dto.PatientAppointmentExportRow;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.OscarLog;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.report.data.ObecData;
-import io.github.carlos_emr.carlos.report.data.PatientListByAppt;
+import io.github.carlos_emr.carlos.report.gate.PatientAppointmentListController;
+import io.github.carlos_emr.carlos.report.service.PatientAppointmentExportService;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.web.ProviderServiceReportUIBean;
@@ -63,7 +69,7 @@ import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newCont
  * Unit tests enforcing explicit upper bounds across reporting endpoints:
  * {@link ProviderServiceReportUIBean} month span,
  * {@link ObecController} {@code numDays} cap and {@link ObecData} {@link StringBuilder} output,
- * and {@link PatientListByAppt} date-span and spool row/byte caps (source #6660, consolidated in #6882).
+ * and {@link PatientAppointmentExportService} date-span and spool row/byte caps (source #6660, consolidated in #6882).
  *
  * @since 2026-12-06
  */
@@ -149,61 +155,35 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"2025-01-01", "2026-01-01"})
-    @DisplayName("PatientListByAppt rejects date range exceeding MAX_DATE_RANGE_DAYS with HTTP 400")
-    void shouldRejectOversizedDateRange_inPatientListByAppt(String dateTo) throws Exception {
+    @DisplayName("The patient list by appointment rejects date range exceeding MAX_DATE_RANGE_DAYS with HTTP 400")
+    void shouldRejectOversizedDateRange_inPatientAppointmentList(String dateTo) throws Exception {
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull())).thenReturn(true);
 
-        PatientListByAppt servlet = new PatientListByAppt() {
-            @Override protected SecurityInfoManager getSecurityInfoManager() { return securityInfoManager; }
-            @Override protected OscarAppointmentDao getAppointmentDao() { return apptDao; }
-            @Override protected void persistExportAudit(OscarLog auditLog) {}
-        };
-
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/patientlistbyappt");
-        LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        req.setParameter("provider_no", "999998");
-        req.setParameter("date_from", "2024-01-01");
-        req.setParameter("date_to", dateTo);
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        servlet.service(req, resp);
+        MockHttpServletResponse resp = exportPatientList(apptDao, "2024-01-01", dateTo);
 
         assertThat(resp.getStatus()).isEqualTo(400);
         verifyNoInteractions(apptDao);
     }
 
     @Test
-    @DisplayName("PatientListByAppt aborts export with HTTP 413 when row count exceeds MAX_EXPORT_ROWS")
+    @DisplayName("The patient list by appointment aborts export with HTTP 413 when row count exceeds MAX_EXPORT_ROWS")
     void shouldAbortExportWithPayloadTooLarge_whenRowLimitExceeded() throws Exception {
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull())).thenReturn(true);
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked")
             Consumer<PatientAppointmentExportRow> consumer = invocation.getArgument(3);
             PatientAppointmentExportRow row = new PatientAppointmentExportRow(
                     "Smith", "Alice", "555-0100", "", java.sql.Time.valueOf("09:00:00"),
                     Date.valueOf("2026-08-01"), "Checkup", "Provider", "One", "Main Clinic");
-            for (int i = 0; i <= PatientListByAppt.MAX_EXPORT_ROWS; i++) {
+            for (int i = 0; i <= PatientAppointmentExportService.MAX_EXPORT_ROWS; i++) {
                 consumer.accept(row);
             }
             return null;
         }).when(apptDao).streamPatientAppointments(any(), any(), any(), any());
 
-        PatientListByAppt servlet = new PatientListByAppt() {
-            @Override protected SecurityInfoManager getSecurityInfoManager() { return securityInfoManager; }
-            @Override protected OscarAppointmentDao getAppointmentDao() { return apptDao; }
-            @Override protected void persistExportAudit(OscarLog auditLog) {}
-        };
-
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/patientlistbyappt");
-        LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        req.setParameter("provider_no", "999998");
-        req.setParameter("date_from", "2026-08-01");
-        req.setParameter("date_to", "2026-08-02");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        servlet.service(req, resp);
+        MockHttpServletResponse resp = exportPatientList(apptDao, "2026-08-01", "2026-08-02");
 
         assertThat(resp.getStatus()).isEqualTo(413);
     }
@@ -222,11 +202,11 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("PatientListByAppt aborts with HTTP 413 when MAX_SPOOL_BYTES (10 MiB) exceeded and deletes temp spool file")
+    @DisplayName("The patient list by appointment aborts with HTTP 413 when MAX_SPOOL_BYTES (10 MiB) exceeded and deletes temp spool file")
     void shouldAbortWithPayloadTooLargeAndDeleteSpool_whenMaxSpoolBytesExceeded() throws Exception {
-        assertThat(PatientListByAppt.MAX_SPOOL_BYTES).isEqualTo(10L * 1024 * 1024);
+        assertThat(PatientAppointmentExportService.MAX_SPOOL_BYTES).isEqualTo(10L * 1024 * 1024);
         OscarAppointmentDao apptDao = createAndRegisterMock(OscarAppointmentDao.class);
-        when(securityInfoManager.hasPrivilege(loggedInInfo, "_report,_admin.reporting", "r", null)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_report,_admin.reporting"), eq("r"), isNull())).thenReturn(true);
         String wideText = "X".repeat(2048);
         doAnswer(invocation -> {
             @SuppressWarnings("unchecked")
@@ -240,26 +220,13 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
             return null;
         }).when(apptDao).streamPatientAppointments(any(), any(), any(), any());
 
-        PatientListByAppt servlet = new PatientListByAppt() {
-            @Override protected SecurityInfoManager getSecurityInfoManager() { return securityInfoManager; }
-            @Override protected OscarAppointmentDao getAppointmentDao() { return apptDao; }
-            @Override protected void persistExportAudit(OscarLog auditLog) {}
-        };
-
         java.nio.file.Path tmpDir = java.nio.file.Path.of(System.getProperty("java.io.tmpdir"));
         long beforeCount;
         try (var stream = java.nio.file.Files.list(tmpDir)) {
             beforeCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-patient-export-")).count();
         }
 
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/patientlistbyappt");
-        LoggedInInfo.setLoggedInInfoIntoSession(req.getSession(), loggedInInfo);
-        req.setParameter("provider_no", "999998");
-        req.setParameter("date_from", "2026-08-01");
-        req.setParameter("date_to", "2026-08-02");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        servlet.service(req, resp);
+        MockHttpServletResponse resp = exportPatientList(apptDao, "2026-08-01", "2026-08-02");
 
         assertThat(resp.getStatus()).isEqualTo(413);
         long afterCount;
@@ -267,5 +234,19 @@ class ReportResourceBoundsUnitTest extends CarlosUnitTestBase {
             afterCount = stream.filter(p -> p.getFileName().toString().startsWith("carlos-patient-export-")).count();
         }
         assertThat(afterCount).isEqualTo(beforeCount);
+    }
+
+    private MockHttpServletResponse exportPatientList(OscarAppointmentDao appointments, String from, String to)
+            throws Exception {
+        try (MockedStatic<LogAction> ignored = mockStatic(LogAction.class);
+                PageServletFixture pages = PageServletFixture.with(PatientAppointmentListController.class,
+                        () -> new PatientAppointmentListController(
+                                new PatientAppointmentExportService(securityInfoManager, appointments)))) {
+            MockHttpServletRequest export = pages.signedIn("POST", "/patientlistbyappt");
+            export.setParameter("provider_no", "999998");
+            export.setParameter("date_from", from);
+            export.setParameter("date_to", to);
+            return pages.send(export);
+        }
     }
 }

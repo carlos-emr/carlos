@@ -750,10 +750,6 @@
 		</multipart-config>
 	</servlet>
 	<servlet>
-		<servlet-name>PatientListByAppt</servlet-name>
-		<servlet-class>io.github.carlos_emr.carlos.report.data.PatientListByAppt</servlet-class>
-	</servlet>
-	<servlet>
 		<servlet-name>ImageRenderingServlet</servlet-name>
 		<servlet-class>io.github.carlos_emr.carlos.ui.servlet.ImageRenderingServlet</servlet-class>
 	</servlet>
@@ -856,10 +852,6 @@
 	<servlet-mapping>
 		<servlet-name>DocumentUploadServlet</servlet-name>
 		<url-pattern>/servlet/io.github.carlos_emr.DocumentUploadServlet</url-pattern>
-	</servlet-mapping>
-	<servlet-mapping>
-		<servlet-name>PatientListByAppt</servlet-name>
-		<url-pattern>/patientlistbyappt</url-pattern>
 	</servlet-mapping>
 	<servlet-mapping>
 		<servlet-name>ImageRenderingServlet</servlet-name>
