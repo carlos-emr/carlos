@@ -141,22 +141,22 @@ public class AutomaticDownloadController {
         }
         // A page that is reloaded while its step runs asks for the step again, and a file must not be saved twice.
         synchronized (download) {
-            if (download.getCurrent() != null) {
-                fetchCurrent(download, messages);
+            MailboxFile next = download.getCurrent();
+            if (next != null) {
+                fetch(next, download, messages);
             }
         }
         return page(download, messages);
     }
 
-    private static void fetchCurrent(AutomaticDownload download, PageMessages messages) {
-        MailboxFile current = download.getCurrent();
+    private static void fetch(MailboxFile file, AutomaticDownload download, PageMessages messages) {
         try {
-            save(current, download, messages);
+            save(file, download, messages);
             // The file is in the inbox now, whatever becomes of the checkpoint.
             download.currentFetched();
             // Do NOT swallow a failure: the checkpoint is what the next run resumes from. Losing it
             // silently re-downloads files already fetched, so the run reports failure instead.
-            MailboxCheckpoint.advance(current.serviceId(), current.id());
+            MailboxCheckpoint.advance(file.serviceId(), file.id());
         } catch (Exception e) {
             download.stop(messages.text("resourceAction.download.fault", McedtMessageCreator.reason(messages, e)));
         }
