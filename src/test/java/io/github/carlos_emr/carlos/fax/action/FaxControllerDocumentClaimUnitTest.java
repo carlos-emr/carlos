@@ -21,32 +21,33 @@
  */
 package io.github.carlos_emr.carlos.fax.action;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
-import io.github.carlos_emr.carlos.managers.FaxManager;
-import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
-import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
-import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
-import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
-import io.github.carlos_emr.carlos.commn.model.CtlDocument;
-import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
-import io.github.carlos_emr.carlos.commn.model.Document;
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
-import org.springframework.ui.ExtendedModelMap;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.List;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.dao.PatientLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.dao.QueueDocumentLinkDao;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
+import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
+import io.github.carlos_emr.carlos.commn.model.Document;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
+import io.github.carlos_emr.carlos.managers.FaxManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -59,7 +60,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import static io.github.carlos_emr.carlos.test.support.ControllerFactory.newController;
+import static io.github.carlos_emr.carlos.fax.action.FaxRequests.queue;
 
 /**
  * Pins the session claim on DOCUMENT fax promotion.
@@ -89,8 +90,6 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
     private SecurityInfoManager securityInfoManager;
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
-    /** The form of the controller that was made last. */
-    private FaxForm form;
 
     private void setUpCommonMocks() {
         faxManager = mock(FaxManager.class);
@@ -161,23 +160,22 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         return dao;
     }
 
-    private FaxController documentFaxAction(String faxFilePath) {
-        return documentFaxAction(faxFilePath, DEMOGRAPHIC_NO);
+    private static FaxForm documentForm(String faxFilePath) {
+        return documentForm(faxFilePath, DEMOGRAPHIC_NO);
     }
 
-    private FaxController documentFaxAction(String faxFilePath, int submittedDemographicNo) {
-        FaxController action = newController(FaxController.class);
-        form = new FaxForm();
-        form.setTransactionType("DOCUMENT");
+    private static FaxForm documentForm(String faxFilePath, int submittedDemographicNo) {
+        FaxForm form = new FaxForm();
+        form.setTransactionType(TransactionType.DOCUMENT);
         form.setTransactionId(DOCUMENT_NO);
         form.setDemographicNo(submittedDemographicNo);
         form.setRecipientFaxNumber("6045550101");
         form.setFaxFilePath(faxFilePath);
-        return action;
+        return form;
     }
 
     @Test
-    void shouldDiscardClaimBeforeQueueing_whenASecondaryPatientLinkBecomesRestricted() throws Exception {
+    void shouldDiscardClaimBeforeQueueing_whenASecondaryPatientLinkBecomesRestricted() throws IOException {
         setUpCommonMocks();
         CtlDocumentDao links = createAndRegisterMock(CtlDocumentDao.class);
         CtlDocument primary = new CtlDocument();
@@ -189,12 +187,13 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         DocumentDao metadata = createAndRegisterMock(DocumentDao.class);
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "restricted-document-", ".pdf");
-        Map<String, FaxController.FaxPreviewClaim> claims = new HashMap<>(Map.of(staged.toString(),
-                new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
+        Map<String, FaxPreviewClaim> claims = new HashMap<>(Map.of(staged.toString(),
+                new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO,
                         DEMOGRAPHIC_NO, "999998", false)));
-        request.getSession().setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY, claims);
+        request.getSession().setAttribute(FaxPreviewClaims.SESSION_KEY, claims);
+        FaxForm form = documentForm(staged.toString());
         try {
-            assertThatThrownBy(() -> documentFaxAction(staged.toString()).queue(request, response, form, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> queue(request, response, form)).isInstanceOf(SecurityException.class);
             assertThat(Files.exists(staged)).isFalse();
             assertThat(claims).isEmpty();
             org.mockito.Mockito.verifyNoInteractions(metadata);
@@ -206,18 +205,18 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when the document path was not staged by this session")
-    void shouldRejectQueue_whenDocumentPathUnclaimed() throws Exception {
+    void shouldRejectQueue_whenDocumentPathUnclaimed() throws IOException {
         setUpCommonMocks();
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path unclaimed = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "not-staged-", ".pdf");
 
         // The session holds no claim at all: this is the "client named its own path" case.
         try {
-            FaxController action = documentFaxAction(unclaimed.toString());
+            FaxForm form = documentForm(unclaimed.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages()))
+            assertThatThrownBy(() -> queue(request, response, form))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("Unclaimed fax file path");
+                    .hasMessageContaining("no longer available to send");
         } finally {
             Files.deleteIfExists(unclaimed);
         }
@@ -227,22 +226,22 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when the submitted path is not the one this session staged")
-    void shouldRejectQueue_whenDocumentPathIsAnotherFile() throws Exception {
+    void shouldRejectQueue_whenDocumentPathIsAnotherFile() throws IOException {
         setUpCommonMocks();
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-", ".pdf");
         Path substituted = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "substituted-", ".pdf");
 
         // A claim exists, but the form carries a different file: the substitution case.
-        request.getSession(true).setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
+        request.getSession(true).setAttribute(FaxPreviewClaims.SESSION_KEY,
                 new HashMap<>(Map.of(staged.toString(),
-                        new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
+                        new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            FaxController action = documentFaxAction(substituted.toString());
+            FaxForm form = documentForm(substituted.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> queue(request, response, form)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
             Files.deleteIfExists(substituted);
@@ -253,20 +252,20 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should consume the claim when the staged document path matches")
-    void shouldConsumeClaim_whenDocumentPathMatches() throws Exception {
+    void shouldConsumeClaim_whenDocumentPathMatches() throws IOException {
         setUpCommonMocks();
         when(faxManager.persistAndLogFaxJobs(any(), anyMap(), any(), any())).thenReturn(List.of());
         when(faxManager.getFaxGatewayAccounts(any())).thenReturn(List.of());
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-match-", ".pdf");
 
-        request.getSession(true).setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
+        request.getSession(true).setAttribute(FaxPreviewClaims.SESSION_KEY,
                 new HashMap<>(Map.of(staged.toString(),
-                        new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
+                        new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            documentFaxAction(staged.toString()).queue(request, response, form, new ExtendedModelMap(), PageRequests.messages());
+            queue(request, response, documentForm(staged.toString()));
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -276,7 +275,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         // Single use: the claim is spent, so replaying the same cover-page submission cannot
         // queue the document a second time.
         java.util.Map<?, ?> remaining = (java.util.Map<?, ?>) request.getSession(true)
-                .getAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY);
+                .getAttribute(FaxPreviewClaims.SESSION_KEY);
         assertThat(remaining == null || !remaining.containsKey(staged.toString()))
                 .as("the claim is single use, so a replayed submission cannot queue it again")
                 .isTrue();
@@ -284,7 +283,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when the cover page substitutes a different patient")
-    void shouldRejectQueue_whenSubmittedDemographicIsSubstituted() throws Exception {
+    void shouldRejectQueue_whenSubmittedDemographicIsSubstituted() throws IOException {
         setUpCommonMocks();
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-rebind-", ".pdf");
@@ -292,17 +291,17 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         // The path claim is genuine: this session really did stage this file. What is forged is
         // the patient the cover-page form submits with it. Without re-deriving the binding from
         // the document row, the fax would be filed against a chart it does not belong to.
-        request.getSession(true).setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
+        request.getSession(true).setAttribute(FaxPreviewClaims.SESSION_KEY,
                 new HashMap<>(Map.of(staged.toString(),
-                        new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
+                        new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            FaxController action = documentFaxAction(staged.toString(), DEMOGRAPHIC_NO + 1);
+            FaxForm form = documentForm(staged.toString(), DEMOGRAPHIC_NO + 1);
 
-            assertThatThrownBy(() -> action.queue(request, response, form, new ExtendedModelMap(), PageRequests.messages()))
+            assertThatThrownBy(() -> queue(request, response, form))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("Unclaimed fax file path");
+                    .hasMessageContaining("no longer available to send");
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -312,7 +311,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when the submitted document number resolves to nothing")
-    void shouldRejectQueue_whenDocumentNumberIsUnknown() throws Exception {
+    void shouldRejectQueue_whenDocumentNumberIsUnknown() throws IOException {
         setUpCommonMocks();
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-unknown-", ".pdf");
@@ -321,21 +320,20 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         // moduleId is "" — so naming a document number that matches no row used to reach the
         // "unlinked document, no binding to contradict" branch and pass. That let a genuine path
         // claim be promoted against an arbitrary demographicNo.
-        request.getSession(true).setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
+        request.getSession(true).setAttribute(FaxPreviewClaims.SESSION_KEY,
                 new HashMap<>(Map.of(staged.toString(),
-                        new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
+                        new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            FaxController action = newController(FaxController.class);
             FaxForm actionForm = new FaxForm();
-            actionForm.setTransactionType("DOCUMENT");
+            actionForm.setTransactionType(TransactionType.DOCUMENT);
             actionForm.setTransactionId(DOCUMENT_NO + 9999);
             actionForm.setDemographicNo(DEMOGRAPHIC_NO);
             actionForm.setRecipientFaxNumber("6045550101");
             actionForm.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> queue(request, response, actionForm)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -345,27 +343,26 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when the document number is omitted entirely")
-    void shouldRejectQueue_whenDocumentNumberIsAbsent() throws Exception {
+    void shouldRejectQueue_whenDocumentNumberIsAbsent() throws IOException {
         setUpCommonMocks();
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-absent-", ".pdf");
 
         // prepareFax requires transactionId; queue() is a separate request whose parameters the
         // client re-supplies. Simply dropping the hidden field skipped the re-binding check.
-        request.getSession(true).setAttribute(FaxController.CLAIMED_FAX_FILE_PATHS_SESSION_KEY,
+        request.getSession(true).setAttribute(FaxPreviewClaims.SESSION_KEY,
                 new HashMap<>(Map.of(staged.toString(),
-                        new FaxController.FaxPreviewClaim(FaxManager.TransactionType.DOCUMENT, DOCUMENT_NO,
+                        new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO,
                                 DEMOGRAPHIC_NO, "999998", false))));
 
         try {
-            FaxController action = newController(FaxController.class);
             FaxForm actionForm = new FaxForm();
-            actionForm.setTransactionType("DOCUMENT");
+            actionForm.setTransactionType(TransactionType.DOCUMENT);
             actionForm.setDemographicNo(DEMOGRAPHIC_NO);
             actionForm.setRecipientFaxNumber("6045550101");
             actionForm.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> queue(request, response, actionForm)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -375,7 +372,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when a genuine claim is promoted under a different document")
-    void shouldRejectQueue_whenClaimedPathIsPromotedUnderAnotherDocument() throws Exception {
+    void shouldRejectQueue_whenClaimedPathIsPromotedUnderAnotherDocument() throws IOException {
         setUpCommonMocks();
         Files.createDirectories(Paths.get(APP_TEMP_ROOT));
         Path staged = Files.createTempFile(Paths.get(APP_TEMP_ROOT), "staged-swap-", ".pdf");
@@ -383,29 +380,24 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         try {
             // Seed through the PRODUCTION recorder, so the stored form is whatever the code
             // actually writes. Hand-building it would make this test agree with itself.
-            FaxController staging = newController(FaxController.class);
-            FaxForm stagingForm = new FaxForm();
-            stagingForm.setTransactionType("DOCUMENT");
-            stagingForm.setTransactionId(DOCUMENT_NO);
-            stagingForm.setDemographicNo(DEMOGRAPHIC_NO);
-            staging.recordClaimedFaxFilePathInSession(request, stagingForm, staged);
+            FaxPreviewClaims.issue(request.getSession(), staged.toString(),
+                    new FaxPreviewClaim(TransactionType.DOCUMENT, DOCUMENT_NO, DEMOGRAPHIC_NO, "999998", false));
 
             // The claim is real: this session staged this file for DOCUMENT_NO. What is forged is
             // the transaction it is promoted under. DOCUMENT_NO + 1 is a real document filed
             // against the SAME patient, so every downstream check agrees — keyed on the path
             // alone the promotion succeeded, faxing DOCUMENT_NO's bytes while the FaxJob and the
             // FaxClientLog recorded DOCUMENT_NO + 1.
-            FaxController action = newController(FaxController.class);
             FaxForm actionForm = new FaxForm();
-            actionForm.setTransactionType("DOCUMENT");
+            actionForm.setTransactionType(TransactionType.DOCUMENT);
             actionForm.setTransactionId(DOCUMENT_NO + 1);
             actionForm.setDemographicNo(DEMOGRAPHIC_NO);
             actionForm.setRecipientFaxNumber("6045550101");
             actionForm.setFaxFilePath(staged.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages()))
+            assertThatThrownBy(() -> queue(request, response, actionForm))
                     .isInstanceOf(SecurityException.class)
-                    .hasMessageContaining("Unclaimed fax file path");
+                    .hasMessageContaining("no longer available to send");
         } finally {
             Files.deleteIfExists(staged);
         }
@@ -415,7 +407,7 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
 
     @Test
     @DisplayName("should reject queue when a document-store path is submitted under an unguarded type")
-    void shouldRejectQueue_whenDocumentStorePathIsSubmittedUnderAnotherType() throws Exception {
+    void shouldRejectQueue_whenDocumentStorePathIsSubmittedUnderAnotherType() throws IOException {
         setUpCommonMocks();
         Path documentDir = Files.createTempDirectory("carlos-docstore-");
         Path stored = Files.createTempFile(documentDir, "another-patient-", ".pdf");
@@ -424,15 +416,14 @@ class FaxControllerDocumentClaimUnitTest extends CarlosUnitTestBase {
         // FaxManagerImpl.validateFilePath still accepted any existing file under DOCUMENT_DIR.
         // Naming another patient's stored document under one of those types faxed it.
         try {
-            FaxController action = newController(FaxController.class);
             FaxForm actionForm = new FaxForm();
-            actionForm.setTransactionType("CONSULTATION");
+            actionForm.setTransactionType(TransactionType.CONSULTATION);
             actionForm.setTransactionId(1);
             actionForm.setDemographicNo(DEMOGRAPHIC_NO);
             actionForm.setRecipientFaxNumber("6045550101");
             actionForm.setFaxFilePath(stored.toString());
 
-            assertThatThrownBy(() -> action.queue(request, response, actionForm, new ExtendedModelMap(), PageRequests.messages())).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> queue(request, response, actionForm)).isInstanceOf(SecurityException.class);
         } finally {
             Files.deleteIfExists(stored);
             Files.deleteIfExists(documentDir);

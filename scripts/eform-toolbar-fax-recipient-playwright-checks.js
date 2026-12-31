@@ -6,7 +6,7 @@
  *
  * WHY THIS CHECK EXISTS. The eForm toolbar's Fax (remoteFax) saves the eForm with the chosen recipient
  * (eform/addEForm faxEForm=true, recipient, recipientFaxNumber), which hands off through EFormFaxPreparation's auto-submit to
- * fax/faxAction method=prepareFax and the cover page. The toolbar's options let the clinician type a recipient name and fax
+ * fax/PrepareFax and the cover page. The toolbar's options let the clinician type a recipient name and fax
  * number in place of the eForm's own. eform-saved-render drives the toolbar's Fax only behind EFORM_FAX_PREVIEW_CHECK, to
  * test preview ownership on cancellation; nothing chose a recipient and looked at where the cover page sends. A fax addressed
  * to the eForm's old number instead of the one typed, or a second saved eForm, sends patient information to the wrong place.
@@ -99,8 +99,7 @@ async function workflow(s) {
     await form.locator('#remoteFaxNumber').fill(RECIPIENT.fax);
     const saved = form.waitForResponse((r) => r.request().method() === 'POST' && /\/eform\/addEForm$/i.test(new URL(r.url()).pathname),
       { timeout: TIMEOUT });
-    const prepared = form.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/fax/faxAction')
-      && new URL(r.url()).searchParams.get('method') === 'prepareFax', { timeout: TIMEOUT });
+    const prepared = form.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/fax/PrepareFax'), { timeout: TIMEOUT });
     prepared.catch(() => {});
     await faxButton.click();
     const save = await saved;
@@ -144,8 +143,7 @@ async function workflow(s) {
   await s.step('Cancel discards the staged copy and queues nothing', async () => {
     const previewHref = await fax.locator('#previewPdfLink').evaluate((a) => a.href);
     const [cancel] = await Promise.all([
-      fax.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/fax/faxAction')
-        && new URLSearchParams(r.request().postData() || '').get('method') === 'cancel', { timeout: TIMEOUT }),
+      fax.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/fax/CancelFax'), { timeout: TIMEOUT }),
       fax.locator('#btnCancel').click(),
     ]);
     h.assert(cancel.status() < 400, `Cancel answered HTTP ${cancel.status()}`);

@@ -205,8 +205,9 @@ class EFormRenderMessageUnitTest {
                         "EFormRenderMessage.PREVIEW_NOT_GENERATED.text(request)")),
                 Arguments.of("fax/action/FaxController.java", List.of(
                         "EFormRenderMessage.NOT_FAXED.text(request)",
-                        "EFormRenderMessage.FAX_NOT_PREPARED.text(request)",
                         "EFormRenderMessage.FAX_DOCUMENT_NOT_PREPARED.text(request)")),
+                Arguments.of("fax/action/FaxPreparationService.java", List.of(
+                        "EFormRenderMessage.FAX_NOT_PREPARED.text(request)")),
                 Arguments.of("eform/util/EFormSavedRenderResponse.java", List.of(
                         "(edoc ? EFormRenderMessage.NOT_ADDED_TO_DOCUMENTS : EFormRenderMessage.NOT_DOWNLOADED).text(request)",
                         "request.setAttribute(\"missingContentMessage\", message);")),

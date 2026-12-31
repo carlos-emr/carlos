@@ -54,6 +54,10 @@ in place. There is no relay setting or opt-in.
   of Manage Faxes: `POST /admin/ManageFaxesSearch`, `GET /admin/ManageFaxesView` and
   `GET /admin/ManageFaxesPageCount` (one page as a picture, and how many there are), and `POST` to
   `/admin/ManageFaxesCancel`, `…CancelLocally`, `…Resend`, `…Resolve` and `…VerifyDelivery`
+- Faxing an eForm or a document: `POST /fax/PrepareFax` makes the PDF and shows the cover page, `POST /fax/QueueFax` sends
+  it, `POST /fax/CancelFax` drops it; `GET /fax/PreviewFax`, `/fax/PreviewFaxPage` and `/fax/FaxPageCount` show the PDF
+  that this session has prepared. `POST /fax/CancelStagedEFormFax` drops an eForm that was to be faxed although content is
+  missing. A document starts at `GET /documentManager/FaxDocument`.
 - `ConfigureFax` stores all accounts of its form or none. Only then does it reset the waiting time after failed
   polls and start the scheduler; if that fails, the accounts stay saved and the answer says so.
 - `TestFaxConnection` persists nothing but forwards submitted credentials to the provider, so it takes only POST like
@@ -200,7 +204,9 @@ shows the number of the last attempt. When the fax arrives, the same row becomes
 - Account eligibility: `src/main/java/io/github/carlos_emr/carlos/fax/provider/FaxRouting.java`
 - Core pipeline: `src/main/java/io/github/carlos_emr/carlos/fax/core/{FaxSchedulerJob,FaxImporter,FaxSender,FaxStatusUpdater}.java`
 - Admin controllers: `src/main/java/io/github/carlos_emr/carlos/fax/admin/{ConfigureFaxController,ManageFaxesController}.java`
-- Clinician controller: `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java`
+- Clinician controller: `src/main/java/io/github/carlos_emr/carlos/fax/action/FaxController.java`, with `FaxPreparationService`
+  (makes the PDF), `FaxCoverPageService` (sends and drops), `FaxSourceService` (whose record it is) and `FaxPreviewClaims`
+  (which session may use which file)
 - Admin UI: `src/main/webapp/WEB-INF/jsp/admin/{configureFax.jsp,manageFaxes.jsp,faxStatusResults.jsp}`
 - Send dialog: `src/main/webapp/WEB-INF/jsp/fax/CoverPage.jsp`
 

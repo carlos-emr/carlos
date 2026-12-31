@@ -1933,15 +1933,15 @@ async function main({cancellation,fixture}={}) {
     cancellation?.throwIfCancelled();
     await waitForAnnotationFaxCover(page, cspViolations);
     cancellation?.throwIfCancelled();
-    await page.waitForURL('**/fax/faxAction*', { timeout: 120000 });
+    await page.waitForURL('**/fax/PrepareFax*', { timeout: 120000 });
     cancellation?.throwIfCancelled();
     check('Save and fax reaches the protected POST cover page', await page.locator('#btnSend').count() === 1);
     cancellation?.throwIfCancelled();
     const preview = await page.locator('input[name="faxFilePath"]').inputValue();
     cancellation?.throwIfCancelled();
     check('document fax uses a staged copy', preview.includes('carlos-temp'));
-    const countResponse = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/faxAction`, {
-      params: { method: 'getPageCount', faxFilePath: preview }
+    const countResponse = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/FaxPageCount`, {
+      params: { faxFilePath: preview }
     });
     cancellation?.throwIfCancelled();
     check('session-owned document fax preview can be read', countResponse.status() === 200);
@@ -1956,8 +1956,8 @@ async function main({cancellation,fixture}={}) {
     check('cancelling returns to the saved document without a missing result error',
       !(await page.title()).includes('Error'));
     cancellation?.throwIfCancelled();
-    const cancelledPreview = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/faxAction`, {
-      params: { method: 'getPageCount', faxFilePath: preview }
+    const cancelledPreview = await authenticatedProbe({config:readConfig(),context},`${baseUrl}/fax/FaxPageCount`, {
+      params: { faxFilePath: preview }
     });
     cancellation?.throwIfCancelled();
     check('cancelled document preview cannot be read again', cancelledPreview.status() === 403);

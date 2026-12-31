@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.fax.action;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.app.mvc.PageRoutes;
 import io.github.carlos_emr.carlos.eform.util.EFormRenderMessage;
 import io.github.carlos_emr.carlos.test.mocks.MockInvocationReleaseExtension;
 import io.github.carlos_emr.carlos.test.web.JspRenderServer;
@@ -44,16 +43,6 @@ class EFormFaxErrorPageIntegrationTest {
         if (server != null) {
             server.close();
         }
-    }
-
-    /** Preparing a fax is a POST, which the eForm view answers with 405, so no result may lead there. */
-    @Test
-    @DisplayName("should lead a failed preparation to its own page and nothing to the eForm view")
-    void shouldLeadToItsOwnPage_whenPreparationFails() {
-        PageRoutes.Route faxAction = PageRoutes.of("/fax/faxAction");
-
-        assertThat(faxAction.page("eFormError")).isEqualTo(PAGE);
-        assertThat(faxAction.outcomes().values()).allMatch(target -> target.startsWith("view:/WEB-INF/jsp/"));
     }
 
     @ParameterizedTest

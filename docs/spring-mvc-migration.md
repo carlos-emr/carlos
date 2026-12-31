@@ -256,6 +256,7 @@ refer to the 1,284 of the old version.
 | Dnew-admin-30 | When a flowsheet could not be switched on or off, the list came back as after a success | The list says that something went wrong |
 | Dnew-documents-1 | "Copy" in "Manage Emails", for an email that may still be sending or that is no longer there, filled the new window with program text | The window says so in the language of the user and can be closed |
 | Dnew-documents-3 | "Restart Scheduler" in "Configure Fax" said nothing when the server could not restart it | The page says that the restart failed |
+| Dnew-documents-7 | A fax that was refused, for example because no account is active or the eForm has another patient now, ended with the general failure page without a reason. A kind of fax that does not exist, or a number that cannot be read, was a 500 | The page says why nothing was faxed. A request that cannot be read is a 400 |
 
 ### Administrators and packagers
 
@@ -402,6 +403,7 @@ normal clinic.
 | Dnew-documents-2 | `/email/emailSendAction` with three values of `method` and `/admin/ManageEmails` with `fetchEmails`, `resendEmail` and `setResolved`. The browser said which kind of email it was | `POST /email/SendEmail`, `/email/CancelEmail`, `/admin/ManageEmailsSearch`, `…Resend` and `…Resolve`. The server knows the kind from the window it opened. A status or a patient of the search that cannot be read is a 400, before it was an empty list |
 | Dnew-documents-4 | `/admin/ManageFax` with `configure`, `testConnection`, `restartFaxScheduler`, `getFaxSchedularStatus` and `getPendingIncomingFaxes`. A failure while several accounts were saved left the first ones changed | `POST /admin/ConfigureFax`, `/admin/TestFaxConnection`, `/admin/RestartFaxScheduler`, `GET /admin/FaxSchedulerStatus`, `/admin/PendingIncomingFaxes`. All accounts of a form are saved or none |
 | Dnew-documents-5 | `/admin/ManageFaxes` with `fetchFaxStatus`, `viewFax`, `getPageCount`, `CancelFax`, `ResendFax`, `SetCompleted` and `VerifyDelivery` | `POST /admin/ManageFaxesSearch`, `GET /admin/ManageFaxesView`, `GET /admin/ManageFaxesPageCount`, `POST /admin/ManageFaxesCancel`, `…CancelLocally` (a fax on the line of a retired account), `…Resend`, `…Resolve` and `…VerifyDelivery` |
+| Dnew-documents-6 | `/fax/faxAction` with `prepareFax`, `queue`, `cancel`, `cancelStagedEFormFax`, `getPreview` and `getPageCount` | `POST /fax/PrepareFax`, `/fax/QueueFax`, `/fax/CancelFax`, `/fax/CancelStagedEFormFax`, `GET /fax/PreviewFax`, `/fax/PreviewFaxPage` and `/fax/FaxPageCount` |
 
 ## Where things are now
 

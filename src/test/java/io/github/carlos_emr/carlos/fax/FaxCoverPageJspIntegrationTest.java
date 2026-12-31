@@ -23,7 +23,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * Renders the fax cover page, the {@code preview} result of {@code fax/faxAction}'s prepareFax,
+ * Renders the fax cover page, the answer of {@code fax/PrepareFax},
  * with the request attributes FaxController sets for an eForm fax.
  *
  * <p>CoverPage.jsp has no {@code pageEncoding} and web.xml sets none, so Jasper reads it as
@@ -102,8 +102,8 @@ class FaxCoverPageJspIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-            "EFORM,        /fax/faxAction, /fax/faxAction",
-            "DOCUMENT,     /fax/faxAction, /fax/faxAction",
+            "EFORM,        /fax/QueueFax, /fax/CancelFax",
+            "DOCUMENT,     /fax/QueueFax, /fax/CancelFax",
             "CONSULTATION, /encounter/oscarConsultationRequest/ConsultationFormFaxQueue, "
                     + "/encounter/oscarConsultationRequest/ConsultationFormFaxCancel"})
     void shouldSendAndCancel_atTheAddressesOfTheKind(String type, String send, String cancel) throws Exception {
@@ -121,11 +121,8 @@ class FaxCoverPageJspIntegrationTest {
         var page = server.render(PAGE, request -> prepareFax(request, type)).assertOk();
         var form = page.document().getElementById("coverPageForm");
         assertThat(form.selectFirst("input[name=CSRF-TOKEN]").val()).isNotBlank();
-        assertThat(form.select("input[name=method]")).isEmpty();
-        assertThat(form.selectFirst("#btnSend").attr("name")).isEqualTo("method");
-        assertThat(form.selectFirst("#btnSend").val()).isEqualTo("queue");
-        assertThat(form.selectFirst("#btnCancel").attr("name")).isEqualTo("method");
-        assertThat(form.selectFirst("#btnCancel").val()).isEqualTo("cancel");
+        assertThat(form.select("[name=method]")).as("the address says what is done").isEmpty();
+        assertThat(form.select("button[type=submit]").eachAttr("id")).containsExactly("btnSend", "btnCancel");
     }
 
     @Test
@@ -213,7 +210,7 @@ class FaxCoverPageJspIntegrationTest {
         assertThat(page.select("#signatureNotAppliedWarning ~ form#coverPageForm #btnSend")).hasSize(1);
     }
 
-    /** What FaxController.prepareFax leaves for its {@code preview} result once the PDF is staged. */
+    /** What FaxController.prepare leaves for the page once the PDF is staged. */
     private static void prepareFax(HttpServletRequest request, String transactionType) {
         request.getSession().setAttribute("userrole", "doctor");
         request.getSession().setAttribute("user", "999998");
@@ -223,7 +220,6 @@ class FaxCoverPageJspIntegrationTest {
         Path pdf = Path.of("FAKE-fax-4242.pdf");
         request.setAttribute("accounts", List.of(account));
         request.setAttribute("demographicNo", 1001);
-        request.setAttribute("documents", List.of(pdf));
         request.setAttribute("transactionType", transactionType);
         request.setAttribute("transactionId", 4242L);
         request.setAttribute("faxFilePath", pdf);

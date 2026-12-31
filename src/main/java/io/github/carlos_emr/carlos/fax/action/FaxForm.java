@@ -29,8 +29,11 @@
 
 package io.github.carlos_emr.carlos.fax.action;
 
+import io.github.carlos_emr.carlos.managers.FaxManager.TransactionType;
+
 /**
- * The fields of a request to {@link FaxController}.
+ * The fields of the cover page. The names and numbers of the copies that still stand in open fields are read by
+ * {@link io.github.carlos_emr.carlos.fax.core.FaxCoverForm#nativeCopies}.
  *
  * @since 2026-12-29
  */
@@ -39,10 +42,9 @@ public class FaxForm {
     private String faxFilePath;
     private Integer transactionId;
     private Integer demographicNo;
-    private String transactionType;
+    private TransactionType transactionType;
     private String recipient;
     private String recipientFaxNumber;
-    private String letterheadFax;
     private String senderFaxNumber;
     private String comments;
     private String coverpage;
@@ -72,11 +74,11 @@ public class FaxForm {
         this.demographicNo = demographicNo;
     }
 
-    public String getTransactionType() {
+    public TransactionType getTransactionType() {
         return transactionType;
     }
 
-    public void setTransactionType(String transactionType) {
+    public void setTransactionType(TransactionType transactionType) {
         this.transactionType = transactionType;
     }
 
@@ -94,14 +96,6 @@ public class FaxForm {
 
     public void setRecipientFaxNumber(String recipientFaxNumber) {
         this.recipientFaxNumber = recipientFaxNumber;
-    }
-
-    public String getLetterheadFax() {
-        return letterheadFax;
-    }
-
-    public void setLetterheadFax(String letterheadFax) {
-        this.letterheadFax = letterheadFax;
     }
 
     public String getSenderFaxNumber() {

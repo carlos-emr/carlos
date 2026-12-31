@@ -359,7 +359,7 @@ class AddEFormControllerFollowUpTicklerUnitTest extends CarlosUnitTestBase {
         assertThat(action().execute(request, response, PageRequests.messages())).isEqualTo("followUpNotice");
 
         assertThat(warning()).contains(NO_PROVIDER);
-        assertThat((String) request.getAttribute("preparedFaxTarget")).contains("method=prepareFax", "transactionId=42");
+        assertThat((String) request.getAttribute("preparedFaxTarget")).contains("/fax/PrepareFax?transactionId=42&");
     }
 
     @Test
