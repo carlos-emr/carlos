@@ -28,7 +28,6 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
-import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
@@ -43,13 +42,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.xmlbeans.XmlException;
 import org.apache.xmlbeans.XmlOptions;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import org.xml.sax.SAXException;
 
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
@@ -58,6 +60,7 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSh
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet;
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Indicator;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Measurement;
@@ -126,32 +129,33 @@ public class FlowsheetDefinitionService {
     /**
      * Changes the XML of one item and stores it. The rest of the definition keeps its text, also where it holds
      * something that {@link Flowsheet} does not know.
+     *
+     * @param type as for {@link #item}
      */
     @Transactional
     public void changeItemXml(int id, String type, Consumer<XmlElement> change) {
         FlowSheetUserCreated flowsheet = lock(id);
-        XmlDocument definition;
-        try {
-            definition = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xmlOf(flowsheet)));
-        } catch (SAXException | IOException e) {
-            throw unreadable(flowsheet, e);
-        }
+        XmlDocument definition = tree(flowsheet);
         XmlElement root = definition.getRootElement();
-        XmlElement item = root.getDescendants("item", root.getNamespace()).stream()
-                .filter(candidate -> Stream.of("measurement_type", "prevention_type")
-                        .map(candidate::getAttributeValue).anyMatch(name -> name != null && name.equals(type)))
-                .findFirst().orElseThrow(() -> new FlowsheetNotFoundException("no such item in flowsheet " + id));
-        change.accept(item);
+        change.accept(named(type, root.getDescendants("item", root.getNamespace()),
+                item -> item.getAttributeValue("measurement_type"), item -> item.getAttributeValue("prevention_type")));
         store(flowsheet, definition.toXml(XmlFormat.raw()));
     }
 
     /**
-     * @param type the code of a measurement or the name of a prevention
+     * @param type the code of a measurement or the name of a prevention. If both have it, as with PSA, the measurement
+     *             is meant.
      * @throws FlowsheetNotFoundException if the flowsheet has no such item
      */
     public static Item item(Flowsheet flowsheet, String type) {
-        return items(flowsheet).filter(item -> Objects.equals(typeOf(item), type)).findFirst()
-                .orElseThrow(() -> new FlowsheetNotFoundException("no such item in the flowsheet"));
+        return named(type, items(flowsheet).toList(), Item::getMeasurementType, Item::getPreventionType);
+    }
+
+    private static <T> T named(String type, List<T> items, Function<T, String> measurement,
+                               Function<T, String> prevention) {
+        return Stream.of(measurement, prevention)
+                .flatMap(name -> items.stream().filter(item -> type != null && type.equals(name.apply(item))))
+                .findFirst().orElseThrow(() -> new FlowsheetNotFoundException("no such item in the flowsheet"));
     }
 
     /** The items below the first heading. A definition without a heading has none. */
@@ -252,12 +256,25 @@ public class FlowsheetDefinitionService {
         }
     }
 
-    private static String xmlOf(FlowSheetUserCreated flowsheet) {
-        return flowsheet.getXmlContent() == null ? xml(newDefinition(flowsheet)) : flowsheet.getXmlContent();
+    private static XmlDocument tree(FlowSheetUserCreated flowsheet) {
+        String xml = flowsheet.getXmlContent() == null ? xml(newDefinition(flowsheet)) : flowsheet.getXmlContent();
+        XmlDocument definition;
+        try {
+            definition = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xml));
+        } catch (SAXException | IOException e) {
+            throw unreadable(flowsheet, e);
+        }
+        if (!"flowsheet".equals(definition.getRootElement().getName())) {
+            throw unreadable(flowsheet, new XmlException("The root element is not a flowsheet"));
+        }
+        return definition;
     }
 
-    private static IllegalStateException unreadable(FlowSheetUserCreated flowsheet, Exception cause) {
-        return new IllegalStateException("The definition of flowsheet " + flowsheet.getId() + " cannot be read", cause);
+    /** The definition is data that a clinic can store without this editor. The editor's pages show that it failed. */
+    private static ResponseStatusException unreadable(FlowSheetUserCreated flowsheet, Exception cause) {
+        MiscUtils.getLogger().error("The definition of flowsheet {} cannot be read: {}", flowsheet.getId(),
+                LogSafe.exceptionTrace(cause));
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "The definition of the flowsheet cannot be read", cause);
     }
 
     /** What a flowsheet starts with that was made without a template. */

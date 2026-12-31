@@ -189,7 +189,7 @@ class FlowsheetControllerUnitTest extends FlowsheetUnitTestBase {
 
     @ParameterizedTest
     @CsvSource({"'',", "FAKE,", "patient,", "provider,", "provider,''"})
-    void shouldRefuseAFlowsheet_thatWouldBeOfferedToNobody(String scope, String providerNo) throws Exception {
+    void shouldRefuseAFlowsheet_thatDoesNotSayWhomItIsFor(String scope, String providerNo) throws Exception {
         assertThat(add("scope", scope, providerNo == null ? "name" : "providerNo", "").getStatus()).isEqualTo(400);
 
         verify(flowsheets, never()).persist(any());

@@ -4,6 +4,7 @@
  */
 package io.github.carlos_emr.carlos.flowsheet;
 
+import java.util.List;
 import java.util.function.Supplier;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -33,6 +34,10 @@ import static org.mockito.Mockito.when;
 
 /** Flowsheet 7 of a clinic, and a user who may see and change it. */
 abstract class FlowsheetUnitTestBase extends CarlosUnitTestBase {
+
+    /** No XML, XML that breaks off, and the XML of something else. */
+    static final List<String> UNREADABLE = List.of("", "<flowsheet>",
+            "<list xmlns=\"flowsheets.oscarehr.org\"><item measurement_type=\"WT\"/></list>");
 
     final FlowSheetUserCreatedDao flowsheets = mock(FlowSheetUserCreatedDao.class);
     final FlowsheetDefinitionService definitions = new FlowsheetDefinitionService(flowsheets);

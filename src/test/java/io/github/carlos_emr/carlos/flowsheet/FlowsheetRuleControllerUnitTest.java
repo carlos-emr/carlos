@@ -16,12 +16,18 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypeBeanHandler;
+import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.ImportMeasurementTypes;
+import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item.Ruleset;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item.Ruleset.Rule;
 import io.github.carlos_emr.carlos.test.xml.XmlGoldens;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockConstruction;
 
 @Tag("unit")
 @Tag("clinical")
@@ -136,6 +142,48 @@ class FlowsheetRuleControllerUnitTest extends FlowsheetUnitTestBase {
         assertThat(send("POST", "FlowsheetItemTargetRemove", "flowsheetId", flowsheetId, "type", type, "hash", "x")
                 .getStatus()).isEqualTo(404);
         verifyNothingStored();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"FlowsheetItemWarningSave", "FlowsheetItemWarningRemove", "FlowsheetItemTargetSave",
+            "FlowsheetItemTargetRemove"})
+    void shouldAnswer400_whenTheStoredDefinitionCannotBeRead(String address) throws Exception {
+        for (String definition : UNREADABLE) {
+            flowsheet.setXmlContent(definition);
+
+            assertThat(send("POST", address, "flowsheetId", "7", "measurementType", "WT", "strength", "warning",
+                    "condition", "monthrange", "indicator", "HIGH", "type", "isFemale", "value", "3", "hash", "x")
+                    .getStatus()).as(definition).isEqualTo(400);
+        }
+        verifyNothingStored();
+    }
+
+    /** What {@code MeasurementTemplateFlowSheetConfig} makes of the text, for the chart. */
+    @Test
+    void shouldLoadEveryItemAndTheNewRule_whenTheSavedFlowsheetIsReadBack() throws Exception {
+        flowsheet.setXmlContent(STORED);
+        saveWarning("A1C", "3 - 6", "FAKE review A1C");
+        var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        try (var _ = mockConstruction(ImportMeasurementTypes.class);
+                var _ = mockConstruction(EctMeasurementTypeBeanHandler.class)) {
+
+            // The loader removes exactly this text, because it reads a definition without a namespace only.
+            MeasurementFlowSheet loaded = constructor.newInstance().validateFlowsheet(
+                    flowsheet.getXmlContent().replace("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet"));
+
+            assertThat(loaded.getMeasurementList()).containsExactly("A1C", "BP");
+            assertThat(loaded.getDSElements("A1C")).hasSize(1);
+        }
+    }
+
+    @Test
+    void shouldAddTheRuleToTheMeasurement_whenAPreventionHasTheSameName() throws Exception {
+        define("<item prevention_type=\"PSA\"/><item measurement_type=\"PSA\"/>");
+
+        saveWarning("PSA", ">12", "FAKE review PSA");
+
+        assertThat(FlowsheetDefinitionService.items(stored())).extracting(Item::isSetRules).containsExactly(false, true);
     }
 
     @ParameterizedTest

@@ -32,6 +32,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import jakarta.servlet.http.HttpServletResponse;
@@ -125,7 +126,7 @@ public class FlowsheetItemController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         definitions.change(flowsheetId, flowsheet -> {
-            if (has(flowsheet, type.getType())) {
+            if (has(flowsheet, Item::getMeasurementType, type.getType())) {
                 return;
             }
             Item item = FlowsheetDefinitionService.header(flowsheet).addNewItem();
@@ -150,7 +151,7 @@ public class FlowsheetItemController {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         definitions.change(flowsheetId, flowsheet -> {
-            if (has(flowsheet, preventionType)) {
+            if (has(flowsheet, Item::getPreventionType, preventionType)) {
                 return;
             }
             Item item = FlowsheetDefinitionService.header(flowsheet).addNewItem();
@@ -203,9 +204,9 @@ public class FlowsheetItemController {
                 .map(prevention -> prevention.get("name"));
     }
 
-    private static boolean has(Flowsheet flowsheet, String type) {
-        return FlowsheetDefinitionService.items(flowsheet)
-                .anyMatch(item -> type.equals(FlowsheetDefinitionService.typeOf(item)));
+    /** A flowsheet can show a measurement and a prevention of the same name, so only one kind is looked at. */
+    private static boolean has(Flowsheet flowsheet, Function<Item, String> kind, String type) {
+        return FlowsheetDefinitionService.items(flowsheet).map(kind).anyMatch(type::equals);
     }
 
     private void describe(Measurement measurement, MeasurementType type) {

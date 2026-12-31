@@ -14,6 +14,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
+import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -21,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Header.Item;
 import io.github.carlos_emr.carlos.flowsheets.FlowsheetDocument.Flowsheet.Measurement.ValidationRule;
+import io.github.carlos_emr.carlos.managers.CanadianVaccineCatalogueManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
@@ -40,6 +43,10 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
 
     @BeforeEach
     void setUp() {
+        // The catalogue of preventions fetches these when it is used first, which may be here.
+        registerMock(CVCImmunizationDao.class, mock(CVCImmunizationDao.class));
+        registerMock(CVCMappingDao.class, mock(CVCMappingDao.class));
+        registerMock(CanadianVaccineCatalogueManager.class, mock(CanadianVaccineCatalogueManager.class));
         open(FlowsheetItemController.class,
                 () -> new FlowsheetItemController(definitions, measurementTypes, validations));
         Validations zeroToTen = zeroToTen();
@@ -48,6 +55,9 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         MeasurementType weight = weight();
         when(measurementTypes.find(31)).thenReturn(weight);
         when(measurementTypes.findAll()).thenReturn(List.of(weight));
+        MeasurementType psa = new MeasurementType();
+        psa.setType("PSA");
+        when(measurementTypes.find(32)).thenReturn(psa);
         when(validations.findAll()).thenReturn(List.of(zeroToTen));
     }
 
@@ -166,6 +176,46 @@ class FlowsheetItemControllerUnitTest extends FlowsheetUnitTestBase {
         change(address, "flowsheetId", "7", field, type);
 
         assertThat(types(stored())).containsExactly("WT", "Inf");
+    }
+
+    /** The lists offer PSA both as a measurement and as a prevention. */
+    @ParameterizedTest
+    @CsvSource({"prevention_type,FlowsheetAddMeasurement,measurementTypeId,32",
+            "measurement_type,FlowsheetAddPrevention,preventionType,PSA"})
+    void shouldHoldBoth_whenAMeasurementAndAPreventionHaveTheSameName(String present, String address, String field,
+                                                                     String type) throws Exception {
+        define("<item " + present + "=\"PSA\"/>");
+
+        change(address, "flowsheetId", "7", field, type);
+
+        assertThat(FlowsheetDefinitionService.items(stored())).hasSize(2)
+                .anyMatch(item -> "PSA".equals(item.getMeasurementType()))
+                .anyMatch(item -> "PSA".equals(item.getPreventionType()));
+    }
+
+    @Test
+    void shouldChangeTheMeasurement_whenAPreventionHasTheSameName() throws Exception {
+        define("<item prevention_type=\"PSA\" display_name=\"FAKE screening\"/>"
+                + "<item measurement_type=\"PSA\" display_name=\"FAKE result\"/>");
+
+        assertThat(read("FlowsheetItemDetails", "flowsheetId", "7", "measurementType", "PSA").get("displayName").asText())
+                .isEqualTo("FAKE result");
+        change("FlowsheetItemSave", "flowsheetId", "7", "measurementType", "PSA", "displayName", "FAKE after");
+
+        assertThat(FlowsheetDefinitionService.items(stored())).extracting(Item::getDisplayName)
+                .containsExactly("FAKE screening", "FAKE after");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"FlowsheetItemSave,measurementType,WT", "FlowsheetAddMeasurement,measurementTypeId,31",
+            "FlowsheetAddPrevention,preventionType,Inf", "FlowsheetItemRemove,id,WT"})
+    void shouldAnswer400_whenTheStoredDefinitionCannotBeRead(String address, String field, String type) throws Exception {
+        for (String definition : UNREADABLE) {
+            flowsheet.setXmlContent(definition);
+
+            assertThat(send("POST", address, "flowsheetId", "7", field, type).getStatus()).as(definition).isEqualTo(400);
+        }
+        verifyNothingStored();
     }
 
     @ParameterizedTest
