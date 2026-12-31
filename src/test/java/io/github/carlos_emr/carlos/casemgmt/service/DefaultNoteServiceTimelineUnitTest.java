@@ -396,12 +396,12 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         addLocal(11, "shared", TIE, PROVIDER, 1);
         shareIntoTheChart(11);
         var biller = new Provider("ABC", "Lee", "doctor", "", "", "Sam");
-        var sameName = new Provider("42", "LEE", "doctor", "", "", "Sam");
+        var sameName = new Provider("DEF", "LEE", "doctor", "", "", "Sam");
         when(billing.getInvoicesMeta(PATIENT)).thenReturn(IntStream.rangeClosed(1, 4)
                 .mapToObj(DefaultNoteServiceTimelineUnitTest::invoiceMeta).toList());
         when(billing.getTimelineInvoices(PATIENT, List.of(1, 2, 3, 4))).thenReturn(List.of(
-                new TimelineInvoice(header(1, "abc ", "42"), biller, sameName),
-                new TimelineInvoice(header(2, "ABC", ""), biller, null),
+                new TimelineInvoice(header(1, "ABC", "def "), biller, sameName),
+                new TimelineInvoice(header(2, "abc ", ""), biller, null),
                 new TimelineInvoice(header(3, "ABC", "lost"), biller, null),
                 new TimelineInvoice(header(4, "", null), null, null)));
         var first = new BillingONItem();
@@ -419,7 +419,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         var invoices = page.subList(1, 5);
         assertThat(invoices).extracting(NoteDisplay::getNote).containsExactly("Z123A; A001A billed by LEE, Sam",
                 " billed by Not Set for Lee, Sam", " billed by Not Set for Lee, Sam", " billed by Not Set");
-        assertThat(invoices).extracting(NoteDisplay::getProviderNo).containsExactly("42", "ABC", "", "");
+        assertThat(invoices).extracting(NoteDisplay::getProviderNo).containsExactly("def ", "abc ", "", "");
         assertThat(invoices).extracting(NoteDisplay::getProviderName).containsExactly("LEE, Sam", "Lee, Sam", "", "");
         assertThat(invoices.getFirst().getObservationDate()).isEqualTo(TIE);
     }
