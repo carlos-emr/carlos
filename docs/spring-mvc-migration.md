@@ -117,6 +117,7 @@ old version.
 | 73 | In the antenatal psychosocial form the heading about the partner and the question about the parents shared one text, so one of them was wrong in every language. The same was true of the two places about prenatal education | Each has its own text |
 | 74 | About 40 texts in French, Spanish, Polish and Portuguese said something else than the English ones. In the French chart, the question before a note that is not saved yet said that OK goes on without saving, but OK saves the note | They say the same as the English ones |
 | 75 | When Ontario billing could not load its data, the page could say that the claim file was not written and the batch not submitted, also after a report that only reads | It names the failure itself |
+| 80 | When a site of the clinic was changed, a new address or city was not saved | It is saved |
 | 41 | After somebody had opened a health tracker or printed certain flowsheets, the page "Add Decision Support" could offer fewer choices for a while | It always offers all of them |
 
 ### Administrators and packagers

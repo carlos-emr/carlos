@@ -133,24 +133,19 @@ public class SitesManageController extends PageSupport {
             return DETAILS;
         }
 
-        Site stored = null;
-        if (s.getSiteId() != null) {
-            stored = siteDao.getById(s.getSiteId());
-            if (stored == null) {
-                response.sendError(HttpServletResponse.SC_NOT_FOUND, "Site not found");
-                return NONE;
-            }
-            // The form does not carry these, and the saved site replaces the stored row: keep the stored values.
-            // SiteDao.save reloads the site's providers itself.
-            s.setAddress(stored.getAddress());
-            s.setCity(stored.getCity());
-            s.setSiteLogoId(stored.getSiteLogoId());
-            s.setSiteUrl(stored.getSiteUrl());
-            if (!IsPropertiesOn.isProviderFormalizeEnable()) {
-                // The provider-id range fields are on the form only while provider-id formalizing is on.
-                s.setProviderIdFrom(stored.getProviderIdFrom());
-                s.setProviderIdTo(stored.getProviderIdTo());
-            }
+        Site stored = s.getSiteId() == null ? new Site() : siteDao.getById(s.getSiteId());
+        if (stored == null) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND, "Site not found");
+            return NONE;
+        }
+        // The form does not carry these, whatever the request brings: a new site has none, and the stored site
+        // keeps its own. SiteDao.save reloads the site's providers itself.
+        s.setSiteLogoId(stored.getSiteLogoId());
+        s.setSiteUrl(stored.getSiteUrl());
+        if (!IsPropertiesOn.isProviderFormalizeEnable()) {
+            // The provider-id range fields are on the form only while provider-id formalizing is on.
+            s.setProviderIdFrom(stored.getProviderIdFrom());
+            s.setProviderIdTo(stored.getProviderIdTo());
         }
 
         // SiteDao needs the detached name to detect a rename. Keep that contract while restoring

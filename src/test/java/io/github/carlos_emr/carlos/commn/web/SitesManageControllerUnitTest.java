@@ -139,6 +139,28 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         assertThat(request.getAttribute("sites")).isEqualTo(java.util.List.of(posted));
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @DisplayName("should not store a value that the form for a new site does not carry")
+    void shouldDropOtherFields_whenCreatingSite(boolean isRangeOnForm) throws Exception {
+        CarlosProperties.getInstance().setProperty(FORMALIZE, String.valueOf(isRangeOnForm));
+        request.setParameter("method", "save");
+        Site posted = stored();
+        posted.setSiteId(null);
+        action.setSite(posted);
+
+        assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
+
+        ArgumentCaptor<Site> saved = ArgumentCaptor.forClass(Site.class);
+        verify(siteDao).save(saved.capture());
+        assertThat(saved.getValue().getAddress()).isEqualTo("10 FAKE North Street");
+        assertThat(saved.getValue().getCity()).isEqualTo("Faketown");
+        assertThat(saved.getValue().getSiteLogoId()).isNull();
+        assertThat(saved.getValue().getSiteUrl()).isEmpty();
+        assertThat(saved.getValue().getProviderIdFrom()).isEqualTo(isRangeOnForm ? 700 : null);
+        assertThat(saved.getValue().getProviderIdTo()).isEqualTo(isRangeOnForm ? 799 : null);
+    }
+
     @Test
     @DisplayName("should return to the form naming each missing field, and store nothing")
     void shouldReturnToForm_whenRequiredFieldsMissing() throws Exception {
@@ -168,13 +190,18 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    @DisplayName("should update the stored site and keep fields the form does not carry")
+    @DisplayName("should store what was typed and keep the fields that the form does not carry")
     void shouldKeepStoredFields_whenUpdatingSite() throws Exception {
         request.setParameter("method", "save");
         when(siteDao.getById(7)).thenReturn(stored());
         Site posted = site(7, "FAKE North renamed", "FNORTH", "#C0FFEE");
         request.setParameter("site.phone", "604-555-0199");
         posted.setPhone(request.getParameter("site.phone"));
+        posted.setAddress("20 FAKE South Street");
+        posted.setCity("Newfaketown");
+        posted.setSiteLogoId(99);
+        posted.setSiteUrl("https://other-fake-site.example");
+        posted.setProviderIdFrom(1);
         action.setSite(posted);
 
         assertThat(action.execute(request, response, new ExtendedModelMap())).isEqualTo("list");
@@ -186,8 +213,8 @@ class SitesManageControllerUnitTest extends CarlosUnitTestBase {
         assertThat(saved.getValue().getPhone()).isEqualTo("604-555-0199");
         assertThat(saved.getValue().getSiteLogoId()).isEqualTo(12);
         assertThat(saved.getValue().getSiteUrl()).isEqualTo("https://fake-site.example");
-        assertThat(saved.getValue().getAddress()).isEqualTo("10 FAKE North Street");
-        assertThat(saved.getValue().getCity()).isEqualTo("Faketown");
+        assertThat(saved.getValue().getAddress()).isEqualTo("20 FAKE South Street");
+        assertThat(saved.getValue().getCity()).isEqualTo("Newfaketown");
         assertThat(saved.getValue().getProviderIdFrom()).isEqualTo(700);
         assertThat(saved.getValue().getProviderIdTo()).isEqualTo(799);
     }
