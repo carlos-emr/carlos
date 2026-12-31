@@ -2073,7 +2073,7 @@ public class EFormBrowserPdfService implements org.springframework.web.context.S
         if (!(driver.executeAsyncScript(TEXT_FITS_ASYNC_JS) instanceof Boolean fits)) {
             throw new PDFGenerationException("The browser could not check the eForm text layout.");
         }
-        if (!fits) {
+        if (Boolean.FALSE.equals(fits)) {
             throw new EformTextOverflowException();
         }
     }
