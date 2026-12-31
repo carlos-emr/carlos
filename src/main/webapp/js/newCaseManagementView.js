@@ -351,7 +351,7 @@
         var page = "" + varpage;
         windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=600,screenY=200,top=0,left=0";
         // A named popup may still have a different chart as its opener, even for the same patient.
-        var eform = page.startsWith(ctx + '/eform/');
+        var eform = typeof ctx === 'string' && page.startsWith(ctx + '/eform/');
         var popup = window.open(page, eform ? '_blank' : name, windowprops);
         if (!popup) {
             // The navigation link registers its reload target before attempting to open.
