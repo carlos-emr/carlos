@@ -25,10 +25,18 @@ function signaturePng(value,{blank=false}={}){if(blank&&value==='')return null;h
 function assertStoredWidgetValues(rows,wanted){for(const [name,value] of Object.entries(wanted))assert.deepEqual(rows.filter(row=>row[0]===name),value===''?[]:[[name,value]],'Saved widget value/identity is not exact: '+name);}
 function assertPdfSelections(text,selected){h.assert((text.match(/\bX\b/g)||[]).length===selected,'Widget PDF lost, restored or duplicated selected controls');}
 function assertPdfControlPositions(page,controls){
-  h.assert(Math.abs(page.width-612)<1&&Math.abs(page.height-792)<1,'Generated visual eForm PDF changed its native Letter page geometry: '+page.width+'x'+page.height);
+  // Page Setup below authors a 600 x 800 CSS-pixel canvas. The renderer now
+  // recognizes page_1, so the sheet itself must have that size in PDF points.
+  const pointsPerPixel=72/96;
+  h.assert(Math.abs(page.width-600*pointsPerPixel)<1&&Math.abs(page.height-800*pointsPerPixel)<1,
+    'Expected the authored 450x600 pt widget page, got '+page.width+'x'+page.height);
   h.assert(controls.length>0&&new Set(controls.map(control=>control.name)).size===controls.length&&controls.every(control=>['','X'].includes(control.value)&&[control.x,control.y,control.width,control.height].every(Number.isFinite)&&control.x>=0&&control.y>=0&&control.width>0&&control.height>0&&control.x+control.width<=601&&control.y+control.height<=801),'PDF control positions are missing, ambiguous or outside the authored page');
   const marks=page.words.filter(word=>word.text==='X');
-  const actual=controls.map(control=>{const rect={x:control.x*0.75,y:control.y*0.75,width:control.width*0.75,height:control.height*0.75};return {name:control.name,count:graph.wordsIn(marks,rect,2.25).length};});
+  const actual=controls.map(control=>{
+    const rect={x:control.x*pointsPerPixel,y:control.y*pointsPerPixel,
+      width:control.width*pointsPerPixel,height:control.height*pointsPerPixel};
+    return {name:control.name,count:graph.wordsIn(marks,rect,2.25).length};
+  });
   assert.deepEqual(actual,controls.map(control=>({name:control.name,count:control.value==='X'?1:0})),'Widget PDF changed a selected/cleared field or its position: '+JSON.stringify({controls,marks}));
   h.assert(marks.length===controls.filter(control=>control.value==='X').length,'Widget PDF contains an extra selected mark outside its owned controls');
 }
