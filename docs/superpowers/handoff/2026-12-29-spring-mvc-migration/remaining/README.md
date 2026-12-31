@@ -52,6 +52,8 @@ Unfinished work is in `patches.tar.xz` (`tar -xJf patches.tar.xz -C <directory o
 
 ## Browser checks
 
+[browser-suite.md](browser-suite.md): how a session of its own runs all browser checks and compares failures with Struts.
+
 [browser.md](browser.md): what ran, what failed and why, what has not run. Every changed page still needs its checks on a running server; hosted CI runs only a small part of them.
 
 ## Issues on the release
