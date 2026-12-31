@@ -72,8 +72,8 @@ class FrmFormDefinitionUnitTest extends CarlosUnitTestBase {
         when(forms.findByFormTable("formFixture")).thenReturn(java.util.List.of(registeredForm));
         registerMock(MeasurementDao.class, measurements);
         registerMock(EncounterFormDao.class, forms);
+        request.setParameter("value(formName)", "Fixture");
         FrmFormController action = newController(FrmFormController.class);
-        action.setValue("formName", "Fixture");
         assertThat(action.execute(request, response, PageRequests.messages())).isEqualTo(PageSupport.NONE);
         assertThat(response.getStatus()).isEqualTo(500);
         assertThat(response.getErrorMessage()).contains("No measurements were saved").doesNotContain("/form/", "elementAt");

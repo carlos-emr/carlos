@@ -103,7 +103,7 @@ public class FrmFormController extends PageSupport {
      * Add the form description to encounterForm table of the database
      **/
 
-    private String _dateFormat = "yyyy/MM/dd";
+    private static final String DATE_FORMAT = "yyyy/MM/dd";
     private final PlatformTransactionManager platformTransactionManager;
     private final MeasurementDao measurementDao;
     private final EncounterFormDao encounterFormDao;
@@ -189,7 +189,7 @@ public class FrmFormController extends PageSupport {
 
         logger.debug("current mem 1 " + currentMem());
 
-        String formName = (String) this.getValue(request, "formName");
+        String formName = this.getValue(request, "formName");
         logger.debug("formNme Top " + formName);
 
         String trustedFormName = validateSetupFormName(formName);
@@ -209,7 +209,7 @@ public class FrmFormController extends PageSupport {
             return NONE;
         }
 
-        String dateEntered = UtilDateUtilities.DateToString(new Date(), _dateFormat);
+        String dateEntered = UtilDateUtilities.DateToString(new Date(), DATE_FORMAT);
         // String visitCod = UtilDateUtilities.DateToString(new Date(),"yyyyMMdd");
         String today = UtilDateUtilities.DateToString(new Date(), "yyyy-MM-dd");
 
@@ -254,8 +254,8 @@ public class FrmFormController extends PageSupport {
                 continue;
             }
             validation = (EctValidationsBean) mt.getValidationRules().elementAt(0);
-            String inputValue = (String) this.getValue(request, mt.getType() + "Value");
-            String observationDate = (String) this.getValue(request, mt.getType() + "Date");
+            String inputValue = this.getValue(request, mt.getType() + "Value");
+            String observationDate = this.getValue(request, mt.getType() + "Date");
             if (observationDate == null) {
                 observationDate = today;
             } else if (observationDate.compareTo("") == 0) {
@@ -269,7 +269,7 @@ public class FrmFormController extends PageSupport {
             // visit date, is valid. Assigning each result let the last check decide (issue #4674).
             valid &= validate(inputValue, observationDate, mt, validation, request, messages);
         }
-        String visitCod = (String) this.getValue(request, "visitCod");
+        String visitCod = this.getValue(request, "visitCod");
         if (visitCod == null || !ectValidation.isDate(visitCod)) {
             addValidationError(messages, "errors.invalidDate", messages.text("form.vt.visitDate"));
             valid = false;
@@ -300,18 +300,18 @@ public class FrmFormController extends PageSupport {
         // Store form information as properties for saving to form table
         props.setProperty("demographic_no", demographicNo);
         props.setProperty("provider_no", providerNo);
-        props.setProperty("visitCod", (String) this.getValue(request, "visitCod"));
+        props.setProperty("visitCod", this.getValue(request, "visitCod"));
         props.setProperty("dob", DemographicData.getDob(demo, "-"));
         props.setProperty("gender", StringUtils.defaultString(demo.getSex()));
         props.setProperty("surname", demo.getLastName());
         props.setProperty("givenName", demo.getFirstName());
 
-        String diagnosisVT = (String) this.getValue(request, "diagnosisVT");
+        String diagnosisVT = this.getValue(request, "diagnosisVT");
 
-        String subjective = (String) this.getValue(request, "subjective");
-        String objective = (String) this.getValue(request, "objective");
-        String assessment = (String) this.getValue(request, "assessment");
-        String plan = (String) this.getValue(request, "plan");
+        String subjective = this.getValue(request, "subjective");
+        String objective = this.getValue(request, "objective");
+        String assessment = this.getValue(request, "assessment");
+        String plan = this.getValue(request, "plan");
 
         // for VTForm
         props.setProperty("Diagnosis", diagnosisVT);
@@ -331,18 +331,18 @@ public class FrmFormController extends PageSupport {
                 continue;
             }
             validation = (EctValidationsBean) mt.getValidationRules().elementAt(0);
-            String inputValue = (String) this.getValue(request, type + "Value");
-            String lastData = (String) this.getValue(request, type + "LastData");
-            String lastDataEnteredDate = (String) this.getValue(request, type + "LastDataEnteredDate");
+            String inputValue = this.getValue(request, type + "Value");
+            String lastData = this.getValue(request, type + "LastData");
+            String lastDataEnteredDate = this.getValue(request, type + "LastDataEnteredDate");
 
-            String observationDate = (String) this.getValue(request, type + "Date");
+            String observationDate = this.getValue(request, type + "Date");
             if (observationDate == null) {
                 observationDate = today;
             } else if (observationDate.compareTo("") == 0) {
                 observationDate = today;
             }
 
-            String comments = (String) this.getValue(request, type + "Comments");
+            String comments = this.getValue(request, type + "Comments");
 
             logger.debug("type: " + type + " inputValue: " + inputValue);
             // parse the checkbox value
@@ -477,7 +477,7 @@ public class FrmFormController extends PageSupport {
         final int saved;
         try {
             FrmRecordHelp frh = new FrmRecordHelp();
-            frh.setDateFormat(_dateFormat);
+            frh.setDateFormat(DATE_FORMAT);
             saved = frh.saveFormRecord(props, setupFormSaveSql(trustedFormName), demographicNo);
         } catch (SQLException e) {
             throw new FormRecordSaveFailure(e);
@@ -666,16 +666,9 @@ public class FrmFormController extends PageSupport {
         return "Total " + total + " Free " + free + " USED " + Used;
     }
 
-    private Map values = new HashMap();
-
-    public void setValue(String key, Object value) {
-        values.put(key, value);
-    }
-
-    public Object getValue(HttpServletRequest request, String key) {
-        // These legacy controls use literal value(name), not a Struts 2 map property.
-        String submitted = request.getParameter("value(" + key + ")");
-        return submitted != null ? submitted : values.get(key);
+    /** What the page sent for one of its fields: the form pages name them {@code value(name)}. */
+    public String getValue(HttpServletRequest request, String key) {
+        return request.getParameter("value(" + key + ")");
     }
 
     /**
