@@ -140,6 +140,8 @@ migration/
            V1.0.59.130__index_demographic_statuses.sql
            V1.0.59.133__record_verified_eform_stamp_signer.sql
            V1.0.59.134__native_form_binding.sql
+           V1.0.59.135__align_hrm_fax_ids_and_index_lookups.sql
+           V1.0.59.137__widen_hsfo_visit_a1c.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -187,10 +189,11 @@ migration/
            V1.0.59.113__preserve_bc_rourke_2009_history.sql
            V1.0.59.124__preserve_bc_history_payment_amount.sql
            V1.0.59.126__grant_system_provider_ticklers.sql
+           V1.0.59.136__normalize_legacy_bc_engines.sql
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.134`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `common/V1.0.59.137`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -424,7 +427,11 @@ so the master record and add-patient menus can skip repeated values (#7689).
 Rebuild disposable databases that ran the draft migrations from PR #7555 before their renumbering.
 Rebuild disposable databases that applied the draft eForm migration numbered `V1.0.59.132` in PR #7913.
 Rebuild disposable databases that ran the draft `V1.0.59.134` before the retry check in PR #7933.
-The next available version is `V1.0.59.135`.
+
+`common/V1.0.59.137` widens the stock `form_hsfo2_visit.A1C` column for historical imports.
+A value already clipped to 0.999 cannot be inferred. Check the original records before correcting it.
+
+The next available version is `V1.0.59.138`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
