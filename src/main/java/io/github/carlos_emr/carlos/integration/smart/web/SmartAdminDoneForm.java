@@ -23,17 +23,29 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 /**
- * The fields of a request to {@link SaveSmartClientController}.
+ * What the last button did, as the address of the SMART administration names it.
  *
- * @since 2026-12-29
+ * @param revoked how many grants were withdrawn
+ * @since 2026-12-31
  */
-public record SaveSmartClientForm(String clientId, String displayName, String authMethod, String clientSecret,
-        String jwksUri, String jwksJson, String redirectUris, String allowedScopes, Boolean enabled,
-        String actionMode) {
+public record SmartAdminDoneForm(String saved, String rotated, String withdrawn, String revoked) {
 
-    /** Names no value: it carries the secret of a client. */
-    @Override
-    public String toString() {
-        return "SaveSmartClientForm";
+    /** @return key of the text that says it, {@code null} if the address names nothing the page knows */
+    String messageKey() {
+        if ("1".equals(saved)) {
+            return "smart.admin.done.saved";
+        }
+        if ("1".equals(rotated)) {
+            return "smart.admin.done.rotated";
+        }
+        if ("1".equals(withdrawn)) {
+            return "smart.admin.done.withdrawn";
+        }
+        return revokedGrants() == null ? null : "smart.admin.done.revoked";
+    }
+
+    /** @return {@code null} unless the address holds a number of grants */
+    Integer revokedGrants() {
+        return revoked != null && revoked.matches("\\d{1,9}") ? Integer.valueOf(revoked) : null;
     }
 }

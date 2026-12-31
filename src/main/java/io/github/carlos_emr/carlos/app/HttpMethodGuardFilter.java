@@ -509,8 +509,7 @@ public class HttpMethodGuardFilter implements Filter {
             "/smart/launch",
             "/admin/smart/saveconfig",
             "/admin/smart/withdrawkey",
-            "/admin/smart/setclientenabled",
-            "/admin/smart/revokegrants"
+            "/admin/smart/setclientenabled"
     );
 
     /**

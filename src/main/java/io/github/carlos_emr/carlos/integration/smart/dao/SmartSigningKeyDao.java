@@ -199,28 +199,4 @@ public class SmartSigningKeyDao extends AbstractDaoImpl<SmartSigningKey> {
                 .setParameter("now", now)
                 .executeUpdate();
     }
-
-    /**
-     * Immediately deactivates a signing key by {@code kid} (emergency compromise revocation),
-     * removing it from {@code GET /fhir/r4/smart/jwks} without waiting for the grace window.
-     *
-     * @param kid   String key identifier to deactivate
-     * @param actor String administrator {@code provider_no}
-     * @param now   Instant current UTC instant
-     * @return int number of deactivated keys (0 or 1)
-     */
-    public int deactivateByKid(String kid, String actor, Instant now) {
-        if (kid == null || kid.isBlank()) {
-            return 0;
-        }
-        return entityManager.createQuery(
-                "UPDATE SmartSigningKey k SET k.active = false, "
-                        + "k.retiredAt = COALESCE(k.retiredAt, :now), "
-                        + "k.lastUpdateUser = :actor, k.lastUpdateDate = :now "
-                        + "WHERE k.kid = :kid AND k.active = true")
-                .setParameter("kid", kid.trim())
-                .setParameter("actor", actor)
-                .setParameter("now", now)
-                .executeUpdate();
-    }
 }

@@ -123,9 +123,6 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsForm;
-import io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClientsController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint;
@@ -422,16 +419,6 @@ class Pr7562SecurityRemediationUnitTest {
                 NOW.plusSeconds(300)))
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(503));
-
-        // LOW-4: ViewSmartClientsController maps SmartProtocolException cleanly instead of throwing 500.
-        SmartAdminService failingAdmin = mock(SmartAdminService.class);
-        when(failingAdmin.listClients(admin)).thenThrow(new SmartProtocolException(503, "server_error", "unavailable"));
-        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/admin/smart/viewClients");
-        req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-        ViewSmartClientsController action = new ViewSmartClientsController(sec, providerOf(failingAdmin));
-        assertThat(action.execute(req, resp)).isEqualTo("none");
-        assertThat(resp.getStatus()).isEqualTo(503);
     }
 
     @Test
@@ -586,27 +573,18 @@ class Pr7562SecurityRemediationUnitTest {
         filter.doFilter(qsTokenReq, qsTokenResp, mock(FilterChain.class));
         assertThat(qsTokenResp.getStatus()).isEqualTo(400);
 
-        // MED-7: RevokeSmartGrantsController records PHIPA audit event on administrative revocation.
+        // MED-7: an administrative revocation records a PHIPA audit event.
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo admin = fakeClinician(10, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
         SmartGrantRevocationCollaborator revCollab = mock(SmartGrantRevocationCollaborator.class);
         SmartAuditService audit = mock(SmartAuditService.class);
 
-        MockHttpServletRequest revokeReq = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
-        revokeReq.setContextPath("/carlos");
-        revokeReq.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse revokeResp = new MockHttpServletResponse();
         SmartAdminService service = new SmartAdminService(mock(SmartPlatformConfigDao.class),
                 mock(SmartClientDao.class), mock(SmartSigningKeyDao.class), mock(SmartKeyEnvelopeService.class),
                 null, sec, audit, FIXED_CLOCK);
         service.setRevocationCollaborator(revCollab);
-        RevokeSmartGrantsController action = new RevokeSmartGrantsController(sec, providerOf(service));
-        RevokeSmartGrantsForm form = new RevokeSmartGrantsForm();
-        form.setScope("client");
-        form.setTargetClientId(CLIENT_ID);
-        action.execute(revokeReq, revokeResp, form);
-        assertThat(revokeResp.getStatus()).isEqualTo(303);
+        service.revokeGrants(admin, CLIENT_ID, null, false);
         verify(audit).recordSuccess("999998", null, "ADMIN_SMART_CLIENT_REVOKE", "ADMIN", CLIENT_ID, null, null);
     }
 

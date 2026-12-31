@@ -26,7 +26,6 @@ io/github/carlos_emr/carlos/integration/ereferral/web/SaveEReferralSettingsContr
 io/github/carlos_emr/carlos/integration/olis/web/RecordOlisConsentDecisionController uses io/github/carlos_emr/carlos/integration/olis/web/ExecuteOlisQueryController
 io/github/carlos_emr/carlos/integration/olis/web/ViewOlisSearchController uses io/github/carlos_emr/carlos/integration/olis/web/SearchOlisCodesController
 io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkConfirmController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdLinkStartController
-io/github/carlos_emr/carlos/integration/smart/web/SaveSmartClientController uses io/github/carlos_emr/carlos/integration/smart/web/ViewSmartClientsController
 io/github/carlos_emr/carlos/login/LogoutController uses io/github/carlos_emr/carlos/integration/oneid/web/OneIdControllerSupport
 io/github/carlos_emr/carlos/login/gate/ViewForcePasswordResetController uses io/github/carlos_emr/carlos/login/Login2Action
 io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessageController uses io/github/carlos_emr/carlos/messenger/pageUtil/MsgAttachPDFController

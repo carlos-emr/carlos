@@ -86,6 +86,11 @@ Form of `differences.md`. "Before" is the Struts version unless something else i
 - integration-17 Refused requests. Before: `method=getConfidentialityStatement` and `saveConfidentialityStatement`, retired in 2026.08.0-alpha14, got 410; a missing right to save got 403 with an empty JSON object. Now: the address takes no `method`
   at all and answers 400, and a missing right is the page with status 403, as everywhere. Tests: `HrmInboxListAndCategoryControllerUnitTest`, `scripts/hrm-retired-statement-playwright-checks.js`.
 
+## Administration of SMART applications (`/admin/smart/viewClients`)
+
+- integration-21 Refusals. Before: switching an application that is gone on or off was the page for unexpected errors (500), and a request that did not say "on" or "off" switched it off and ended its access. Now: 404 and 400. A refusal of the
+  SMART administration has an incident number in the log, and its status as before. Tests: `SmartAdminControllerUnitTest`.
+
 ## Found, not changed
 
 Read in the source, not run, unless an entry says so.
@@ -100,9 +105,12 @@ Read in the source, not run, unless an entry says so.
 
 ## Addresses that go
 
-For good (rule 13). #7034 with its comments, the comments of #2250 and the list of #5700 were searched: none names one of these.
+For good (rule 13). #7034 with its comments, the comments of #2250 and the list of #5700 were searched: none names one of these. The rows of SMART were not looked up there: their addresses exist since 21 December 2026.
 
 | Address | What it did | Why it goes | Where its work is done |
 |---|---|---|---|
 | `/mcedt/download` without `method` | started the automatic download and showed the wrong page | nobody asks for it | `/mcedt/kaiautodl` |
 | `/mcedt/addUpload` without `method` | dropped the file of the older interface | integration-7 | `/mcedt/addUploadFile` |
+| `/admin/smart/revokeGrants` without `scope` | answered 400 | each choice has an address of its own | `/admin/smart/revokeGrantsAll` and three more |
+| `/admin/smart/rotateKey` with `actionMode=deactivate` | ended a signing key, and left the server without one when it was in use | no page sends it | `/admin/smart/withdrawKey`, which makes a new key then |
+| `/admin/smart/saveClient` with `actionMode=toggle` or `enabled` | switched an application on or off | no page sends it | `/admin/smart/setClientEnabled` |

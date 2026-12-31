@@ -37,6 +37,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import com.nimbusds.jose.JWSAlgorithm;
@@ -73,7 +74,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredMethods;
 import io.github.carlos_emr.carlos.app.mvc.DeclaredRights;
 import io.github.carlos_emr.carlos.app.mvc.PageRequests;
-import io.github.carlos_emr.carlos.app.mvc.form.Forms;
 import io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService;
 import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
@@ -133,11 +133,6 @@ import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchContro
 import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchForm;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter;
 import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsForm;
-import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientForm;
 import io.github.carlos_emr.carlos.managers.ProgramManager2;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.ClinicalStartupCoordinator;
@@ -160,7 +155,6 @@ import java.util.Base64;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -955,23 +949,23 @@ class SmartSecurityAuditRemediationUnitTest {
     }
 
     @Test
-    void shouldRetireAndDeactivateSigningKeys_whenRotatedOrCompromised() throws Exception {
+    void shouldRetireAndWithdrawSigningKeys_whenRotatedOrCompromised() throws Exception {
         KeyGenerator kg = KeyGenerator.getInstance("AES");
         kg.init(256);
         SecretKey aes = kg.generateKey();
         SmartKeyEnvelopeService envelope = new SmartKeyEnvelopeService(aes);
         SmartSigningKeyDao keyDao = mock(SmartSigningKeyDao.class);
-        when(keyDao.deactivateByKid(eq("FAKE-compromised-kid"), eq("999998"), eq(NOW))).thenReturn(1);
-        when(keyDao.deactivateByKid(eq("FAKE-unknown-kid"), eq("999998"), eq(NOW))).thenReturn(0);
+        when(keyDao.withdraw("FAKE-compromised-kid", "999998", NOW)).thenReturn(true);
 
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         LoggedInInfo admin = fakeClinician(42, "999998");
         when(sec.hasPrivilege(admin, SmartPrivileges.SMART_ADMIN, "w", null)).thenReturn(true);
 
         SmartPlatformConfigDao config = mock(SmartPlatformConfigDao.class);
+        SmartAuditService audit = mock(SmartAuditService.class);
         SmartAdminService adminSvc = new SmartAdminService(
                 config, mock(SmartClientDao.class), keyDao, envelope,
-                new SmartOriginValidator(), sec, mock(SmartAuditService.class), FIXED_CLOCK);
+                new SmartOriginValidator(), sec, audit, FIXED_CLOCK);
 
         assertThatThrownBy(() -> adminSvc.rotateSigningKey(admin, "ES384"))
                 .isInstanceOf(SmartProtocolException.class)
@@ -983,30 +977,14 @@ class SmartSecurityAuditRemediationUnitTest {
         SmartSigningKey created = adminSvc.rotateSigningKey(admin, "ES384");
         verify(keyDao).persist(created);
         verify(keyDao).markRetiredExcept(created.getKid(), "999998", NOW);
+        verify(audit).recordSuccess("999998", null, "SMART_SIGNING_KEY_ROTATED", "ADMIN", null, null, null);
 
-        // M-1: emergency deactivation deactivates key immediately; unknown kid -> 404.
-        assertThatThrownBy(() -> adminSvc.deactivateSigningKey(admin, " "))
-                .isInstanceOf(SmartProtocolException.class).hasMessage("Invalid signing key id");
-        adminSvc.deactivateSigningKey(admin, "FAKE-compromised-kid");
-        verify(keyDao).deactivateByKid("FAKE-compromised-kid", "999998", NOW);
-        assertThatThrownBy(() -> adminSvc.deactivateSigningKey(admin, "FAKE-unknown-kid"))
-                .isInstanceOf(SmartProtocolException.class)
-                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
-
-        // M-1: RotateSmartSigningKeyController supports explicit actionMode=deactivate and maps errors to 4xx (not 500).
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/rotateKey");
-        req.setContextPath("/carlos");
-        req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-        RotateSmartSigningKeyController action = new RotateSmartSigningKeyController(sec, providerOf(adminSvc));
-        action.execute(req, resp, null, "FAKE-compromised-kid", "deactivate");
-        assertThat(resp.getStatus()).isEqualTo(303);
-        assertThat(resp.getHeader("Location")).contains("deactivated=1");
-
-        MockHttpServletResponse badResp = new MockHttpServletResponse();
-        RotateSmartSigningKeyController badAction = new RotateSmartSigningKeyController(sec, providerOf(adminSvc));
-        badAction.execute(req, badResp, null, "FAKE-unknown-kid", "deactivate");
-        assertThat(badResp.getStatus()).isEqualTo(404);
+        // M-1: a compromised key is withdrawn at once, and that is recorded; an unknown one changes nothing.
+        adminSvc.withdrawSigningKey(admin, "FAKE-compromised-kid");
+        verify(keyDao).withdraw("FAKE-compromised-kid", "999998", NOW);
+        verify(audit).record("999998", null, "SMART_SIGNING_KEY_WITHDRAWN", "ADMIN", null, "SUCCESS", null, null);
+        adminSvc.withdrawSigningKey(admin, "FAKE-unknown-kid");
+        verifyNoMoreInteractions(audit);
     }
 
     @Test
@@ -1100,56 +1078,16 @@ class SmartSecurityAuditRemediationUnitTest {
                 .isInstanceOf(SmartProtocolException.class)
                 .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(401));
 
-        // M-2: RevokeSmartGrantsController dispatches targetClientId; SaveSmartClientController supports toggle & returns 400 on short secret.
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/admin/smart/revokeGrants");
-        req.setContextPath("/carlos");
-        req.getSession(true).setAttribute(admin.LOGGED_IN_INFO_KEY, admin);
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-
-        RevokeSmartGrantsController revokeAction = new RevokeSmartGrantsController(sec, providerOf(adminSvc));
-        RevokeSmartGrantsForm form = new RevokeSmartGrantsForm();
-        form.setScope("client");
-        form.setTargetClientId(CLIENT_ID);
-        revokeAction.execute(req, resp, form);
+        // M-2: an administrator ends the grants of one application.
+        adminSvc.revokeGrants(admin, CLIENT_ID, null, false);
         verify(revoker).revokeByClientId(CLIENT_ID, "ADMIN_SMART_CLIENT_REVOKE");
-        assertThat(resp.getStatus()).isEqualTo(303);
 
-        MockHttpServletResponse toggleResp = new MockHttpServletResponse();
-        SaveSmartClientController toggleAction = new SaveSmartClientController(sec, providerOf(adminSvc));
-        Map<String, Object> toggleActionForm = new HashMap<>();
-        toggleActionForm.put("actionMode", "toggle");
-        toggleActionForm.put("clientId", CLIENT_ID);
-        toggleActionForm.put("enabled", false);
-        toggleAction.execute(req, toggleResp, Forms.of(SaveSmartClientForm.class, toggleActionForm));
-        assertThat(toggleResp.getStatus()).isEqualTo(303);
-        assertThat(existingClient.isEnabled()).isFalse();
-
-        // The registration form does not submit the separate toggle's enabled field.
-        MockHttpServletResponse editResp = new MockHttpServletResponse();
-        SaveSmartClientController editAction = new SaveSmartClientController(sec, providerOf(adminSvc));
-        Map<String, Object> editActionForm = new HashMap<>();
-        editActionForm.put("clientId", CLIENT_ID);
-        editActionForm.put("displayName", "FAKE Renamed App");
-        editActionForm.put("authMethod", existingClient.getAuthMethod());
-        editActionForm.put("jwksJson", existingClient.getJwksJson());
-        editActionForm.put("redirectUris", REDIRECT_URI);
-        editActionForm.put("allowedScopes", existingClient.getAllowedScopes());
-        editAction.execute(req, editResp, Forms.of(SaveSmartClientForm.class, editActionForm));
-        assertThat(editResp.getStatus()).isEqualTo(303);
+        // The registration form does not say whether the application is on: a changed registration keeps the state.
+        adminSvc.setClientEnabled(admin, CLIENT_ID, false);
+        adminSvc.registerClient(admin, CLIENT_ID, "FAKE Renamed App", existingClient.getAuthMethod(), null, null,
+                existingClient.getJwksJson(), List.of(REDIRECT_URI), existingClient.getAllowedScopes());
         assertThat(existingClient.getDisplayName()).isEqualTo("FAKE Renamed App");
         assertThat(existingClient.isEnabled()).isFalse();
-
-        MockHttpServletResponse shortSecretResp = new MockHttpServletResponse();
-        SaveSmartClientController shortSecretAction = new SaveSmartClientController(sec, providerOf(adminSvc));
-        Map<String, Object> shortSecretActionForm = new HashMap<>();
-        shortSecretActionForm.put("clientId", "FAKE-short-sec-client");
-        shortSecretActionForm.put("displayName", "FAKE Short");
-        shortSecretActionForm.put("authMethod", SmartClient.AUTH_CLIENT_SECRET_BASIC);
-        shortSecretActionForm.put("clientSecret", "short");
-        shortSecretActionForm.put("redirectUris", REDIRECT_URI);
-        shortSecretActionForm.put("allowedScopes", "launch patient/Patient.rs");
-        shortSecretAction.execute(req, shortSecretResp, Forms.of(SaveSmartClientForm.class, shortSecretActionForm));
-        assertThat(shortSecretResp.getStatus()).isEqualTo(400);
     }
 
     @Test

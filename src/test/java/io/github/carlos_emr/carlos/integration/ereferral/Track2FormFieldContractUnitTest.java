@@ -48,13 +48,7 @@ import io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessag
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetailController;
 import io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueueController;
 import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService;
-import io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrantsController;
-import io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKeyController;
 import io.github.carlos_emr.carlos.integration.smart.web.CreateSmartLaunchController;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartConfigController;
-import io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClientController;
-import io.github.carlos_emr.carlos.integration.smart.web.SetSmartClientEnabledController;
-import io.github.carlos_emr.carlos.integration.smart.web.WithdrawSmartSigningKeyController;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -93,13 +87,7 @@ class Track2FormFieldContractUnitTest extends CarlosUnitTestBase {
 
     private static final List<Class<?>> TRACK2_ACTIONS = List.of(
             SaveEReferralSettingsController.class,
-            RevokeSmartGrantsController.class,
             CreateSmartLaunchController.class,
-            SaveSmartConfigController.class,
-            SaveSmartClientController.class,
-            RotateSmartSigningKeyController.class,
-            WithdrawSmartSigningKeyController.class,
-            SetSmartClientEnabledController.class,
             ViewEReferralWorkqueueController.class,
             ViewEReferralDetailController.class,
             PrintEReferralPacketController.class,

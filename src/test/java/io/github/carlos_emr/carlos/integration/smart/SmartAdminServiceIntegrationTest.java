@@ -130,14 +130,6 @@ class SmartAdminServiceIntegrationTest {
     }
 
     @Test
-    void shouldKeepPublishedKeys_whenAKeyIdentifierIsInvalid() {
-        String kid = rotate();
-        assertThatThrownBy(() -> service.deactivateSigningKey(administrator, "invalid key id"))
-                .isInstanceOf(SmartProtocolException.class).hasMessage("Invalid signing key id");
-        assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(kid);
-    }
-
-    @Test
     @DisplayName("should keep the chosen key when a delayed initial key arrives after rotation")
     void shouldKeepRotatedKey_whenInitialKeyArrivesLate() throws Exception {
         assertThat(service.idTokenSigningAlgorithm()).containsExactly(SmartKeyEnvelopeService.DEFAULT_SIGNING_ALGORITHM);
@@ -171,12 +163,10 @@ class SmartAdminServiceIntegrationTest {
     }
 
     @Test
-    void shouldKeepRotatedKey_whenDeactivationIdIsInvalid() {
+    void shouldKeepTheKeyInUse_whenAnUnknownOneIsWithdrawn() {
         String active = rotate();
-        for (String invalid : List.of(" ", "bad id", "a".repeat(65))) {
-            assertThatThrownBy(() -> service.deactivateSigningKey(administrator, invalid))
-                    .isInstanceOfSatisfying(SmartProtocolException.class, error -> assertThat(error.getHttpStatus()).isEqualTo(400))
-                    .hasMessage("Invalid signing key id");
+        for (String unknown : List.of(" ", "bad id", "a".repeat(65), "smart-unknown")) {
+            service.withdrawSigningKey(administrator, unknown);
         }
         assertThat(service.listActiveSigningKeys(administrator)).extracting(SmartSigningKey::getKid).containsExactly(active);
     }

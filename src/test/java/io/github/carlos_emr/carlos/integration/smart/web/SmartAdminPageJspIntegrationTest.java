@@ -146,7 +146,7 @@ class SmartAdminPageJspIntegrationTest {
         Document html = page(locale, request -> request.setAttribute("smartClients",
                 List.of(client("FAKE-on", "FAKE <L'App>", true), client("FAKE-off", "FAKE Old App", false))));
 
-        String forms = "form[method=post][action$=/admin/smart/revokeGrants][data-confirm-action=revoke]:has([name=targetClientId])";
+        String forms = "form[method=post][action$=/admin/smart/revokeGrantsOfClient][data-confirm-action=revoke]";
         assertThat(html.select(forms + " input[name=targetClientId]").eachAttr("value")).containsExactly("FAKE-on", "FAKE-off");
         assertThat(html.select(forms).eachAttr("data-confirm-message")).hasSize(2)
                 .first().asString().contains("FAKE <L'App>").doesNotContain("{0}");
@@ -233,8 +233,12 @@ class SmartAdminPageJspIntegrationTest {
 
         Document html = page(locale, request -> { });
 
-        assertThat(html.select("form[data-confirm-action=revoke][action$=/admin/smart/revokeGrants]:has(input[value=oneId])")
-                .attr("data-confirm-message")).isEqualTo(text(locale, "smart.admin.confirm.revokeGrants"));
+        assertThat(html.select("form[method=post][data-confirm-action=revoke][action$=/admin/smart/revokeGrantsFromOneId]")
+                .eachAttr("data-confirm-message")).containsExactly(text(locale, "smart.admin.confirm.revokeGrants"));
+        assertThat(html.select("form[method=post][data-confirm-action=revoke][action$=/admin/smart/revokeGrantsAll]")
+                .eachAttr("data-confirm-message")).containsExactly(text(locale, "smart.admin.btn.revokeGrants") + "?");
+        assertThat(html.select("form[method=post][data-confirm-action=revoke][action$=/admin/smart/revokeGrantsOfProvider]")
+                .eachAttr("data-confirm-message")).containsExactly(text(locale, "smart.admin.btn.revokeProviderGrants") + "?");
         assertThat(html.select("script[src$=/js/integration/ereferral-ui.js]")).hasSize(1);
         assertThat(html.select("[role=status]")).isEmpty();
     }
