@@ -21,37 +21,34 @@
  */
 package io.github.carlos_emr.carlos.schedule.web;
 
+import io.github.carlos_emr.RscheduleBean;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
+import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
+import io.github.carlos_emr.carlos.util.ConversionUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.RefusalNotice;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
-
+import java.io.IOException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-
-import io.github.carlos_emr.RscheduleBean;
-import io.github.carlos_emr.carlos.app.mvc.Outcome;
-import io.github.carlos_emr.carlos.app.mvc.PageController;
-import io.github.carlos_emr.carlos.app.mvc.PageSupport;
-import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
-import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
-import io.github.carlos_emr.carlos.schedule.service.ScheduleDateOverrideService;
-
-import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.util.ConversionUtils;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
-
+import org.apache.commons.lang3.StringUtils;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.ModelAttribute;
 import org.springframework.web.bind.annotation.PostMapping;
 
 /**
- * Saves or deletes a provider's schedule override for one date: the target of the
- * scheduledatepopup.jsp form. Enforces appointment write privilege and POST-only access.
+ * Saves or deletes a provider's schedule override for one date: the targets of the
+ * scheduledatepopup.jsp form.
  *
  * <p>The whole command is validated before anything is written, and the current override is
- * retired and its replacement inserted in one transaction ({@link ScheduleDateOverrideService}).
- * The JSP used to retire the override first and then validate, so a malformed or failed Save left
- * the date with no override (#5297).</p>
+ * retired and its replacement inserted in one transaction ({@link ScheduleDateOverrideService}).</p>
  *
  * <p>The popup works on the calendar open in the session: its rule schedule supplies Delete's
  * fallback, and {@link ScheduleCalendarCache} holds the days the month view draws. When either now
@@ -62,105 +59,106 @@ import org.springframework.web.bind.annotation.PostMapping;
  *
  * @since 2026-04-05
  */
-@PageController
-public final class ScheduleDateSaveController extends PageSupport {
+@Controller
+@RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
+public class ScheduleDateSaveController {
 
     /** The popup's hidden {@code date} field: {@code year-month-day}, month and day unpadded. */
     private static final Pattern CALENDAR_DATE = Pattern.compile("(\\d{4})-(\\d{1,2})-(\\d{1,2})");
 
-    private final transient SecurityInfoManager securityInfoManager;
-    private final transient ScheduleDateOverrideService overrideService;
+    private final SecurityInfoManager rights;
+    private final SiteDao sites;
+    private final ScheduleDateOverrideService overrides;
 
-    /**
-     * @param securityInfoManager authorization manager
-     * @param overrideService reads and replaces a provider's schedule of one day
-     */
-    public ScheduleDateSaveController(SecurityInfoManager securityInfoManager,
-            ScheduleDateOverrideService overrideService) {
-        this.securityInfoManager = securityInfoManager;
-        this.overrideService = overrideService;
+    public ScheduleDateSaveController(SecurityInfoManager rights, SiteDao sites, ScheduleDateOverrideService overrides) {
+        this.rights = rights;
+        this.sites = sites;
+        this.overrides = overrides;
+    }
+
+    /** Replaces what the rule says for the date. The parameter of a popup that names its button may mean Delete. */
+    @PostMapping(value = "/schedule/DateSave", params = "!Submit")
+    public String save(@ModelAttribute ScheduleDateForm form, LoggedInInfo user, HttpServletRequest request,
+                       HttpServletResponse response) throws IOException {
+        RscheduleBean rule = ruleOfTheOpenCalendar(form, user, request, response);
+        if (rule == null) {
+            return null;
+        }
+        if (!"1".equals(form.available()) && !"0".equals(form.available())) {
+            return badRequest(request, response, "error.refusal.scheduleAvailability",
+                    "Choose whether the provider is available on this date.");
+        }
+        ScheduleSiteAccessValidator.requireSiteNameAccess(rights, sites, user, form.provider_no(), form.reason());
+        return replace(form, override(calendarDate(form.date()), form.provider_no(), form.available().charAt(0), 'c',
+                form.reason(), form.hour(), creator(request), rule.active.charAt(0)), request, response);
+    }
+
+    /** Falls back to the provider's rule schedule for the date, when it has one. */
+    @PostMapping("/schedule/DateDelete")
+    public String delete(@ModelAttribute ScheduleDateForm form, LoggedInInfo user, HttpServletRequest request,
+                         HttpServletResponse response) throws IOException {
+        RscheduleBean rule = ruleOfTheOpenCalendar(form, user, request, response);
+        if (rule == null) {
+            return null;
+        }
+        java.sql.Date date = calendarDate(form.date());
+        // The date as the month view keys it (year-MM-dd), not the popup's unpadded year-month-day.
+        String day = ConversionUtils.toDateString(date);
+        String creator = creator(request);
+        ScheduleDate replacement = rule.getDateAvail(day)
+                ? override(date, form.provider_no(), '1', 'b', "", rule.getDateAvailHour(day), creator, rule.active.charAt(0))
+                : null;
+        return replace(form, replacement, request, response);
     }
 
     /**
-     * Validates appointment write privilege and enforces POST-only access for the save endpoint.
+     * Checks the provider and the date of the request.
      *
-     * @return String {@link #SUCCESS} when access is allowed, {@link #NONE} when the request is non-POST
-     * @throws SecurityException when the required privilege is missing
-     * @throws Exception if writing the 405 response fails
-     * @since 2026-04-05
+     * @return the rule schedule of the calendar that the popup was opened from; null if the request is refused
      */
-    @PostMapping("/schedule/DateSave")
-    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
-    @Outcome(view = "/WEB-INF/jsp/schedule/scheduledatesave.jsp")
-    public String execute(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
-
-        // Validate the whole command before anything is written.
-        String providerNo = request.getParameter("provider_no");
-        String dateParam = request.getParameter("date");
-        if (providerNo == null || providerNo.isBlank() || dateParam == null || dateParam.isBlank()) {
-            return badRequest(request, response,
+    private RscheduleBean ruleOfTheOpenCalendar(ScheduleDateForm form, LoggedInInfo user, HttpServletRequest request,
+                                                HttpServletResponse response) throws IOException {
+        if (StringUtils.isAnyBlank(form.provider_no(), form.date())) {
+            badRequest(request, response,
                     "error.refusal.scheduleDateIncomplete", "The schedule date or provider is missing.");
+            return null;
         }
-        ScheduleSiteAccessValidator.requireProviderAccess(securityInfoManager, loggedInInfo, providerNo, false);
-        java.sql.Date date = calendarDate(dateParam);
-        if (date == null) {
-            return badRequest(request, response,
+        ScheduleSiteAccessValidator.requireProviderAccess(rights, sites, user, form.provider_no(), false);
+        if (calendarDate(form.date()) == null) {
+            badRequest(request, response,
                     "error.refusal.scheduleDateInvalid", "The schedule date is not a calendar date.");
+            return null;
         }
-        // The popup posts these words in every language; only the labels of its buttons are translated.
-        String submit = request.getParameter("Submit");
-        boolean save = "Save".equals(submit);
-        boolean delete = "Delete".equals(submit);
-        if (!save && !delete) {
-            // The popup always names Save or Delete; anything else (an empty Submit from a stray
-            // Enter key, or a hand-built request) used to delete the override without asking.
-            return badRequest(request, response, "error.refusal.scheduleSaveOrDelete", "Choose Save or Delete.");
-        }
-
-        HttpSession session = request.getSession();
-        RscheduleBean ruleSchedule = ScheduleCalendarCache.openRule(session, providerNo);
-        if (ruleSchedule == null) {
-            return refuse(request, response, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleCalendarChanged",
+        RscheduleBean rule = ScheduleCalendarCache.openRule(request.getSession(), form.provider_no());
+        if (rule == null) {
+            RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT, "error.refusal.scheduleCalendarChanged",
                     "The calendar open in this session is for another provider.");
         }
+        return rule;
+    }
 
-        // The validated date as the month view keys it (year-MM-dd, as schedulecreatedate.jsp loads
-        // and looks up its days), not the popup's unpadded year-month-day.
-        String day = ConversionUtils.toDateString(date);
-        String creator = session.getAttribute("userlastname") + "," + session.getAttribute("userfirstname");
-        ScheduleDate replacement = null;
-        if (save) {
-            String available = request.getParameter("available");
-            if (!"1".equals(available) && !"0".equals(available)) {
-                return badRequest(request, response, "error.refusal.scheduleAvailability",
-                        "Choose whether the provider is available on this date.");
-            }
-            String reason = request.getParameter("reason");
-            ScheduleSiteAccessValidator.requireSiteNameAccess(securityInfoManager, null, loggedInInfo, providerNo, reason);
-            replacement = override(date, providerNo, available.charAt(0), 'c', reason,
-                    request.getParameter("hour"), creator, ruleSchedule.active.charAt(0));
-        } else if (ruleSchedule.getDateAvail(day)) {
-            // Delete falls back to the provider's rule schedule for the date, when it has one.
-            replacement = override(date, providerNo, '1', 'b', "", ruleSchedule.getDateAvailHour(day), creator,
-                    ruleSchedule.active.charAt(0));
-        }
-
-        if (!overrideService.replaceOverride(providerNo, date, replacement)) {
+    private String replace(ScheduleDateForm form, ScheduleDate replacement, HttpServletRequest request,
+                           HttpServletResponse response) throws IOException {
+        java.sql.Date date = calendarDate(form.date());
+        if (!overrides.replaceOverride(form.provider_no(), date, replacement)) {
             return badRequest(request, response,
                     "error.refusal.scheduleDateIncomplete", "The schedule's provider does not exist.");
         }
+        // Committed. If the date cannot be read back, the calendar's copy is marked for the month view to reload,
+        // and the save is still acknowledged.
+        ScheduleCalendarCache.refreshDay(request.getSession(), form.provider_no(), date,
+                () -> overrides.currentOverride(form.provider_no(), date));
+        return "schedule/scheduledatesave";
+    }
 
-        // Committed. Refresh the calendar's copy of the day from the database; if that read fails, the
-        // copy is marked for the month view to reload and the save is still acknowledged.
-        ScheduleCalendarCache.refreshDay(session, providerNo, date, () -> overrideService.currentOverride(providerNo, date));
-        return SUCCESS;
+    private static String creator(HttpServletRequest request) {
+        HttpSession session = request.getSession();
+        return session.getAttribute("userlastname") + "," + session.getAttribute("userfirstname");
     }
 
     /**
      * The popup's {@code year-month-day} as a date, or {@code null} unless it names a real calendar
-     * day. {@code MyDateFormat.getSysDate} is lenient and rolled an impossible day forward, so a Save
-     * for February 30 changed March 2.
+     * day. February 30 is refused and not taken as March 2.
      */
     static java.sql.Date calendarDate(String value) {
         Matcher parts = CALENDAR_DATE.matcher(value.trim());
@@ -189,16 +187,10 @@ public final class ScheduleDateSaveController extends PageSupport {
         return replacement;
     }
 
-    private String badRequest(HttpServletRequest request, HttpServletResponse response,
-            String messageKey, String message) throws java.io.IOException {
-        return refuse(request, response, HttpServletResponse.SC_BAD_REQUEST, messageKey, message);
-    }
-
-    private String refuse(HttpServletRequest request, HttpServletResponse response,
-            int status, String messageKey, String message)
-            throws java.io.IOException {
-        io.github.carlos_emr.carlos.utility.RefusalNotice.send(request, response,
-                status, messageKey, message);
-        return NONE;
+    /** @return null, because the answer is written */
+    private static String badRequest(HttpServletRequest request, HttpServletResponse response,
+                                     String messageKey, String message) throws IOException {
+        RefusalNotice.send(request, response, HttpServletResponse.SC_BAD_REQUEST, messageKey, message);
+        return null;
     }
 }

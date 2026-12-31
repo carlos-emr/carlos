@@ -32,7 +32,7 @@
 <%--
     Schedule date editor: loads the active generated day or manual override directly
     for the requested provider and date, including availability, hours and reason.
-    Parameters: provider_no, year, month, day. Saves through schedule/DateSave.
+    Parameters: provider_no, year, month, day. Saves through schedule/DateSave, deletes through schedule/DateDelete.
     Since 2026.08, generated days are visible without requiring a session cache entry.
 --%>
 <%! boolean bMultisites = io.github.carlos_emr.carlos.commn.IsPropertiesOn.isMultisitesEnable(); %>
@@ -212,17 +212,16 @@
                         </tr>
                         <tr>
                             <td bgcolor="#CCFFCC">
-                                <div align="right"><input type="hidden" name="Submit" value="">
-                                    <input type="hidden" name="provider_no"
-                                           value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="htmlAttribute"/>"> <input
-                                            type="button"
-                                            value='<fmt:message key="schedule.scheduledatepopup.btnSave"/>'
-                                            onclick="document.forms['schedule'].Submit.value='Save'; document.forms['schedule'].submit();">
+                                <div align="right"><input type="hidden" name="provider_no"
+                                           value="<carlos:encode value='<%= StringUtils.noNull(request.getParameter("provider_no")) %>' context="htmlAttribute"/>">
+                                    <input type="submit"
+                                           value='<fmt:message key="schedule.scheduledatepopup.btnSave"/>'>
                                     <input type="button" name="Button"
                                            value='<fmt:message key="schedule.scheduledatepopup.btnCancel"/>'
-                                           onClick="window.close()"> <input type="button"
-                                                                            value='<fmt:message key="schedule.scheduledatepopup.btnDelete"/>'
-                                                                            onclick="document.forms['schedule'].Submit.value='Delete'; document.forms['schedule'].submit();">
+                                           onClick="window.close()">
+                                    <input type="submit"
+                                           formaction="${pageContext.request.contextPath}/schedule/DateDelete"
+                                           value='<fmt:message key="schedule.scheduledatepopup.btnDelete"/>'>
                                 </div>
                             </td>
                         </tr>

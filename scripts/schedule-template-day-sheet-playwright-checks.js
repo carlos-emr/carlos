@@ -271,7 +271,7 @@ async function workflow(s) {
     // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
     h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
     const since = recorder.requestFailures.length;
-    await popup.locator(`input[type="button"][value="${DATE_SAVE}"]`).click();
+    await popup.locator(`input[type="submit"][value="${DATE_SAVE}"]`).click();
     await popup.waitForEvent('close', { timeout: TIMEOUT }).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
     h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);

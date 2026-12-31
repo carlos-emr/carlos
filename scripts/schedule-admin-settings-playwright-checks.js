@@ -321,7 +321,7 @@ async function workflow(s) {
     // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
     h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
     const since = recorder.requestFailures.length;
-    await popup.locator(`input[type="button"][value="${LABEL.dateSave}"]`).click();
+    await popup.locator(`input[type="submit"][value="${LABEL.dateSave}"]`).click();
     await popup.waitForEvent('close', {timeout: 20000}).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
     h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);
@@ -534,7 +534,7 @@ async function workflow(s) {
     const probes = [
       `/schedule/HolidaySettingSave?year=${hYear}&month=${hMonth}&holiday_name=x&day=${holidayDate}`,
       `/schedule/TemplateCodeSettingSave?code=${code}&description=x&bookinglimit=1`,
-      `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&Submit=${LABEL.dateSave}&available=1&hour=${templateName}`,
+      `/schedule/DateSave?provider_no=${owner}&date=${holidayDate}&available=1&hour=${templateName}`,
       `/appointment/apptStatusSettingSave?id=${statusId}&apptDesc=x&apptColor=%23000000`,
       `/appointment/appointmentTypeSave?name=${encodeURIComponent(typeName)}&duration=15`,
     ];

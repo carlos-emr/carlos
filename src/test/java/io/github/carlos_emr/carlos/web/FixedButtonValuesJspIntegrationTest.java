@@ -152,7 +152,12 @@ class FixedButtonValuesJspIntegrationTest {
         Document html = render(page(SCHEDULE_DATE, language).parameter("provider_no", "990001")
                 .parameter("year", "2032").parameter("month", "2").parameter("day", "9"));
 
-        assertThat(written(html, "Submit")).containsExactly("Save", "Delete");
+        Element form = html.expectFirst("form[name=schedule]");
+        assertThat(form.attr("method")).isEqualToIgnoringCase("post");
+        assertThat(form.select("input[type=submit][name]")).as("a button that sends its label").isEmpty();
+        assertThat(form.select("input[type=submit]")).extracting(button ->
+                        button.hasAttr("formaction") ? button.attr("formaction") : form.attr("action"))
+                .containsExactly("/carlos/schedule/DateSave", "/carlos/schedule/DateDelete");
     }
 
     @ParameterizedTest
