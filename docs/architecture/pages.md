@@ -405,8 +405,8 @@ A page must look and work the same after you have changed its inside. Compare it
 The report says `same` if the page says and does the same: texts, fields, values, addresses. Under each page it lists the
 scripts and the handlers before and after. `CHECK` marks a control that had a handler and names no action now. Read the
 list: each function that a control had must have a successor, or a reason why it has none. `LOOK` marks style sheets,
-elements and attributes that only change the look, for example `align` that has become a class. The report cannot say whether they look
-the same. Compare the pictures of the same two folders in a browser:
+elements and attributes that only change the look, for example `align` that has become a class. The report cannot say
+whether they look the same. Compare the pictures of the same two folders in a browser:
 
 ```bash
 node scripts/compare-page-look.js /tmp/pages/before /tmp/pages/after \
@@ -415,7 +415,8 @@ node scripts/compare-page-look.js /tmp/pages/before /tmp/pages/after \
 
 It draws each page twice, as the server has sent it and with its scripts, and names what has moved or has another colour or
 size. A table whose script is faster than the font gets other widths. So a page that differs with its scripts is drawn up to
-four times. A part that is hidden when the page opens is in no picture: look at it yourself. `--webapp-before` is a checkout from before your change, with the old scripts and style sheets.
+four times. A part that is hidden when the page opens is in no picture: look at it yourself. `--webapp-before` is a
+checkout from before your change, with the old scripts and style sheets.
 
 A difference that you want is a decision. Say it in the commit, and have the test check it. Dates of today and random
 numbers differ in every run. Give them to the assembler with a `Clock`, or have the page test ignore them.
