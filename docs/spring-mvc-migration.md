@@ -282,6 +282,7 @@ WARN  … A form with files was refused: upload.refused.tooLarge
 | Dnew-bc-commn-65 | "Update Invoice" of a private receipt took a payee (`billingProvider`) that no page sent, and stored a missing field as empty | A payee is not taken. A missing field is a 400 and what is stored stays |
 | Dnew-bc-commn-66 | A stored bill could not be opened (500) once the fee list had an unreadable percentage for one of its services | It is shown with the amounts it was stored with |
 | Dnew-bc-commn-67 | The bill showed only the day of the month as the date of birth | The whole date |
+| Dnew-bc-commn-68 | In the report of flu shots, the number of every other bill led to an address that does not exist (404) | It opens the bill |
 
 ## Where things are now
 
