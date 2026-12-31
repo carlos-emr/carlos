@@ -49,12 +49,17 @@
  */
 package io.github.carlos_emr.carlos.provider.web;
 
+import java.io.IOException;
 import java.time.LocalDate;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.GetOrPostMapping;
 import io.github.carlos_emr.carlos.app.mvc.LocalAddress;
+import io.github.carlos_emr.carlos.app.mvc.access.RequiresPrivilege;
 import io.github.carlos_emr.carlos.app.mvc.access.RequiresSignIn;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
@@ -62,6 +67,8 @@ import io.github.carlos_emr.carlos.sec.SessionEndedDuringRequest;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.RequestNegotiation;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -69,11 +76,13 @@ import org.apache.logging.log4j.Logger;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
- * The legacy schedule: the sheets of a day and of a month.
+ * The legacy schedule: the sheets of a day and of a month, and the status of an appointment on the sheet of the day.
  *
  * <p>{@code /provider/providercontrol} is the page after sign-in. Bookmarks, REST answers and many pages name it with a
  * {@code displaymode} and a date.</p>
@@ -88,10 +97,13 @@ public class ProviderScheduleController {
 
     private final SecurityInfoManager rights;
     private final ScheduleWorkspacePreferenceResolver workspacePreferences;
+    private final AppointmentStatusTransitionService statuses;
 
-    public ProviderScheduleController(SecurityInfoManager rights, ScheduleWorkspacePreferenceResolver workspacePreferences) {
+    public ProviderScheduleController(SecurityInfoManager rights, ScheduleWorkspacePreferenceResolver workspacePreferences,
+                                      AppointmentStatusTransitionService statuses) {
         this.rights = rights;
         this.workspacePreferences = workspacePreferences;
+        this.statuses = statuses;
     }
 
     /**
@@ -128,6 +140,42 @@ public class ProviderScheduleController {
             case "month" -> "provider/appointmentprovideradminmonth";
             default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         };
+    }
+
+    /**
+     * Gives an appointment the next status, for a click on the sheet of the day. The script of the sheet gets the
+     * address of the refreshed sheet as text, so that the browser's Back button does not repeat the change; a form is
+     * sent there.
+     */
+    @PostMapping("/provider/AddStatus")
+    @RequiresPrivilege(value = "_appointment", level = SecurityInfoManager.WRITE)
+    public String changeStatus(@RequestParam("appointment_no") int appointment,
+                               @RequestParam("provider_no") String provider, @ModelAttribute AppointmentStatusForm form,
+                               LoggedInInfo user, HttpServletRequest request, HttpServletResponse response)
+            throws IOException {
+        if (!form.isReadable()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        TransitionResult stored;
+        try {
+            stored = statuses.transition(appointment, provider, form.currentstatus(), form.nextStatus(),
+                    user.getLoggedInProviderNo(), user);
+        } catch (RestForbiddenException denied) {
+            throw new SecurityException("missing required sec object (_appointment)", denied);
+        } catch (AppointmentStatusTransitionException refused) {
+            throw new ResponseStatusException(switch (refused.getReason()) {
+                case APPOINTMENT_NOT_FOUND -> HttpStatus.NOT_FOUND;
+                case STALE_STATUS, STALE_VERSION -> HttpStatus.CONFLICT;
+                default -> HttpStatus.BAD_REQUEST;
+            }, null, refused);
+        }
+        String sheet = form.refreshedSheet(stored.providerNo()).toString();
+        if (!RequestNegotiation.isAjax(request)) {
+            return "redirect:" + sheet;
+        }
+        response.setContentType("text/plain;charset=UTF-8");
+        response.getWriter().write(request.getContextPath() + sheet);
+        return null;
     }
 
     /** The sheet of today, as the clinic opens it. */

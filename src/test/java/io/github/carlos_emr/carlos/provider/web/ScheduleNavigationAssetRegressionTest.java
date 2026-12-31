@@ -524,11 +524,6 @@ class ScheduleNavigationAssetRegressionTest {
                 "qsParm['scheduleView'] === 'legacy' && (qsParm['view'] === '1' || qsParm['weekView'] === 'true')",
                 "destination += '&scheduleView=legacy';",
                 "decodeURIComponent(kv.slice(1).join('=').replace(/\\+/g, ' '))");
-
-        assertThat(Files.readString(APPOINTMENT_PROVIDER_DAY_JSP.resolveSibling("provideraddstatus.jsp"),
-                StandardCharsets.UTF_8))
-                .containsSubsequence("\"legacy\".equals(request.getParameter(\"scheduleView\"))",
-                        "displaypage += \"&scheduleView=legacy\";");
     }
 
     private static int countOccurrences(String haystack, String needle) {

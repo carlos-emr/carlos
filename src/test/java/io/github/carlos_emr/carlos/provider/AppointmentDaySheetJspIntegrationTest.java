@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.commn.dao.AppointmentStatusDao;
 import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
@@ -243,7 +244,8 @@ class AppointmentDaySheetJspIntegrationTest {
                 .bean(LookupListManager.class, mock(LookupListManager.class))
                 .bean(PreventionManager.class, preventions)
                 .bean(ScheduleViewAuditService.class, AUDIT)
-                .controller(ProviderScheduleController.class, () -> new ProviderScheduleController(security, workspace))
+                .controller(ProviderScheduleController.class, () -> new ProviderScheduleController(security, workspace,
+                        mock(AppointmentStatusTransitionService.class)))
                 .start();
     }
 

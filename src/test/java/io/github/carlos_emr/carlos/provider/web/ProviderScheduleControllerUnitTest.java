@@ -41,6 +41,10 @@ import java.util.Map;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.app.mvc.PageServletFixture;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException.Reason;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
@@ -49,6 +53,7 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenc
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.webserv.rest.util.RestForbiddenException;
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +63,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -73,6 +79,7 @@ class ProviderScheduleControllerUnitTest {
 
     private final SecurityInfoManager rights = mock(SecurityInfoManager.class);
     private final ScheduleWorkspacePreferenceResolver preferences = mock(ScheduleWorkspacePreferenceResolver.class);
+    private final AppointmentStatusTransitionService statuses = mock(AppointmentStatusTransitionService.class);
     private final Map<String, String> parameters = new LinkedHashMap<>();
     private final MockHttpSession session = new MockHttpSession();
     private String method = "GET";
@@ -83,12 +90,13 @@ class ProviderScheduleControllerUnitTest {
         for (String object : List.of("_appointment", "_day", "_month")) {
             allow(object, true);
         }
+        when(rights.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(true);
         when(rights.getRoles(any())).thenReturn(List.of(role("doctor")));
         chooseWorkspace(true);
         PageServletFixture.signIn(session);
         session.setAttribute("userrole", "doctor");
         pages = PageServletFixture.with(rights, ProviderScheduleController.class,
-                () -> new ProviderScheduleController(rights, preferences));
+                () -> new ProviderScheduleController(rights, preferences, statuses));
     }
 
     @AfterEach
@@ -112,7 +120,11 @@ class ProviderScheduleControllerUnitTest {
     }
 
     private MockHttpServletResponse open() throws Exception {
-        MockHttpServletRequest request = pages.request(method, SCHEDULE);
+        return send(SCHEDULE);
+    }
+
+    private MockHttpServletResponse send(String address) throws Exception {
+        MockHttpServletRequest request = pages.request(method, address);
         request.setSession(session);
         parameters.forEach(request::setParameter);
         return pages.send(request);
@@ -217,6 +229,8 @@ class ProviderScheduleControllerUnitTest {
                     "currentstatus", "t");
 
             assertThat(open().getStatus()).isEqualTo(400);
+
+            verifyNoInteractions(statuses);
         }
 
         @ParameterizedTest(name = "{0}={1}")
@@ -526,6 +540,106 @@ class ProviderScheduleControllerUnitTest {
         void shouldCarryClinicViewAllOff_onLanding() {
             withoutAllProviders(() -> assertThat(openUnchecked().getRedirectedUrl())
                     .isEqualTo("/carlos/schedule/workspace?mode=day&viewall=0"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Status of an appointment")
+    class Status {
+        private static final String ADD_STATUS = "/provider/AddStatus";
+        private static final String SHEET = "/carlos/provider/providercontrol?year=2026&month=12&day=21&view=0"
+                + "&displaymode=day&dboperation=searchappointmentday&viewall=1&x=0&y=120";
+
+        @BeforeEach
+        void click() {
+            method = "POST";
+            ask("appointment_no", "11", "provider_no", "101", "status", "", "statusch", "H", "currentstatus", "t",
+                    "year", "2026", "month", "12", "day", "21", "view", "0", "viewall", "1", "x", "0", "y", "120");
+            when(statuses.transition(eq(11), eq("101"), eq("t"), eq("H"), eq("999998"), any()))
+                    .thenReturn(new TransitionResult("101", "H"));
+        }
+
+        @Test
+        void shouldStoreTheStatus_andLeadBackToTheSheet() throws Exception {
+            assertThat(send(ADD_STATUS).getRedirectedUrl()).isEqualTo(SHEET);
+
+            verify(statuses).transition(11, "101", "t", "H", "999998", LoggedInInfo.getLoggedInInfoFromSession(session));
+        }
+
+        /** The client script of CSRFGuard adds its own name to the header that jQuery has set. */
+        @ParameterizedTest
+        @ValueSource(strings = {"XMLHttpRequest", "XMLHttpRequest, OWASP CSRFGuard Project"})
+        void shouldGiveTheAddressAsText_toTheScriptOfTheSheet(String header) throws Exception {
+            MockHttpServletRequest request = pages.request("POST", ADD_STATUS);
+            request.setSession(session);
+            request.addHeader("X-Requested-With", header);
+            parameters.forEach(request::setParameter);
+
+            MockHttpServletResponse response = pages.send(request);
+
+            assertThat(response.getStatus()).isEqualTo(200);
+            assertThat(response.getContentType()).startsWith("text/plain");
+            assertThat(response.getContentAsString()).isEqualTo(SHEET);
+        }
+
+        @Test
+        void shouldKeepTheView_ofTheSheet() throws Exception {
+            parameters.putAll(Map.of("view", "1", "curProvider", "101", "curProviderName", "FAKE Müller & Co",
+                    "scheduleView", "legacy", "viewWeek", "1"));
+
+            assertThat(send(ADD_STATUS).getRedirectedUrl())
+                    .contains("&view=1&curProvider=101&curProviderName=FAKE+M%C3%BCller+%26+Co&displaymode=day")
+                    .endsWith("&scheduleView=legacy&weekView=true&provider_no=101");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"appointment_no, abc", "appointment_no,", "statusch, H&x=1", "statusch,", "status, 1", "status,",
+                "currentstatus,", "provider_no,", "view, 2"})
+        void shouldRefuseWhatCannotBeRead_beforeAnythingIsStored(String name, String value) throws Exception {
+            if (value == null) {
+                parameters.remove(name);
+            } else {
+                parameters.put(name, value);
+            }
+
+            assertThat(send(ADD_STATUS).getStatus()).isEqualTo(400);
+
+            verifyNoInteractions(statuses);
+        }
+
+        @ParameterizedTest
+        @EnumSource(Reason.class)
+        void shouldSayWhyNothingWasStored_withTheStatusOfTheAnswer(Reason reason) throws Exception {
+            when(statuses.transition(eq(11), any(), any(), any(), any(), any()))
+                    .thenThrow(new AppointmentStatusTransitionException(reason, "FAKE text of the failure"));
+
+            MockHttpServletResponse response = send(ADD_STATUS);
+
+            assertThat(response.getStatus()).isEqualTo(switch (reason) {
+                case APPOINTMENT_NOT_FOUND -> 404;
+                case STALE_STATUS, STALE_VERSION -> 409;
+                case INVALID_TRANSITION, PROVIDER_MISMATCH -> 400;
+            });
+            assertThat(response.getContentAsString()).doesNotContain("FAKE text");
+        }
+
+        @Test
+        void shouldRefuse_whatTheServiceRefuses() throws Exception {
+            when(statuses.transition(eq(11), any(), any(), any(), any(), any()))
+                    .thenThrow(new RestForbiddenException("FAKE"));
+
+            assertThat(send(ADD_STATUS).getStatus()).isEqualTo(403);
+        }
+
+        @ParameterizedTest
+        @CsvSource({"GET, true, 405", "HEAD, true, 405", "POST, false, 403"})
+        void shouldStoreNothing_byALinkOrWithoutTheRight(String sent, boolean allowed, int status) throws Exception {
+            when(rights.hasPrivilege(any(), eq("_appointment"), eq("w"), isNull())).thenReturn(allowed);
+            method = sent;
+
+            assertThat(send(ADD_STATUS).getStatus()).isEqualTo(status);
+
+            verifyNoInteractions(statuses);
         }
     }
 }
